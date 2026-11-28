@@ -428,18 +428,18 @@ export function CommandPalette({
               }}
               onKeyDown={handleKeyDown}
             />
-            {searching && <span className="palette-status mono">searching…</span>}
+            {searching && <span className="palette-status">searching…</span>}
           </div>
 
           <div className="palette-body" ref={listRef} role="listbox" aria-label="Results">
             {grouped.length === 0 ? (
-              <div className="palette-empty mono">
+              <div className="palette-empty">
                 {searching ? 'Searching sources…' : 'No matching threads, files, or commands.'}
               </div>
             ) : (
               grouped.map((group) => (
                 <div key={group.label} className="palette-group">
-                  <div className="palette-group-label label-mono">{group.label}</div>
+                  <div className="palette-group-label section-label">{group.label}</div>
                   {group.entries.map(({ item, index }) => {
                     const isActive = index === clampedIndex
                     return (
@@ -462,7 +462,7 @@ export function CommandPalette({
                           )}
                         </span>
                         {item.meta && (
-                          <span className="palette-item-meta mono tabular">{item.meta}</span>
+                          <span className="palette-item-meta tabular">{item.meta}</span>
                         )}
                       </button>
                     )

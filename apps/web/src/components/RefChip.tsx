@@ -114,11 +114,11 @@ function RefPreviewContent({ refString }: { refString: string }) {
         {entry?.langLabel && <span className="ref-preview-lang">{entry.langLabel}</span>}
       </div>
       {failed ? (
-        <div className="ref-preview-state mono">Preview unavailable</div>
+        <div className="ref-preview-state">Preview unavailable</div>
       ) : !entry ? (
-        <div className="ref-preview-state mono">Loading lines…</div>
+        <div className="ref-preview-state">Loading lines…</div>
       ) : entry.lines.length === 0 ? (
-        <div className="ref-preview-state mono">(empty file)</div>
+        <div className="ref-preview-state">(empty file)</div>
       ) : (
         <div className="ref-preview-code code-viewer">
           {entry.lines.slice(sliceStart - 1, sliceEnd).map((lineHtml, idx) => {
@@ -140,9 +140,7 @@ function RefPreviewContent({ refString }: { refString: string }) {
           })}
         </div>
       )}
-      <div className="ref-preview-foot mono">
-        {hiddenMore > 0 ? `+${hiddenMore} more lines · ` : ''}Click to open in File panel
-      </div>
+      {hiddenMore > 0 && <div className="ref-preview-foot">+{hiddenMore} more lines</div>}
     </div>
   )
 }

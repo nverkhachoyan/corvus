@@ -302,7 +302,7 @@ export function SourcesView({
                   <Select.Trigger
                     id="source-kind"
                     aria-labelledby="source-kind-label"
-                    className="input input--select mono"
+                    className="input input--select"
                   >
                     <Select.Value />
                     <Select.Icon className="select-icon">
@@ -327,7 +327,7 @@ export function SourcesView({
                               <Select.ItemIndicator className="select-item-indicator">
                                 <Check size={12} aria-hidden="true" />
                               </Select.ItemIndicator>
-                              <Select.ItemText className="mono">{opt.label}</Select.ItemText>
+                              <Select.ItemText>{opt.label}</Select.ItemText>
                             </Select.Item>
                           ))}
                         </Select.List>
@@ -422,7 +422,7 @@ export function SourcesView({
 
         <div className="card table-card">
           {loading && sources.length === 0 ? (
-            <div className="table-empty mono" role="status">
+            <div className="table-empty" role="status">
               Loading sources…
             </div>
           ) : sources.length === 0 ? (
@@ -455,7 +455,7 @@ export function SourcesView({
                         <td className="mono cell-id">
                           <span className="cell-id-wrap">
                             <span>{source.id}</span>
-                            <span className="kind-tag mono">{source.kind}</span>
+                            <span className="kind-tag">{source.kind}</span>
                           </span>
                         </td>
                         <td className="mono cell-path" title={source.rootPath}>
@@ -476,18 +476,18 @@ export function SourcesView({
                             <span className="text-muted">—</span>
                           )}
                         </td>
-                        <td className="mono tabular cell-index">
+                        <td className="tabular cell-index">
                           {source.files} files{' '}
                           <span className="text-muted">· {source.chunks} chunks</span>
                         </td>
                         <td
-                          className="mono tabular cell-time"
+                          className="tabular cell-time"
                           title={source.lastIndexedAt ?? 'Never indexed'}
                         >
                           {formatRelativeTime(source.lastIndexedAt)}
                         </td>
                         <td>
-                          <span className="watching-cell mono">
+                          <span className="watching-cell">
                             <span
                               className={
                                 source.watching

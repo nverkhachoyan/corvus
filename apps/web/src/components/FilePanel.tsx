@@ -386,7 +386,7 @@ export function FilePanel({
 
       <div className="file-panel-body">
         {loading && (
-          <div className="panel-state mono" role="status">
+          <div className="panel-state" role="status">
             Loading {refString}…
           </div>
         )}
@@ -414,7 +414,7 @@ export function FilePanel({
               />
             </div>
             {filteredEntries.length === 0 ? (
-              <div className="panel-state mono">
+              <div className="panel-state">
                 {dirList.entries.length === 0 ? '(empty directory)' : 'No matching files.'}
               </div>
             ) : (
@@ -449,9 +449,7 @@ export function FilePanel({
                           {entry.kind === 'dir' ? '/' : ''}
                         </span>
                         {entry.kind === 'file' && entry.size !== undefined && (
-                          <span className="dir-entry-size mono tabular">
-                            {formatBytes(entry.size)}
-                          </span>
+                          <span className="dir-entry-size tabular">{formatBytes(entry.size)}</span>
                         )}
                       </button>
                     </li>
@@ -465,7 +463,7 @@ export function FilePanel({
         {!loading && !error && !location.isDir && file && (
           <section className="code-viewer" aria-label={file.path}>
             {highlightedLines.length === 0 ? (
-              <div className="panel-state mono">(empty file)</div>
+              <div className="panel-state">(empty file)</div>
             ) : (
               highlightedLines.map((lineHtml, idx) => {
                 const lineNum = idx + 1

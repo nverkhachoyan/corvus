@@ -69,7 +69,7 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
           <div className="shortcuts-grid">
             {SECTIONS.map((section) => (
               <section key={section.title} className="shortcuts-section">
-                <h2 className="label-mono">{section.title}</h2>
+                <h2 className="section-label">{section.title}</h2>
                 <ul className="shortcuts-list">
                   {section.items.map((item) => (
                     <li key={item.label} className="shortcuts-row">

@@ -142,7 +142,7 @@ function FencedCodeBlock({ children }: { children: ReactNode }) {
         {lineCount > 5 && <span className="code-block-lines tabular">{lineCount} lines</span>}
         <button
           type="button"
-          className="code-block-copy mono"
+          className="code-block-copy"
           onClick={() => void handleCopy()}
           aria-label={copied ? 'Code copied' : 'Copy code block'}
         >

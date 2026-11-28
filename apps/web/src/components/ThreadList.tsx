@@ -116,7 +116,7 @@ export function ThreadList({
             const headingId = `thread-group-${group.label.toLowerCase().replace(/\s+/g, '-')}`
             return (
               <section key={group.label} className="thread-group" aria-labelledby={headingId}>
-                <div id={headingId} className="thread-group-label label-mono">
+                <div id={headingId} className="thread-group-label section-label">
                   {group.label}
                 </div>
                 <ul className="thread-list">
@@ -170,7 +170,7 @@ export function ThreadList({
                               <span className="sr-only">answering</span>
                             </span>
                           ) : (
-                            <span className="thread-item-time mono tabular">
+                            <span className="thread-item-time tabular">
                               {formatShortAge(thread.updatedAt)}
                             </span>
                           )}

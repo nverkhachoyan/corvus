@@ -31,14 +31,23 @@ lighter for legible text, and filled buttons use `--primary-fill`.
 | `--inverse`                            | `#22262D`                         | code blocks                                        |
 | `--success` / `--warning` / `--danger` | `#217B44` / `#AB6C00` / `#BE423F` | status beads only                                  |
 
-- **Type:** Inter for prose and UI; JetBrains Mono for refs, paths, hashes,
-  branch names, counts, labels and code. Numbers use tabular figures. Fonts are
+- **Type:** Inter for prose, UI, labels, counts and ages; JetBrains Mono only
+  for code, refs, paths, hashes, branch names and tool-call lines. Numbers use
+  tabular figures. Every size is a token (`--text-xs` 11px, `-sm` 12, `-md` 13,
+  `-base` 14, `-lg` 15, `-xl` 16, `-2xl` 18, `-3xl` 20, `-4xl` 24, `-5xl` 26,
+  `-display` 56 for the quiz score); no one-off or half-pixel sizes. Fonts are
   self-hosted (`@fontsource`), not loaded from Google.
-- **Shape:** 4px radius on inputs, buttons and chips; 8px on cards and code;
-  pills only for status beads.
+- **Shape:** `--radius-sm` 4px on inputs, buttons and chips; `--radius-md` 8px
+  on cards and code; `--radius-lg` 12px on popovers, dialogs and the composer;
+  `--radius-xl` 16px on study cards, choices and bottom sheets; pills for
+  status beads, choice pills and prompt chips.
 - **Depth:** borders, not shadows. Only popovers get a soft shadow.
-- **Labels:** small uppercase mono labels (`SOURCES`, `HEAD 40a0210`) for
-  metadata, as in the prototype.
+- **Labels:** none in uppercase or mono. Group headings (Today, Code & notes)
+  are small sentence-case sans text in `--ink-3` (`.section-label`). No key
+  chips in the chrome: shortcuts live in tooltips and the `?` sheet. Details
+  that aren't needed to act sit behind a toggle or a hover, not in a strip.
+- **Touch:** under `(pointer: coarse)` every control is at least 40–44px, and
+  nothing needs hover.
 
 ## Layout
 

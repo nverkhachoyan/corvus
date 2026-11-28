@@ -652,7 +652,7 @@ export function ChatView({
       <div className="chat-scroll" ref={scrollContainerRef}>
         <div className="chat-column">
           {loading && (
-            <div className="chat-state mono" role="status">
+            <div className="chat-state" role="status">
               Loading conversation…
             </div>
           )}

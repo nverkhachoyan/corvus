@@ -82,7 +82,7 @@ export function SidePanel({
             >
               <Library size={13} aria-hidden="true" />
               <span>Library</span>
-              <span className="side-tab-count mono tabular">{artifactCount}</span>
+              <span className="side-tab-count tabular">{artifactCount}</span>
               {unseen && (
                 <Hint label="New since you last looked" side="bottom">
                   <span className="side-tab-dot">
