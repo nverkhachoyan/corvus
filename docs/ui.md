@@ -85,8 +85,9 @@ produced or cites (right).
 └───────────────────┴─────────────────────────┴────────────────────────┘
 ```
 
-- **Left rail (248px):** the "Corvus" wordmark and a New chat icon button,
-  then the chats. Sources have one home, the Sources page; the rail has no
+- **Left rail (248px):** the "Corvus" wordmark, a New chat icon button and a
+  Hide sidebar button, then the chats. Hidden (`⌘B`), the top bar takes over a
+  Show sidebar button and New chat; whether it is hidden is remembered. Sources have one home, the Sources page; the rail has no
   Sources tab.
   - **Chats** are listed newest first, grouped by day (Today, Yesterday,
     Previous 7 days, Older), with a quick title filter input when there are

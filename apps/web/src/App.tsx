@@ -1,7 +1,17 @@
 import { Toggle } from '@base-ui/react/toggle'
 import { Tooltip } from '@base-ui/react/tooltip'
 import type { ArtifactKind, ArtifactSummaryDto, StatusDto, ThreadDto } from '@corvus/shared'
-import { Bird, Keyboard, Menu, PanelRight, Search, SquarePen, X } from 'lucide-react'
+import {
+  Bird,
+  Keyboard,
+  Menu,
+  PanelLeft,
+  PanelLeftClose,
+  PanelRight,
+  Search,
+  SquarePen,
+  X,
+} from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   deleteArtifact,
@@ -36,6 +46,7 @@ import { SourcesView } from './views/SourcesView.tsx'
 const STATUS_POLL_MS = 10_000
 const THREADS_POLL_MS = 3_000
 const PANEL_STORAGE_KEY = 'corvus.panel'
+const RAIL_STORAGE_KEY = 'corvus.rail'
 const RAIL_WIDTH_STORAGE_KEY = 'corvus.railWidth'
 const PANEL_WIDTH_STORAGE_KEY = 'corvus.panelWidth'
 const MIN_MAIN_WIDTH = 360
@@ -77,6 +88,12 @@ export function App() {
   const [railOpen, setRailOpen] = useState(false)
   const railToggleRef = useRef<HTMLButtonElement | null>(null)
   const railCloseRef = useRef<HTMLButtonElement | null>(null)
+  const railHideRef = useRef<HTMLButtonElement | null>(null)
+  // Docked rail on wide screens: collapsible, remembered. Below 820px it is a drawer instead.
+  const [railCollapsed, setRailCollapsed] = useState(
+    () => readStored(RAIL_STORAGE_KEY) === 'collapsed',
+  )
+  const railDocked = !railDrawerMode && !railCollapsed
   const panelToggleRef = useRef<HTMLButtonElement | null>(null)
   const [draft, setDraft] = useState<ChatDraft | null>(null)
 
@@ -118,6 +135,15 @@ export function App() {
     },
     [drawerMode, railDrawerMode],
   )
+
+  const collapseRail = useCallback((collapsed: boolean, restoreFocus = false) => {
+    setRailCollapsed(collapsed)
+    writeStored(RAIL_STORAGE_KEY, collapsed ? 'collapsed' : 'open')
+    // The button pressed goes away, so focus moves to its counterpart.
+    if (restoreFocus) {
+      requestAnimationFrame(() => (collapsed ? railToggleRef : railHideRef).current?.focus())
+    }
+  }, [])
 
   const openRail = useCallback(() => {
     if (drawerMode) setPanelOpen(false)
@@ -395,7 +421,7 @@ export function App() {
     minWidth: 320,
     maxWidth: 680,
     direction: 'left',
-    getMaxWidth: () => window.innerWidth - railResize.width - MIN_MAIN_WIDTH,
+    getMaxWidth: () => window.innerWidth - (railDocked ? railResize.width : 0) - MIN_MAIN_WIDTH,
   })
 
   const panelWidthRef = useRef(panelResize.width)
@@ -403,10 +429,13 @@ export function App() {
 
   const shellStyle = {
     '--rail-width': `${railResize.width}px`,
+    // What the docked rail takes from the row; 0 when collapsed or a drawer.
+    '--rail-space': railDocked ? `${railResize.width}px` : '0px',
     '--panel-width': `${panelResize.width}px`,
   } as CSSProperties
 
-  // Global workbench shortcuts: Cmd/Ctrl+K (palette), Cmd/Ctrl+\ (panel), Alt+N (new chat), ? (shortcuts).
+  // Global workbench shortcuts: Cmd/Ctrl+K (palette), Cmd/Ctrl+B (sidebar), Cmd/Ctrl+\ (panel),
+  // Alt+N (new chat), ? (shortcuts).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
@@ -414,6 +443,16 @@ export function App() {
       if ((event.metaKey || event.ctrlKey) && key === 'k') {
         event.preventDefault()
         setPaletteOpen((open) => !open)
+        return
+      }
+      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && key === 'b') {
+        event.preventDefault()
+        if (railDrawerMode) {
+          if (railOpen) closeRail(true)
+          else openRail()
+        } else {
+          collapseRail(!railCollapsed)
+        }
         return
       }
       if ((event.metaKey || event.ctrlKey) && event.key === '\\') {
@@ -444,7 +483,18 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [panelAvailable, panelVisible, showPanel, handleNewChat])
+  }, [
+    panelAvailable,
+    panelVisible,
+    showPanel,
+    handleNewChat,
+    railDrawerMode,
+    railOpen,
+    railCollapsed,
+    closeRail,
+    openRail,
+    collapseRail,
+  ])
 
   // Esc closes overlays on narrow screens (panel or rail drawer), otherwise the open file.
   useEffect(() => {
@@ -526,9 +576,15 @@ export function App() {
 
         <aside
           id="app-left-rail"
-          className={railOpen ? 'left-rail left-rail--open' : 'left-rail'}
+          className={[
+            'left-rail',
+            railOpen ? 'left-rail--open' : '',
+            railCollapsed ? 'left-rail--collapsed' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           aria-label="Navigation"
-          inert={railDrawerMode && !railOpen}
+          inert={railDrawerMode ? !railOpen : railCollapsed}
         >
           <div className="rail-brand">
             <span className="wordmark">
@@ -548,15 +604,29 @@ export function App() {
                   <SquarePen size={16} aria-hidden="true" />
                 </button>
               </Hint>
-              <button
-                ref={railCloseRef}
-                type="button"
-                className="btn btn--ghost btn--icon rail-close-btn"
-                aria-label="Close navigation"
-                onClick={() => closeRail(true)}
-              >
-                <X size={16} aria-hidden="true" />
-              </button>
+              {railDrawerMode ? (
+                <button
+                  ref={railCloseRef}
+                  type="button"
+                  className="btn btn--ghost btn--icon"
+                  aria-label="Close navigation"
+                  onClick={() => closeRail(true)}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              ) : (
+                <Hint label="Hide sidebar" side="bottom">
+                  <button
+                    ref={railHideRef}
+                    type="button"
+                    className="btn btn--ghost btn--icon"
+                    aria-label="Hide sidebar"
+                    onClick={() => collapseRail(true, true)}
+                  >
+                    <PanelLeftClose size={16} aria-hidden="true" />
+                  </button>
+                </Hint>
+              )}
             </div>
           </div>
 
@@ -608,17 +678,47 @@ export function App() {
         <div className="app-content">
           <header className="top-bar">
             <div className="top-bar-left">
-              <button
-                ref={railToggleRef}
-                type="button"
-                className="btn btn--ghost btn--icon rail-toggle-btn"
-                aria-label="Open navigation"
-                aria-expanded={railOpen}
-                aria-controls="app-left-rail"
-                onClick={openRail}
-              >
-                <Menu size={16} aria-hidden="true" />
-              </button>
+              {railDrawerMode ? (
+                <button
+                  ref={railToggleRef}
+                  type="button"
+                  className="btn btn--ghost btn--icon"
+                  aria-label="Open navigation"
+                  aria-expanded={railOpen}
+                  aria-controls="app-left-rail"
+                  onClick={openRail}
+                >
+                  <Menu size={16} aria-hidden="true" />
+                </button>
+              ) : (
+                railCollapsed && (
+                  <>
+                    <Hint label="Show sidebar" side="bottom" align="start">
+                      <button
+                        ref={railToggleRef}
+                        type="button"
+                        className="btn btn--ghost btn--icon"
+                        aria-label="Show sidebar"
+                        aria-expanded={false}
+                        aria-controls="app-left-rail"
+                        onClick={() => collapseRail(false, true)}
+                      >
+                        <PanelLeft size={16} aria-hidden="true" />
+                      </button>
+                    </Hint>
+                    <Hint label="New chat" side="bottom">
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--icon"
+                        aria-label="New chat"
+                        onClick={handleNewChat}
+                      >
+                        <SquarePen size={16} aria-hidden="true" />
+                      </button>
+                    </Hint>
+                  </>
+                )
+              )}
 
               <nav className="breadcrumb" aria-label="Current location">
                 {route.view === 'sources' ? (
@@ -848,6 +948,10 @@ export function App() {
           onOpenSources={handleOpenSources}
           onTogglePanel={() => {
             if (panelAvailable) showPanel(!panelVisible)
+          }}
+          onToggleSidebar={() => {
+            if (railDrawerMode) openRail()
+            else collapseRail(!railCollapsed)
           }}
           onSetTheme={setTheme}
           onOpenShortcuts={() => setShortcutsOpen(true)}

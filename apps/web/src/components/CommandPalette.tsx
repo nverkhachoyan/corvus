@@ -16,6 +16,7 @@ import {
   MessageSquare,
   Monitor,
   Moon,
+  PanelLeft,
   PanelRight,
   Search,
   SquarePen,
@@ -42,6 +43,7 @@ type CommandPaletteProps = {
   onOpenTool: (kind: ArtifactKind) => void
   onOpenSources: () => void
   onTogglePanel: () => void
+  onToggleSidebar: () => void
   onSetTheme: (theme: ThemePreference) => void
   onOpenShortcuts: () => void
 }
@@ -101,6 +103,7 @@ export function CommandPalette({
   onOpenTool,
   onOpenSources,
   onTogglePanel,
+  onToggleSidebar,
   onSetTheme,
   onOpenShortcuts,
 }: CommandPaletteProps) {
@@ -279,6 +282,17 @@ export function CommandPalette({
         },
       },
       {
+        id: 'act:sidebar',
+        group: 'Actions',
+        title: 'Toggle sidebar',
+        meta: '⌘B',
+        icon: <PanelLeft size={14} aria-hidden="true" />,
+        onSelect: () => {
+          onToggleSidebar()
+          onClose()
+        },
+      },
+      {
         id: 'act:panel',
         group: 'Actions',
         title: 'Toggle Library & File panel',
@@ -363,6 +377,7 @@ export function CommandPalette({
     onOpenTool,
     onOpenSources,
     onTogglePanel,
+    onToggleSidebar,
     onSetTheme,
     onOpenShortcuts,
   ])

@@ -378,6 +378,12 @@ a:focus-visible {
 }
 
 /* App Shell */
+@media (min-width: 821px) {
+  .left-rail--collapsed {
+    display: none;
+  }
+}
+
 .app-shell {
   position: relative;
   display: flex;
@@ -482,11 +488,6 @@ a:focus-visible {
   border-radius: var(--radius-md);
   background: var(--primary-fill);
   color: var(--on-primary);
-}
-
-.rail-close-btn,
-.rail-toggle-btn {
-  display: none;
 }
 
 .rail-backdrop {
@@ -2048,7 +2049,7 @@ a:focus-visible {
 /* Side panel: Library and File tabs beside the main view */
 .side-panel {
   position: relative;
-  width: clamp(320px, var(--panel-width, 420px), calc(100vw - var(--rail-width, 248px) - 360px));
+  width: clamp(320px, var(--panel-width, 420px), calc(100vw - var(--rail-space, 248px) - 360px));
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -4747,11 +4748,6 @@ a:focus-visible {
 
   .rail-resize-handle {
     display: none;
-  }
-
-  .rail-close-btn,
-  .rail-toggle-btn {
-    display: inline-flex;
   }
 
   .rail-backdrop {
