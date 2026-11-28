@@ -202,7 +202,7 @@ in the same commit that finishes it.
 
 ## Phase E: large components
 
-- [ ] **21** `refactor(web): turn reducer and useTurn`
+- [x] **21** `refactor(web): turn reducer and useTurn`
       (`features/chat/turn.logic.ts` with tests: event sequences, failure,
       interruption, a message landing after `done`; `useTurn.ts` handles
       send, attach, stop and detach).

@@ -1,0 +1,294 @@
+import type { MessageDto, ThreadDetailDto, ThreadDto, TurnStreamEvent } from '@corvus/shared'
+import { useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import {
+  attachTurn,
+  cancelTurn,
+  createThread,
+  getThread,
+  HttpError,
+  streamTurn,
+} from '../../api/client.ts'
+import { queryKeys } from '../../api/keys.ts'
+import { seedThreadDetail, setThreadRunning, upsertThreadMessage } from '../../api/threads.ts'
+import { savedArtifacts } from '../../lib/artifacts.ts'
+import { navigate } from '../../state/route.ts'
+import { IDLE_TURN_STATE, turnEvents, turnReducer } from './turn.logic.ts'
+
+export type TurnSendOptions = {
+  provider: string | null
+  model: string
+  effort: string
+  fastMode: boolean
+}
+
+function abortController(ref: { current: AbortController | null }): void {
+  const controller = ref.current
+  ref.current = null
+  controller?.abort()
+}
+
+export function useTurn(
+  threadId: string | null,
+  options?: {
+    onSendStart?: () => void
+  },
+) {
+  const queryClient = useQueryClient()
+  const [state, dispatch] = useReducer(turnReducer, IDLE_TURN_STATE)
+  const [pendingMessages, setPendingMessages] = useState<MessageDto[]>([])
+
+  /** The stream this hook is reading. Aborting it only detaches; the server keeps the turn. */
+  const streamAbortRef = useRef<AbortController | null>(null)
+  /** Thread of the turn being shown, for Stop and cache updates. */
+  const turnThreadIdRef = useRef<string | null>(null)
+  const onSendStartRef = useRef(options?.onSendStart)
+  onSendStartRef.current = options?.onSendStart
+
+  const detach = useCallback(() => {
+    const prevTurnThreadId = turnThreadIdRef.current
+    if (streamAbortRef.current !== null) {
+      abortController(streamAbortRef)
+      if (prevTurnThreadId) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.thread(prevTurnThreadId) })
+      }
+    }
+    turnThreadIdRef.current = null
+    dispatch({ type: 'reset' })
+    setPendingMessages([])
+  }, [queryClient])
+
+  useEffect(() => {
+    // Switching into the thread we just created keeps the active stream intact.
+    if (
+      threadId !== null &&
+      streamAbortRef.current !== null &&
+      turnThreadIdRef.current === threadId
+    ) {
+      return
+    }
+    detach()
+  }, [threadId, detach])
+
+  useEffect(() => {
+    return () => abortController(streamAbortRef)
+  }, [])
+
+  // Refresh the library as soon as a running turn saves something, not only when it ends.
+  const liveSavedCount = savedArtifacts(turnEvents(state)).length
+  useEffect(() => {
+    if (liveSavedCount > 0) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.artifacts })
+    }
+  }, [liveSavedCount, queryClient])
+
+  const consumeTurn = useCallback(
+    async (
+      controller: AbortController,
+      read: (onEvent: (event: TurnStreamEvent) => void, signal: AbortSignal) => Promise<void>,
+      optimisticId: number | null,
+    ) => {
+      const isCurrent = () => streamAbortRef.current === controller
+
+      try {
+        await read((streamEvent) => {
+          if (!isCurrent()) return
+          if (streamEvent.type === 'user_message') {
+            const targetId = turnThreadIdRef.current
+            if (targetId) {
+              upsertThreadMessage(queryClient, targetId, streamEvent.message, optimisticId)
+            } else {
+              setPendingMessages((prev) => {
+                if (optimisticId !== null && prev.some((m) => m.id === optimisticId)) {
+                  return prev.map((m) => (m.id === optimisticId ? streamEvent.message : m))
+                }
+                if (prev.some((m) => m.id === streamEvent.message.id)) return prev
+                return [...prev, streamEvent.message]
+              })
+            }
+            return
+          }
+
+          if (streamEvent.type === 'assistant_message') {
+            const targetId = turnThreadIdRef.current
+            if (targetId) {
+              upsertThreadMessage(queryClient, targetId, streamEvent.message)
+            }
+          }
+
+          dispatch({ type: 'stream', event: streamEvent })
+        }, controller.signal)
+
+        if (isCurrent()) {
+          dispatch({ type: 'stream_end' })
+        }
+      } catch (err: unknown) {
+        if (!isCurrent()) return
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          dispatch({ type: 'abort' })
+        } else {
+          const message = err instanceof Error ? err.message : 'Request failed'
+          dispatch({ type: 'fail', error: message })
+        }
+      } finally {
+        const finishedThreadId = turnThreadIdRef.current
+        if (isCurrent()) {
+          streamAbortRef.current = null
+          if (finishedThreadId) {
+            setThreadRunning(queryClient, finishedThreadId, false)
+            void queryClient.invalidateQueries({ queryKey: queryKeys.thread(finishedThreadId) })
+          }
+        }
+        void queryClient.invalidateQueries({ queryKey: queryKeys.threads })
+        void queryClient.invalidateQueries({ queryKey: queryKeys.status })
+        void queryClient.invalidateQueries({ queryKey: queryKeys.artifacts })
+      }
+    },
+    [queryClient],
+  )
+
+  /** Shows a turn that is already running on the server (e.g. after switching back). */
+  const attach = useCallback(
+    (target: string) => {
+      if (streamAbortRef.current) return
+      const controller = new AbortController()
+      streamAbortRef.current = controller
+      turnThreadIdRef.current = target
+      dispatch({ type: 'start' })
+      void consumeTurn(
+        controller,
+        async (onEvent, signal) => {
+          try {
+            await attachTurn(target, onEvent, signal)
+          } catch (err: unknown) {
+            if (!(err instanceof HttpError && err.status === 404)) throw err
+            // It finished between loading the thread and attaching: show the stored result.
+            const fresh = await getThread(target, signal)
+            if (streamAbortRef.current === controller) {
+              queryClient.setQueryData<ThreadDetailDto>(queryKeys.thread(target), fresh)
+            }
+          }
+        },
+        null,
+      )
+    },
+    [consumeTurn, queryClient],
+  )
+
+  const send = useCallback(
+    async (text: string, sendOptions: TurnSendOptions) => {
+      if (streamAbortRef.current) return
+
+      const controller = new AbortController()
+      streamAbortRef.current = controller
+      turnThreadIdRef.current = threadId
+
+      let activeThreadId = threadId
+      const optimisticId = -Date.now()
+      const optimisticUserMessage: MessageDto = {
+        id: optimisticId,
+        threadId: activeThreadId ?? 'pending',
+        role: 'user',
+        content: text,
+        events: [],
+        model: null,
+        effort: sendOptions.effort === 'default' ? null : sendOptions.effort,
+        fastMode: sendOptions.fastMode,
+        createdAt: new Date().toISOString(),
+      }
+
+      if (activeThreadId !== null) {
+        setThreadRunning(queryClient, activeThreadId, true)
+        upsertThreadMessage(queryClient, activeThreadId, optimisticUserMessage)
+      } else {
+        setPendingMessages((prev) => [...prev, optimisticUserMessage])
+      }
+      dispatch({ type: 'start' })
+      onSendStartRef.current?.()
+
+      await consumeTurn(
+        controller,
+        async (onEvent, signal) => {
+          if (activeThreadId === null) {
+            const created = await createThread(
+              sendOptions.provider
+                ? {
+                    provider: sendOptions.provider,
+                    model: sendOptions.model,
+                    effort: sendOptions.effort,
+                    fastMode: sendOptions.fastMode,
+                  }
+                : {
+                    model: sendOptions.model,
+                    effort: sendOptions.effort,
+                    fastMode: sendOptions.fastMode,
+                  },
+            )
+            activeThreadId = created.id
+            if (signal.aborted) return
+            turnThreadIdRef.current = created.id
+            // Seed the cache entry before navigating so the new thread renders with no loading flash.
+            seedThreadDetail(queryClient, { ...created, running: true }, [
+              { ...optimisticUserMessage, threadId: created.id },
+            ])
+            setPendingMessages([])
+            queryClient.setQueryData<ThreadDto[]>(queryKeys.threads, (prev) => [
+              created,
+              ...(prev ?? []).filter((t) => t.id !== created.id),
+            ])
+            navigate({ view: 'chat', threadId: created.id }, { replace: true })
+          }
+          await streamTurn(
+            activeThreadId,
+            {
+              text,
+              ...(sendOptions.provider ? { provider: sendOptions.provider } : {}),
+              model: sendOptions.model,
+              effort: sendOptions.effort,
+              fastMode: sendOptions.fastMode,
+            },
+            onEvent,
+            signal,
+          )
+        },
+        optimisticId,
+      )
+    },
+    [threadId, consumeTurn, queryClient],
+  )
+
+  const stop = useCallback(() => {
+    const controller = streamAbortRef.current
+    const target = turnThreadIdRef.current
+    if (!controller) return
+    if (target === null) {
+      // The thread is still being created; nothing is running on the server yet.
+      controller.abort()
+      return
+    }
+    // The server ends the stream with an interrupted `done` once the turn stops.
+    cancelTurn(target)
+      .then((result) => {
+        if (!result.cancelled) controller.abort()
+      })
+      .catch(() => controller.abort())
+  }, [])
+
+  const isBusy = useCallback(() => streamAbortRef.current !== null, [])
+  const isStreamingFor = useCallback(
+    (id: string | null) =>
+      id !== null && streamAbortRef.current !== null && turnThreadIdRef.current === id,
+    [],
+  )
+
+  return {
+    state,
+    pendingMessages,
+    send,
+    attach,
+    stop,
+    detach,
+    isBusy,
+    isStreamingFor,
+  }
+}
