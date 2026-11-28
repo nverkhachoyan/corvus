@@ -20,5 +20,5 @@ bottom with one line on why they matter.
   also make a "study template" repo possible.
 - Commit-triggered suggestions ("you finished an exercise; want a quiz?").
 - Remote git sources: clone plus scheduled pull.
-- An MCP server so coding harnesses can call Corvus tools.
 - Choosing a different model per task.
+- More harness providers (Codex, Gemini CLI), each after checking vendor terms.

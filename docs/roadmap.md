@@ -35,12 +35,26 @@ repo was searchable about 0.4 s after it was written, edits and deletes likewise
 ## Milestone 2: Agent chat ← current
 
 **Done test:** most eval questions cite the right files, and a new chat
-mentions the latest work without being asked.
+mentions the latest work without being asked, using Claude Code with no API
+key.
 
-- Agent tools wrapping milestone 1, workspace digest, AI SDK tool loop
-- Threads and messages stored; past chats indexed as a `chats` source
+### 2a: Tools, MCP server, first harness (CLI only)
+
+- [ ] `agent/tools.ts`: shared tool definitions
+- [ ] `corvus mcp`: stdio MCP server with live index
+- [ ] Research how T3 Code drives provider CLIs (`docs/research/`)
+- [ ] Provider interface, normalized events, `corvus providers` detection
+- [ ] Claude Code harness provider with recorded-output tests
+- [ ] Workspace digest and system prompt
+- [ ] Threads and messages stored; `corvus chat` in the terminal
+- [ ] Eval runner: ask each question, check the cited refs
+
+### 2b: Second provider kind and the web UI
+
+- Grok CLI harness provider
+- OpenRouter API provider through the AI SDK (proves the interface)
+- Past chats indexed as a `chats` source
 - HTTP + SSE; `apps/web` with Sources and Chat views; citations open the source
-- An eval runner script that asks each question and checks the cited refs
 
 ## Milestone 3: Quizzes and flashcards
 

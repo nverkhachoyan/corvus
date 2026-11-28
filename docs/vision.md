@@ -12,7 +12,8 @@ when. On top of that it offers:
 
 - an **agent you can chat with** that can search and read your repo and knows
   what you worked on recently, so you don't need a coding harness just to talk
-  about your studying;
+  about your studying. It runs on an agent CLI you already have (such as Claude
+  Code) or on an API key;
 - **quizzes and flashcards** generated from exactly the material you choose,
   each with citations back to the source lines and file versions it used.
 
@@ -58,8 +59,8 @@ In scope:
 - Cloning, pulling or webhooks for remote repos.
 - Embeddings or vector search. Lexical search plus tools comes first.
 - Background jobs, or generating content automatically on commit.
-- A model-agnostic provider layer beyond what the AI SDK already gives.
-- An MCP server, mobile app, mind maps, slides, or graphs.
+- Providers beyond Claude Code, Grok CLI and one API route (OpenRouter).
+- A mobile app, mind maps, slides, or graphs.
 
 ## Measures of success
 

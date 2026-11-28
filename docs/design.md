@@ -18,7 +18,7 @@ One Node process on the machine that holds the study repo. It binds to
                        │            └──────▶ store ◀──┘               │
                        └───────── data/corvus.db, data/uploads/ ──────┘
                                      │
-                                  Gemini (via the AI SDK)
+                     agent CLIs via `corvus mcp`, or APIs via the AI SDK
 ```
 
 No queue, no worker process, no separate packages until a second consumer exists.
@@ -84,28 +84,55 @@ interface Source {
 
 ## Agent
 
-Each chat turn runs a tool loop through the AI SDK, streamed to the browser.
+A chat turn goes to a **provider**, which streams normalized events (text,
+tool call, tool result, done, error) back to the caller. See ADR-0003.
 
-**Tools** (all read-only except `generate`, which writes only to Corvus's store):
+- **Harness providers** spawn an installed agent CLI headless (Claude Code
+  first, then Grok CLI). The CLI connects to `corvus mcp` for tools, runs in a
+  scratch directory with built-in edit and shell tools disabled, and gets the
+  system prompt and workspace digest through its prompt flags.
+- **API providers** use the Vercel AI SDK (OpenRouter first). Corvus runs the
+  tool loop with the same tools.
 
-| Tool                             | Returns                                              |
-| -------------------------------- | ---------------------------------------------------- |
-| `search(query, roles?, limit?)`  | ranked chunks with refs and snippets                 |
-| `read(ref)`                      | live file text, line-numbered, capped in size        |
-| `list(ref)`                      | directory entries                                    |
-| `recent_changes(since?)`         | commits (message + file stats) and uncommitted files |
-| `generate(kind, scope, options)` | runs a generator and returns the artifact id         |
+```ts
+interface ChatProvider {
+  readonly id: string // 'claude-code', 'grok', 'openrouter', ...
+  detect(): Promise<{ available: boolean; detail: string }>
+  turn(input: {
+    system: string
+    messages: ChatMessage[]
+    resume?: string
+    signal: AbortSignal
+  }): AsyncIterable<ChatEvent>
+}
+```
+
+**Tools** are defined once in `agent/tools.ts` and exposed both to the API tool
+loop and through the MCP server. All are read-only on sources; `save_*` tools
+write only to Corvus's store.
+
+| Tool                                      | Returns                                              |
+| ----------------------------------------- | ---------------------------------------------------- |
+| `sources()`                               | registered sources and what their roles mean         |
+| `search(query, roles?, sources?, limit?)` | ranked chunks with refs and snippets                 |
+| `read(ref)`                               | live file text, line-numbered, capped in size        |
+| `list(ref)`                               | directory entries                                    |
+| `recent_changes(source?, since?)`         | commits (message + file stats) and uncommitted files |
+| `save_quiz`, `save_flashcards` (M3)       | validates and stores an artifact with provenance     |
+
+**MCP server:** `corvus mcp` serves the tools over stdio. On start it runs a
+catch-up index and watches all sources, so a CLI session always sees current
+work. It also lets a coding harness in the study repo use Corvus directly.
 
 **Workspace digest:** built in code at the start of each thread, with no model
 call. It holds commits since the thread's last-seen SHA, uncommitted files, and
 the newest progress notes (files with the `progress` role). It goes into the
 system prompt and stays small: messages and stats, no diffs.
 
-**Continuity:** threads and messages are stored. Past messages are indexed as a
-built-in `chats` source so the agent can search earlier discussions.
-
-**Model:** Gemini through the Vercel AI SDK, with model ids set by environment
-variables. One API key for v1.
+**Continuity:** threads and messages are stored by Corvus. A provider's own
+session id is kept on the thread as a resume hint only. Past messages are
+indexed as a built-in `chats` source so the agent can search earlier
+discussions.
 
 ## Generators
 
@@ -154,6 +181,6 @@ web app first needs them.
 ## Configuration
 
 Environment variables, read once in `config.ts`: `CORVUS_DATA_DIR`
-(default `./data`), `CORVUS_PORT`, `GOOGLE_GENERATIVE_AI_API_KEY`,
-`CORVUS_CHAT_MODEL`, `CORVUS_GEN_MODEL`. Sources are registered through the
+(default `./data`), `CORVUS_PORT`, `CORVUS_PROVIDER` (default: first
+available), and API keys only for API providers (e.g. `OPENROUTER_API_KEY`). Sources are registered through the
 CLI or API and stored in SQLite.
