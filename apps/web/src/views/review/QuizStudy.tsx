@@ -65,10 +65,6 @@ type SaveState =
   | { status: 'idle' | 'saving' | 'saved' }
   | { status: 'error'; message: string; answers: (number | null)[] }
 
-function letter(index: number): string {
-  return String.fromCharCode(65 + index)
-}
-
 /** `1`–`9` or `a`–`i` as a 0-based choice position. */
 function choiceKeyIndex(key: string): number | null {
   if (/^[1-9]$/.test(key)) return Number(key) - 1
@@ -435,7 +431,6 @@ function QuestionScreen({
       : chosen === q.answer
         ? 'right'
         : 'wrong'
-  const answerPos = order.indexOf(q.answer)
   const answerText = q.choices[q.answer] ?? ''
   const last = isRunComplete(run)
 
@@ -474,7 +469,7 @@ function QuestionScreen({
         {verdict === 'right'
           ? 'Correct.'
           : verdict
-            ? `${verdict === 'wrong' ? 'Incorrect' : 'Skipped'}. The answer is ${letter(answerPos)}: ${plainSummary(answerText)}`
+            ? `${verdict === 'wrong' ? 'Incorrect' : 'Skipped'}. The answer is: ${plainSummary(answerText)}`
             : ''}
       </p>
       <div key={qi} className="study-question">
@@ -495,7 +490,7 @@ function QuestionScreen({
             if (typeof next === 'number') onSelect(next)
           }}
         >
-          {order.map((ci, displayIdx) => {
+          {order.map((ci) => {
             const choice = q.choices[ci]
             if (choice === undefined) return null
             const state = !run.checked
@@ -513,12 +508,10 @@ function QuestionScreen({
               >
                 <span className="study-choice-key" aria-hidden="true">
                   {state === 'right' ? (
-                    <Check size={15} strokeWidth={2.5} />
+                    <Check size={13} strokeWidth={3} />
                   ) : state === 'wrong' ? (
-                    <X size={15} strokeWidth={2.5} />
-                  ) : (
-                    letter(displayIdx)
-                  )}
+                    <X size={13} strokeWidth={3} />
+                  ) : null}
                 </span>
                 <Markdown
                   className="markdown--inline study-choice-text"
@@ -541,7 +534,7 @@ function QuestionScreen({
                   ? 'Correct'
                   : verdict === 'wrong'
                     ? 'Not quite'
-                    : `The answer is ${letter(answerPos)}`}
+                    : "Here's the answer"}
               </span>
             </p>
             <div className="study-explanation">
@@ -637,9 +630,7 @@ function ResultsScreen({
           {correct}
           <span className="study-score-of">/{total}</span>
         </p>
-        <p className="study-score-label">
-          {correct === total ? 'All correct' : `${formatScore(correct / total)} correct`}
-        </p>
+        {correct === total && <p className="study-score-label">All correct</p>}
         {note && <p className="study-score-note">{note}</p>}
         {save.status === 'error' && (
           <p className="study-score-error" role="alert">

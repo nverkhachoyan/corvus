@@ -2,7 +2,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
 import type { ArtifactKind } from '@corvus/shared'
-import { Check, Layers, ListChecks, Sparkles, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import {
   DEFAULT_SCOPE,
@@ -18,27 +18,14 @@ export type GenerateTool = { kind: ArtifactKind; topic: string }
 type GenerateDialogProps = {
   tool: GenerateTool
   sourceIds: readonly string[]
-  /** Where the request will run, e.g. "Runs in this chat." */
-  hint: string
   onGenerate: (message: string) => void
   onClose: () => void
 }
 
 const TITLE: Record<ArtifactKind, string> = { quiz: 'Quiz', flashcards: 'Flashcards' }
-const ICON = { quiz: ListChecks, flashcards: Layers } as const
-
-const EXAMPLES: Record<ArtifactKind, string[]> = {
-  quiz: [
-    "this week's chapter 6 work",
-    'sysprog:exercises/chapter05/main.c',
-    'indirect blocks and extents, only what I wrote notes on',
-    '20 questions on file I/O system calls',
-  ],
-  flashcards: [
-    'the terms in my chapter 6 notes',
-    'every system call I used this week, with its errors',
-    'sysprog:exercises/chapter04/README.md',
-  ],
+const EXAMPLE: Record<ArtifactKind, string> = {
+  quiz: 'e.g. indirect blocks, only what I wrote notes on',
+  flashcards: 'e.g. the terms in my chapter 6 notes',
 }
 
 type Option<T extends string> = { value: T; label: string }
@@ -69,7 +56,8 @@ function ChoiceGroup<T extends string>({
         name={name}
         value={value}
         onValueChange={(next) => {
-          if (typeof next === 'string') onChange(next as T)
+          const picked = options.find((o) => o.value === next)
+          if (picked) onChange(picked.value)
         }}
       >
         {options.map((option) => {
@@ -91,13 +79,7 @@ function ChoiceGroup<T extends string>({
 }
 
 /** The modal behind a Library tool tile: a few choices, then one chat message. */
-export function GenerateDialog({
-  tool,
-  sourceIds,
-  hint,
-  onGenerate,
-  onClose,
-}: GenerateDialogProps) {
+export function GenerateDialog({ tool, sourceIds, onGenerate, onClose }: GenerateDialogProps) {
   const topicRef = useRef<HTMLTextAreaElement | null>(null)
   const [topic, setTopic] = useState(tool.topic)
   const [size, setSize] = useState<GenerateSize>('standard')
@@ -112,9 +94,7 @@ export function GenerateDialog({
   }, [])
 
   const { kind } = tool
-  const Icon = ICON[kind]
   const counts = SIZE_COUNTS[kind]
-  const noun = kind === 'quiz' ? 'questions' : 'cards'
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault()
@@ -134,9 +114,6 @@ export function GenerateDialog({
         <Dialog.Popup className="gen-dialog" initialFocus={topicRef}>
           <form className="gen-dialog-form" onSubmit={handleSubmit}>
             <header className="gen-dialog-head">
-              <span className="lib-tool-icon" aria-hidden="true">
-                <Icon size={16} />
-              </span>
               <Dialog.Title className="gen-dialog-title">{TITLE[kind]}</Dialog.Title>
               <Dialog.Close
                 type="button"
@@ -194,9 +171,9 @@ export function GenerateDialog({
                   id="gen-topic"
                   ref={topicRef}
                   className="textarea gen-dialog-textarea"
-                  rows={5}
+                  rows={3}
                   value={topic}
-                  placeholder={`Things to try:\n${EXAMPLES[kind].map((e) => `• ${e}`).join('\n')}`}
+                  placeholder={EXAMPLE[kind]}
                   onChange={(event) => setTopic(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
@@ -204,22 +181,17 @@ export function GenerateDialog({
                     }
                   }}
                 />
-                <span className="form-help">
-                  A chapter, topic, time span, file or ref; a count here overrides the {noun}{' '}
-                  setting. Left empty, it covers {DEFAULT_SCOPE}.
-                </span>
+                <span className="form-help">Leave empty for {DEFAULT_SCOPE}.</span>
               </div>
             </div>
 
             <footer className="gen-dialog-foot">
-              <span className="gen-dialog-hint">{hint}</span>
               <Dialog.Close type="button" className="btn btn--ghost">
                 Cancel
               </Dialog.Close>
               <Hint label="Generate (Ctrl+Enter)" side="top" align="end">
-                <button type="submit" className="btn btn--primary">
-                  <Sparkles size={14} aria-hidden="true" />
-                  <span>Generate</span>
+                <button type="submit" className="btn btn--primary gen-dialog-submit">
+                  Generate
                 </button>
               </Hint>
             </footer>

@@ -34,6 +34,7 @@ import { ShortcutsDialog } from './components/ShortcutsDialog.tsx'
 import { type PanelTab, SidePanel } from './components/SidePanel.tsx'
 import { ThemeSwitch } from './components/ThemeSwitch.tsx'
 import { ThreadList } from './components/ThreadList.tsx'
+import { ThreadMenu } from './components/ThreadMenu.tsx'
 import { useResizableWidth } from './lib/resize.ts'
 import { formatRoute, type Route, useHashRoute } from './lib/router.ts'
 import { readStored, useMediaQuery, writeStored } from './lib/storage.ts'
@@ -83,7 +84,6 @@ export function App() {
   const knownArtifactIdsRef = useRef<ReadonlySet<string> | null>(null)
 
   const [activeThreadTitle, setActiveThreadTitle] = useState<string | null>(null)
-  const [reviewTitle, setReviewTitle] = useState<string | null>(null)
   const railDrawerMode = useMediaQuery(RAIL_DRAWER_QUERY)
   const [railOpen, setRailOpen] = useState(false)
   const railToggleRef = useRef<HTMLButtonElement | null>(null)
@@ -143,6 +143,8 @@ export function App() {
 
   // A file belongs to the view that opened it: leaving the view closes it, unless explicitly preserved.
   const routeKey = formatRoute(route)
+  const [renaming, setRenaming] = useState(false)
+  const [renameValue, setRenameValue] = useState('')
   const preserveFileRef = useRef(false)
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the view changes
   useEffect(() => {
@@ -153,6 +155,9 @@ export function App() {
     setFileRef(null)
     setPanelTab('library')
     if (drawerMode) setPanelOpen(false)
+    // A drawer left open would cover the view you just moved to (browser back, the palette).
+    setRailOpen(false)
+    setRenaming(false)
   }, [routeKey])
 
   const fetchStatus = useCallback(async (signal?: AbortSignal) => {
@@ -353,10 +358,6 @@ export function App() {
     (kind: ArtifactKind, ref: string) => setGenerateTool({ kind, topic: ref }),
     [],
   )
-  const generateHint =
-    route.view === 'chat' && route.threadId
-      ? 'Runs in this chat, so you can refine it there.'
-      : 'Starts a new chat, so you can watch it work.'
 
   const handleDraftConsumed = useCallback(() => setDraft(null), [])
 
@@ -492,15 +493,34 @@ export function App() {
     route.view === 'chat' && route.threadId
       ? (activeThreadTitle ?? activeThreadListTitle ?? 'Untitled')
       : null
+  const activeThread = activeThreadId ? threads.find((t) => t.id === activeThreadId) : undefined
+
+  function startTopBarRename(): void {
+    setRenameValue(chatTitle ?? '')
+    setRenaming(true)
+  }
+
+  async function commitTopBarRename(): Promise<void> {
+    setRenaming(false)
+    const next = renameValue.trim()
+    if (!activeThreadId || !next || next === chatTitle) return
+    try {
+      await handleRenameThread(activeThreadId, next)
+    } catch {
+      await fetchThreads()
+    }
+  }
 
   return (
     <Tooltip.Provider delay={350} closeDelay={0}>
       <div
-        className={
-          railResize.dragging || panelResize.dragging
-            ? 'app-shell app-shell--resizing'
-            : 'app-shell'
-        }
+        className={[
+          'app-shell',
+          railResize.dragging || panelResize.dragging ? 'app-shell--resizing' : '',
+          route.view === 'review' ? 'app-shell--review' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
         style={shellStyle}
       >
         {railOpen && railDrawerMode && (
@@ -657,25 +677,38 @@ export function App() {
                 {route.view === 'sources' ? (
                   <span className="breadcrumb-root">Sources</span>
                 ) : route.view === 'review' ? (
-                  <>
-                    <span className="breadcrumb-root">Library</span>
-                    {reviewTitle && (
-                      <>
-                        <span className="breadcrumb-sep" aria-hidden="true">
-                          /
-                        </span>
-                        <span className="breadcrumb-leaf" title={reviewTitle}>
-                          {reviewTitle}
-                        </span>
-                      </>
-                    )}
-                  </>
+                  <span className="breadcrumb-root">Library</span>
+                ) : renaming ? (
+                  <input
+                    // biome-ignore lint/a11y/noAutofocus: opened on purpose from the chat menu
+                    autoFocus
+                    className="top-bar-rename"
+                    aria-label="Rename chat"
+                    value={renameValue}
+                    maxLength={200}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => setRenameValue(e.target.value)}
+                    onBlur={() => void commitTopBarRename()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur()
+                      if (e.key === 'Escape') {
+                        e.preventDefault()
+                        setRenaming(false)
+                      }
+                    }}
+                  />
                 ) : (
                   <span className="breadcrumb-title" title={chatTitle ?? undefined}>
                     {chatTitle ?? 'New chat'}
                   </span>
                 )}
               </nav>
+              {activeThread && !renaming && (
+                <ThreadMenu
+                  onRename={startTopBarRename}
+                  onDelete={() => handleDeleteThread(activeThread)}
+                />
+              )}
             </div>
 
             <div className="top-bar-right">
@@ -747,7 +780,6 @@ export function App() {
                   sourceIds={sourceIds}
                   activeRef={fileRef}
                   onSelectRef={handleSelectRef}
-                  onTitleChange={setReviewTitle}
                   onOpenThread={handleSelectThread}
                   onBack={handleLeaveReview}
                   onAttemptSubmitted={fetchArtifacts}
@@ -837,7 +869,6 @@ export function App() {
           <GenerateDialog
             tool={generateTool}
             sourceIds={sourceIds}
-            hint={generateHint}
             onGenerate={handleGenerate}
             onClose={() => setGenerateTool(null)}
           />

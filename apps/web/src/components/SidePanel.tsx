@@ -138,7 +138,12 @@ export function SidePanel({
               aria-label="Hide panel"
               onClick={onHide}
             >
-              <PanelRightClose size={16} aria-hidden="true" />
+              {/* As a drawer (no resize handle) the panel covers the view, so it closes like one. */}
+              {resizeHandleProps ? (
+                <PanelRightClose size={16} aria-hidden="true" />
+              ) : (
+                <X size={18} aria-hidden="true" />
+              )}
             </button>
           </Hint>
         </div>

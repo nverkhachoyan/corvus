@@ -64,7 +64,8 @@ produced or cites (right).
     Previous 7 days, Older), with a quick title filter input when there are
     several threads. Each row is one line: title and a short age (`5m`, `3h`),
     or a pulsing dot while it answers, with hover/focus actions to rename
-    inline or delete (with confirmation). A turn keeps running on the server
+    inline or delete (with confirmation). On touch screens rows are 44px tall
+    and have no row actions; the chat's `⋯` menu in the top bar does both. A turn keeps running on the server
     when you leave its chat; the dot shows where, and the Threads tab itself
     shows the dot while Sources is open.
   - **Sources** shows each source as a small card: watcher bead, id, kind,
@@ -74,8 +75,10 @@ produced or cites (right).
   - The footer holds one status line per git source (`● sysprog main 40a0210
     ±1`, which opens the Sources tab), the theme switch (System, Light, Dark),
     and a keyboard shortcuts button (`?`).
-- **Top bar (48px):** the current chat's title (or `New chat`, or `Sources`).
-  On Review it reads `Library / artifact title`. On the right, a quick search /
+- **Top bar (48px):** the current chat's title (or `New chat`, or `Sources`),
+  with a `⋯` menu beside an open chat's title (Rename, inline in the bar, and
+  Delete). On Review it reads `Library`; the study screen shows the title, and
+  below 820px Review hides the top bar altogether. On the right, a quick search /
   command palette trigger (`⌘K`) and a toggle for the right panel (`⌘\`); the
   panel toggle shows a dot when a quiz or deck was saved while the Library was
   out of sight.
@@ -90,7 +93,7 @@ produced or cites (right).
 - **Below 1100px** the panel becomes a drawer over the main pane with a
   backdrop: closed by default, opened by the toggle or a ref, closed by the
   backdrop or Esc. **Below 820px** the rail is a drawer too (☰ in the top
-  bar), the panel takes the whole screen, and the composer toolbar trims the
+  bar, closed again by any change of view), the panel takes the whole screen, and the composer toolbar trims the
   provider and model picker labels so controls stay compact.
 
 ## Views
@@ -156,10 +159,12 @@ produced or cites (right).
      (`changed` or `missing` against the live tree), age, model and a link to
      its chat, and past attempts, which open as a results review.
    - **Quiz:** one question at a time under a close button, a progress bar and
-     `3/8`. Pick an answer (tap, `1`–`6` or `A`–`F`); **Check** marks it right
-     or wrong and shows the explanation and its citations; **Continue** moves
-     on (`Enter` does both). "I don't know" shows the answer and counts it as
-     missed. Results show the score, a tap-to-expand review of each question
+     `3/8`. Choices are plain rows with a radio circle (no letter badges). Pick
+     an answer (tap, `1`–`6` or `A`–`F`); **Check** marks it right or wrong
+     (the circle becomes ✓ or ✗) and shows the explanation and its citations;
+     **Continue** moves on (`Enter` does both). "I don't know" shows the answer
+     and counts it as missed. Results show the score once (`6/8`, with "All
+     correct" only when it is), a tap-to-expand review of each question
      (your answer, the answer and why), and "Retake N missed", a practice
      round that is not saved as an attempt.
    - **Flashcards:** one card at a time. Tapping the card, Show answer or
@@ -172,15 +177,16 @@ produced or cites (right).
 5. **Command palette (`⌘K`) and keyboard shortcuts (`?`).** `⌘K` opens a quick
    switcher across threads, library items, actions, and live FTS5 trigram code
    search across all registered sources. `?` opens the keyboard shortcut reference.
-6. **Generate dialog** (a native dialog). Header with the kind's icon and name
-   and a close button. Pill choices: **Number of questions / cards** (Fewer
+6. **Generate dialog** (a native dialog; a bottom sheet below 820px, with 44px
+   choices and a full-width Generate at the bottom). Header with the kind's
+   name and a close button. Pill choices: **Number of questions / cards** (Fewer
    with its count, Standard, More with its count) and **Difficulty** (Easy,
    Medium, Hard), with Standard and Medium preselected, plus **Sources** (All,
    or one) when there is more than one source. Then "What should it cover?", a
-   text area whose placeholder lists things to try; left empty it covers this
-   week's work, and a count written there wins over the setting. The footer
-   says where it runs ("Runs in this chat" or "Starts a new chat") beside
-   Cancel and Generate (Ctrl+Enter). Generate turns the choices into one chat
+   text area with one example as its placeholder and "Leave empty for this
+   week's work" under it (a count written there still wins over the setting).
+   The footer has Cancel and Generate (Ctrl+Enter); it runs in the open chat,
+   or starts a new one. Generate turns the choices into one chat
    message (`generateRequest`) and sends it; generation always goes through the
    agent, and there is no separate generate endpoint. Esc, the close button or
    a backdrop click closes it.

@@ -8,7 +8,6 @@ import type { RefProps } from './review/StudyChrome.tsx'
 
 type ReviewViewProps = RefProps & {
   artifactId: string
-  onTitleChange: (title: string | null) => void
   onOpenThread: (threadId: string) => void
   /** Leaves Review for the chat or page you were on before. */
   onBack: () => void
@@ -35,7 +34,6 @@ export function ReviewView({
   sourceIds,
   activeRef,
   onSelectRef,
-  onTitleChange,
   onOpenThread,
   onBack,
   onAttemptSubmitted,
@@ -50,24 +48,20 @@ export function ReviewView({
         const next = await getArtifact(artifactId, signal)
         setArtifact(next)
         setError(null)
-        onTitleChange(next.title)
       } catch (err: unknown) {
         if (err instanceof DOMException && err.name === 'AbortError') return
         setError(err instanceof Error ? err.message : 'Failed to load')
       }
     },
-    [artifactId, onTitleChange],
+    [artifactId],
   )
 
   useEffect(() => {
     setArtifact(null)
     const controller = new AbortController()
     void load(controller.signal)
-    return () => {
-      controller.abort()
-      onTitleChange(null)
-    }
-  }, [load, onTitleChange])
+    return () => controller.abort()
+  }, [load])
 
   const handleSubmitted = useCallback(() => {
     void load()
