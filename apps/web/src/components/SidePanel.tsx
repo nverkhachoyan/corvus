@@ -126,7 +126,7 @@ export function SidePanel({
           {library}
         </Tabs.Panel>
         {fileRef !== null && (
-          <Tabs.Panel value="file" className="side-panel-body">
+          <Tabs.Panel value="file" keepMounted className="side-panel-body">
             {file}
           </Tabs.Panel>
         )}

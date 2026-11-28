@@ -40,7 +40,7 @@ function RefChip({ parsed, active, onSelect }: RefChipProps) {
       aria-label={`Open ${parsed.ref}`}
     >
       <FileText size={11} aria-hidden="true" className="ref-chip-icon" />
-      {shortRefLabel(parsed.ref)}
+      <span className="ref-chip-text">{shortRefLabel(parsed.ref)}</span>
     </button>
   )
 }
@@ -193,6 +193,13 @@ export function Markdown({ content, sourceIds, activeRef, onSelectRef, className
       em: wrap('em'),
       strong: wrap('strong'),
       del: wrap('del'),
+      table({ children, ...rest }) {
+        return (
+          <div className="markdown-table-wrap">
+            <table {...rest}>{children}</table>
+          </div>
+        )
+      },
       a({ href, children, ...rest }) {
         return (
           <a href={href} target="_blank" rel="noreferrer" {...rest}>

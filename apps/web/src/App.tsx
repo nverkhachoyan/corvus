@@ -31,6 +31,8 @@ const MIN_MAIN_WIDTH = 360
 type RailTab = 'threads' | 'sources'
 /** Below this width the panel overlays the main view as a drawer. Matches styles.css. */
 const DRAWER_QUERY = '(max-width: 1100px)'
+/** Below this width the left rail overlays the main view as a drawer. Matches styles.css. */
+const RAIL_DRAWER_QUERY = '(max-width: 820px)'
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback
@@ -60,7 +62,11 @@ export function App() {
 
   const [activeThreadTitle, setActiveThreadTitle] = useState<string | null>(null)
   const [reviewTitle, setReviewTitle] = useState<string | null>(null)
+  const railDrawerMode = useMediaQuery(RAIL_DRAWER_QUERY)
   const [railOpen, setRailOpen] = useState(false)
+  const railToggleRef = useRef<HTMLButtonElement | null>(null)
+  const railCloseRef = useRef<HTMLButtonElement | null>(null)
+  const panelToggleRef = useRef<HTMLButtonElement | null>(null)
   const [railTab, setRailTab] = useState<RailTab>(() =>
     readStored(RAIL_TAB_STORAGE_KEY) === 'sources' ? 'sources' : 'threads',
   )
@@ -69,6 +75,17 @@ export function App() {
     writeStored(RAIL_TAB_STORAGE_KEY, tab)
   }, [])
   const [draft, setDraft] = useState<ChatDraft | null>(null)
+
+  useEffect(() => {
+    if (!railDrawerMode) setRailOpen(false)
+  }, [railDrawerMode])
+
+  const closeRail = useCallback((restoreFocus = false) => {
+    setRailOpen(false)
+    if (restoreFocus) {
+      requestAnimationFrame(() => railToggleRef.current?.focus())
+    }
+  }, [])
 
   // The right panel. Docked on wide screens (open state remembered), a drawer below 1100px.
   const drawerMode = useMediaQuery(DRAWER_QUERY)
@@ -85,12 +102,22 @@ export function App() {
   }, [drawerMode])
 
   const showPanel = useCallback(
-    (open: boolean) => {
+    (open: boolean, restoreFocus = false) => {
       setPanelOpen(open)
+      if (open && railDrawerMode) setRailOpen(false)
       if (!drawerMode) writeStored(PANEL_STORAGE_KEY, open ? 'open' : 'closed')
+      if (!open && drawerMode && restoreFocus) {
+        requestAnimationFrame(() => panelToggleRef.current?.focus())
+      }
     },
-    [drawerMode],
+    [drawerMode, railDrawerMode],
   )
+
+  const openRail = useCallback(() => {
+    if (drawerMode) setPanelOpen(false)
+    setRailOpen(true)
+    requestAnimationFrame(() => railCloseRef.current?.focus())
+  }, [drawerMode])
 
   // A file belongs to the view that opened it: leaving the view closes it.
   const routeKey = formatRoute(route)
@@ -273,11 +300,15 @@ export function App() {
 
   const handleDraftConsumed = useCallback(() => setDraft(null), [])
 
-  const handleSelectRef = useCallback((ref: string) => {
-    setFileRef(ref)
-    setPanelTab('file')
-    setPanelOpen(true)
-  }, [])
+  const handleSelectRef = useCallback(
+    (ref: string) => {
+      setFileRef(ref)
+      setPanelTab('file')
+      if (railDrawerMode) setRailOpen(false)
+      setPanelOpen(true)
+    },
+    [railDrawerMode],
+  )
 
   const handleCloseFile = useCallback(() => {
     setFileRef(null)
@@ -316,19 +347,39 @@ export function App() {
     '--panel-width': `${panelResize.width}px`,
   } as CSSProperties
 
-  // Esc closes the drawer on narrow screens, otherwise the open file.
+  // Esc closes overlays on narrow screens (panel or rail drawer), otherwise the open file.
   useEffect(() => {
-    if (!panelVisible) return
+    if (!panelVisible && !(railDrawerMode && railOpen)) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       // Esc in a dialog closes only the dialog.
-      if (event.target instanceof Element && event.target.closest('dialog, [role="dialog"]')) return
-      if (drawerMode) setPanelOpen(false)
-      else if (panelTab === 'file' && fileRef !== null) handleCloseFile()
+      if (
+        event.target instanceof Element &&
+        event.target.closest('dialog, [role="dialog"], [role="alertdialog"]')
+      ) {
+        return
+      }
+      if (panelVisible && drawerMode) {
+        showPanel(false, true)
+      } else if (railDrawerMode && railOpen) {
+        closeRail(true)
+      } else if (panelVisible && panelTab === 'file' && fileRef !== null) {
+        handleCloseFile()
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [panelVisible, drawerMode, panelTab, fileRef, handleCloseFile])
+  }, [
+    panelVisible,
+    drawerMode,
+    railDrawerMode,
+    railOpen,
+    panelTab,
+    fileRef,
+    handleCloseFile,
+    showPanel,
+    closeRail,
+  ])
 
   const chatTitle =
     route.view === 'chat' && route.threadId
@@ -342,16 +393,21 @@ export function App() {
       }
       style={shellStyle}
     >
-      {railOpen && (
+      {railOpen && railDrawerMode && (
         <button
           type="button"
           className="rail-backdrop"
           aria-label="Close navigation"
-          onClick={() => setRailOpen(false)}
+          onClick={() => closeRail(true)}
         />
       )}
 
-      <aside className={railOpen ? 'left-rail left-rail--open' : 'left-rail'} aria-label="Sidebar">
+      <aside
+        id="app-left-rail"
+        className={railOpen ? 'left-rail left-rail--open' : 'left-rail'}
+        aria-label="Sidebar"
+        inert={railDrawerMode && !railOpen}
+      >
         <div className="rail-brand">
           <span className="wordmark">
             <span className="wordmark-mark" aria-hidden="true">
@@ -370,10 +426,11 @@ export function App() {
               <SquarePen size={16} aria-hidden="true" />
             </button>
             <button
+              ref={railCloseRef}
               type="button"
               className="btn btn--ghost btn--icon rail-close-btn"
               aria-label="Close navigation"
-              onClick={() => setRailOpen(false)}
+              onClick={() => closeRail(true)}
             >
               <X size={16} aria-hidden="true" />
             </button>
@@ -456,10 +513,13 @@ export function App() {
         <header className="top-bar">
           <div className="top-bar-left">
             <button
+              ref={railToggleRef}
               type="button"
               className="btn btn--ghost btn--icon rail-toggle-btn"
               aria-label="Open navigation"
-              onClick={() => setRailOpen(true)}
+              aria-expanded={railOpen}
+              aria-controls="app-left-rail"
+              onClick={openRail}
             >
               <Menu size={16} aria-hidden="true" />
             </button>
@@ -492,8 +552,9 @@ export function App() {
           <div className="top-bar-right">
             {panelAvailable && (
               <Toggle
+                ref={panelToggleRef}
                 pressed={panelVisible}
-                onPressedChange={showPanel}
+                onPressedChange={(open) => showPanel(open)}
                 className={
                   panelVisible
                     ? 'btn btn--ghost btn--icon btn--toggled'
@@ -504,7 +565,10 @@ export function App() {
               >
                 <PanelRight size={16} aria-hidden="true" />
                 {unseenArtifacts && !panelVisible && (
-                  <span className="toggle-dot" aria-hidden="true" />
+                  <>
+                    <span className="toggle-dot" aria-hidden="true" />
+                    <span className="sr-only"> (new items)</span>
+                  </>
                 )}
               </Toggle>
             )}
@@ -555,7 +619,7 @@ export function App() {
               type="button"
               className="panel-backdrop"
               aria-label="Hide panel"
-              onClick={() => setPanelOpen(false)}
+              onClick={() => showPanel(false, true)}
             />
           )}
           {panelVisible && (
@@ -568,7 +632,7 @@ export function App() {
               resizing={panelResize.dragging}
               onTabChange={setPanelTab}
               onCloseFile={handleCloseFile}
-              onHide={() => showPanel(false)}
+              onHide={() => showPanel(false, true)}
               library={
                 <LibraryPanel
                   artifacts={artifacts}

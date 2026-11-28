@@ -132,13 +132,17 @@ export function ChatView({
   const justCreatedThreadIdRef = useRef<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+  const pendingInitialScrollRef = useRef(false)
 
   const scrollToBottomIfNear = useCallback((force: boolean) => {
     const container = scrollContainerRef.current
     if (!container) return
     const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight
     if (force || distanceFromBottom < 180) {
-      messagesEndRef.current?.scrollIntoView({ behavior: force ? 'smooth' : 'auto' })
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      messagesEndRef.current?.scrollIntoView({
+        behavior: force && !reducedMotion ? 'smooth' : 'auto',
+      })
     }
   }, [])
 
@@ -169,6 +173,7 @@ export function ChatView({
 
     getThread(threadId, controller.signal)
       .then((detail) => {
+        pendingInitialScrollRef.current = detail.messages.length > 0
         setMessages(detail.messages)
         onThreadTitleChange(detail.thread.title)
         setSelectedModel(detail.thread.model ?? 'default')
@@ -192,10 +197,24 @@ export function ChatView({
   }, [])
 
   useEffect(() => {
-    if (liveTurn.streaming) {
+    if (!loading && pendingInitialScrollRef.current) {
+      pendingInitialScrollRef.current = false
+      messagesEndRef.current?.scrollIntoView({ behavior: 'auto' })
+    }
+  }, [loading])
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll after streamed text/tools/messages commit
+  useEffect(() => {
+    if (liveTurn.streaming || liveTurn.text.length > 0 || messages.length > 0) {
       scrollToBottomIfNear(false)
     }
-  }, [liveTurn.streaming, scrollToBottomIfNear])
+  }, [
+    liveTurn.streaming,
+    liveTurn.text,
+    liveTurn.events.length,
+    messages.length,
+    scrollToBottomIfNear,
+  ])
 
   const handleSelectModel = useCallback(
     (newModelId: string) => {
@@ -269,10 +288,8 @@ export function ChatView({
               setLiveTurn((prev) => ({ ...prev, model: ev.model }))
             } else if (ev.type === 'text') {
               setLiveTurn((prev) => ({ ...prev, text: prev.text + ev.text }))
-              scrollToBottomIfNear(false)
             } else if (ev.type === 'tool_call' || ev.type === 'tool_result') {
               setLiveTurn((prev) => ({ ...prev, events: [...prev.events, ev] }))
-              scrollToBottomIfNear(false)
             } else if (ev.type === 'done') {
               doneStatus = ev.status
               doneError = ev.error ?? null
@@ -306,7 +323,6 @@ export function ChatView({
               error: doneError ?? prev.error,
               model: null,
             }))
-            scrollToBottomIfNear(false)
             return
           }
 
@@ -343,7 +359,7 @@ export function ChatView({
         onTurnFinished()
       }
     },
-    [onTurnFinished, scrollToBottomIfNear],
+    [onTurnFinished],
   )
 
   /** Shows a turn that is already running on the server (e.g. after switching back). */

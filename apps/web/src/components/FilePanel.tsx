@@ -29,7 +29,7 @@ export function FilePanel({ refString, onGenerate }: FilePanelProps) {
   const [file, setFile] = useState<FileDto | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const firstHighlightedRef = useRef<HTMLDivElement | null>(null)
   const copyTimeoutRef = useRef<number | null>(null)
 
@@ -67,22 +67,41 @@ export function FilePanel({ refString, onGenerate }: FilePanelProps) {
 
   useEffect(() => {
     if (!loading && file && rangeStart !== null && firstHighlightedRef.current) {
-      firstHighlightedRef.current.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      firstHighlightedRef.current.scrollIntoView({
+        block: 'center',
+        behavior: reducedMotion ? 'auto' : 'smooth',
+      })
     }
   }, [loading, file, rangeStart])
 
   async function handleCopyRef(): Promise<void> {
     const toCopy = file?.ref ?? refString
+    let ok = false
     try {
       await navigator.clipboard.writeText(toCopy)
-      setCopied(true)
-      if (copyTimeoutRef.current !== null) {
-        window.clearTimeout(copyTimeoutRef.current)
-      }
-      copyTimeoutRef.current = window.setTimeout(() => setCopied(false), 1600)
+      ok = true
     } catch {
-      // Clipboard unavailable (e.g. non-secure context over plain HTTP).
+      // Fallback for non-secure HTTP contexts (e.g. Tailscale IP).
+      try {
+        const temp = document.createElement('textarea')
+        temp.value = toCopy
+        temp.setAttribute('readonly', '')
+        temp.style.position = 'fixed'
+        temp.style.opacity = '0'
+        document.body.appendChild(temp)
+        temp.select()
+        ok = document.execCommand('copy')
+        temp.remove()
+      } catch {
+        ok = false
+      }
     }
+    setCopyState(ok ? 'copied' : 'failed')
+    if (copyTimeoutRef.current !== null) {
+      window.clearTimeout(copyTimeoutRef.current)
+    }
+    copyTimeoutRef.current = window.setTimeout(() => setCopyState('idle'), 1600)
   }
 
   const breadcrumbSegments = useMemo(() => {
@@ -157,15 +176,27 @@ export function FilePanel({ refString, onGenerate }: FilePanelProps) {
             type="button"
             className="btn btn--ghost btn--icon-text"
             onClick={handleCopyRef}
-            aria-label="Copy ref"
+            aria-label={
+              copyState === 'copied'
+                ? 'Ref copied'
+                : copyState === 'failed'
+                  ? 'Copy failed'
+                  : 'Copy ref'
+            }
             title="Copy ref"
           >
-            {copied ? (
+            {copyState === 'copied' ? (
               <Check size={14} aria-hidden="true" />
             ) : (
               <Copy size={14} aria-hidden="true" />
             )}
-            <span>{copied ? 'Copied' : 'Copy ref'}</span>
+            <span>
+              {copyState === 'copied'
+                ? 'Copied'
+                : copyState === 'failed'
+                  ? 'Copy failed'
+                  : 'Copy ref'}
+            </span>
           </button>
         </div>
       </header>

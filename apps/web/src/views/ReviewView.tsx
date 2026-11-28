@@ -47,7 +47,7 @@ function Citations({
           aria-label={`Open ${ref}`}
         >
           <FileText size={11} aria-hidden="true" className="ref-chip-icon" />
-          {shortRefLabel(ref)}
+          <span className="ref-chip-text">{shortRefLabel(ref)}</span>
         </button>
       ))}
     </div>
@@ -167,8 +167,9 @@ export function ReviewView({
                 className={activeRef === ref ? 'ref-chip ref-chip--active' : 'ref-chip'}
                 onClick={() => onSelectRef(ref)}
                 title={`${ref} at ${p.version}`}
+                aria-label={`Open ${ref}`}
               >
-                {ref}
+                <span className="ref-chip-text">{ref}</span>
                 <span className="review-version">
                   @{p.version.replace(/^\w+:/, '').slice(0, 7)}
                 </span>
@@ -418,14 +419,28 @@ function FlashcardDeck({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
       const target = event.target
-      if (target instanceof HTMLElement && target.closest('input, textarea, select')) return
+      if (
+        target instanceof HTMLElement &&
+        target.closest(
+          'input, textarea, select, [contenteditable], dialog, [role="dialog"], [role="alertdialog"], [role="tablist"], [role="radiogroup"], [role="separator"], [role="group"]',
+        )
+      ) {
+        return
+      }
       if (event.key === 'ArrowRight') go(1)
       else if (event.key === 'ArrowLeft') go(-1)
-      else if (event.key === ' ' && !(target instanceof HTMLButtonElement)) {
+      else if (
+        event.key === ' ' &&
+        !(
+          target instanceof HTMLElement &&
+          target.closest('button, a, [role="button"], [role="tab"], [role="radio"]')
+        )
+      ) {
         event.preventDefault()
         setFlipped((f) => !f)
-      } else return
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
