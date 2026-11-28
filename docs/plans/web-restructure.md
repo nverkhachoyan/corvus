@@ -193,7 +193,7 @@ in the same commit that finishes it.
       `state/confirm.ts` provides `confirm({ title, description, destructive })`
       returning `Promise<boolean>`. One `app/DialogHost.tsx`. This replaces
       `pendingDelete`, `pendingDeleteThread` and Sources' `pendingRemove`.
-- [ ] **19** `refactor(web): composer drafts through the store`
+- [x] **19** `refactor(web): composer drafts through the store`
       (`state/draft.ts`, `sendToChat(text, { send })`). Drop the
       `draft`/`onDraftConsumed` props.
 - [ ] **20** `refactor(web): split the shell`. `app/Shell.tsx`, `Rail.tsx`

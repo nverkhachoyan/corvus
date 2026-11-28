@@ -8,6 +8,7 @@ import { ShortcutsDialog } from '../features/palette/ShortcutsDialog.tsx'
 import type { ThemePreference } from '../lib/theme.ts'
 import { resolveConfirm, useConfirmStore } from '../state/confirm.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
+import { sendToChat } from '../state/draft.ts'
 import { useLayoutStore } from '../state/layout.ts'
 import { getRoute, navigate } from '../state/route.ts'
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx'
@@ -15,10 +16,9 @@ import { ConfirmDialog } from '../ui/ConfirmDialog.tsx'
 type DialogHostProps = {
   theme: ThemePreference
   onSetTheme: (theme: ThemePreference) => void
-  onDraft: (text: string, send: boolean) => void
 }
 
-export function DialogHost({ theme, onSetTheme, onDraft }: DialogHostProps) {
+export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
   const paletteOpen = useDialogsStore((s) => s.paletteOpen)
   const setPaletteOpen = useDialogsStore((s) => s.setPaletteOpen)
   const shortcutsOpen = useDialogsStore((s) => s.shortcutsOpen)
@@ -69,7 +69,7 @@ export function DialogHost({ theme, onSetTheme, onDraft }: DialogHostProps) {
           }}
           onAskRef={(ref) => {
             closeFileBrowser()
-            onDraft(`Explain \`${ref}\`: `, false)
+            sendToChat(`Explain \`${ref}\`: `, { send: false })
           }}
           onDock={(ref) => {
             closeFileBrowser()
@@ -82,7 +82,7 @@ export function DialogHost({ theme, onSetTheme, onDraft }: DialogHostProps) {
         <GenerateDialog
           tool={generateTool}
           sourceIds={sourceIds}
-          onGenerate={(text) => onDraft(text, true)}
+          onGenerate={(text) => sendToChat(text, { send: true })}
           onClose={closeGenerate}
         />
       )}

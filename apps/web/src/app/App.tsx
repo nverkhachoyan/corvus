@@ -19,7 +19,7 @@ import { UNREACHABLE } from '../api/client.ts'
 import { queryKeys } from '../api/keys.ts'
 import { queryErrorMessage, useStatus } from '../api/status.ts'
 import { useDeleteThread, useRenameThread, useThreads } from '../api/threads.ts'
-import { type ChatDraft, ChatView } from '../features/chat/ChatView.tsx'
+import { ChatView } from '../features/chat/ChatView.tsx'
 import { isDirRef } from '../features/files/FileBrowserDialog.tsx'
 import { FilePanel } from '../features/files/FilePanel.tsx'
 import { LibraryPanel } from '../features/library/LibraryPanel.tsx'
@@ -34,6 +34,7 @@ import { useMediaQuery } from '../lib/storage.ts'
 import { useTheme } from '../lib/theme.ts'
 import { confirm } from '../state/confirm.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
+import { sendToChat } from '../state/draft.ts'
 import {
   PANEL_DEFAULT_WIDTH,
   PANEL_MAX_WIDTH,
@@ -130,7 +131,6 @@ function AppContent() {
   const openFileBrowser = useDialogsStore((s) => s.openFileBrowser)
 
   const railDocked = !railDrawerMode && !railCollapsed
-  const [draft, setDraft] = useState<ChatDraft | null>(null)
 
   const libraryVisibleRef = useRef(false)
   libraryVisibleRef.current = panelOpen && (panelTab === 'library' || fileRef === null)
@@ -287,26 +287,11 @@ function AppContent() {
     [deleteArtifactMutation.mutateAsync, route],
   )
 
-  /**
-   * Hands text to the chat: the open chat when there is one, otherwise a new chat. Generate
-   * sends at once; Quiz / Cards on a ref fills the composer so the request can be edited.
-   */
-  const handleDraft = useCallback(
-    (text: string, send: boolean) => {
-      setDraft({ id: Date.now(), text, send })
-      if (route.view !== 'chat') navigate({ view: 'chat', threadId: null })
-      if (drawerMode) showPanel(false)
-    },
-    [route.view, drawerMode, showPanel],
-  )
-
   const handleOpenTool = useCallback((kind: ArtifactKind) => openGenerate(kind, ''), [openGenerate])
   const handleGenerateFromRef = useCallback(
     (kind: ArtifactKind, ref: string) => openGenerate(kind, ref),
     [openGenerate],
   )
-
-  const handleDraftConsumed = useCallback(() => setDraft(null), [])
 
   const handleSelectRef = useCallback(
     (ref: string) => {
@@ -641,8 +626,6 @@ function AppContent() {
                   onOpenArtifact={handleOpenArtifact}
                   onGenerateFromRef={handleGenerateFromRef}
                   onArtifactsChanged={invalidateArtifacts}
-                  draft={draft}
-                  onDraftConsumed={handleDraftConsumed}
                 />
               ) : route.view === 'review' ? (
                 <ReviewView
@@ -716,7 +699,7 @@ function AppContent() {
                     <FilePanel
                       refString={fileRef}
                       onGenerate={handleGenerateFromRef}
-                      onAskRef={(ref) => handleDraft(`Explain \`${ref}\`: `, false)}
+                      onAskRef={(ref) => sendToChat(`Explain \`${ref}\`: `, { send: false })}
                       onSelectRef={handleSelectRef}
                       onEffectiveRefChange={setFileViewRef}
                     />
@@ -727,7 +710,7 @@ function AppContent() {
           </div>
         </div>
 
-        <DialogHost theme={theme} onSetTheme={setTheme} onDraft={handleDraft} />
+        <DialogHost theme={theme} onSetTheme={setTheme} />
       </div>
     </Tooltip.Provider>
   )

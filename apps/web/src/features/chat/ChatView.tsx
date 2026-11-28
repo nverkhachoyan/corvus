@@ -36,6 +36,7 @@ import {
   writeModelPrefs,
 } from '../../lib/prefs.ts'
 import { isParsedRef, splitRefs } from '../../lib/refs.ts'
+import { useDraftStore } from '../../state/draft.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
@@ -67,15 +68,7 @@ type ChatViewProps = {
   onGenerateFromRef: (kind: ArtifactKind, topic: string) => void
   /** A turn saved a quiz or deck; the library should refresh. */
   onArtifactsChanged: () => void
-  /**
-   * Text from outside the chat, such as a Generate request or Quiz on a ref. `send` sends it
-   * right away; otherwise (or while a turn runs) it fills the composer to edit first.
-   */
-  draft: ChatDraft | null
-  onDraftConsumed: () => void
 }
-
-export type ChatDraft = { id: number; text: string; send: boolean }
 
 function ArtifactLinks({
   events,
@@ -198,10 +191,10 @@ export function ChatView({
   onOpenArtifact,
   onGenerateFromRef,
   onArtifactsChanged,
-  draft,
-  onDraftConsumed,
 }: ChatViewProps) {
   const queryClient = useQueryClient()
+  const draft = useDraftStore((s) => s.draft)
+  const consumeDraft = useDraftStore((s) => s.consume)
   const detailQuery = useThreadDetail(threadId)
   const [pendingMessages, setPendingMessages] = useState<MessageDto[]>([])
   const messages = threadId === null ? pendingMessages : (detailQuery.data?.messages ?? [])
@@ -663,10 +656,10 @@ export function ChatView({
   useEffect(() => {
     if (!draft || loading || consumedDraftIdRef.current === draft.id) return
     consumedDraftIdRef.current = draft.id
-    onDraftConsumed()
+    consumeDraft()
     if (draft.send && !streamAbortRef.current) void handleSend(draft.text)
     else setComposerDraft({ id: draft.id, text: draft.text })
-  }, [draft, loading, handleSend, onDraftConsumed])
+  }, [draft, loading, handleSend, consumeDraft])
 
   // Refresh the library as soon as a running turn saves something, not only when it ends.
   const liveSavedCount = savedArtifacts(liveTurn.events).length
