@@ -2,6 +2,7 @@ import type { ArtifactDto, AttemptDto, Flashcard, QuizQuestion } from '@corvus/s
 import { ArrowLeft, ArrowRight, Check, FileText, RotateCcw, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getArtifact, submitAttempt } from '../api.ts'
+import { ConfirmDialog } from '../components/ConfirmDialog.tsx'
 import { Markdown } from '../components/Markdown.tsx'
 import { describeScope, formatScore, KIND_LABEL } from '../lib/artifacts.ts'
 import { shortRefLabel } from '../lib/refs.ts'
@@ -213,6 +214,7 @@ function QuizRunner({
   const [answers, setAnswers] = useState<(number | null)[]>(() => questions.map(() => null))
   const [result, setResult] = useState<AttemptDto | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const scoreRef = useRef<HTMLDivElement | null>(null)
 
@@ -223,11 +225,7 @@ function QuizRunner({
   const answered = answers.filter((a) => a !== null).length
   const correct = result ? questions.filter((q, i) => result.answers[i] === q.answer).length : 0
 
-  async function handleSubmit(): Promise<void> {
-    if (answered < questions.length) {
-      const skipped = questions.length - answered
-      if (!window.confirm(`Submit with ${skipped} unanswered?`)) return
-    }
+  async function submitQuiz(): Promise<void> {
     setSubmitting(true)
     setError(null)
     try {
@@ -238,6 +236,14 @@ function QuizRunner({
     } finally {
       setSubmitting(false)
     }
+  }
+
+  function handleSubmit(): void {
+    if (answered < questions.length) {
+      setConfirmOpen(true)
+      return
+    }
+    void submitQuiz()
   }
 
   function handleRetake(): void {
@@ -376,6 +382,18 @@ function QuizRunner({
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title={`Submit with ${questions.length - answered} unanswered?`}
+        description="Unanswered questions will be marked as skipped."
+        confirmLabel="Submit"
+        onConfirm={() => {
+          setConfirmOpen(false)
+          void submitQuiz()
+        }}
+        onCancel={() => setConfirmOpen(false)}
+      />
     </>
   )
 }

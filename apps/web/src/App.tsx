@@ -1,8 +1,10 @@
 import { Tabs } from '@base-ui/react/tabs'
+import { Toggle } from '@base-ui/react/toggle'
 import type { ArtifactKind, ArtifactSummaryDto, StatusDto, ThreadDto } from '@corvus/shared'
 import { Bird, Database, Menu, MessageSquare, PanelRight, SquarePen, X } from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { deleteArtifact, getStatus, listArtifacts, listThreads } from './api.ts'
+import { ConfirmDialog } from './components/ConfirmDialog.tsx'
 import { FilePanel } from './components/FilePanel.tsx'
 import { GenerateDialog, type GenerateTool } from './components/GenerateDialog.tsx'
 import { LibraryPanel } from './components/LibraryPanel.tsx'
@@ -218,22 +220,26 @@ export function App() {
     navigate(lastOutsideReviewRef.current)
   }, [navigate])
 
-  const handleDeleteArtifact = useCallback(
-    async (artifact: ArtifactSummaryDto) => {
-      const extra = artifact.attemptCount > 0 ? ` and its ${artifact.attemptCount} attempts` : ''
-      if (!window.confirm(`Delete "${artifact.title}"${extra}?`)) return
-      try {
-        await deleteArtifact(artifact.id)
-        if (route.view === 'review' && route.artifactId === artifact.id) {
-          navigate(lastOutsideReviewRef.current)
-        }
-      } catch (err: unknown) {
-        setArtifactsError(errorMessage(err, 'Failed to delete'))
+  const [pendingDelete, setPendingDelete] = useState<ArtifactSummaryDto | null>(null)
+
+  const handleDeleteArtifact = useCallback((artifact: ArtifactSummaryDto) => {
+    setPendingDelete(artifact)
+  }, [])
+
+  const confirmDeleteArtifact = useCallback(async () => {
+    const artifact = pendingDelete
+    if (!artifact) return
+    setPendingDelete(null)
+    try {
+      await deleteArtifact(artifact.id)
+      if (route.view === 'review' && route.artifactId === artifact.id) {
+        navigate(lastOutsideReviewRef.current)
       }
-      await fetchArtifacts()
-    },
-    [route, navigate, fetchArtifacts],
-  )
+    } catch (err: unknown) {
+      setArtifactsError(errorMessage(err, 'Failed to delete'))
+    }
+    await fetchArtifacts()
+  }, [pendingDelete, route, navigate, fetchArtifacts])
 
   /**
    * Hands text to the chat: the open chat when there is one, otherwise a new chat. Generate
@@ -485,23 +491,22 @@ export function App() {
 
           <div className="top-bar-right">
             {panelAvailable && (
-              <button
-                type="button"
+              <Toggle
+                pressed={panelVisible}
+                onPressedChange={showPanel}
                 className={
                   panelVisible
                     ? 'btn btn--ghost btn--icon btn--toggled'
                     : 'btn btn--ghost btn--icon'
                 }
-                aria-pressed={panelVisible}
                 aria-label="Library and file panel"
                 title={panelVisible ? 'Hide panel' : 'Show Library'}
-                onClick={() => showPanel(!panelVisible)}
               >
                 <PanelRight size={16} aria-hidden="true" />
                 {unseenArtifacts && !panelVisible && (
                   <span className="toggle-dot" aria-hidden="true" />
                 )}
-              </button>
+              </Toggle>
             )}
           </div>
         </header>
@@ -594,6 +599,20 @@ export function App() {
           onClose={() => setGenerateTool(null)}
         />
       )}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={pendingDelete ? `Delete "${pendingDelete.title}"?` : ''}
+        description={
+          pendingDelete && pendingDelete.attemptCount > 0
+            ? `This will permanently delete the item and its ${pendingDelete.attemptCount} attempts.`
+            : 'This will permanently delete the item from your library.'
+        }
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => void confirmDeleteArtifact()}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   )
 }

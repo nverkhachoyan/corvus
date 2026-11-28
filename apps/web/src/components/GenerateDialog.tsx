@@ -1,4 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog'
+import { Radio } from '@base-ui/react/radio'
+import { RadioGroup } from '@base-ui/react/radio-group'
 import type { ArtifactKind } from '@corvus/shared'
 import { Check, Layers, ListChecks, Sparkles, X } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
@@ -54,28 +56,36 @@ function ChoiceGroup<T extends string>({
   value: T
   onChange: (next: T) => void
 }) {
+  const labelId = `${name}-label`
   return (
-    <fieldset className="choice-field">
-      <legend className="form-label">{legend}</legend>
-      <div className="choice-group">
+    <div className="choice-field">
+      <span id={labelId} className="form-label">
+        {legend}
+      </span>
+      <RadioGroup
+        className="choice-group"
+        aria-labelledby={labelId}
+        name={name}
+        value={value}
+        onValueChange={(next) => {
+          if (typeof next === 'string') onChange(next as T)
+        }}
+      >
         {options.map((option) => {
           const on = option.value === value
           return (
-            <label key={option.value} className={on ? 'choice choice--on' : 'choice'}>
-              <input
-                type="radio"
-                name={name}
-                value={option.value}
-                checked={on}
-                onChange={() => onChange(option.value)}
-              />
+            <Radio.Root
+              key={option.value}
+              value={option.value}
+              className={on ? 'choice choice--on' : 'choice'}
+            >
               {on && <Check size={13} aria-hidden="true" />}
               <span>{option.label}</span>
-            </label>
+            </Radio.Root>
           )
         })}
-      </div>
-    </fieldset>
+      </RadioGroup>
+    </div>
   )
 }
 

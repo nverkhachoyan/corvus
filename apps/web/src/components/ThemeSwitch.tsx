@@ -1,3 +1,5 @@
+import { Toggle } from '@base-ui/react/toggle'
+import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { Monitor, Moon, Sun } from 'lucide-react'
 import type { ThemePreference } from '../lib/theme.ts'
 
@@ -14,30 +16,28 @@ type ThemeSwitchProps = {
 
 export function ThemeSwitch({ value, onChange }: ThemeSwitchProps) {
   return (
-    <fieldset className="theme-switch">
-      <legend className="sr-only">Theme</legend>
-      {OPTIONS.map(({ value: option, label, Icon }) => {
-        const checked = value === option
-        return (
-          <label
-            key={option}
-            title={`${label} theme`}
-            className={
-              checked ? 'theme-switch-option theme-switch-option--on' : 'theme-switch-option'
-            }
-          >
-            <input
-              type="radio"
-              name="corvus-theme"
-              value={option}
-              checked={checked}
-              onChange={() => onChange(option)}
-            />
-            <Icon size={13} aria-hidden="true" />
-            <span className="sr-only">{label}</span>
-          </label>
-        )
-      })}
-    </fieldset>
+    <ToggleGroup
+      className="theme-switch"
+      aria-label="Theme"
+      value={[value]}
+      onValueChange={(next) => {
+        const picked = next[0]
+        if (picked === 'system' || picked === 'light' || picked === 'dark') {
+          onChange(picked)
+        }
+      }}
+    >
+      {OPTIONS.map(({ value: option, label, Icon }) => (
+        <Toggle
+          key={option}
+          value={option}
+          aria-label={`${label} theme`}
+          title={`${label} theme`}
+          className="theme-switch-option"
+        >
+          <Icon size={13} aria-hidden="true" />
+        </Toggle>
+      ))}
+    </ToggleGroup>
   )
 }

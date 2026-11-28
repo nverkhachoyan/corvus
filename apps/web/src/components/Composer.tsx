@@ -1,4 +1,5 @@
 import { Select } from '@base-ui/react/select'
+import { Toggle } from '@base-ui/react/toggle'
 import type { ProviderDto } from '@corvus/shared'
 import { ArrowUp, Check, ChevronDown, Square, Zap } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
@@ -264,21 +265,20 @@ export function Composer({
               )}
 
               {currentModelOption?.fastMode && (
-                <button
-                  type="button"
+                <Toggle
                   className={`btn btn--fast ${fastMode ? 'btn--fast-active' : ''}`}
                   disabled={streaming || Boolean(activeProvider?.fastModeUnavailable)}
-                  aria-pressed={fastMode}
+                  pressed={fastMode}
+                  onPressedChange={onToggleFastMode}
                   aria-label="Fast mode"
                   title={
                     activeProvider?.fastModeUnavailable ??
                     'Fast mode: faster output at a higher cost (may use extra usage on subscriptions)'
                   }
-                  onClick={onToggleFastMode}
                 >
                   <Zap size={12} aria-hidden="true" />
                   <span>Fast</span>
-                </button>
+                </Toggle>
               )}
             </div>
 

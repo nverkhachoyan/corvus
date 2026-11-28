@@ -1,7 +1,9 @@
+import { Select } from '@base-ui/react/select'
 import type { AddSourceRequest, IndexResultDto, Role, SourceDto } from '@corvus/shared'
-import { Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { addSource, reindexSource, removeSource } from '../api.ts'
+import { ConfirmDialog } from '../components/ConfirmDialog.tsx'
 import { formatRelativeTime } from '../lib/time.ts'
 
 type SourcesViewProps = {
@@ -66,6 +68,7 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
   const [formError, setFormError] = useState<string | null>(null)
 
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set())
+  const [pendingRemove, setPendingRemove] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null)
 
   function setBusy(sourceId: string, busy: boolean): void {
@@ -151,11 +154,14 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
     }
   }
 
-  async function handleRemove(sourceId: string): Promise<void> {
-    const confirmed = window.confirm(
-      `Remove source "${sourceId}"? Indexed chunks will be removed; files on disk are never modified.`,
-    )
-    if (!confirmed) return
+  function handleRemove(sourceId: string): void {
+    setPendingRemove(sourceId)
+  }
+
+  async function confirmRemove(): Promise<void> {
+    const sourceId = pendingRemove
+    if (!sourceId) return
+    setPendingRemove(null)
 
     setNotice(null)
     setBusy(sourceId, true)
@@ -246,16 +252,49 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
                 <label htmlFor="source-kind" className="form-label">
                   Kind
                 </label>
-                <select
-                  id="source-kind"
-                  className="input mono"
+                <Select.Root
                   value={kind}
-                  onChange={(event) => setKind(event.target.value as '' | 'git' | 'folder')}
+                  items={[
+                    { value: '', label: 'Auto-detect' },
+                    { value: 'git', label: 'git' },
+                    { value: 'folder', label: 'folder' },
+                  ]}
+                  onValueChange={(next) => {
+                    if (next === '' || next === 'git' || next === 'folder') setKind(next)
+                  }}
                 >
-                  <option value="">Auto-detect</option>
-                  <option value="git">git</option>
-                  <option value="folder">folder</option>
-                </select>
+                  <Select.Trigger id="source-kind" className="input input--select mono">
+                    <Select.Value />
+                    <Select.Icon className="model-picker-icon">
+                      <ChevronDown size={13} aria-hidden="true" />
+                    </Select.Icon>
+                  </Select.Trigger>
+                  <Select.Portal>
+                    <Select.Positioner
+                      side="bottom"
+                      align="start"
+                      sideOffset={4}
+                      className="select-positioner"
+                    >
+                      <Select.Popup className="select-popup">
+                        <Select.List className="select-list">
+                          {[
+                            { value: '', label: 'Auto-detect' },
+                            { value: 'git', label: 'git' },
+                            { value: 'folder', label: 'folder' },
+                          ].map((opt) => (
+                            <Select.Item key={opt.value} value={opt.value} className="select-item">
+                              <Select.ItemIndicator className="select-item-indicator">
+                                <Check size={12} aria-hidden="true" />
+                              </Select.ItemIndicator>
+                              <Select.ItemText className="mono">{opt.label}</Select.ItemText>
+                            </Select.Item>
+                          ))}
+                        </Select.List>
+                      </Select.Popup>
+                    </Select.Positioner>
+                  </Select.Portal>
+                </Select.Root>
               </div>
             </div>
 
@@ -441,6 +480,16 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        title={pendingRemove ? `Remove source "${pendingRemove}"?` : ''}
+        description="Indexed chunks will be removed; files on disk are never modified."
+        confirmLabel="Remove"
+        destructive
+        onConfirm={() => void confirmRemove()}
+        onCancel={() => setPendingRemove(null)}
+      />
     </section>
   )
 }
