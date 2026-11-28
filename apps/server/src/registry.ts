@@ -1,0 +1,123 @@
+import type { DatabaseSync } from 'node:sqlite'
+import type { Role, Source, SourceConfig } from './sources/index.ts'
+import { createFolderSource, createGitSource } from './sources/index.ts'
+
+export type SourceKind = 'git' | 'folder'
+
+export type SourceRecord = {
+  id: string
+  kind: SourceKind
+  rootPath: string
+  config: SourceConfig
+  lastIndexedAt: string | null
+}
+
+const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/
+const ROLES: readonly Role[] = ['reference', 'work', 'progress']
+
+/** Registers a source. Validates it by opening it, so a bad path or non-repo fails here. */
+export async function addSource(
+  db: DatabaseSync,
+  input: { id: string; kind: SourceKind; rootPath: string; config?: SourceConfig },
+): Promise<Source> {
+  if (!ID_PATTERN.test(input.id)) {
+    throw new Error(`Source id must match ${ID_PATTERN}: ${input.id}`)
+  }
+  if (getSource(db, input.id)) {
+    throw new Error(`Source already exists: ${input.id}`)
+  }
+  const config = input.config ?? {}
+  const source = await openSource(input.id, input.kind, input.rootPath, config)
+  db.prepare('INSERT INTO sources (id, kind, root_path, config_json) VALUES (?, ?, ?, ?)').run(
+    source.id,
+    source.kind,
+    source.root,
+    JSON.stringify(config),
+  )
+  return source
+}
+
+export function removeSource(db: DatabaseSync, id: string): boolean {
+  return db.prepare('DELETE FROM sources WHERE id = ?').run(id).changes > 0
+}
+
+export function getSource(db: DatabaseSync, id: string): SourceRecord | null {
+  const row = db.prepare('SELECT * FROM sources WHERE id = ?').get(id)
+  return row ? toRecord(row) : null
+}
+
+export function listSources(db: DatabaseSync): SourceRecord[] {
+  return db.prepare('SELECT * FROM sources ORDER BY id').all().map(toRecord)
+}
+
+export async function loadSource(db: DatabaseSync, id: string): Promise<Source> {
+  const record = getSource(db, id)
+  if (!record) {
+    throw new Error(`Unknown source: ${id}`)
+  }
+  return openSource(record.id, record.kind, record.rootPath, record.config)
+}
+
+function openSource(
+  id: string,
+  kind: SourceKind,
+  rootPath: string,
+  config: SourceConfig,
+): Promise<Source> {
+  return kind === 'git'
+    ? createGitSource(id, rootPath, config)
+    : Promise.resolve(createFolderSource(id, rootPath, config))
+}
+
+function toRecord(row: Record<string, unknown>): SourceRecord {
+  const { id, kind, root_path, config_json, last_indexed_at } = row
+  if (typeof id !== 'string' || typeof root_path !== 'string' || typeof config_json !== 'string') {
+    throw new Error('Malformed sources row')
+  }
+  if (kind !== 'git' && kind !== 'folder') {
+    throw new Error(`Unknown source kind: ${String(kind)}`)
+  }
+  return {
+    id,
+    kind,
+    rootPath: root_path,
+    config: parseConfig(config_json),
+    lastIndexedAt: typeof last_indexed_at === 'string' ? last_indexed_at : null,
+  }
+}
+
+function parseConfig(json: string): SourceConfig {
+  const value: unknown = JSON.parse(json)
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('Source config must be a JSON object')
+  }
+  const config: SourceConfig = {}
+  if ('include' in value) config.include = stringArray(value.include, 'include')
+  if ('ignore' in value) config.ignore = stringArray(value.ignore, 'ignore')
+  if ('maxFileBytes' in value) {
+    if (typeof value.maxFileBytes !== 'number') throw new Error('maxFileBytes must be a number')
+    config.maxFileBytes = value.maxFileBytes
+  }
+  if ('roles' in value) {
+    if (!Array.isArray(value.roles)) throw new Error('roles must be an array')
+    config.roles = value.roles.map((rule: unknown) => {
+      if (typeof rule !== 'object' || rule === null || !('glob' in rule) || !('role' in rule)) {
+        throw new Error('Each role rule needs glob and role')
+      }
+      const { glob, role } = rule
+      const knownRole = ROLES.find((r) => r === role)
+      if (typeof glob !== 'string' || !knownRole) {
+        throw new Error(`Invalid role rule: ${JSON.stringify(rule)}`)
+      }
+      return { glob, role: knownRole }
+    })
+  }
+  return config
+}
+
+function stringArray(value: unknown, name: string): string[] {
+  if (!Array.isArray(value) || !value.every((v) => typeof v === 'string')) {
+    throw new Error(`${name} must be an array of strings`)
+  }
+  return value
+}
