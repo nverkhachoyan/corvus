@@ -120,11 +120,11 @@ in the same commit that finishes it.
   - [x] Sending from New chat creates the thread and the URL changes with no
         loading flash.
   - [x] Leaving a running chat and coming back attaches to the same turn.
-- [ ] **6** `test(web): study flows and file line selection`
-  - [ ] Quiz: pick, Check, Continue, I don't know, results, Retake missed.
+- [x] **6** `test(web): study flows and file line selection`
+  - [x] Quiz: pick, Check, Continue, I don't know, results, Retake missed.
         Keys `1`–`6` and `Enter` work.
-  - [ ] Deck: reveal with `Space`, then Again or Got it. The end-of-pass list.
-  - [ ] File view: clicking a line number selects it; Shift+click selects a
+  - [x] Deck: reveal with `Space`, then Again or Got it. The end-of-pass list.
+  - [x] File view: clicking a line number selects it; Shift+click selects a
         range; "Back to cited lines" works.
 
 ## Phase B: folder layout

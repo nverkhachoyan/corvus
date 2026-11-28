@@ -115,7 +115,7 @@ Plan in [plans/web-restructure.md](plans/web-restructure.md), decisions in
 gone, and browser tests cover the shell, chat streaming, study and file
 selection.
 
-- [ ] Phase A: docs and tests before refactoring
+- [x] Phase A: docs and tests before refactoring
 - [ ] Phase B: folder layout (`app/`, `api/`, `features/`, `ui/`)
 - [ ] Phase C: server data on TanStack Query
 - [ ] Phase D: UI state in zustand stores and split shell
