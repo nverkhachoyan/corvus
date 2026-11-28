@@ -195,7 +195,7 @@ describe('chunkFile', () => {
         {
           startLine: 4,
           endLine: 10,
-          heading: null,
+          heading: 'int add(int a, int b)',
           text: [
             '// Adds two numbers',
             'int add(int a, int b) {',
@@ -209,7 +209,7 @@ describe('chunkFile', () => {
         {
           startLine: 12,
           endLine: 15,
-          heading: null,
+          heading: 'struct Point',
           text: ['struct Point {', '  int x;', '  int y;', '};'].join('\n'),
         },
       ])
@@ -235,13 +235,13 @@ describe('chunkFile', () => {
         {
           startLine: 1,
           endLine: 1,
-          heading: null,
+          heading: 'import { x } from "./x.ts"',
           text: 'import { x } from "./x.ts"',
         },
         {
           startLine: 3,
           endLine: 11,
-          heading: null,
+          heading: 'export function widget(',
           text: [
             '/**',
             ' * Compute widget',

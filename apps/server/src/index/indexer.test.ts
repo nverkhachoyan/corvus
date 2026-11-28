@@ -279,3 +279,25 @@ describe('indexer', () => {
     expect(await indexPath(db, source, 'doc.md')).toBe('unchanged')
   })
 })
+
+describe('chunker versioning', () => {
+  it('re-chunks every file when stored versions come from an older chunker', async () => {
+    const db = makeDb()
+    const dir = await makeTempDir('corvus-chunker-version-')
+    await writeFile(join(dir, 'a.md'), '# A\n\nalpha\n')
+    await writeFile(join(dir, 'b.c'), 'int b(void) {\n  return 1;\n}\n')
+    registerSourceRow(db, 'notes', 'folder', dir)
+    const source = createFolderSource('notes', dir)
+
+    await indexSource(db, source)
+    const tagged = getString(db.prepare('SELECT version FROM chunks LIMIT 1').get(), 'version')
+    expect(tagged).toMatch(/^c\d+\/sha256:/)
+
+    db.prepare(
+      "UPDATE chunks SET version = 'c0/' || substr(version, instr(version, '/') + 1)",
+    ).run()
+    const stats = await indexSource(db, source)
+    expect(stats.updated).toBe(2)
+    expect((await indexSource(db, source)).unchanged).toBe(2)
+  })
+})

@@ -2,7 +2,7 @@ import type { DatabaseSync, StatementSync } from 'node:sqlite'
 import type { Source } from '../sources/index.ts'
 import { roleFor } from '../sources/index.ts'
 import { isIncluded } from '../sources/paths.ts'
-import { chunkFile } from './chunk.ts'
+import { CHUNKER_VERSION, chunkFile } from './chunk.ts'
 
 export type IndexStats = {
   added: number
@@ -13,6 +13,11 @@ export type IndexStats = {
 }
 
 const FOLDER_SKIPPED_DIRS = new Set(['.git', 'node_modules'])
+
+/** Stored version = chunker version + file version, so chunker changes force a re-chunk. */
+function indexVersion(fileVersion: string): string {
+  return `c${CHUNKER_VERSION}/${fileVersion}`
+}
 
 function assertSourceExists(db: DatabaseSync, sourceId: string): void {
   const row = db.prepare('SELECT id FROM sources WHERE id = ?').get(sourceId)
@@ -139,7 +144,7 @@ export async function indexSource(db: DatabaseSync, source: Source): Promise<Ind
     // rather than storing a stale version for newer content.
     let version: string
     try {
-      version = await source.version(entry.path)
+      version = indexVersion(await source.version(entry.path))
     } catch (err) {
       if (isEnoent(err)) {
         continue
@@ -240,7 +245,7 @@ export async function indexPath(
   // Get version BEFORE reading text so a concurrent edit triggers a re-index later.
   let version: string
   try {
-    version = await source.version(path)
+    version = indexVersion(await source.version(path))
   } catch {
     return removeExisting()
   }

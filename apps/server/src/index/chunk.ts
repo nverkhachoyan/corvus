@@ -3,7 +3,9 @@ import { extname } from 'node:path'
 export type Chunk = {
   startLine: number // 1-based inclusive
   endLine: number // 1-based inclusive
-  heading: string | null // for markdown: heading path like "Chapter 6 > Notes: indirect blocks"; null otherwise
+  // Markdown: heading path like "Chapter 6 > Notes: indirect blocks".
+  // Code: the block's opening line (usually a signature), so symbol names rank well.
+  heading: string | null
   text: string // exact source lines startLine..endLine joined with '\n'
 }
 
@@ -163,6 +165,35 @@ function chunkMarkdown(lines: string[], maxLines: number): Chunk[] {
   return chunks
 }
 
+/**
+ * Bump whenever chunking output changes. Stored versions include it, so the next index run
+ * re-chunks every file instead of trusting chunks made by older logic.
+ */
+export const CHUNKER_VERSION = 2
+
+const MAX_CODE_HEADING = 120
+
+/**
+ * The line that opens a block, e.g. `static ssize_t load_buf(ut_handle *handle, ...)`. For a
+ * multi-line signature (`) {` or a lone `{`), walk up to the unindented line where it starts.
+ */
+function blockHeading(lines: string[], block: { startLine: number }): string | null {
+  const isCandidate = (line: string): boolean =>
+    /^[A-Za-z_#]/.test(line) && !/^(\/\/|\/\*|\*)/.test(line)
+  for (let idx = block.startLine - 1; idx >= Math.max(0, block.startLine - 8); idx--) {
+    const line = lines[idx] ?? ''
+    if (isCandidate(line)) {
+      return (
+        line
+          .replace(/\s*\{\s*$/, '')
+          .trim()
+          .slice(0, MAX_CODE_HEADING) || null
+      )
+    }
+  }
+  return null
+}
+
 function chunkCode(lines: string[], maxLines: number): Chunk[] {
   let state: 'NORMAL' | 'BLOCK_COMMENT' | 'STRING_DOUBLE' | 'STRING_SINGLE' = 'NORMAL'
   let depth = 0
@@ -280,7 +311,7 @@ function chunkCode(lines: string[], maxLines: number): Chunk[] {
     }
 
     // Block chunk
-    chunks.push(...windowRange(lines, attachStart, b.endLine, maxLines, null))
+    chunks.push(...windowRange(lines, attachStart, b.endLine, maxLines, blockHeading(lines, b)))
     lastProcessedLine = b.endLine
   }
 
