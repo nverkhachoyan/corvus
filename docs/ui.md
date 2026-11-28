@@ -159,8 +159,12 @@ produced or cites (right).
    first; touch screens have no delete in the list, only in Review's Details.
    The empty state is one sentence.
 3. **File** (panel tab). One header row: clickable path breadcrumbs (dropping
-   leading folders when space is short) and four icon buttons, **Ask**,
-   **Quiz**, **Cards** and **Copy** (labels in tooltips). A second, quiet line
+   whole leading folders when space is short, never cutting one mid-word) and
+   five icon buttons, **Ask**, **Quiz**, **Cards**, **Wrap** and **Copy**
+   (labels in tooltips). Wrap soft-wraps long lines under the text column; it
+   starts on below 820px (panning sideways on a phone loses the line numbers
+   and your place) and off above, and is remembered once toggled (ASCII
+   diagrams and tables need it off). A second, quiet line
    appears only when there is a range: `L6–10 · 5 lines cited` or `… selected`,
    with "Back to cited lines" and a clear button for a selection. Expand keeps
    the selection. Folder listings show only the breadcrumb. Syntax-highlighted,

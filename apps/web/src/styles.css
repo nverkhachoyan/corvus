@@ -3021,9 +3021,14 @@ a:focus-visible {
   color: var(--ink-2);
   display: flex;
   flex-direction: row-reverse;
+  /* Folders that don't fit wrap onto a second, hidden line, so they drop whole, never mid-word. */
+  flex-wrap: wrap;
+  align-content: flex-start;
   justify-content: flex-start;
   align-items: center;
-  gap: 4px;
+  column-gap: 4px;
+  height: 20px;
+  line-height: 20px;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -3160,10 +3165,10 @@ a:focus-visible {
   flex-shrink: 0;
 }
 
-/* Hugs the path to the left when it fits; when it does not, the leading folders are clipped. */
+/* Hugs the path to the left; a file name too long for the row ends in an ellipsis. */
 .file-breadcrumb-part--leaf {
   margin-right: auto;
-  flex-shrink: 0;
+  flex-shrink: 1;
   max-width: 100%;
   min-width: 0;
 }
@@ -3263,6 +3268,12 @@ a:focus-visible {
   padding: 0 14px;
   white-space: pre;
   color: var(--ink);
+}
+
+/* Soft wrap (the file header's toggle): continuation rows sit under the text, not the number. */
+.code-viewer--wrap .code-line-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Syntax highlighting tokens (highlight.js) */
@@ -4915,6 +4926,11 @@ a:focus-visible {
     content: "";
     position: absolute;
     inset: -10px -2px;
+  }
+
+  .file-breadcrumb {
+    height: 40px;
+    line-height: 40px;
   }
 }
 

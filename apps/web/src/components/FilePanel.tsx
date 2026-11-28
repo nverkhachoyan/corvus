@@ -9,6 +9,7 @@ import {
   ListChecks,
   MessageSquarePlus,
   Search,
+  WrapText,
   X,
 } from 'lucide-react'
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -16,6 +17,7 @@ import { getFile, listDirectory, UNREACHABLE } from '../api.ts'
 import { copyToClipboard } from '../lib/clipboard.ts'
 import { highlightCodeLines, languageFromPath } from '../lib/highlight.ts'
 import { formatCanonicalRef, type LineRange } from '../lib/refs.ts'
+import { readStored, writeStored } from '../lib/storage.ts'
 import { HighlightedHtml } from './HighlightedCode.tsx'
 import { Hint } from './Hint.tsx'
 import { StateLine } from './StateLine.tsx'
@@ -57,6 +59,19 @@ function formatBytes(size?: number): string {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`
 }
 
+const WRAP_STORAGE_KEY = 'corvus.fileWrap'
+
+/**
+ * Soft-wrap long lines? Remembered once toggled; until then on for phones, where panning
+ * sideways loses the line numbers and your place, and off on wider screens.
+ */
+function initialWrap(): boolean {
+  const stored = readStored(WRAP_STORAGE_KEY)
+  if (stored === 'on') return true
+  if (stored === 'off') return false
+  return window.matchMedia('(max-width: 820px)').matches
+}
+
 function isCodeFile(path: string): boolean {
   const lang = languageFromPath(path)
   return lang !== null && lang !== 'markdown' && lang !== 'plaintext'
@@ -76,6 +91,7 @@ export function FilePanel({
   const [file, setFile] = useState<FileDto | null>(null)
   const [dirList, setDirList] = useState<ListDto | null>(null)
   const [dirFilter, setDirFilter] = useState('')
+  const [wrap, setWrap] = useState(initialWrap)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
@@ -320,6 +336,23 @@ export function FilePanel({
                   <Layers size={15} aria-hidden="true" />
                 </button>
               </Hint>
+              <Hint label={wrap ? "Don't wrap long lines" : 'Wrap long lines'} side="bottom">
+                <button
+                  type="button"
+                  className={
+                    wrap ? 'btn btn--ghost btn--icon btn--toggled' : 'btn btn--ghost btn--icon'
+                  }
+                  aria-label="Wrap long lines"
+                  aria-pressed={wrap}
+                  onClick={() => {
+                    const next = !wrap
+                    setWrap(next)
+                    writeStored(WRAP_STORAGE_KEY, next ? 'on' : 'off')
+                  }}
+                >
+                  <WrapText size={15} aria-hidden="true" />
+                </button>
+              </Hint>
               <Hint
                 label={copyState === 'copied' ? 'Copied' : `Copy ${effectiveRef}`}
                 side="bottom"
@@ -457,7 +490,10 @@ export function FilePanel({
         )}
 
         {!loading && !error && !location.isDir && file && (
-          <section className="code-viewer" aria-label={file.path}>
+          <section
+            className={wrap ? 'code-viewer code-viewer--wrap' : 'code-viewer'}
+            aria-label={file.path}
+          >
             {highlightedLines.length === 0 ? (
               <StateLine className="panel-state">Empty file.</StateLine>
             ) : (
