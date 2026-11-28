@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { DatabaseSync } from 'node:sqlite'
@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util'
 import { createThread, getThread, listThreads } from './chat/threads.ts'
 import { runChatTurn } from './chat/turn.ts'
 import { loadConfig } from './config.ts'
+import { formatReport, loadEvalSet, runEvalSet } from './evals/run.ts'
 import { formatLines } from './format.ts'
 import { indexSource } from './index/indexer.ts'
 import { search } from './index/search.ts'
@@ -44,6 +45,8 @@ Commands:
   ask <question...> [--provider <id>] [--thread <id>]
   chat [--provider <id>] [--thread <id>]
   threads [--limit <n>]
+  providers
+  eval <set.yaml> [--provider <id>] [--only <id>]... [--out <report.md>]
   mcp
   help`
 
@@ -655,6 +658,14 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
     return 0
   }
 
+  if (command === 'providers') {
+    return runProviders(argv.slice(1), io)
+  }
+
+  if (command === 'eval') {
+    return runEval(argv.slice(1), db, io)
+  }
+
   if (command === 'mcp') {
     if (argv.length > 1) {
       io.err('Usage: corvus mcp')
@@ -719,17 +730,72 @@ async function runWatch(args: string[], db: DatabaseSync, io: CliIo): Promise<nu
   }
 }
 
+function availableProviders(io: CliIo): readonly ChatProvider[] {
+  if (io.providers) return io.providers
+  const dataDir = io.dataDir ?? loadConfig().dataDir
+  return listProviders({ mcp: defaultMcpLaunch(dataDir), workDir: join(dataDir, 'harness') })
+}
+
 async function resolveProvider(io: CliIo, preferredId?: string): Promise<ChatProvider> {
-  let providers: readonly ChatProvider[]
-  if (io.providers) {
-    providers = io.providers
-  } else {
-    const dataDir = io.dataDir ?? loadConfig().dataDir
-    const mcp = defaultMcpLaunch(dataDir)
-    const workDir = join(dataDir, 'harness')
-    providers = listProviders({ mcp, workDir })
+  return pickProvider(availableProviders(io), preferredId)
+}
+
+async function runProviders(args: string[], io: CliIo): Promise<number> {
+  if (args.length > 0) {
+    io.err(USAGE)
+    return 2
   }
-  return pickProvider(providers, preferredId)
+  for (const provider of availableProviders(io)) {
+    const { available, detail } = await provider.detect()
+    io.out(`${provider.id}  ${available ? 'available' : 'unavailable'}  ${detail}`)
+  }
+  return 0
+}
+
+async function runEval(args: string[], db: DatabaseSync, io: CliIo): Promise<number> {
+  let parsed: {
+    values: { provider?: string; only?: string[]; out?: string }
+    positionals: string[]
+  }
+  try {
+    parsed = parseArgs({
+      args,
+      options: {
+        provider: { type: 'string' },
+        only: { type: 'string', multiple: true },
+        out: { type: 'string' },
+      },
+      allowPositionals: true,
+    })
+  } catch (err) {
+    io.err(err instanceof Error ? err.message : String(err))
+    return 2
+  }
+  const [setPath, ...extra] = parsed.positionals
+  if (!setPath || extra.length > 0) {
+    io.err(USAGE)
+    return 2
+  }
+  try {
+    const set = loadEvalSet(setPath)
+    const provider = await resolveProvider(io, parsed.values.provider)
+    const results = await runEvalSet(db, provider, set, {
+      ...(parsed.values.only ? { only: parsed.values.only } : {}),
+      onResult: (r) =>
+        io.out(
+          `${r.id}: ${r.verdict} (${(r.durationMs / 1000).toFixed(0)}s)${r.missing.length ? ` missing ${r.missing.join('; ')}` : ''}${r.error ? ` error: ${r.error}` : ''}`,
+        ),
+    })
+    const report = formatReport(set, results, provider.label)
+    if (parsed.values.out) {
+      writeFileSync(parsed.values.out, `${report}\n`)
+      io.out(`report written to ${parsed.values.out}`)
+    }
+    return results.some((r) => r.verdict === 'error') ? 1 : 0
+  } catch (err) {
+    io.err(err instanceof Error ? err.message : String(err))
+    return 1
+  }
 }
 
 async function runInteractiveChat(

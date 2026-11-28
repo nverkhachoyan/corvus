@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -477,5 +477,58 @@ describe('threads', () => {
     const badLimitCode = await runCli(['threads', '--limit', '0'], db, badLimitIo.io)
     expect(badLimitCode).toBe(2)
     expect(badLimitIo.err.join('\n')).toContain('Limit must be a positive integer')
+  })
+})
+
+describe('providers and eval', () => {
+  it('lists providers with their detection result', async () => {
+    const { io, out } = createIo()
+    const code = await runCli(['providers'], openMemoryDb(), {
+      ...io,
+      providers: [new FakeCliProvider('fake-a', 'Fake A')],
+    })
+    expect(code).toBe(0)
+    expect(out).toEqual(['fake-a  available  fake'])
+  })
+
+  it('runs an eval set, prints verdicts and writes a report', async () => {
+    const db = openMemoryDb()
+    const dir = await makeTempDir('corvus-cli-eval-')
+    const setPath = join(dir, 'set.yaml')
+    const reportPath = join(dir, 'report.md')
+    await writeFile(
+      setPath,
+      [
+        'source: notes',
+        'questions:',
+        '  - id: good',
+        '    q: where is a?',
+        '    cites: [a.md]',
+        '  - id: bad',
+        '    q: where is b?',
+        '    cites: [b.md]',
+        '',
+      ].join('\n'),
+    )
+    const provider = new FakeCliProvider()
+    provider.responses.push(async function* () {
+      yield { type: 'text', text: 'See notes:a.md#L1-2.' }
+      yield { type: 'done', status: 'completed' }
+    })
+    provider.responses.push(async function* () {
+      yield { type: 'text', text: 'No idea.' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const { io, out } = createIo()
+    const code = await runCli(['eval', setPath, '--out', reportPath], db, {
+      ...io,
+      providers: [provider],
+    })
+    expect(code).toBe(0)
+    expect(out[0]).toMatch(/^good: pass/)
+    expect(out[1]).toMatch(/^bad: fail .*missing a citation of b\.md/)
+    const report = await readFile(reportPath, 'utf8')
+    expect(report).toContain('**1 of 2** graded questions passed')
   })
 })
