@@ -1,6 +1,7 @@
 import { Toggle } from '@base-ui/react/toggle'
 import { Tooltip } from '@base-ui/react/tooltip'
-import type { ArtifactKind, ArtifactSummaryDto, StatusDto, ThreadDto } from '@corvus/shared'
+import type { ArtifactKind, ArtifactSummaryDto, ThreadDto } from '@corvus/shared'
+import { QueryClientProvider } from '@tanstack/react-query'
 import {
   Bird,
   Keyboard,
@@ -16,12 +17,12 @@ import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState }
 import {
   deleteArtifact,
   deleteThread,
-  getStatus,
   listArtifacts,
   listThreads,
   UNREACHABLE,
   updateThread,
 } from '../api/client.ts'
+import { queryErrorMessage, useStatus } from '../api/status.ts'
 import { type ChatDraft, ChatView } from '../features/chat/ChatView.tsx'
 import { FileBrowserDialog, isDirRef } from '../features/files/FileBrowserDialog.tsx'
 import { FilePanel } from '../features/files/FilePanel.tsx'
@@ -42,8 +43,8 @@ import { useTheme } from '../lib/theme.ts'
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx'
 import { Hint } from '../ui/Hint.tsx'
 import { ThemeSwitch } from '../ui/ThemeSwitch.tsx'
+import { createQueryClient } from './queryClient.ts'
 
-const STATUS_POLL_MS = 10_000
 const THREADS_POLL_MS = 3_000
 const PANEL_STORAGE_KEY = 'corvus.panel'
 const RAIL_STORAGE_KEY = 'corvus.rail'
@@ -56,20 +57,28 @@ const DRAWER_QUERY = '(max-width: 1100px)'
 /** Below this width the left rail overlays the main view as a drawer. Matches styles.css. */
 const RAIL_DRAWER_QUERY = '(max-width: 820px)'
 
-function errorMessage(err: unknown, fallback: string): string {
-  return err instanceof Error ? err.message : fallback
-}
-
 function isAbort(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'AbortError'
 }
 
 export function App() {
+  const [queryClient] = useState(createQueryClient)
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AppContent />
+    </QueryClientProvider>
+  )
+}
+
+function AppContent() {
   const [route, navigate] = useHashRoute()
   const [theme, setTheme] = useTheme()
-  const [status, setStatus] = useState<StatusDto | null>(null)
-  const [statusLoaded, setStatusLoaded] = useState(false)
-  const [statusError, setStatusError] = useState<string | null>(null)
+  const statusQuery = useStatus()
+  const status = statusQuery.data ?? null
+  const statusLoaded = statusQuery.isFetched
+  const statusError = statusQuery.error
+    ? queryErrorMessage(statusQuery.error, 'Unable to reach Corvus server')
+    : null
 
   const [threads, setThreads] = useState<ThreadDto[]>([])
   const [threadsLoading, setThreadsLoading] = useState(true)
@@ -170,17 +179,9 @@ export function App() {
     setRenaming(false)
   }, [routeKey])
 
-  const fetchStatus = useCallback(async (signal?: AbortSignal) => {
-    try {
-      setStatus(await getStatus(signal))
-      setStatusError(null)
-      setStatusLoaded(true)
-    } catch (err: unknown) {
-      if (isAbort(err)) return
-      setStatusError(errorMessage(err, 'Unable to reach Corvus server'))
-      setStatusLoaded(true)
-    }
-  }, [])
+  const refetchStatus = useCallback(async () => {
+    await statusQuery.refetch()
+  }, [statusQuery.refetch])
 
   const fetchThreads = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -188,7 +189,7 @@ export function App() {
       setThreadsError(null)
     } catch (err: unknown) {
       if (isAbort(err)) return
-      setThreadsError(errorMessage(err, "Couldn't load chats."))
+      setThreadsError(queryErrorMessage(err, "Couldn't load chats."))
     }
     setThreadsLoading(false)
   }, [])
@@ -205,20 +206,16 @@ export function App() {
       setArtifactsError(null)
     } catch (err: unknown) {
       if (isAbort(err)) return
-      setArtifactsError(errorMessage(err, 'Failed to load the library'))
+      setArtifactsError(queryErrorMessage(err, 'Failed to load the library'))
     }
     setArtifactsLoading(false)
   }, [])
 
   useEffect(() => {
     const controller = new AbortController()
-    void fetchStatus(controller.signal)
     void fetchThreads(controller.signal)
     void fetchArtifacts(controller.signal)
 
-    const intervalId = window.setInterval(() => {
-      void fetchStatus()
-    }, STATUS_POLL_MS)
     // Turns keep running when you leave their thread; refresh the list until they finish.
     const threadsIntervalId = window.setInterval(() => {
       if (threadsRef.current.some((t) => t.running)) void fetchThreads()
@@ -226,10 +223,9 @@ export function App() {
 
     return () => {
       controller.abort()
-      window.clearInterval(intervalId)
       window.clearInterval(threadsIntervalId)
     }
-  }, [fetchStatus, fetchThreads, fetchArtifacts])
+  }, [fetchThreads, fetchArtifacts])
 
   const libraryVisible = panelOpen && (panelTab === 'library' || fileRef === null)
   useEffect(() => {
@@ -262,9 +258,9 @@ export function App() {
 
   const handleTurnFinished = useCallback(() => {
     void fetchThreads()
-    void fetchStatus()
+    void refetchStatus()
     void fetchArtifacts()
-  }, [fetchThreads, fetchStatus, fetchArtifacts])
+  }, [fetchThreads, refetchStatus, fetchArtifacts])
 
   const handleSelectThread = useCallback(
     (threadId: string) => {
@@ -345,7 +341,7 @@ export function App() {
         navigate(lastOutsideReviewRef.current)
       }
     } catch (err: unknown) {
-      setArtifactsError(errorMessage(err, 'Failed to delete'))
+      setArtifactsError(queryErrorMessage(err, 'Failed to delete'))
     }
     await fetchArtifacts()
   }, [pendingDelete, route, navigate, fetchArtifacts])
@@ -841,7 +837,7 @@ export function App() {
                   onBrowseSource={(sourceId) => setBrowseRef(`${sourceId}:`)}
                   loading={!statusLoaded}
                   error={statusError}
-                  onRefresh={() => fetchStatus()}
+                  onRefresh={refetchStatus}
                 />
               )}
             </main>

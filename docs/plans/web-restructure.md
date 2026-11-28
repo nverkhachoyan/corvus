@@ -146,7 +146,7 @@ in the same commit that finishes it.
 
 ## Phase C: server data
 
-- [ ] **8** `build(web): add TanStack Query; status loads and polls through it`
+- [x] **8** `build(web): add TanStack Query; status loads and polls through it`
       (`app/queryClient.ts`, `api/keys.ts`, `useStatus`).
 - [ ] **9** `refactor(web): thread list query and mutations`. The thread list
       polls every 3 s only while a thread is running. Rename and delete use
