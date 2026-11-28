@@ -10,7 +10,7 @@ questions:
   - id: what-changed
     q: What did I work on in the last few days?
     cites: [exercises/chapter06/README.md]
-    tool: recent_changes
+    note: the workspace digest lists recent commits, so a recent_changes call is optional
 
   - id: skipped-exercises
     q: Which Chapter 5 exercises did I skip, and why?

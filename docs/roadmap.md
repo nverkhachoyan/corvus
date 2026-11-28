@@ -38,7 +38,7 @@ repo was searchable about 0.4 s after it was written, edits and deletes likewise
 mentions the latest work without being asked, using Claude Code with no API
 key.
 
-### 2a: Tools, MCP server, first harness (CLI only)
+### 2a: Tools, MCP server, first harness (CLI only) ✅
 
 - [x] `agent/tools.ts`: shared tool definitions
 - [x] `corvus mcp`: stdio MCP server with live index
@@ -48,6 +48,10 @@ key.
 - [x] Workspace digest (system prompt comes with the provider)
 - [x] Threads and messages stored; `corvus chat`, `ask` and `threads` in the terminal
 - [x] Eval runner (`corvus eval`): ask each question, check the cited refs
+
+Done test passed 2026-11-27 with Claude Code: 11 of 11 graded eval questions
+([results](../evals/results/2026-11-27-m2-claude-code.md)), and a new chat
+brought up the latest session unprompted.
 
 ### 2b: Second provider kind and the web UI
 
