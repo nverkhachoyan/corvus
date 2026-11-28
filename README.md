@@ -34,8 +34,17 @@ Requires Node 24+ and pnpm.
 
 ```sh
 pnpm install
-pnpm check      # Biome + TypeScript (+ tests once they exist)
-pnpm dev        # run the server with --watch
+pnpm check      # Biome, TypeScript and tests
+pnpm dev        # API + web UI with live reload; open http://127.0.0.1:5173
+pnpm build      # build the web UI that `corvus serve` serves on :4321
 ```
+
+`pnpm dev` runs two processes from the repo root: the API (`corvus serve
+--no-web` on 127.0.0.1:4321), which restarts when anything under
+`apps/server/src` or `packages/shared/src` changes, and the Vite dev server on
+127.0.0.1:5173, which hot-reloads the UI and proxies `/api` to the API. A
+restart stops any chat turn in progress. Run one side alone with
+`pnpm dev:server` or `pnpm dev:web`. Over SSH, forward port 5173 in dev and
+4321 otherwise.
 
 Contributors and coding agents: read [AGENTS.md](AGENTS.md).

@@ -49,7 +49,7 @@ Commands:
   providers
   eval <set.yaml> [--provider <id>] [--only <id>]... [--out <report.md>]
   mcp
-  serve [--port <n>] [--host <h>]
+  serve [--port <n>] [--host <h>] [--no-web]
   help`
 
 export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promise<number> {
@@ -987,8 +987,10 @@ async function runServeCommand(args: string[], db: DatabaseSync, io: CliIo): Pro
       options: {
         port: { type: 'string' }
         host: { type: 'string' }
+        web: { type: 'boolean'; default: true }
       }
       allowPositionals: true
+      allowNegative: true
     }>
   >
   try {
@@ -997,8 +999,10 @@ async function runServeCommand(args: string[], db: DatabaseSync, io: CliIo): Pro
       options: {
         port: { type: 'string' },
         host: { type: 'string' },
+        web: { type: 'boolean', default: true },
       },
       allowPositionals: true,
+      allowNegative: true,
     })
   } catch (err) {
     io.err(err instanceof Error ? err.message : String(err))
@@ -1006,7 +1010,7 @@ async function runServeCommand(args: string[], db: DatabaseSync, io: CliIo): Pro
   }
 
   if (parsed.positionals.length > 0) {
-    io.err('Usage: corvus serve [--port <n>] [--host <h>]')
+    io.err('Usage: corvus serve [--port <n>] [--host <h>] [--no-web]')
     return 2
   }
 
@@ -1031,6 +1035,7 @@ async function runServeCommand(args: string[], db: DatabaseSync, io: CliIo): Pro
       dataDir,
       host,
       port,
+      web: parsed.values.web !== false,
       signal: io.signal,
       log: io.out,
     })

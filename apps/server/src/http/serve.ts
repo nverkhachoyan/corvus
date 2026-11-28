@@ -14,6 +14,8 @@ export type ServeOptions = {
   dataDir: string
   host: string
   port: number
+  /** Serve the web build; off in dev, where the Vite dev server serves the UI. Default true. */
+  web?: boolean
   signal?: AbortSignal
   log: (line: string) => void
 }
@@ -54,8 +56,9 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     workDir: join(opts.dataDir, 'harness'),
   })
 
+  const serveWeb = opts.web ?? true
   const webDistPath = fileURLToPath(new URL('../../../web/dist', import.meta.url))
-  const webDist = existsSync(webDistPath) ? webDistPath : undefined
+  const webDist = serveWeb && existsSync(webDistPath) ? webDistPath : undefined
 
   const turns = createTurnRegistry()
   const app = createApp({
@@ -74,7 +77,15 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
       port: opts.port,
     },
     (info) => {
-      opts.log(`corvus: http://${opts.host}:${info.port}`)
+      if (!serveWeb) {
+        opts.log(
+          `corvus: API on http://${opts.host}:${info.port} (web UI from the Vite dev server)`,
+        )
+      } else if (!webDist) {
+        opts.log(`corvus: http://${opts.host}:${info.port} (no web build; run \`pnpm build\`)`)
+      } else {
+        opts.log(`corvus: http://${opts.host}:${info.port}`)
+      }
     },
   )
 

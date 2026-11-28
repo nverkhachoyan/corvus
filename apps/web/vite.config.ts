@@ -1,12 +1,19 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
+// The API server's port, read from the same CORVUS_PORT the server uses (default 4321).
+const apiPort = process.env.CORVUS_PORT ?? '4321'
+
 export default defineConfig({
   plugins: [react()],
   server: {
+    // Same loopback binding as `corvus serve`; a fixed port so an SSH tunnel stays valid.
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:4321',
+        target: `http://127.0.0.1:${apiPort}`,
         changeOrigin: false,
         configure(proxy) {
           proxy.on('proxyReq', (proxyReq) => {
