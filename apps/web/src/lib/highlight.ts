@@ -52,6 +52,7 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   zsh: 'bash',
   md: 'markdown',
   markdown: 'markdown',
+  mdx: 'markdown',
   mk: 'makefile',
   make: 'makefile',
   makefile: 'makefile',

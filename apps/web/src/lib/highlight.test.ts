@@ -12,6 +12,7 @@ describe('highlight utilities', () => {
     expect(languageFromPath('include/utmp.h')).toBe('c')
     expect(languageFromPath('Makefile')).toBe('makefile')
     expect(languageFromPath('notes/chapter06.md')).toBe('markdown')
+    expect(languageFromPath('docs/pipes.mdx')).toBe('markdown')
     expect(languageFromPath('scripts/test.sh')).toBe('bash')
     expect(languageFromPath('README')).toBeNull()
   })

@@ -17,6 +17,7 @@ import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } fr
 import { getFile, listDirectory, UNREACHABLE } from '../api.ts'
 import { copyToClipboard } from '../lib/clipboard.ts'
 import { highlightCodeLines, languageFromPath } from '../lib/highlight.ts'
+import { mdxToMarkdown } from '../lib/mdx.ts'
 import { formatCanonicalRef, type LineRange } from '../lib/refs.ts'
 import { readStored, writeStored } from '../lib/storage.ts'
 import { HighlightedHtml } from './HighlightedCode.tsx'
@@ -210,6 +211,11 @@ export function FilePanel({
     (viewOverride !== null
       ? viewOverride === 'preview'
       : markdownPreview && citedStart === null && selection === null)
+
+  const previewText = useMemo(() => {
+    if (!file || !isMarkdown) return ''
+    return file.path.toLowerCase().endsWith('.mdx') ? mdxToMarkdown(file.text) : file.text
+  }, [file, isMarkdown])
 
   const resolveLinkRef = useCallback(
     (href: string) => (file ? resolveRelativeLink(file.sourceId, file.path, href) : null),
@@ -571,11 +577,11 @@ export function FilePanel({
 
         {!loading && !error && !location.isDir && file && showPreview && (
           <section className="markdown-preview" aria-label={file.path}>
-            {file.text.trim() === '' ? (
+            {previewText.trim() === '' ? (
               <StateLine className="panel-state">Empty file.</StateLine>
             ) : (
               <Markdown
-                content={file.text}
+                content={previewText}
                 sourceIds={sourceIds}
                 activeRef={activeRef}
                 onSelectRef={onSelectRef}
