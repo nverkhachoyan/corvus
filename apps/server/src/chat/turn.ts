@@ -34,11 +34,20 @@ export async function runChatTurn(
   events: ChatEvent[]
   status: 'completed' | 'interrupted' | 'failed'
   error?: string
+  model?: string
 }> {
   const thread = getThread(db, threadId)
   if (!thread) {
     throw new Error(`Thread not found: ${threadId}`)
   }
+
+  // Record provider id on thread if null
+  if (thread.provider === null) {
+    updateThread(db, threadId, { provider: provider.id })
+    thread.provider = provider.id
+  }
+
+  const selectedModel = opts?.model ?? thread.model ?? undefined
 
   // Set thread title from the first user message (first 60 chars) if it has none
   if (thread.title === null) {
@@ -72,11 +81,13 @@ export async function runChatTurn(
     status: 'completed' | 'interrupted' | 'failed'
     error?: string
     sessionNotFound: boolean
+    reportedModel?: string
   }> {
     let text = ''
     const events: ChatEvent[] = []
     let status: 'completed' | 'interrupted' | 'failed' = 'completed'
     let error: string | undefined
+    let reportedModel: string | undefined
 
     try {
       for await (const event of provider.turn({
@@ -84,7 +95,7 @@ export async function runChatTurn(
         system,
         history,
         resume: currentResume,
-        model: opts?.model,
+        model: selectedModel,
         signal: opts?.signal,
       })) {
         if (
@@ -99,6 +110,7 @@ export async function runChatTurn(
             status: 'failed',
             error: event.error,
             sessionNotFound: true,
+            reportedModel,
           }
         }
 
@@ -109,6 +121,8 @@ export async function runChatTurn(
           text += event.text
         } else if (event.type === 'session') {
           updateThread(db, threadId, { providerSession: event.sessionId })
+        } else if (event.type === 'model') {
+          reportedModel = event.model
         } else if (event.type === 'done') {
           status = event.status
           error = event.error
@@ -123,6 +137,7 @@ export async function runChatTurn(
           status: 'failed',
           error: errMsg,
           sessionNotFound: true,
+          reportedModel,
         }
       }
       const doneEvent: ChatEvent = { type: 'done', status: 'failed', error: errMsg }
@@ -134,6 +149,7 @@ export async function runChatTurn(
         status: 'failed',
         error: errMsg,
         sessionNotFound: false,
+        reportedModel,
       }
     }
 
@@ -143,6 +159,7 @@ export async function runChatTurn(
       status,
       error,
       sessionNotFound: false,
+      reportedModel,
     }
   }
 
@@ -162,6 +179,7 @@ export async function runChatTurn(
       role: 'assistant',
       content: result.text,
       events: toolEvents.length > 0 ? toolEvents : null,
+      model: result.reportedModel ?? null,
     })
     await opts?.onAssistantMessage?.(assistantMessage)
     updateThread(db, threadId, { lastSeen: digest.heads })
@@ -169,6 +187,7 @@ export async function runChatTurn(
       text: result.text,
       events: result.events,
       status: 'completed',
+      model: result.reportedModel,
     }
   }
 
@@ -179,6 +198,7 @@ export async function runChatTurn(
       role: 'assistant',
       content: result.text,
       events: toolEvents.length > 0 ? toolEvents : null,
+      model: result.reportedModel ?? null,
     })
     await opts?.onAssistantMessage?.(assistantMessage)
   }
@@ -188,5 +208,6 @@ export async function runChatTurn(
     events: result.events,
     status: result.status,
     error: result.error,
+    model: result.reportedModel,
   }
 }

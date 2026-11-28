@@ -23,6 +23,7 @@ type LiveTurn = {
   events: ChatEvent[]
   terminalStatus: 'failed' | 'interrupted' | null
   error: string | null
+  model: string | null
 }
 
 const IDLE_LIVE_TURN: LiveTurn = {
@@ -31,6 +32,7 @@ const IDLE_LIVE_TURN: LiveTurn = {
   events: [],
   terminalStatus: null,
   error: null,
+  model: null,
 }
 
 export function ChatView({
@@ -48,6 +50,7 @@ export function ChatView({
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [liveTurn, setLiveTurn] = useState<LiveTurn>(IDLE_LIVE_TURN)
+  const [selectedModel, setSelectedModel] = useState<string>('default')
 
   const streamAbortRef = useRef<AbortController | null>(null)
   const justCreatedThreadIdRef = useRef<string | null>(null)
@@ -81,6 +84,7 @@ export function ChatView({
       setLoading(false)
       setLoadError(null)
       onThreadTitleChange(null)
+      setSelectedModel('default')
       return
     }
 
@@ -92,6 +96,7 @@ export function ChatView({
       .then((detail) => {
         setMessages(detail.messages)
         onThreadTitleChange(detail.thread.title)
+        setSelectedModel(detail.thread.model ?? 'default')
         setLoading(false)
       })
       .catch((err: unknown) => {
@@ -140,6 +145,7 @@ export function ChatView({
         role: 'user',
         content: text,
         events: [],
+        model: null,
         createdAt: new Date().toISOString(),
       }
 
@@ -151,13 +157,18 @@ export function ChatView({
         events: [],
         terminalStatus: null,
         error: null,
+        model: null,
       })
       requestAnimationFrame(() => scrollToBottomIfNear(true))
 
       try {
         if (activeThreadId === null) {
           const activeProvider = providers.find((p) => p.available)
-          const created = await createThread(activeProvider ? { provider: activeProvider.id } : {})
+          const created = await createThread(
+            activeProvider
+              ? { provider: activeProvider.id, model: selectedModel }
+              : { model: selectedModel },
+          )
           activeThreadId = created.id
           justCreatedThreadIdRef.current = created.id
           onThreadCreated(created)
@@ -169,7 +180,7 @@ export function ChatView({
 
         await streamTurn(
           activeThreadId,
-          { text },
+          { text, model: selectedModel },
           (streamEvent) => {
             if (streamEvent.type === 'user_message') {
               setMessages((prev) =>
@@ -180,7 +191,12 @@ export function ChatView({
 
             if (streamEvent.type === 'event') {
               const ev = streamEvent.event
-              if (ev.type === 'text') {
+              if (ev.type === 'model') {
+                setLiveTurn((prev) => ({
+                  ...prev,
+                  model: ev.model,
+                }))
+              } else if (ev.type === 'text') {
                 setLiveTurn((prev) => ({
                   ...prev,
                   text: prev.text + ev.text,
@@ -223,6 +239,7 @@ export function ChatView({
                     ? doneStatus
                     : prev.terminalStatus,
                 error: doneError ?? prev.error,
+                model: null,
               }))
               scrollToBottomIfNear(false)
               return
@@ -269,7 +286,7 @@ export function ChatView({
         onTurnFinished()
       }
     },
-    [threadId, providers, onThreadCreated, onTurnFinished, scrollToBottomIfNear],
+    [threadId, providers, selectedModel, onThreadCreated, onTurnFinished, scrollToBottomIfNear],
   )
 
   const hasLiveDraft =
@@ -279,6 +296,10 @@ export function ChatView({
     liveTurn.terminalStatus !== null
 
   const isEmpty = !loading && !loadError && messages.length === 0 && !hasLiveDraft
+
+  const lastAssistantModel =
+    [...messages].reverse().find((m) => m.role === 'assistant' && m.model)?.model ?? null
+  const currentReportedModel = liveTurn.model ?? lastAssistantModel
 
   const liveAnnouncement = liveTurn.streaming
     ? 'Corvus is answering…'
@@ -342,6 +363,9 @@ export function ChatView({
                   ) : (
                     <p className="text-muted mono">(no text response)</p>
                   )}
+                  {message.model && (
+                    <div className="message-model-tag mono text-muted">{message.model}</div>
+                  )}
                 </div>
               </article>
             )
@@ -383,6 +407,10 @@ export function ChatView({
                     {liveTurn.error && <span className="turn-status-error">{liveTurn.error}</span>}
                   </div>
                 )}
+
+                {liveTurn.model && (
+                  <div className="message-model-tag mono text-muted">{liveTurn.model}</div>
+                )}
               </div>
             </article>
           )}
@@ -396,6 +424,9 @@ export function ChatView({
         showSuggestions={isEmpty}
         providers={providers}
         statusLoaded={statusLoaded}
+        selectedModel={selectedModel}
+        reportedModel={currentReportedModel}
+        onSelectModel={setSelectedModel}
         onSend={handleSend}
         onStop={handleStop}
       />

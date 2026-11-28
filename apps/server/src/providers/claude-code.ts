@@ -28,6 +28,14 @@ export type ClaudeCodeProviderOptions = {
   spawnFn?: typeof spawn
 }
 
+export const CLAUDE_CODE_MODELS = [
+  { id: 'default', label: 'Default', note: 'Your Claude Code setting' },
+  { id: 'fable', label: 'Fable', note: 'Most capable; uses the most of your plan limits' },
+  { id: 'opus', label: 'Opus' },
+  { id: 'sonnet', label: 'Sonnet' },
+  { id: 'haiku', label: 'Haiku', note: 'Fastest' },
+] as const
+
 type ResultInfo = {
   subtype: string | undefined
   isError: boolean
@@ -41,6 +49,8 @@ type StreamState = {
   mcpCorvusIssue: string | undefined
   result: ResultInfo | undefined
   malformedLines: string[]
+  reportedModel: string | undefined
+  modelEmitted: boolean
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -127,13 +137,29 @@ function parseNdjsonLine(line: string, state: StreamState): ChatEvent[] {
         }
       }
     }
-    return []
+    const events: ChatEvent[] = []
+    if (!state.modelEmitted && typeof parsed.model === 'string' && parsed.model.length > 0) {
+      state.modelEmitted = true
+      state.reportedModel = parsed.model
+      events.push({ type: 'model', model: parsed.model })
+    }
+    return events
   }
 
   if (parsed.type === 'assistant') {
     const message = isRecord(parsed.message) ? parsed.message : undefined
     const content = Array.isArray(message?.content) ? message.content : []
     const events: ChatEvent[] = []
+    const reportedModel =
+      (message && typeof message.model === 'string' && message.model.length > 0
+        ? message.model
+        : undefined) ??
+      (typeof parsed.model === 'string' && parsed.model.length > 0 ? parsed.model : undefined)
+    if (!state.modelEmitted && reportedModel) {
+      state.modelEmitted = true
+      state.reportedModel = reportedModel
+      events.push({ type: 'model', model: reportedModel })
+    }
     for (const block of content) {
       if (!isRecord(block) || typeof block.type !== 'string') continue
       if (block.type === 'text' && typeof block.text === 'string') {
@@ -291,6 +317,7 @@ export function createClaudeCodeProvider(opts: ClaudeCodeProviderOptions): ChatP
   return {
     id: 'claude-code',
     label: 'Claude Code',
+    models: CLAUDE_CODE_MODELS,
 
     detect(): Promise<Detection> {
       return new Promise<Detection>((resolveDetection) => {
@@ -378,7 +405,7 @@ export function createClaudeCodeProvider(opts: ClaudeCodeProviderOptions): ChatP
         input.system,
       ]
 
-      if (input.model) {
+      if (input.model && input.model !== 'default') {
         args.push('--model', input.model)
       }
 
@@ -499,6 +526,8 @@ export function createClaudeCodeProvider(opts: ClaudeCodeProviderOptions): ChatP
         mcpCorvusIssue: undefined,
         result: undefined,
         malformedLines: [],
+        reportedModel: undefined,
+        modelEmitted: false,
       }
 
       try {

@@ -12,6 +12,10 @@ import { runChatTurn } from './turn.ts'
 class FakeChatProvider implements ChatProvider {
   readonly id = 'fake-provider'
   readonly label = 'Fake Provider'
+  readonly models = [
+    { id: 'default', label: 'Default' },
+    { id: 'sonnet', label: 'Sonnet' },
+  ] as const
   calls: TurnInput[] = []
   scriptedResponses: ((input: TurnInput) => AsyncIterable<ChatEvent>)[] = []
 
@@ -310,6 +314,79 @@ describe('chat/turn', () => {
 
     expect(userMsgContent).toBe('Hello world')
     expect(asstMsgContent).toBe('Assistant response')
+    db.close()
+  })
+
+  it('records thread.provider when thread.provider is null', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Answer' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const thread = createThread(db)
+    expect(thread.provider).toBeNull()
+
+    await runChatTurn(db, provider, thread.id, 'Hello')
+    expect(getThread(db, thread.id)?.provider).toBe('fake-provider')
+    db.close()
+  })
+
+  it('passes model through from opts or thread.model to provider.turn', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+
+    // 1. Model from opts
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'done', status: 'completed' }
+    })
+    const t1 = createThread(db)
+    await runChatTurn(db, provider, t1.id, 'Msg 1', { model: 'sonnet' })
+    expect(provider.calls[0]?.model).toBe('sonnet')
+
+    // 2. Model from thread.model when opts.model is omitted
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'done', status: 'completed' }
+    })
+    const t2 = createThread(db, { model: 'haiku' })
+    await runChatTurn(db, provider, t2.id, 'Msg 2')
+    expect(provider.calls[1]?.model).toBe('haiku')
+
+    // 3. opts.model overrides thread.model
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'done', status: 'completed' }
+    })
+    await runChatTurn(db, provider, t2.id, 'Msg 3', { model: 'opus' })
+    expect(provider.calls[2]?.model).toBe('opus')
+
+    db.close()
+  })
+
+  it('captures model event, forwards to onEvent, and stores on assistant message', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'model', model: 'claude-sonnet-4-4' }
+      yield { type: 'text', text: 'I am Sonnet.' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const thread = createThread(db)
+    const forwardedEvents: ChatEvent[] = []
+    const result = await runChatTurn(db, provider, thread.id, 'Who are you?', {
+      onEvent: (e) => forwardedEvents.push(e),
+    })
+
+    expect(result.status).toBe('completed')
+    expect(result.model).toBe('claude-sonnet-4-4')
+    expect(forwardedEvents).toContainEqual({ type: 'model', model: 'claude-sonnet-4-4' })
+
+    const messages = getMessages(db, thread.id)
+    expect(messages).toHaveLength(2)
+    const asst = messages[1]
+    expect(asst?.role).toBe('assistant')
+    expect(asst?.model).toBe('claude-sonnet-4-4')
     db.close()
   })
 })

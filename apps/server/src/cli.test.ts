@@ -328,6 +328,10 @@ describe('watch', () => {
 class FakeCliProvider implements ChatProvider {
   readonly id: string
   readonly label: string
+  readonly models = [
+    { id: 'default', label: 'Default' },
+    { id: 'sonnet', label: 'Sonnet' },
+  ] as const
   responses: ((input: TurnInput) => AsyncIterable<ChatEvent>)[] = []
   lastInput?: TurnInput
 
@@ -441,6 +445,36 @@ describe('ask', () => {
     })
     expect(codeBadThread).toBe(1)
     expect(badThread.err.join('\n')).toContain('Unknown thread: unknown-id')
+
+    // Invalid model
+    const badModel = createIo()
+    const codeBadModel = await runCli(['ask', 'hi', '--model', 'invalid-model'], db, {
+      ...badModel.io,
+      providers: [provider],
+    })
+    expect(codeBadModel).toBe(2)
+    expect(badModel.err.join('\n')).toContain('Invalid model "invalid-model"')
+  })
+
+  it('prints reported model in the status line when known and passes model through', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeCliProvider()
+    provider.responses.push(async function* () {
+      yield { type: 'model', model: 'claude-opus-5-5' }
+      yield { type: 'text', text: 'response text\n' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const { io, out, err } = createIo()
+    const code = await runCli(['ask', 'hello', '--model', 'sonnet'], db, {
+      ...io,
+      providers: [provider],
+    })
+
+    expect(code).toBe(0)
+    expect(err).toEqual([])
+    expect(provider.lastInput?.model).toBe('sonnet')
+    expect(out.some((l) => l.includes('· claude-opus-5-5 · completed]'))).toBe(true)
   })
 })
 
@@ -488,7 +522,7 @@ describe('providers and eval', () => {
       providers: [new FakeCliProvider('fake-a', 'Fake A')],
     })
     expect(code).toBe(0)
-    expect(out).toEqual(['fake-a  available  fake'])
+    expect(out).toEqual(['fake-a  available  fake  models: default, sonnet'])
   })
 
   it('runs an eval set, prints verdicts and writes a report', async () => {

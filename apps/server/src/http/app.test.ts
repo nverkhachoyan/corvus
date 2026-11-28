@@ -16,7 +16,7 @@ import type {
   TurnStreamEvent,
 } from '@corvus/shared'
 import { afterEach, describe, expect, it } from 'vitest'
-import { addMessage, createThread, getMessages } from '../chat/threads.ts'
+import { addMessage, createThread, getMessages, getThread } from '../chat/threads.ts'
 import { indexSource } from '../index/indexer.ts'
 import type { ChatEvent, ChatProvider, Detection, TurnInput } from '../providers/types.ts'
 import { addSource } from '../registry.ts'
@@ -57,6 +57,10 @@ afterEach(async () => {
 class FakeChatProvider implements ChatProvider {
   readonly id = 'fake-provider'
   readonly label = 'Fake Provider'
+  readonly models = [
+    { id: 'default', label: 'Default', note: 'Default model' },
+    { id: 'sonnet', label: 'Sonnet' },
+  ] as const
   calls: TurnInput[] = []
   scriptedResponses: ((input: TurnInput) => AsyncIterable<ChatEvent>)[] = []
 
@@ -133,6 +137,10 @@ describe('HTTP API (app.ts)', () => {
       label: 'Fake Provider',
       available: true,
       detail: 'ready',
+      models: [
+        { id: 'default', label: 'Default', note: 'Default model' },
+        { id: 'sonnet', label: 'Sonnet' },
+      ],
     })
 
     expect(status.sources).toHaveLength(2)
@@ -179,6 +187,10 @@ describe('HTTP API (app.ts)', () => {
         label: 'Fake Provider',
         available: true,
         detail: 'ready',
+        models: [
+          { id: 'default', label: 'Default', note: 'Default model' },
+          { id: 'sonnet', label: 'Sonnet' },
+        ],
       },
     ])
     db.close()
@@ -386,9 +398,10 @@ describe('HTTP API (app.ts)', () => {
 
   it('handles threads CRUD and updates updatedAt correctly', async () => {
     const db = openMemoryDb()
+    const provider = new FakeChatProvider()
     const app = createApp({
       db,
-      providers: [],
+      providers: [provider],
       watchers: new Map(),
       startWatcher: async () => {},
     })
@@ -397,12 +410,13 @@ describe('HTTP API (app.ts)', () => {
     const createRes = await app.request('/api/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider: 'fake-provider' }),
+      body: JSON.stringify({ provider: 'fake-provider', model: 'sonnet' }),
     })
     expect(createRes.status).toBe(201)
     const created = (await createRes.json()) as ThreadDto
     expect(created.id).toBeDefined()
     expect(created.provider).toBe('fake-provider')
+    expect(created.model).toBe('sonnet')
     expect(created.updatedAt).toBe(created.createdAt)
 
     // Add message
@@ -413,15 +427,18 @@ describe('HTTP API (app.ts)', () => {
     expect(detailRes.status).toBe(200)
     const detail = (await detailRes.json()) as ThreadDetailDto
     expect(detail.thread.id).toBe(created.id)
+    expect(detail.thread.model).toBe('sonnet')
     expect(detail.thread.updatedAt).toBe(msg.createdAt)
     expect(detail.messages).toHaveLength(1)
     expect(detail.messages[0]?.content).toBe('hello from user')
+    expect(detail.messages[0]?.model).toBeNull()
 
     // List threads
     const listRes = await app.request('/api/threads')
     expect(listRes.status).toBe(200)
     const threads = (await listRes.json()) as ThreadDto[]
     expect(threads).toHaveLength(1)
+    expect(threads[0]?.model).toBe('sonnet')
     expect(threads[0]?.updatedAt).toBe(msg.createdAt)
 
     // Delete thread
@@ -432,6 +449,90 @@ describe('HTTP API (app.ts)', () => {
     // Get deleted
     const missingRes = await app.request(`/api/threads/${created.id}`)
     expect(missingRes.status).toBe(404)
+
+    db.close()
+  })
+
+  it('validates and persists model on thread creation', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+    const app = createApp({
+      db,
+      providers: [provider],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    // Invalid model
+    const badRes = await app.request('/api/threads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'fake-provider', model: 'invalid-model' }),
+    })
+    expect(badRes.status).toBe(400)
+
+    // Default model maps to null
+    const defaultRes = await app.request('/api/threads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'fake-provider', model: 'default' }),
+    })
+    expect(defaultRes.status).toBe(201)
+    const defaultDto = (await defaultRes.json()) as ThreadDto
+    expect(defaultDto.model).toBeNull()
+
+    db.close()
+  })
+
+  it('validates and persists model on turn request', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'model', model: 'claude-sonnet-4-4' }
+      yield { type: 'text', text: 'Hi' }
+      yield { type: 'done', status: 'completed' }
+    })
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Hi again' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const thread = createThread(db, { provider: 'fake-provider' })
+    const app = createApp({
+      db,
+      providers: [provider],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    // Invalid model -> 400
+    const badTurn = await app.request(`/api/threads/${thread.id}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Hello', model: 'nonexistent-model' }),
+    })
+    expect(badTurn.status).toBe(400)
+
+    // Valid model 'sonnet' -> saved on thread, passed to turn
+    const turn1 = await app.request(`/api/threads/${thread.id}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Hello', model: 'sonnet' }),
+    })
+    expect(turn1.status).toBe(200)
+    await turn1.text()
+    expect(getThread(db, thread.id)?.model).toBe('sonnet')
+    expect(provider.calls[0]?.model).toBe('sonnet')
+
+    // 'default' model -> clears thread model to null
+    const turn2 = await app.request(`/api/threads/${thread.id}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Hello again', model: 'default' }),
+    })
+    expect(turn2.status).toBe(200)
+    await turn2.text()
+    expect(getThread(db, thread.id)?.model).toBeNull()
 
     db.close()
   })

@@ -6,6 +6,7 @@ export type Thread = {
   id: string
   title: string | null
   provider: string | null
+  model: string | null
   providerSession: string | null
   lastSeen: Record<string, string>
   createdAt: string
@@ -17,6 +18,7 @@ export type Message = {
   role: 'user' | 'assistant'
   content: string
   events: ChatEvent[] | null
+  model: string | null
   createdAt: string
 }
 
@@ -45,6 +47,8 @@ function isChatEvent(value: unknown): value is ChatEvent {
   switch (value.type) {
     case 'session':
       return 'sessionId' in value && typeof value.sessionId === 'string'
+    case 'model':
+      return 'model' in value && typeof value.model === 'string'
     case 'text':
       return 'text' in value && typeof value.text === 'string'
     case 'tool_call':
@@ -101,7 +105,7 @@ function parseEvents(json: string): ChatEvent[] {
 }
 
 export function toThread(row: Record<string, unknown>): Thread {
-  const { id, title, provider, provider_session, last_seen_json, created_at } = row
+  const { id, title, provider, model, provider_session, last_seen_json, created_at } = row
   if (
     typeof id !== 'string' ||
     typeof created_at !== 'string' ||
@@ -115,6 +119,9 @@ export function toThread(row: Record<string, unknown>): Thread {
   if (provider !== null && provider !== undefined && typeof provider !== 'string') {
     throw new Error('Malformed thread row: provider must be string or null')
   }
+  if (model !== null && model !== undefined && typeof model !== 'string') {
+    throw new Error('Malformed thread row: model must be string or null')
+  }
   if (
     provider_session !== null &&
     provider_session !== undefined &&
@@ -126,6 +133,7 @@ export function toThread(row: Record<string, unknown>): Thread {
     id,
     title: typeof title === 'string' ? title : null,
     provider: typeof provider === 'string' ? provider : null,
+    model: typeof model === 'string' ? model : null,
     providerSession: typeof provider_session === 'string' ? provider_session : null,
     lastSeen: parseLastSeen(last_seen_json),
     createdAt: created_at,
@@ -133,7 +141,7 @@ export function toThread(row: Record<string, unknown>): Thread {
 }
 
 export function toMessage(row: Record<string, unknown>): Message {
-  const { id, thread_id, role, content, events_json, created_at } = row
+  const { id, thread_id, role, content, events_json, created_at, model } = row
   if (
     typeof id !== 'number' ||
     typeof thread_id !== 'string' ||
@@ -149,31 +157,37 @@ export function toMessage(row: Record<string, unknown>): Message {
   if (events_json !== null && events_json !== undefined && typeof events_json !== 'string') {
     throw new Error('Malformed message row: events_json must be string or null')
   }
+  if (model !== null && model !== undefined && typeof model !== 'string') {
+    throw new Error('Malformed message row: model must be string or null')
+  }
   return {
     id,
     threadId: thread_id,
     role,
     content,
     events: typeof events_json === 'string' ? parseEvents(events_json) : null,
+    model: typeof model === 'string' ? model : null,
     createdAt: created_at,
   }
 }
 
 export function createThread(
   db: DatabaseSync,
-  input?: { title?: string | null; provider?: string | null },
+  input?: { title?: string | null; provider?: string | null; model?: string | null },
 ): Thread {
   const id = randomUUID()
   const createdAt = new Date().toISOString()
   const title = input?.title ?? null
   const provider = input?.provider ?? null
+  const model = input?.model ?? null
   db.prepare(
-    'INSERT INTO threads (id, title, provider, provider_session, last_seen_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-  ).run(id, title, provider, null, '{}', createdAt)
+    'INSERT INTO threads (id, title, provider, model, provider_session, last_seen_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  ).run(id, title, provider, model, null, '{}', createdAt)
   return {
     id,
     title,
     provider,
+    model,
     providerSession: null,
     lastSeen: {},
     createdAt,
@@ -208,7 +222,12 @@ export function deleteThread(db: DatabaseSync, id: string): boolean {
 export function addMessage(
   db: DatabaseSync,
   threadId: string,
-  input: { role: 'user' | 'assistant'; content: string; events?: ChatEvent[] | null },
+  input: {
+    role: 'user' | 'assistant'
+    content: string
+    events?: ChatEvent[] | null
+    model?: string | null
+  },
 ): Message {
   if (input.role !== 'user' && input.role !== 'assistant') {
     throw new Error(`Invalid message role: ${input.role}`)
@@ -216,17 +235,19 @@ export function addMessage(
   const createdAt = new Date().toISOString()
   const eventsJson =
     input.events !== undefined && input.events !== null ? JSON.stringify(input.events) : null
+  const model = input.model ?? null
   const result = db
     .prepare(
-      'INSERT INTO messages (thread_id, role, content, events_json, created_at) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO messages (thread_id, role, content, events_json, created_at, model) VALUES (?, ?, ?, ?, ?, ?)',
     )
-    .run(threadId, input.role, input.content, eventsJson, createdAt)
+    .run(threadId, input.role, input.content, eventsJson, createdAt, model)
   return {
     id: Number(result.lastInsertRowid),
     threadId,
     role: input.role,
     content: input.content,
     events: input.events ?? null,
+    model,
     createdAt,
   }
 }
@@ -250,6 +271,8 @@ export function updateThread(
     providerSession?: string | null
     lastSeen?: Record<string, string>
     title?: string | null
+    provider?: string | null
+    model?: string | null
   },
 ): Thread | null {
   const setClauses: string[] = []
@@ -266,6 +289,14 @@ export function updateThread(
   if (updates.title !== undefined) {
     setClauses.push('title = ?')
     params.push(updates.title)
+  }
+  if (updates.provider !== undefined) {
+    setClauses.push('provider = ?')
+    params.push(updates.provider)
+  }
+  if (updates.model !== undefined) {
+    setClauses.push('model = ?')
+    params.push(updates.model)
   }
 
   if (setClauses.length > 0) {

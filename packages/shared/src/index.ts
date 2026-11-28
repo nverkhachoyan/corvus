@@ -8,6 +8,8 @@ export type Role = 'reference' | 'work' | 'progress'
 /** Streamed chat events (same shape the providers emit). */
 export type ChatEvent =
   | { type: 'session'; sessionId: string }
+  /** The model the provider actually runs, as it reports it (e.g. `claude-opus-5-5`). */
+  | { type: 'model'; model: string }
   | { type: 'text'; text: string }
   | { type: 'tool_call'; id: string; name: string; input: unknown }
   | { type: 'tool_result'; id: string; output: string; isError: boolean }
@@ -47,7 +49,19 @@ export type StatusDto = {
   providers: ProviderDto[]
 }
 
-export type ProviderDto = { id: string; label: string; available: boolean; detail: string }
+export type ProviderDto = {
+  id: string
+  label: string
+  available: boolean
+  detail: string
+  models: ModelOptionDto[]
+}
+
+/**
+ * A model choice a provider accepts. `default` means "don't pass a model": the provider's
+ * own configuration decides (for Claude Code, the user's CLI setting).
+ */
+export type ModelOptionDto = { id: string; label: string; note?: string }
 
 export type AddSourceRequest = {
   id: string
@@ -95,6 +109,8 @@ export type ThreadDto = {
   id: string
   title: string | null
   provider: string | null
+  /** The model option chosen for this thread; null means `default`. */
+  model: string | null
   createdAt: string
   /** Time of the newest message, or createdAt. */
   updatedAt: string
@@ -107,13 +123,16 @@ export type MessageDto = {
   content: string
   /** tool_call / tool_result events of an assistant turn. */
   events: ChatEvent[]
+  /** For assistant messages, the model that produced it as the provider reported it. */
+  model: string | null
   createdAt: string
 }
 
 export type ThreadDetailDto = { thread: ThreadDto; messages: MessageDto[] }
 
-export type CreateThreadRequest = { provider?: string }
-export type TurnRequest = { text: string; provider?: string }
+export type CreateThreadRequest = { provider?: string; model?: string }
+/** `model` is a ModelOptionDto id; it is saved on the thread (`default` clears it). */
+export type TurnRequest = { text: string; provider?: string; model?: string }
 
 /** Every non-2xx response has this body. */
 export type ApiError = { error: string }

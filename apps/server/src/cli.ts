@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline'
 import type { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import { createThread, getThread, listThreads } from './chat/threads.ts'
+import { createThread, getThread, listThreads, updateThread } from './chat/threads.ts'
 import { runChatTurn } from './chat/turn.ts'
 import { loadConfig } from './config.ts'
 import { formatReport, loadEvalSet, runEvalSet } from './evals/run.ts'
@@ -43,8 +43,8 @@ Commands:
   read <ref>
   changes <id> [--since <sha>] [--limit <n>]
   watch [<id>]
-  ask <question...> [--provider <id>] [--thread <id>]
-  chat [--provider <id>] [--thread <id>]
+  ask <question...> [--provider <id>] [--model <id>] [--thread <id>]
+  chat [--provider <id>] [--model <id>] [--thread <id>]
   threads [--limit <n>]
   providers
   eval <set.yaml> [--provider <id>] [--only <id>]... [--out <report.md>]
@@ -467,6 +467,7 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       typeof parseArgs<{
         options: {
           provider: { type: 'string' }
+          model: { type: 'string' }
           thread: { type: 'string' }
         }
         allowPositionals: true
@@ -477,6 +478,7 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
         args: argv.slice(1),
         options: {
           provider: { type: 'string' },
+          model: { type: 'string' },
           thread: { type: 'string' },
         },
         allowPositionals: true,
@@ -487,7 +489,7 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
     }
 
     if (parsed.positionals.length === 0) {
-      io.err('Usage: corvus ask <question...> [--provider <id>] [--thread <id>]')
+      io.err('Usage: corvus ask <question...> [--provider <id>] [--model <id>] [--thread <id>]')
       return 2
     }
 
@@ -501,6 +503,18 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       return 1
     }
 
+    if (
+      parsed.values.model !== undefined &&
+      !provider.models.some((m) => m.id === parsed.values.model)
+    ) {
+      const known = provider.models.map((m) => m.id).join(', ')
+      io.err(`Invalid model "${parsed.values.model}". Available models: ${known}`)
+      return 2
+    }
+
+    const modelOpt = parsed.values.model
+    const savedModel = modelOpt === 'default' ? null : (modelOpt ?? null)
+
     let threadId: string
     if (parsed.values.thread) {
       const thread = getThread(db, parsed.values.thread)
@@ -509,17 +523,24 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
         return 1
       }
       threadId = thread.id
+      if (modelOpt !== undefined) {
+        updateThread(db, threadId, { model: savedModel })
+      }
     } else {
-      const newThread = createThread(db, { provider: provider.id })
+      const newThread = createThread(db, { provider: provider.id, model: savedModel })
       threadId = newThread.id
     }
 
     let lineBuffer = ''
+    let reportedModel: string | undefined
     try {
       const result = await runChatTurn(db, provider, threadId, question, {
         signal: io.signal,
+        model: modelOpt,
         onEvent: (event: ChatEvent) => {
-          if (event.type === 'text') {
+          if (event.type === 'model') {
+            reportedModel = event.model
+          } else if (event.type === 'text') {
             lineBuffer += event.text
             const lines = lineBuffer.split('\n')
             lineBuffer = lines.pop() ?? ''
@@ -543,7 +564,11 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
         lineBuffer = ''
       }
 
-      io.out(`[thread ${threadId} · ${result.status}]`)
+      const finalModel = reportedModel ?? result.model
+      const statusLine = finalModel
+        ? `[thread ${threadId} · ${finalModel} · ${result.status}]`
+        : `[thread ${threadId} · ${result.status}]`
+      io.out(statusLine)
 
       if (result.status !== 'completed') {
         if (result.error) {
@@ -567,6 +592,7 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       typeof parseArgs<{
         options: {
           provider: { type: 'string' }
+          model: { type: 'string' }
           thread: { type: 'string' }
         }
         allowPositionals: true
@@ -577,6 +603,7 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
         args: argv.slice(1),
         options: {
           provider: { type: 'string' },
+          model: { type: 'string' },
           thread: { type: 'string' },
         },
         allowPositionals: true,
@@ -594,6 +621,18 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       return 1
     }
 
+    if (
+      parsed.values.model !== undefined &&
+      !provider.models.some((m) => m.id === parsed.values.model)
+    ) {
+      const known = provider.models.map((m) => m.id).join(', ')
+      io.err(`Invalid model "${parsed.values.model}". Available models: ${known}`)
+      return 2
+    }
+
+    const modelOpt = parsed.values.model
+    const savedModel = modelOpt === 'default' ? null : (modelOpt ?? null)
+
     let threadId: string
     if (parsed.values.thread) {
       const thread = getThread(db, parsed.values.thread)
@@ -602,12 +641,15 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
         return 1
       }
       threadId = thread.id
+      if (modelOpt !== undefined) {
+        updateThread(db, threadId, { model: savedModel })
+      }
     } else {
-      const newThread = createThread(db, { provider: provider.id })
+      const newThread = createThread(db, { provider: provider.id, model: savedModel })
       threadId = newThread.id
     }
 
-    return runInteractiveChat(db, provider, threadId, io)
+    return runInteractiveChat(db, provider, threadId, io, modelOpt)
   }
 
   if (command === 'threads') {
@@ -753,7 +795,10 @@ async function runProviders(args: string[], io: CliIo): Promise<number> {
   }
   for (const provider of availableProviders(io)) {
     const { available, detail } = await provider.detect()
-    io.out(`${provider.id}  ${available ? 'available' : 'unavailable'}  ${detail}`)
+    const modelsStr = provider.models.map((m) => m.id).join(', ')
+    io.out(
+      `${provider.id}  ${available ? 'available' : 'unavailable'}  ${detail}  models: ${modelsStr}`,
+    )
   }
   return 0
 }
@@ -873,6 +918,7 @@ async function runInteractiveChat(
   provider: ChatProvider,
   threadId: string,
   io: CliIo,
+  model?: string,
 ): Promise<number> {
   const rl = createInterface({
     input: process.stdin,
@@ -917,10 +963,14 @@ async function runInteractiveChat(
       turnAbort = new AbortController()
       try {
         let lineBuffer = ''
+        let reportedModel: string | undefined
         const result = await runChatTurn(db, provider, threadId, trimmed, {
           signal: turnAbort.signal,
+          model,
           onEvent: (event: ChatEvent) => {
-            if (event.type === 'text') {
+            if (event.type === 'model') {
+              reportedModel = event.model
+            } else if (event.type === 'text') {
               lineBuffer += event.text
               const lines = lineBuffer.split('\n')
               lineBuffer = lines.pop() ?? ''
@@ -942,7 +992,11 @@ async function runInteractiveChat(
           io.out(lineBuffer)
           lineBuffer = ''
         }
-        io.out(`[thread ${threadId} · ${result.status}]`)
+        const finalModel = reportedModel ?? result.model
+        const statusLine = finalModel
+          ? `[thread ${threadId} · ${finalModel} · ${result.status}]`
+          : `[thread ${threadId} · ${result.status}]`
+        io.out(statusLine)
         if (result.status !== 'completed' && result.error) {
           io.err(result.error)
         }

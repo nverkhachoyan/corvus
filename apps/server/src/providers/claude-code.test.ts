@@ -108,6 +108,7 @@ writeLine({
   type: 'system',
   subtype: 'init',
   session_id: sessionId,
+  model: 'claude-opus-5-5',
   mcp_servers: [{ name: 'corvus', status: 'connected' }],
 })
 process.stdout.write('\\n')
@@ -248,6 +249,7 @@ setTimeout(() => {
     // Exact normalized event sequence.
     expect(events).toEqual([
       { type: 'session', sessionId: firstEvent.sessionId },
+      { type: 'model', model: 'claude-opus-5-5' },
       { type: 'text', text: 'Let me search your notes.' },
       {
         type: 'tool_call',
@@ -264,6 +266,53 @@ setTimeout(() => {
       { type: 'text', text: 'Found it in notes:vm.md#L1-5.' },
       { type: 'done', status: 'completed', durationMs: 321 },
     ])
+  })
+
+  it('omits --model when model is default or undefined', async () => {
+    const dir = await makeTempDir('corvus-claude-nomodel-')
+    const argvFile = join(dir, 'argv.json')
+
+    const fakeBin = await writeFakeCli(
+      dir,
+      'fake-claude',
+      `
+import { writeFileSync } from 'node:fs'
+const args = process.argv.slice(2)
+writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args))
+process.stdout.write(JSON.stringify({
+  type: 'result',
+  subtype: 'success',
+  is_error: false,
+  duration_ms: 10,
+  result: 'ok',
+}) + '\\n')
+`,
+    )
+
+    const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
+
+    // Test with undefined model
+    await collectEvents(
+      provider.turn({
+        prompt: 'No model',
+        system: 'System',
+        history: [],
+      }),
+    )
+    let recordedArgv = await readArgv(argvFile)
+    expect(recordedArgv).not.toContain('--model')
+
+    // Test with 'default' model
+    await collectEvents(
+      provider.turn({
+        prompt: 'Default model',
+        system: 'System',
+        history: [],
+        model: 'default',
+      }),
+    )
+    recordedArgv = await readArgv(argvFile)
+    expect(recordedArgv).not.toContain('--model')
   })
 
   it('uses --resume without emitting a new session event', async () => {
@@ -541,6 +590,7 @@ describe('provider registry', () => {
     return {
       id,
       label,
+      models: [{ id: 'default', label: 'Default' }],
       detect: async () => detection,
       async *turn() {
         yield { type: 'done', status: 'completed' }

@@ -24,9 +24,14 @@ export type TurnInput = {
 
 export type Detection = { available: boolean; detail: string }
 
+/** A model choice; id `default` means the provider passes no model flag. */
+export type ModelOption = { id: string; label: string; note?: string }
+
 export interface ChatProvider {
   readonly id: string
   readonly label: string
+  /** Choices for the model picker, starting with `default`. */
+  readonly models: readonly ModelOption[]
   detect(): Promise<Detection>
   /** Must always end with exactly one `done` event, including on failure or abort. */
   turn(input: TurnInput): AsyncIterable<ChatEvent>

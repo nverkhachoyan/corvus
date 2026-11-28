@@ -54,8 +54,10 @@ Light theme first; dark comes later by redefining the same variables.
    (`→ search "load_buf"`), collapsed into "used 5 tools" once the answer
    arrives. The composer is at the bottom, with suggested prompts above it
    when the thread is empty ("Where am I?", "What did I do this week?",
-   "Review my latest code"), a provider badge (`Claude Code 2.1.332`), and a
-   stop button while a turn runs.
+   "Review my latest code"), a provider badge (`Claude Code 2.1.332`), a model
+   picker (the provider's choices, `Default` preselected; saved per thread),
+   and a stop button while a turn runs. Each answer shows the model that
+   actually produced it as a small mono label.
 2. **Sources.** A table: id, kind, root path, branch and HEAD, file and chunk
    counts, last indexed, and actions (re-index, remove). "Add source" opens a
    small form: id, path, ignore globs, role globs.
@@ -65,6 +67,6 @@ Light theme first; dark comes later by redefining the same variables.
 
 ## Not in the UI (v1)
 
-Notebooks, accounts, avatars, notifications, settings pages, model knobs
+Notebooks, accounts, avatars, notifications, settings pages, sampling knobs
 (temperature and the like), embeddings or throughput stats, podcasts, command
 palette, and pagination. Quizzes and flashcards come in milestone 3.

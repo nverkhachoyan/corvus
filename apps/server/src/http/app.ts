@@ -24,7 +24,13 @@ import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
 import type { Message } from '../chat/threads.ts'
-import { createThread, deleteThread, getMessages, getThread } from '../chat/threads.ts'
+import {
+  createThread,
+  deleteThread,
+  getMessages,
+  getThread,
+  updateThread,
+} from '../chat/threads.ts'
 import { runChatTurn } from '../chat/turn.ts'
 import { indexSource } from '../index/indexer.ts'
 import { search } from '../index/search.ts'
@@ -90,6 +96,7 @@ function toMessageDto(m: Message): MessageDto {
     role: m.role,
     content: m.content,
     events: m.events ?? [],
+    model: m.model,
     createdAt: m.createdAt,
   }
 }
@@ -113,6 +120,7 @@ export function createApp(deps: AppDependencies): Hono {
           label: provider.label,
           available: detection.available,
           detail: detection.detail,
+          models: [...provider.models],
         }
       }),
     )
@@ -510,6 +518,7 @@ export function createApp(deps: AppDependencies): Hono {
         t.id,
         t.title,
         t.provider,
+        t.model,
         t.created_at,
         COALESCE(MAX(m.created_at), t.created_at) AS updated_at
       FROM threads t
@@ -525,6 +534,7 @@ export function createApp(deps: AppDependencies): Hono {
         id: String(r.id),
         title: r.title !== null && r.title !== undefined ? String(r.title) : null,
         provider: r.provider !== null && r.provider !== undefined ? String(r.provider) : null,
+        model: r.model !== null && r.model !== undefined ? String(r.model) : null,
         createdAt: String(r.created_at),
         updatedAt: String(r.updated_at),
       }
@@ -534,6 +544,7 @@ export function createApp(deps: AppDependencies): Hono {
 
   const CreateThreadSchema = z.object({
     provider: z.string().optional(),
+    model: z.string().optional(),
   })
 
   app.post('/api/threads', async (c) => {
@@ -553,11 +564,30 @@ export function createApp(deps: AppDependencies): Hono {
     }
 
     const reqData: CreateThreadRequest = parseResult.data
-    const thread = createThread(deps.db, { provider: reqData.provider })
+    let chosenProvider: ChatProvider | undefined
+    if (reqData.provider) {
+      chosenProvider = deps.providers.find((p) => p.id === reqData.provider)
+    } else {
+      try {
+        chosenProvider = await pickProvider(deps.providers)
+      } catch {
+        chosenProvider = deps.providers[0]
+      }
+    }
+
+    if (reqData.model !== undefined) {
+      if (!chosenProvider?.models.some((m) => m.id === reqData.model)) {
+        return c.json({ error: `Invalid model: ${reqData.model}` }, 400)
+      }
+    }
+
+    const savedModel = reqData.model === 'default' ? null : (reqData.model ?? null)
+    const thread = createThread(deps.db, { provider: reqData.provider, model: savedModel })
     const threadDto: ThreadDto = {
       id: thread.id,
       title: thread.title,
       provider: thread.provider,
+      model: thread.model,
       createdAt: thread.createdAt,
       updatedAt: thread.createdAt,
     }
@@ -578,6 +608,7 @@ export function createApp(deps: AppDependencies): Hono {
       id: thread.id,
       title: thread.title,
       provider: thread.provider,
+      model: thread.model,
       createdAt: thread.createdAt,
       updatedAt,
     }
@@ -602,6 +633,7 @@ export function createApp(deps: AppDependencies): Hono {
   const TurnRequestSchema = z.object({
     text: z.string().min(1, 'Text cannot be empty'),
     provider: z.string().optional(),
+    model: z.string().optional(),
   })
 
   app.post('/api/threads/:id/turn', async (c) => {
@@ -638,6 +670,17 @@ export function createApp(deps: AppDependencies): Hono {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
     }
 
+    if (turnReq.model !== undefined) {
+      if (!provider.models.some((m) => m.id === turnReq.model)) {
+        return c.json(
+          { error: `Invalid model '${turnReq.model}' for provider '${provider.id}'` },
+          400,
+        )
+      }
+      const savedModel = turnReq.model === 'default' ? null : turnReq.model
+      updateThread(deps.db, id, { model: savedModel })
+    }
+
     activeTurns.add(id)
 
     return streamSSE(c, async (stream) => {
@@ -648,6 +691,7 @@ export function createApp(deps: AppDependencies): Hono {
 
       try {
         await runChatTurn(deps.db, provider, id, turnReq.text, {
+          model: turnReq.model,
           signal: abortController.signal,
           onUserMessage: async (m) => {
             const event: TurnStreamEvent = {

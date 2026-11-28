@@ -13,6 +13,9 @@ type ComposerProps = {
   showSuggestions: boolean
   providers: readonly ProviderDto[]
   statusLoaded: boolean
+  selectedModel: string
+  reportedModel?: string | null
+  onSelectModel: (model: string) => void
   onSend: (text: string) => void
   onStop: () => void
 }
@@ -32,11 +35,21 @@ function formatProviderLabel(provider: ProviderDto): string {
   return `${provider.label} ${detail}`
 }
 
+function formatProviderBadge(provider: ProviderDto, reportedModel?: string | null): string {
+  if (reportedModel) {
+    return `${provider.label} · ${reportedModel}`
+  }
+  return formatProviderLabel(provider)
+}
+
 export function Composer({
   streaming,
   showSuggestions,
   providers,
   statusLoaded,
+  selectedModel,
+  reportedModel,
+  onSelectModel,
   onSend,
   onStop,
 }: ComposerProps) {
@@ -118,24 +131,44 @@ export function Composer({
           />
 
           <div className="composer-bar">
-            <div className="provider-badge">
-              {activeProvider ? (
-                <>
-                  <span className="status-bead status-bead--success" aria-hidden="true" />
-                  <span className="mono">{formatProviderLabel(activeProvider)}</span>
-                </>
-              ) : statusLoaded ? (
-                <div className="provider-unavailable" role="status">
-                  <span className="status-bead status-bead--danger" aria-hidden="true" />
-                  <span className="provider-unavailable-title">No provider available</span>
-                  {unavailableDetail && (
-                    <span className="provider-unavailable-detail mono" title={unavailableDetail}>
-                      {unavailableDetail}
+            <div className="composer-bar-left">
+              <div className="provider-badge">
+                {activeProvider ? (
+                  <>
+                    <span className="status-bead status-bead--success" aria-hidden="true" />
+                    <span className="mono">
+                      {formatProviderBadge(activeProvider, reportedModel)}
                     </span>
-                  )}
-                </div>
-              ) : (
-                <span className="mono text-muted">Checking provider…</span>
+                  </>
+                ) : statusLoaded ? (
+                  <div className="provider-unavailable" role="status">
+                    <span className="status-bead status-bead--danger" aria-hidden="true" />
+                    <span className="provider-unavailable-title">No provider available</span>
+                    {unavailableDetail && (
+                      <span className="provider-unavailable-detail mono" title={unavailableDetail}>
+                        {unavailableDetail}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <span className="mono text-muted">Checking provider…</span>
+                )}
+              </div>
+
+              {activeProvider?.models && activeProvider.models.length > 0 && (
+                <select
+                  className="model-picker mono"
+                  value={selectedModel}
+                  disabled={streaming}
+                  onChange={(event) => onSelectModel(event.target.value)}
+                  aria-label="Model"
+                >
+                  {activeProvider.models.map((opt) => (
+                    <option key={opt.id} value={opt.id} title={opt.note}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
               )}
             </div>
 

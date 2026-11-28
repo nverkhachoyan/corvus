@@ -19,6 +19,7 @@ describe('chat/threads', () => {
     expect(thread.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
     expect(thread.title).toBeNull()
     expect(thread.provider).toBeNull()
+    expect(thread.model).toBeNull()
     expect(thread.providerSession).toBeNull()
     expect(thread.lastSeen).toEqual({})
     expect(thread.createdAt).toBeDefined()
@@ -31,18 +32,27 @@ describe('chat/threads', () => {
 
   it('creates a thread with title and provider, and updates them', () => {
     const db = openMemoryDb()
-    const thread = createThread(db, { title: 'First Chat', provider: 'claude-code' })
+    const thread = createThread(db, {
+      title: 'First Chat',
+      provider: 'claude-code',
+      model: 'sonnet',
+    })
     expect(thread.title).toBe('First Chat')
     expect(thread.provider).toBe('claude-code')
+    expect(thread.model).toBe('sonnet')
 
     const updated = updateThread(db, thread.id, {
       title: 'Updated Chat',
+      provider: 'claude-code-2',
+      model: 'haiku',
       providerSession: 'sess-abc',
       lastSeen: { src1: 'sha123' },
     })
 
     expect(updated).not.toBeNull()
     expect(updated?.title).toBe('Updated Chat')
+    expect(updated?.provider).toBe('claude-code-2')
+    expect(updated?.model).toBe('haiku')
     expect(updated?.providerSession).toBe('sess-abc')
     expect(updated?.lastSeen).toEqual({ src1: 'sha123' })
 
@@ -88,9 +98,11 @@ describe('chat/threads', () => {
         { type: 'tool_call', id: 'call_1', name: 'search', input: { query: 'test' } },
         { type: 'tool_result', id: 'call_1', output: 'ok', isError: false },
       ],
+      model: 'claude-sonnet-4-4',
     })
     expect(asstMsg.role).toBe('assistant')
     expect(asstMsg.events).toHaveLength(2)
+    expect(asstMsg.model).toBe('claude-sonnet-4-4')
 
     const messages = getMessages(db, thread.id)
     expect(messages).toHaveLength(2)
@@ -128,6 +140,15 @@ describe('chat/threads', () => {
       toThread({
         id: 't-1',
         title: 'Title',
+        model: 123,
+        created_at: '2026-01-01',
+        last_seen_json: '{}',
+      } as unknown as Record<string, unknown>),
+    ).toThrow('model must be string or null')
+    expect(() =>
+      toThread({
+        id: 't-1',
+        title: 'Title',
         created_at: '2026-01-01',
         last_seen_json: 'not json',
       }),
@@ -154,6 +175,16 @@ describe('chat/threads', () => {
         created_at: '2026-01-01',
       }),
     ).toThrow('Invalid message role')
+    expect(() =>
+      toMessage({
+        id: 1,
+        thread_id: 't-1',
+        role: 'user',
+        content: 'hello',
+        model: 999,
+        created_at: '2026-01-01',
+      } as unknown as Record<string, unknown>),
+    ).toThrow('model must be string or null')
     expect(() =>
       toMessage({
         id: 1,
