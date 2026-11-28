@@ -3,7 +3,7 @@ import { RadioGroup } from '@base-ui/react/radio-group'
 import type { ArtifactDto, AttemptDto, QuizQuestion } from '@corvus/shared'
 import { Check, X } from 'lucide-react'
 import { type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { submitAttempt } from '../../api/client.ts'
+import { useSubmitAttempt } from '../../api/artifacts.ts'
 import { formatScore } from '../../lib/artifacts.ts'
 import {
   clearRun,
@@ -49,8 +49,6 @@ type QuizStudyProps = RefProps & {
   modelName: string
   onRegenerate: () => void
   onDelete: () => void
-  /** An attempt was stored: reload the artifact and the library's last score. */
-  onSubmitted: () => void
 }
 
 /** A finished set of answers to show: a run just completed, or a past attempt. */
@@ -93,13 +91,13 @@ export function QuizStudy({
   modelName,
   onRegenerate,
   onDelete,
-  onSubmitted,
   sourceIds,
   activeRef,
   onSelectRef,
 }: QuizStudyProps) {
   const artifactId = artifact.id
   const attempts = artifact.attempts
+  const submitAttemptMutation = useSubmitAttempt(artifactId)
   const [run, setRun] = useState<QuizRun | null>(() =>
     loadRun(artifactId, (value) => parseQuizRun(value, questions)),
   )
@@ -142,8 +140,7 @@ export function QuizStudy({
       const seq = runSeqRef.current
       setSave({ status: 'saving' })
       try {
-        await submitAttempt(artifactId, { answers })
-        onSubmitted()
+        await submitAttemptMutation.mutateAsync({ answers })
         if (seq === runSeqRef.current) setSave({ status: 'saved' })
       } catch (err: unknown) {
         if (seq !== runSeqRef.current) return
@@ -154,7 +151,7 @@ export function QuizStudy({
         })
       }
     },
-    [artifactId, onSubmitted],
+    [submitAttemptMutation.mutateAsync],
   )
 
   const select = useCallback((choice: number) => {

@@ -154,7 +154,7 @@ in the same commit that finishes it.
 - [x] **10** `refactor(web): library query and artifact delete`. The
       new-items dot compares ids in the query result and stays quiet while the
       Library is visible.
-- [ ] **11** `refactor(web): artifact detail and attempt submit`.
+- [x] **11** `refactor(web): artifact detail and attempt submit`.
       `useArtifact(id)`; submitting an attempt invalidates the artifact and the
       library.
 - [ ] **12** `refactor(web): file and folder reads share one cache`.

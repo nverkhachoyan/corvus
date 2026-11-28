@@ -796,7 +796,6 @@ function AppContent() {
                   onSelectRef={handleSelectRef}
                   onOpenThread={handleSelectThread}
                   onBack={handleLeaveReview}
-                  onAttemptSubmitted={invalidateArtifacts}
                   onRegenerate={handleGenerateFromRef}
                   onDelete={(a) =>
                     setPendingDelete({ id: a.id, title: a.title, attemptCount: a.attempts.length })

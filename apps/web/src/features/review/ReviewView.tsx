@@ -1,6 +1,6 @@
 import type { ArtifactDto, ArtifactKind, ProviderDto } from '@corvus/shared'
-import { useCallback, useEffect, useState } from 'react'
-import { getArtifact } from '../../api/client.ts'
+import { useArtifact } from '../../api/artifacts.ts'
+import { queryErrorMessage } from '../../api/status.ts'
 import { modelNameForId } from '../../lib/prefs.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { DeckStudy } from './DeckStudy.tsx'
@@ -14,8 +14,6 @@ type ReviewViewProps = RefProps & {
   onOpenThread: (threadId: string) => void
   /** Leaves Review for the chat or page you were on before. */
   onBack: () => void
-  /** An attempt was stored, so the library's last score changed. */
-  onAttemptSubmitted: () => void
   /** Opens Generate dialog prefilled with this artifact's scope to regenerate against live files. */
   onRegenerate: (kind: ArtifactKind, topic: string) => void
   onDelete: (artifact: ArtifactDto) => void
@@ -41,43 +39,19 @@ export function ReviewView({
   onSelectRef,
   onOpenThread,
   onBack,
-  onAttemptSubmitted,
   onRegenerate,
   onDelete,
 }: ReviewViewProps) {
-  const [artifact, setArtifact] = useState<ArtifactDto | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  const load = useCallback(
-    async (signal?: AbortSignal) => {
-      try {
-        const next = await getArtifact(artifactId, signal)
-        setArtifact(next)
-        setError(null)
-      } catch (err: unknown) {
-        if (err instanceof DOMException && err.name === 'AbortError') return
-        setError(err instanceof Error ? err.message : 'Failed to load')
-      }
-    },
-    [artifactId],
-  )
-
-  useEffect(() => {
-    setArtifact(null)
-    const controller = new AbortController()
-    void load(controller.signal)
-    return () => controller.abort()
-  }, [load])
-
-  const handleSubmitted = useCallback(() => {
-    void load()
-    onAttemptSubmitted()
-  }, [load, onAttemptSubmitted])
+  const artifactQuery = useArtifact(artifactId)
+  const artifact = artifactQuery.data ?? null
+  const error = artifactQuery.error
+    ? queryErrorMessage(artifactQuery.error, 'Failed to load')
+    : null
 
   if (error) {
     return (
       <StudyScreen label="Review" head={<BackButton onBack={onBack} />}>
-        <StateLine error onRetry={() => void load()}>
+        <StateLine error onRetry={() => void artifactQuery.refetch()}>
           {error}
         </StateLine>
       </StudyScreen>
@@ -105,7 +79,6 @@ export function ReviewView({
       modelName={modelName}
       onRegenerate={regenerate}
       onDelete={() => onDelete(artifact)}
-      onSubmitted={handleSubmitted}
       sourceIds={sourceIds}
       activeRef={activeRef}
       onSelectRef={onSelectRef}
