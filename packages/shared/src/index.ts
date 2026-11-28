@@ -20,7 +20,11 @@ export type ChatEvent =
       durationMs?: number
     }
 
-/** Server-sent events on POST /api/threads/:id/turn. Each SSE `data:` line is one of these. */
+/**
+ * Server-sent events on POST /api/threads/:id/turn and GET /api/threads/:id/turn. Each SSE
+ * `data:` line is one of these. A turn keeps running if the client disconnects; GET replays
+ * its events so far and then streams the rest. POST /api/threads/:id/cancel stops it.
+ */
 export type TurnStreamEvent =
   | { type: 'user_message'; message: MessageDto }
   | { type: 'event'; event: ChatEvent }
@@ -129,6 +133,8 @@ export type ThreadDto = {
   createdAt: string
   /** Time of the newest message, or createdAt. */
   updatedAt: string
+  /** A turn is running on the server. Attach with GET /api/threads/:id/turn. */
+  running: boolean
 }
 
 export type MessageDto = {

@@ -1026,4 +1026,82 @@ describe('HTTP API (app.ts)', () => {
     expect(gone.status).toBe(404)
     expect(((await gone.json()) as ApiError).error).toMatch(/not found/)
   })
+
+  it('keeps a turn running when the client disconnects, replays it on reattach, and cancels on request', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    provider.scriptedResponses.push(async function* (input) {
+      yield { type: 'text', text: 'first ' }
+      await gate
+      yield { type: 'text', text: 'second' }
+      yield { type: 'done', status: input.signal?.aborted ? 'interrupted' : 'completed' }
+    })
+    // The second turn waits until it is cancelled.
+    provider.scriptedResponses.push(async function* (input) {
+      yield { type: 'text', text: 'partial' }
+      await new Promise<void>((resolve) => input.signal?.addEventListener('abort', () => resolve()))
+      yield { type: 'done', status: 'interrupted' }
+    })
+    const app = createApp({
+      db,
+      providers: [provider],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+    const thread = createThread(db)
+    const turn = (text: string) =>
+      app.request(`/api/threads/${thread.id}/turn`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      })
+
+    // Start a turn, read until the first text arrives, then disconnect.
+    const res = await turn('hello')
+    const reader = res.body?.getReader()
+    if (!reader) throw new Error('no body')
+    const decoder = new TextDecoder()
+    let seen = ''
+    while (!seen.includes('first ')) {
+      const { value } = await reader.read()
+      seen += decoder.decode(value)
+    }
+    await reader.cancel()
+
+    const detail = async () =>
+      (await (await app.request(`/api/threads/${thread.id}`)).json()) as ThreadDetailDto
+    expect((await detail()).thread.running).toBe(true)
+    expect(provider.calls[0]?.signal?.aborted).toBe(false)
+
+    // Reattach: the backlog is replayed, then the rest streams in.
+    const attach = app.request(`/api/threads/${thread.id}/turn`)
+    release()
+    const replay = parseSSEEvents(await (await attach).text())
+    expect(replay[0]?.type).toBe('user_message')
+    const texts = replay.flatMap((e) =>
+      e.type === 'event' && e.event.type === 'text' ? [e.event.text] : [],
+    )
+    expect(texts).toEqual(['first ', 'second'])
+    expect(replay.at(-1)?.type).toBe('assistant_message')
+    expect((await detail()).thread.running).toBe(false)
+    expect(getMessages(db, thread.id).map((m) => m.content)).toEqual(['hello', 'first second'])
+    expect((await app.request(`/api/threads/${thread.id}/turn`)).status).toBe(404)
+
+    // Explicit cancel stops the turn.
+    const second = turn('again')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const cancel = await app.request(`/api/threads/${thread.id}/cancel`, { method: 'POST' })
+    expect(await cancel.json()).toEqual({ cancelled: true })
+    const events = parseSSEEvents(await (await second).text())
+    expect(
+      events.some(
+        (e) => e.type === 'event' && e.event.type === 'done' && e.event.status === 'interrupted',
+      ),
+    ).toBe(true)
+    expect(provider.calls[1]?.signal?.aborted).toBe(true)
+  })
 })

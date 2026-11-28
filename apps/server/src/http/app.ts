@@ -22,7 +22,7 @@ import type {
   TurnStreamEvent,
 } from '@corvus/shared'
 import { serveStatic } from '@hono/node-server/serve-static'
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
 import type { Message } from '../chat/threads.ts'
@@ -45,6 +45,8 @@ import { isEnoent } from '../sources/files.ts'
 import { parseRef } from '../sources/refs.ts'
 import type { Ref, Source, SourceConfig } from '../sources/types.ts'
 import type { Watcher } from '../watch/index.ts'
+import type { TurnRegistry } from './turns.ts'
+import { createTurnRegistry } from './turns.ts'
 
 export type AppDependencies = {
   db: DatabaseSync
@@ -52,6 +54,8 @@ export type AppDependencies = {
   watchers: Map<string, Watcher>
   startWatcher: (id: string) => Promise<void>
   webDist?: string
+  /** Running chat turns; pass one to cancel them on shutdown. */
+  turns?: TurnRegistry
 }
 
 const SOURCE_ID_RE = /^[a-z0-9][a-z0-9-]*$/
@@ -186,7 +190,28 @@ export function createApp(deps: AppDependencies): Hono {
     }
   }
 
-  const activeTurns = new Set<string>()
+  const turns = deps.turns ?? createTurnRegistry()
+
+  /** Streams a running turn's events (backlog first) until it ends or the client leaves. */
+  function streamTurnEvents(c: Context, threadId: string) {
+    return streamSSE(c, async (stream) => {
+      let writing: Promise<void> = Promise.resolve()
+      const write = (event: TurnStreamEvent) => {
+        writing = writing
+          .then(() => stream.writeSSE({ data: JSON.stringify(event) }))
+          .catch(() => {
+            // The client went away; the turn carries on.
+          })
+      }
+      const subscription = turns.subscribe(threadId, write)
+      if (!subscription) return
+      for (const event of subscription.backlog) write(event)
+      const left = new Promise<void>((resolve) => stream.onAbort(resolve))
+      await Promise.race([subscription.finished, left])
+      subscription.unsubscribe()
+      await writing
+    })
+  }
 
   // 1. GET /api/status
   app.get('/api/status', async (c) => {
@@ -563,6 +588,7 @@ export function createApp(deps: AppDependencies): Hono {
         fastMode: r.fast_mode === 1 || r.fast_mode === true,
         createdAt: String(r.created_at),
         updatedAt: String(r.updated_at),
+        running: turns.isActive(String(r.id)),
       }
     })
     return c.json(threads)
@@ -653,6 +679,7 @@ export function createApp(deps: AppDependencies): Hono {
       fastMode: thread.fastMode,
       createdAt: thread.createdAt,
       updatedAt: thread.createdAt,
+      running: false,
     }
     return c.json(threadDto, 201)
   })
@@ -676,6 +703,7 @@ export function createApp(deps: AppDependencies): Hono {
       fastMode: thread.fastMode,
       createdAt: thread.createdAt,
       updatedAt,
+      running: turns.isActive(thread.id),
     }
     const detail: ThreadDetailDto = {
       thread: threadDto,
@@ -690,6 +718,7 @@ export function createApp(deps: AppDependencies): Hono {
     if (!thread) {
       return c.json({ error: `Thread not found: ${id}` }, 404)
     }
+    turns.cancel(id)
     deleteThread(deps.db, id)
     return c.json({ ok: true })
   })
@@ -722,7 +751,7 @@ export function createApp(deps: AppDependencies): Hono {
       return c.json({ error: parseResult.error.issues[0]?.message ?? 'Invalid body' }, 400)
     }
 
-    if (activeTurns.has(id)) {
+    if (turns.isActive(id)) {
       return c.json({ error: `A turn is already in progress for thread: ${id}` }, 409)
     }
 
@@ -787,57 +816,41 @@ export function createApp(deps: AppDependencies): Hono {
       updateThread(deps.db, id, threadUpdates)
     }
 
-    activeTurns.add(id)
-
-    return streamSSE(c, async (stream) => {
-      const abortController = new AbortController()
-      stream.onAbort(() => {
-        abortController.abort()
+    const started = turns.start(id, async (emit, signal) => {
+      await runChatTurn(deps.db, provider, id, turnReq.text, {
+        model: turnReq.model,
+        effort: turnReq.effort,
+        fastMode: turnReq.fastMode,
+        signal,
+        onUserMessage: (m) => emit({ type: 'user_message', message: toMessageDto(m) }),
+        onEvent: (e) => emit({ type: 'event', event: e }),
+        onAssistantMessage: (m) => emit({ type: 'assistant_message', message: toMessageDto(m) }),
       })
-
-      try {
-        await runChatTurn(deps.db, provider, id, turnReq.text, {
-          model: turnReq.model,
-          effort: turnReq.effort,
-          fastMode: turnReq.fastMode,
-          signal: abortController.signal,
-          onUserMessage: async (m) => {
-            const event: TurnStreamEvent = {
-              type: 'user_message',
-              message: toMessageDto(m),
-            }
-            await stream.writeSSE({ data: JSON.stringify(event) })
-          },
-          onEvent: async (e) => {
-            const event: TurnStreamEvent = {
-              type: 'event',
-              event: e,
-            }
-            await stream.writeSSE({ data: JSON.stringify(event) })
-          },
-          onAssistantMessage: async (m) => {
-            const event: TurnStreamEvent = {
-              type: 'assistant_message',
-              message: toMessageDto(m),
-            }
-            await stream.writeSSE({ data: JSON.stringify(event) })
-          },
-        })
-      } catch (err) {
-        const errMsg = err instanceof Error ? err.message : String(err)
-        try {
-          const errorEvent: TurnStreamEvent = {
-            type: 'error',
-            error: errMsg,
-          }
-          await stream.writeSSE({ data: JSON.stringify(errorEvent) })
-        } catch {
-          // Client may have disconnected
-        }
-      } finally {
-        activeTurns.delete(id)
-      }
     })
+    if (!started) {
+      return c.json({ error: `A turn is already in progress for thread: ${id}` }, 409)
+    }
+    return streamTurnEvents(c, id)
+  })
+
+  // Reattach to a running turn: replays its events so far, then streams the rest.
+  app.get('/api/threads/:id/turn', (c) => {
+    const id = c.req.param('id')
+    if (!getThread(deps.db, id)) {
+      return c.json({ error: `Thread not found: ${id}` }, 404)
+    }
+    if (!turns.isActive(id)) {
+      return c.json({ error: `No turn is running for thread: ${id}` }, 404)
+    }
+    return streamTurnEvents(c, id)
+  })
+
+  app.post('/api/threads/:id/cancel', (c) => {
+    const id = c.req.param('id')
+    if (!getThread(deps.db, id)) {
+      return c.json({ error: `Thread not found: ${id}` }, 404)
+    }
+    return c.json({ cancelled: turns.cancel(id) })
   })
 
   // 9. Artifacts (quizzes and flashcards). They are created by the agent's save_* tools.

@@ -1387,6 +1387,13 @@ a:focus-visible {
 }
 
 /* Responsive rules */
+.thread-item-running {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--primary);
+}
+
 /* Library and Review */
 .link-button {
   background: none;

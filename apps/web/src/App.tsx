@@ -1,6 +1,6 @@
 import type { ArtifactKind, StatusDto, ThreadDto } from '@corvus/shared'
 import { Database, Library, Menu, MessageSquare, Plus, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getStatus, listThreads } from './api.ts'
 import { FilePanel } from './components/FilePanel.tsx'
 import { StatusRibbon } from './components/StatusRibbon.tsx'
@@ -15,6 +15,7 @@ import { SourcesView } from './views/SourcesView.tsx'
 const VIEW_LABEL = { chat: 'Chat', sources: 'Sources', library: 'Library', review: 'Library' }
 
 const STATUS_POLL_MS = 10_000
+const THREADS_POLL_MS = 3_000
 
 export function App() {
   const [route, navigate] = useHashRoute()
@@ -24,6 +25,8 @@ export function App() {
 
   const [threads, setThreads] = useState<ThreadDto[]>([])
   const [threadsLoading, setThreadsLoading] = useState(true)
+  const threadsRef = useRef<ThreadDto[]>([])
+  threadsRef.current = threads
 
   const [activeThreadTitle, setActiveThreadTitle] = useState<string | null>(null)
   const [selectedRef, setSelectedRef] = useState<string | null>(null)
@@ -63,10 +66,15 @@ export function App() {
     const intervalId = window.setInterval(() => {
       void fetchStatus()
     }, STATUS_POLL_MS)
+    // Turns keep running when you leave their thread; refresh the list until they finish.
+    const threadsIntervalId = window.setInterval(() => {
+      if (threadsRef.current.some((t) => t.running)) void fetchThreads()
+    }, THREADS_POLL_MS)
 
     return () => {
       controller.abort()
       window.clearInterval(intervalId)
+      window.clearInterval(threadsIntervalId)
     }
   }, [fetchStatus, fetchThreads])
 

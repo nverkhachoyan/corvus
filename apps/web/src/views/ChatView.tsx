@@ -1,6 +1,6 @@
-import type { ChatEvent, MessageDto, ProviderDto, ThreadDto } from '@corvus/shared'
+import type { ChatEvent, MessageDto, ProviderDto, ThreadDto, TurnStreamEvent } from '@corvus/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createThread, getThread, streamTurn } from '../api.ts'
+import { attachTurn, cancelTurn, createThread, getThread, HttpError, streamTurn } from '../api.ts'
 import { Composer } from '../components/Composer.tsx'
 import { Markdown } from '../components/Markdown.tsx'
 import { ToolCalls } from '../components/ToolCalls.tsx'
@@ -65,6 +65,12 @@ function formatAssistantTag(
   return parts.length > 0 ? parts.join(' · ') : null
 }
 
+function detachStream(ref: { current: AbortController | null }): void {
+  const controller = ref.current
+  ref.current = null
+  controller?.abort()
+}
+
 const IDLE_LIVE_TURN: LiveTurn = {
   streaming: false,
   text: '',
@@ -96,7 +102,12 @@ export function ChatView({
   const [selectedEffort, setSelectedEffort] = useState<string>('default')
   const [fastMode, setFastMode] = useState<boolean>(false)
 
+  /** The stream this view is reading. Aborting it only detaches; the server keeps the turn. */
   const streamAbortRef = useRef<AbortController | null>(null)
+  /** Thread of the turn being shown, for Stop. */
+  const turnThreadIdRef = useRef<string | null>(null)
+  /** Set each render; lets the load effect attach without depending on its identity. */
+  const attachRef = useRef<(threadId: string) => void>(() => {})
   const justCreatedThreadIdRef = useRef<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
@@ -116,11 +127,8 @@ export function ChatView({
       return
     }
 
-    // Abort any stream running for a previous thread.
-    if (streamAbortRef.current) {
-      streamAbortRef.current.abort()
-      streamAbortRef.current = null
-    }
+    // Stop reading the previous thread's stream. Its turn keeps running on the server.
+    detachStream(streamAbortRef)
     setLiveTurn(IDLE_LIVE_TURN)
 
     if (threadId === null) {
@@ -146,6 +154,7 @@ export function ChatView({
         setSelectedEffort(detail.thread.effort ?? 'default')
         setFastMode(detail.thread.fastMode ?? false)
         setLoading(false)
+        if (detail.thread.running) attachRef.current(threadId)
       })
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === 'AbortError') return
@@ -158,12 +167,7 @@ export function ChatView({
   }, [threadId, onThreadTitleChange])
 
   useEffect(() => {
-    return () => {
-      if (streamAbortRef.current) {
-        streamAbortRef.current.abort()
-        streamAbortRef.current = null
-      }
-    }
+    return () => detachStream(streamAbortRef)
   }, [])
 
   useEffect(() => {
@@ -192,151 +196,109 @@ export function ChatView({
   }, [])
 
   const handleStop = useCallback(() => {
-    if (streamAbortRef.current) {
-      streamAbortRef.current.abort()
+    const controller = streamAbortRef.current
+    const target = turnThreadIdRef.current
+    if (!controller) return
+    if (target === null) {
+      // The thread is still being created; nothing is running on the server yet.
+      controller.abort()
+      return
     }
+    // The server ends the stream with an interrupted `done` once the turn stops.
+    cancelTurn(target)
+      .then((result) => {
+        if (!result.cancelled) controller.abort()
+      })
+      .catch(() => controller.abort())
   }, [])
 
-  const handleSend = useCallback(
-    async (text: string) => {
-      if (streamAbortRef.current) return
-
-      const controller = new AbortController()
-      streamAbortRef.current = controller
-
-      let activeThreadId = threadId
-      const optimisticId = -Date.now()
-      const optimisticUserMessage: MessageDto = {
-        id: optimisticId,
-        threadId: activeThreadId ?? 'pending',
-        role: 'user',
-        content: text,
-        events: [],
-        model: null,
-        effort: selectedEffort === 'default' ? null : selectedEffort,
-        fastMode,
-        createdAt: new Date().toISOString(),
-      }
-
-      setLoadError(null)
-      setMessages((prev) => [...prev, optimisticUserMessage])
-      setLiveTurn({
-        streaming: true,
-        text: '',
-        events: [],
-        terminalStatus: null,
-        error: null,
-        model: null,
-      })
-      requestAnimationFrame(() => scrollToBottomIfNear(true))
+  /**
+   * Reads a turn's event stream into the live draft. `optimisticId` is the placeholder user
+   * message to replace when the server confirms it. If the view detaches (switches thread),
+   * the stream's own abort is ignored rather than shown as an interruption.
+   */
+  const consumeTurn = useCallback(
+    async (
+      controller: AbortController,
+      read: (onEvent: (event: TurnStreamEvent) => void, signal: AbortSignal) => Promise<void>,
+      optimisticId: number | null,
+    ) => {
+      const isCurrent = () => streamAbortRef.current === controller
+      let doneStatus: 'completed' | 'interrupted' | 'failed' | null = null
+      let doneError: string | null = null
+      let receivedAssistantMessage = false
 
       try {
-        if (activeThreadId === null) {
-          const activeProvider = providers.find((p) => p.available)
-          const created = await createThread(
-            activeProvider
-              ? {
-                  provider: activeProvider.id,
-                  model: selectedModel,
-                  effort: selectedEffort,
-                  fastMode,
-                }
-              : { model: selectedModel, effort: selectedEffort, fastMode },
-          )
-          activeThreadId = created.id
-          justCreatedThreadIdRef.current = created.id
-          onThreadCreated(created)
-        }
-
-        let doneStatus: 'completed' | 'interrupted' | 'failed' | null = null
-        let doneError: string | null = null
-        let receivedAssistantMessage = false
-
-        await streamTurn(
-          activeThreadId,
-          { text, model: selectedModel, effort: selectedEffort, fastMode },
-          (streamEvent) => {
-            if (streamEvent.type === 'user_message') {
-              setMessages((prev) =>
-                prev.map((m) => (m.id === optimisticId ? streamEvent.message : m)),
-              )
-              return
-            }
-
-            if (streamEvent.type === 'event') {
-              const ev = streamEvent.event
-              if (ev.type === 'model') {
-                setLiveTurn((prev) => ({
-                  ...prev,
-                  model: ev.model,
-                }))
-              } else if (ev.type === 'text') {
-                setLiveTurn((prev) => ({
-                  ...prev,
-                  text: prev.text + ev.text,
-                }))
-                scrollToBottomIfNear(false)
-              } else if (ev.type === 'tool_call' || ev.type === 'tool_result') {
-                setLiveTurn((prev) => ({
-                  ...prev,
-                  events: [...prev.events, ev],
-                }))
-                scrollToBottomIfNear(false)
-              } else if (ev.type === 'done') {
-                doneStatus = ev.status
-                doneError = ev.error ?? null
-                if (ev.status === 'failed' || ev.status === 'interrupted') {
-                  setLiveTurn((prev) => ({
-                    ...prev,
-                    terminalStatus: ev.status === 'failed' ? 'failed' : 'interrupted',
-                    error: ev.error ?? prev.error,
-                  }))
-                }
+        await read((streamEvent) => {
+          if (!isCurrent()) return
+          if (streamEvent.type === 'user_message') {
+            setMessages((prev) => {
+              if (optimisticId !== null && prev.some((m) => m.id === optimisticId)) {
+                return prev.map((m) => (m.id === optimisticId ? streamEvent.message : m))
               }
-              return
-            }
+              if (prev.some((m) => m.id === streamEvent.message.id)) return prev
+              return [...prev, streamEvent.message]
+            })
+            return
+          }
 
-            if (streamEvent.type === 'assistant_message') {
-              receivedAssistantMessage = true
-              setMessages((prev) => {
-                if (prev.some((m) => m.id === streamEvent.message.id)) {
-                  return prev
-                }
-                return [...prev, streamEvent.message]
-              })
-              setLiveTurn((prev) => ({
-                streaming: false,
-                text: '',
-                events: [],
-                terminalStatus:
-                  doneStatus === 'failed' || doneStatus === 'interrupted'
-                    ? doneStatus
-                    : prev.terminalStatus,
-                error: doneError ?? prev.error,
-                model: null,
-              }))
+          if (streamEvent.type === 'event') {
+            const ev = streamEvent.event
+            if (ev.type === 'model') {
+              setLiveTurn((prev) => ({ ...prev, model: ev.model }))
+            } else if (ev.type === 'text') {
+              setLiveTurn((prev) => ({ ...prev, text: prev.text + ev.text }))
               scrollToBottomIfNear(false)
-              return
+            } else if (ev.type === 'tool_call' || ev.type === 'tool_result') {
+              setLiveTurn((prev) => ({ ...prev, events: [...prev.events, ev] }))
+              scrollToBottomIfNear(false)
+            } else if (ev.type === 'done') {
+              doneStatus = ev.status
+              doneError = ev.error ?? null
+              if (ev.status === 'failed' || ev.status === 'interrupted') {
+                setLiveTurn((prev) => ({
+                  ...prev,
+                  terminalStatus: ev.status === 'failed' ? 'failed' : 'interrupted',
+                  error: ev.error ?? prev.error,
+                }))
+              }
             }
+            return
+          }
 
-            if (streamEvent.type === 'error') {
-              setLiveTurn((prev) => ({
-                ...prev,
-                terminalStatus: 'failed',
-                error: streamEvent.error,
-              }))
-            }
-          },
-          controller.signal,
-        )
+          if (streamEvent.type === 'assistant_message') {
+            receivedAssistantMessage = true
+            setMessages((prev) => {
+              if (prev.some((m) => m.id === streamEvent.message.id)) {
+                return prev
+              }
+              return [...prev, streamEvent.message]
+            })
+            setLiveTurn((prev) => ({
+              streaming: false,
+              text: '',
+              events: [],
+              terminalStatus:
+                doneStatus === 'failed' || doneStatus === 'interrupted'
+                  ? doneStatus
+                  : prev.terminalStatus,
+              error: doneError ?? prev.error,
+              model: null,
+            }))
+            scrollToBottomIfNear(false)
+            return
+          }
 
-        if (!receivedAssistantMessage) {
-          setLiveTurn((prev) => ({
-            ...prev,
-            streaming: false,
-          }))
+          if (streamEvent.type === 'error') {
+            setLiveTurn((prev) => ({ ...prev, terminalStatus: 'failed', error: streamEvent.error }))
+          }
+        }, controller.signal)
+
+        if (isCurrent() && !receivedAssistantMessage) {
+          setLiveTurn((prev) => ({ ...prev, streaming: false }))
         }
       } catch (err: unknown) {
+        if (!isCurrent()) return
         if (err instanceof DOMException && err.name === 'AbortError') {
           setLiveTurn((prev) => ({
             ...prev,
@@ -354,11 +316,99 @@ export function ChatView({
           }))
         }
       } finally {
-        if (streamAbortRef.current === controller) {
+        if (isCurrent()) {
           streamAbortRef.current = null
         }
         onTurnFinished()
       }
+    },
+    [onTurnFinished, scrollToBottomIfNear],
+  )
+
+  /** Shows a turn that is already running on the server (e.g. after switching back). */
+  const attach = useCallback(
+    (target: string) => {
+      if (streamAbortRef.current) return
+      const controller = new AbortController()
+      streamAbortRef.current = controller
+      turnThreadIdRef.current = target
+      setLiveTurn({ ...IDLE_LIVE_TURN, streaming: true })
+      void consumeTurn(
+        controller,
+        async (onEvent, signal) => {
+          try {
+            await attachTurn(target, onEvent, signal)
+          } catch (err: unknown) {
+            if (!(err instanceof HttpError && err.status === 404)) throw err
+            // It finished between loading the thread and attaching: show the stored result.
+            const detail = await getThread(target, signal)
+            if (streamAbortRef.current === controller) setMessages(detail.messages)
+          }
+        },
+        null,
+      )
+    },
+    [consumeTurn],
+  )
+  attachRef.current = attach
+
+  const handleSend = useCallback(
+    async (text: string) => {
+      if (streamAbortRef.current) return
+
+      const controller = new AbortController()
+      streamAbortRef.current = controller
+      turnThreadIdRef.current = threadId
+
+      let activeThreadId = threadId
+      const optimisticId = -Date.now()
+      const optimisticUserMessage: MessageDto = {
+        id: optimisticId,
+        threadId: activeThreadId ?? 'pending',
+        role: 'user',
+        content: text,
+        events: [],
+        model: null,
+        effort: selectedEffort === 'default' ? null : selectedEffort,
+        fastMode,
+        createdAt: new Date().toISOString(),
+      }
+
+      setLoadError(null)
+      setMessages((prev) => [...prev, optimisticUserMessage])
+      setLiveTurn({ ...IDLE_LIVE_TURN, streaming: true })
+      requestAnimationFrame(() => scrollToBottomIfNear(true))
+
+      await consumeTurn(
+        controller,
+        async (onEvent, signal) => {
+          if (activeThreadId === null) {
+            const activeProvider = providers.find((p) => p.available)
+            const created = await createThread(
+              activeProvider
+                ? {
+                    provider: activeProvider.id,
+                    model: selectedModel,
+                    effort: selectedEffort,
+                    fastMode,
+                  }
+                : { model: selectedModel, effort: selectedEffort, fastMode },
+            )
+            activeThreadId = created.id
+            if (signal.aborted) return
+            turnThreadIdRef.current = created.id
+            justCreatedThreadIdRef.current = created.id
+            onThreadCreated(created)
+          }
+          await streamTurn(
+            activeThreadId,
+            { text, model: selectedModel, effort: selectedEffort, fastMode },
+            onEvent,
+            signal,
+          )
+        },
+        optimisticId,
+      )
     },
     [
       threadId,
@@ -367,7 +417,7 @@ export function ChatView({
       selectedEffort,
       fastMode,
       onThreadCreated,
-      onTurnFinished,
+      consumeTurn,
       scrollToBottomIfNear,
     ],
   )

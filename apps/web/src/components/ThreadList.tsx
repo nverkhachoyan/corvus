@@ -35,7 +35,14 @@ export function ThreadList({ threads, activeThreadId, loading, onSelectThread }:
             >
               <span className="thread-item-title">{title}</span>
               <span className="thread-item-time mono tabular">
-                {formatRelativeTime(thread.updatedAt)}
+                {thread.running ? (
+                  <span className="thread-item-running">
+                    <span className="streaming-dot" aria-hidden="true" />
+                    answering…
+                  </span>
+                ) : (
+                  formatRelativeTime(thread.updatedAt)
+                )}
               </span>
             </button>
           </li>

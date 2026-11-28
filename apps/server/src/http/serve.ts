@@ -8,6 +8,7 @@ import { listSources, loadSource } from '../registry.ts'
 import type { Watcher } from '../watch/index.ts'
 import { watchSource } from '../watch/index.ts'
 import { createApp } from './app.ts'
+import { createTurnRegistry } from './turns.ts'
 
 export type ServeOptions = {
   dataDir: string
@@ -56,7 +57,9 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
   const webDistPath = fileURLToPath(new URL('../../../web/dist', import.meta.url))
   const webDist = existsSync(webDistPath) ? webDistPath : undefined
 
+  const turns = createTurnRegistry()
   const app = createApp({
+    turns,
     db,
     providers,
     watchers,
@@ -89,5 +92,7 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     }
   })
 
+  // Stop running turns so their CLI processes don't outlive the server.
+  await turns.cancelAll()
   await Promise.all([...watchers.values()].map((w) => w.close()))
 }

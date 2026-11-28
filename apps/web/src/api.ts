@@ -205,7 +205,37 @@ export async function streamTurn(
     body: JSON.stringify(body),
     signal,
   })
+  await readTurnStream(response, onEvent)
+}
 
+/**
+ * Attaches to a turn already running on the server: its events so far are replayed, then the
+ * rest stream in. Aborting `signal` only detaches; the turn keeps running.
+ */
+export async function attachTurn(
+  threadId: string,
+  onEvent: (event: TurnStreamEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(`/api/threads/${encodeURIComponent(threadId)}/turn`, {
+    headers: { Accept: 'text/event-stream' },
+    signal,
+  })
+  await readTurnStream(response, onEvent)
+}
+
+/** Stops a running turn (the Stop button). */
+export function cancelTurn(threadId: string): Promise<{ cancelled: boolean }> {
+  return requestJson<{ cancelled: boolean }>(
+    `/api/threads/${encodeURIComponent(threadId)}/cancel`,
+    { method: 'POST' },
+  )
+}
+
+async function readTurnStream(
+  response: Response,
+  onEvent: (event: TurnStreamEvent) => void,
+): Promise<void> {
   if (!response.ok) {
     throw new HttpError(response.status, await readErrorMessage(response))
   }
