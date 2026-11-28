@@ -616,6 +616,7 @@ export function App() {
                   onTurnFinished={handleTurnFinished}
                   onThreadTitleChange={setActiveThreadTitle}
                   onOpenArtifact={handleOpenArtifact}
+                  onGenerateFromRef={handleGenerateFromRef}
                   onArtifactsChanged={fetchArtifacts}
                   draft={draft}
                   onDraftConsumed={handleDraftConsumed}

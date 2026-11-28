@@ -1,4 +1,4 @@
-import { FileText } from 'lucide-react'
+import { Check, Copy } from 'lucide-react'
 import {
   Children,
   type ComponentPropsWithoutRef,
@@ -7,11 +7,18 @@ import {
   isValidElement,
   type ReactNode,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
+  useState,
 } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { isParsedRef, type ParsedRef, shortRefLabel, splitRefs } from '../lib/refs.ts'
+import { copyToClipboard } from '../lib/clipboard.ts'
+import { highlightCode, languageLabel } from '../lib/highlight.ts'
+import { isParsedRef, splitRefs } from '../lib/refs.ts'
+import { HighlightedHtml } from './HighlightedCode.tsx'
+import { RefChip } from './RefChip.tsx'
 
 const InsidePreContext = createContext(false)
 
@@ -22,27 +29,6 @@ type MarkdownProps = {
   onSelectRef: (ref: string) => void
   /** Extra class on the wrapper, e.g. `markdown--inline` for one-line content. */
   className?: string
-}
-
-type RefChipProps = {
-  parsed: ParsedRef
-  active: boolean
-  onSelect: (ref: string) => void
-}
-
-function RefChip({ parsed, active, onSelect }: RefChipProps) {
-  return (
-    <button
-      type="button"
-      className={active ? 'ref-chip ref-chip--active' : 'ref-chip'}
-      onClick={() => onSelect(parsed.ref)}
-      title={parsed.ref}
-      aria-label={`Open ${parsed.ref}`}
-    >
-      <FileText size={11} aria-hidden="true" className="ref-chip-icon" />
-      <span className="ref-chip-text">{shortRefLabel(parsed.ref)}</span>
-    </button>
-  )
 }
 
 function renderTextWithRefs(
@@ -64,7 +50,7 @@ function renderTextWithRefs(
       return (
         <RefChip
           key={`${segment.ref}@${pos}`}
-          parsed={segment}
+          refString={segment.ref}
           active={activeRef === segment.ref}
           onSelect={onSelectRef}
         />
@@ -109,6 +95,70 @@ function extractPlainText(node: ReactNode): string | null {
   return null
 }
 
+function FencedCodeBlock({ children }: { children: ReactNode }) {
+  const [copied, setCopied] = useState(false)
+  const timeoutRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current)
+    }
+  }, [])
+
+  const codeInfo = useMemo(() => {
+    const childArray = Children.toArray(children)
+    const first = childArray[0]
+    if (isValidElement<{ className?: string; children?: ReactNode }>(first)) {
+      const match = /language-([^\s]+)/.exec(first.props.className ?? '')
+      const rawLang = match?.[1] ?? null
+      const rawCode = extractPlainText(first.props.children) ?? ''
+      const trimmed = rawCode.endsWith('\n') ? rawCode.slice(0, -1) : rawCode
+      return { rawLang, code: trimmed }
+    }
+    const rawCode = extractPlainText(children) ?? ''
+    const trimmed = rawCode.endsWith('\n') ? rawCode.slice(0, -1) : rawCode
+    return { rawLang: null, code: trimmed }
+  }, [children])
+
+  const highlightedHtml = useMemo(
+    () => highlightCode(codeInfo.code, codeInfo.rawLang),
+    [codeInfo.code, codeInfo.rawLang],
+  )
+  const badge = languageLabel(codeInfo.rawLang)
+  const lineCount = codeInfo.code ? codeInfo.code.split('\n').length : 0
+
+  async function handleCopy(): Promise<void> {
+    const ok = await copyToClipboard(codeInfo.code)
+    if (!ok) return
+    setCopied(true)
+    if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current)
+    timeoutRef.current = window.setTimeout(() => setCopied(false), 1600)
+  }
+
+  return (
+    <div className="code-block">
+      <div className="code-block-head mono">
+        <span className="code-block-lang">{badge ?? 'CODE'}</span>
+        {lineCount > 5 && <span className="code-block-lines tabular">{lineCount} lines</span>}
+        <button
+          type="button"
+          className="code-block-copy mono"
+          onClick={() => void handleCopy()}
+          aria-label={copied ? 'Code copied' : 'Copy code block'}
+        >
+          {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+          <span>{copied ? 'Copied' : 'Copy'}</span>
+        </button>
+      </div>
+      <pre className="code-block-pre">
+        <code>
+          <HighlightedHtml html={highlightedHtml} />
+        </code>
+      </pre>
+    </div>
+  )
+}
+
 function CodeBlockAwareCode({
   children,
   className,
@@ -131,7 +181,7 @@ function CodeBlockAwareCode({
       if (segments.length === 1 && segments[0] !== undefined && isParsedRef(segments[0])) {
         return (
           <RefChip
-            parsed={segments[0]}
+            refString={segments[0].ref}
             active={activeRef === segments[0].ref}
             onSelect={onSelectRef}
           />
@@ -168,10 +218,10 @@ export function Markdown({ content, sourceIds, activeRef, onSelectRef, className
       }
 
     return {
-      pre({ children, ...rest }) {
+      pre({ children }) {
         return (
           <InsidePreContext.Provider value={true}>
-            <pre {...rest}>{children}</pre>
+            <FencedCodeBlock>{children}</FencedCodeBlock>
           </InsidePreContext.Provider>
         )
       },

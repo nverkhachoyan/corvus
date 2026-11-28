@@ -1,11 +1,31 @@
-import type { ChatEvent, MessageDto, ProviderDto, ThreadDto, TurnStreamEvent } from '@corvus/shared'
-import { Code, Compass, GraduationCap, History } from 'lucide-react'
+import type {
+  ArtifactKind,
+  ChatEvent,
+  MessageDto,
+  ProviderDto,
+  ThreadDto,
+  TurnStreamEvent,
+} from '@corvus/shared'
+import {
+  Check,
+  Code,
+  Compass,
+  Copy,
+  GraduationCap,
+  History,
+  ListChecks,
+  Pencil,
+  RotateCw,
+} from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { attachTurn, cancelTurn, createThread, getThread, HttpError, streamTurn } from '../api.ts'
 import { Composer } from '../components/Composer.tsx'
+import { Hint } from '../components/Hint.tsx'
 import { Markdown } from '../components/Markdown.tsx'
 import { ToolCalls } from '../components/ToolCalls.tsx'
 import { KIND_LABEL, savedArtifacts } from '../lib/artifacts.ts'
+import { copyToClipboard } from '../lib/clipboard.ts'
+import { isParsedRef, splitRefs } from '../lib/refs.ts'
 
 const SUGGESTED_PROMPTS = [
   { text: 'Where am I?', hint: 'Pick up where you left off', Icon: Compass },
@@ -30,6 +50,8 @@ type ChatViewProps = {
   onTurnFinished: () => void
   onThreadTitleChange: (title: string | null) => void
   onOpenArtifact: (artifactId: string) => void
+  /** Opens the Generate dialog prefilled with refs from a message. */
+  onGenerateFromRef: (kind: ArtifactKind, topic: string) => void
   /** A turn saved a quiz or deck; the library should refresh. */
   onArtifactsChanged: () => void
   /**
@@ -100,6 +122,50 @@ const IDLE_LIVE_TURN: LiveTurn = {
   model: null,
 }
 
+function extractCitedRefs(content: string, sourceIds: readonly string[]): string[] {
+  if (sourceIds.length === 0 || content.length === 0) return []
+  const seen = new Set<string>()
+  const refs: string[] = []
+  for (const seg of splitRefs(content, sourceIds)) {
+    if (isParsedRef(seg) && !seen.has(seg.ref)) {
+      seen.add(seg.ref)
+      refs.push(seg.ref)
+    }
+  }
+  return refs
+}
+
+function CopyActionButton({ text, label = 'Copy message' }: { text: string; label?: string }) {
+  const [copied, setCopied] = useState(false)
+  const timerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    }
+  }, [])
+
+  async function handleClick(): Promise<void> {
+    if (!(await copyToClipboard(text))) return
+    setCopied(true)
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => setCopied(false), 1500)
+  }
+
+  return (
+    <Hint label={copied ? 'Copied' : label} side="top">
+      <button
+        type="button"
+        className="msg-action-btn"
+        aria-label={copied ? 'Copied' : label}
+        onClick={() => void handleClick()}
+      >
+        {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+      </button>
+    </Hint>
+  )
+}
+
 export function ChatView({
   threadId,
   threadTitle,
@@ -112,6 +178,7 @@ export function ChatView({
   onTurnFinished,
   onThreadTitleChange,
   onOpenArtifact,
+  onGenerateFromRef,
   onArtifactsChanged,
   draft,
   onDraftConsumed,
@@ -553,14 +620,42 @@ export function ChatView({
             </div>
           )}
 
-          {messages.map((message) => {
+          {messages.map((message, index) => {
             if (message.role === 'user') {
               return (
                 <div key={message.id} className="message-row message-row--user">
-                  <div className="message-bubble message-bubble--user">{message.content}</div>
+                  <div className="message-user-wrap">
+                    <div className="message-bubble message-bubble--user">{message.content}</div>
+                    <div className="message-actions message-actions--user">
+                      <CopyActionButton text={message.content} label="Copy prompt" />
+                      <Hint label="Edit in composer" side="top">
+                        <button
+                          type="button"
+                          className="msg-action-btn"
+                          aria-label="Edit prompt in composer"
+                          disabled={liveTurn.streaming}
+                          onClick={() =>
+                            setComposerDraft({ id: Date.now(), text: message.content })
+                          }
+                        >
+                          <Pencil size={12} aria-hidden="true" />
+                        </button>
+                      </Hint>
+                    </div>
+                  </div>
                 </div>
               )
             }
+
+            const prevUserPrompt = (() => {
+              for (let i = index - 1; i >= 0; i -= 1) {
+                const m = messages[i]
+                if (m?.role === 'user') return m.content
+              }
+              return null
+            })()
+            const citedRefs = extractCitedRefs(message.content, sourceIds)
+            const modelTag = formatAssistantTag(message.model, message.effort, message.fastMode)
 
             return (
               <article key={message.id} className="message-row message-row--assistant">
@@ -577,11 +672,46 @@ export function ChatView({
                     <p className="text-muted mono">(no text response)</p>
                   )}
                   <ArtifactLinks events={message.events} onOpen={onOpenArtifact} />
-                  {formatAssistantTag(message.model, message.effort, message.fastMode) && (
-                    <div className="message-model-tag mono text-muted">
-                      {formatAssistantTag(message.model, message.effort, message.fastMode)}
+                  <div className="message-footer">
+                    {modelTag ? (
+                      <div className="message-model-tag mono text-muted">{modelTag}</div>
+                    ) : (
+                      <span />
+                    )}
+                    <div className="message-actions">
+                      {message.content.length > 0 && (
+                        <CopyActionButton text={message.content} label="Copy response" />
+                      )}
+                      {citedRefs.length > 0 && (
+                        <Hint label="Quiz on cited refs" side="top">
+                          <button
+                            type="button"
+                            className="msg-action-btn msg-action-btn--labeled"
+                            aria-label="Quiz on cited refs"
+                            onClick={() =>
+                              onGenerateFromRef('quiz', citedRefs.slice(0, 6).join(', '))
+                            }
+                          >
+                            <ListChecks size={12} aria-hidden="true" />
+                            <span>Quiz</span>
+                          </button>
+                        </Hint>
+                      )}
+                      {prevUserPrompt && (
+                        <Hint label="Regenerate response" side="top">
+                          <button
+                            type="button"
+                            className="msg-action-btn"
+                            aria-label="Regenerate response"
+                            disabled={liveTurn.streaming}
+                            onClick={() => void handleSend(prevUserPrompt)}
+                          >
+                            <RotateCw size={12} aria-hidden="true" />
+                          </button>
+                        </Hint>
+                      )}
                     </div>
-                  )}
+                  </div>
                 </div>
               </article>
             )
