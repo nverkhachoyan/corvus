@@ -1,0 +1,236 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { DatabaseSync } from 'node:sqlite'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createFolderSource } from '../sources/index.ts'
+import { openMemoryDb } from '../store/index.ts'
+import { indexSource } from './indexer.ts'
+import { buildFtsQuery, search } from './search.ts'
+
+const tempDirs: string[] = []
+const openDbs: DatabaseSync[] = []
+
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+function makeDb(): DatabaseSync {
+  const db = openMemoryDb()
+  openDbs.push(db)
+  return db
+}
+
+afterEach(async () => {
+  while (openDbs.length > 0) {
+    openDbs.pop()?.close()
+  }
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+describe('buildFtsQuery', () => {
+  it('preserves identifiers and paths containing _, -, ., / while dropping short terms and stopwords', () => {
+    expect(buildFtsQuery('st_ino', 'all')).toBe('"st_ino"')
+    expect(buildFtsQuery('load_buf trailing partial record', 'all')).toBe(
+      '"load_buf" AND "trailing" AND "partial" AND "record"',
+    )
+    expect(buildFtsQuery('cp1_extended chapter06/README.md', 'any')).toBe(
+      '"cp1_extended" OR "chapter06/readme.md"',
+    )
+    expect(buildFtsQuery('which chapter 5 exercises did I skip?', 'all')).toBe(
+      '"chapter" AND "exercises" AND "skip"',
+    )
+    expect(buildFtsQuery('foo-bar.c, FOO-BAR.C', 'all')).toBe('"foo-bar.c"')
+  })
+
+  it('returns null when no usable terms remain', () => {
+    expect(buildFtsQuery('', 'all')).toBeNull()
+    expect(buildFtsQuery('   ', 'any')).toBeNull()
+    expect(buildFtsQuery('a bc to in of', 'all')).toBeNull()
+    expect(buildFtsQuery('the and how what does my', 'all')).toBeNull()
+    expect(buildFtsQuery('--- ... /// ___ ???', 'all')).toBeNull()
+  })
+
+  it('safely handles hostile FTS5 syntax characters and operators', () => {
+    const db = makeDb()
+    const hostileInputs = [
+      '"unterminated quote',
+      '""double"" quotes',
+      '(foo) AND (bar) OR NOT baz',
+      'text:st_ino ^heading NEAR/3 blocks*',
+      'NEAR AND OR',
+      '***:::^^^((()))',
+      'foo"bar',
+      'a+b=c; [test] {braces} ~tilde',
+    ]
+
+    for (const input of hostileInputs) {
+      const qAll = buildFtsQuery(input, 'all')
+      const qAny = buildFtsQuery(input, 'any')
+      if (qAll !== null) {
+        expect(() =>
+          db.prepare('SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH ?').all(qAll),
+        ).not.toThrow()
+      }
+      if (qAny !== null) {
+        expect(() =>
+          db.prepare('SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH ?').all(qAny),
+        ).not.toThrow()
+      }
+      expect(() => search(db, input)).not.toThrow()
+    }
+
+    expect(buildFtsQuery('NEAR AND OR', 'all')).toBe('"near"')
+  })
+})
+
+describe('search', () => {
+  it('finds C identifiers, ranks path matches above text-only matches, filters by role/sourceId, falls back all->any, and respects limit', async () => {
+    const repoA = await makeTempDir('corvus-search-a-')
+    const repoB = await makeTempDir('corvus-search-b-')
+    await mkdir(join(repoA, 'chapters'), { recursive: true })
+    await mkdir(join(repoA, 'exercises'), { recursive: true })
+
+    await writeFile(
+      join(repoA, 'exercises', 'stat_demo.c'),
+      [
+        '#include <sys/stat.h>',
+        '',
+        'ino_t read_inode(const struct stat *sb) {',
+        '  return sb->st_ino;',
+        '}',
+        '',
+      ].join('\n'),
+    )
+
+    await writeFile(
+      join(repoA, 'WORKBENCH.md'),
+      '# Chapter 5 Progress\nFinished buffered I/O exercises.\n',
+    )
+
+    await writeFile(
+      join(repoA, 'chapters', 'ch05.md'),
+      '# Chapter 5 Reference\nSee WORKBENCH for your personal exercise checklist and WORKBENCH status.\n',
+    )
+
+    await writeFile(
+      join(repoA, 'chapters', 'blocks.md'),
+      '# Indirect Blocks\nExt2 uses single, double, and triple indirect blocks for large files.\n',
+    )
+
+    await writeFile(
+      join(repoB, 'notes.md'),
+      '# External Notes\nSeparate source discussing st_ino and indirect blocks.\n',
+    )
+
+    const db = makeDb()
+    db.prepare('INSERT INTO sources (id, kind, root_path) VALUES (?, ?, ?)').run(
+      'sysprog',
+      'folder',
+      repoA,
+    )
+    db.prepare('INSERT INTO sources (id, kind, root_path) VALUES (?, ?, ?)').run(
+      'notes',
+      'folder',
+      repoB,
+    )
+
+    const sourceA = createFolderSource('sysprog', repoA, {
+      roles: [
+        { glob: 'chapters/**', role: 'reference' },
+        { glob: '**/WORKBENCH.md', role: 'progress' },
+      ],
+    })
+    const sourceB = createFolderSource('notes', repoB)
+
+    await indexSource(db, sourceA)
+    await indexSource(db, sourceB)
+
+    // Empty / stopword-only queries return []
+    expect(search(db, '')).toEqual([])
+    expect(search(db, 'what does the')).toEqual([])
+
+    // Finds st_ino inside C code with valid ref, snippet, and positive score
+    const inoHits = search(db, 'st_ino')
+    const cHit = inoHits.find((h) => h.path === 'exercises/stat_demo.c')
+    expect(cHit).toBeDefined()
+    expect(cHit?.ref).toMatch(/^sysprog:exercises\/stat_demo\.c#L\d+-\d+$/)
+    expect(cHit?.snippet).toContain('«st_ino»')
+    expect(cHit?.score).toBeGreaterThan(0)
+    expect(cHit?.role).toBe('work')
+
+    // Path-term query ranks WORKBENCH.md above a chunk that merely mentions WORKBENCH in text
+    const wbHits = search(db, 'WORKBENCH')
+    expect(wbHits.length).toBeGreaterThanOrEqual(2)
+    expect(wbHits[0]?.path).toBe('WORKBENCH.md')
+    expect(wbHits.some((h) => h.path === 'chapters/ch05.md')).toBe(true)
+
+    // Filter by roles
+    const refOnly = search(db, 'WORKBENCH', { roles: ['reference'] })
+    expect(refOnly).toHaveLength(1)
+    expect(refOnly[0]?.path).toBe('chapters/ch05.md')
+    expect(refOnly[0]?.role).toBe('reference')
+
+    const progressOnly = search(db, 'WORKBENCH', { roles: ['progress'] })
+    expect(progressOnly).toHaveLength(1)
+    expect(progressOnly[0]?.path).toBe('WORKBENCH.md')
+
+    // Filter by sourceIds
+    const notesOnly = search(db, 'st_ino', { sourceIds: ['notes'] })
+    expect(notesOnly).toHaveLength(1)
+    expect(notesOnly[0]?.sourceId).toBe('notes')
+
+    const sysprogOnly = search(db, 'st_ino', { sourceIds: ['sysprog'] })
+    expect(sysprogOnly.every((h) => h.sourceId === 'sysprog')).toBe(true)
+    expect(sysprogOnly.length).toBeGreaterThanOrEqual(1)
+
+    // Empty filter arrays return []
+    expect(search(db, 'st_ino', { sourceIds: [] })).toEqual([])
+    expect(search(db, 'st_ino', { roles: [] })).toEqual([])
+
+    // all -> any fallback: one matching term + one non-matching term still returns hits
+    const fallbackHits = search(db, 'st_ino nonexistent_zyxwvut')
+    expect(fallbackHits.length).toBeGreaterThanOrEqual(1)
+    expect(fallbackHits.some((h) => h.path === 'exercises/stat_demo.c')).toBe(true)
+
+    // Limit respected (including when all-mode returns some and any-mode fills the rest)
+    const limited = search(db, 'st_ino indirect', { limit: 1 })
+    expect(limited).toHaveLength(1)
+    // notes.md matches BOTH st_ino and indirect (all-mode hit comes first)
+    expect(limited[0]?.path).toBe('notes.md')
+
+    const limitedTwo = search(db, 'st_ino indirect', { limit: 2 })
+    expect(limitedTwo).toHaveLength(2)
+    expect(limitedTwo[0]?.path).toBe('notes.md')
+    // No duplicate refs/chunks
+    expect(new Set(limitedTwo.map((h) => h.ref)).size).toBe(2)
+
+    // Non-positive limits return []
+    expect(search(db, 'st_ino', { limit: 0 })).toEqual([])
+    expect(search(db, 'st_ino', { limit: -5 })).toEqual([])
+  })
+
+  it('caps limit at 50 even when a larger limit is requested', async () => {
+    const dir = await makeTempDir('corvus-search-cap-')
+    for (let i = 0; i < 60; i++) {
+      await writeFile(join(dir, `f${String(i).padStart(2, '0')}.md`), `# File ${i}\nneedle_term\n`)
+    }
+    const db = makeDb()
+    db.prepare('INSERT INTO sources (id, kind, root_path) VALUES (?, ?, ?)').run(
+      'many',
+      'folder',
+      dir,
+    )
+    await indexSource(db, createFolderSource('many', dir))
+
+    expect(search(db, 'needle_term')).toHaveLength(10)
+    expect(search(db, 'needle_term', { limit: 100 })).toHaveLength(50)
+  })
+})

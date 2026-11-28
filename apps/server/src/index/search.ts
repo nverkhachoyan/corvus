@@ -1,0 +1,228 @@
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
+import type { Role } from '../sources/index.ts'
+import { formatRef } from '../sources/index.ts'
+
+export type SearchHit = {
+  ref: string
+  sourceId: string
+  path: string
+  startLine: number
+  endLine: number
+  heading: string | null
+  role: Role
+  snippet: string
+  score: number
+}
+
+export type SearchOptions = {
+  sourceIds?: string[]
+  roles?: Role[]
+  limit?: number
+}
+
+const DEFAULT_LIMIT = 10
+const MAX_LIMIT = 50
+const MIN_TERM_LENGTH = 3
+
+const TERM_PATTERN = /[\p{L}\p{N}]+(?:[_\-./]+[\p{L}\p{N}]+)*/gu
+
+const STOPWORDS = new Set([
+  'the',
+  'and',
+  'how',
+  'what',
+  'does',
+  'did',
+  'my',
+  'for',
+  'with',
+  'from',
+  'this',
+  'that',
+  'where',
+  'why',
+  'which',
+  'about',
+  'into',
+  'are',
+  'was',
+  'were',
+  'have',
+  'has',
+  'you',
+  'your',
+  'can',
+  'should',
+  'explain',
+  'tell',
+])
+
+const KNOWN_ROLES: readonly Role[] = ['reference', 'work', 'progress']
+
+function quoteFtsTerm(term: string): string {
+  return `"${term.replaceAll('"', '""')}"`
+}
+
+export function buildFtsQuery(input: string, mode: 'all' | 'any'): string | null {
+  const matches = input.match(TERM_PATTERN)
+  if (!matches) {
+    return null
+  }
+
+  const seen = new Set<string>()
+  const terms: string[] = []
+
+  for (const raw of matches) {
+    const term = raw.toLowerCase()
+    if ([...term].length < MIN_TERM_LENGTH) {
+      continue
+    }
+    if (STOPWORDS.has(term)) {
+      continue
+    }
+    if (seen.has(term)) {
+      continue
+    }
+    seen.add(term)
+    terms.push(quoteFtsTerm(term))
+  }
+
+  if (terms.length === 0) {
+    return null
+  }
+
+  const joiner = mode === 'all' ? ' AND ' : ' OR '
+  return terms.join(joiner)
+}
+
+function parseRole(value: unknown): Role {
+  const role = KNOWN_ROLES.find((r) => r === value)
+  if (!role) {
+    throw new Error(`Unexpected chunk role: ${String(value)}`)
+  }
+  return role
+}
+
+function toHitRow(row: Record<string, unknown>): { id: number; hit: SearchHit } {
+  const { id, source_id, path, start_line, end_line, heading, role, snippet, rank } = row
+  if (
+    typeof id !== 'number' ||
+    typeof source_id !== 'string' ||
+    typeof path !== 'string' ||
+    typeof start_line !== 'number' ||
+    typeof end_line !== 'number' ||
+    (heading !== null && typeof heading !== 'string') ||
+    typeof snippet !== 'string' ||
+    typeof rank !== 'number'
+  ) {
+    throw new Error('Malformed search result row')
+  }
+
+  const parsedRole = parseRole(role)
+  const score = rank === 0 ? 0 : -rank
+
+  return {
+    id,
+    hit: {
+      ref: formatRef({
+        sourceId: source_id,
+        path,
+        range: { start: start_line, end: end_line },
+      }),
+      sourceId: source_id,
+      path,
+      startLine: start_line,
+      endLine: end_line,
+      heading,
+      role: parsedRole,
+      snippet,
+      score,
+    },
+  }
+}
+
+export function search(db: DatabaseSync, query: string, opts?: SearchOptions): SearchHit[] {
+  const rawLimit = opts?.limit ?? DEFAULT_LIMIT
+  if (!Number.isFinite(rawLimit) || rawLimit <= 0) {
+    return []
+  }
+  const limit = Math.min(Math.floor(rawLimit), MAX_LIMIT)
+
+  const sourceIds = opts?.sourceIds
+  if (sourceIds !== undefined && sourceIds.length === 0) {
+    return []
+  }
+
+  const roles = opts?.roles
+  if (roles !== undefined && roles.length === 0) {
+    return []
+  }
+
+  const allQuery = buildFtsQuery(query, 'all')
+  if (allQuery === null) {
+    return []
+  }
+
+  const conditions: string[] = ['chunks_fts MATCH ?']
+  const filterParams: SQLInputValue[] = []
+
+  if (sourceIds !== undefined) {
+    conditions.push(`c.source_id IN (${sourceIds.map(() => '?').join(', ')})`)
+    filterParams.push(...sourceIds)
+  }
+
+  if (roles !== undefined) {
+    conditions.push(`c.role IN (${roles.map(() => '?').join(', ')})`)
+    filterParams.push(...roles)
+  }
+
+  const sql = `
+    SELECT
+      c.id,
+      c.source_id,
+      c.path,
+      c.start_line,
+      c.end_line,
+      c.heading,
+      c.role,
+      snippet(chunks_fts, 0, '«', '»', '…', 64) AS snippet,
+      bm25(chunks_fts, 1.0, 4.0, 2.0) AS rank
+    FROM chunks_fts
+    JOIN chunks AS c ON c.id = chunks_fts.rowid
+    WHERE ${conditions.join(' AND ')}
+    ORDER BY rank ASC, c.id ASC
+    LIMIT ?
+  `
+
+  const stmt = db.prepare(sql)
+
+  const hits: SearchHit[] = []
+  const seenIds = new Set<number>()
+
+  const runPass = (ftsQuery: string): void => {
+    // Fetch extra rows so hits already taken by an earlier pass don't eat the limit.
+    const rows = stmt.all(ftsQuery, ...filterParams, limit + hits.length)
+    for (const row of rows) {
+      const parsed = toHitRow(row)
+      if (seenIds.has(parsed.id)) {
+        continue
+      }
+      seenIds.add(parsed.id)
+      hits.push(parsed.hit)
+      if (hits.length >= limit) {
+        break
+      }
+    }
+  }
+
+  runPass(allQuery)
+
+  if (hits.length < limit) {
+    const anyQuery = buildFtsQuery(query, 'any')
+    if (anyQuery !== null && anyQuery !== allQuery) {
+      runPass(anyQuery)
+    }
+  }
+
+  return hits
+}

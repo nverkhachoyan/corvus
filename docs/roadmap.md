@@ -22,7 +22,7 @@ Agenda (one commit or a few per item):
 - [x] `sources/`: git source (`list`, `read`, `version`, `changesSince`), tests
       against a temporary repo
 - [x] `index/`: Markdown and code chunkers, tests
-- [ ] `index/`: FTS5 indexing, search, incremental re-index by version
+- [x] `index/`: FTS5 indexing, search, incremental re-index by version
 - [ ] watcher: re-index changed paths live; catch-up scan on startup
 - [ ] CLI: `corvus source add|list`, `corvus index`, `corvus search`,
       `corvus read`, `corvus changes`
