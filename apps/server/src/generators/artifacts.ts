@@ -1,0 +1,220 @@
+import { randomUUID } from 'node:crypto'
+import type { DatabaseSync } from 'node:sqlite'
+import type {
+  ArtifactContent,
+  ArtifactDto,
+  ArtifactKind,
+  ArtifactScope,
+  ArtifactSummaryDto,
+  AttemptDto,
+  ProvenanceDto,
+} from '@corvus/shared'
+import { z } from 'zod'
+import { flashcardsPayloadSchema, quizPayloadSchema, scopeSchema } from './schemas.ts'
+
+export const UNKNOWN_MODEL = 'unknown'
+
+export type NewArtifact = ArtifactContent & {
+  title: string
+  scope: ArtifactScope
+  model: string | null
+  threadId: string | null
+  provenance: ProvenanceDto[]
+}
+
+const answersSchema = z.array(z.number().int().min(0).nullable())
+
+function str(row: Record<string, unknown>, key: string): string {
+  const value = row[key]
+  if (typeof value !== 'string') throw new Error(`Expected string column ${key}`)
+  return value
+}
+
+function strOrNull(row: Record<string, unknown>, key: string): string | null {
+  const value = row[key]
+  return typeof value === 'string' ? value : null
+}
+
+function num(row: Record<string, unknown>, key: string): number {
+  const value = row[key]
+  if (typeof value === 'number') return value
+  if (typeof value === 'bigint') return Number(value)
+  throw new Error(`Expected number column ${key}`)
+}
+
+function numOrNull(row: Record<string, unknown>, key: string): number | null {
+  const value = row[key]
+  return value === null || value === undefined ? null : num(row, key)
+}
+
+function parseKind(value: string): ArtifactKind {
+  if (value === 'quiz' || value === 'flashcards') return value
+  throw new Error(`Unknown artifact kind: ${value}`)
+}
+
+function parseContent(kind: ArtifactKind, json: string): ArtifactContent {
+  const value: unknown = JSON.parse(json)
+  return kind === 'quiz'
+    ? { kind, payload: quizPayloadSchema.parse(value) }
+    : { kind, payload: flashcardsPayloadSchema.parse(value) }
+}
+
+function itemCount(content: ArtifactContent): number {
+  return content.kind === 'quiz' ? content.payload.questions.length : content.payload.cards.length
+}
+
+/** Stores an artifact and its provenance in one transaction. Returns the new id. */
+export function saveArtifact(db: DatabaseSync, input: NewArtifact): string {
+  const id = randomUUID()
+  const createdAt = new Date().toISOString()
+  db.exec('BEGIN')
+  try {
+    db.prepare(
+      `INSERT INTO artifacts (id, kind, title, scope_json, payload_json, model, created_at, thread_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      input.kind,
+      input.title,
+      JSON.stringify(input.scope),
+      JSON.stringify(input.payload),
+      input.model ?? UNKNOWN_MODEL,
+      createdAt,
+      input.threadId,
+    )
+    const insert = db.prepare(
+      'INSERT INTO provenance (artifact_id, source_id, path, version) VALUES (?, ?, ?, ?)',
+    )
+    for (const p of input.provenance) {
+      insert.run(id, p.sourceId, p.path, p.version)
+    }
+    db.exec('COMMIT')
+  } catch (err) {
+    db.exec('ROLLBACK')
+    throw err
+  }
+  return id
+}
+
+const SUMMARY_SQL = `
+  SELECT a.*,
+    (SELECT COUNT(*) FROM provenance p WHERE p.artifact_id = a.id) AS files,
+    (SELECT COUNT(*) FROM attempts t WHERE t.artifact_id = a.id) AS attempt_count,
+    (SELECT t.score FROM attempts t WHERE t.artifact_id = a.id
+       ORDER BY t.created_at DESC, t.id DESC LIMIT 1) AS last_score
+  FROM artifacts a`
+
+function toSummary(row: Record<string, unknown>): {
+  summary: Omit<ArtifactSummaryDto, 'kind'>
+  content: ArtifactContent
+} {
+  const content = parseContent(parseKind(str(row, 'kind')), str(row, 'payload_json'))
+  return {
+    content,
+    summary: {
+      id: str(row, 'id'),
+      title: str(row, 'title'),
+      scope: scopeSchema.parse(JSON.parse(str(row, 'scope_json'))),
+      itemCount: itemCount(content),
+      model: str(row, 'model'),
+      threadId: strOrNull(row, 'thread_id'),
+      createdAt: str(row, 'created_at'),
+      files: num(row, 'files'),
+      attemptCount: num(row, 'attempt_count'),
+      lastScore: numOrNull(row, 'last_score'),
+    },
+  }
+}
+
+/** All artifacts, newest first. */
+export function listArtifacts(db: DatabaseSync): ArtifactSummaryDto[] {
+  return db
+    .prepare(`${SUMMARY_SQL} ORDER BY a.created_at DESC, a.rowid DESC`)
+    .all()
+    .map((row) => {
+      const { summary, content } = toSummary(row)
+      return { ...summary, kind: content.kind }
+    })
+}
+
+export function getArtifact(db: DatabaseSync, id: string): ArtifactDto | null {
+  const row = db.prepare(`${SUMMARY_SQL} WHERE a.id = ?`).get(id)
+  if (!row) return null
+  const { summary, content } = toSummary(row)
+  const provenance = db
+    .prepare(
+      'SELECT source_id, path, version FROM provenance WHERE artifact_id = ? ORDER BY source_id, path',
+    )
+    .all(id)
+    .map((p) => ({
+      sourceId: str(p, 'source_id'),
+      path: str(p, 'path'),
+      version: str(p, 'version'),
+    }))
+  const attempts = db
+    .prepare('SELECT * FROM attempts WHERE artifact_id = ? ORDER BY created_at DESC, id DESC')
+    .all(id)
+    .map(toAttempt)
+  return { ...summary, ...content, provenance, attempts }
+}
+
+export function deleteArtifact(db: DatabaseSync, id: string): boolean {
+  return db.prepare('DELETE FROM artifacts WHERE id = ?').run(id).changes > 0
+}
+
+function toAttempt(row: Record<string, unknown>): AttemptDto {
+  return {
+    id: num(row, 'id'),
+    answers: answersSchema.parse(JSON.parse(str(row, 'answers_json'))),
+    score: numOrNull(row, 'score') ?? 0,
+    createdAt: str(row, 'created_at'),
+  }
+}
+
+/** Scores and stores a quiz attempt. `answers` must have one entry per question. */
+export function addAttempt(
+  db: DatabaseSync,
+  artifactId: string,
+  answers: (number | null)[],
+): AttemptDto {
+  const artifact = getArtifact(db, artifactId)
+  if (!artifact) throw new Error(`Artifact not found: ${artifactId}`)
+  if (artifact.kind !== 'quiz') throw new Error('Only quizzes take attempts')
+  const questions = artifact.payload.questions
+  if (answers.length !== questions.length) {
+    throw new Error(`Expected ${questions.length} answers, got ${answers.length}`)
+  }
+  let correct = 0
+  answers.forEach((answer, i) => {
+    const question = questions[i]
+    if (question && answer !== null && answer >= question.choices.length) {
+      throw new Error(`Answer ${i + 1} is not a valid choice`)
+    }
+    if (question && answer === question.answer) correct += 1
+  })
+  const score = questions.length === 0 ? 0 : correct / questions.length
+  const createdAt = new Date().toISOString()
+  const result = db
+    .prepare(
+      'INSERT INTO attempts (artifact_id, answers_json, score, created_at) VALUES (?, ?, ?, ?)',
+    )
+    .run(artifactId, JSON.stringify(answers), score, createdAt)
+  return { id: Number(result.lastInsertRowid), answers, score, createdAt }
+}
+
+/**
+ * Records the model a thread's turn actually ran on for artifacts it saved during that turn,
+ * since the MCP server only knows the requested model.
+ */
+export function setArtifactModel(
+  db: DatabaseSync,
+  threadId: string,
+  since: string,
+  model: string,
+): number {
+  return Number(
+    db
+      .prepare('UPDATE artifacts SET model = ? WHERE thread_id = ? AND created_at >= ?')
+      .run(model, threadId, since).changes,
+  )
+}

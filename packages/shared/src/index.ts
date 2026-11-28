@@ -168,3 +168,79 @@ export type TurnRequest = {
 
 /** Every non-2xx response has this body. */
 export type ApiError = { error: string }
+
+/* Quizzes and flashcards (milestone 3) */
+
+export type ArtifactKind = 'quiz' | 'flashcards'
+
+/** What an artifact was generated from, as the agent resolved the request. */
+export type ArtifactScope = {
+  /** Files or line ranges the material came from (`source:path#Lx-y`). */
+  refs?: string[]
+  /** A commit SHA or date the work was taken since (e.g. "this week"). */
+  changesSince?: string
+  /** A topic or search query. */
+  query?: string
+}
+
+export type QuizQuestion = {
+  prompt: string
+  choices: string[]
+  /** 0-based index into `choices`. */
+  answer: number
+  explanation: string
+  /** Refs that ground the question. */
+  citations: string[]
+}
+
+export type Flashcard = {
+  front: string
+  back: string
+  citations: string[]
+}
+
+export type QuizPayload = { questions: QuizQuestion[] }
+export type FlashcardsPayload = { cards: Flashcard[] }
+
+/** A file an artifact used, at the version it had when the artifact was saved. */
+export type ProvenanceDto = { sourceId: string; path: string; version: string }
+
+export type AttemptDto = {
+  id: number
+  /** Chosen choice index per question; null when skipped. */
+  answers: (number | null)[]
+  /** Fraction correct, 0–1. */
+  score: number
+  createdAt: string
+}
+
+export type ArtifactSummaryDto = {
+  id: string
+  kind: ArtifactKind
+  title: string
+  scope: ArtifactScope
+  /** Questions or cards. */
+  itemCount: number
+  /** The model that generated it as the provider reported it, or `unknown`. */
+  model: string
+  /** The chat thread that generated it, if it still exists. */
+  threadId: string | null
+  createdAt: string
+  /** How many distinct files it cites. */
+  files: number
+  attemptCount: number
+  lastScore: number | null
+}
+
+export type ArtifactContent =
+  | { kind: 'quiz'; payload: QuizPayload }
+  | { kind: 'flashcards'; payload: FlashcardsPayload }
+
+export type ArtifactDto = Omit<ArtifactSummaryDto, 'kind'> &
+  ArtifactContent & {
+    provenance: ProvenanceDto[]
+    /** Newest first. */
+    attempts: AttemptDto[]
+  }
+
+export type SubmitAttemptRequest = { answers: (number | null)[] }
