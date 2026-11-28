@@ -1,6 +1,7 @@
 import { Tabs } from '@base-ui/react/tabs'
 import { FileText, Library, PanelRightClose, X } from 'lucide-react'
 import type { HTMLAttributes, ReactNode } from 'react'
+import { Hint } from './Hint.tsx'
 
 export type PanelTab = 'library' | 'file'
 
@@ -50,16 +51,17 @@ export function SidePanel({
   return (
     <aside className="side-panel" aria-label="Library and file panel">
       {resizeHandleProps && (
-        <hr
-          aria-label="Resize panel"
-          title="Drag to resize · Double-click to reset"
-          {...resizeHandleProps}
-          className={
-            resizing
-              ? 'resize-handle resize-handle--left resize-handle--active'
-              : 'resize-handle resize-handle--left'
-          }
-        />
+        <Hint label="Drag to resize · Double-click to reset" side="left">
+          <hr
+            aria-label="Resize panel"
+            {...resizeHandleProps}
+            className={
+              resizing
+                ? 'resize-handle resize-handle--left resize-handle--active'
+                : 'resize-handle resize-handle--left'
+            }
+          />
+        </Hint>
       )}
       <Tabs.Root
         className="side-panel-tabs-root"
@@ -79,9 +81,11 @@ export function SidePanel({
               <span>Library</span>
               <span className="side-tab-count mono tabular">{artifactCount}</span>
               {unseen && (
-                <span className="side-tab-dot" title="New since you last looked">
-                  <span className="sr-only">(new)</span>
-                </span>
+                <Hint label="New since you last looked" side="bottom">
+                  <span className="side-tab-dot">
+                    <span className="sr-only">(new)</span>
+                  </span>
+                </Hint>
               )}
             </Tabs.Tab>
             {fileRef !== null && (
@@ -99,27 +103,29 @@ export function SidePanel({
                   <FileText size={13} aria-hidden="true" />
                   <span className="mono side-tab-file-name">{fileName(fileRef)}</span>
                 </Tabs.Tab>
-                <button
-                  type="button"
-                  className="side-tab-close"
-                  aria-label="Close file"
-                  title="Close file (Esc)"
-                  onClick={onCloseFile}
-                >
-                  <X size={12} aria-hidden="true" />
-                </button>
+                <Hint label="Close file (Esc)" side="bottom">
+                  <button
+                    type="button"
+                    className="side-tab-close"
+                    aria-label="Close file"
+                    onClick={onCloseFile}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </Hint>
               </div>
             )}
           </Tabs.List>
-          <button
-            type="button"
-            className="btn btn--ghost btn--icon"
-            aria-label="Hide panel"
-            title="Hide panel"
-            onClick={onHide}
-          >
-            <PanelRightClose size={16} aria-hidden="true" />
-          </button>
+          <Hint label="Hide panel" side="bottom" align="end">
+            <button
+              type="button"
+              className="btn btn--ghost btn--icon"
+              aria-label="Hide panel"
+              onClick={onHide}
+            >
+              <PanelRightClose size={16} aria-hidden="true" />
+            </button>
+          </Hint>
         </div>
 
         <Tabs.Panel value="library" keepMounted className="side-panel-body">

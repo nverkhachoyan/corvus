@@ -2,6 +2,7 @@ import type { ArtifactKind, ArtifactSummaryDto } from '@corvus/shared'
 import { Layers, ListChecks, Trash2 } from 'lucide-react'
 import { describeScope, formatScore, KIND_LABEL } from '../lib/artifacts.ts'
 import { formatShortAge } from '../lib/time.ts'
+import { Hint } from './Hint.tsx'
 
 type LibraryPanelProps = {
   artifacts: readonly ArtifactSummaryDto[]
@@ -58,15 +59,16 @@ function ArtifactRow({
           {describeItems(artifact)} · {formatShortAge(artifact.createdAt)}
         </span>
       </button>
-      <button
-        type="button"
-        className="btn btn--ghost btn--icon btn--danger-hover lib-row-delete"
-        aria-label={`Delete ${artifact.title}`}
-        title="Delete"
-        onClick={() => onDelete(artifact)}
-      >
-        <Trash2 size={13} aria-hidden="true" />
-      </button>
+      <Hint label="Delete" side="left">
+        <button
+          type="button"
+          className="btn btn--ghost btn--icon btn--danger-hover lib-row-delete"
+          aria-label={`Delete ${artifact.title}`}
+          onClick={() => onDelete(artifact)}
+        >
+          <Trash2 size={13} aria-hidden="true" />
+        </button>
+      </Hint>
     </li>
   )
 }

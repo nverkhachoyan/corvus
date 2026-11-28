@@ -3,6 +3,7 @@ import { RefreshCw, Settings2 } from 'lucide-react'
 import { useState } from 'react'
 import { reindexSource } from '../api.ts'
 import { formatRelativeTime } from '../lib/time.ts'
+import { Hint } from './Hint.tsx'
 
 function shortHead(source: SourceDto): string | null {
   return source.git?.head ? source.git.head.slice(0, 7) : null
@@ -13,17 +14,25 @@ function describeChanges(source: SourceDto): string | null {
   return source.git.uncommitted === 0 ? 'clean' : `${source.git.uncommitted} uncommitted`
 }
 
-function Bead({ source }: { source: SourceDto }) {
+function Bead({ source, withHint = true }: { source: SourceDto; withHint?: boolean }) {
   const label = source.watching ? 'Watcher live' : 'Watcher inactive'
+  const dot = (
+    <span
+      className={
+        source.watching ? 'status-bead status-bead--success' : 'status-bead status-bead--warning'
+      }
+      aria-hidden="true"
+    />
+  )
   return (
     <>
-      <span
-        className={
-          source.watching ? 'status-bead status-bead--success' : 'status-bead status-bead--warning'
-        }
-        title={label}
-        aria-hidden="true"
-      />
+      {withHint ? (
+        <Hint label={label} side="right">
+          {dot}
+        </Hint>
+      ) : (
+        dot
+      )}
       <span className="sr-only">({label})</span>
     </>
   )
@@ -50,28 +59,24 @@ export function GitStatusLines({
   return (
     <div className="rail-status-list">
       {gitSources.map((source) => (
-        <button
-          key={source.id}
-          type="button"
-          className="rail-status"
-          title={`${source.rootPath} · show sources`}
-          onClick={onSelect}
-        >
-          <Bead source={source} />
-          <span className="mono rail-status-id">{source.id}</span>
-          <span className="mono rail-status-git tabular">
-            {source.git?.branch ?? 'detached'} {shortHead(source)}
-          </span>
-          <span
-            className={
-              source.git && source.git.uncommitted > 0
-                ? 'mono rail-status-changes rail-status-changes--dirty'
-                : 'mono rail-status-changes'
-            }
-          >
-            {source.git && source.git.uncommitted > 0 ? `±${source.git.uncommitted}` : 'clean'}
-          </span>
-        </button>
+        <Hint key={source.id} label={`${source.rootPath} · show sources`} side="right">
+          <button type="button" className="rail-status" onClick={onSelect}>
+            <Bead source={source} withHint={false} />
+            <span className="mono rail-status-id">{source.id}</span>
+            <span className="mono rail-status-git tabular">
+              {source.git?.branch ?? 'detached'} {shortHead(source)}
+            </span>
+            <span
+              className={
+                source.git && source.git.uncommitted > 0
+                  ? 'mono rail-status-changes rail-status-changes--dirty'
+                  : 'mono rail-status-changes'
+              }
+            >
+              {source.git && source.git.uncommitted > 0 ? `±${source.git.uncommitted}` : 'clean'}
+            </span>
+          </button>
+        </Hint>
       ))}
     </div>
   )
@@ -127,20 +132,21 @@ export function RailSources({ sources, loading, error, onRefresh, onManage }: Ra
                 <Bead source={source} />
                 <span className="mono rail-source-id">{source.id}</span>
                 <span className="kind-tag mono">{source.kind}</span>
-                <button
-                  type="button"
-                  className="btn btn--ghost btn--icon rail-source-reindex"
-                  aria-label={`Re-index ${source.id}`}
-                  title="Re-index"
-                  disabled={busy !== null}
-                  onClick={() => void handleReindex(source.id)}
-                >
-                  <RefreshCw
-                    size={13}
-                    aria-hidden="true"
-                    className={busy === source.id ? 'spin' : undefined}
-                  />
-                </button>
+                <Hint label="Re-index" side="top">
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--icon rail-source-reindex"
+                    aria-label={`Re-index ${source.id}`}
+                    disabled={busy !== null}
+                    onClick={() => void handleReindex(source.id)}
+                  >
+                    <RefreshCw
+                      size={13}
+                      aria-hidden="true"
+                      className={busy === source.id ? 'spin' : undefined}
+                    />
+                  </button>
+                </Hint>
               </div>
               {source.git && (
                 <div className="rail-source-meta mono tabular">

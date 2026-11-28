@@ -1,8 +1,11 @@
+import { Radio } from '@base-ui/react/radio'
+import { RadioGroup } from '@base-ui/react/radio-group'
 import type { ArtifactDto, AttemptDto, Flashcard, QuizQuestion } from '@corvus/shared'
 import { ArrowLeft, ArrowRight, Check, FileText, RotateCcw, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getArtifact, submitAttempt } from '../api.ts'
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx'
+import { Hint } from '../components/Hint.tsx'
 import { Markdown } from '../components/Markdown.tsx'
 import { describeScope, formatScore, KIND_LABEL } from '../lib/artifacts.ts'
 import { shortRefLabel } from '../lib/refs.ts'
@@ -303,8 +306,18 @@ function QuizRunner({
                 activeRef={activeRef}
                 onSelectRef={onSelectRef}
               />
-              <fieldset className="quiz-choices" disabled={result !== null}>
-                <legend className="sr-only">Choices for question {qi + 1}</legend>
+              <RadioGroup
+                className="quiz-choices"
+                aria-label={`Choices for question ${qi + 1}`}
+                name={`q${qi}`}
+                disabled={result !== null}
+                value={chosen ?? null}
+                onValueChange={(next) => {
+                  if (typeof next === 'number') {
+                    setAnswers((prev) => prev.map((a, i) => (i === qi ? next : a)))
+                  }
+                }}
+              >
                 {q.choices.map((choice, ci) => {
                   let cls = 'quiz-choice'
                   if (chosen === ci) cls += ' quiz-choice--chosen'
@@ -312,15 +325,7 @@ function QuizRunner({
                   if (result && chosen === ci && ci !== q.answer) cls += ' quiz-choice--wrong'
                   return (
                     // biome-ignore lint/suspicious/noArrayIndexKey: choices are fixed; the index is the answer
-                    <label key={ci} className={cls}>
-                      <input
-                        type="radio"
-                        name={`q${qi}`}
-                        checked={chosen === ci}
-                        onChange={() =>
-                          setAnswers((prev) => prev.map((a, i) => (i === qi ? ci : a)))
-                        }
-                      />
+                    <Radio.Root key={ci} value={ci} className={cls}>
                       <span className="quiz-choice-letter mono">
                         {String.fromCharCode(65 + ci)}
                       </span>
@@ -331,10 +336,10 @@ function QuizRunner({
                         activeRef={null}
                         onSelectRef={onSelectRef}
                       />
-                    </label>
+                    </Radio.Root>
                   )
                 })}
-              </fieldset>
+              </RadioGroup>
               {result && (
                 <div className="quiz-explanation">
                   <Markdown
@@ -478,27 +483,31 @@ function FlashcardDeck({
         )}
       </div>
       <div className="deck-nav">
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          disabled={index === 0}
-          onClick={() => go(-1)}
-          aria-label="Previous card"
-        >
-          <ArrowLeft size={14} aria-hidden="true" />
-        </button>
+        <Hint label="Previous card (←)" side="top">
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            disabled={index === 0}
+            onClick={() => go(-1)}
+            aria-label="Previous card"
+          >
+            <ArrowLeft size={14} aria-hidden="true" />
+          </button>
+        </Hint>
         <span className="mono tabular text-muted">
           {index + 1} / {cards.length}
         </span>
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          disabled={index === cards.length - 1}
-          onClick={() => go(1)}
-          aria-label="Next card"
-        >
-          <ArrowRight size={14} aria-hidden="true" />
-        </button>
+        <Hint label="Next card (→)" side="top">
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            disabled={index === cards.length - 1}
+            onClick={() => go(1)}
+            aria-label="Next card"
+          >
+            <ArrowRight size={14} aria-hidden="true" />
+          </button>
+        </Hint>
         {flipped && (
           <button
             type="button"

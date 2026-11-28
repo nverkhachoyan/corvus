@@ -11,6 +11,7 @@ import {
   generateRequest,
   SIZE_COUNTS,
 } from '../lib/artifacts.ts'
+import { Hint } from './Hint.tsx'
 
 export type GenerateTool = { kind: ArtifactKind; topic: string }
 
@@ -215,10 +216,12 @@ export function GenerateDialog({
               <Dialog.Close type="button" className="btn btn--ghost">
                 Cancel
               </Dialog.Close>
-              <button type="submit" className="btn btn--primary" title="Generate (Ctrl+Enter)">
-                <Sparkles size={14} aria-hidden="true" />
-                <span>Generate</span>
-              </button>
+              <Hint label="Generate (Ctrl+Enter)" side="top" align="end">
+                <button type="submit" className="btn btn--primary">
+                  <Sparkles size={14} aria-hidden="true" />
+                  <span>Generate</span>
+                </button>
+              </Hint>
             </footer>
           </form>
         </Dialog.Popup>

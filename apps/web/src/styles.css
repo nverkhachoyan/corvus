@@ -1519,6 +1519,40 @@ a:focus-visible {
   min-width: 0;
 }
 
+.provider-badge--status {
+  padding: 3px 4px;
+  border-radius: var(--radius-sm);
+  cursor: default;
+}
+
+.provider-badge--status:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.hint-anchor {
+  display: inline-flex;
+}
+
+/* Tooltips (Base UI Tooltip) */
+.tooltip-positioner {
+  z-index: 70;
+  pointer-events: none;
+}
+
+.tooltip-popup {
+  max-width: 260px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--inverse);
+  color: var(--inverse-ink);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  line-height: 1.35;
+  box-shadow: var(--shadow-pop);
+  overflow-wrap: break-word;
+}
+
 .provider-unavailable {
   display: flex;
   align-items: center;
@@ -2668,27 +2702,25 @@ a:focus-visible {
   border-radius: var(--radius-sm);
   font-size: 13.5px;
   cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 
-.quiz-choice:focus-within {
+.quiz-choice:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 1px;
 }
 
-.quiz-choices:disabled .quiz-choice {
+.quiz-choice[data-disabled] {
   cursor: default;
 }
 
-.quiz-choice input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.quiz-choice:hover:not(.quiz-choice--chosen) {
+.quiz-choice:not([data-disabled]):not([data-checked]):hover {
   background: var(--surface-2);
 }
 
+.quiz-choice[data-checked],
 .quiz-choice--chosen {
   border-color: var(--primary);
   background: var(--primary-soft);

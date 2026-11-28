@@ -1,5 +1,6 @@
 import { Tabs } from '@base-ui/react/tabs'
 import { Toggle } from '@base-ui/react/toggle'
+import { Tooltip } from '@base-ui/react/tooltip'
 import type { ArtifactKind, ArtifactSummaryDto, StatusDto, ThreadDto } from '@corvus/shared'
 import { Bird, Database, Menu, MessageSquare, PanelRight, SquarePen, X } from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -7,6 +8,7 @@ import { deleteArtifact, getStatus, listArtifacts, listThreads } from './api.ts'
 import { ConfirmDialog } from './components/ConfirmDialog.tsx'
 import { FilePanel } from './components/FilePanel.tsx'
 import { GenerateDialog, type GenerateTool } from './components/GenerateDialog.tsx'
+import { Hint } from './components/Hint.tsx'
 import { LibraryPanel } from './components/LibraryPanel.tsx'
 import { GitStatusLines, RailSources } from './components/RailSources.tsx'
 import { type PanelTab, SidePanel } from './components/SidePanel.tsx'
@@ -387,296 +389,309 @@ export function App() {
       : null
 
   return (
-    <div
-      className={
-        railResize.dragging || panelResize.dragging ? 'app-shell app-shell--resizing' : 'app-shell'
-      }
-      style={shellStyle}
-    >
-      {railOpen && railDrawerMode && (
-        <button
-          type="button"
-          className="rail-backdrop"
-          aria-label="Close navigation"
-          onClick={() => closeRail(true)}
-        />
-      )}
-
-      <aside
-        id="app-left-rail"
-        className={railOpen ? 'left-rail left-rail--open' : 'left-rail'}
-        aria-label="Sidebar"
-        inert={railDrawerMode && !railOpen}
+    <Tooltip.Provider delay={350} closeDelay={0}>
+      <div
+        className={
+          railResize.dragging || panelResize.dragging
+            ? 'app-shell app-shell--resizing'
+            : 'app-shell'
+        }
+        style={shellStyle}
       >
-        <div className="rail-brand">
-          <span className="wordmark">
-            <span className="wordmark-mark" aria-hidden="true">
-              <Bird size={14} strokeWidth={2.25} />
-            </span>
-            <span>Corvus</span>
-          </span>
-          <div className="rail-brand-actions">
-            <button
-              type="button"
-              className="btn btn--ghost btn--icon"
-              aria-label="New chat"
-              title="New chat"
-              onClick={handleNewChat}
-            >
-              <SquarePen size={16} aria-hidden="true" />
-            </button>
-            <button
-              ref={railCloseRef}
-              type="button"
-              className="btn btn--ghost btn--icon rail-close-btn"
-              aria-label="Close navigation"
-              onClick={() => closeRail(true)}
-            >
-              <X size={16} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
+        {railOpen && railDrawerMode && (
+          <button
+            type="button"
+            className="rail-backdrop"
+            aria-label="Close navigation"
+            onClick={() => closeRail(true)}
+          />
+        )}
 
-        <Tabs.Root
-          className="rail-tabs-root"
-          value={railTab}
-          onValueChange={(next) => {
-            if (next === 'threads' || next === 'sources') chooseRailTab(next)
-          }}
+        <aside
+          id="app-left-rail"
+          className={railOpen ? 'left-rail left-rail--open' : 'left-rail'}
+          aria-label="Sidebar"
+          inert={railDrawerMode && !railOpen}
         >
-          <Tabs.List className="rail-tabs" aria-label="Sidebar">
-            <Tabs.Tab
-              value="threads"
-              id="rail-tab-threads"
-              className={railTab === 'threads' ? 'rail-tab rail-tab--active' : 'rail-tab'}
-            >
-              <MessageSquare size={14} aria-hidden="true" />
-              <span>Threads</span>
-              {railTab !== 'threads' && anyRunning && (
-                <span className="streaming-dot" title="A chat is answering">
-                  <span className="sr-only">(answering)</span>
-                </span>
-              )}
-            </Tabs.Tab>
-            <Tabs.Tab
-              value="sources"
-              id="rail-tab-sources"
-              className={railTab === 'sources' ? 'rail-tab rail-tab--active' : 'rail-tab'}
-            >
-              <Database size={14} aria-hidden="true" />
-              <span>Sources</span>
-              <span className="rail-tab-count mono tabular">{sources.length}</span>
-            </Tabs.Tab>
-          </Tabs.List>
-
-          <Tabs.Panel value="threads" className="rail-threads">
-            <ThreadList
-              threads={threads}
-              activeThreadId={activeThreadId}
-              loading={threadsLoading}
-              onSelectThread={handleSelectThread}
-            />
-          </Tabs.Panel>
-          <Tabs.Panel value="sources" className="rail-threads">
-            <RailSources
-              sources={sources}
-              loading={!statusLoaded}
-              error={statusError}
-              onRefresh={() => fetchStatus()}
-              onManage={handleOpenSources}
-            />
-          </Tabs.Panel>
-        </Tabs.Root>
-
-        <div className="rail-footer">
-          {railTab === 'threads' && (
-            <GitStatusLines sources={sources} onSelect={() => chooseRailTab('sources')} />
-          )}
-          <div className="rail-footer-row">
-            <span className="label-mono">THEME</span>
-            <ThemeSwitch value={theme} onChange={setTheme} />
-          </div>
-        </div>
-        <hr
-          aria-label="Resize sidebar"
-          title="Drag to resize · Double-click to reset"
-          {...railResize.handleProps}
-          className={
-            railResize.dragging
-              ? 'resize-handle resize-handle--right resize-handle--active rail-resize-handle'
-              : 'resize-handle resize-handle--right rail-resize-handle'
-          }
-        />
-      </aside>
-
-      <div className="app-content">
-        <header className="top-bar">
-          <div className="top-bar-left">
-            <button
-              ref={railToggleRef}
-              type="button"
-              className="btn btn--ghost btn--icon rail-toggle-btn"
-              aria-label="Open navigation"
-              aria-expanded={railOpen}
-              aria-controls="app-left-rail"
-              onClick={openRail}
-            >
-              <Menu size={16} aria-hidden="true" />
-            </button>
-
-            <nav className="breadcrumb" aria-label="Current location">
-              {route.view === 'sources' ? (
-                <span className="breadcrumb-root">Sources</span>
-              ) : route.view === 'review' ? (
-                <>
-                  <span className="breadcrumb-root">Library</span>
-                  {reviewTitle && (
-                    <>
-                      <span className="breadcrumb-sep" aria-hidden="true">
-                        /
-                      </span>
-                      <span className="breadcrumb-leaf" title={reviewTitle}>
-                        {reviewTitle}
-                      </span>
-                    </>
-                  )}
-                </>
-              ) : (
-                <span className="breadcrumb-title" title={chatTitle ?? undefined}>
-                  {chatTitle ?? 'New chat'}
-                </span>
-              )}
-            </nav>
-          </div>
-
-          <div className="top-bar-right">
-            {panelAvailable && (
-              <Toggle
-                ref={panelToggleRef}
-                pressed={panelVisible}
-                onPressedChange={(open) => showPanel(open)}
-                className={
-                  panelVisible
-                    ? 'btn btn--ghost btn--icon btn--toggled'
-                    : 'btn btn--ghost btn--icon'
-                }
-                aria-label="Library and file panel"
-                title={panelVisible ? 'Hide panel' : 'Show Library'}
+          <div className="rail-brand">
+            <span className="wordmark">
+              <span className="wordmark-mark" aria-hidden="true">
+                <Bird size={14} strokeWidth={2.25} />
+              </span>
+              <span>Corvus</span>
+            </span>
+            <div className="rail-brand-actions">
+              <Hint label="New chat" side="bottom">
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--icon"
+                  aria-label="New chat"
+                  onClick={handleNewChat}
+                >
+                  <SquarePen size={16} aria-hidden="true" />
+                </button>
+              </Hint>
+              <button
+                ref={railCloseRef}
+                type="button"
+                className="btn btn--ghost btn--icon rail-close-btn"
+                aria-label="Close navigation"
+                onClick={() => closeRail(true)}
               >
-                <PanelRight size={16} aria-hidden="true" />
-                {unseenArtifacts && !panelVisible && (
-                  <>
-                    <span className="toggle-dot" aria-hidden="true" />
-                    <span className="sr-only"> (new items)</span>
-                  </>
-                )}
-              </Toggle>
-            )}
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
           </div>
-        </header>
 
-        <div className="workspace">
-          <main className="main-pane">
-            {route.view === 'chat' ? (
-              <ChatView
-                threadId={route.threadId}
-                sourceIds={sourceIds}
-                providers={providers}
-                statusLoaded={statusLoaded}
-                activeRef={fileRef}
-                onSelectRef={handleSelectRef}
-                onThreadCreated={handleThreadCreated}
-                onTurnFinished={handleTurnFinished}
-                onThreadTitleChange={setActiveThreadTitle}
-                onOpenArtifact={handleOpenArtifact}
-                onArtifactsChanged={fetchArtifacts}
-                draft={draft}
-                onDraftConsumed={handleDraftConsumed}
+          <Tabs.Root
+            className="rail-tabs-root"
+            value={railTab}
+            onValueChange={(next) => {
+              if (next === 'threads' || next === 'sources') chooseRailTab(next)
+            }}
+          >
+            <Tabs.List className="rail-tabs" aria-label="Sidebar">
+              <Tabs.Tab
+                value="threads"
+                id="rail-tab-threads"
+                className={railTab === 'threads' ? 'rail-tab rail-tab--active' : 'rail-tab'}
+              >
+                <MessageSquare size={14} aria-hidden="true" />
+                <span>Threads</span>
+                {railTab !== 'threads' && anyRunning && (
+                  <Hint label="A chat is answering" side="bottom">
+                    <span className="streaming-dot">
+                      <span className="sr-only">(answering)</span>
+                    </span>
+                  </Hint>
+                )}
+              </Tabs.Tab>
+              <Tabs.Tab
+                value="sources"
+                id="rail-tab-sources"
+                className={railTab === 'sources' ? 'rail-tab rail-tab--active' : 'rail-tab'}
+              >
+                <Database size={14} aria-hidden="true" />
+                <span>Sources</span>
+                <span className="rail-tab-count mono tabular">{sources.length}</span>
+              </Tabs.Tab>
+            </Tabs.List>
+
+            <Tabs.Panel value="threads" className="rail-threads">
+              <ThreadList
+                threads={threads}
+                activeThreadId={activeThreadId}
+                loading={threadsLoading}
+                onSelectThread={handleSelectThread}
               />
-            ) : route.view === 'review' ? (
-              <ReviewView
-                artifactId={route.artifactId}
-                sourceIds={sourceIds}
-                activeRef={fileRef}
-                onSelectRef={handleSelectRef}
-                onTitleChange={setReviewTitle}
-                onOpenThread={handleSelectThread}
-                onBack={handleLeaveReview}
-                onAttemptSubmitted={fetchArtifacts}
-              />
-            ) : (
-              <SourcesView
+            </Tabs.Panel>
+            <Tabs.Panel value="sources" className="rail-threads">
+              <RailSources
                 sources={sources}
                 loading={!statusLoaded}
                 error={statusError}
                 onRefresh={() => fetchStatus()}
+                onManage={handleOpenSources}
+              />
+            </Tabs.Panel>
+          </Tabs.Root>
+
+          <div className="rail-footer">
+            {railTab === 'threads' && (
+              <GitStatusLines sources={sources} onSelect={() => chooseRailTab('sources')} />
+            )}
+            <div className="rail-footer-row">
+              <span className="label-mono">THEME</span>
+              <ThemeSwitch value={theme} onChange={setTheme} />
+            </div>
+          </div>
+          <Hint label="Drag to resize · Double-click to reset" side="right">
+            <hr
+              aria-label="Resize sidebar"
+              {...railResize.handleProps}
+              className={
+                railResize.dragging
+                  ? 'resize-handle resize-handle--right resize-handle--active rail-resize-handle'
+                  : 'resize-handle resize-handle--right rail-resize-handle'
+              }
+            />
+          </Hint>
+        </aside>
+
+        <div className="app-content">
+          <header className="top-bar">
+            <div className="top-bar-left">
+              <button
+                ref={railToggleRef}
+                type="button"
+                className="btn btn--ghost btn--icon rail-toggle-btn"
+                aria-label="Open navigation"
+                aria-expanded={railOpen}
+                aria-controls="app-left-rail"
+                onClick={openRail}
+              >
+                <Menu size={16} aria-hidden="true" />
+              </button>
+
+              <nav className="breadcrumb" aria-label="Current location">
+                {route.view === 'sources' ? (
+                  <span className="breadcrumb-root">Sources</span>
+                ) : route.view === 'review' ? (
+                  <>
+                    <span className="breadcrumb-root">Library</span>
+                    {reviewTitle && (
+                      <>
+                        <span className="breadcrumb-sep" aria-hidden="true">
+                          /
+                        </span>
+                        <span className="breadcrumb-leaf" title={reviewTitle}>
+                          {reviewTitle}
+                        </span>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <span className="breadcrumb-title" title={chatTitle ?? undefined}>
+                    {chatTitle ?? 'New chat'}
+                  </span>
+                )}
+              </nav>
+            </div>
+
+            <div className="top-bar-right">
+              {panelAvailable && (
+                <Hint
+                  label={panelVisible ? 'Hide panel' : 'Show Library'}
+                  side="bottom"
+                  align="end"
+                >
+                  <Toggle
+                    ref={panelToggleRef}
+                    pressed={panelVisible}
+                    onPressedChange={(open) => showPanel(open)}
+                    className={
+                      panelVisible
+                        ? 'btn btn--ghost btn--icon btn--toggled'
+                        : 'btn btn--ghost btn--icon'
+                    }
+                    aria-label="Library and file panel"
+                  >
+                    <PanelRight size={16} aria-hidden="true" />
+                    {unseenArtifacts && !panelVisible && (
+                      <>
+                        <span className="toggle-dot" aria-hidden="true" />
+                        <span className="sr-only"> (new items)</span>
+                      </>
+                    )}
+                  </Toggle>
+                </Hint>
+              )}
+            </div>
+          </header>
+
+          <div className="workspace">
+            <main className="main-pane">
+              {route.view === 'chat' ? (
+                <ChatView
+                  threadId={route.threadId}
+                  sourceIds={sourceIds}
+                  providers={providers}
+                  statusLoaded={statusLoaded}
+                  activeRef={fileRef}
+                  onSelectRef={handleSelectRef}
+                  onThreadCreated={handleThreadCreated}
+                  onTurnFinished={handleTurnFinished}
+                  onThreadTitleChange={setActiveThreadTitle}
+                  onOpenArtifact={handleOpenArtifact}
+                  onArtifactsChanged={fetchArtifacts}
+                  draft={draft}
+                  onDraftConsumed={handleDraftConsumed}
+                />
+              ) : route.view === 'review' ? (
+                <ReviewView
+                  artifactId={route.artifactId}
+                  sourceIds={sourceIds}
+                  activeRef={fileRef}
+                  onSelectRef={handleSelectRef}
+                  onTitleChange={setReviewTitle}
+                  onOpenThread={handleSelectThread}
+                  onBack={handleLeaveReview}
+                  onAttemptSubmitted={fetchArtifacts}
+                />
+              ) : (
+                <SourcesView
+                  sources={sources}
+                  loading={!statusLoaded}
+                  error={statusError}
+                  onRefresh={() => fetchStatus()}
+                />
+              )}
+            </main>
+
+            {panelVisible && drawerMode && (
+              <button
+                type="button"
+                className="panel-backdrop"
+                aria-label="Hide panel"
+                onClick={() => showPanel(false, true)}
               />
             )}
-          </main>
-
-          {panelVisible && drawerMode && (
-            <button
-              type="button"
-              className="panel-backdrop"
-              aria-label="Hide panel"
-              onClick={() => showPanel(false, true)}
-            />
-          )}
-          {panelVisible && (
-            <SidePanel
-              tab={panelTab}
-              fileRef={fileRef}
-              artifactCount={artifacts.length}
-              unseen={unseenArtifacts}
-              resizeHandleProps={drawerMode ? undefined : panelResize.handleProps}
-              resizing={panelResize.dragging}
-              onTabChange={setPanelTab}
-              onCloseFile={handleCloseFile}
-              onHide={() => showPanel(false, true)}
-              library={
-                <LibraryPanel
-                  artifacts={artifacts}
-                  loading={artifactsLoading}
-                  error={artifactsError}
-                  activeArtifactId={route.view === 'review' ? route.artifactId : null}
-                  onOpen={handleOpenArtifact}
-                  onDelete={handleDeleteArtifact}
-                  onOpenTool={handleOpenTool}
-                />
-              }
-              file={
-                fileRef !== null && (
-                  <FilePanel refString={fileRef} onGenerate={handleGenerateFromRef} />
-                )
-              }
-            />
-          )}
+            {panelVisible && (
+              <SidePanel
+                tab={panelTab}
+                fileRef={fileRef}
+                artifactCount={artifacts.length}
+                unseen={unseenArtifacts}
+                resizeHandleProps={drawerMode ? undefined : panelResize.handleProps}
+                resizing={panelResize.dragging}
+                onTabChange={setPanelTab}
+                onCloseFile={handleCloseFile}
+                onHide={() => showPanel(false, true)}
+                library={
+                  <LibraryPanel
+                    artifacts={artifacts}
+                    loading={artifactsLoading}
+                    error={artifactsError}
+                    activeArtifactId={route.view === 'review' ? route.artifactId : null}
+                    onOpen={handleOpenArtifact}
+                    onDelete={handleDeleteArtifact}
+                    onOpenTool={handleOpenTool}
+                  />
+                }
+                file={
+                  fileRef !== null && (
+                    <FilePanel refString={fileRef} onGenerate={handleGenerateFromRef} />
+                  )
+                }
+              />
+            )}
+          </div>
         </div>
-      </div>
 
-      {generateTool && (
-        <GenerateDialog
-          tool={generateTool}
-          sourceIds={sourceIds}
-          hint={generateHint}
-          onGenerate={handleGenerate}
-          onClose={() => setGenerateTool(null)}
+        {generateTool && (
+          <GenerateDialog
+            tool={generateTool}
+            sourceIds={sourceIds}
+            hint={generateHint}
+            onGenerate={handleGenerate}
+            onClose={() => setGenerateTool(null)}
+          />
+        )}
+
+        <ConfirmDialog
+          open={pendingDelete !== null}
+          title={pendingDelete ? `Delete "${pendingDelete.title}"?` : ''}
+          description={
+            pendingDelete && pendingDelete.attemptCount > 0
+              ? `This will permanently delete the item and its ${pendingDelete.attemptCount} attempts.`
+              : 'This will permanently delete the item from your library.'
+          }
+          confirmLabel="Delete"
+          destructive
+          onConfirm={() => void confirmDeleteArtifact()}
+          onCancel={() => setPendingDelete(null)}
         />
-      )}
-
-      <ConfirmDialog
-        open={pendingDelete !== null}
-        title={pendingDelete ? `Delete "${pendingDelete.title}"?` : ''}
-        description={
-          pendingDelete && pendingDelete.attemptCount > 0
-            ? `This will permanently delete the item and its ${pendingDelete.attemptCount} attempts.`
-            : 'This will permanently delete the item from your library.'
-        }
-        confirmLabel="Delete"
-        destructive
-        onConfirm={() => void confirmDeleteArtifact()}
-        onCancel={() => setPendingDelete(null)}
-      />
-    </div>
+      </div>
+    </Tooltip.Provider>
   )
 }

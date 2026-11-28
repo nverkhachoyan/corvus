@@ -3,6 +3,7 @@ import { Toggle } from '@base-ui/react/toggle'
 import type { ProviderDto } from '@corvus/shared'
 import { ArrowUp, Check, ChevronDown, Square, Zap } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { Hint } from './Hint.tsx'
 
 type ComposerProps = {
   streaming: boolean
@@ -141,6 +142,9 @@ export function Composer({
   }, [draft])
 
   const activeProvider = providers.find((provider) => provider.available) ?? null
+  const providerBadgeText = activeProvider
+    ? formatProviderBadge(activeProvider, reportedModel)
+    : undefined
   const currentModelOption =
     activeProvider?.models.find((m) => m.id === selectedModel) ??
     activeProvider?.models.find((m) => m.id === 'default')
@@ -148,6 +152,10 @@ export function Composer({
     !activeProvider && providers.length > 0
       ? providers.map((p) => `${p.label}: ${p.detail}`).join(' · ')
       : null
+  const fastDisabled = streaming || Boolean(activeProvider?.fastModeUnavailable)
+  const fastHint =
+    activeProvider?.fastModeUnavailable ??
+    'Fast mode: faster output at a higher cost (may use extra usage on subscriptions)'
 
   const canSend = !streaming && text.trim().length > 0
 
@@ -203,33 +211,39 @@ export function Composer({
 
           <div className="composer-bar">
             <div className="composer-bar-left">
-              <div
-                className="provider-badge"
-                title={
-                  activeProvider ? formatProviderBadge(activeProvider, reportedModel) : undefined
-                }
-              >
-                {activeProvider ? (
-                  <>
+              {activeProvider ? (
+                <Hint label={providerBadgeText} side="top" align="start">
+                  <span
+                    className="provider-badge provider-badge--status"
+                    // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable tooltip trigger when text hides on narrow screens
+                    tabIndex={0}
+                    role="status"
+                    aria-label={providerBadgeText}
+                  >
                     <span className="status-bead status-bead--success" aria-hidden="true" />
-                    <span className="mono provider-badge-text">
-                      {formatProviderBadge(activeProvider, reportedModel)}
-                    </span>
-                  </>
-                ) : statusLoaded ? (
-                  <div className="provider-unavailable" role="status">
-                    <span className="status-bead status-bead--danger" aria-hidden="true" />
-                    <span className="provider-unavailable-title">No provider available</span>
-                    {unavailableDetail && (
-                      <span className="provider-unavailable-detail mono" title={unavailableDetail}>
-                        {unavailableDetail}
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <span className="mono text-muted">Checking provider…</span>
-                )}
-              </div>
+                    <span className="mono provider-badge-text">{providerBadgeText}</span>
+                  </span>
+                </Hint>
+              ) : (
+                <div className="provider-badge">
+                  {statusLoaded ? (
+                    <div className="provider-unavailable" role="status">
+                      <span className="status-bead status-bead--danger" aria-hidden="true" />
+                      <span className="provider-unavailable-title">No provider available</span>
+                      {unavailableDetail && (
+                        <span
+                          className="provider-unavailable-detail mono"
+                          title={unavailableDetail}
+                        >
+                          {unavailableDetail}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="mono text-muted">Checking provider…</span>
+                  )}
+                </div>
+              )}
 
               {activeProvider?.models && activeProvider.models.length > 0 && (
                 <>
@@ -264,45 +278,60 @@ export function Composer({
                 />
               )}
 
-              {currentModelOption?.fastMode && (
-                <Toggle
-                  className={`btn btn--fast ${fastMode ? 'btn--fast-active' : ''}`}
-                  disabled={streaming || Boolean(activeProvider?.fastModeUnavailable)}
-                  pressed={fastMode}
-                  onPressedChange={onToggleFastMode}
-                  aria-label="Fast mode"
-                  title={
-                    activeProvider?.fastModeUnavailable ??
-                    'Fast mode: faster output at a higher cost (may use extra usage on subscriptions)'
-                  }
-                >
-                  <Zap size={12} aria-hidden="true" />
-                  <span>Fast</span>
-                </Toggle>
-              )}
+              {currentModelOption?.fastMode &&
+                (fastDisabled ? (
+                  <Hint label={fastHint} side="top">
+                    <span className="hint-anchor">
+                      <Toggle
+                        className={`btn btn--fast ${fastMode ? 'btn--fast-active' : ''}`}
+                        disabled
+                        pressed={fastMode}
+                        onPressedChange={onToggleFastMode}
+                        aria-label="Fast mode"
+                      >
+                        <Zap size={12} aria-hidden="true" />
+                        <span>Fast</span>
+                      </Toggle>
+                    </span>
+                  </Hint>
+                ) : (
+                  <Hint label={fastHint} side="top">
+                    <Toggle
+                      className={`btn btn--fast ${fastMode ? 'btn--fast-active' : ''}`}
+                      pressed={fastMode}
+                      onPressedChange={onToggleFastMode}
+                      aria-label="Fast mode"
+                    >
+                      <Zap size={12} aria-hidden="true" />
+                      <span>Fast</span>
+                    </Toggle>
+                  </Hint>
+                ))}
             </div>
 
             <div className="composer-actions">
               {streaming ? (
-                <button
-                  type="button"
-                  className="btn btn--stop composer-send"
-                  onClick={onStop}
-                  aria-label="Stop response"
-                  title="Stop"
-                >
-                  <Square size={12} fill="currentColor" aria-hidden="true" />
-                </button>
+                <Hint label="Stop" side="top" align="end">
+                  <button
+                    type="button"
+                    className="btn btn--stop composer-send"
+                    onClick={onStop}
+                    aria-label="Stop response"
+                  >
+                    <Square size={12} fill="currentColor" aria-hidden="true" />
+                  </button>
+                </Hint>
               ) : (
-                <button
-                  type="submit"
-                  className="btn btn--primary composer-send"
-                  disabled={!canSend}
-                  aria-label="Send message"
-                  title="Send (Enter)"
-                >
-                  <ArrowUp size={16} aria-hidden="true" />
-                </button>
+                <Hint label="Send (Enter)" side="top" align="end">
+                  <button
+                    type="submit"
+                    className="btn btn--primary composer-send"
+                    disabled={!canSend}
+                    aria-label="Send message"
+                  >
+                    <ArrowUp size={16} aria-hidden="true" />
+                  </button>
+                </Hint>
               )}
             </div>
           </div>

@@ -2,6 +2,7 @@ import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { Monitor, Moon, Sun } from 'lucide-react'
 import type { ThemePreference } from '../lib/theme.ts'
+import { Hint } from './Hint.tsx'
 
 const OPTIONS = [
   { value: 'system', label: 'System', Icon: Monitor },
@@ -28,15 +29,11 @@ export function ThemeSwitch({ value, onChange }: ThemeSwitchProps) {
       }}
     >
       {OPTIONS.map(({ value: option, label, Icon }) => (
-        <Toggle
-          key={option}
-          value={option}
-          aria-label={`${label} theme`}
-          title={`${label} theme`}
-          className="theme-switch-option"
-        >
-          <Icon size={13} aria-hidden="true" />
-        </Toggle>
+        <Hint key={option} label={`${label} theme`} side="top">
+          <Toggle value={option} aria-label={`${label} theme`} className="theme-switch-option">
+            <Icon size={13} aria-hidden="true" />
+          </Toggle>
+        </Hint>
       ))}
     </ToggleGroup>
   )

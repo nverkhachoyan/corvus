@@ -2,6 +2,7 @@ import type { ArtifactKind, FileDto } from '@corvus/shared'
 import { Check, Copy, Layers, ListChecks } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getFile } from '../api.ts'
+import { Hint } from './Hint.tsx'
 
 type FilePanelProps = {
   refString: string
@@ -154,50 +155,55 @@ export function FilePanel({ refString, onGenerate }: FilePanelProps) {
         </div>
 
         <div className="file-panel-actions">
-          <button
-            type="button"
-            className="btn btn--ghost btn--icon-text"
-            onClick={() => onGenerate('quiz', file?.ref ?? refString)}
-            title="Make a quiz on these lines"
-          >
-            <ListChecks size={14} aria-hidden="true" />
-            <span>Quiz</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn--ghost btn--icon-text"
-            onClick={() => onGenerate('flashcards', file?.ref ?? refString)}
-            title="Make flashcards on these lines"
-          >
-            <Layers size={14} aria-hidden="true" />
-            <span>Cards</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn--ghost btn--icon-text"
-            onClick={handleCopyRef}
-            aria-label={
-              copyState === 'copied'
-                ? 'Ref copied'
-                : copyState === 'failed'
-                  ? 'Copy failed'
-                  : 'Copy ref'
-            }
-            title="Copy ref"
-          >
-            {copyState === 'copied' ? (
-              <Check size={14} aria-hidden="true" />
-            ) : (
-              <Copy size={14} aria-hidden="true" />
-            )}
-            <span>
-              {copyState === 'copied'
-                ? 'Copied'
-                : copyState === 'failed'
-                  ? 'Copy failed'
-                  : 'Copy ref'}
-            </span>
-          </button>
+          <Hint label="Make a quiz on these lines" side="bottom">
+            <button
+              type="button"
+              className="btn btn--ghost btn--icon-text"
+              aria-label="Make a quiz on these lines"
+              onClick={() => onGenerate('quiz', file?.ref ?? refString)}
+            >
+              <ListChecks size={14} aria-hidden="true" />
+              <span>Quiz</span>
+            </button>
+          </Hint>
+          <Hint label="Make flashcards on these lines" side="bottom">
+            <button
+              type="button"
+              className="btn btn--ghost btn--icon-text"
+              aria-label="Make flashcards on these lines"
+              onClick={() => onGenerate('flashcards', file?.ref ?? refString)}
+            >
+              <Layers size={14} aria-hidden="true" />
+              <span>Cards</span>
+            </button>
+          </Hint>
+          <Hint label="Copy ref" side="bottom" align="end">
+            <button
+              type="button"
+              className="btn btn--ghost btn--icon-text"
+              onClick={handleCopyRef}
+              aria-label={
+                copyState === 'copied'
+                  ? 'Ref copied'
+                  : copyState === 'failed'
+                    ? 'Copy failed'
+                    : 'Copy ref'
+              }
+            >
+              {copyState === 'copied' ? (
+                <Check size={14} aria-hidden="true" />
+              ) : (
+                <Copy size={14} aria-hidden="true" />
+              )}
+              <span>
+                {copyState === 'copied'
+                  ? 'Copied'
+                  : copyState === 'failed'
+                    ? 'Copy failed'
+                    : 'Copy ref'}
+              </span>
+            </button>
+          </Hint>
         </div>
       </header>
 
