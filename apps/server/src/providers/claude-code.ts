@@ -2,12 +2,14 @@ import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { StringDecoder } from 'node:string_decoder'
+import { cachedModels, probeClaudeModels } from './claude-models.ts'
 import type {
   ChatEvent,
   ChatHistoryMessage,
   ChatProvider,
   Detection,
   McpLaunch,
+  ModelOption,
   TurnInput,
 } from './types.ts'
 
@@ -28,13 +30,14 @@ export type ClaudeCodeProviderOptions = {
   spawnFn?: typeof spawn
 }
 
-export const CLAUDE_CODE_MODELS = [
+/** Used when Claude Code's model list can't be read (see claude-models.ts). */
+export const CLAUDE_CODE_MODELS: readonly ModelOption[] = [
   { id: 'default', label: 'Default', note: 'Your Claude Code setting' },
   { id: 'fable', label: 'Fable', note: 'Most capable; uses the most of your plan limits' },
   { id: 'opus', label: 'Opus' },
   { id: 'sonnet', label: 'Sonnet' },
   { id: 'haiku', label: 'Haiku', note: 'Fastest' },
-] as const
+]
 
 type ResultInfo = {
   subtype: string | undefined
@@ -313,11 +316,15 @@ function waitWithTimeout(promise: Promise<void>, timeoutMs: number): Promise<voi
 export function createClaudeCodeProvider(opts: ClaudeCodeProviderOptions): ChatProvider {
   const bin = opts.bin ?? 'claude'
   const spawnImpl = opts.spawnFn ?? spawn
+  const listModels = cachedModels(
+    () => probeClaudeModels({ bin, workDir: opts.workDir, spawnFn: spawnImpl }),
+    CLAUDE_CODE_MODELS,
+  )
 
   return {
     id: 'claude-code',
     label: 'Claude Code',
-    models: CLAUDE_CODE_MODELS,
+    listModels,
 
     detect(): Promise<Detection> {
       return new Promise<Detection>((resolveDetection) => {

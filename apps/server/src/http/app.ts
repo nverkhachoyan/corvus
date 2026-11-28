@@ -120,7 +120,7 @@ export function createApp(deps: AppDependencies): Hono {
           label: provider.label,
           available: detection.available,
           detail: detection.detail,
-          models: [...provider.models],
+          models: [...(await provider.listModels())],
         }
       }),
     )
@@ -576,7 +576,10 @@ export function createApp(deps: AppDependencies): Hono {
     }
 
     if (reqData.model !== undefined) {
-      if (!chosenProvider?.models.some((m) => m.id === reqData.model)) {
+      if (
+        !chosenProvider ||
+        !(await chosenProvider.listModels()).some((m) => m.id === reqData.model)
+      ) {
         return c.json({ error: `Invalid model: ${reqData.model}` }, 400)
       }
     }
@@ -671,7 +674,7 @@ export function createApp(deps: AppDependencies): Hono {
     }
 
     if (turnReq.model !== undefined) {
-      if (!provider.models.some((m) => m.id === turnReq.model)) {
+      if (!(await provider.listModels()).some((m) => m.id === turnReq.model)) {
         return c.json(
           { error: `Invalid model '${turnReq.model}' for provider '${provider.id}'` },
           400,

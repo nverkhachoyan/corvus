@@ -505,9 +505,9 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
 
     if (
       parsed.values.model !== undefined &&
-      !provider.models.some((m) => m.id === parsed.values.model)
+      !(await provider.listModels()).some((m) => m.id === parsed.values.model)
     ) {
-      const known = provider.models.map((m) => m.id).join(', ')
+      const known = (await provider.listModels()).map((m) => m.id).join(', ')
       io.err(`Invalid model "${parsed.values.model}". Available models: ${known}`)
       return 2
     }
@@ -623,9 +623,9 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
 
     if (
       parsed.values.model !== undefined &&
-      !provider.models.some((m) => m.id === parsed.values.model)
+      !(await provider.listModels()).some((m) => m.id === parsed.values.model)
     ) {
-      const known = provider.models.map((m) => m.id).join(', ')
+      const known = (await provider.listModels()).map((m) => m.id).join(', ')
       io.err(`Invalid model "${parsed.values.model}". Available models: ${known}`)
       return 2
     }
@@ -795,7 +795,9 @@ async function runProviders(args: string[], io: CliIo): Promise<number> {
   }
   for (const provider of availableProviders(io)) {
     const { available, detail } = await provider.detect()
-    const modelsStr = provider.models.map((m) => m.id).join(', ')
+    const modelsStr = (await provider.listModels())
+      .map((m) => (m.resolved && m.id === 'default' ? `default (${m.resolved})` : m.id))
+      .join(', ')
     io.out(
       `${provider.id}  ${available ? 'available' : 'unavailable'}  ${detail}  models: ${modelsStr}`,
     )

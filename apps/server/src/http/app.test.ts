@@ -57,10 +57,12 @@ afterEach(async () => {
 class FakeChatProvider implements ChatProvider {
   readonly id = 'fake-provider'
   readonly label = 'Fake Provider'
-  readonly models = [
-    { id: 'default', label: 'Default', note: 'Default model' },
-    { id: 'sonnet', label: 'Sonnet' },
-  ] as const
+  async listModels() {
+    return [
+      { id: 'default', label: 'Default', note: 'Default model' },
+      { id: 'sonnet', label: 'Sonnet' },
+    ]
+  }
   calls: TurnInput[] = []
   scriptedResponses: ((input: TurnInput) => AsyncIterable<ChatEvent>)[] = []
 

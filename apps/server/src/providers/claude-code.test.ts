@@ -590,7 +590,7 @@ describe('provider registry', () => {
     return {
       id,
       label,
-      models: [{ id: 'default', label: 'Default' }],
+      listModels: async () => [{ id: 'default', label: 'Default' }],
       detect: async () => detection,
       async *turn() {
         yield { type: 'done', status: 'completed' }

@@ -328,10 +328,12 @@ describe('watch', () => {
 class FakeCliProvider implements ChatProvider {
   readonly id: string
   readonly label: string
-  readonly models = [
-    { id: 'default', label: 'Default' },
-    { id: 'sonnet', label: 'Sonnet' },
-  ] as const
+  async listModels() {
+    return [
+      { id: 'default', label: 'Default' },
+      { id: 'sonnet', label: 'Sonnet' },
+    ]
+  }
   responses: ((input: TurnInput) => AsyncIterable<ChatEvent>)[] = []
   lastInput?: TurnInput
 

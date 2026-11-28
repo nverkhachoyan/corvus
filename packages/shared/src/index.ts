@@ -61,7 +61,13 @@ export type ProviderDto = {
  * A model choice a provider accepts. `default` means "don't pass a model": the provider's
  * own configuration decides (for Claude Code, the user's CLI setting).
  */
-export type ModelOptionDto = { id: string; label: string; note?: string }
+export type ModelOptionDto = {
+  id: string
+  label: string
+  note?: string
+  /** The concrete model this choice runs, when the provider can tell (e.g. `claude-opus-5-5`). */
+  resolved?: string
+}
 
 export type AddSourceRequest = {
   id: string
