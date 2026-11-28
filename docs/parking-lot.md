@@ -1,0 +1,24 @@
+# Parking lot
+
+Good ideas that are not v1. An idea moves out of here only after the v1 core
+loop is proven, and then it goes onto the roadmap first. Add new ideas at the
+bottom with one line on why they matter.
+
+## Planned after v1
+
+- **Podcasts:** a two-host script, then Gemini multi-speaker TTS, joined with
+  ffmpeg. Needs a job queue because it takes minutes.
+- **Stale artifacts:** use recorded provenance to flag artifacts whose sources
+  changed, and regenerate without losing review history.
+- **Spaced repetition:** FSRS scheduling (`ts-fsrs`) for flashcards.
+- **PDF sources.**
+
+## Maybe later
+
+- Embeddings with `sqlite-vec` for hybrid search, if lexical search misses.
+- A `.corvus.yml` manifest inside the study repo (roles, ignores), which would
+  also make a "study template" repo possible.
+- Commit-triggered suggestions ("you finished an exercise; want a quiz?").
+- Remote git sources: clone plus scheduled pull.
+- An MCP server so coding harnesses can call Corvus tools.
+- Choosing a different model per task.

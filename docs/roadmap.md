@@ -1,0 +1,53 @@
+# Roadmap
+
+Each milestone ends with a **done test** that is checked by hand against the
+real study repo. A milestone is not done until its test passes.
+
+## Milestone 0: Foundations
+
+- [x] Vision, design, roadmap, parking lot, ADRs
+- [ ] First eval question set
+- [ ] Workspace tooling: pnpm, TypeScript, Biome, `pnpm check`
+
+## Milestone 1: Sources, index and tools from a CLI ← current
+
+**Done test:** from a terminal, `search` and `read` return correct, current
+results for the study repo, including a file edited seconds earlier, and
+`recent_changes` matches `git log`/`git status`.
+
+Agenda (one commit or a few per item):
+
+- [ ] `store/`: open `data/corvus.db`, migration runner, first migration
+- [ ] `sources/`: refs, path safety, folder source, tests
+- [ ] `sources/`: git source (`list`, `read`, `version`, `changesSince`), tests
+      against a temporary repo
+- [ ] `index/`: Markdown and code chunkers, tests
+- [ ] `index/`: FTS5 indexing, search, incremental re-index by version
+- [ ] watcher: re-index changed paths live; catch-up scan on startup
+- [ ] CLI: `corvus source add|list`, `corvus index`, `corvus search`,
+      `corvus read`, `corvus changes`
+- [ ] Run the search side of `evals/sysprog.yaml` by hand; record results
+
+## Milestone 2: Agent chat
+
+**Done test:** most eval questions cite the right files, and a new chat
+mentions the latest work without being asked.
+
+- Agent tools wrapping milestone 1, workspace digest, AI SDK tool loop
+- Threads and messages stored; past chats indexed as a `chats` source
+- HTTP + SSE; `apps/web` with Sources and Chat views; citations open the source
+- An eval runner script that asks each question and checks the cited refs
+
+## Milestone 3: Quizzes and flashcards
+
+**Done test:** "quiz me on this week's chapter 6 work" produces questions
+grounded in the actual exercises, with working citations.
+
+- Scope resolution, quiz and flashcard generators with zod schemas
+- Provenance recorded per artifact
+- Library and Review views; quiz attempts stored
+
+## After v1
+
+Use Corvus for a week or two of real study, then review the
+[parking lot](parking-lot.md) and pick what comes next.
