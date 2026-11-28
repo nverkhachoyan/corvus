@@ -9,5 +9,8 @@
   },
   "devDependencies": {
     "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "chokidar": "6.0.0"
   }
 }
