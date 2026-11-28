@@ -157,7 +157,7 @@ in the same commit that finishes it.
 - [x] **11** `refactor(web): artifact detail and attempt submit`.
       `useArtifact(id)`; submitting an attempt invalidates the artifact and the
       library.
-- [ ] **12** `refactor(web): file and folder reads share one cache`.
+- [x] **12** `refactor(web): file and folder reads share one cache`.
       `useFile(ref)` and `useDirectory(ref)` serve FilePanel, the RefChip
       preview and FileBrowserDialog. Drop RefChip's module cache. Keep the
       highlighted-lines memo.

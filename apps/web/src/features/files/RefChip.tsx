@@ -1,127 +1,66 @@
 import { Tooltip } from '@base-ui/react/tooltip'
-import type { FileDto } from '@corvus/shared'
-import { type ReactNode, useEffect, useState } from 'react'
-import { getFile } from '../../api/client.ts'
+import { type ReactNode, useMemo, useState } from 'react'
+import { parseRefLineRange, useFile } from '../../api/files.ts'
 import { highlightCodeLines, languageFromPath, languageLabel } from '../../lib/highlight.ts'
 import { shortRefLabel } from '../../lib/refs.ts'
 import { HighlightedHtml } from '../../ui/HighlightedCode.tsx'
 
-const MAX_CACHE_ENTRIES = 48
 const MAX_PREVIEW_LINES = 10
 
-type CachedPreview = {
-  file: FileDto
-  lines: string[]
-  langLabel: string | null
-}
-
-const previewCache = new Map<string, CachedPreview>()
-
-function cacheKey(ref: string): string {
-  const hashIdx = ref.indexOf('#')
-  return hashIdx >= 0 ? ref.slice(0, hashIdx) : ref
-}
-
-function getCached(ref: string): CachedPreview | undefined {
-  const key = cacheKey(ref)
-  const hit = previewCache.get(key)
-  if (hit) {
-    // Refresh LRU order.
-    previewCache.delete(key)
-    previewCache.set(key, hit)
-  }
-  return hit
-}
-
-function setCached(ref: string, value: CachedPreview): void {
-  const key = cacheKey(ref)
-  previewCache.delete(key)
-  previewCache.set(key, value)
-  if (previewCache.size > MAX_CACHE_ENTRIES) {
-    const oldest = previewCache.keys().next().value
-    if (oldest !== undefined) previewCache.delete(oldest)
-  }
-}
-
-function parseLineRange(ref: string): { start: number; end: number } | null {
-  const match = /#L([1-9]\d*)(?:-L?([1-9]\d*))?$/.exec(ref)
-  if (!match) return null
-  const start = Number(match[1])
-  const end = match[2] ? Number(match[2]) : start
-  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end < start) return null
-  return { start, end }
-}
-
 function RefPreviewContent({ refString }: { refString: string }) {
-  const [entry, setEntry] = useState<CachedPreview | null>(() => getCached(refString) ?? null)
-  const [failed, setFailed] = useState(false)
+  const fileQuery = useFile(refString)
+  const file = fileQuery.data
 
-  useEffect(() => {
-    const cached = getCached(refString)
-    if (cached) {
-      setEntry(cached)
-      setFailed(false)
-      return
+  const highlighted = useMemo(() => {
+    if (!file) return null
+    const lang = languageFromPath(file.path)
+    return {
+      lines: highlightCodeLines(file.text, lang),
+      langLabel: languageLabel(lang),
     }
-    const controller = new AbortController()
-    setFailed(false)
-    getFile(refString, controller.signal)
-      .then((file) => {
-        const lang = languageFromPath(file.path)
-        const next: CachedPreview = {
-          file,
-          lines: highlightCodeLines(file.text, lang),
-          langLabel: languageLabel(lang),
-        }
-        setCached(refString, next)
-        setEntry(next)
-      })
-      .catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === 'AbortError') return
-        setFailed(true)
-      })
-    return () => controller.abort()
-  }, [refString])
+  }, [file])
 
-  const range = parseLineRange(refString)
+  const range = parseRefLineRange(refString)
 
   let sliceStart = 1
   let sliceEnd = MAX_PREVIEW_LINES
   let totalMatches = 0
-  if (entry) {
+  if (highlighted) {
     if (range) {
-      sliceStart = Math.max(1, Math.min(range.start, entry.lines.length))
+      sliceStart = Math.max(1, Math.min(range.start, highlighted.lines.length))
       sliceEnd = Math.min(
-        entry.lines.length,
+        highlighted.lines.length,
         sliceStart + MAX_PREVIEW_LINES - 1,
         Math.max(range.end, sliceStart),
       )
-      totalMatches = Math.max(0, Math.min(range.end, entry.lines.length) - sliceStart + 1)
+      totalMatches = Math.max(0, Math.min(range.end, highlighted.lines.length) - sliceStart + 1)
     } else {
       sliceStart = 1
-      sliceEnd = Math.min(entry.lines.length, MAX_PREVIEW_LINES)
-      totalMatches = entry.lines.length
+      sliceEnd = Math.min(highlighted.lines.length, MAX_PREVIEW_LINES)
+      totalMatches = highlighted.lines.length
     }
   }
 
-  const shownCount = entry ? Math.max(0, sliceEnd - sliceStart + 1) : 0
-  const hiddenMore = entry ? Math.max(0, totalMatches - shownCount) : 0
+  const shownCount = highlighted ? Math.max(0, sliceEnd - sliceStart + 1) : 0
+  const hiddenMore = highlighted ? Math.max(0, totalMatches - shownCount) : 0
 
   return (
     <div className="ref-preview">
       <div className="ref-preview-head mono">
         <span className="ref-preview-path">{refString}</span>
-        {entry?.langLabel && <span className="ref-preview-lang">{entry.langLabel}</span>}
+        {highlighted?.langLabel && (
+          <span className="ref-preview-lang">{highlighted.langLabel}</span>
+        )}
       </div>
-      {failed ? (
+      {fileQuery.isError ? (
         <div className="ref-preview-state">Preview unavailable</div>
-      ) : !entry ? (
+      ) : !highlighted ? (
         <div className="ref-preview-state">Loading lines…</div>
-      ) : entry.lines.length === 0 ? (
+      ) : highlighted.lines.length === 0 ? (
         <div className="ref-preview-state">(empty file)</div>
       ) : (
         <div className="ref-preview-code code-viewer">
-          {entry.lines.slice(sliceStart - 1, sliceEnd).map((lineHtml, idx) => {
+          {highlighted.lines.slice(sliceStart - 1, sliceEnd).map((lineHtml, idx) => {
             const lineNum = sliceStart + idx
             const isCited = range !== null && lineNum >= range.start && lineNum <= range.end
             return (

@@ -1,4 +1,4 @@
-import type { ArtifactKind, FileDto, ListDto } from '@corvus/shared'
+import type { ArtifactKind } from '@corvus/shared'
 import {
   BookOpen,
   Check,
@@ -14,7 +14,9 @@ import {
   X,
 } from 'lucide-react'
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getFile, listDirectory, UNREACHABLE } from '../../api/client.ts'
+import { UNREACHABLE } from '../../api/client.ts'
+import { useDirectory, useFile } from '../../api/files.ts'
+import { queryErrorMessage } from '../../api/status.ts'
 import { copyToClipboard } from '../../lib/clipboard.ts'
 import { highlightCodeLines, languageFromPath } from '../../lib/highlight.ts'
 import { mdxToMarkdown } from '../../lib/mdx.ts'
@@ -128,16 +130,30 @@ export function FilePanel({
 }: FilePanelProps) {
   const location = useMemo(() => parseRefLocation(refString), [refString])
   const activePath = activeRef?.split('#')[0] ?? null
+  const listRef = location.isDir
+    ? location.path
+      ? `${location.sourceId}:${location.path}`
+      : `${location.sourceId}:`
+    : null
 
-  const [file, setFile] = useState<FileDto | null>(null)
-  const [dirList, setDirList] = useState<ListDto | null>(null)
+  const fileQuery = useFile(location.isDir ? null : refString)
+  const dirQuery = useDirectory(listRef)
+  const file = location.isDir ? null : (fileQuery.data ?? null)
+  const dirList = location.isDir ? (dirQuery.data ?? null) : null
+  const loading = location.isDir ? dirQuery.isPending : fileQuery.isPending
+  const error = location.isDir
+    ? dirQuery.error
+      ? queryErrorMessage(dirQuery.error, 'Failed to list directory')
+      : null
+    : fileQuery.error
+      ? queryErrorMessage(fileQuery.error, 'Failed to load file')
+      : null
+
   const [dirFilter, setDirFilter] = useState('')
   const [wrap, setWrap] = useState(initialWrap)
   const [markdownPreview, setMarkdownPreview] = useState(initialMarkdownPreview)
   // A cited range opens in the source view, where its lines are marked, until toggled.
   const [viewOverride, setViewOverride] = useState<'preview' | 'source' | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const [selection, setSelection] = useState<LineRange | null>(null)
   const selectionAnchorRef = useRef<number | null>(null)
@@ -145,48 +161,13 @@ export function FilePanel({
   const firstHighlightedRef = useRef<HTMLDivElement | null>(null)
   const copyTimeoutRef = useRef<number | null>(null)
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset view-local selection when the opened ref changes
   useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true)
-    setError(null)
     setSelection(null)
     selectionAnchorRef.current = null
     setDirFilter('')
     setViewOverride(null)
-
-    if (location.isDir) {
-      setFile(null)
-      const listRef = location.path
-        ? `${location.sourceId}:${location.path}`
-        : `${location.sourceId}:`
-      listDirectory(listRef, controller.signal)
-        .then((dto) => {
-          setDirList(dto)
-          setLoading(false)
-        })
-        .catch((err: unknown) => {
-          if (err instanceof DOMException && err.name === 'AbortError') return
-          setDirList(null)
-          setError(err instanceof Error ? err.message : 'Failed to list directory')
-          setLoading(false)
-        })
-    } else {
-      setDirList(null)
-      getFile(refString, controller.signal)
-        .then((dto) => {
-          setFile(dto)
-          setLoading(false)
-        })
-        .catch((err: unknown) => {
-          if (err instanceof DOMException && err.name === 'AbortError') return
-          setFile(null)
-          setError(err instanceof Error ? err.message : 'Failed to load file')
-          setLoading(false)
-        })
-    }
-
-    return () => controller.abort()
-  }, [refString, location])
+  }, [refString])
 
   useEffect(() => {
     return () => {
