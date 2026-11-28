@@ -234,3 +234,18 @@ describe('search', () => {
     expect(search(db, 'needle_term', { limit: 100 })).toHaveLength(50)
   })
 })
+
+describe('column weights', () => {
+  it('ranks a heading match above an equal text match (weights must reach ORDER BY)', () => {
+    const db = openMemoryDb()
+    db.prepare("INSERT INTO sources (id, kind, root_path) VALUES ('s', 'folder', '/tmp/s')").run()
+    const insert = db.prepare(
+      `INSERT INTO chunks (source_id, path, start_line, end_line, version, role, heading, text)
+       VALUES ('s', ?, 1, 1, 'v', 'work', ?, ?)`,
+    )
+    // Inserted first, so it wins any tie broken by id if the weights are ignored.
+    insert.run('a.txt', 'plain', 'zorblax_fn here')
+    insert.run('b.txt', 'zorblax_fn', 'plain here')
+    expect(search(db, 'zorblax_fn').map((h) => h.path)).toEqual(['b.txt', 'a.txt'])
+  })
+})

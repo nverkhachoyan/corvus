@@ -104,7 +104,9 @@ function parseRole(value: unknown): Role {
 }
 
 function toHitRow(row: Record<string, unknown>): { id: number; hit: SearchHit } {
-  const { id, source_id, path, start_line, end_line, heading, role, snippet, rank } = row
+  const { id, source_id, path, start_line, end_line, heading, role, snippet } = row
+  // Not named `rank`: that is FTS5's built-in hidden column, which ignores our column weights.
+  const rank = row.weighted_rank
   if (
     typeof id !== 'number' ||
     typeof source_id !== 'string' ||
@@ -186,11 +188,11 @@ export function search(db: DatabaseSync, query: string, opts?: SearchOptions): S
       c.heading,
       c.role,
       snippet(chunks_fts, 0, '«', '»', '…', 64) AS snippet,
-      bm25(chunks_fts, 1.0, 4.0, 2.0) AS rank
+      bm25(chunks_fts, 1.0, 4.0, 5.0) AS weighted_rank
     FROM chunks_fts
     JOIN chunks AS c ON c.id = chunks_fts.rowid
     WHERE ${conditions.join(' AND ')}
-    ORDER BY rank ASC, c.id ASC
+    ORDER BY weighted_rank ASC, c.id ASC
     LIMIT ?
   `
 
