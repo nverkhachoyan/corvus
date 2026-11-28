@@ -12,7 +12,7 @@ import { generatePrompt } from './lib/artifacts.ts'
 import { formatRoute, useHashRoute } from './lib/router.ts'
 import { readStored, useMediaQuery, writeStored } from './lib/storage.ts'
 import { useTheme } from './lib/theme.ts'
-import { ChatView } from './views/ChatView.tsx'
+import { type ChatDraft, ChatView } from './views/ChatView.tsx'
 import { ReviewView } from './views/ReviewView.tsx'
 import { SourcesView } from './views/SourcesView.tsx'
 
@@ -61,7 +61,7 @@ export function App() {
     setRailTab(tab)
     writeStored(RAIL_TAB_STORAGE_KEY, tab)
   }, [])
-  const [pendingPrompt, setPendingPrompt] = useState<{ id: number; text: string } | null>(null)
+  const [draft, setDraft] = useState<ChatDraft | null>(null)
 
   // The right panel. Docked on wide screens (open state remembered), a drawer below 1100px.
   const drawerMode = useMediaQuery(DRAWER_QUERY)
@@ -230,20 +230,27 @@ export function App() {
     [route, navigate, fetchArtifacts],
   )
 
-  const handleGenerate = useCallback(
-    (text: string) => {
-      setPendingPrompt({ id: Date.now(), text })
-      navigate({ view: 'chat', threadId: null })
+  /**
+   * Hands text to the chat: the open chat when there is one, otherwise a new chat. Generate
+   * sends at once; Quiz / Cards on a ref fills the composer so the request can be edited.
+   */
+  const handleDraft = useCallback(
+    (text: string, send: boolean) => {
+      setDraft({ id: Date.now(), text, send })
+      if (route.view !== 'chat') navigate({ view: 'chat', threadId: null })
+      if (drawerMode) setPanelOpen(false)
     },
-    [navigate],
+    [route.view, navigate, drawerMode],
   )
+
+  const handleGenerate = useCallback((text: string) => handleDraft(text, true), [handleDraft])
 
   const handleGenerateFromRef = useCallback(
-    (kind: ArtifactKind, ref: string) => handleGenerate(generatePrompt(kind, ref)),
-    [handleGenerate],
+    (kind: ArtifactKind, ref: string) => handleDraft(generatePrompt(kind, ref), false),
+    [handleDraft],
   )
 
-  const handlePendingPromptSent = useCallback(() => setPendingPrompt(null), [])
+  const handleDraftConsumed = useCallback(() => setDraft(null), [])
 
   const handleSelectRef = useCallback((ref: string) => {
     setFileRef(ref)
@@ -477,8 +484,8 @@ export function App() {
                 onThreadTitleChange={setActiveThreadTitle}
                 onOpenArtifact={handleOpenArtifact}
                 onArtifactsChanged={fetchArtifacts}
-                pendingPrompt={pendingPrompt}
-                onPendingPromptSent={handlePendingPromptSent}
+                draft={draft}
+                onDraftConsumed={handleDraftConsumed}
               />
             ) : route.view === 'review' ? (
               <ReviewView
@@ -525,7 +532,11 @@ export function App() {
                   error={artifactsError}
                   contextThreadId={contextThreadId}
                   activeArtifactId={route.view === 'review' ? route.artifactId : null}
-                  generateHint="Runs as a new chat, so you can watch it work."
+                  generateHint={
+                    route.view === 'chat' && route.threadId
+                      ? 'Asks in this chat, so you can refine it.'
+                      : 'Starts a new chat, so you can watch it work.'
+                  }
                   onOpen={handleOpenArtifact}
                   onDelete={handleDeleteArtifact}
                   onGenerate={handleGenerate}

@@ -31,10 +31,15 @@ type ChatViewProps = {
   onOpenArtifact: (artifactId: string) => void
   /** A turn saved a quiz or deck; the library should refresh. */
   onArtifactsChanged: () => void
-  /** A message to send as soon as a new chat opens (e.g. a Generate request). */
-  pendingPrompt: { id: number; text: string } | null
-  onPendingPromptSent: () => void
+  /**
+   * Text from outside the chat, such as a Generate request or Quiz on a ref. `send` sends it
+   * right away; otherwise (or while a turn runs) it fills the composer to edit first.
+   */
+  draft: ChatDraft | null
+  onDraftConsumed: () => void
 }
+
+export type ChatDraft = { id: number; text: string; send: boolean }
 
 function ArtifactLinks({
   events,
@@ -106,8 +111,8 @@ export function ChatView({
   onThreadTitleChange,
   onOpenArtifact,
   onArtifactsChanged,
-  pendingPrompt,
-  onPendingPromptSent,
+  draft,
+  onDraftConsumed,
 }: ChatViewProps) {
   const [messages, setMessages] = useState<MessageDto[]>([])
   const [loading, setLoading] = useState(false)
@@ -116,6 +121,7 @@ export function ChatView({
   const [selectedModel, setSelectedModel] = useState<string>('default')
   const [selectedEffort, setSelectedEffort] = useState<string>('default')
   const [fastMode, setFastMode] = useState<boolean>(false)
+  const [composerDraft, setComposerDraft] = useState<{ id: number; text: string } | null>(null)
 
   /** The stream this view is reading. Aborting it only detaches; the server keeps the turn. */
   const streamAbortRef = useRef<AbortController | null>(null)
@@ -437,15 +443,15 @@ export function ChatView({
     ],
   )
 
-  // Send a queued prompt once, when a fresh chat is showing and nothing is streaming.
-  const sentPromptIdRef = useRef<number | null>(null)
+  // Take each draft once the thread has loaded: send it, or put it in the composer.
+  const consumedDraftIdRef = useRef<number | null>(null)
   useEffect(() => {
-    if (!pendingPrompt || threadId !== null || streamAbortRef.current) return
-    if (sentPromptIdRef.current === pendingPrompt.id) return
-    sentPromptIdRef.current = pendingPrompt.id
-    onPendingPromptSent()
-    void handleSend(pendingPrompt.text)
-  }, [pendingPrompt, threadId, handleSend, onPendingPromptSent])
+    if (!draft || loading || consumedDraftIdRef.current === draft.id) return
+    consumedDraftIdRef.current = draft.id
+    onDraftConsumed()
+    if (draft.send && !streamAbortRef.current) void handleSend(draft.text)
+    else setComposerDraft({ id: draft.id, text: draft.text })
+  }, [draft, loading, handleSend, onDraftConsumed])
 
   // Refresh the library as soon as a running turn saves something, not only when it ends.
   const liveSavedCount = savedArtifacts(liveTurn.events).length
@@ -619,6 +625,7 @@ export function ChatView({
         onToggleFastMode={handleToggleFastMode}
         onSend={handleSend}
         onStop={handleStop}
+        draft={composerDraft}
       />
     </section>
   )

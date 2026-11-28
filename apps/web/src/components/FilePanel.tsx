@@ -127,7 +127,7 @@ export function FilePanel({ refString, onGenerate }: FilePanelProps) {
             type="button"
             className="btn btn--ghost btn--icon-text"
             onClick={() => onGenerate('quiz', file?.ref ?? refString)}
-            title="Make a quiz on these lines"
+            title="Ask for a quiz on these lines (fills in the chat box)"
           >
             <ListChecks size={14} aria-hidden="true" />
             <span>Quiz</span>
@@ -136,7 +136,7 @@ export function FilePanel({ refString, onGenerate }: FilePanelProps) {
             type="button"
             className="btn btn--ghost btn--icon-text"
             onClick={() => onGenerate('flashcards', file?.ref ?? refString)}
-            title="Make flashcards on these lines"
+            title="Ask for flashcards on these lines (fills in the chat box)"
           >
             <Layers size={14} aria-hidden="true" />
             <span>Cards</span>

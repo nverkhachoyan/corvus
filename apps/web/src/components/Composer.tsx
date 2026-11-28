@@ -15,6 +15,8 @@ type ComposerProps = {
   onToggleFastMode: () => void
   onSend: (text: string) => void
   onStop: () => void
+  /** Text to place in the composer for editing; a new `id` replaces what is there. */
+  draft?: { id: number; text: string } | null
 }
 
 function formatProviderLabel(provider: ProviderDto): string {
@@ -52,6 +54,7 @@ export function Composer({
   onToggleFastMode,
   onSend,
   onStop,
+  draft,
 }: ComposerProps) {
   const [text, setText] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -62,6 +65,19 @@ export function Composer({
       textareaRef.current?.focus()
     }
   }, [streaming])
+
+  useEffect(() => {
+    if (!draft) return
+    setText(draft.text)
+    requestAnimationFrame(() => {
+      const el = textareaRef.current
+      if (!el) return
+      el.style.height = 'auto'
+      el.style.height = `${Math.min(el.scrollHeight, 200)}px`
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+    })
+  }, [draft])
 
   const activeProvider = providers.find((provider) => provider.available) ?? null
   const currentModelOption =
