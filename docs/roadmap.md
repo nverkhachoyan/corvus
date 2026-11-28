@@ -57,11 +57,11 @@ brought up the latest session unprompted.
 
 Direction in [ui.md](ui.md). API contract in `packages/shared`.
 
-- [ ] `corvus serve`: HTTP API (Hono) with SSE chat turns, live watchers, serves
+- [x] `corvus serve`: HTTP API (Hono) with SSE chat turns, live watchers, serves
       the web build on 127.0.0.1
-- [ ] `apps/web` (React + Vite): shell, Chat view with streaming and ref chips,
+- [x] `apps/web` (React + Vite): shell, Chat view with streaming and ref chips,
       file view panel with highlighted lines
-- [ ] Sources view: list, add, re-index, remove
+- [x] Sources view: list, add, re-index, remove
 
 **Done test:** from a browser over an SSH tunnel, start a chat, watch the answer
 stream, click a cited ref and see the highlighted lines, and add a source.

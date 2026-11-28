@@ -116,6 +116,25 @@ describe('createGitSource', () => {
     })
   })
 
+  it('reports current branch or null for detached/empty repo', async () => {
+    const emptyRepo = await makeTempDir('corvus-git-branch-empty-')
+    await git(emptyRepo, 'init')
+    const emptySource = await createGitSource('empty', emptyRepo)
+    expect(await emptySource.branch?.()).toBeNull()
+
+    const repo = await makeTempDir('corvus-git-branch-')
+    await git(repo, 'init')
+    await git(repo, 'checkout', '-b', 'feature-test')
+    await writeFile(join(repo, 'test.txt'), 'hello\n')
+    await commitAll(repo, 'init')
+
+    const source = await createGitSource('test', repo)
+    expect(await source.branch?.()).toBe('feature-test')
+
+    await git(repo, 'checkout', '--detach')
+    expect(await source.branch?.()).toBeNull()
+  })
+
   it('reports commits with numstat, special subjects, sinceSha, truncation, and uncommitted modifications/renames', async () => {
     const repo = await makeTempDir('corvus-git-changes-')
     await git(repo, 'init')

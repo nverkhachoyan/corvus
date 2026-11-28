@@ -1,0 +1,694 @@
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import type {
+  FileDto,
+  IndexResultDto,
+  ListDto,
+  ProviderDto,
+  SearchHitDto,
+  SourceDto,
+  StatusDto,
+  ThreadDetailDto,
+  ThreadDto,
+  TurnStreamEvent,
+} from '@corvus/shared'
+import { afterEach, describe, expect, it } from 'vitest'
+import { addMessage, createThread, getMessages } from '../chat/threads.ts'
+import { indexSource } from '../index/indexer.ts'
+import type { ChatEvent, ChatProvider, Detection, TurnInput } from '../providers/types.ts'
+import { addSource } from '../registry.ts'
+import { openMemoryDb } from '../store/index.ts'
+import type { Watcher } from '../watch/index.ts'
+import { createApp } from './app.ts'
+import { runServe } from './serve.ts'
+
+const execFileAsync = promisify(execFile)
+const tempDirs: string[] = []
+
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+async function git(cwd: string, ...args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
+  return stdout
+}
+
+async function commitAll(cwd: string, message: string): Promise<string> {
+  await git(cwd, 'add', '-A')
+  await git(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-m', message)
+  return (await git(cwd, 'rev-parse', 'HEAD')).trim()
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+class FakeChatProvider implements ChatProvider {
+  readonly id = 'fake-provider'
+  readonly label = 'Fake Provider'
+  calls: TurnInput[] = []
+  scriptedResponses: ((input: TurnInput) => AsyncIterable<ChatEvent>)[] = []
+
+  async detect(): Promise<Detection> {
+    return { available: true, detail: 'ready' }
+  }
+
+  async *turn(input: TurnInput): AsyncIterable<ChatEvent> {
+    this.calls.push(input)
+    const handler = this.scriptedResponses.shift()
+    if (!handler) {
+      yield { type: 'done', status: 'completed' }
+      return
+    }
+    yield* handler(input)
+  }
+}
+
+function parseSSEEvents(raw: string): TurnStreamEvent[] {
+  const lines = raw.split('\n')
+  const events: TurnStreamEvent[] = []
+  for (const line of lines) {
+    if (line.startsWith('data: ')) {
+      const jsonStr = line.slice('data: '.length).trim()
+      if (jsonStr) {
+        events.push(JSON.parse(jsonStr) as TurnStreamEvent)
+      }
+    }
+  }
+  return events
+}
+
+describe('HTTP API (app.ts)', () => {
+  it('returns status shape with files/chunks counts, git branch/head, watching flag', async () => {
+    const db = openMemoryDb()
+    const gitDir = await makeTempDir('corvus-test-git-')
+    await git(gitDir, 'init')
+    await git(gitDir, 'checkout', '-b', 'feature-status')
+    await writeFile(join(gitDir, 'hello.c'), 'int main() { return 0; }\n')
+    const headSha = await commitAll(gitDir, 'initial commit')
+
+    const folderDir = await makeTempDir('corvus-test-folder-')
+    await writeFile(join(folderDir, 'notes.md'), '# Notes\nSome content\n')
+
+    const gitSource = await addSource(db, { id: 'git-src', kind: 'git', rootPath: gitDir })
+    const folderSource = await addSource(db, {
+      id: 'folder-src',
+      kind: 'folder',
+      rootPath: folderDir,
+    })
+
+    await indexSource(db, gitSource)
+    await indexSource(db, folderSource)
+
+    const watchers = new Map<string, Watcher>()
+    const fakeWatcher: Watcher = { close: async () => {}, idle: async () => {} }
+    watchers.set('git-src', fakeWatcher)
+
+    const provider = new FakeChatProvider()
+    const app = createApp({
+      db,
+      providers: [provider],
+      watchers,
+      startWatcher: async () => {},
+    })
+
+    const res = await app.request('/api/status')
+    expect(res.status).toBe(200)
+    const status = (await res.json()) as StatusDto
+
+    expect(status.providers).toHaveLength(1)
+    expect(status.providers[0]).toEqual({
+      id: 'fake-provider',
+      label: 'Fake Provider',
+      available: true,
+      detail: 'ready',
+    })
+
+    expect(status.sources).toHaveLength(2)
+
+    const gitDto = status.sources.find((s) => s.id === 'git-src')
+    expect(gitDto).toBeDefined()
+    expect(gitDto?.kind).toBe('git')
+    expect(gitDto?.files).toBe(1)
+    expect(gitDto?.chunks).toBeGreaterThan(0)
+    expect(gitDto?.watching).toBe(true)
+    expect(gitDto?.git).toEqual({
+      branch: 'feature-status',
+      head: headSha,
+      uncommitted: 0,
+    })
+
+    const folderDto = status.sources.find((s) => s.id === 'folder-src')
+    expect(folderDto).toBeDefined()
+    expect(folderDto?.kind).toBe('folder')
+    expect(folderDto?.files).toBe(1)
+    expect(folderDto?.chunks).toBeGreaterThan(0)
+    expect(folderDto?.watching).toBe(false)
+    expect(folderDto?.git).toBeNull()
+
+    db.close()
+  })
+
+  it('supports providers endpoint with caching', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+    const app = createApp({
+      db,
+      providers: [provider],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    const res = await app.request('/api/providers')
+    expect(res.status).toBe(200)
+    const list = (await res.json()) as ProviderDto[]
+    expect(list).toEqual([
+      {
+        id: 'fake-provider',
+        label: 'Fake Provider',
+        available: true,
+        detail: 'ready',
+      },
+    ])
+    db.close()
+  })
+
+  it('handles add source (validation error, success indexes and calls startWatcher), delete, and reindex', async () => {
+    const db = openMemoryDb()
+    const tempDir = await makeTempDir('corvus-add-src-')
+    await writeFile(join(tempDir, 'file.txt'), 'hello\n')
+
+    const startedWatchers: string[] = []
+    const watchers = new Map<string, Watcher>()
+    let watcherClosed = false
+    const fakeWatcher: Watcher = {
+      close: async () => {
+        watcherClosed = true
+      },
+      idle: async () => {},
+    }
+
+    const app = createApp({
+      db,
+      providers: [],
+      watchers,
+      startWatcher: async (id) => {
+        startedWatchers.push(id)
+        watchers.set(id, fakeWatcher)
+      },
+    })
+
+    // Validation error: invalid id
+    const badRes = await app.request('/api/sources', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'INVALID_ID!', path: tempDir }),
+    })
+    expect(badRes.status).toBe(400)
+
+    // Validation error: path does not exist
+    const noPathRes = await app.request('/api/sources', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'valid-id', path: '/non/existent/path/xyz' }),
+    })
+    expect(noPathRes.status).toBe(400)
+
+    // Successful add
+    const addRes = await app.request('/api/sources', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'my-src', path: tempDir, kind: 'folder' }),
+    })
+    expect(addRes.status).toBe(201)
+    const created = (await addRes.json()) as SourceDto
+    expect(created.id).toBe('my-src')
+    expect(created.files).toBe(1)
+    expect(created.chunks).toBeGreaterThan(0)
+    expect(startedWatchers).toContain('my-src')
+
+    // Reindex source
+    const reindexRes = await app.request('/api/sources/my-src/index', { method: 'POST' })
+    expect(reindexRes.status).toBe(200)
+    const reindexResult = (await reindexRes.json()) as IndexResultDto
+    expect(reindexResult.unchanged).toBe(1)
+    expect(reindexResult.durationMs).toBeGreaterThanOrEqual(0)
+
+    // Delete source
+    const delRes = await app.request('/api/sources/my-src', { method: 'DELETE' })
+    expect(delRes.status).toBe(200)
+    expect(watcherClosed).toBe(true)
+    expect(watchers.has('my-src')).toBe(false)
+
+    // Delete non-existent
+    const delMissing = await app.request('/api/sources/my-src', { method: 'DELETE' })
+    expect(delMissing.status).toBe(404)
+
+    db.close()
+  })
+
+  it('reads files with and without range, and rejects .. ref with 400 without leaking absolute paths', async () => {
+    const db = openMemoryDb()
+    const tempDir = await makeTempDir('corvus-files-')
+    await writeFile(join(tempDir, 'sample.txt'), 'line1\nline2\nline3\nline4\nline5\n')
+
+    await addSource(db, { id: 'test-src', kind: 'folder', rootPath: tempDir })
+    const app = createApp({
+      db,
+      providers: [],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    // Whole file
+    const fullRes = await app.request('/api/files?ref=test-src:sample.txt')
+    expect(fullRes.status).toBe(200)
+    const fullDto = (await fullRes.json()) as FileDto
+    expect(fullDto.ref).toBe('test-src:sample.txt')
+    expect(fullDto.sourceId).toBe('test-src')
+    expect(fullDto.path).toBe('sample.txt')
+    expect(fullDto.text).toBe('line1\nline2\nline3\nline4\nline5\n')
+    expect(fullDto.totalLines).toBe(5)
+    expect(fullDto.range).toBeNull()
+
+    // With line range
+    const rangeRes = await app.request(
+      `/api/files?ref=${encodeURIComponent('test-src:sample.txt#L2-4')}`,
+    )
+    expect(rangeRes.status).toBe(200)
+    const rangeDto = (await rangeRes.json()) as FileDto
+    expect(rangeDto.range).toEqual({ start: 2, end: 4 })
+    expect(rangeDto.text).toBe('line1\nline2\nline3\nline4\nline5\n')
+    expect(rangeDto.totalLines).toBe(5)
+
+    // Ref with ..
+    const dotDotRes = await app.request('/api/files?ref=test-src:../outside.txt')
+    expect(dotDotRes.status).toBe(400)
+    const errBody = await dotDotRes.text()
+    expect(errBody).not.toContain(tempDir)
+    expect(errBody).not.toContain('/home')
+    expect(errBody).not.toContain('/tmp')
+
+    // Missing file
+    const missingRes = await app.request('/api/files?ref=test-src:missing.txt')
+    expect(missingRes.status).toBe(404)
+
+    // Unknown source
+    const unknownSrcRes = await app.request('/api/files?ref=unknown:sample.txt')
+    expect(unknownSrcRes.status).toBe(404)
+
+    db.close()
+  })
+
+  it('lists immediate children at source root or subdirectory', async () => {
+    const db = openMemoryDb()
+    const tempDir = await makeTempDir('corvus-list-')
+    await mkdir(join(tempDir, 'sub'), { recursive: true })
+    await writeFile(join(tempDir, 'root.txt'), 'root file\n')
+    await writeFile(join(tempDir, 'sub', 'nested.txt'), 'nested file\n')
+
+    await addSource(db, { id: 'src', kind: 'folder', rootPath: tempDir })
+    const app = createApp({
+      db,
+      providers: [],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    // Root listing
+    const rootRes = await app.request('/api/list?ref=src:')
+    expect(rootRes.status).toBe(200)
+    const rootDto = (await rootRes.json()) as ListDto
+    expect(rootDto.ref).toBe('src:')
+    expect(rootDto.entries).toEqual([
+      { name: 'sub', path: 'sub', kind: 'dir' },
+      { name: 'root.txt', path: 'root.txt', kind: 'file', size: 10 },
+    ])
+
+    // Subdirectory listing
+    const subRes = await app.request('/api/list?ref=src:sub')
+    expect(subRes.status).toBe(200)
+    const subDto = (await subRes.json()) as ListDto
+    expect(subDto.entries).toEqual([
+      { name: 'nested.txt', path: 'sub/nested.txt', kind: 'file', size: 12 },
+    ])
+
+    // Malformed list ref with ..
+    const badRes = await app.request('/api/list?ref=src:../')
+    expect(badRes.status).toBe(400)
+
+    db.close()
+  })
+
+  it('searches indexed sources with optional filters', async () => {
+    const db = openMemoryDb()
+    const tempDir = await makeTempDir('corvus-search-')
+    await writeFile(
+      join(tempDir, 'doc.md'),
+      '# Search Testing\nThis is a unique keyword zebra999.\n',
+    )
+
+    const src = await addSource(db, { id: 'search-src', kind: 'folder', rootPath: tempDir })
+    await indexSource(db, src)
+
+    const app = createApp({
+      db,
+      providers: [],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    const res = await app.request('/api/search?q=zebra999')
+    expect(res.status).toBe(200)
+    const hits = (await res.json()) as SearchHitDto[]
+    expect(hits.length).toBeGreaterThan(0)
+    expect(hits[0]?.sourceId).toBe('search-src')
+    expect(hits[0]?.path).toBe('doc.md')
+    expect(hits[0]?.snippet).toContain('zebra999')
+
+    // Invalid role
+    const badRole = await app.request('/api/search?q=test&role=invalid_role')
+    expect(badRole.status).toBe(400)
+
+    db.close()
+  })
+
+  it('handles threads CRUD and updates updatedAt correctly', async () => {
+    const db = openMemoryDb()
+    const app = createApp({
+      db,
+      providers: [],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    // Create thread
+    const createRes = await app.request('/api/threads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'fake-provider' }),
+    })
+    expect(createRes.status).toBe(201)
+    const created = (await createRes.json()) as ThreadDto
+    expect(created.id).toBeDefined()
+    expect(created.provider).toBe('fake-provider')
+    expect(created.updatedAt).toBe(created.createdAt)
+
+    // Add message
+    const msg = addMessage(db, created.id, { role: 'user', content: 'hello from user' })
+
+    // Thread detail
+    const detailRes = await app.request(`/api/threads/${created.id}`)
+    expect(detailRes.status).toBe(200)
+    const detail = (await detailRes.json()) as ThreadDetailDto
+    expect(detail.thread.id).toBe(created.id)
+    expect(detail.thread.updatedAt).toBe(msg.createdAt)
+    expect(detail.messages).toHaveLength(1)
+    expect(detail.messages[0]?.content).toBe('hello from user')
+
+    // List threads
+    const listRes = await app.request('/api/threads')
+    expect(listRes.status).toBe(200)
+    const threads = (await listRes.json()) as ThreadDto[]
+    expect(threads).toHaveLength(1)
+    expect(threads[0]?.updatedAt).toBe(msg.createdAt)
+
+    // Delete thread
+    const delRes = await app.request(`/api/threads/${created.id}`, { method: 'DELETE' })
+    expect(delRes.status).toBe(200)
+    expect(getMessages(db, created.id)).toHaveLength(0)
+
+    // Get deleted
+    const missingRes = await app.request(`/api/threads/${created.id}`)
+    expect(missingRes.status).toBe(404)
+
+    db.close()
+  })
+
+  it('streams a turn: user_message → event(s) → assistant_message in order', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Hello ' }
+      yield {
+        type: 'tool_call',
+        id: 'tc1',
+        name: 'search',
+        input: { query: 'test' },
+      }
+      yield {
+        type: 'tool_result',
+        id: 'tc1',
+        output: 'found',
+        isError: false,
+      }
+      yield { type: 'text', text: 'learner!' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const thread = createThread(db, { provider: 'fake-provider' })
+    const app = createApp({
+      db,
+      providers: [provider],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    const res = await app.request(`/api/threads/${thread.id}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Greet me' }),
+    })
+
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toContain('text/event-stream')
+
+    const rawSSE = await res.text()
+    const sseEvents = parseSSEEvents(rawSSE)
+
+    expect(sseEvents.length).toBeGreaterThan(3)
+
+    // 1. user_message first
+    expect(sseEvents[0]?.type).toBe('user_message')
+    if (sseEvents[0]?.type === 'user_message') {
+      expect(sseEvents[0].message.role).toBe('user')
+      expect(sseEvents[0].message.content).toBe('Greet me')
+    }
+
+    // 2. Chat events in the middle
+    const middleEvents = sseEvents.slice(1, -1)
+    expect(middleEvents.every((e) => e.type === 'event')).toBe(true)
+
+    // 3. assistant_message last
+    const lastEvent = sseEvents[sseEvents.length - 1]
+    expect(lastEvent?.type).toBe('assistant_message')
+    if (lastEvent?.type === 'assistant_message') {
+      expect(lastEvent.message.role).toBe('assistant')
+      expect(lastEvent.message.content).toBe('Hello learner!')
+      expect(lastEvent.message.events).toEqual([
+        { type: 'tool_call', id: 'tc1', name: 'search', input: { query: 'test' } },
+        { type: 'tool_result', id: 'tc1', output: 'found', isError: false },
+      ])
+    }
+
+    db.close()
+  })
+
+  it('rejects concurrent turn on the same thread with 409', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+
+    let releaseTurn: () => void = () => {}
+    const turnBlock = new Promise<void>((resolve) => {
+      releaseTurn = resolve
+    })
+
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Starting turn...' }
+      await turnBlock
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const thread = createThread(db, { provider: 'fake-provider' })
+    const app = createApp({
+      db,
+      providers: [provider],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    // Start first turn
+    const firstTurnPromise = app.request(`/api/threads/${thread.id}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Turn 1' }),
+    })
+
+    // Allow event loop to process first turn start
+    await new Promise((r) => setTimeout(r, 10))
+
+    // Second turn to same thread
+    const secondTurnRes = await app.request(`/api/threads/${thread.id}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Turn 2' }),
+    })
+
+    expect(secondTurnRes.status).toBe(409)
+    const err: unknown = await secondTurnRes.json()
+    expect(err).toHaveProperty('error')
+
+    // Release first turn and clean up
+    releaseTurn()
+    const firstRes = await firstTurnPromise
+    await firstRes.text()
+
+    db.close()
+  })
+
+  it('on provider failure keeps partial assistant text and streams done failed event', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Partial text before crashing' }
+      yield { type: 'done', status: 'failed', error: 'Provider blew up' }
+    })
+
+    const thread = createThread(db, { provider: 'fake-provider' })
+    const app = createApp({
+      db,
+      providers: [provider],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    const res = await app.request(`/api/threads/${thread.id}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Will fail' }),
+    })
+
+    expect(res.status).toBe(200)
+    const rawSSE = await res.text()
+    const sseEvents = parseSSEEvents(rawSSE)
+
+    const doneEvent = sseEvents.find(
+      (e) => e.type === 'event' && e.event.type === 'done' && e.event.status === 'failed',
+    )
+    expect(doneEvent).toBeDefined()
+
+    // Assistant message was kept and stored
+    const messages = getMessages(db, thread.id)
+    expect(messages).toHaveLength(2)
+    expect(messages[1]?.role).toBe('assistant')
+    expect(messages[1]?.content).toBe('Partial text before crashing')
+
+    db.close()
+  })
+
+  it('returns 404 JSON for unknown /api routes', async () => {
+    const db = openMemoryDb()
+    const app = createApp({
+      db,
+      providers: [],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    const resGet = await app.request('/api/does-not-exist')
+    expect(resGet.status).toBe(404)
+    expect(await resGet.json()).toEqual({ error: 'Not found' })
+
+    const resPost = await app.request('/api/does-not-exist', { method: 'POST' })
+    expect(resPost.status).toBe(404)
+    expect(await resPost.json()).toEqual({ error: 'Not found' })
+
+    db.close()
+  })
+
+  it('serves static files and falls back to index.html with webDist configured', async () => {
+    const db = openMemoryDb()
+    const webDist = await makeTempDir('corvus-web-dist-')
+    await writeFile(join(webDist, 'index.html'), '<html><body>SPA App</body></html>')
+    await writeFile(join(webDist, 'app.js'), 'console.log("app");')
+
+    const app = createApp({
+      db,
+      providers: [],
+      watchers: new Map(),
+      startWatcher: async () => {},
+      webDist,
+    })
+
+    // Serves static asset
+    const jsRes = await app.request('/app.js')
+    expect(jsRes.status).toBe(200)
+    expect(await jsRes.text()).toBe('console.log("app");')
+
+    // Root serves index.html
+    const rootRes = await app.request('/')
+    expect(rootRes.status).toBe(200)
+    expect(await rootRes.text()).toContain('SPA App')
+
+    // SPA fallback on non-api routes
+    const spaRes = await app.request('/chat/some-thread-id')
+    expect(spaRes.status).toBe(200)
+    expect(await spaRes.text()).toContain('SPA App')
+
+    db.close()
+  })
+
+  it('runs runServe on port 0 and cleanly shuts down on abort', async () => {
+    const db = openMemoryDb()
+    const dataDir = await makeTempDir('corvus-serve-datadir-')
+    const abort = new AbortController()
+    const logs: string[] = []
+
+    let boundUrl = ''
+    const servePromise = runServe(db, {
+      dataDir,
+      host: '127.0.0.1',
+      port: 0,
+      signal: abort.signal,
+      log: (line) => {
+        logs.push(line)
+        if (line.startsWith('corvus: http://')) {
+          boundUrl = line.slice('corvus: '.length)
+        }
+      },
+    })
+
+    // Wait until server logs the bound URL
+    for (let i = 0; i < 50; i++) {
+      if (boundUrl) break
+      await new Promise((r) => setTimeout(r, 50))
+    }
+
+    expect(boundUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+
+    // Test hitting the real HTTP server
+    const res = await fetch(`${boundUrl}/api/status`)
+    expect(res.status).toBe(200)
+    const json = (await res.json()) as StatusDto
+    expect(json.sources).toEqual([])
+
+    // Trigger abort and await shutdown
+    abort.abort()
+    await servePromise
+
+    // Verify it is closed
+    await expect(fetch(`${boundUrl}/api/status`)).rejects.toThrow()
+    db.close()
+  })
+})

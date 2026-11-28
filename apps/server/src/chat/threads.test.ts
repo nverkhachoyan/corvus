@@ -3,6 +3,7 @@ import { openMemoryDb } from '../store/index.ts'
 import {
   addMessage,
   createThread,
+  deleteThread,
   getMessages,
   getThread,
   listThreads,
@@ -95,6 +96,18 @@ describe('chat/threads', () => {
     expect(messages).toHaveLength(2)
     expect(messages[0]).toEqual(userMsg)
     expect(messages[1]).toEqual(asstMsg)
+    db.close()
+  })
+
+  it('deletes a thread and cascades messages', () => {
+    const db = openMemoryDb()
+    const thread = createThread(db)
+    addMessage(db, thread.id, { role: 'user', content: 'test message' })
+
+    expect(deleteThread(db, thread.id)).toBe(true)
+    expect(getThread(db, thread.id)).toBeNull()
+    expect(getMessages(db, thread.id)).toHaveLength(0)
+    expect(deleteThread(db, 'non-existent')).toBe(false)
     db.close()
   })
 

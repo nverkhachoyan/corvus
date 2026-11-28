@@ -1,0 +1,150 @@
+export type LineRange = {
+  start: number
+  end: number
+}
+
+export type ParsedRef = {
+  ref: string
+  sourceId: string
+  path: string
+  range: LineRange | null
+}
+
+export type TextSegment = string | ParsedRef
+
+const BEFORE_ID_DISALLOWED_RE = /[A-Za-z0-9_:/-]/
+const TRAILING_PUNCT_RE = /[.,;:!?]+$/
+const RANGE_SUFFIX_RE = /#L([1-9]\d*)(?:-L?([1-9]\d*))?$/
+const CANDIDATE_PATH_RE = /[^\s`"'<>()[\]{}]+/
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+export function formatCanonicalRef(
+  sourceId: string,
+  path: string,
+  range: LineRange | null,
+): string {
+  if (!range) {
+    return `${sourceId}:${path}`
+  }
+  if (range.start === range.end) {
+    return `${sourceId}:${path}#L${range.start}`
+  }
+  return `${sourceId}:${path}#L${range.start}-${range.end}`
+}
+
+/**
+ * Splits `text` into plain string segments and parsed Corvus refs matching
+ * `<sourceId>:<path>[#Lx[-[L]y]]` only for known source ids.
+ */
+export function splitRefs(text: string, sourceIds: Iterable<string>): TextSegment[] {
+  if (text.length === 0) return []
+
+  const uniqueIds = Array.from(new Set(sourceIds))
+    .filter((id) => id.length > 0)
+    .sort((a, b) => b.length - a.length)
+
+  if (uniqueIds.length === 0) {
+    return [text]
+  }
+
+  const idsPattern = uniqueIds.map(escapeRegExp).join('|')
+  const candidateRe = new RegExp(`(${idsPattern}):(${CANDIDATE_PATH_RE.source})`, 'g')
+
+  const segments: TextSegment[] = []
+  let lastIndex = 0
+
+  for (const match of text.matchAll(candidateRe)) {
+    const matchIndex = match.index
+    const sourceId = match[1]
+    const rawBody = match[2]
+    if (matchIndex === undefined || sourceId === undefined || rawBody === undefined) {
+      continue
+    }
+
+    // Ensure `<sourceId>:` isn't embedded in a longer identifier, path, or URL.
+    if (matchIndex > 0) {
+      const prevChar = text[matchIndex - 1]
+      if (prevChar !== undefined && BEFORE_ID_DISALLOWED_RE.test(prevChar)) {
+        continue
+      }
+    }
+
+    // Trim trailing sentence punctuation (e.g. `sysprog:main.c.` or `sysprog:main.c#L1-5,`).
+    const trimmedBody = rawBody.replace(TRAILING_PUNCT_RE, '')
+    if (trimmedBody.length === 0) {
+      continue
+    }
+
+    // Disallow absolute paths or URL schemes like `sysprog://...`.
+    if (trimmedBody.startsWith('/')) {
+      continue
+    }
+
+    let path = trimmedBody
+    let range: LineRange | null = null
+    let consumedBodyLen = trimmedBody.length
+
+    const hashIdx = trimmedBody.indexOf('#')
+    if (hashIdx !== -1) {
+      const beforeHash = trimmedBody.slice(0, hashIdx)
+      const fragmentPart = trimmedBody.slice(hashIdx)
+      const rangeMatch = RANGE_SUFFIX_RE.exec(fragmentPart)
+      if (rangeMatch) {
+        const start = Number(rangeMatch[1])
+        const end = rangeMatch[2] !== undefined ? Number(rangeMatch[2]) : start
+        if (
+          Number.isSafeInteger(start) &&
+          Number.isSafeInteger(end) &&
+          start >= 1 &&
+          end >= start
+        ) {
+          path = beforeHash
+          range = { start, end }
+        } else {
+          continue
+        }
+      } else {
+        // Malformed fragment (e.g., `#L0` or `#other`): do not treat as a valid ref.
+        continue
+      }
+    }
+
+    // Also trim trailing punctuation on the path itself when no range was present
+    // or if somehow left before `#`.
+    if (range === null) {
+      const cleanPath = path.replace(TRAILING_PUNCT_RE, '')
+      consumedBodyLen = cleanPath.length
+      path = cleanPath
+    }
+
+    if (path.length === 0 || path.includes('..')) {
+      continue
+    }
+
+    if (matchIndex > lastIndex) {
+      segments.push(text.slice(lastIndex, matchIndex))
+    }
+
+    segments.push({
+      ref: formatCanonicalRef(sourceId, path, range),
+      sourceId,
+      path,
+      range,
+    })
+
+    lastIndex = matchIndex + sourceId.length + 1 + consumedBodyLen
+  }
+
+  if (lastIndex < text.length) {
+    segments.push(text.slice(lastIndex))
+  }
+
+  return segments
+}
+
+export function isParsedRef(segment: TextSegment): segment is ParsedRef {
+  return typeof segment !== 'string'
+}

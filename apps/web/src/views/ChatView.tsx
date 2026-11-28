@@ -1,0 +1,404 @@
+import type { ChatEvent, MessageDto, ProviderDto, ThreadDto } from '@corvus/shared'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createThread, getThread, streamTurn } from '../api.ts'
+import { Composer } from '../components/Composer.tsx'
+import { Markdown } from '../components/Markdown.tsx'
+import { ToolCalls } from '../components/ToolCalls.tsx'
+
+type ChatViewProps = {
+  threadId: string | null
+  sourceIds: readonly string[]
+  providers: readonly ProviderDto[]
+  statusLoaded: boolean
+  activeRef: string | null
+  onSelectRef: (ref: string) => void
+  onThreadCreated: (thread: ThreadDto) => void
+  onTurnFinished: () => void
+  onThreadTitleChange: (title: string | null) => void
+}
+
+type LiveTurn = {
+  streaming: boolean
+  text: string
+  events: ChatEvent[]
+  terminalStatus: 'failed' | 'interrupted' | null
+  error: string | null
+}
+
+const IDLE_LIVE_TURN: LiveTurn = {
+  streaming: false,
+  text: '',
+  events: [],
+  terminalStatus: null,
+  error: null,
+}
+
+export function ChatView({
+  threadId,
+  sourceIds,
+  providers,
+  statusLoaded,
+  activeRef,
+  onSelectRef,
+  onThreadCreated,
+  onTurnFinished,
+  onThreadTitleChange,
+}: ChatViewProps) {
+  const [messages, setMessages] = useState<MessageDto[]>([])
+  const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [liveTurn, setLiveTurn] = useState<LiveTurn>(IDLE_LIVE_TURN)
+
+  const streamAbortRef = useRef<AbortController | null>(null)
+  const justCreatedThreadIdRef = useRef<string | null>(null)
+  const messagesEndRef = useRef<HTMLDivElement | null>(null)
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+
+  const scrollToBottomIfNear = useCallback((force: boolean) => {
+    const container = scrollContainerRef.current
+    if (!container) return
+    const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight
+    if (force || distanceFromBottom < 180) {
+      messagesEndRef.current?.scrollIntoView({ behavior: force ? 'smooth' : 'auto' })
+    }
+  }, [])
+
+  useEffect(() => {
+    if (threadId !== null && threadId === justCreatedThreadIdRef.current) {
+      justCreatedThreadIdRef.current = null
+      return
+    }
+
+    // Abort any stream running for a previous thread.
+    if (streamAbortRef.current) {
+      streamAbortRef.current.abort()
+      streamAbortRef.current = null
+    }
+    setLiveTurn(IDLE_LIVE_TURN)
+
+    if (threadId === null) {
+      setMessages([])
+      setLoading(false)
+      setLoadError(null)
+      onThreadTitleChange(null)
+      return
+    }
+
+    const controller = new AbortController()
+    setLoading(true)
+    setLoadError(null)
+
+    getThread(threadId, controller.signal)
+      .then((detail) => {
+        setMessages(detail.messages)
+        onThreadTitleChange(detail.thread.title)
+        setLoading(false)
+      })
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        setMessages([])
+        setLoadError(err instanceof Error ? err.message : 'Failed to load conversation')
+        setLoading(false)
+      })
+
+    return () => controller.abort()
+  }, [threadId, onThreadTitleChange])
+
+  useEffect(() => {
+    return () => {
+      if (streamAbortRef.current) {
+        streamAbortRef.current.abort()
+        streamAbortRef.current = null
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    if (liveTurn.streaming) {
+      scrollToBottomIfNear(false)
+    }
+  }, [liveTurn.streaming, scrollToBottomIfNear])
+
+  const handleStop = useCallback(() => {
+    if (streamAbortRef.current) {
+      streamAbortRef.current.abort()
+    }
+  }, [])
+
+  const handleSend = useCallback(
+    async (text: string) => {
+      if (streamAbortRef.current) return
+
+      const controller = new AbortController()
+      streamAbortRef.current = controller
+
+      let activeThreadId = threadId
+      const optimisticId = -Date.now()
+      const optimisticUserMessage: MessageDto = {
+        id: optimisticId,
+        threadId: activeThreadId ?? 'pending',
+        role: 'user',
+        content: text,
+        events: [],
+        createdAt: new Date().toISOString(),
+      }
+
+      setLoadError(null)
+      setMessages((prev) => [...prev, optimisticUserMessage])
+      setLiveTurn({
+        streaming: true,
+        text: '',
+        events: [],
+        terminalStatus: null,
+        error: null,
+      })
+      requestAnimationFrame(() => scrollToBottomIfNear(true))
+
+      try {
+        if (activeThreadId === null) {
+          const activeProvider = providers.find((p) => p.available)
+          const created = await createThread(activeProvider ? { provider: activeProvider.id } : {})
+          activeThreadId = created.id
+          justCreatedThreadIdRef.current = created.id
+          onThreadCreated(created)
+        }
+
+        let doneStatus: 'completed' | 'interrupted' | 'failed' | null = null
+        let doneError: string | null = null
+        let receivedAssistantMessage = false
+
+        await streamTurn(
+          activeThreadId,
+          { text },
+          (streamEvent) => {
+            if (streamEvent.type === 'user_message') {
+              setMessages((prev) =>
+                prev.map((m) => (m.id === optimisticId ? streamEvent.message : m)),
+              )
+              return
+            }
+
+            if (streamEvent.type === 'event') {
+              const ev = streamEvent.event
+              if (ev.type === 'text') {
+                setLiveTurn((prev) => ({
+                  ...prev,
+                  text: prev.text + ev.text,
+                }))
+                scrollToBottomIfNear(false)
+              } else if (ev.type === 'tool_call' || ev.type === 'tool_result') {
+                setLiveTurn((prev) => ({
+                  ...prev,
+                  events: [...prev.events, ev],
+                }))
+                scrollToBottomIfNear(false)
+              } else if (ev.type === 'done') {
+                doneStatus = ev.status
+                doneError = ev.error ?? null
+                if (ev.status === 'failed' || ev.status === 'interrupted') {
+                  setLiveTurn((prev) => ({
+                    ...prev,
+                    terminalStatus: ev.status === 'failed' ? 'failed' : 'interrupted',
+                    error: ev.error ?? prev.error,
+                  }))
+                }
+              }
+              return
+            }
+
+            if (streamEvent.type === 'assistant_message') {
+              receivedAssistantMessage = true
+              setMessages((prev) => {
+                if (prev.some((m) => m.id === streamEvent.message.id)) {
+                  return prev
+                }
+                return [...prev, streamEvent.message]
+              })
+              setLiveTurn((prev) => ({
+                streaming: false,
+                text: '',
+                events: [],
+                terminalStatus:
+                  doneStatus === 'failed' || doneStatus === 'interrupted'
+                    ? doneStatus
+                    : prev.terminalStatus,
+                error: doneError ?? prev.error,
+              }))
+              scrollToBottomIfNear(false)
+              return
+            }
+
+            if (streamEvent.type === 'error') {
+              setLiveTurn((prev) => ({
+                ...prev,
+                terminalStatus: 'failed',
+                error: streamEvent.error,
+              }))
+            }
+          },
+          controller.signal,
+        )
+
+        if (!receivedAssistantMessage) {
+          setLiveTurn((prev) => ({
+            ...prev,
+            streaming: false,
+          }))
+        }
+      } catch (err: unknown) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          setLiveTurn((prev) => ({
+            ...prev,
+            streaming: false,
+            terminalStatus: 'interrupted',
+            error: prev.error ?? 'Stopped by user',
+          }))
+        } else {
+          const message = err instanceof Error ? err.message : 'Request failed'
+          setLiveTurn((prev) => ({
+            ...prev,
+            streaming: false,
+            terminalStatus: 'failed',
+            error: message,
+          }))
+        }
+      } finally {
+        if (streamAbortRef.current === controller) {
+          streamAbortRef.current = null
+        }
+        onTurnFinished()
+      }
+    },
+    [threadId, providers, onThreadCreated, onTurnFinished, scrollToBottomIfNear],
+  )
+
+  const hasLiveDraft =
+    liveTurn.streaming ||
+    liveTurn.text.length > 0 ||
+    liveTurn.events.length > 0 ||
+    liveTurn.terminalStatus !== null
+
+  const isEmpty = !loading && !loadError && messages.length === 0 && !hasLiveDraft
+
+  const liveAnnouncement = liveTurn.streaming
+    ? 'Corvus is answering…'
+    : liveTurn.terminalStatus === 'failed'
+      ? `Turn failed: ${liveTurn.error ?? 'Unknown error'}`
+      : liveTurn.terminalStatus === 'interrupted'
+        ? 'Response interrupted'
+        : ''
+
+  return (
+    <section className="chat-view" aria-label="Chat">
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement}
+      </div>
+
+      <div className="chat-scroll" ref={scrollContainerRef}>
+        <div className="chat-column">
+          {loading && (
+            <div className="chat-state mono" role="status">
+              Loading conversation…
+            </div>
+          )}
+
+          {loadError && (
+            <div className="inline-alert inline-alert--error" role="alert">
+              <strong>Could not load thread:</strong> {loadError}
+            </div>
+          )}
+
+          {isEmpty && (
+            <div className="chat-empty">
+              <p className="label-mono">STUDY NOTEBOOK</p>
+              <h1 className="chat-empty-heading">Ask about your repo, notes, or latest work.</h1>
+              <p className="chat-empty-body">
+                Answers cite files directly as refs. Click any ref chip to inspect the exact lines
+                beside the conversation.
+              </p>
+            </div>
+          )}
+
+          {messages.map((message) => {
+            if (message.role === 'user') {
+              return (
+                <div key={message.id} className="message-row message-row--user">
+                  <div className="message-bubble message-bubble--user">{message.content}</div>
+                </div>
+              )
+            }
+
+            return (
+              <article key={message.id} className="message-row message-row--assistant">
+                <div className="message-card">
+                  <ToolCalls events={message.events} live={false} />
+                  {message.content.length > 0 ? (
+                    <Markdown
+                      content={message.content}
+                      sourceIds={sourceIds}
+                      activeRef={activeRef}
+                      onSelectRef={onSelectRef}
+                    />
+                  ) : (
+                    <p className="text-muted mono">(no text response)</p>
+                  )}
+                </div>
+              </article>
+            )
+          })}
+
+          {hasLiveDraft && (
+            <article className="message-row message-row--assistant">
+              <div className="message-card message-card--live">
+                <ToolCalls events={liveTurn.events} live={liveTurn.streaming} />
+
+                {liveTurn.text.length > 0 && (
+                  <Markdown
+                    content={liveTurn.text}
+                    sourceIds={sourceIds}
+                    activeRef={activeRef}
+                    onSelectRef={onSelectRef}
+                  />
+                )}
+
+                {liveTurn.streaming && liveTurn.text.length === 0 && (
+                  <div className="streaming-indicator mono">
+                    <span className="streaming-dot" aria-hidden="true" />
+                    <span>Thinking…</span>
+                  </div>
+                )}
+
+                {liveTurn.terminalStatus !== null && (
+                  <div
+                    className={
+                      liveTurn.terminalStatus === 'failed'
+                        ? 'turn-status turn-status--failed'
+                        : 'turn-status turn-status--interrupted'
+                    }
+                    role={liveTurn.terminalStatus === 'failed' ? 'alert' : 'status'}
+                  >
+                    <span className="turn-status-label mono">
+                      {liveTurn.terminalStatus === 'failed' ? 'FAILED' : 'INTERRUPTED'}
+                    </span>
+                    {liveTurn.error && <span className="turn-status-error">{liveTurn.error}</span>}
+                  </div>
+                )}
+              </div>
+            </article>
+          )}
+
+          <div ref={messagesEndRef} />
+        </div>
+      </div>
+
+      <Composer
+        streaming={liveTurn.streaming}
+        showSuggestions={isEmpty}
+        providers={providers}
+        statusLoaded={statusLoaded}
+        onSend={handleSend}
+        onStop={handleStop}
+      />
+    </section>
+  )
+}

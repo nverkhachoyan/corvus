@@ -1,0 +1,173 @@
+import type { ProviderDto } from '@corvus/shared'
+import { ArrowUp, Square } from 'lucide-react'
+import { type FormEvent, type KeyboardEvent, useRef, useState } from 'react'
+
+const SUGGESTED_PROMPTS = [
+  'Where am I?',
+  'What did I do this week?',
+  'Review my latest code',
+] as const
+
+type ComposerProps = {
+  streaming: boolean
+  showSuggestions: boolean
+  providers: readonly ProviderDto[]
+  statusLoaded: boolean
+  onSend: (text: string) => void
+  onStop: () => void
+}
+
+function formatProviderLabel(provider: ProviderDto): string {
+  const detail = provider.detail.trim()
+  if (!detail) return provider.label
+
+  const suffix = `(${provider.label})`
+  if (detail.endsWith(suffix)) {
+    const version = detail.slice(0, detail.length - suffix.length).trim()
+    return version ? `${provider.label} ${version}` : provider.label
+  }
+  if (detail.toLowerCase().startsWith(provider.label.toLowerCase())) {
+    return detail
+  }
+  return `${provider.label} ${detail}`
+}
+
+export function Composer({
+  streaming,
+  showSuggestions,
+  providers,
+  statusLoaded,
+  onSend,
+  onStop,
+}: ComposerProps) {
+  const [text, setText] = useState('')
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  const activeProvider = providers.find((provider) => provider.available) ?? null
+  const unavailableDetail =
+    !activeProvider && providers.length > 0
+      ? providers.map((p) => `${p.label}: ${p.detail}`).join(' · ')
+      : null
+
+  const canSend = !streaming && text.trim().length > 0
+
+  function submitText(value: string): void {
+    const trimmed = value.trim()
+    if (trimmed.length === 0 || streaming) return
+    onSend(trimmed)
+    setText('')
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto'
+    }
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault()
+    submitText(text)
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      submitText(text)
+    }
+  }
+
+  function handleInputChange(nextValue: string): void {
+    setText(nextValue)
+    const el = textareaRef.current
+    if (el) {
+      el.style.height = 'auto'
+      el.style.height = `${Math.min(el.scrollHeight, 200)}px`
+    }
+  }
+
+  return (
+    <div className="composer-region">
+      <div className="composer-inner">
+        {showSuggestions && (
+          <fieldset className="suggested-prompts" aria-label="Suggested prompts">
+            {SUGGESTED_PROMPTS.map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                className="prompt-chip"
+                disabled={streaming}
+                onClick={() => submitText(prompt)}
+              >
+                {prompt}
+              </button>
+            ))}
+          </fieldset>
+        )}
+
+        <form className="composer-form" onSubmit={handleSubmit}>
+          <label className="sr-only" htmlFor="chat-composer-input">
+            Ask Corvus about your study sources
+          </label>
+          <textarea
+            id="chat-composer-input"
+            ref={textareaRef}
+            className="composer-textarea"
+            rows={2}
+            placeholder="Ask about your code, notes, or recent changes…"
+            value={text}
+            disabled={streaming}
+            onChange={(event) => handleInputChange(event.target.value)}
+            onKeyDown={handleKeyDown}
+          />
+
+          <div className="composer-bar">
+            <div className="provider-badge">
+              {activeProvider ? (
+                <>
+                  <span className="status-bead status-bead--success" aria-hidden="true" />
+                  <span className="mono">{formatProviderLabel(activeProvider)}</span>
+                </>
+              ) : statusLoaded ? (
+                <div className="provider-unavailable" role="status">
+                  <span className="status-bead status-bead--danger" aria-hidden="true" />
+                  <span className="provider-unavailable-title">No provider available</span>
+                  {unavailableDetail && (
+                    <span className="provider-unavailable-detail mono" title={unavailableDetail}>
+                      {unavailableDetail}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <span className="mono text-muted">Checking provider…</span>
+              )}
+            </div>
+
+            <div className="composer-actions">
+              <span className="composer-hint mono" aria-hidden="true">
+                Enter to send · Shift+Enter newline
+              </span>
+              {streaming ? (
+                <button
+                  type="button"
+                  className="btn btn--stop"
+                  onClick={onStop}
+                  aria-label="Stop response"
+                >
+                  <Square size={13} aria-hidden="true" />
+                  <span>Stop</span>
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className="btn btn--primary"
+                  disabled={!canSend}
+                  aria-label="Send message"
+                >
+                  <ArrowUp size={14} aria-hidden="true" />
+                  <span>Send</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}

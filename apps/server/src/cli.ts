@@ -9,6 +9,7 @@ import { runChatTurn } from './chat/turn.ts'
 import { loadConfig } from './config.ts'
 import { formatReport, loadEvalSet, runEvalSet } from './evals/run.ts'
 import { formatLines } from './format.ts'
+import { runServe } from './http/serve.ts'
 import { indexSource } from './index/indexer.ts'
 import { search } from './index/search.ts'
 import { runMcpStdio } from './mcp/server.ts'
@@ -48,6 +49,7 @@ Commands:
   providers
   eval <set.yaml> [--provider <id>] [--only <id>]... [--out <report.md>]
   mcp
+  serve [--port <n>] [--host <h>]
   help`
 
 export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promise<number> {
@@ -680,6 +682,10 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
     return 0
   }
 
+  if (command === 'serve') {
+    return runServeCommand(argv.slice(1), db, io)
+  }
+
   io.err(`Unknown command: ${command}\n\n${USAGE}`)
   return 2
 }
@@ -792,6 +798,70 @@ async function runEval(args: string[], db: DatabaseSync, io: CliIo): Promise<num
       io.out(`report written to ${parsed.values.out}`)
     }
     return results.some((r) => r.verdict === 'error') ? 1 : 0
+  } catch (err) {
+    io.err(err instanceof Error ? err.message : String(err))
+    return 1
+  }
+}
+
+function isLoopback(host: string): boolean {
+  return host === 'localhost' || host === '::1' || host === '127.0.0.1' || host.startsWith('127.')
+}
+
+async function runServeCommand(args: string[], db: DatabaseSync, io: CliIo): Promise<number> {
+  let parsed: ReturnType<
+    typeof parseArgs<{
+      options: {
+        port: { type: 'string' }
+        host: { type: 'string' }
+      }
+      allowPositionals: true
+    }>
+  >
+  try {
+    parsed = parseArgs({
+      args,
+      options: {
+        port: { type: 'string' },
+        host: { type: 'string' },
+      },
+      allowPositionals: true,
+    })
+  } catch (err) {
+    io.err(err instanceof Error ? err.message : String(err))
+    return 2
+  }
+
+  if (parsed.positionals.length > 0) {
+    io.err('Usage: corvus serve [--port <n>] [--host <h>]')
+    return 2
+  }
+
+  const config = loadConfig()
+  let port = config.port
+  if (parsed.values.port !== undefined) {
+    port = Number(parsed.values.port)
+    if (!Number.isInteger(port) || port <= 0) {
+      io.err(`Port must be a positive integer, got ${parsed.values.port}`)
+      return 2
+    }
+  }
+
+  const host = parsed.values.host ?? '127.0.0.1'
+  if (!isLoopback(host)) {
+    io.err(`Warning: binding to non-loopback host "${host}" without authentication`)
+  }
+
+  const dataDir = io.dataDir ?? config.dataDir
+  try {
+    await runServe(db, {
+      dataDir,
+      host,
+      port,
+      signal: io.signal,
+      log: io.out,
+    })
+    return 0
   } catch (err) {
     io.err(err instanceof Error ? err.message : String(err))
     return 1

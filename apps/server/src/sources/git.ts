@@ -275,6 +275,19 @@ export async function createGitSource(
         .map((line) => line.slice(1))
     },
 
+    async branch(): Promise<string | null> {
+      try {
+        const out = await runGit(realRoot, ['rev-parse', '--abbrev-ref', 'HEAD'])
+        const trimmed = out.trim()
+        if (trimmed === '' || trimmed === 'HEAD') {
+          return null
+        }
+        return trimmed
+      } catch {
+        return null
+      }
+    },
+
     async changesSince(opts: { sinceSha?: string; limit?: number } = {}): Promise<Changes> {
       const limit = opts.limit ?? DEFAULT_COMMIT_LIMIT
       if (!Number.isSafeInteger(limit) || limit < 0) {

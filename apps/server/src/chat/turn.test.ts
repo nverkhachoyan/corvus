@@ -286,4 +286,30 @@ describe('chat/turn', () => {
     expect(updated?.title).toBe('A'.repeat(60))
     db.close()
   })
+
+  it('calls onUserMessage and onAssistantMessage callbacks with stored rows', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Assistant response' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const thread = createThread(db)
+    let userMsgContent: string | undefined
+    let asstMsgContent: string | undefined
+
+    await runChatTurn(db, provider, thread.id, 'Hello world', {
+      onUserMessage: (m) => {
+        userMsgContent = m.content
+      },
+      onAssistantMessage: (m) => {
+        asstMsgContent = m.content
+      },
+    })
+
+    expect(userMsgContent).toBe('Hello world')
+    expect(asstMsgContent).toBe('Assistant response')
+    db.close()
+  })
 })

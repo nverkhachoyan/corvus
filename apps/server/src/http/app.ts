@@ -1,0 +1,709 @@
+import { existsSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import type { DatabaseSync } from 'node:sqlite'
+import type {
+  AddSourceRequest,
+  CreateThreadRequest,
+  FileDto,
+  IndexResultDto,
+  ListDto,
+  ListEntryDto,
+  MessageDto,
+  ProviderDto,
+  Role,
+  SearchHitDto,
+  SourceDto,
+  StatusDto,
+  ThreadDetailDto,
+  ThreadDto,
+  TurnRequest,
+  TurnStreamEvent,
+} from '@corvus/shared'
+import { serveStatic } from '@hono/node-server/serve-static'
+import { Hono } from 'hono'
+import { streamSSE } from 'hono/streaming'
+import { z } from 'zod'
+import type { Message } from '../chat/threads.ts'
+import { createThread, deleteThread, getMessages, getThread } from '../chat/threads.ts'
+import { runChatTurn } from '../chat/turn.ts'
+import { indexSource } from '../index/indexer.ts'
+import { search } from '../index/search.ts'
+import { pickProvider } from '../providers/index.ts'
+import type { ChatProvider } from '../providers/types.ts'
+import type { SourceKind, SourceRecord } from '../registry.ts'
+import { addSource, getSource, listSources, loadSource, removeSource } from '../registry.ts'
+import { isEnoent } from '../sources/files.ts'
+import { parseRef } from '../sources/refs.ts'
+import type { Ref, Source, SourceConfig } from '../sources/types.ts'
+import type { Watcher } from '../watch/index.ts'
+
+export type AppDependencies = {
+  db: DatabaseSync
+  providers: readonly ChatProvider[]
+  watchers: Map<string, Watcher>
+  startWatcher: (id: string) => Promise<void>
+  webDist?: string
+}
+
+const SOURCE_ID_RE = /^[a-z0-9][a-z0-9-]*$/
+
+function parseListRef(input: string): { sourceId: string; dirPath: string } {
+  const colonIdx = input.indexOf(':')
+  if (colonIdx === -1) {
+    throw new Error(`Malformed ref (missing ':'): ${input}. Use "source:" or "source:dir/path".`)
+  }
+  const sourceId = input.slice(0, colonIdx)
+  if (!SOURCE_ID_RE.test(sourceId)) {
+    throw new Error(`Invalid sourceId in ref: ${sourceId}`)
+  }
+  const rest = input.slice(colonIdx + 1)
+  if (rest.includes('#')) {
+    throw new Error(`Directory ref must not include a line range: ${input}`)
+  }
+  if (rest.includes('\0')) {
+    throw new Error(`Invalid path in ref: ${input}`)
+  }
+  if (rest.startsWith('/')) {
+    throw new Error(`Path must be relative to source root: ${input}`)
+  }
+  const dirPath = rest.replace(/\/+$/, '')
+  if (dirPath.split('/').includes('..')) {
+    throw new Error(`Path must not contain ".." segments: ${input}`)
+  }
+  return { sourceId, dirPath }
+}
+
+function readCount(row: unknown): number {
+  if (typeof row === 'object' && row !== null && 'count' in row) {
+    const val = (row as Record<string, unknown>).count
+    if (typeof val === 'number') {
+      return val
+    }
+  }
+  return 0
+}
+
+function toMessageDto(m: Message): MessageDto {
+  return {
+    id: m.id,
+    threadId: m.threadId,
+    role: m.role,
+    content: m.content,
+    events: m.events ?? [],
+    createdAt: m.createdAt,
+  }
+}
+
+export function createApp(deps: AppDependencies): Hono {
+  const app = new Hono()
+
+  let cachedProviders: ProviderDto[] | null = null
+  let cacheExpiresAt = 0
+
+  async function getDetectedProviders(): Promise<ProviderDto[]> {
+    const now = Date.now()
+    if (cachedProviders !== null && now < cacheExpiresAt) {
+      return cachedProviders
+    }
+    const results = await Promise.all(
+      deps.providers.map(async (provider) => {
+        const detection = await provider.detect()
+        return {
+          id: provider.id,
+          label: provider.label,
+          available: detection.available,
+          detail: detection.detail,
+        }
+      }),
+    )
+    cachedProviders = results
+    cacheExpiresAt = now + 60_000
+    return results
+  }
+
+  async function buildSourceDto(record: SourceRecord): Promise<SourceDto> {
+    const filesRow = deps.db
+      .prepare('SELECT COUNT(DISTINCT path) AS count FROM chunks WHERE source_id = ?')
+      .get(record.id)
+    const chunksRow = deps.db
+      .prepare('SELECT COUNT(*) AS count FROM chunks WHERE source_id = ?')
+      .get(record.id)
+
+    const files = readCount(filesRow)
+    const chunks = readCount(chunksRow)
+
+    let gitInfo: SourceDto['git'] = null
+    if (record.kind === 'git') {
+      try {
+        const source = await loadSource(deps.db, record.id)
+        const changes = source.changesSince ? await source.changesSince({ limit: 1 }) : null
+        const branch = source.branch ? await source.branch() : null
+        gitInfo = {
+          branch: branch ?? null,
+          head: changes?.head ?? null,
+          uncommitted: changes ? changes.uncommitted.length : 0,
+        }
+      } catch {
+        gitInfo = {
+          branch: null,
+          head: null,
+          uncommitted: 0,
+        }
+      }
+    }
+
+    return {
+      id: record.id,
+      kind: record.kind,
+      rootPath: record.rootPath,
+      roles: record.config.roles ?? [],
+      ignore: record.config.ignore ?? [],
+      lastIndexedAt: record.lastIndexedAt,
+      files,
+      chunks,
+      git: gitInfo,
+      watching: deps.watchers.has(record.id),
+    }
+  }
+
+  const activeTurns = new Set<string>()
+
+  // 1. GET /api/status
+  app.get('/api/status', async (c) => {
+    const sources = listSources(deps.db)
+    const sourceDtos = await Promise.all(sources.map((s) => buildSourceDto(s)))
+    const providers = await getDetectedProviders()
+    const status: StatusDto = {
+      sources: sourceDtos,
+      providers,
+    }
+    return c.json(status)
+  })
+
+  // 2. GET /api/providers
+  app.get('/api/providers', async (c) => {
+    const providers = await getDetectedProviders()
+    return c.json(providers)
+  })
+
+  // 3. Sources: GET, POST, DELETE, POST /:id/index
+  app.get('/api/sources', async (c) => {
+    const sources = listSources(deps.db)
+    const sourceDtos = await Promise.all(sources.map((s) => buildSourceDto(s)))
+    return c.json(sourceDtos)
+  })
+
+  const AddSourceSchema = z.object({
+    id: z.string().regex(SOURCE_ID_RE, 'Invalid source id'),
+    path: z.string().min(1, 'Path is required'),
+    kind: z.enum(['git', 'folder']).optional(),
+    ignore: z.array(z.string()).optional(),
+    roles: z
+      .array(
+        z.object({
+          glob: z.string().min(1),
+          role: z.enum(['reference', 'work', 'progress']),
+        }),
+      )
+      .optional(),
+  })
+
+  app.post('/api/sources', async (c) => {
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400)
+    }
+
+    const parseResult = AddSourceSchema.safeParse(body)
+    if (!parseResult.success) {
+      return c.json({ error: parseResult.error.issues[0]?.message ?? 'Invalid request body' }, 400)
+    }
+
+    const reqData: AddSourceRequest = parseResult.data
+    const rootPath = resolve(reqData.path)
+    if (!existsSync(rootPath)) {
+      return c.json({ error: `Path does not exist: ${reqData.path}` }, 400)
+    }
+
+    const kind: SourceKind = reqData.kind ?? (existsSync(join(rootPath, '.git')) ? 'git' : 'folder')
+    const config: SourceConfig = {}
+    if (reqData.ignore && reqData.ignore.length > 0) {
+      config.ignore = reqData.ignore
+    }
+    if (reqData.roles && reqData.roles.length > 0) {
+      config.roles = reqData.roles
+    }
+
+    let source: Source
+    try {
+      source = await addSource(deps.db, { id: reqData.id, kind, rootPath, config })
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+
+    try {
+      await indexSource(deps.db, source)
+    } catch (err) {
+      return c.json(
+        { error: `Indexing failed: ${err instanceof Error ? err.message : String(err)}` },
+        500,
+      )
+    }
+
+    try {
+      await deps.startWatcher(reqData.id)
+    } catch {
+      // Continue even if watcher start failed
+    }
+
+    const record = getSource(deps.db, reqData.id)
+    if (!record) {
+      return c.json({ error: 'Source registered but not found' }, 500)
+    }
+
+    const sourceDto = await buildSourceDto(record)
+    return c.json(sourceDto, 201)
+  })
+
+  app.delete('/api/sources/:id', async (c) => {
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (!record) {
+      return c.json({ error: `Unknown source: ${id}` }, 404)
+    }
+    const watcher = deps.watchers.get(id)
+    if (watcher) {
+      await watcher.close()
+      deps.watchers.delete(id)
+    }
+    removeSource(deps.db, id)
+    return c.json({ ok: true })
+  })
+
+  app.post('/api/sources/:id/index', async (c) => {
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (!record) {
+      return c.json({ error: `Unknown source: ${id}` }, 404)
+    }
+    try {
+      const source = await loadSource(deps.db, id)
+      const start = performance.now()
+      const stats = await indexSource(deps.db, source)
+      const durationMs = Math.round(performance.now() - start)
+      const result: IndexResultDto = {
+        added: stats.added,
+        updated: stats.updated,
+        removed: stats.removed,
+        unchanged: stats.unchanged,
+        chunks: stats.chunks,
+        durationMs,
+      }
+      return c.json(result)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
+    }
+  })
+
+  // 4. GET /api/files?ref=
+  app.get('/api/files', async (c) => {
+    const refQuery = c.req.query('ref')
+    if (!refQuery) {
+      return c.json({ error: 'Missing ref parameter' }, 400)
+    }
+
+    let parsed: Ref
+    try {
+      parsed = parseRef(refQuery)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+
+    const record = getSource(deps.db, parsed.sourceId)
+    if (!record) {
+      return c.json({ error: `Unknown source: ${parsed.sourceId}` }, 404)
+    }
+
+    let source: Source
+    try {
+      source = await loadSource(deps.db, parsed.sourceId)
+    } catch (_err) {
+      return c.json({ error: `Cannot load source: ${parsed.sourceId}` }, 500)
+    }
+
+    try {
+      const text = await source.read(parsed.path)
+      const totalLines =
+        text.length === 0 ? 0 : (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n').length
+      const fileDto: FileDto = {
+        ref: refQuery,
+        sourceId: parsed.sourceId,
+        path: parsed.path,
+        text,
+        totalLines,
+        range: parsed.range ? { start: parsed.range.start, end: parsed.range.end } : null,
+      }
+      return c.json(fileDto)
+    } catch (err) {
+      if (isEnoent(err)) {
+        return c.json({ error: `File not found: ${parsed.path}` }, 404)
+      }
+      const msg = err instanceof Error ? err.message : String(err)
+      if (
+        msg.includes('..') ||
+        msg.includes('traverses outside') ||
+        msg.includes('resolves outside')
+      ) {
+        return c.json(
+          { error: 'Invalid path: path cannot contain ".." or escape source root' },
+          400,
+        )
+      }
+      if (
+        msg.includes('is not a regular file') ||
+        (typeof err === 'object' &&
+          err !== null &&
+          'code' in err &&
+          (err as { code?: string }).code === 'EISDIR')
+      ) {
+        return c.json({ error: `Path is not a regular file: ${parsed.path}` }, 400)
+      }
+      if (msg.includes('exceeds maxFileBytes')) {
+        return c.json({ error: 'File exceeds maximum allowed size' }, 400)
+      }
+      if (msg.includes('binary file')) {
+        return c.json({ error: `Refusing to read binary file: ${parsed.path}` }, 400)
+      }
+      return c.json({ error: `Cannot read file: ${parsed.path}` }, 400)
+    }
+  })
+
+  // 5. GET /api/list?ref=
+  app.get('/api/list', async (c) => {
+    const refQuery = c.req.query('ref')
+    if (!refQuery) {
+      return c.json({ error: 'Missing ref parameter' }, 400)
+    }
+
+    let parsed: { sourceId: string; dirPath: string }
+    try {
+      parsed = parseListRef(refQuery)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+
+    const record = getSource(deps.db, parsed.sourceId)
+    if (!record) {
+      return c.json({ error: `Unknown source: ${parsed.sourceId}` }, 404)
+    }
+
+    let source: Source
+    try {
+      source = await loadSource(deps.db, parsed.sourceId)
+    } catch (_err) {
+      return c.json({ error: `Cannot load source: ${parsed.sourceId}` }, 500)
+    }
+
+    const entries = await source.list()
+    const prefix = parsed.dirPath === '' ? '' : `${parsed.dirPath}/`
+    const dirMap = new Map<string, ListEntryDto>()
+    const fileList: ListEntryDto[] = []
+
+    for (const entry of entries) {
+      if (prefix !== '' && !entry.path.startsWith(prefix)) {
+        continue
+      }
+      const rest = entry.path.slice(prefix.length)
+      const slashIdx = rest.indexOf('/')
+      if (slashIdx === -1) {
+        fileList.push({
+          name: rest,
+          path: entry.path,
+          kind: 'file',
+          size: entry.size,
+        })
+      } else {
+        const dirName = rest.slice(0, slashIdx)
+        const dirRelPath = prefix === '' ? dirName : `${parsed.dirPath}/${dirName}`
+        if (!dirMap.has(dirName)) {
+          dirMap.set(dirName, {
+            name: dirName,
+            path: dirRelPath,
+            kind: 'dir',
+          })
+        }
+      }
+    }
+
+    const sortedDirs = [...dirMap.values()].sort((a, b) => a.name.localeCompare(b.name))
+    fileList.sort((a, b) => a.name.localeCompare(b.name))
+
+    const listDto: ListDto = {
+      ref: refQuery,
+      entries: [...sortedDirs, ...fileList],
+    }
+    return c.json(listDto)
+  })
+
+  // 6. GET /api/search?q=&role=&source=&limit=
+  app.get('/api/search', (c) => {
+    const q = c.req.query('q') ?? ''
+
+    const roleParams = c.req.queries('role')
+    let roles: Role[] | undefined
+    if (roleParams && roleParams.length > 0) {
+      roles = []
+      for (const r of roleParams) {
+        if (r !== 'reference' && r !== 'work' && r !== 'progress') {
+          return c.json({ error: `Invalid role: ${r}` }, 400)
+        }
+        roles.push(r)
+      }
+    }
+
+    const sourceParams = c.req.queries('source')
+    const sourceIds = sourceParams && sourceParams.length > 0 ? sourceParams : undefined
+
+    const limitStr = c.req.query('limit')
+    let limit: number | undefined
+    if (limitStr !== undefined) {
+      limit = Number(limitStr)
+      if (!Number.isInteger(limit) || limit <= 0) {
+        return c.json({ error: 'Limit must be a positive integer' }, 400)
+      }
+    }
+
+    const hits = search(deps.db, q, {
+      sourceIds,
+      roles,
+      limit,
+    })
+    const hitDtos: SearchHitDto[] = hits.map((hit) => ({
+      ref: hit.ref,
+      sourceId: hit.sourceId,
+      path: hit.path,
+      startLine: hit.startLine,
+      endLine: hit.endLine,
+      heading: hit.heading,
+      role: hit.role,
+      snippet: hit.snippet,
+      score: hit.score,
+    }))
+    return c.json(hitDtos)
+  })
+
+  // 7. Threads: GET, POST, GET :id, DELETE :id
+  app.get('/api/threads', (c) => {
+    const limitStr = c.req.query('limit')
+    let limit: number | undefined
+    if (limitStr !== undefined) {
+      limit = Number(limitStr)
+      if (!Number.isInteger(limit) || limit <= 0) {
+        return c.json({ error: 'Limit must be a positive integer' }, 400)
+      }
+    }
+
+    const sql = `
+      SELECT
+        t.id,
+        t.title,
+        t.provider,
+        t.created_at,
+        COALESCE(MAX(m.created_at), t.created_at) AS updated_at
+      FROM threads t
+      LEFT JOIN messages m ON m.thread_id = t.id
+      GROUP BY t.id
+      ORDER BY updated_at DESC
+      ${limit !== undefined ? 'LIMIT ?' : ''}
+    `
+    const rows = limit !== undefined ? deps.db.prepare(sql).all(limit) : deps.db.prepare(sql).all()
+    const threads: ThreadDto[] = rows.map((row) => {
+      const r = row as Record<string, unknown>
+      return {
+        id: String(r.id),
+        title: r.title !== null && r.title !== undefined ? String(r.title) : null,
+        provider: r.provider !== null && r.provider !== undefined ? String(r.provider) : null,
+        createdAt: String(r.created_at),
+        updatedAt: String(r.updated_at),
+      }
+    })
+    return c.json(threads)
+  })
+
+  const CreateThreadSchema = z.object({
+    provider: z.string().optional(),
+  })
+
+  app.post('/api/threads', async (c) => {
+    let body: unknown = {}
+    try {
+      const text = await c.req.text()
+      if (text.trim().length > 0) {
+        body = JSON.parse(text)
+      }
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400)
+    }
+
+    const parseResult = CreateThreadSchema.safeParse(body)
+    if (!parseResult.success) {
+      return c.json({ error: parseResult.error.issues[0]?.message ?? 'Invalid body' }, 400)
+    }
+
+    const reqData: CreateThreadRequest = parseResult.data
+    const thread = createThread(deps.db, { provider: reqData.provider })
+    const threadDto: ThreadDto = {
+      id: thread.id,
+      title: thread.title,
+      provider: thread.provider,
+      createdAt: thread.createdAt,
+      updatedAt: thread.createdAt,
+    }
+    return c.json(threadDto, 201)
+  })
+
+  app.get('/api/threads/:id', (c) => {
+    const id = c.req.param('id')
+    const thread = getThread(deps.db, id)
+    if (!thread) {
+      return c.json({ error: `Thread not found: ${id}` }, 404)
+    }
+    const messages = getMessages(deps.db, id)
+    const messageDtos = messages.map(toMessageDto)
+    const lastMsg = messageDtos[messageDtos.length - 1]
+    const updatedAt = lastMsg ? lastMsg.createdAt : thread.createdAt
+    const threadDto: ThreadDto = {
+      id: thread.id,
+      title: thread.title,
+      provider: thread.provider,
+      createdAt: thread.createdAt,
+      updatedAt,
+    }
+    const detail: ThreadDetailDto = {
+      thread: threadDto,
+      messages: messageDtos,
+    }
+    return c.json(detail)
+  })
+
+  app.delete('/api/threads/:id', (c) => {
+    const id = c.req.param('id')
+    const thread = getThread(deps.db, id)
+    if (!thread) {
+      return c.json({ error: `Thread not found: ${id}` }, 404)
+    }
+    deleteThread(deps.db, id)
+    return c.json({ ok: true })
+  })
+
+  // 8. POST /api/threads/:id/turn (TurnRequest) → SSE
+  const TurnRequestSchema = z.object({
+    text: z.string().min(1, 'Text cannot be empty'),
+    provider: z.string().optional(),
+  })
+
+  app.post('/api/threads/:id/turn', async (c) => {
+    const id = c.req.param('id')
+    const thread = getThread(deps.db, id)
+    if (!thread) {
+      return c.json({ error: `Thread not found: ${id}` }, 404)
+    }
+
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400)
+    }
+
+    const parseResult = TurnRequestSchema.safeParse(body)
+    if (!parseResult.success) {
+      return c.json({ error: parseResult.error.issues[0]?.message ?? 'Invalid body' }, 400)
+    }
+
+    if (activeTurns.has(id)) {
+      return c.json({ error: `A turn is already in progress for thread: ${id}` }, 409)
+    }
+
+    const turnReq: TurnRequest = parseResult.data
+    let provider: ChatProvider
+    try {
+      provider = await pickProvider(
+        deps.providers,
+        turnReq.provider ?? thread.provider ?? undefined,
+      )
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+
+    activeTurns.add(id)
+
+    return streamSSE(c, async (stream) => {
+      const abortController = new AbortController()
+      stream.onAbort(() => {
+        abortController.abort()
+      })
+
+      try {
+        await runChatTurn(deps.db, provider, id, turnReq.text, {
+          signal: abortController.signal,
+          onUserMessage: async (m) => {
+            const event: TurnStreamEvent = {
+              type: 'user_message',
+              message: toMessageDto(m),
+            }
+            await stream.writeSSE({ data: JSON.stringify(event) })
+          },
+          onEvent: async (e) => {
+            const event: TurnStreamEvent = {
+              type: 'event',
+              event: e,
+            }
+            await stream.writeSSE({ data: JSON.stringify(event) })
+          },
+          onAssistantMessage: async (m) => {
+            const event: TurnStreamEvent = {
+              type: 'assistant_message',
+              message: toMessageDto(m),
+            }
+            await stream.writeSSE({ data: JSON.stringify(event) })
+          },
+        })
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err)
+        try {
+          const errorEvent: TurnStreamEvent = {
+            type: 'error',
+            error: errMsg,
+          }
+          await stream.writeSSE({ data: JSON.stringify(errorEvent) })
+        } catch {
+          // Client may have disconnected
+        }
+      } finally {
+        activeTurns.delete(id)
+      }
+    })
+  })
+
+  // Unknown /api routes → 404 JSON
+  app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
+  app.all('/api', (c) => c.json({ error: 'Not found' }, 404))
+
+  // Static files and SPA fallback
+  if (deps.webDist && existsSync(deps.webDist)) {
+    const root = deps.webDist
+    const indexPath = join(root, 'index.html')
+    app.use('*', serveStatic({ root }))
+    if (existsSync(indexPath)) {
+      app.get('*', serveStatic({ path: indexPath }))
+    }
+  }
+
+  // Final 404 handler for any unhandled routes
+  app.notFound((c) => c.json({ error: 'Not found' }, 404))
+
+  return app
+}

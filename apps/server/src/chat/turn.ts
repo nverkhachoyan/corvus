@@ -3,9 +3,14 @@ import { buildDigest } from '../agent/digest.ts'
 import { buildSystemPrompt } from '../agent/prompt.ts'
 import { createToolContext } from '../agent/tools.ts'
 import type { ChatEvent, ChatHistoryMessage, ChatProvider } from '../providers/types.ts'
+import type { Message } from './threads.ts'
 import { addMessage, getMessages, getThread, updateThread } from './threads.ts'
 
-export type TurnCallbacks = { onEvent?: (e: ChatEvent) => void }
+export type TurnCallbacks = {
+  onEvent?: (e: ChatEvent) => unknown
+  onUserMessage?: (m: Message) => unknown
+  onAssistantMessage?: (m: Message) => unknown
+}
 
 export function isSessionNotFoundError(error: string | undefined): boolean {
   if (!error) return false
@@ -50,7 +55,8 @@ export async function runChatTurn(
   }))
 
   // Store the user message first
-  addMessage(db, threadId, { role: 'user', content: userText })
+  const userMessage = addMessage(db, threadId, { role: 'user', content: userText })
+  await opts?.onUserMessage?.(userMessage)
 
   // Build the digest with buildDigest(db, loadSource, { lastSeen: thread.lastSeen })
   // and the system prompt with buildSystemPrompt
@@ -96,7 +102,7 @@ export async function runChatTurn(
           }
         }
 
-        opts?.onEvent?.(event)
+        await opts?.onEvent?.(event)
         events.push(event)
 
         if (event.type === 'text') {
@@ -119,6 +125,9 @@ export async function runChatTurn(
           sessionNotFound: true,
         }
       }
+      const doneEvent: ChatEvent = { type: 'done', status: 'failed', error: errMsg }
+      await opts?.onEvent?.(doneEvent)
+      events.push(doneEvent)
       return {
         text,
         events,
@@ -149,11 +158,12 @@ export async function runChatTurn(
   const toolEvents = result.events.filter((e) => e.type === 'tool_call' || e.type === 'tool_result')
 
   if (result.status === 'completed') {
-    addMessage(db, threadId, {
+    const assistantMessage = addMessage(db, threadId, {
       role: 'assistant',
       content: result.text,
       events: toolEvents.length > 0 ? toolEvents : null,
     })
+    await opts?.onAssistantMessage?.(assistantMessage)
     updateThread(db, threadId, { lastSeen: digest.heads })
     return {
       text: result.text,
@@ -165,11 +175,12 @@ export async function runChatTurn(
   // On failed/interrupted still store whatever text arrived (if any) as an assistant message
   // and return the error; don't update lastSeen.
   if (result.text.length > 0) {
-    addMessage(db, threadId, {
+    const assistantMessage = addMessage(db, threadId, {
       role: 'assistant',
       content: result.text,
       events: toolEvents.length > 0 ? toolEvents : null,
     })
+    await opts?.onAssistantMessage?.(assistantMessage)
   }
 
   return {

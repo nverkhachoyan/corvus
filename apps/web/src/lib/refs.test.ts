@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest'
+import { splitRefs } from './refs.ts'
+
+describe('splitRefs', () => {
+  const sources = ['sysprog', 'notes']
+
+  it('parses a ref in plain text with a line range', () => {
+    const result = splitRefs(
+      'See sysprog:exercises/chapter05/last-buffered/main.c#L302-349 for details',
+      sources,
+    )
+    expect(result).toEqual([
+      'See ',
+      {
+        ref: 'sysprog:exercises/chapter05/last-buffered/main.c#L302-349',
+        sourceId: 'sysprog',
+        path: 'exercises/chapter05/last-buffered/main.c',
+        range: { start: 302, end: 349 },
+      },
+      ' for details',
+    ])
+  })
+
+  it('handles backticked refs and preserves surrounding backticks in raw text', () => {
+    const result = splitRefs('Inspect `sysprog:main.c#L10` next.', sources)
+    expect(result).toEqual([
+      'Inspect `',
+      {
+        ref: 'sysprog:main.c#L10',
+        sourceId: 'sysprog',
+        path: 'main.c',
+        range: { start: 10, end: 10 },
+      },
+      '` next.',
+    ])
+  })
+
+  it('supports GitHub-style #L1-L9 ranges and canonicalizes ref', () => {
+    const result = splitRefs('Look at sysprog:src/buf.c#L1-L9', sources)
+    expect(result).toEqual([
+      'Look at ',
+      {
+        ref: 'sysprog:src/buf.c#L1-9',
+        sourceId: 'sysprog',
+        path: 'src/buf.c',
+        range: { start: 1, end: 9 },
+      },
+    ])
+  })
+
+  it('trims trailing punctuation and excludes surrounding parens/brackets', () => {
+    const result = splitRefs(
+      '(see sysprog:README.md, notes:ch05/io.md#L12-20; and sysprog:Makefile.)',
+      sources,
+    )
+    expect(result).toEqual([
+      '(see ',
+      {
+        ref: 'sysprog:README.md',
+        sourceId: 'sysprog',
+        path: 'README.md',
+        range: null,
+      },
+      ', ',
+      {
+        ref: 'notes:ch05/io.md#L12-20',
+        sourceId: 'notes',
+        path: 'ch05/io.md',
+        range: { start: 12, end: 20 },
+      },
+      '; and ',
+      {
+        ref: 'sysprog:Makefile',
+        sourceId: 'sysprog',
+        path: 'Makefile',
+        range: null,
+      },
+      '.)',
+    ])
+  })
+
+  it('ignores unknown source ids and embedded prefixes', () => {
+    const result = splitRefs(
+      'Check unknown:main.c, https://example.com, my-sysprog:main.c, and sysprog:ok.c',
+      sources,
+    )
+    expect(result).toEqual([
+      'Check unknown:main.c, https://example.com, my-sysprog:main.c, and ',
+      {
+        ref: 'sysprog:ok.c',
+        sourceId: 'sysprog',
+        path: 'ok.c',
+        range: null,
+      },
+    ])
+  })
+
+  it('matches multiple refs on the same line', () => {
+    const result = splitRefs('Compare sysprog:a.c#L1-5 vs sysprog:b.c#L6-10!', sources)
+    expect(result).toEqual([
+      'Compare ',
+      {
+        ref: 'sysprog:a.c#L1-5',
+        sourceId: 'sysprog',
+        path: 'a.c',
+        range: { start: 1, end: 5 },
+      },
+      ' vs ',
+      {
+        ref: 'sysprog:b.c#L6-10',
+        sourceId: 'sysprog',
+        path: 'b.c',
+        range: { start: 6, end: 10 },
+      },
+      '!',
+    ])
+  })
+
+  it('ignores invalid line ranges and empty or unsafe paths', () => {
+    const result = splitRefs(
+      'Bad sysprog:a.c#L20-10 and sysprog:a.c#L0 and sysprog://host and sysprog:../secret',
+      sources,
+    )
+    expect(result).toEqual([
+      'Bad sysprog:a.c#L20-10 and sysprog:a.c#L0 and sysprog://host and sysprog:../secret',
+    ])
+  })
+
+  it('prefers longer source id when one is a prefix of another', () => {
+    const result = splitRefs('sysprog-extra:main.c and sysprog:main.c', [
+      'sysprog',
+      'sysprog-extra',
+    ])
+    expect(result).toEqual([
+      {
+        ref: 'sysprog-extra:main.c',
+        sourceId: 'sysprog-extra',
+        path: 'main.c',
+        range: null,
+      },
+      ' and ',
+      {
+        ref: 'sysprog:main.c',
+        sourceId: 'sysprog',
+        path: 'main.c',
+        range: null,
+      },
+    ])
+  })
+})

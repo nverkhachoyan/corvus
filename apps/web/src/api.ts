@@ -1,0 +1,223 @@
+import type {
+  AddSourceRequest,
+  ApiError,
+  CreateThreadRequest,
+  FileDto,
+  IndexResultDto,
+  ListDto,
+  ProviderDto,
+  Role,
+  SearchHitDto,
+  SourceDto,
+  StatusDto,
+  ThreadDetailDto,
+  ThreadDto,
+  TurnRequest,
+  TurnStreamEvent,
+} from '@corvus/shared'
+import { createSseParser } from './lib/sse.ts'
+
+export class HttpError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'HttpError'
+    this.status = status
+  }
+}
+
+async function readErrorMessage(response: Response): Promise<string> {
+  const contentType = response.headers.get('content-type') ?? ''
+  if (contentType.includes('application/json')) {
+    try {
+      const parsed: unknown = await response.json()
+      if (
+        typeof parsed === 'object' &&
+        parsed !== null &&
+        'error' in parsed &&
+        typeof (parsed as ApiError).error === 'string' &&
+        (parsed as ApiError).error.length > 0
+      ) {
+        return (parsed as ApiError).error
+      }
+    } catch {
+      // Fall through to status text.
+    }
+  } else {
+    try {
+      const text = (await response.text()).trim()
+      if (text.length > 0 && text.length < 300) {
+        return text
+      }
+    } catch {
+      // Fall through to status text.
+    }
+  }
+  return `${response.status} ${response.statusText || 'Request failed'}`
+}
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      ...(init?.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...init?.headers,
+    },
+  })
+  if (!response.ok) {
+    throw new HttpError(response.status, await readErrorMessage(response))
+  }
+  return (await response.json()) as T
+}
+
+async function requestVoid(url: string, init?: RequestInit): Promise<void> {
+  const response = await fetch(url, init)
+  if (!response.ok) {
+    throw new HttpError(response.status, await readErrorMessage(response))
+  }
+}
+
+export function getStatus(signal?: AbortSignal): Promise<StatusDto> {
+  return requestJson<StatusDto>('/api/status', { signal })
+}
+
+export function listProviders(signal?: AbortSignal): Promise<ProviderDto[]> {
+  return requestJson<ProviderDto[]>('/api/providers', { signal })
+}
+
+export function listSources(signal?: AbortSignal): Promise<SourceDto[]> {
+  return requestJson<SourceDto[]>('/api/sources', { signal })
+}
+
+export function addSource(body: AddSourceRequest): Promise<SourceDto> {
+  return requestJson<SourceDto>('/api/sources', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function reindexSource(id: string): Promise<IndexResultDto> {
+  return requestJson<IndexResultDto>(`/api/sources/${encodeURIComponent(id)}/index`, {
+    method: 'POST',
+  })
+}
+
+export function removeSource(id: string): Promise<void> {
+  return requestVoid(`/api/sources/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function getFile(ref: string, signal?: AbortSignal): Promise<FileDto> {
+  const params = new URLSearchParams({ ref })
+  return requestJson<FileDto>(`/api/files?${params.toString()}`, { signal })
+}
+
+export function listDirectory(ref: string, signal?: AbortSignal): Promise<ListDto> {
+  const params = new URLSearchParams({ ref })
+  return requestJson<ListDto>(`/api/list?${params.toString()}`, { signal })
+}
+
+export function searchSources(
+  params: {
+    query: string
+    roles?: Role[]
+    sources?: string[]
+    limit?: number
+  },
+  signal?: AbortSignal,
+): Promise<SearchHitDto[]> {
+  const qs = new URLSearchParams({ q: params.query })
+  if (params.roles) {
+    for (const role of params.roles) {
+      qs.append('role', role)
+    }
+  }
+  if (params.sources) {
+    for (const source of params.sources) {
+      qs.append('source', source)
+    }
+  }
+  if (params.limit !== undefined) {
+    qs.set('limit', String(params.limit))
+  }
+  return requestJson<SearchHitDto[]>(`/api/search?${qs.toString()}`, { signal })
+}
+
+export function listThreads(signal?: AbortSignal): Promise<ThreadDto[]> {
+  return requestJson<ThreadDto[]>('/api/threads', { signal })
+}
+
+export function createThread(body: CreateThreadRequest = {}): Promise<ThreadDto> {
+  return requestJson<ThreadDto>('/api/threads', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function getThread(id: string, signal?: AbortSignal): Promise<ThreadDetailDto> {
+  return requestJson<ThreadDetailDto>(`/api/threads/${encodeURIComponent(id)}`, { signal })
+}
+
+export function deleteThread(id: string): Promise<void> {
+  return requestVoid(`/api/threads/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+
+export async function streamTurn(
+  threadId: string,
+  body: TurnRequest,
+  onEvent: (event: TurnStreamEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(`/api/threads/${encodeURIComponent(threadId)}/turn`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    },
+    body: JSON.stringify(body),
+    signal,
+  })
+
+  if (!response.ok) {
+    throw new HttpError(response.status, await readErrorMessage(response))
+  }
+
+  if (!response.body) {
+    throw new Error('Server returned an empty stream')
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  const parser = createSseParser((message) => {
+    if (message.data.trim().length === 0) return
+    let parsed: TurnStreamEvent
+    try {
+      parsed = JSON.parse(message.data) as TurnStreamEvent
+    } catch {
+      return
+    }
+    onEvent(parsed)
+  })
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      if (value) {
+        parser.feed(decoder.decode(value, { stream: true }))
+      }
+    }
+    const tail = decoder.decode()
+    if (tail.length > 0) {
+      parser.feed(tail)
+    }
+    parser.end()
+  } finally {
+    reader.releaseLock()
+  }
+}

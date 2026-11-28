@@ -201,6 +201,10 @@ export function listThreads(db: DatabaseSync, limit?: number): Thread[] {
   return result
 }
 
+export function deleteThread(db: DatabaseSync, id: string): boolean {
+  return db.prepare('DELETE FROM threads WHERE id = ?').run(id).changes > 0
+}
+
 export function addMessage(
   db: DatabaseSync,
   threadId: string,

@@ -38,4 +38,5 @@ export interface Source {
   changesSince?(opts: { sinceSha?: string; limit?: number }): Promise<Changes>
   /** Lines added to `path` by its latest change: uncommitted edits, else its last commit. */
   latestAdditions?(path: string): Promise<string[]>
+  branch?(): Promise<string | null>
 }

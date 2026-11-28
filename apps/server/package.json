@@ -11,10 +11,12 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
+    "@corvus/shared": "workspace:*",
+    "@hono/node-server": "2.1.11",
     "@modelcontextprotocol/sdk": "1.32.2",
     "chokidar": "6.0.0",
+    "hono": "4.13.23",
     "yaml": "2.9.0",
-    "zod": "4.6.7",
-    "@corvus/shared": "workspace:*"
+    "zod": "4.6.7"
   }
 }
