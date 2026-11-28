@@ -1208,4 +1208,131 @@ describe('HTTP API (app.ts)', () => {
     expect(missingDetail.provenance[0]?.missing).toBe(true)
     expect(missingDetail.provenance[0]?.currentVersion).toBeNull()
   })
+
+  it('skips probing models/fastMode for unavailable providers and handles multi-provider switching', async () => {
+    const db = openMemoryDb()
+
+    let unavailableProbeCalls = 0
+    let unavailableFastModeCalls = 0
+    const unavailableProvider: ChatProvider = {
+      id: 'codex',
+      label: 'Codex',
+      detect: async () => ({ available: false, detail: "Codex CLI ('codex') not found in PATH" }),
+      listModels: async (opts) => {
+        if (opts?.probe !== false) unavailableProbeCalls += 1
+        return [{ id: 'default', label: 'Default' }]
+      },
+      fastModeUnavailable: async () => {
+        unavailableFastModeCalls += 1
+        return null
+      },
+      async *turn() {
+        yield { type: 'done', status: 'failed', error: 'unavailable' }
+      },
+    }
+
+    const providerA = new FakeChatProvider()
+    providerA.scriptedResponses.push(async function* () {
+      yield { type: 'session', sessionId: 'sess-from-a' }
+      yield { type: 'model', model: 'sonnet-5' }
+      yield { type: 'text', text: 'Answer from A' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const providerBCalls: TurnInput[] = []
+    const providerB: ChatProvider = {
+      id: 'grok',
+      label: 'Grok CLI',
+      detect: async () => ({ available: true, detail: 'grok 1.0.92' }),
+      listModels: async () => [
+        { id: 'default', label: 'Default', efforts: ['low', 'high'] },
+        { id: 'grok-4.7', label: 'Grok 4.7', efforts: ['low', 'high'] },
+      ],
+      async *turn(input) {
+        providerBCalls.push(input)
+        yield { type: 'session', sessionId: 'sess-from-grok' }
+        yield { type: 'model', model: 'grok-4.7' }
+        yield { type: 'text', text: 'Answer from Grok' }
+        yield { type: 'done', status: 'completed' }
+      },
+    }
+
+    const app = createApp({
+      db,
+      providers: [providerA, unavailableProvider, providerB],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    // /api/providers skips probing unavailable providers.
+    const providersRes = await app.request('/api/providers')
+    expect(providersRes.status).toBe(200)
+    const providersList = (await providersRes.json()) as ProviderDto[]
+    expect(providersList.map((p) => ({ id: p.id, available: p.available }))).toEqual([
+      { id: 'fake-provider', available: true },
+      { id: 'codex', available: false },
+      { id: 'grok', available: true },
+    ])
+    expect(unavailableProbeCalls).toBe(0)
+    expect(unavailableFastModeCalls).toBe(0)
+
+    // Unknown provider rejected on POST /api/threads.
+    const unknownRes = await app.request('/api/threads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'nonexistent' }),
+    })
+    expect(unknownRes.status).toBe(400)
+
+    // Create thread on provider A with fastMode + sonnet.
+    const createRes = await app.request('/api/threads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'fake-provider', model: 'default', fastMode: true }),
+    })
+    expect(createRes.status).toBe(201)
+    const thread = (await createRes.json()) as ThreadDto
+
+    // Run turn 1 on provider A -> records provider_session = 'sess-from-a'.
+    const turn1Res = await app.request(`/api/threads/${thread.id}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'First question' }),
+    })
+    expect(turn1Res.status).toBe(200)
+    await turn1Res.text()
+    expect(getThread(db, thread.id)?.providerSession).toBe('sess-from-a')
+
+    // Reject invalid model for grok when switching provider.
+    const badModelSwitch = await app.request(`/api/threads/${thread.id}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Switch', provider: 'grok', model: 'sonnet' }),
+    })
+    expect(badModelSwitch.status).toBe(400)
+
+    // Switch provider mid-thread to grok -> must clear stale resume session and pass history!
+    const turn2Res = await app.request(`/api/threads/${thread.id}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Second question', provider: 'grok', model: 'grok-4.7' }),
+    })
+    expect(turn2Res.status).toBe(200)
+    const turn2Events = parseSSEEvents(await turn2Res.text())
+    expect(turn2Events.some((e) => e.type === 'assistant_message')).toBe(true)
+
+    expect(providerBCalls).toHaveLength(1)
+    expect(providerBCalls[0]?.resume).toBeUndefined()
+    expect(providerBCalls[0]?.history).toEqual([
+      { role: 'user', content: 'First question' },
+      { role: 'assistant', content: 'Answer from A' },
+    ])
+    const updatedThread = getThread(db, thread.id)
+    expect(updatedThread?.provider).toBe('grok')
+    expect(updatedThread?.providerSession).toBe('sess-from-grok')
+    expect(updatedThread?.model).toBe('grok-4.7')
+    expect(updatedThread?.fastMode).toBe(false)
+
+    db.close()
+  })
 })

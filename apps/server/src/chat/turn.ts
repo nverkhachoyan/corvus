@@ -49,10 +49,14 @@ export async function runChatTurn(
     throw new Error(`Thread not found: ${threadId}`)
   }
 
-  // Record provider id on thread if null
+  // Record provider id on thread if null, or clear stale resume session when switching provider.
   if (thread.provider === null) {
     updateThread(db, threadId, { provider: provider.id })
     thread.provider = provider.id
+  } else if (thread.provider !== provider.id) {
+    updateThread(db, threadId, { provider: provider.id, providerSession: null })
+    thread.provider = provider.id
+    thread.providerSession = null
   }
 
   const selectedModel = opts?.model ?? thread.model ?? undefined

@@ -128,15 +128,17 @@ export function createApp(deps: AppDependencies): Hono {
     const results = await Promise.all(
       deps.providers.map(async (provider) => {
         const detection = await provider.detect()
-        const fastModeReason = provider.fastModeUnavailable
-          ? await provider.fastModeUnavailable()
-          : null
+        const models = await provider.listModels({ probe: detection.available })
+        const fastModeReason =
+          detection.available && provider.fastModeUnavailable
+            ? await provider.fastModeUnavailable()
+            : null
         const dto: ProviderDto = {
           id: provider.id,
           label: provider.label,
           available: detection.available,
           detail: detection.detail,
-          models: [...(await provider.listModels())],
+          models: [...models],
         }
         if (fastModeReason) {
           dto.fastModeUnavailable = fastModeReason
@@ -625,6 +627,9 @@ export function createApp(deps: AppDependencies): Hono {
     let chosenProvider: ChatProvider | undefined
     if (reqData.provider) {
       chosenProvider = deps.providers.find((p) => p.id === reqData.provider)
+      if (!chosenProvider) {
+        return c.json({ error: `Unknown chat provider '${reqData.provider}'` }, 400)
+      }
     } else {
       try {
         chosenProvider = await pickProvider(deps.providers)
@@ -811,6 +816,7 @@ export function createApp(deps: AppDependencies): Hono {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
     }
 
+    const switchingProvider = thread.provider !== null && thread.provider !== provider.id
     const models = await provider.listModels()
     if (turnReq.model !== undefined) {
       if (!models.some((m) => m.id === turnReq.model)) {
@@ -821,7 +827,9 @@ export function createApp(deps: AppDependencies): Hono {
       }
     }
 
-    const effectiveModelId = turnReq.model ?? thread.model ?? 'default'
+    const effectiveModelId = switchingProvider
+      ? (turnReq.model ?? 'default')
+      : (turnReq.model ?? thread.model ?? 'default')
     const effectiveModel = models.find((m) => m.id === effectiveModelId)
 
     if (turnReq.effort !== undefined && turnReq.effort !== 'default') {
@@ -834,7 +842,9 @@ export function createApp(deps: AppDependencies): Hono {
       }
     }
 
-    const targetFastMode = turnReq.fastMode ?? thread.fastMode
+    const targetFastMode = switchingProvider
+      ? (turnReq.fastMode ?? false)
+      : (turnReq.fastMode ?? thread.fastMode)
     if (targetFastMode) {
       if (!effectiveModel?.fastMode) {
         return c.json({ error: `Model '${effectiveModelId}' does not support fast mode` }, 400)
@@ -848,14 +858,24 @@ export function createApp(deps: AppDependencies): Hono {
     }
 
     const threadUpdates: Parameters<typeof updateThread>[2] = {}
-    if (turnReq.model !== undefined) {
-      threadUpdates.model = turnReq.model === 'default' ? null : turnReq.model
-    }
-    if (turnReq.effort !== undefined) {
-      threadUpdates.effort = turnReq.effort === 'default' ? null : turnReq.effort
-    }
-    if (turnReq.fastMode !== undefined) {
-      threadUpdates.fastMode = turnReq.fastMode
+    if (switchingProvider) {
+      threadUpdates.provider = provider.id
+      threadUpdates.providerSession = null
+      threadUpdates.model =
+        turnReq.model !== undefined ? (turnReq.model === 'default' ? null : turnReq.model) : null
+      threadUpdates.effort =
+        turnReq.effort !== undefined ? (turnReq.effort === 'default' ? null : turnReq.effort) : null
+      threadUpdates.fastMode = turnReq.fastMode ?? false
+    } else {
+      if (turnReq.model !== undefined) {
+        threadUpdates.model = turnReq.model === 'default' ? null : turnReq.model
+      }
+      if (turnReq.effort !== undefined) {
+        threadUpdates.effort = turnReq.effort === 'default' ? null : turnReq.effort
+      }
+      if (turnReq.fastMode !== undefined) {
+        threadUpdates.fastMode = turnReq.fastMode
+      }
     }
     if (Object.keys(threadUpdates).length > 0) {
       updateThread(deps.db, id, threadUpdates)
@@ -863,9 +883,9 @@ export function createApp(deps: AppDependencies): Hono {
 
     const started = turns.start(id, async (emit, signal) => {
       await runChatTurn(deps.db, provider, id, turnReq.text, {
-        model: turnReq.model,
-        effort: turnReq.effort,
-        fastMode: turnReq.fastMode,
+        model: switchingProvider ? (turnReq.model ?? 'default') : turnReq.model,
+        effort: switchingProvider ? (turnReq.effort ?? 'default') : turnReq.effort,
+        fastMode: targetFastMode,
         signal,
         onUserMessage: (m) => emit({ type: 'user_message', message: toMessageDto(m) }),
         onEvent: (e) => emit({ type: 'event', event: e }),

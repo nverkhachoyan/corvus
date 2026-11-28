@@ -501,21 +501,6 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
 
     const question = parsed.positionals.join(' ')
 
-    let provider: ChatProvider
-    try {
-      provider = await resolveProvider(io, parsed.values.provider)
-    } catch (err) {
-      io.err(err instanceof Error ? err.message : String(err))
-      return 1
-    }
-
-    const models = await provider.listModels()
-    if (parsed.values.model !== undefined && !models.some((m) => m.id === parsed.values.model)) {
-      const known = models.map((m) => m.id).join(', ')
-      io.err(`Invalid model "${parsed.values.model}". Available models: ${known}`)
-      return 2
-    }
-
     let existingThread = null
     if (parsed.values.thread) {
       existingThread = getThread(db, parsed.values.thread)
@@ -525,7 +510,32 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       }
     }
 
-    const effectiveModelId = parsed.values.model ?? existingThread?.model ?? 'default'
+    let provider: ChatProvider
+    try {
+      provider = await resolveProvider(
+        io,
+        parsed.values.provider ?? existingThread?.provider ?? undefined,
+      )
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+
+    const switchingProvider =
+      existingThread !== null &&
+      existingThread.provider !== null &&
+      existingThread.provider !== provider.id
+
+    const models = await provider.listModels()
+    if (parsed.values.model !== undefined && !models.some((m) => m.id === parsed.values.model)) {
+      const known = models.map((m) => m.id).join(', ')
+      io.err(`Invalid model "${parsed.values.model}". Available models: ${known}`)
+      return 2
+    }
+
+    const effectiveModelId = switchingProvider
+      ? (parsed.values.model ?? 'default')
+      : (parsed.values.model ?? existingThread?.model ?? 'default')
     const effectiveModel = models.find((m) => m.id === effectiveModelId)
 
     if (parsed.values.effort !== undefined && parsed.values.effort !== 'default') {
@@ -560,9 +570,17 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
     if (existingThread) {
       threadId = existingThread.id
       const updates: Parameters<typeof updateThread>[2] = {}
-      if (modelOpt !== undefined) updates.model = savedModel
-      if (effortOpt !== undefined) updates.effort = savedEffort
-      if (fastOpt !== undefined) updates.fastMode = fastOpt
+      if (switchingProvider) {
+        updates.provider = provider.id
+        updates.providerSession = null
+        updates.model = modelOpt !== undefined ? savedModel : null
+        updates.effort = effortOpt !== undefined ? savedEffort : null
+        updates.fastMode = fastOpt ?? false
+      } else {
+        if (modelOpt !== undefined) updates.model = savedModel
+        if (effortOpt !== undefined) updates.effort = savedEffort
+        if (fastOpt !== undefined) updates.fastMode = fastOpt
+      }
       if (Object.keys(updates).length > 0) {
         updateThread(db, threadId, updates)
       }
@@ -667,21 +685,6 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       return 2
     }
 
-    let provider: ChatProvider
-    try {
-      provider = await resolveProvider(io, parsed.values.provider)
-    } catch (err) {
-      io.err(err instanceof Error ? err.message : String(err))
-      return 1
-    }
-
-    const models = await provider.listModels()
-    if (parsed.values.model !== undefined && !models.some((m) => m.id === parsed.values.model)) {
-      const known = models.map((m) => m.id).join(', ')
-      io.err(`Invalid model "${parsed.values.model}". Available models: ${known}`)
-      return 2
-    }
-
     let existingThread = null
     if (parsed.values.thread) {
       existingThread = getThread(db, parsed.values.thread)
@@ -691,7 +694,32 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       }
     }
 
-    const effectiveModelId = parsed.values.model ?? existingThread?.model ?? 'default'
+    let provider: ChatProvider
+    try {
+      provider = await resolveProvider(
+        io,
+        parsed.values.provider ?? existingThread?.provider ?? undefined,
+      )
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+
+    const switchingProvider =
+      existingThread !== null &&
+      existingThread.provider !== null &&
+      existingThread.provider !== provider.id
+
+    const models = await provider.listModels()
+    if (parsed.values.model !== undefined && !models.some((m) => m.id === parsed.values.model)) {
+      const known = models.map((m) => m.id).join(', ')
+      io.err(`Invalid model "${parsed.values.model}". Available models: ${known}`)
+      return 2
+    }
+
+    const effectiveModelId = switchingProvider
+      ? (parsed.values.model ?? 'default')
+      : (parsed.values.model ?? existingThread?.model ?? 'default')
     const effectiveModel = models.find((m) => m.id === effectiveModelId)
 
     if (parsed.values.effort !== undefined && parsed.values.effort !== 'default') {
@@ -726,9 +754,17 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
     if (existingThread) {
       threadId = existingThread.id
       const updates: Parameters<typeof updateThread>[2] = {}
-      if (modelOpt !== undefined) updates.model = savedModel
-      if (effortOpt !== undefined) updates.effort = savedEffort
-      if (fastOpt !== undefined) updates.fastMode = fastOpt
+      if (switchingProvider) {
+        updates.provider = provider.id
+        updates.providerSession = null
+        updates.model = modelOpt !== undefined ? savedModel : null
+        updates.effort = effortOpt !== undefined ? savedEffort : null
+        updates.fastMode = fastOpt ?? false
+      } else {
+        if (modelOpt !== undefined) updates.model = savedModel
+        if (effortOpt !== undefined) updates.effort = savedEffort
+        if (fastOpt !== undefined) updates.fastMode = fastOpt
+      }
       if (Object.keys(updates).length > 0) {
         updateThread(db, threadId, updates)
       }
@@ -916,12 +952,12 @@ async function runProviders(args: string[], io: CliIo): Promise<number> {
   }
   for (const provider of availableProviders(io)) {
     const { available, detail } = await provider.detect()
-    const models = await provider.listModels()
+    const models = await provider.listModels({ probe: available })
     const modelsStr = models.map(formatModelOption).join(', ')
     io.out(
       `${provider.id}  ${available ? 'available' : 'unavailable'}  ${detail}  models: ${modelsStr}`,
     )
-    if (provider.fastModeUnavailable) {
+    if (available && provider.fastModeUnavailable) {
       const reason = await provider.fastModeUnavailable()
       if (reason) {
         io.out(`fast mode unavailable: ${reason}`)
