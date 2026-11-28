@@ -1,6 +1,6 @@
 import type { ArtifactKind, ArtifactSummaryDto, StatusDto, ThreadDto } from '@corvus/shared'
 import { Bird, Database, Menu, MessageSquare, PanelRight, SquarePen, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { deleteArtifact, getStatus, listArtifacts, listThreads } from './api.ts'
 import { FilePanel } from './components/FilePanel.tsx'
 import { GenerateDialog, type GenerateTool } from './components/GenerateDialog.tsx'
@@ -9,6 +9,7 @@ import { GitStatusLines, RailSources } from './components/RailSources.tsx'
 import { type PanelTab, SidePanel } from './components/SidePanel.tsx'
 import { ThemeSwitch } from './components/ThemeSwitch.tsx'
 import { ThreadList } from './components/ThreadList.tsx'
+import { useResizableWidth } from './lib/resize.ts'
 import { formatRoute, type Route, useHashRoute } from './lib/router.ts'
 import { readStored, useMediaQuery, writeStored } from './lib/storage.ts'
 import { useTheme } from './lib/theme.ts'
@@ -20,6 +21,9 @@ const STATUS_POLL_MS = 10_000
 const THREADS_POLL_MS = 3_000
 const PANEL_STORAGE_KEY = 'corvus.panel'
 const RAIL_TAB_STORAGE_KEY = 'corvus.railTab'
+const RAIL_WIDTH_STORAGE_KEY = 'corvus.railWidth'
+const PANEL_WIDTH_STORAGE_KEY = 'corvus.panelWidth'
+const MIN_MAIN_WIDTH = 360
 
 type RailTab = 'threads' | 'sources'
 /** Below this width the panel overlays the main view as a drawer. Matches styles.css. */
@@ -276,6 +280,35 @@ export function App() {
   const panelAvailable = route.view !== 'sources'
   const panelVisible = panelAvailable && panelOpen
 
+  const railResize = useResizableWidth({
+    storageKey: RAIL_WIDTH_STORAGE_KEY,
+    defaultWidth: 248,
+    minWidth: 200,
+    maxWidth: 380,
+    direction: 'right',
+    getMaxWidth: () =>
+      window.innerWidth -
+      MIN_MAIN_WIDTH -
+      (panelVisible && !drawerMode ? panelWidthRef.current : 0),
+  })
+
+  const panelResize = useResizableWidth({
+    storageKey: PANEL_WIDTH_STORAGE_KEY,
+    defaultWidth: 420,
+    minWidth: 320,
+    maxWidth: 680,
+    direction: 'left',
+    getMaxWidth: () => window.innerWidth - railResize.width - MIN_MAIN_WIDTH,
+  })
+
+  const panelWidthRef = useRef(panelResize.width)
+  panelWidthRef.current = panelResize.width
+
+  const shellStyle = {
+    '--rail-width': `${railResize.width}px`,
+    '--panel-width': `${panelResize.width}px`,
+  } as CSSProperties
+
   // Esc closes the drawer on narrow screens, otherwise the open file.
   useEffect(() => {
     if (!panelVisible) return
@@ -296,7 +329,12 @@ export function App() {
       : null
 
   return (
-    <div className="app-shell">
+    <div
+      className={
+        railResize.dragging || panelResize.dragging ? 'app-shell app-shell--resizing' : 'app-shell'
+      }
+      style={shellStyle}
+    >
       {railOpen && (
         <button
           type="button"
@@ -408,6 +446,16 @@ export function App() {
             <ThemeSwitch value={theme} onChange={setTheme} />
           </div>
         </div>
+        <hr
+          aria-label="Resize sidebar"
+          title="Drag to resize · Double-click to reset"
+          {...railResize.handleProps}
+          className={
+            railResize.dragging
+              ? 'resize-handle resize-handle--right resize-handle--active rail-resize-handle'
+              : 'resize-handle resize-handle--right rail-resize-handle'
+          }
+        />
       </aside>
 
       <div className="app-content">
@@ -523,6 +571,8 @@ export function App() {
               fileRef={fileRef}
               artifactCount={artifacts.length}
               unseen={unseenArtifacts}
+              resizeHandleProps={drawerMode ? undefined : panelResize.handleProps}
+              resizing={panelResize.dragging}
               onTabChange={setPanelTab}
               onCloseFile={handleCloseFile}
               onHide={() => showPanel(false)}

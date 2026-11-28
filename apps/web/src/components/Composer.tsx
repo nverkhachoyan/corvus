@@ -171,19 +171,22 @@ export function Composer({
               </div>
 
               {activeProvider?.models && activeProvider.models.length > 0 && (
-                <select
-                  className="model-picker mono"
-                  value={selectedModel}
-                  disabled={streaming}
-                  onChange={(event) => onSelectModel(event.target.value)}
-                  aria-label="Model"
-                >
-                  {activeProvider.models.map((opt) => (
-                    <option key={opt.id} value={opt.id} title={opt.note}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                <>
+                  <span className="composer-divider" aria-hidden="true" />
+                  <select
+                    className="model-picker mono"
+                    value={selectedModel}
+                    disabled={streaming}
+                    onChange={(event) => onSelectModel(event.target.value)}
+                    aria-label="Model"
+                  >
+                    {activeProvider.models.map((opt) => (
+                      <option key={opt.id} value={opt.id} title={opt.note}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </>
               )}
 
               {currentModelOption?.efforts && currentModelOption.efforts.length > 0 && (

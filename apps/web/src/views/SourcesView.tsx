@@ -346,18 +346,12 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
               <table className="sources-table">
                 <thead>
                   <tr>
-                    <th scope="col">ID</th>
-                    <th scope="col">Kind</th>
+                    <th scope="col">Source</th>
                     <th scope="col">Root path</th>
                     <th scope="col">Branch / HEAD</th>
-                    <th scope="col" className="col-num">
-                      Files
-                    </th>
-                    <th scope="col" className="col-num">
-                      Chunks
-                    </th>
-                    <th scope="col">Last indexed</th>
-                    <th scope="col">Watching</th>
+                    <th scope="col">Index</th>
+                    <th scope="col">Updated</th>
+                    <th scope="col">Watcher</th>
                     <th scope="col" className="col-actions">
                       Actions
                     </th>
@@ -368,9 +362,11 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
                     const isBusy = busyIds.has(source.id)
                     return (
                       <tr key={source.id}>
-                        <td className="mono cell-id">{source.id}</td>
-                        <td>
-                          <span className="kind-tag mono">{source.kind}</span>
+                        <td className="mono cell-id">
+                          <span className="cell-id-wrap">
+                            <span>{source.id}</span>
+                            <span className="kind-tag mono">{source.kind}</span>
+                          </span>
                         </td>
                         <td className="mono cell-path" title={source.rootPath}>
                           {source.rootPath}
@@ -383,18 +379,17 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
                                 <span className="text-muted"> · {source.git.head.slice(0, 7)}</span>
                               )}
                               {source.git.uncommitted > 0 && (
-                                <span className="git-dirty">
-                                  {' '}
-                                  · {source.git.uncommitted} uncommitted
-                                </span>
+                                <span className="git-dirty"> · ±{source.git.uncommitted}</span>
                               )}
                             </>
                           ) : (
                             <span className="text-muted">—</span>
                           )}
                         </td>
-                        <td className="mono tabular col-num">{source.files}</td>
-                        <td className="mono tabular col-num">{source.chunks}</td>
+                        <td className="mono tabular cell-index">
+                          {source.files} files{' '}
+                          <span className="text-muted">· {source.chunks} chunks</span>
+                        </td>
                         <td
                           className="mono tabular cell-time"
                           title={source.lastIndexedAt ?? 'Never indexed'}

@@ -1,5 +1,5 @@
 import { FileText, Library, PanelRightClose, X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { HTMLAttributes, ReactNode } from 'react'
 
 export type PanelTab = 'library' | 'file'
 
@@ -12,6 +12,8 @@ type SidePanelProps = {
   unseen: boolean
   library: ReactNode
   file: ReactNode
+  resizeHandleProps?: HTMLAttributes<HTMLHRElement>
+  resizing?: boolean
   onTabChange: (tab: PanelTab) => void
   onCloseFile: () => void
   onHide: () => void
@@ -35,6 +37,8 @@ export function SidePanel({
   unseen,
   library,
   file,
+  resizeHandleProps,
+  resizing,
   onTabChange,
   onCloseFile,
   onHide,
@@ -43,6 +47,18 @@ export function SidePanel({
 
   return (
     <aside className="side-panel" aria-label="Library and file panel">
+      {resizeHandleProps && (
+        <hr
+          aria-label="Resize panel"
+          title="Drag to resize · Double-click to reset"
+          {...resizeHandleProps}
+          className={
+            resizing
+              ? 'resize-handle resize-handle--left resize-handle--active'
+              : 'resize-handle resize-handle--left'
+          }
+        />
+      )}
       <div className="side-panel-tabs">
         <div className="side-tabs" role="tablist" aria-label="Panel">
           <button

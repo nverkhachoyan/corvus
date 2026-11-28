@@ -93,7 +93,7 @@ export function ReviewView({
 
   if (error) {
     return (
-      <section className="sources-view" aria-label="Review">
+      <section className="review-view" aria-label="Review">
         <div className="review-inner">
           <div className="inline-alert inline-alert--error" role="alert">
             {error}
@@ -111,7 +111,7 @@ export function ReviewView({
 
   if (!artifact) {
     return (
-      <section className="sources-view" aria-label="Review">
+      <section className="review-view" aria-label="Review">
         <div className="review-inner chat-state mono" role="status">
           Loading…
         </div>
@@ -122,13 +122,19 @@ export function ReviewView({
   const refProps = { sourceIds, activeRef, onSelectRef }
 
   return (
-    <section className="sources-view" aria-label="Review">
+    <section className="review-view" aria-label="Review">
       <div className="review-inner">
         <header className="review-header">
-          <p className="label-mono">
-            {KIND_LABEL[artifact.kind].toUpperCase()} · {artifact.itemCount}{' '}
-            {artifact.kind === 'quiz' ? 'QUESTIONS' : 'CARDS'}
-          </p>
+          <div className="review-header-top">
+            <p className="label-mono">
+              {KIND_LABEL[artifact.kind].toUpperCase()} · {artifact.itemCount}{' '}
+              {artifact.kind === 'quiz' ? 'QUESTIONS' : 'CARDS'}
+            </p>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={onBack}>
+              <ArrowLeft size={13} aria-hidden="true" />
+              <span>Back</span>
+            </button>
+          </div>
           <h1 className="sources-title">{artifact.title}</h1>
           <p className="review-meta mono">
             <span>{describeScope(artifact.scope)}</span>
