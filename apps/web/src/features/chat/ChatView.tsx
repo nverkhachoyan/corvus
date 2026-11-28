@@ -5,13 +5,7 @@ import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { useThreadDetail, useThreads } from '../../api/threads.ts'
 import { savedArtifacts } from '../../lib/artifacts.ts'
 import { copyToClipboard } from '../../lib/clipboard.ts'
-import {
-  modelNameForId,
-  readModelPrefs,
-  resolvePrefsForProvider,
-  resolveProvider,
-  writeModelPrefs,
-} from '../../lib/prefs.ts'
+import { modelNameForId } from '../../lib/prefs.ts'
 import { isParsedRef, splitRefs } from '../../lib/refs.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { useDraftStore } from '../../state/draft.ts'
@@ -31,6 +25,7 @@ import {
   turnTerminal,
   turnText,
 } from './turn.logic.ts'
+import { useModelSelection } from './useModelSelection.ts'
 import { useTurn } from './useTurn.ts'
 
 const SUGGESTED_PROMPTS = [
@@ -167,14 +162,8 @@ export function ChatView() {
       ? queryErrorMessage(detailQuery.error, "Couldn't load this chat.")
       : null
 
-  const initialPrefs = readModelPrefs()
-  const [selectedProviderId, setSelectedProviderId] = useState<string | null>(initialPrefs.provider)
-  const [selectedModel, setSelectedModel] = useState<string>(initialPrefs.model)
-  const [selectedEffort, setSelectedEffort] = useState<string>(initialPrefs.effort)
-  const [fastMode, setFastMode] = useState<boolean>(initialPrefs.fastMode)
   const [composerDraft, setComposerDraft] = useState<{ id: number; text: string } | null>(null)
 
-  const syncedThreadIdRef = useRef<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const pendingInitialScrollRef = useRef(false)
@@ -194,7 +183,14 @@ export function ChatView() {
   const turn = useTurn(threadId, {
     onSendStart: () => requestAnimationFrame(() => scrollToBottomIfNear(true)),
   })
-  const messages = threadId === null ? turn.pendingMessages : (detailQuery.data?.messages ?? [])
+  const detail = detailQuery.data
+  const modelSelection = useModelSelection({
+    providers,
+    threadId,
+    thread: detail?.thread,
+    isStreamingFor: turn.isStreamingFor,
+  })
+  const messages = threadId === null ? turn.pendingMessages : (detail?.messages ?? [])
   const streaming = isTurnStreaming(turn.state)
   const liveText = turnText(turn.state)
   const liveEvents = turnEvents(turn.state)
@@ -204,59 +200,21 @@ export function ChatView() {
   attachRef.current = turn.attach
 
   useEffect(() => {
-    // Switching into the thread we just created keeps the active stream intact.
-    if (turn.isStreamingFor(threadId)) {
-      syncedThreadIdRef.current = threadId
-      return
-    }
-
-    syncedThreadIdRef.current = null
-
-    if (threadId === null) {
-      const saved = readModelPrefs()
-      setSelectedProviderId(saved.provider)
-      setSelectedModel(saved.model)
-      setSelectedEffort(saved.effort)
-      setFastMode(saved.fastMode)
-      return
-    }
-
+    if (turn.isStreamingFor(threadId) || threadId === null) return
     pendingInitialScrollRef.current = true
   }, [threadId, turn.isStreamingFor])
 
-  // Sync saved model prefs, initial scroll, and running-turn attach from query data.
-  const detail = detailQuery.data
+  // Initial scroll and running-turn attach from query data.
   useEffect(() => {
     if (threadId === null || !detail || detail.thread.id !== threadId) return
-    if (syncedThreadIdRef.current !== threadId) {
-      syncedThreadIdRef.current = threadId
-      setSelectedProviderId(detail.thread.provider)
-      setSelectedModel(detail.thread.model ?? 'default')
-      setSelectedEffort(detail.thread.effort ?? 'default')
-      setFastMode(detail.thread.fastMode ?? false)
-      if (detail.messages.length > 0 && pendingInitialScrollRef.current) {
-        pendingInitialScrollRef.current = false
-        messagesEndRef.current?.scrollIntoView({ behavior: 'auto' })
-      }
+    if (detail.messages.length > 0 && pendingInitialScrollRef.current) {
+      pendingInitialScrollRef.current = false
+      messagesEndRef.current?.scrollIntoView({ behavior: 'auto' })
     }
     if (detail.thread.running && !turn.isBusy()) {
       attachRef.current(threadId)
     }
   }, [threadId, detail, turn.isBusy])
-
-  // Clamp sticky provider & model prefs once providers finish loading.
-  useEffect(() => {
-    if (providers.length === 0) return
-    const activeProvider = resolveProvider(selectedProviderId, providers)
-    const resolved = resolvePrefsForProvider(
-      { provider: selectedProviderId, model: selectedModel, effort: selectedEffort, fastMode },
-      activeProvider,
-    )
-    if (resolved.provider !== selectedProviderId) setSelectedProviderId(resolved.provider)
-    if (resolved.model !== selectedModel) setSelectedModel(resolved.model)
-    if (resolved.effort !== selectedEffort) setSelectedEffort(resolved.effort)
-    if (resolved.fastMode !== fastMode) setFastMode(resolved.fastMode)
-  }, [providers, selectedProviderId, selectedModel, selectedEffort, fastMode])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll after streamed text/tools/messages commit
   useEffect(() => {
@@ -265,87 +223,22 @@ export function ChatView() {
     }
   }, [streaming, liveText, liveEvents.length, messages.length, scrollToBottomIfNear])
 
-  const handleSelectProvider = useCallback(
-    (newProviderId: string) => {
-      const nextProvider = providers.find((p) => p.id === newProviderId && p.available) ?? null
-      if (!nextProvider) return
-      const resolved = resolvePrefsForProvider(
-        {
-          provider: nextProvider.id,
-          model: 'default',
-          effort: selectedEffort,
-          fastMode,
-        },
-        nextProvider,
-      )
-      setSelectedProviderId(nextProvider.id)
-      setSelectedModel(resolved.model)
-      setSelectedEffort(resolved.effort)
-      setFastMode(resolved.fastMode)
-      writeModelPrefs(resolved)
-    },
-    [providers, selectedEffort, fastMode],
-  )
-
-  const handleSelectModel = useCallback(
-    (newModelId: string) => {
-      const activeProvider = resolveProvider(selectedProviderId, providers)
-      const newModel = activeProvider?.models.find((m) => m.id === newModelId)
-      const nextEffort =
-        selectedEffort !== 'default' && !newModel?.efforts?.includes(selectedEffort)
-          ? 'default'
-          : selectedEffort
-      const nextFast = newModel?.fastMode && !activeProvider?.fastModeUnavailable ? fastMode : false
-      setSelectedModel(newModelId)
-      setSelectedEffort(nextEffort)
-      setFastMode(nextFast)
-      writeModelPrefs({
-        provider: activeProvider?.id ?? selectedProviderId,
-        model: newModelId,
-        effort: nextEffort,
-        fastMode: nextFast,
-      })
-    },
-    [providers, selectedProviderId, selectedEffort, fastMode],
-  )
-
-  const handleSelectEffort = useCallback(
-    (nextEffort: string) => {
-      setSelectedEffort(nextEffort)
-      writeModelPrefs({
-        provider: selectedProviderId,
-        model: selectedModel,
-        effort: nextEffort,
-        fastMode,
-      })
-    },
-    [selectedProviderId, selectedModel, fastMode],
-  )
-
-  const handleToggleFastMode = useCallback(() => {
-    setFastMode((prev) => {
-      const next = !prev
-      writeModelPrefs({
-        provider: selectedProviderId,
-        model: selectedModel,
-        effort: selectedEffort,
-        fastMode: next,
-      })
-      return next
-    })
-  }, [selectedProviderId, selectedModel, selectedEffort])
-
   const handleSend = useCallback(
     (text: string) => {
-      const activeProvider = resolveProvider(selectedProviderId, providers)
       return turn.send(text, {
-        provider: activeProvider?.id ?? null,
-        model: selectedModel,
-        effort: selectedEffort,
-        fastMode,
+        provider: modelSelection.activeProvider?.id ?? null,
+        model: modelSelection.model,
+        effort: modelSelection.effort,
+        fastMode: modelSelection.fastMode,
       })
     },
-    [providers, selectedProviderId, selectedModel, selectedEffort, fastMode, turn.send],
+    [
+      modelSelection.activeProvider?.id,
+      modelSelection.model,
+      modelSelection.effort,
+      modelSelection.fastMode,
+      turn.send,
+    ],
   )
 
   // Take each draft once the thread has loaded: send it, or put it in the composer.
@@ -556,14 +449,14 @@ export function ChatView() {
         providers={providers}
         statusLoaded={statusLoaded}
         statusError={statusError}
-        selectedProviderId={selectedProviderId}
-        selectedModel={selectedModel}
-        selectedEffort={selectedEffort}
-        fastMode={fastMode}
-        onSelectProvider={handleSelectProvider}
-        onSelectModel={handleSelectModel}
-        onSelectEffort={handleSelectEffort}
-        onToggleFastMode={handleToggleFastMode}
+        selectedProviderId={modelSelection.providerId}
+        selectedModel={modelSelection.model}
+        selectedEffort={modelSelection.effort}
+        fastMode={modelSelection.fastMode}
+        onSelectProvider={modelSelection.selectProvider}
+        onSelectModel={modelSelection.selectModel}
+        onSelectEffort={modelSelection.selectEffort}
+        onToggleFastMode={modelSelection.toggleFastMode}
         onSend={handleSend}
         onStop={turn.stop}
         draft={composerDraft}

@@ -206,7 +206,7 @@ in the same commit that finishes it.
       (`features/chat/turn.logic.ts` with tests: event sequences, failure,
       interruption, a message landing after `done`; `useTurn.ts` handles
       send, attach, stop and detach).
-- [ ] **22** `refactor(web): model selection out of ChatView`
+- [x] **22** `refactor(web): model selection out of ChatView`
       (`useModelSelection`: provider, model, effort, fast mode, clamping,
       saved preferences).
 - [ ] **23** `refactor(web): message components and scroll hook`.
