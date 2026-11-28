@@ -173,7 +173,7 @@ in the same commit that finishes it.
 
 ## Phase D: UI state
 
-- [ ] **15** `refactor(web): route as an external store` (`state/route.ts`:
+- [x] **15** `refactor(web): route as an external store` (`state/route.ts`:
       `useRoute`, `navigate`, `formatRoute`, `parseHash`; keep its tests). It
       also remembers where Review should return to.
 - [ ] **16** `build(web): add zustand; rail and panel in a layout store`

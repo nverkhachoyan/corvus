@@ -33,9 +33,9 @@ import { SourcesView } from '../features/sources/SourcesView.tsx'
 import { ThreadList } from '../features/threads/ThreadList.tsx'
 import { ThreadMenu } from '../features/threads/ThreadMenu.tsx'
 import { useResizableWidth } from '../lib/resize.ts'
-import { formatRoute, type Route, useHashRoute } from '../lib/router.ts'
 import { readStored, useMediaQuery, writeStored } from '../lib/storage.ts'
 import { useTheme } from '../lib/theme.ts'
+import { formatRoute, leaveReview, navigate, useRoute } from '../state/route.ts'
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx'
 import { Hint } from '../ui/Hint.tsx'
 import { ThemeSwitch } from '../ui/ThemeSwitch.tsx'
@@ -63,7 +63,7 @@ export function App() {
 
 function AppContent() {
   const queryClient = useQueryClient()
-  const [route, navigate] = useHashRoute()
+  const route = useRoute()
   const [theme, setTheme] = useTheme()
   const statusQuery = useStatus()
   const status = statusQuery.data ?? null
@@ -215,10 +215,6 @@ function AppContent() {
     ? activeThreadListed.title?.trim() || 'Untitled'
     : null
 
-  // Where Review returns to: the last chat or page you were on before opening it.
-  const lastOutsideReviewRef = useRef<Route>({ view: 'chat', threadId: null })
-  if (route.view !== 'review') lastOutsideReviewRef.current = route
-
   const handleThreadCreated = useCallback(
     (created: ThreadDto) => {
       queryClient.setQueryData<ThreadDto[]>(queryKeys.threads, (prev) => [
@@ -227,7 +223,7 @@ function AppContent() {
       ])
       navigate({ view: 'chat', threadId: created.id }, { replace: true })
     },
-    [queryClient, navigate],
+    [queryClient],
   )
 
   const handleTurnFinished = useCallback(() => {
@@ -236,32 +232,28 @@ function AppContent() {
     invalidateArtifacts()
   }, [queryClient, invalidateArtifacts])
 
-  const handleSelectThread = useCallback(
-    (threadId: string) => {
-      navigate({ view: 'chat', threadId })
-      setRailOpen(false)
-    },
-    [navigate],
-  )
+  const handleSelectThread = useCallback((threadId: string) => {
+    navigate({ view: 'chat', threadId })
+    setRailOpen(false)
+  }, [])
 
   const handleNewChat = useCallback(() => {
     navigate({ view: 'chat', threadId: null })
     setRailOpen(false)
-  }, [navigate])
+  }, [])
 
   const handleOpenSources = useCallback(() => {
     navigate({ view: 'sources' })
     setRailOpen(false)
-  }, [navigate])
+  }, [])
 
-  const handleOpenArtifact = useCallback(
-    (artifactId: string) => navigate({ view: 'review', artifactId }),
-    [navigate],
-  )
+  const handleOpenArtifact = useCallback((artifactId: string) => {
+    navigate({ view: 'review', artifactId })
+  }, [])
 
   const handleLeaveReview = useCallback(() => {
-    navigate(lastOutsideReviewRef.current)
-  }, [navigate])
+    leaveReview()
+  }, [])
 
   const [pendingDelete, setPendingDelete] = useState<Pick<
     ArtifactSummaryDto,
@@ -297,7 +289,7 @@ function AppContent() {
     } catch {
       // onError already refetches the thread list.
     }
-  }, [pendingDeleteThread, deleteThreadMutation.mutateAsync, route, navigate])
+  }, [pendingDeleteThread, deleteThreadMutation.mutateAsync, route])
 
   const handleDeleteArtifact = useCallback((artifact: ArtifactSummaryDto) => {
     setPendingDelete(artifact)
@@ -310,12 +302,12 @@ function AppContent() {
     try {
       await deleteArtifactMutation.mutateAsync(artifact.id)
       if (route.view === 'review' && route.artifactId === artifact.id) {
-        navigate(lastOutsideReviewRef.current)
+        leaveReview()
       }
     } catch {
       // Mutation error is surfaced through artifactsError; onSettled refreshes the list.
     }
-  }, [pendingDelete, deleteArtifactMutation.mutateAsync, route, navigate])
+  }, [pendingDelete, deleteArtifactMutation.mutateAsync, route])
 
   /**
    * Hands text to the chat: the open chat when there is one, otherwise a new chat. Generate
@@ -327,7 +319,7 @@ function AppContent() {
       if (route.view !== 'chat') navigate({ view: 'chat', threadId: null })
       if (drawerMode) setPanelOpen(false)
     },
-    [route.view, navigate, drawerMode],
+    [route.view, drawerMode],
   )
 
   const handleGenerate = useCallback((text: string) => handleDraft(text, true), [handleDraft])

@@ -1,5 +1,6 @@
 import type { ChatEvent } from '@corvus/shared'
 import { describe, expect, it } from 'vitest'
+import { formatRoute, parseHash } from '../state/route.ts'
 import {
   describeScope,
   formatScore,
@@ -7,7 +8,6 @@ import {
   generateRequest,
   savedArtifacts,
 } from './artifacts.ts'
-import { formatRoute, parseHash } from './router.ts'
 
 const ID = '0f8e2b7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b'
 
