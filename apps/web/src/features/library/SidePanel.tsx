@@ -1,7 +1,7 @@
 import { Tabs } from '@base-ui/react/tabs'
 import { FileText, Library, Maximize2, X } from 'lucide-react'
 import type { HTMLAttributes, ReactNode } from 'react'
-import { Hint } from './Hint.tsx'
+import { Hint } from '../../ui/Hint.tsx'
 
 export type PanelTab = 'library' | 'file'
 

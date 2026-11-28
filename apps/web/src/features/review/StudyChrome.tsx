@@ -3,8 +3,8 @@ import { Switch } from '@base-ui/react/switch'
 import type { ArtifactDto, ProvenanceDto } from '@corvus/shared'
 import { AlertTriangle, ArrowLeft, ChevronDown, X } from 'lucide-react'
 import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef } from 'react'
-import { RefChip } from '../../components/RefChip.tsx'
 import { formatRelativeTime } from '../../lib/time.ts'
+import { RefChip } from '../files/RefChip.tsx'
 
 export type RefProps = {
   sourceIds: readonly string[]

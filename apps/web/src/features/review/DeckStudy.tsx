@@ -1,7 +1,6 @@
 import type { ArtifactDto, Flashcard } from '@corvus/shared'
 import { Check, RotateCcw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Markdown } from '../../components/Markdown.tsx'
 import {
   againCards,
   type CardRating,
@@ -16,6 +15,7 @@ import {
   startDeckRun,
   writeShufflePref,
 } from '../../lib/study.ts'
+import { Markdown } from '../../ui/Markdown.tsx'
 import {
   ArtifactDetails,
   BackButton,

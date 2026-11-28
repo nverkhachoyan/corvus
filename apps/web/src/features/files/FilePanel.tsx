@@ -14,16 +14,16 @@ import {
   X,
 } from 'lucide-react'
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getFile, listDirectory, UNREACHABLE } from '../api.ts'
-import { copyToClipboard } from '../lib/clipboard.ts'
-import { highlightCodeLines, languageFromPath } from '../lib/highlight.ts'
-import { mdxToMarkdown } from '../lib/mdx.ts'
-import { formatCanonicalRef, type LineRange } from '../lib/refs.ts'
-import { readStored, writeStored } from '../lib/storage.ts'
-import { HighlightedHtml } from './HighlightedCode.tsx'
-import { Hint } from './Hint.tsx'
-import { Markdown } from './Markdown.tsx'
-import { StateLine } from './StateLine.tsx'
+import { getFile, listDirectory, UNREACHABLE } from '../../api/client.ts'
+import { copyToClipboard } from '../../lib/clipboard.ts'
+import { highlightCodeLines, languageFromPath } from '../../lib/highlight.ts'
+import { mdxToMarkdown } from '../../lib/mdx.ts'
+import { formatCanonicalRef, type LineRange } from '../../lib/refs.ts'
+import { readStored, writeStored } from '../../lib/storage.ts'
+import { HighlightedHtml } from '../../ui/HighlightedCode.tsx'
+import { Hint } from '../../ui/Hint.tsx'
+import { Markdown } from '../../ui/Markdown.tsx'
+import { StateLine } from '../../ui/StateLine.tsx'
 
 type FilePanelProps = {
   refString: string

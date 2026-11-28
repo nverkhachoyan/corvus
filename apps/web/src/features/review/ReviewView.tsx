@@ -1,11 +1,11 @@
 import type { ArtifactDto, ArtifactKind, ProviderDto } from '@corvus/shared'
 import { useCallback, useEffect, useState } from 'react'
-import { getArtifact } from '../api.ts'
-import { StateLine } from '../components/StateLine.tsx'
-import { modelNameForId } from '../lib/prefs.ts'
-import { DeckStudy } from './review/DeckStudy.tsx'
-import { QuizStudy } from './review/QuizStudy.tsx'
-import { BackButton, type RefProps, StudyScreen } from './review/StudyChrome.tsx'
+import { getArtifact } from '../../api/client.ts'
+import { modelNameForId } from '../../lib/prefs.ts'
+import { StateLine } from '../../ui/StateLine.tsx'
+import { DeckStudy } from './DeckStudy.tsx'
+import { QuizStudy } from './QuizStudy.tsx'
+import { BackButton, type RefProps, StudyScreen } from './StudyChrome.tsx'
 
 type ReviewViewProps = RefProps & {
   artifactId: string

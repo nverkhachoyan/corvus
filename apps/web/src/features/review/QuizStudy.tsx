@@ -3,8 +3,7 @@ import { RadioGroup } from '@base-ui/react/radio-group'
 import type { ArtifactDto, AttemptDto, QuizQuestion } from '@corvus/shared'
 import { Check, X } from 'lucide-react'
 import { type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { submitAttempt } from '../../api.ts'
-import { Markdown } from '../../components/Markdown.tsx'
+import { submitAttempt } from '../../api/client.ts'
 import { formatScore } from '../../lib/artifacts.ts'
 import {
   clearRun,
@@ -22,6 +21,7 @@ import {
   writeShufflePref,
 } from '../../lib/study.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
+import { Markdown } from '../../ui/Markdown.tsx'
 import {
   ArtifactDetails,
   BackButton,

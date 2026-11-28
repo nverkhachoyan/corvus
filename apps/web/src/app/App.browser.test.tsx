@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
+import { createFakeApi, makeThread } from '../test/fakeApi.ts'
 import { App } from './App.tsx'
-import { createFakeApi, makeThread } from './test/fakeApi.ts'
 
 describe('App smoke', () => {
   let restoreApi: (() => void) | null = null

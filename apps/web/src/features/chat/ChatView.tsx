@@ -8,22 +8,29 @@ import type {
 } from '@corvus/shared'
 import { Check, Copy, Layers, ListChecks, Pencil, RotateCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { attachTurn, cancelTurn, createThread, getThread, HttpError, streamTurn } from '../api.ts'
-import { Composer } from '../components/Composer.tsx'
-import { Hint } from '../components/Hint.tsx'
-import { Markdown } from '../components/Markdown.tsx'
-import { StateLine } from '../components/StateLine.tsx'
-import { ToolCalls } from '../components/ToolCalls.tsx'
-import { savedArtifacts } from '../lib/artifacts.ts'
-import { copyToClipboard } from '../lib/clipboard.ts'
+import {
+  attachTurn,
+  cancelTurn,
+  createThread,
+  getThread,
+  HttpError,
+  streamTurn,
+} from '../../api/client.ts'
+import { savedArtifacts } from '../../lib/artifacts.ts'
+import { copyToClipboard } from '../../lib/clipboard.ts'
 import {
   modelNameForId,
   readModelPrefs,
   resolvePrefsForProvider,
   resolveProvider,
   writeModelPrefs,
-} from '../lib/prefs.ts'
-import { isParsedRef, splitRefs } from '../lib/refs.ts'
+} from '../../lib/prefs.ts'
+import { isParsedRef, splitRefs } from '../../lib/refs.ts'
+import { Hint } from '../../ui/Hint.tsx'
+import { Markdown } from '../../ui/Markdown.tsx'
+import { StateLine } from '../../ui/StateLine.tsx'
+import { Composer } from './Composer.tsx'
+import { ToolCalls } from './ToolCalls.tsx'
 
 const SUGGESTED_PROMPTS = [
   'Where am I?',

@@ -20,7 +20,7 @@ import type {
   TurnStreamEvent,
   UpdateThreadRequest,
 } from '@corvus/shared'
-import { createSseParser } from './lib/sse.ts'
+import { createSseParser } from './sse.ts'
 
 export class HttpError extends Error {
   readonly status: number

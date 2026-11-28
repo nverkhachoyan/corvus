@@ -23,11 +23,11 @@ import {
   Sun,
 } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { searchSources } from '../api.ts'
-import { describeScope, formatScore } from '../lib/artifacts.ts'
-import { shortRefLabel } from '../lib/refs.ts'
-import type { ThemePreference } from '../lib/theme.ts'
-import { formatShortAge } from '../lib/time.ts'
+import { searchSources } from '../../api/client.ts'
+import { describeScope, formatScore } from '../../lib/artifacts.ts'
+import { shortRefLabel } from '../../lib/refs.ts'
+import type { ThemePreference } from '../../lib/theme.ts'
+import { formatShortAge } from '../../lib/time.ts'
 
 type CommandPaletteProps = {
   open: boolean

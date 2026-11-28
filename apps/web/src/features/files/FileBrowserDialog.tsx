@@ -2,8 +2,8 @@ import { Dialog } from '@base-ui/react/dialog'
 import type { ArtifactKind } from '@corvus/shared'
 import { ArrowLeft, FileText, PanelRightOpen, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
+import { Hint } from '../../ui/Hint.tsx'
 import { FilePanel } from './FilePanel.tsx'
-import { Hint } from './Hint.tsx'
 
 type FileBrowserDialogProps = {
   /** The ref it opened on: a folder (`src:dir/`) or a file (`src:dir/a.c#L3-9`). */

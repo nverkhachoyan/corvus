@@ -116,7 +116,7 @@ gone, and browser tests cover the shell, chat streaming, study and file
 selection.
 
 - [x] Phase A: docs and tests before refactoring
-- [ ] Phase B: folder layout (`app/`, `api/`, `features/`, `ui/`)
+- [x] Phase B: folder layout (`app/`, `api/`, `features/`, `ui/`)
 - [ ] Phase C: server data on TanStack Query
 - [ ] Phase D: UI state in zustand stores and split shell
 - [ ] Phase E: large components and `*.logic.ts` splits

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
-import { App } from './App.tsx'
-import { createFakeApi, makeFlashcardsArtifact, makeQuizArtifact } from './test/fakeApi.ts'
+import { App } from '../../app/App.tsx'
+import { createFakeApi, makeFlashcardsArtifact, makeQuizArtifact } from '../../test/fakeApi.ts'
 
 describe('Study flows', () => {
   let restoreApi: (() => void) | null = null

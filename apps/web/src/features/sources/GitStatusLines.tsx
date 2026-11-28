@@ -1,5 +1,5 @@
 import type { SourceDto } from '@corvus/shared'
-import { Hint } from './Hint.tsx'
+import { Hint } from '../../ui/Hint.tsx'
 
 /** One line per source at the foot of the rail (`● sysprog main 40a0210 ±1`); opens Sources. */
 export function GitStatusLines({

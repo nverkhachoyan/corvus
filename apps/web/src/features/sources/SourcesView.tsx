@@ -2,10 +2,10 @@ import { Select } from '@base-ui/react/select'
 import type { AddSourceRequest, IndexResultDto, Role, SourceDto } from '@corvus/shared'
 import { Check, ChevronDown, FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { addSource, reindexSource, removeSource } from '../api.ts'
-import { ConfirmDialog } from '../components/ConfirmDialog.tsx'
-import { StateLine } from '../components/StateLine.tsx'
-import { formatRelativeTime } from '../lib/time.ts'
+import { addSource, reindexSource, removeSource } from '../../api/client.ts'
+import { formatRelativeTime } from '../../lib/time.ts'
+import { ConfirmDialog } from '../../ui/ConfirmDialog.tsx'
+import { StateLine } from '../../ui/StateLine.tsx'
 
 type SourcesViewProps = {
   sources: readonly SourceDto[]

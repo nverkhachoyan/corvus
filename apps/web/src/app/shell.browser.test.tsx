@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
+import { createFakeApi, makeFile, makeMessage, makeThread } from '../test/fakeApi.ts'
 import { App } from './App.tsx'
-import { createFakeApi, makeFile, makeMessage, makeThread } from './test/fakeApi.ts'
 
 describe('Shell layout, shortcuts and Esc', () => {
   let restoreApi: (() => void) | null = null

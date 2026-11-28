@@ -14,11 +14,11 @@ import {
 } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { RefChip } from '../features/files/RefChip.tsx'
 import { copyToClipboard } from '../lib/clipboard.ts'
 import { highlightCode, languageLabel } from '../lib/highlight.ts'
 import { isParsedRef, splitRefs } from '../lib/refs.ts'
 import { HighlightedHtml } from './HighlightedCode.tsx'
-import { RefChip } from './RefChip.tsx'
 
 const InsidePreContext = createContext(false)
 

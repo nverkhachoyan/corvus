@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
-import { App } from './App.tsx'
+import { App } from '../../app/App.tsx'
 import {
   createFakeApi,
   createSseStream,
   makeMessage,
   makeThread,
   sseResponse,
-} from './test/fakeApi.ts'
+} from '../../test/fakeApi.ts'
 
 describe('Chat streaming', () => {
   let restoreApi: (() => void) | null = null

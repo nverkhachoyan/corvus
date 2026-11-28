@@ -1,10 +1,10 @@
 import { Tooltip } from '@base-ui/react/tooltip'
 import type { FileDto } from '@corvus/shared'
 import { type ReactNode, useEffect, useState } from 'react'
-import { getFile } from '../api.ts'
-import { highlightCodeLines, languageFromPath, languageLabel } from '../lib/highlight.ts'
-import { shortRefLabel } from '../lib/refs.ts'
-import { HighlightedHtml } from './HighlightedCode.tsx'
+import { getFile } from '../../api/client.ts'
+import { highlightCodeLines, languageFromPath, languageLabel } from '../../lib/highlight.ts'
+import { shortRefLabel } from '../../lib/refs.ts'
+import { HighlightedHtml } from '../../ui/HighlightedCode.tsx'
 
 const MAX_CACHE_ENTRIES = 48
 const MAX_PREVIEW_LINES = 10

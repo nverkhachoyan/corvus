@@ -1,9 +1,9 @@
 import type { ArtifactKind, ArtifactSummaryDto } from '@corvus/shared'
 import { Layers, ListChecks, Plus, Trash2 } from 'lucide-react'
-import { describeScope, formatScore, KIND_LABEL } from '../lib/artifacts.ts'
-import { formatShortAge } from '../lib/time.ts'
-import { Hint } from './Hint.tsx'
-import { StateLine } from './StateLine.tsx'
+import { describeScope, formatScore, KIND_LABEL } from '../../lib/artifacts.ts'
+import { formatShortAge } from '../../lib/time.ts'
+import { Hint } from '../../ui/Hint.tsx'
+import { StateLine } from '../../ui/StateLine.tsx'
 
 type LibraryPanelProps = {
   artifacts: readonly ArtifactSummaryDto[]

@@ -5,8 +5,8 @@ import { Switch } from '@base-ui/react/switch'
 import type { ProviderDto } from '@corvus/shared'
 import { ArrowUp, ChevronDown, Square, Zap } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
-import { modelDisplayName, resolveProvider } from '../lib/prefs.ts'
-import { Hint } from './Hint.tsx'
+import { modelDisplayName, resolveProvider } from '../../lib/prefs.ts'
+import { Hint } from '../../ui/Hint.tsx'
 
 type ComposerProps = {
   streaming: boolean

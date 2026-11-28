@@ -56,17 +56,17 @@ in the same commit that finishes it.
 
 ## Verification harness (scratchpad, not committed)
 
-- [ ] Copy the database with `VACUUM INTO` through `node:sqlite` (there is
+- [x] Copy the database with `VACUUM INTO` through `node:sqlite` (there is
       no `sqlite3` CLI): `node -e "new (require('node:sqlite').DatabaseSync)('data/corvus.db').exec(\"VACUUM INTO '<scratch>/db/corvus.db'\")"`.
-- [ ] Start a second API: `CORVUS_DATA_DIR=<scratch>/db node apps/server/src/cli.ts serve --port 4322 --no-web`.
-- [ ] Start a second Vite on 5174 from a scratch config with its own
+- [x] Start a second API: `CORVUS_DATA_DIR=<scratch>/db node apps/server/src/cli.ts serve --port 4322 --no-web`.
+- [x] Start a second Vite on 5174 from a scratch config with its own
       `cacheDir`, proxying `/api` to 4322. Start both with
       `setsid nohup … < /dev/null &`. Stop them by PID, never with `pkill -f`.
-- [ ] Write a Playwright script that, for each scenario × width (1440, 1000, 390) × theme (light, dark) × pointer (fine; coarse with
+- [x] Write a Playwright script that, for each scenario × width (1440, 1000, 390) × theme (light, dark) × pointer (fine; coarse with
       `hasTouch`/`isMobile`), dumps every element's DOM path and computed
       style to a text file. First check that `matchMedia('(pointer: coarse)')`
       really matches.
-- [ ] Scenarios: empty chat; a chat with answers and ref chips; a streaming
+- [x] Scenarios: empty chat; a chat with answers and ref chips; a streaming
       turn (or the last answer); rail collapsed; panel with Library; panel with
       a file and a selected range; panel drawer open (1000); rail drawer open
       (390); file browser; generate dialog; command palette; shortcuts; Sources;
@@ -129,7 +129,7 @@ in the same commit that finishes it.
 
 ## Phase B: folder layout
 
-- [ ] **7** `refactor(web): move files into app/ api/ features/ ui/` (moves
+- [x] **7** `refactor(web): move files into app/ api/ features/ ui/` (moves
       and import paths only, no logic changes)
   - `App.tsx` → `app/`. `api.ts` → `api/client.ts`, `lib/sse.ts` →
     `api/sse.ts`.

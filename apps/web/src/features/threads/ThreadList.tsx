@@ -1,9 +1,9 @@
 import type { ThreadDto } from '@corvus/shared'
 import { Pencil, Search, Trash2, X } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { type DayGroup, dayGroup, formatRelativeTime, formatShortAge } from '../lib/time.ts'
-import { Hint } from './Hint.tsx'
-import { StateLine } from './StateLine.tsx'
+import { type DayGroup, dayGroup, formatRelativeTime, formatShortAge } from '../../lib/time.ts'
+import { Hint } from '../../ui/Hint.tsx'
+import { StateLine } from '../../ui/StateLine.tsx'
 
 type ThreadListProps = {
   threads: readonly ThreadDto[]

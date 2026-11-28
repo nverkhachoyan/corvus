@@ -10,8 +10,8 @@ import {
   type GenerateSize,
   generateRequest,
   SIZE_COUNTS,
-} from '../lib/artifacts.ts'
-import { Hint } from './Hint.tsx'
+} from '../../lib/artifacts.ts'
+import { Hint } from '../../ui/Hint.tsx'
 
 export type GenerateTool = { kind: ArtifactKind; topic: string }
 
