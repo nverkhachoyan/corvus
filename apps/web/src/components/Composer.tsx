@@ -6,6 +6,7 @@ const SUGGESTED_PROMPTS = [
   'Where am I?',
   'What did I do this week?',
   'Review my latest code',
+  "Quiz me on this week's work",
 ] as const
 
 type ComposerProps = {

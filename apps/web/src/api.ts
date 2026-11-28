@@ -1,6 +1,9 @@
 import type {
   AddSourceRequest,
   ApiError,
+  ArtifactDto,
+  ArtifactSummaryDto,
+  AttemptDto,
   CreateThreadRequest,
   FileDto,
   IndexResultDto,
@@ -10,6 +13,7 @@ import type {
   SearchHitDto,
   SourceDto,
   StatusDto,
+  SubmitAttemptRequest,
   ThreadDetailDto,
   ThreadDto,
   TurnRequest,
@@ -164,6 +168,25 @@ export function getThread(id: string, signal?: AbortSignal): Promise<ThreadDetai
 export function deleteThread(id: string): Promise<void> {
   return requestVoid(`/api/threads/${encodeURIComponent(id)}`, {
     method: 'DELETE',
+  })
+}
+
+export function listArtifacts(signal?: AbortSignal): Promise<ArtifactSummaryDto[]> {
+  return requestJson<ArtifactSummaryDto[]>('/api/artifacts', { signal })
+}
+
+export function getArtifact(id: string, signal?: AbortSignal): Promise<ArtifactDto> {
+  return requestJson<ArtifactDto>(`/api/artifacts/${encodeURIComponent(id)}`, { signal })
+}
+
+export function deleteArtifact(id: string): Promise<void> {
+  return requestVoid(`/api/artifacts/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function submitAttempt(id: string, body: SubmitAttemptRequest): Promise<AttemptDto> {
+  return requestJson<AttemptDto>(`/api/artifacts/${encodeURIComponent(id)}/attempts`, {
+    method: 'POST',
+    body: JSON.stringify(body),
   })
 }
 

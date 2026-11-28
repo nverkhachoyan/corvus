@@ -1387,6 +1387,305 @@ a:focus-visible {
 }
 
 /* Responsive rules */
+/* Library and Review */
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link-button--muted {
+  color: var(--ink-2);
+}
+
+.cell-title {
+  font-weight: 500;
+  min-width: 220px;
+}
+
+.cell-model {
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.library-form-note {
+  margin-right: auto;
+  align-self: center;
+}
+
+.review-inner {
+  max-width: 760px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.review-meta {
+  margin: 6px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.review-provenance,
+.review-citations,
+.review-attempts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.review-provenance {
+  padding: 8px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.review-version {
+  margin-left: 4px;
+  opacity: 0.65;
+}
+
+.review-score {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.review-score-value {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.review-score-retake {
+  margin-left: auto;
+}
+
+.quiz-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.quiz-question {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.quiz-question-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.quiz-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.quiz-mark--right {
+  color: var(--success);
+}
+
+.quiz-mark--wrong {
+  color: var(--danger);
+}
+
+.quiz-choices {
+  border: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quiz-choice {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.quiz-choice:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.quiz-choices:disabled .quiz-choice {
+  cursor: default;
+}
+
+.quiz-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.quiz-choice:hover:not(.quiz-choice--chosen) {
+  background: var(--surface-2);
+}
+
+.quiz-choice--chosen {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.quiz-choice--right {
+  border-color: var(--success);
+  background: #eef7f1;
+}
+
+.quiz-choice--wrong {
+  border-color: var(--danger);
+  background: #fdf2f2;
+}
+
+.quiz-choice-letter {
+  font-size: 12px;
+  color: var(--ink-2);
+  flex-shrink: 0;
+}
+
+.markdown--inline,
+.markdown--inline p {
+  display: inline;
+  margin: 0;
+}
+
+.quiz-explanation {
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13.5px;
+}
+
+.quiz-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.deck {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.flashcard {
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+}
+
+.flashcard-side {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.flashcard-back {
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+  flex: 1;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+.flashcard-reveal {
+  flex: 1;
+  border: none;
+  border-top: 1px dashed var(--line);
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+.flashcard-reveal:hover {
+  background: var(--primary-soft);
+}
+
+.deck-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.artifact-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.artifact-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid #d6d9fa;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.artifact-link:hover {
+  border-color: var(--primary);
+}
+
+.artifact-link-title {
+  font-weight: 500;
+  flex: 1;
+  min-width: 0;
+}
+
+.artifact-link-open {
+  font-size: 12px;
+  color: var(--primary);
+  white-space: nowrap;
+}
+
 @media (max-width: 1100px) {
   .file-panel {
     position: fixed;

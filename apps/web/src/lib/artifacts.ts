@@ -1,0 +1,67 @@
+import type { ArtifactKind, ArtifactScope, ChatEvent } from '@corvus/shared'
+
+export type SavedArtifact = { id: string; kind: ArtifactKind; title: string | null }
+
+const SAVE_TOOLS: Record<string, ArtifactKind> = {
+  save_quiz: 'quiz',
+  save_flashcards: 'flashcards',
+}
+const SAVED_ID_RE = /\(id ([0-9a-f-]{36})\)/
+
+/** Artifacts a turn saved, from its save_* tool calls and their successful results. */
+export function savedArtifacts(events: readonly ChatEvent[]): SavedArtifact[] {
+  const calls = new Map<string, { kind: ArtifactKind; title: string | null }>()
+  const saved: SavedArtifact[] = []
+  for (const event of events) {
+    if (event.type === 'tool_call') {
+      const name = event.name.replace(/^mcp__corvus__/, '')
+      const kind = SAVE_TOOLS[name]
+      if (kind) {
+        const input = event.input
+        const title =
+          typeof input === 'object' &&
+          input !== null &&
+          'title' in input &&
+          typeof input.title === 'string'
+            ? input.title
+            : null
+        calls.set(event.id, { kind, title })
+      }
+    } else if (event.type === 'tool_result' && !event.isError) {
+      const call = calls.get(event.id)
+      const id = SAVED_ID_RE.exec(event.output)?.[1]
+      if (call && id) saved.push({ id, ...call })
+    }
+  }
+  return saved
+}
+
+export const KIND_LABEL: Record<ArtifactKind, string> = {
+  quiz: 'Quiz',
+  flashcards: 'Flashcards',
+}
+
+/** One line describing what an artifact covers. */
+export function describeScope(scope: ArtifactScope): string {
+  const parts: string[] = []
+  if (scope.query) parts.push(scope.query)
+  if (scope.changesSince) parts.push(`since ${scope.changesSince}`)
+  if (scope.refs && scope.refs.length > 0) {
+    const [first, ...rest] = scope.refs
+    parts.push(rest.length > 0 ? `${first} +${rest.length}` : (first ?? ''))
+  }
+  return parts.length > 0 ? parts.join(' · ') : '—'
+}
+
+export function formatScore(score: number | null): string {
+  return score === null ? '—' : `${Math.round(score * 100)}%`
+}
+
+/** The chat message that asks the agent to generate an artifact. */
+export function generatePrompt(kind: ArtifactKind, scope: string, count?: number): string {
+  const what =
+    kind === 'quiz'
+      ? `a quiz${count ? ` with ${count} questions` : ''}`
+      : `a flashcard deck${count ? ` with ${count} cards` : ''}`
+  return `Make ${what} on ${scope.trim().replace(/[.\s]+$/, '')}.`
+}

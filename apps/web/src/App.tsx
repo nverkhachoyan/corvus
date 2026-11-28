@@ -1,13 +1,18 @@
-import type { StatusDto, ThreadDto } from '@corvus/shared'
-import { Database, Menu, MessageSquare, Plus, X } from 'lucide-react'
+import type { ArtifactKind, StatusDto, ThreadDto } from '@corvus/shared'
+import { Database, Library, Menu, MessageSquare, Plus, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getStatus, listThreads } from './api.ts'
 import { FilePanel } from './components/FilePanel.tsx'
 import { StatusRibbon } from './components/StatusRibbon.tsx'
 import { ThreadList } from './components/ThreadList.tsx'
+import { generatePrompt } from './lib/artifacts.ts'
 import { useHashRoute } from './lib/router.ts'
 import { ChatView } from './views/ChatView.tsx'
+import { LibraryView } from './views/LibraryView.tsx'
+import { ReviewView } from './views/ReviewView.tsx'
 import { SourcesView } from './views/SourcesView.tsx'
+
+const VIEW_LABEL = { chat: 'Chat', sources: 'Sources', library: 'Library', review: 'Library' }
 
 const STATUS_POLL_MS = 10_000
 
@@ -23,6 +28,8 @@ export function App() {
   const [activeThreadTitle, setActiveThreadTitle] = useState<string | null>(null)
   const [selectedRef, setSelectedRef] = useState<string | null>(null)
   const [railOpen, setRailOpen] = useState(false)
+  const [reviewTitle, setReviewTitle] = useState<string | null>(null)
+  const [pendingPrompt, setPendingPrompt] = useState<{ id: number; text: string } | null>(null)
 
   const fetchStatus = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -70,10 +77,11 @@ export function App() {
   const activeThreadId = route.view === 'chat' ? route.threadId : null
 
   const currentThreadTitle = useMemo(() => {
+    if (route.view === 'review') return reviewTitle
     if (route.view !== 'chat' || !route.threadId) return null
     const fromList = threads.find((t) => t.id === route.threadId)?.title
     return activeThreadTitle ?? fromList ?? 'Untitled'
-  }, [route, threads, activeThreadTitle])
+  }, [route, threads, activeThreadTitle, reviewTitle])
 
   const handleThreadCreated = useCallback(
     (created: ThreadDto) => {
@@ -105,6 +113,31 @@ export function App() {
     navigate({ view: 'sources' })
     setRailOpen(false)
   }, [navigate])
+
+  const handleOpenLibrary = useCallback(() => {
+    navigate({ view: 'library' })
+    setRailOpen(false)
+  }, [navigate])
+
+  const handleOpenArtifact = useCallback(
+    (artifactId: string) => navigate({ view: 'review', artifactId }),
+    [navigate],
+  )
+
+  const handleGenerate = useCallback(
+    (text: string) => {
+      setPendingPrompt({ id: Date.now(), text })
+      navigate({ view: 'chat', threadId: null })
+    },
+    [navigate],
+  )
+
+  const handleGenerateFromRef = useCallback(
+    (kind: ArtifactKind, ref: string) => handleGenerate(generatePrompt(kind, ref)),
+    [handleGenerate],
+  )
+
+  const handlePendingPromptSent = useCallback(() => setPendingPrompt(null), [])
 
   const handleSelectRef = useCallback((ref: string) => {
     setSelectedRef(ref)
@@ -159,6 +192,19 @@ export function App() {
             <Database size={15} aria-hidden="true" />
             <span>Sources</span>
           </button>
+          <button
+            type="button"
+            className={
+              route.view === 'library' || route.view === 'review'
+                ? 'nav-item nav-item--active'
+                : 'nav-item'
+            }
+            aria-current={route.view === 'library' ? 'page' : undefined}
+            onClick={handleOpenLibrary}
+          >
+            <Library size={15} aria-hidden="true" />
+            <span>Library</span>
+          </button>
         </nav>
 
         <div className="rail-action">
@@ -192,8 +238,18 @@ export function App() {
             </button>
 
             <nav className="breadcrumb" aria-label="Current location">
-              <span className="breadcrumb-root">{route.view === 'chat' ? 'Chat' : 'Sources'}</span>
-              {route.view === 'chat' && currentThreadTitle && (
+              {route.view === 'review' ? (
+                <button
+                  type="button"
+                  className="breadcrumb-root link-button"
+                  onClick={handleOpenLibrary}
+                >
+                  Library
+                </button>
+              ) : (
+                <span className="breadcrumb-root">{VIEW_LABEL[route.view]}</span>
+              )}
+              {(route.view === 'chat' || route.view === 'review') && currentThreadTitle && (
                 <>
                   <span className="breadcrumb-sep" aria-hidden="true">
                     /
@@ -222,6 +278,25 @@ export function App() {
                 onThreadCreated={handleThreadCreated}
                 onTurnFinished={handleTurnFinished}
                 onThreadTitleChange={setActiveThreadTitle}
+                onOpenArtifact={handleOpenArtifact}
+                pendingPrompt={pendingPrompt}
+                onPendingPromptSent={handlePendingPromptSent}
+              />
+            ) : route.view === 'library' ? (
+              <LibraryView
+                onOpen={handleOpenArtifact}
+                onOpenThread={handleSelectThread}
+                onGenerate={handleGenerate}
+              />
+            ) : route.view === 'review' ? (
+              <ReviewView
+                artifactId={route.artifactId}
+                sourceIds={sourceIds}
+                activeRef={selectedRef}
+                onSelectRef={handleSelectRef}
+                onTitleChange={setReviewTitle}
+                onOpenThread={handleSelectThread}
+                onBack={handleOpenLibrary}
               />
             ) : (
               <SourcesView
@@ -234,7 +309,11 @@ export function App() {
           </main>
 
           {selectedRef !== null && (
-            <FilePanel refString={selectedRef} onClose={handleCloseFilePanel} />
+            <FilePanel
+              refString={selectedRef}
+              onClose={handleCloseFilePanel}
+              onGenerate={handleGenerateFromRef}
+            />
           )}
         </div>
       </div>

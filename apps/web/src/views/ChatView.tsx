@@ -4,6 +4,7 @@ import { createThread, getThread, streamTurn } from '../api.ts'
 import { Composer } from '../components/Composer.tsx'
 import { Markdown } from '../components/Markdown.tsx'
 import { ToolCalls } from '../components/ToolCalls.tsx'
+import { KIND_LABEL, savedArtifacts } from '../lib/artifacts.ts'
 
 type ChatViewProps = {
   threadId: string | null
@@ -15,6 +16,32 @@ type ChatViewProps = {
   onThreadCreated: (thread: ThreadDto) => void
   onTurnFinished: () => void
   onThreadTitleChange: (title: string | null) => void
+  onOpenArtifact: (artifactId: string) => void
+  /** A message to send as soon as a new chat opens (e.g. a Generate request). */
+  pendingPrompt: { id: number; text: string } | null
+  onPendingPromptSent: () => void
+}
+
+function ArtifactLinks({
+  events,
+  onOpen,
+}: {
+  events: readonly ChatEvent[]
+  onOpen: (artifactId: string) => void
+}) {
+  const saved = savedArtifacts(events)
+  if (saved.length === 0) return null
+  return (
+    <div className="artifact-links">
+      {saved.map((a) => (
+        <button key={a.id} type="button" className="artifact-link" onClick={() => onOpen(a.id)}>
+          <span className="label-mono">{KIND_LABEL[a.kind].toUpperCase()}</span>
+          <span className="artifact-link-title">{a.title ?? 'Untitled'}</span>
+          <span className="artifact-link-open mono">{a.kind === 'quiz' ? 'Take' : 'Review'} →</span>
+        </button>
+      ))}
+    </div>
+  )
 }
 
 type LiveTurn = {
@@ -57,6 +84,9 @@ export function ChatView({
   onThreadCreated,
   onTurnFinished,
   onThreadTitleChange,
+  onOpenArtifact,
+  pendingPrompt,
+  onPendingPromptSent,
 }: ChatViewProps) {
   const [messages, setMessages] = useState<MessageDto[]>([])
   const [loading, setLoading] = useState(false)
@@ -342,6 +372,16 @@ export function ChatView({
     ],
   )
 
+  // Send a queued prompt once, when a fresh chat is showing and nothing is streaming.
+  const sentPromptIdRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (!pendingPrompt || threadId !== null || streamAbortRef.current) return
+    if (sentPromptIdRef.current === pendingPrompt.id) return
+    sentPromptIdRef.current = pendingPrompt.id
+    onPendingPromptSent()
+    void handleSend(pendingPrompt.text)
+  }, [pendingPrompt, threadId, handleSend, onPendingPromptSent])
+
   const hasLiveDraft =
     liveTurn.streaming ||
     liveTurn.text.length > 0 ||
@@ -416,6 +456,7 @@ export function ChatView({
                   ) : (
                     <p className="text-muted mono">(no text response)</p>
                   )}
+                  <ArtifactLinks events={message.events} onOpen={onOpenArtifact} />
                   {formatAssistantTag(message.model, message.effort, message.fastMode) && (
                     <div className="message-model-tag mono text-muted">
                       {formatAssistantTag(message.model, message.effort, message.fastMode)}
@@ -439,6 +480,8 @@ export function ChatView({
                     onSelectRef={onSelectRef}
                   />
                 )}
+
+                <ArtifactLinks events={liveTurn.events} onOpen={onOpenArtifact} />
 
                 {liveTurn.streaming && liveTurn.text.length === 0 && (
                   <div className="streaming-indicator mono">

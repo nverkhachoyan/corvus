@@ -1,11 +1,29 @@
 import { useCallback, useEffect, useState } from 'react'
 
-export type Route = { view: 'chat'; threadId: string | null } | { view: 'sources' }
+export type Route =
+  | { view: 'chat'; threadId: string | null }
+  | { view: 'sources' }
+  | { view: 'library' }
+  | { view: 'review'; artifactId: string }
+
+function decodeId(raw: string): string {
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
 
 export function parseHash(hash: string): Route {
   const cleaned = hash.replace(/^#\/?/, '').replace(/\/+$/, '')
   if (cleaned === 'sources') {
     return { view: 'sources' }
+  }
+  if (cleaned === 'library') {
+    return { view: 'library' }
+  }
+  if (cleaned.startsWith('review/') && cleaned.length > 'review/'.length) {
+    return { view: 'review', artifactId: decodeId(cleaned.slice('review/'.length)) }
   }
   if (cleaned === 'chat' || cleaned === '') {
     return { view: 'chat', threadId: null }
@@ -13,11 +31,7 @@ export function parseHash(hash: string): Route {
   if (cleaned.startsWith('chat/')) {
     const rawId = cleaned.slice('chat/'.length)
     if (rawId.length > 0) {
-      try {
-        return { view: 'chat', threadId: decodeURIComponent(rawId) }
-      } catch {
-        return { view: 'chat', threadId: rawId }
-      }
+      return { view: 'chat', threadId: decodeId(rawId) }
     }
   }
   return { view: 'chat', threadId: null }
@@ -26,6 +40,12 @@ export function parseHash(hash: string): Route {
 export function formatRoute(route: Route): string {
   if (route.view === 'sources') {
     return '#/sources'
+  }
+  if (route.view === 'library') {
+    return '#/library'
+  }
+  if (route.view === 'review') {
+    return `#/review/${encodeURIComponent(route.artifactId)}`
   }
   if (route.threadId) {
     return `#/chat/${encodeURIComponent(route.threadId)}`

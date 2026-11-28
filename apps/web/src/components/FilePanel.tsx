@@ -1,11 +1,13 @@
-import type { FileDto } from '@corvus/shared'
-import { Check, Copy, X } from 'lucide-react'
+import type { ArtifactKind, FileDto } from '@corvus/shared'
+import { Check, Copy, Layers, ListChecks, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getFile } from '../api.ts'
 
 type FilePanelProps = {
   refString: string
   onClose: () => void
+  /** Ask the agent for a quiz or flashcards on this ref. */
+  onGenerate: (kind: ArtifactKind, ref: string) => void
 }
 
 type NumberedLine = {
@@ -24,7 +26,7 @@ function toNumberedLines(text: string): NumberedLine[] {
   return result
 }
 
-export function FilePanel({ refString, onClose }: FilePanelProps) {
+export function FilePanel({ refString, onClose, onGenerate }: FilePanelProps) {
   const [file, setFile] = useState<FileDto | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -132,6 +134,24 @@ export function FilePanel({ refString, onClose }: FilePanelProps) {
         </div>
 
         <div className="file-panel-actions">
+          <button
+            type="button"
+            className="btn btn--ghost btn--icon-text"
+            onClick={() => onGenerate('quiz', file?.ref ?? refString)}
+            title="Make a quiz on these lines"
+          >
+            <ListChecks size={14} aria-hidden="true" />
+            <span>Quiz</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost btn--icon-text"
+            onClick={() => onGenerate('flashcards', file?.ref ?? refString)}
+            title="Make flashcards on these lines"
+          >
+            <Layers size={14} aria-hidden="true" />
+            <span>Cards</span>
+          </button>
           <button
             type="button"
             className="btn btn--ghost btn--icon-text"

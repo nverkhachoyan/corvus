@@ -19,6 +19,8 @@ type MarkdownProps = {
   sourceIds: readonly string[]
   activeRef: string | null
   onSelectRef: (ref: string) => void
+  /** Extra class on the wrapper, e.g. `markdown--inline` for one-line content. */
+  className?: string
 }
 
 type RefChipProps = {
@@ -149,7 +151,7 @@ function CodeBlockAwareCode({
   )
 }
 
-export function Markdown({ content, sourceIds, activeRef, onSelectRef }: MarkdownProps) {
+export function Markdown({ content, sourceIds, activeRef, onSelectRef, className }: MarkdownProps) {
   const components = useMemo<Components>(() => {
     const wrap =
       <Tag extends 'p' | 'li' | 'td' | 'th' | 'blockquote' | 'em' | 'strong' | 'del'>(tag: Tag) =>
@@ -199,7 +201,7 @@ export function Markdown({ content, sourceIds, activeRef, onSelectRef }: Markdow
   }, [sourceIds, activeRef, onSelectRef])
 
   return (
-    <div className="markdown">
+    <div className={className ? `markdown ${className}` : 'markdown'}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {content}
       </ReactMarkdown>

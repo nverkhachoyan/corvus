@@ -36,7 +36,7 @@ Light theme first; dark comes later by redefining the same variables.
 
 ## Layout
 
-- **Left rail (240px):** "Corvus" wordmark, nav (Chat, Sources), then the list
+- **Left rail (240px):** "Corvus" wordmark, nav (Chat, Sources, Library), then the list
   of chat threads, newest first, with a "New chat" button.
 - **Top bar (48px):** breadcrumb of the current view, and the status ribbon for
   each git source: `sysprog · main · 40a0210 · clean`, with a bead that is green
@@ -57,16 +57,30 @@ Light theme first; dark comes later by redefining the same variables.
    "Review my latest code"), a provider badge (`Claude Code 2.1.332`), a model
    picker (the provider's choices, `Default` preselected; saved per thread),
    an effort picker, a fast toggle, and a stop button while a turn runs. Each answer shows the model that
-   actually produced it as a small mono label.
+   actually produced it as a small mono label. When a turn saves a quiz or deck, the answer
+   shows a soft-primary link to it ("QUIZ · title · Take →").
 2. **Sources.** A table: id, kind, root path, branch and HEAD, file and chunk
    counts, last indexed, and actions (re-index, remove). "Add source" opens a
    small form: id, path, ignore globs, role globs.
 3. **File view.** Breadcrumb (`sysprog / exercises / chapter05 / main.c`),
    line-numbered mono text with the cited range highlighted and scrolled into
-   view, and a header with the ref and a copy button. Read-only.
+   view, and a header with the ref, **Quiz** and **Cards** buttons (generate on
+   this ref), and a copy button. Read-only.
+4. **Library.** A table of quizzes and decks: kind, title, item count, scope,
+   cited files, model, created (links to the chat that made it), last quiz score,
+   and actions (take/review, delete). A **Generate** form (kind, scope text,
+   optional count) starts a new chat with the request, so generation streams
+   like any answer and can be refined there. Generation always goes through the
+   agent; there is no separate generate endpoint.
+5. **Review** (`#/review/:id`). Header with kind, title, scope, model and age;
+   a `FROM` strip of the cited files with their short versions. A quiz shows
+   every question at once with lettered choices; Submit stores an attempt and
+   reveals right/wrong, explanations and citation chips; past attempt scores are
+   listed below. A deck shows one card at a time: Space reveals the back (with
+   citations), ← / → move between cards. No spaced repetition in v1.
 
 ## Not in the UI (v1)
 
 Notebooks, accounts, avatars, notifications, settings pages, sampling knobs
 (temperature and the like), embeddings or throughput stats, podcasts, command
-palette, and pagination. Quizzes and flashcards come in milestone 3.
+palette, pagination, spaced repetition, and stale-artifact warnings.
