@@ -78,8 +78,9 @@ produced or cites (right).
 - **Top bar (48px):** the current chat's title (or `New chat`, or `Sources`),
   with a `⋯` menu beside an open chat's title (Rename, inline in the bar, and
   Delete). On Review it reads `Library`; the study screen shows the title, and
-  below 820px Review hides the top bar altogether. On the right, a quick search /
-  command palette trigger (`⌘K`) and a toggle for the right panel (`⌘\`); the
+  below 820px Review hides the top bar altogether. On the right, a search icon
+  button that opens the command palette (`⌘K`, named in its tooltip only; no
+  key chips in the chrome) and a toggle for the right panel (`⌘\`); the
   panel toggle shows a dot when a quiz or deck was saved while the Library was
   out of sight.
 - **Main pane:** Chat, Review or the Sources page.
@@ -93,32 +94,38 @@ produced or cites (right).
 - **Below 1100px** the panel becomes a drawer over the main pane with a
   backdrop: closed by default, opened by the toggle or a ref, closed by the
   backdrop or Esc. **Below 820px** the rail is a drawer too (☰ in the top
-  bar, closed again by any change of view), the panel takes the whole screen, and the composer toolbar trims the
-  provider and model picker labels so controls stay compact.
+  bar, closed again by any change of view), the panel takes the whole screen.
 
 ## Views
 
 1. **Chat.** Messages in a single column (max ~760px). User messages sit on the
    right in a soft-primary bubble with hover Copy and Edit-in-composer actions.
-   Assistant answers render Markdown (tables, lists, syntax-highlighted code
+   Assistant answers sit on the canvas, not in a card, and render Markdown (tables, lists, syntax-highlighted code
    blocks with language tags and one-click Copy) with every `source:path#Lx-y`
-   ref turned into a mono chip that previews the cited lines on hover and opens
+   ref turned into a tinted mono chip (no icon; inline code is a plain soft
+   fill, so the two never look alike) that previews the cited lines on hover and opens
    them in the panel's File tab on click. Hovering an assistant message reveals
-   Copy, Quiz on cited refs, and Regenerate actions. Tool calls show as one
+   Copy, Quiz on cited refs, and Regenerate actions, followed by the name of
+   the model that produced it (`Opus 5.5 · high`); on touch screens that row
+   is always shown, muted. Tool calls show as one
    muted line each (`→ search "load_buf"`), collapsed into "Used 5 tools" once
-   the answer arrives. An empty thread shows four suggested prompts as cards
-   ("Where am I?", "What did I do this week?", "Review my latest code", "Quiz
-   me on this week's work"). The composer is one bordered box at the bottom:
-   the text area, then a toolbar with a provider selector (showing all
-   registered harness providers—Claude Code, Codex, Gemini CLI, Grok CLI—with
-   live availability beads and version or unavailable reason; sticky last-used
-   choice for new chats), a model picker whose choices and capabilities update
-   to match the chosen provider (saved per thread), an effort picker, a fast
-   toggle, and a round send button that becomes stop while a turn runs. The
-   text area takes focus again when a turn ends. Each answer
-   shows the model that actually produced it as a small mono label. When a turn
-   saves a quiz or deck, the answer shows a soft-primary link to it ("QUIZ ·
-   title · Take →"), and it appears at the top of the Library tab straight away.
+   the answer arrives. A failed turn ends with one line, `Failed: <reason>`, in
+   the danger colour (`Stopped` when interrupted). An empty thread shows a
+   heading and four suggested prompts as plain chips ("Where am I?", "What did
+   I do this week?", "Review my latest code", "Quiz me on this week's work").
+   The composer is one bordered box at the bottom: the text area, then one
+   line with a single **model chip** (`Opus 5.5`, plus the effort and a bolt
+   for fast mode when set, and the provider's name when more than one is
+   installed) and a round send button that becomes stop while a turn runs.
+   The chip opens one popover: Provider (installed ones only, with a muted
+   "Not installed: …" line), Model (with each model's note), Effort (Auto or a
+   level) and a Fast mode switch. The provider choice is sticky for new chats;
+   model, effort and fast are saved per thread. The text area takes focus
+   again when a turn ends. When a turn saves a quiz or deck, the answer shows
+   a link row to it (kind icon, title, "Take quiz" or "Study"), and it appears
+   at the top of the Library tab straight away.
+   A new thread is titled from its first message (cut on a word boundary with
+   `…`); if that first turn saves a quiz or deck, the thread takes its title.
 2. **Library** (panel tab). At the top, one tool tile per kind Corvus can
    make, after Gemini Notebook's Studio: **Quiz** and **Flashcards**, each an
    icon, a name and a one-line hint, plus an All / Quizzes / Flashcards filter

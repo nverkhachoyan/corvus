@@ -6,26 +6,17 @@ import type {
   ThreadDto,
   TurnStreamEvent,
 } from '@corvus/shared'
-import {
-  Check,
-  Code,
-  Compass,
-  Copy,
-  GraduationCap,
-  History,
-  ListChecks,
-  Pencil,
-  RotateCw,
-} from 'lucide-react'
+import { Check, Copy, Layers, ListChecks, Pencil, RotateCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { attachTurn, cancelTurn, createThread, getThread, HttpError, streamTurn } from '../api.ts'
 import { Composer } from '../components/Composer.tsx'
 import { Hint } from '../components/Hint.tsx'
 import { Markdown } from '../components/Markdown.tsx'
 import { ToolCalls } from '../components/ToolCalls.tsx'
-import { KIND_LABEL, savedArtifacts } from '../lib/artifacts.ts'
+import { savedArtifacts } from '../lib/artifacts.ts'
 import { copyToClipboard } from '../lib/clipboard.ts'
 import {
+  modelNameForId,
   readModelPrefs,
   resolvePrefsForProvider,
   resolveProvider,
@@ -34,14 +25,10 @@ import {
 import { isParsedRef, splitRefs } from '../lib/refs.ts'
 
 const SUGGESTED_PROMPTS = [
-  { text: 'Where am I?', hint: 'Pick up where you left off', Icon: Compass },
-  { text: 'What did I do this week?', hint: 'Recent commits and edits', Icon: History },
-  { text: 'Review my latest code', hint: 'Feedback on what just changed', Icon: Code },
-  {
-    text: "Quiz me on this week's work",
-    hint: 'A cited quiz on recent material',
-    Icon: GraduationCap,
-  },
+  'Where am I?',
+  'What did I do this week?',
+  'Review my latest code',
+  "Quiz me on this week's work",
 ] as const
 
 type ChatViewProps = {
@@ -81,13 +68,16 @@ function ArtifactLinks({
   if (saved.length === 0) return null
   return (
     <div className="artifact-links">
-      {saved.map((a) => (
-        <button key={a.id} type="button" className="artifact-link" onClick={() => onOpen(a.id)}>
-          <span className="label-mono">{KIND_LABEL[a.kind].toUpperCase()}</span>
-          <span className="artifact-link-title">{a.title ?? 'Untitled'}</span>
-          <span className="artifact-link-open mono">{a.kind === 'quiz' ? 'Take' : 'Review'} →</span>
-        </button>
-      ))}
+      {saved.map((a) => {
+        const Icon = a.kind === 'quiz' ? ListChecks : Layers
+        return (
+          <button key={a.id} type="button" className="artifact-link" onClick={() => onOpen(a.id)}>
+            <Icon size={16} aria-hidden="true" className="artifact-link-icon" />
+            <span className="artifact-link-title">{a.title ?? 'Untitled'}</span>
+            <span className="artifact-link-open">{a.kind === 'quiz' ? 'Take quiz' : 'Study'}</span>
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -105,9 +95,10 @@ function formatAssistantTag(
   model: string | null | undefined,
   effort: string | null | undefined,
   fastMode: boolean | undefined,
+  providers: readonly ProviderDto[],
 ): string | null {
   const parts: string[] = []
-  if (model) parts.push(model)
+  if (model) parts.push(modelNameForId(model, providers))
   if (effort && effort !== 'default') parts.push(effort)
   if (fastMode) parts.push('fast')
   return parts.length > 0 ? parts.join(' · ') : null
@@ -196,7 +187,6 @@ export function ChatView({
   const [completedAnnouncement, setCompletedAnnouncement] = useState(false)
   const initialPrefs = readModelPrefs()
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(initialPrefs.provider)
-  const [threadProviderId, setThreadProviderId] = useState<string | null>(null)
   const [selectedModel, setSelectedModel] = useState<string>(initialPrefs.model)
   const [selectedEffort, setSelectedEffort] = useState<string>(initialPrefs.effort)
   const [fastMode, setFastMode] = useState<boolean>(initialPrefs.fastMode)
@@ -241,7 +231,6 @@ export function ChatView({
       setLoading(false)
       setLoadError(null)
       onThreadTitleChange(null)
-      setThreadProviderId(null)
       const saved = readModelPrefs()
       setSelectedProviderId(saved.provider)
       setSelectedModel(saved.model)
@@ -259,7 +248,6 @@ export function ChatView({
         pendingInitialScrollRef.current = detail.messages.length > 0
         setMessages(detail.messages)
         onThreadTitleChange(detail.thread.title)
-        setThreadProviderId(detail.thread.provider)
         setSelectedProviderId(detail.thread.provider)
         setSelectedModel(detail.thread.model ?? 'default')
         setSelectedEffort(detail.thread.effort ?? 'default')
@@ -589,11 +577,7 @@ export function ChatView({
             if (signal.aborted) return
             turnThreadIdRef.current = created.id
             justCreatedThreadIdRef.current = created.id
-            setThreadProviderId(created.provider)
             onThreadCreated(created)
-          }
-          if (activeProvider) {
-            setThreadProviderId(activeProvider.id)
           }
           await streamTurn(
             activeThreadId,
@@ -648,12 +632,6 @@ export function ChatView({
 
   const isEmpty = !loading && !loadError && messages.length === 0 && !hasLiveDraft
 
-  const activeProvider = resolveProvider(selectedProviderId, providers)
-  const lastAssistantModel =
-    [...messages].reverse().find((m) => m.role === 'assistant' && m.model)?.model ?? null
-  const showLastReportedModel = threadProviderId === null || activeProvider?.id === threadProviderId
-  const currentReportedModel = liveTurn.model ?? (showLastReportedModel ? lastAssistantModel : null)
-
   const liveAnnouncement = liveTurn.streaming
     ? 'Corvus is answering…'
     : liveTurn.terminalStatus === 'failed'
@@ -687,32 +665,21 @@ export function ChatView({
 
           {isEmpty && (
             <div className="chat-empty">
-              <p className="label-mono">STUDY NOTEBOOK</p>
               <h1 className="chat-empty-heading">Ask about your repo, notes, or latest work.</h1>
-              <p className="chat-empty-body">
-                Answers cite files as refs. Click a ref to see the exact lines beside the
-                conversation.
-              </p>
-              <ul className="prompt-grid" aria-label="Suggested prompts">
-                {SUGGESTED_PROMPTS.map(({ text, hint, Icon }) => (
+              <ul className="prompt-list" aria-label="Suggested prompts">
+                {SUGGESTED_PROMPTS.map((text) => (
                   <li key={text}>
                     <button
                       type="button"
-                      className="prompt-card"
+                      className="prompt-chip"
                       disabled={liveTurn.streaming}
                       onClick={() => void handleSend(text)}
                     >
-                      <Icon size={16} aria-hidden="true" className="prompt-card-icon" />
-                      <span className="prompt-card-text">{text}</span>
-                      <span className="prompt-card-hint">{hint}</span>
+                      {text}
                     </button>
                   </li>
                 ))}
               </ul>
-              <p className="chat-empty-shortcuts mono">
-                <kbd className="kbd">⌘K</kbd> search code, threads &amp; library ·{' '}
-                <kbd className="kbd">?</kbd> keyboard shortcuts
-              </p>
             </div>
           )}
 
@@ -751,7 +718,12 @@ export function ChatView({
               return null
             })()
             const citedRefs = extractCitedRefs(message.content, sourceIds)
-            const modelTag = formatAssistantTag(message.model, message.effort, message.fastMode)
+            const modelTag = formatAssistantTag(
+              message.model,
+              message.effort,
+              message.fastMode,
+              providers,
+            )
 
             return (
               <article key={message.id} className="message-row message-row--assistant">
@@ -765,15 +737,10 @@ export function ChatView({
                       onSelectRef={onSelectRef}
                     />
                   ) : (
-                    <p className="text-muted mono">(no text response)</p>
+                    <p className="text-muted">No text in this answer.</p>
                   )}
                   <ArtifactLinks events={message.events} onOpen={onOpenArtifact} />
                   <div className="message-footer">
-                    {modelTag ? (
-                      <div className="message-model-tag mono text-muted">{modelTag}</div>
-                    ) : (
-                      <span />
-                    )}
                     <div className="message-actions">
                       {message.content.length > 0 && (
                         <CopyActionButton text={message.content} label="Copy response" />
@@ -806,6 +773,7 @@ export function ChatView({
                           </button>
                         </Hint>
                       )}
+                      {modelTag && <span className="message-model-tag">{modelTag}</span>}
                     </div>
                   </div>
                 </div>
@@ -830,7 +798,7 @@ export function ChatView({
                 <ArtifactLinks events={liveTurn.events} onOpen={onOpenArtifact} />
 
                 {liveTurn.streaming && liveTurn.text.length === 0 && (
-                  <div className="streaming-indicator mono">
+                  <div className="streaming-indicator">
                     <span className="streaming-dot" aria-hidden="true" />
                     <span>Thinking…</span>
                   </div>
@@ -845,16 +813,9 @@ export function ChatView({
                     }
                     role={liveTurn.terminalStatus === 'failed' ? 'alert' : 'status'}
                   >
-                    <span className="turn-status-label mono">
-                      {liveTurn.terminalStatus === 'failed' ? 'FAILED' : 'INTERRUPTED'}
-                    </span>
-                    {liveTurn.error && <span className="turn-status-error">{liveTurn.error}</span>}
-                  </div>
-                )}
-
-                {formatAssistantTag(liveTurn.model, selectedEffort, fastMode) && (
-                  <div className="message-model-tag mono text-muted">
-                    {formatAssistantTag(liveTurn.model, selectedEffort, fastMode)}
+                    {liveTurn.terminalStatus === 'failed'
+                      ? `Failed${liveTurn.error ? `: ${liveTurn.error}` : ''}`
+                      : 'Stopped'}
                   </div>
                 )}
               </div>
@@ -873,7 +834,6 @@ export function ChatView({
         selectedModel={selectedModel}
         selectedEffort={selectedEffort}
         fastMode={fastMode}
-        reportedModel={currentReportedModel}
         onSelectProvider={handleSelectProvider}
         onSelectModel={handleSelectModel}
         onSelectEffort={handleSelectEffort}

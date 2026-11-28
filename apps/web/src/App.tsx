@@ -712,16 +712,14 @@ export function App() {
             </div>
 
             <div className="top-bar-right">
-              <Hint label="Quick search & commands (⌘K)" side="bottom" align="end">
+              <Hint label="Search chats, library and code (⌘K)" side="bottom" align="end">
                 <button
                   type="button"
-                  className="palette-trigger"
-                  aria-label="Open command palette"
+                  className="btn btn--ghost btn--icon"
+                  aria-label="Search"
                   onClick={() => setPaletteOpen(true)}
                 >
-                  <Search size={13} aria-hidden="true" />
-                  <span className="palette-trigger-text">Search</span>
-                  <kbd className="kbd mono">⌘K</kbd>
+                  <Search size={16} aria-hidden="true" />
                 </button>
               </Hint>
               {panelAvailable && (

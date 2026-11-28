@@ -1,6 +1,5 @@
 import { Tooltip } from '@base-ui/react/tooltip'
 import type { FileDto } from '@corvus/shared'
-import { FileText } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { getFile } from '../api.ts'
 import { highlightCodeLines, languageFromPath, languageLabel } from '../lib/highlight.ts'
@@ -194,7 +193,6 @@ export function RefChip({
           />
         }
       >
-        <FileText size={11} aria-hidden="true" className="ref-chip-icon" />
         <span className="ref-chip-text">{label ?? shortRefLabel(refString)}</span>
         {trailing}
       </Tooltip.Trigger>

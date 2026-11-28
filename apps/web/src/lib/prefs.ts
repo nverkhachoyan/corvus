@@ -62,3 +62,20 @@ export function resolvePrefsForProvider(
   const fastMode = prefs.fastMode && Boolean(modelOpt?.fastMode) && !provider.fastModeUnavailable
   return { provider: provider.id, model, effort, fastMode }
 }
+
+/** A model option's short name: "Default · Opus 5.5" reads as "Opus 5.5". */
+export function modelDisplayName(label: string): string {
+  const parts = label.split(' · ')
+  return parts.length > 1 && parts[0] === 'Default' ? parts.slice(1).join(' · ') : label
+}
+
+/** The friendly name of a model id an answer reports (`claude-opus-5-5` → "Opus 5.5"). */
+export function modelNameForId(id: string, providers: readonly ProviderDto[]): string {
+  for (const provider of providers) {
+    const match = provider.models.find(
+      (m) => m.id !== 'default' && (m.resolved === id || m.id === id),
+    )
+    if (match) return modelDisplayName(match.label)
+  }
+  return id
+}

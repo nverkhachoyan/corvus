@@ -1,6 +1,11 @@
 import type { ProviderDto } from '@corvus/shared'
 import { describe, expect, it } from 'vitest'
-import { resolvePrefsForProvider, resolveProvider } from './prefs.ts'
+import {
+  modelDisplayName,
+  modelNameForId,
+  resolvePrefsForProvider,
+  resolveProvider,
+} from './prefs.ts'
 
 const PROVIDERS: ProviderDto[] = [
   {
@@ -76,5 +81,28 @@ describe('resolvePrefsForProvider', () => {
       effort: 'high',
       fastMode: true,
     })
+  })
+})
+
+describe('model names', () => {
+  const provider: ProviderDto = {
+    id: 'claude-code',
+    label: 'Claude Code',
+    available: true,
+    detail: '',
+    models: [
+      { id: 'default', label: 'Default · Opus 5.5', resolved: 'claude-opus-5-5' },
+      { id: 'opus', label: 'Opus 5.5', resolved: 'claude-opus-5-5' },
+    ],
+  }
+
+  it('drops the Default prefix', () => {
+    expect(modelDisplayName('Default · Opus 5.5')).toBe('Opus 5.5')
+    expect(modelDisplayName('Sonnet 5.5')).toBe('Sonnet 5.5')
+  })
+
+  it('names a reported model id, falling back to the id', () => {
+    expect(modelNameForId('claude-opus-5-5', [provider])).toBe('Opus 5.5')
+    expect(modelNameForId('gpt-x', [provider])).toBe('gpt-x')
   })
 })

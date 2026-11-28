@@ -301,7 +301,7 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
                     className="input input--select mono"
                   >
                     <Select.Value />
-                    <Select.Icon className="model-picker-icon">
+                    <Select.Icon className="select-icon">
                       <ChevronDown size={13} aria-hidden="true" />
                     </Select.Icon>
                   </Select.Trigger>

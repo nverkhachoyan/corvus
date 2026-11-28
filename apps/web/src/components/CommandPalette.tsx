@@ -419,7 +419,7 @@ export function CommandPalette({
               ref={inputRef}
               type="text"
               className="palette-input"
-              placeholder="Jump to thread, quiz, code symbol, or command…"
+              placeholder="Search chats, library, code, or commands…"
               aria-label="Search threads, library, code, and commands"
               value={query}
               onChange={(e) => {
@@ -429,7 +429,6 @@ export function CommandPalette({
               onKeyDown={handleKeyDown}
             />
             {searching && <span className="palette-status mono">searching…</span>}
-            <kbd className="kbd mono">Esc</kbd>
           </div>
 
           <div className="palette-body" ref={listRef} role="listbox" aria-label="Results">
@@ -472,12 +471,6 @@ export function CommandPalette({
               ))
             )}
           </div>
-
-          <footer className="palette-foot mono">
-            <span>↑↓ navigate</span>
-            <span>↵ open</span>
-            <span>type 2+ chars to search source code</span>
-          </footer>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
