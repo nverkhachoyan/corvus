@@ -1,11 +1,11 @@
 import type { ArtifactKind, ArtifactSummaryDto, StatusDto, ThreadDto } from '@corvus/shared'
-import { Bird, Database, Menu, MessageSquare, PanelRight, Plus, X } from 'lucide-react'
+import { Bird, Database, Menu, MessageSquare, PanelRight, SquarePen, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { deleteArtifact, getStatus, listArtifacts, listThreads } from './api.ts'
 import { FilePanel } from './components/FilePanel.tsx'
 import { LibraryPanel } from './components/LibraryPanel.tsx'
+import { GitStatusLines, RailSources } from './components/RailSources.tsx'
 import { type PanelTab, SidePanel } from './components/SidePanel.tsx'
-import { StatusRibbon } from './components/StatusRibbon.tsx'
 import { ThemeSwitch } from './components/ThemeSwitch.tsx'
 import { ThreadList } from './components/ThreadList.tsx'
 import { generatePrompt } from './lib/artifacts.ts'
@@ -19,6 +19,9 @@ import { SourcesView } from './views/SourcesView.tsx'
 const STATUS_POLL_MS = 10_000
 const THREADS_POLL_MS = 3_000
 const PANEL_STORAGE_KEY = 'corvus.panel'
+const RAIL_TAB_STORAGE_KEY = 'corvus.railTab'
+
+type RailTab = 'threads' | 'sources'
 /** Below this width the panel overlays the main view as a drawer. Matches styles.css. */
 const DRAWER_QUERY = '(max-width: 1100px)'
 
@@ -51,6 +54,13 @@ export function App() {
   const [activeThreadTitle, setActiveThreadTitle] = useState<string | null>(null)
   const [reviewTitle, setReviewTitle] = useState<string | null>(null)
   const [railOpen, setRailOpen] = useState(false)
+  const [railTab, setRailTab] = useState<RailTab>(() =>
+    readStored(RAIL_TAB_STORAGE_KEY) === 'sources' ? 'sources' : 'threads',
+  )
+  const chooseRailTab = useCallback((tab: RailTab) => {
+    setRailTab(tab)
+    writeStored(RAIL_TAB_STORAGE_KEY, tab)
+  }, [])
   const [pendingPrompt, setPendingPrompt] = useState<{ id: number; text: string } | null>(null)
 
   // The right panel. Docked on wide screens (open state remembered), a drawer below 1100px.
@@ -148,6 +158,7 @@ export function App() {
     if (libraryVisible) setUnseenArtifacts(false)
   }, [libraryVisible])
 
+  const anyRunning = threads.some((t) => t.running)
   const sources = status?.sources ?? []
   const providers = status?.providers ?? []
   const sourceIds = useMemo(() => sources.map((s) => s.id), [sources])
@@ -278,62 +289,105 @@ export function App() {
 
       <aside className={railOpen ? 'left-rail left-rail--open' : 'left-rail'} aria-label="Sidebar">
         <div className="rail-brand">
-          <button type="button" className="wordmark" onClick={handleNewChat}>
+          <span className="wordmark">
             <span className="wordmark-mark" aria-hidden="true">
               <Bird size={14} strokeWidth={2.25} />
             </span>
             <span>Corvus</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn--ghost btn--icon rail-close-btn"
-            aria-label="Close navigation"
-            onClick={() => setRailOpen(false)}
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
+          </span>
+          <div className="rail-brand-actions">
+            <button
+              type="button"
+              className="btn btn--ghost btn--icon"
+              aria-label="New chat"
+              title="New chat"
+              onClick={handleNewChat}
+            >
+              <SquarePen size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost btn--icon rail-close-btn"
+              aria-label="Close navigation"
+              onClick={() => setRailOpen(false)}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
-        <nav className="rail-nav" aria-label="Main navigation">
+        <div className="rail-tabs" role="tablist" aria-label="Sidebar">
           <button
             type="button"
-            className={route.view !== 'sources' ? 'nav-item nav-item--active' : 'nav-item'}
-            aria-current={route.view === 'chat' ? 'page' : undefined}
-            onClick={handleNewChat}
+            role="tab"
+            id="rail-tab-threads"
+            aria-selected={railTab === 'threads'}
+            aria-controls="rail-panel-threads"
+            className={railTab === 'threads' ? 'rail-tab rail-tab--active' : 'rail-tab'}
+            onClick={() => chooseRailTab('threads')}
           >
-            <MessageSquare size={15} aria-hidden="true" />
-            <span>Chat</span>
+            <MessageSquare size={14} aria-hidden="true" />
+            <span>Threads</span>
+            {railTab !== 'threads' && anyRunning && (
+              <span className="streaming-dot" title="A chat is answering">
+                <span className="sr-only">(answering)</span>
+              </span>
+            )}
           </button>
           <button
             type="button"
-            className={route.view === 'sources' ? 'nav-item nav-item--active' : 'nav-item'}
-            aria-current={route.view === 'sources' ? 'page' : undefined}
-            onClick={handleOpenSources}
+            role="tab"
+            id="rail-tab-sources"
+            aria-selected={railTab === 'sources'}
+            aria-controls="rail-panel-sources"
+            className={railTab === 'sources' ? 'rail-tab rail-tab--active' : 'rail-tab'}
+            onClick={() => chooseRailTab('sources')}
           >
-            <Database size={15} aria-hidden="true" />
+            <Database size={14} aria-hidden="true" />
             <span>Sources</span>
-          </button>
-        </nav>
-
-        <div className="rail-action">
-          <button type="button" className="btn btn--new-chat" onClick={handleNewChat}>
-            <Plus size={14} aria-hidden="true" />
-            <span>New chat</span>
+            <span className="rail-tab-count mono tabular">{sources.length}</span>
           </button>
         </div>
 
-        <div className="rail-threads">
-          <ThreadList
-            threads={threads}
-            activeThreadId={contextThreadId}
-            loading={threadsLoading}
-            onSelectThread={handleSelectThread}
-          />
-        </div>
+        {railTab === 'threads' ? (
+          <div
+            className="rail-threads"
+            role="tabpanel"
+            id="rail-panel-threads"
+            aria-labelledby="rail-tab-threads"
+          >
+            <ThreadList
+              threads={threads}
+              activeThreadId={contextThreadId}
+              loading={threadsLoading}
+              onSelectThread={handleSelectThread}
+            />
+          </div>
+        ) : (
+          <div
+            className="rail-threads"
+            role="tabpanel"
+            id="rail-panel-sources"
+            aria-labelledby="rail-tab-sources"
+          >
+            <RailSources
+              sources={sources}
+              loading={!statusLoaded}
+              error={statusError}
+              onRefresh={() => fetchStatus()}
+              onManage={handleOpenSources}
+            />
+          </div>
+        )}
 
         <div className="rail-footer">
-          <span className="label-mono">THEME</span>
-          <ThemeSwitch value={theme} onChange={setTheme} />
+          {railTab === 'threads' && (
+            <GitStatusLines sources={sources} onSelect={() => chooseRailTab('sources')} />
+          )}
+          <div className="rail-footer-row">
+            <span className="label-mono">THEME</span>
+            <ThemeSwitch value={theme} onChange={setTheme} />
+          </div>
         </div>
       </aside>
 
@@ -386,7 +440,6 @@ export function App() {
           </div>
 
           <div className="top-bar-right">
-            <StatusRibbon sources={sources} onOpenSources={handleOpenSources} />
             {panelAvailable && (
               <button
                 type="button"
