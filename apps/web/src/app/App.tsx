@@ -1,7 +1,7 @@
 import { Toggle } from '@base-ui/react/toggle'
 import { Tooltip } from '@base-ui/react/tooltip'
 import type { ArtifactKind, ArtifactSummaryDto, ThreadDto } from '@corvus/shared'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import {
   Bird,
   Keyboard,
@@ -14,15 +14,10 @@ import {
   X,
 } from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  deleteArtifact,
-  deleteThread,
-  listArtifacts,
-  listThreads,
-  UNREACHABLE,
-  updateThread,
-} from '../api/client.ts'
+import { deleteArtifact, listArtifacts, UNREACHABLE } from '../api/client.ts'
+import { queryKeys } from '../api/keys.ts'
 import { queryErrorMessage, useStatus } from '../api/status.ts'
+import { useDeleteThread, useRenameThread, useThreads } from '../api/threads.ts'
 import { type ChatDraft, ChatView } from '../features/chat/ChatView.tsx'
 import { FileBrowserDialog, isDirRef } from '../features/files/FileBrowserDialog.tsx'
 import { FilePanel } from '../features/files/FilePanel.tsx'
@@ -45,7 +40,6 @@ import { Hint } from '../ui/Hint.tsx'
 import { ThemeSwitch } from '../ui/ThemeSwitch.tsx'
 import { createQueryClient } from './queryClient.ts'
 
-const THREADS_POLL_MS = 3_000
 const PANEL_STORAGE_KEY = 'corvus.panel'
 const RAIL_STORAGE_KEY = 'corvus.rail'
 const RAIL_WIDTH_STORAGE_KEY = 'corvus.railWidth'
@@ -71,6 +65,7 @@ export function App() {
 }
 
 function AppContent() {
+  const queryClient = useQueryClient()
   const [route, navigate] = useHashRoute()
   const [theme, setTheme] = useTheme()
   const statusQuery = useStatus()
@@ -80,11 +75,14 @@ function AppContent() {
     ? queryErrorMessage(statusQuery.error, 'Unable to reach Corvus server')
     : null
 
-  const [threads, setThreads] = useState<ThreadDto[]>([])
-  const [threadsLoading, setThreadsLoading] = useState(true)
-  const [threadsError, setThreadsError] = useState<string | null>(null)
-  const threadsRef = useRef<ThreadDto[]>([])
-  threadsRef.current = threads
+  const threadsQuery = useThreads()
+  const threads = threadsQuery.data ?? []
+  const threadsLoading = threadsQuery.isPending
+  const threadsError = threadsQuery.error
+    ? queryErrorMessage(threadsQuery.error, "Couldn't load chats.")
+    : null
+  const renameThreadMutation = useRenameThread()
+  const deleteThreadMutation = useDeleteThread()
 
   const [artifacts, setArtifacts] = useState<ArtifactSummaryDto[]>([])
   const [artifactsLoading, setArtifactsLoading] = useState(true)
@@ -183,17 +181,6 @@ function AppContent() {
     await statusQuery.refetch()
   }, [statusQuery.refetch])
 
-  const fetchThreads = useCallback(async (signal?: AbortSignal) => {
-    try {
-      setThreads(await listThreads(signal))
-      setThreadsError(null)
-    } catch (err: unknown) {
-      if (isAbort(err)) return
-      setThreadsError(queryErrorMessage(err, "Couldn't load chats."))
-    }
-    setThreadsLoading(false)
-  }, [])
-
   const fetchArtifacts = useCallback(async (signal?: AbortSignal) => {
     try {
       const next = await listArtifacts(signal)
@@ -213,19 +200,9 @@ function AppContent() {
 
   useEffect(() => {
     const controller = new AbortController()
-    void fetchThreads(controller.signal)
     void fetchArtifacts(controller.signal)
-
-    // Turns keep running when you leave their thread; refresh the list until they finish.
-    const threadsIntervalId = window.setInterval(() => {
-      if (threadsRef.current.some((t) => t.running)) void fetchThreads()
-    }, THREADS_POLL_MS)
-
-    return () => {
-      controller.abort()
-      window.clearInterval(threadsIntervalId)
-    }
-  }, [fetchThreads, fetchArtifacts])
+    return () => controller.abort()
+  }, [fetchArtifacts])
 
   const libraryVisible = panelOpen && (panelTab === 'library' || fileRef === null)
   useEffect(() => {
@@ -250,17 +227,20 @@ function AppContent() {
 
   const handleThreadCreated = useCallback(
     (created: ThreadDto) => {
-      setThreads((prev) => [created, ...prev.filter((t) => t.id !== created.id)])
+      queryClient.setQueryData<ThreadDto[]>(queryKeys.threads, (prev) => [
+        created,
+        ...(prev ?? []).filter((t) => t.id !== created.id),
+      ])
       navigate({ view: 'chat', threadId: created.id }, { replace: true })
     },
-    [navigate],
+    [queryClient, navigate],
   )
 
   const handleTurnFinished = useCallback(() => {
-    void fetchThreads()
-    void refetchStatus()
+    void queryClient.invalidateQueries({ queryKey: queryKeys.threads })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.status })
     void fetchArtifacts()
-  }, [fetchThreads, refetchStatus, fetchArtifacts])
+  }, [queryClient, fetchArtifacts])
 
   const handleSelectThread = useCallback(
     (threadId: string) => {
@@ -299,13 +279,12 @@ function AppContent() {
 
   const handleRenameThread = useCallback(
     async (threadId: string, title: string) => {
-      const updated = await updateThread(threadId, { title })
-      setThreads((prev) => prev.map((t) => (t.id === threadId ? updated : t)))
+      const updated = await renameThreadMutation.mutateAsync({ id: threadId, title })
       if (route.view === 'chat' && route.threadId === threadId) {
         setActiveThreadTitle(updated.title)
       }
     },
-    [route],
+    [renameThreadMutation.mutateAsync, route],
   )
 
   const handleDeleteThread = useCallback((thread: ThreadDto) => {
@@ -317,15 +296,14 @@ function AppContent() {
     if (!thread) return
     setPendingDeleteThread(null)
     try {
-      await deleteThread(thread.id)
-      setThreads((prev) => prev.filter((t) => t.id !== thread.id))
+      await deleteThreadMutation.mutateAsync(thread.id)
       if (route.view === 'chat' && route.threadId === thread.id) {
         navigate({ view: 'chat', threadId: null })
       }
     } catch {
-      await fetchThreads()
+      // onError already refetches the thread list.
     }
-  }, [pendingDeleteThread, route, navigate, fetchThreads])
+  }, [pendingDeleteThread, deleteThreadMutation.mutateAsync, route, navigate])
 
   const handleDeleteArtifact = useCallback((artifact: ArtifactSummaryDto) => {
     setPendingDelete(artifact)
@@ -545,7 +523,7 @@ function AppContent() {
     try {
       await handleRenameThread(activeThreadId, next)
     } catch {
-      await fetchThreads()
+      // onError already refetches the thread list.
     }
   }
 
