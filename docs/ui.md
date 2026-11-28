@@ -54,6 +54,12 @@ lighter for legible text, and filled buttons use `--primary-fill`.
   (ref chips inline in prose keep their line height and get a taller invisible
   hit area), and nothing needs hover. Hover fills apply only under
   `(hover: hover)`, so a tap never leaves a control looking hovered.
+- **Screen readers:** icons are decorative (`aria-hidden`) and anything they
+  mean is said in words: after Check each quiz choice says "your answer,
+  incorrect" or "correct answer"; a radio's note (a model's "Best for…") is
+  its description, not its name; a full-card tap target is hidden so only the
+  footer's Show answer is announced. Popovers, menus and dialogs return focus
+  to what opened them.
 - **States:** loading, empty and error states are one quiet line each
   (`StateLine`): muted text, or danger-coloured text for an error, with a
   "Try again" link where retrying helps. No boxes or banners, and an empty

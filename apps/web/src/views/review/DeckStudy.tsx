@@ -298,7 +298,8 @@ export function DeckStudy({
               type="button"
               className="study-card-reveal"
               tabIndex={-1}
-              aria-label="Show answer"
+              // A tap target over the whole card; the footer's Show answer is the one AT hears.
+              aria-hidden="true"
               onClick={reveal}
             />
           )}

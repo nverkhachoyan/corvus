@@ -46,7 +46,8 @@ function ChoiceList({
   const labelId = useId()
   return (
     <div className="mp-section">
-      <span id={labelId} className="mp-label">
+      {/* Names the group through aria-labelledby; hidden so browse mode doesn't read it twice. */}
+      <span id={labelId} className="mp-label" aria-hidden="true">
         {label}
       </span>
       <RadioGroup
@@ -58,14 +59,23 @@ function ChoiceList({
           if (picked) onChange(picked.value)
         }}
       >
-        {choices.map((c) => (
+        {choices.map((c, i) => (
           <Radio.Root
             key={c.value}
             value={c.value}
             className={layout === 'rows' ? 'mp-row' : 'mp-pill'}
+            // The note is a description, not part of the name ("Sonnet 5.5", then its note).
+            aria-labelledby={`${labelId}-${i}`}
+            aria-describedby={c.note ? `${labelId}-${i}-note` : undefined}
           >
-            <span className="mp-row-label">{c.label}</span>
-            {c.note && <span className="mp-row-note">{c.note}</span>}
+            <span id={`${labelId}-${i}`} className="mp-row-label">
+              {c.label}
+            </span>
+            {c.note && (
+              <span id={`${labelId}-${i}-note`} className="mp-row-note">
+                {c.note}
+              </span>
+            )}
           </Radio.Root>
         ))}
       </RadioGroup>
@@ -158,14 +168,17 @@ function ModelPicker({
             )}
             {fastOffered && (
               <div className="mp-section mp-fast">
-                <label htmlFor={fastId} className="mp-fast-text">
-                  <span className="mp-row-label">Fast mode</span>
-                  <span className="mp-row-note">
+                <div className="mp-fast-text">
+                  <label htmlFor={fastId} className="mp-row-label">
+                    Fast mode
+                  </label>
+                  <span id={`${fastId}-note`} className="mp-row-note">
                     {provider.fastModeUnavailable ?? 'Faster output at a higher cost'}
                   </span>
-                </label>
+                </div>
                 <Switch.Root
                   id={fastId}
+                  aria-describedby={`${fastId}-note`}
                   className="study-switch"
                   checked={fastMode}
                   disabled={Boolean(provider.fastModeUnavailable)}

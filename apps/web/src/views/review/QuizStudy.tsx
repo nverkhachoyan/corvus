@@ -527,6 +527,13 @@ function QuestionScreen({
                   activeRef={null}
                   onSelectRef={onSelectRef}
                 />
+                {/* After Check the ✓ and ✗ are icons only; say what they mean. */}
+                {state === 'right' && (
+                  <span className="sr-only">
+                    {ci === chosen ? ', your answer, correct' : ', correct answer'}
+                  </span>
+                )}
+                {state === 'wrong' && <span className="sr-only">, your answer, incorrect</span>}
               </Radio.Root>
             )
           })}
