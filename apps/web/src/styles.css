@@ -3209,6 +3209,17 @@ a:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.markdown-preview {
+  max-width: 72ch;
+  padding: 16px 16px 32px;
+  font-size: var(--text-md);
+  line-height: 1.6;
+}
+
+.markdown-preview img {
+  max-width: 100%;
+}
+
 .code-viewer {
   display: table;
   width: 100%;

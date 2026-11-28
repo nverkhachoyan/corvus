@@ -29,6 +29,11 @@ type MarkdownProps = {
   onSelectRef: (ref: string) => void
   /** Extra class on the wrapper, e.g. `markdown--inline` for one-line content. */
   className?: string
+  /**
+   * Maps a link's href to a ref to open in place, e.g. a relative link in a source file.
+   * Null keeps it an ordinary link that opens in a new tab.
+   */
+  resolveLinkRef?: (href: string) => string | null
 }
 
 function renderTextWithRefs(
@@ -204,7 +209,14 @@ function CodeBlockAwareCode({
   )
 }
 
-export function Markdown({ content, sourceIds, activeRef, onSelectRef, className }: MarkdownProps) {
+export function Markdown({
+  content,
+  sourceIds,
+  activeRef,
+  onSelectRef,
+  className,
+  resolveLinkRef,
+}: MarkdownProps) {
   const components = useMemo<Components>(() => {
     const wrap =
       <Tag extends 'p' | 'li' | 'td' | 'th' | 'blockquote' | 'em' | 'strong' | 'del'>(tag: Tag) =>
@@ -251,6 +263,21 @@ export function Markdown({ content, sourceIds, activeRef, onSelectRef, className
         )
       },
       a({ href, children, ...rest }) {
+        const linkRef = href && resolveLinkRef ? resolveLinkRef(href) : null
+        if (linkRef) {
+          return (
+            <a
+              href={href}
+              {...rest}
+              onClick={(event) => {
+                event.preventDefault()
+                onSelectRef(linkRef)
+              }}
+            >
+              {transformChildren(children, sourceIds, activeRef, onSelectRef)}
+            </a>
+          )
+        }
         return (
           <a href={href} target="_blank" rel="noreferrer" {...rest}>
             {transformChildren(children, sourceIds, activeRef, onSelectRef)}
@@ -258,7 +285,7 @@ export function Markdown({ content, sourceIds, activeRef, onSelectRef, className
         )
       },
     }
-  }, [sourceIds, activeRef, onSelectRef])
+  }, [sourceIds, activeRef, onSelectRef, resolveLinkRef])
 
   return (
     <div className={className ? `markdown ${className}` : 'markdown'}>

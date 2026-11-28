@@ -1,5 +1,6 @@
 import type { ArtifactKind, FileDto, ListDto } from '@corvus/shared'
 import {
+  BookOpen,
   Check,
   Copy,
   FileCode2,
@@ -20,6 +21,7 @@ import { formatCanonicalRef, type LineRange } from '../lib/refs.ts'
 import { readStored, writeStored } from '../lib/storage.ts'
 import { HighlightedHtml } from './HighlightedCode.tsx'
 import { Hint } from './Hint.tsx'
+import { Markdown } from './Markdown.tsx'
 import { StateLine } from './StateLine.tsx'
 
 type FilePanelProps = {
@@ -72,6 +74,44 @@ function initialWrap(): boolean {
   return window.matchMedia('(max-width: 820px)').matches
 }
 
+const MARKDOWN_VIEW_STORAGE_KEY = 'corvus.markdownView'
+
+/** Markdown files open rendered unless the source view was chosen last. */
+function initialMarkdownPreview(): boolean {
+  return readStored(MARKDOWN_VIEW_STORAGE_KEY) !== 'source'
+}
+
+/**
+ * The ref a relative link in a Markdown file points to, or null for a link that leaves the
+ * source (a URL, a mail link, an in-page anchor, a root-relative path, or one above the root).
+ */
+function resolveRelativeLink(sourceId: string, filePath: string, href: string): string | null {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('#') || href.startsWith('/')) {
+    return null
+  }
+  const target = href.split(/[?#]/)[0] ?? ''
+  if (!target) return null
+  let decoded: string
+  try {
+    decoded = decodeURI(target)
+  } catch {
+    return null
+  }
+  const parts = filePath.split('/').slice(0, -1)
+  for (const segment of decoded.split('/')) {
+    if (segment === '' || segment === '.') continue
+    if (segment === '..') {
+      if (parts.length === 0) return null
+      parts.pop()
+    } else {
+      parts.push(segment)
+    }
+  }
+  const joined = parts.join('/')
+  const isDir = decoded.endsWith('/') || joined === ''
+  return isDir ? `${sourceId}:${joined}${joined ? '/' : ''}` : `${sourceId}:${joined}`
+}
+
 function isCodeFile(path: string): boolean {
   const lang = languageFromPath(path)
   return lang !== null && lang !== 'markdown' && lang !== 'plaintext'
@@ -92,6 +132,9 @@ export function FilePanel({
   const [dirList, setDirList] = useState<ListDto | null>(null)
   const [dirFilter, setDirFilter] = useState('')
   const [wrap, setWrap] = useState(initialWrap)
+  const [markdownPreview, setMarkdownPreview] = useState(initialMarkdownPreview)
+  // A cited range opens in the source view, where its lines are marked, until toggled.
+  const [viewOverride, setViewOverride] = useState<'preview' | 'source' | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
@@ -108,6 +151,7 @@ export function FilePanel({
     setSelection(null)
     selectionAnchorRef.current = null
     setDirFilter('')
+    setViewOverride(null)
 
     if (location.isDir) {
       setFile(null)
@@ -160,6 +204,19 @@ export function FilePanel({
   const citedStart = file?.range?.start ?? null
   const citedEnd = file?.range?.end ?? null
 
+  const isMarkdown = language === 'markdown'
+  const showPreview =
+    isMarkdown &&
+    (viewOverride !== null
+      ? viewOverride === 'preview'
+      : markdownPreview && citedStart === null && selection === null)
+
+  const resolveLinkRef = useCallback(
+    (href: string) => (file ? resolveRelativeLink(file.sourceId, file.path, href) : null),
+    [file],
+  )
+  const sourceIds = useMemo(() => (file ? [file.sourceId] : []), [file])
+
   const scrollToCited = useCallback(() => {
     if (!firstHighlightedRef.current) return
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -170,10 +227,10 @@ export function FilePanel({
   }, [])
 
   useEffect(() => {
-    if (!loading && file && citedStart !== null && firstHighlightedRef.current) {
+    if (!loading && file && !showPreview && citedStart !== null && firstHighlightedRef.current) {
       scrollToCited()
     }
-  }, [loading, file, citedStart, scrollToCited])
+  }, [loading, file, citedStart, scrollToCited, showPreview])
 
   const effectiveRef = useMemo(() => {
     if (!file) return refString
@@ -336,23 +393,46 @@ export function FilePanel({
                   <Layers size={15} aria-hidden="true" />
                 </button>
               </Hint>
-              <Hint label={wrap ? "Don't wrap long lines" : 'Wrap long lines'} side="bottom">
-                <button
-                  type="button"
-                  className={
-                    wrap ? 'btn btn--ghost btn--icon btn--toggled' : 'btn btn--ghost btn--icon'
-                  }
-                  aria-label="Wrap long lines"
-                  aria-pressed={wrap}
-                  onClick={() => {
-                    const next = !wrap
-                    setWrap(next)
-                    writeStored(WRAP_STORAGE_KEY, next ? 'on' : 'off')
-                  }}
-                >
-                  <WrapText size={15} aria-hidden="true" />
-                </button>
-              </Hint>
+              {isMarkdown && (
+                <Hint label={showPreview ? 'Show Markdown source' : 'Show preview'} side="bottom">
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--icon"
+                    aria-label={showPreview ? 'Show Markdown source' : 'Show preview'}
+                    onClick={() => {
+                      const next = !showPreview
+                      setMarkdownPreview(next)
+                      setViewOverride(next ? 'preview' : 'source')
+                      writeStored(MARKDOWN_VIEW_STORAGE_KEY, next ? 'preview' : 'source')
+                    }}
+                  >
+                    {showPreview ? (
+                      <FileCode2 size={15} aria-hidden="true" />
+                    ) : (
+                      <BookOpen size={15} aria-hidden="true" />
+                    )}
+                  </button>
+                </Hint>
+              )}
+              {!showPreview && (
+                <Hint label={wrap ? "Don't wrap long lines" : 'Wrap long lines'} side="bottom">
+                  <button
+                    type="button"
+                    className={
+                      wrap ? 'btn btn--ghost btn--icon btn--toggled' : 'btn btn--ghost btn--icon'
+                    }
+                    aria-label="Wrap long lines"
+                    aria-pressed={wrap}
+                    onClick={() => {
+                      const next = !wrap
+                      setWrap(next)
+                      writeStored(WRAP_STORAGE_KEY, next ? 'on' : 'off')
+                    }}
+                  >
+                    <WrapText size={15} aria-hidden="true" />
+                  </button>
+                </Hint>
+              )}
               <Hint
                 label={copyState === 'copied' ? 'Copied' : `Copy ${effectiveRef}`}
                 side="bottom"
@@ -489,7 +569,23 @@ export function FilePanel({
           </div>
         )}
 
-        {!loading && !error && !location.isDir && file && (
+        {!loading && !error && !location.isDir && file && showPreview && (
+          <section className="markdown-preview" aria-label={file.path}>
+            {file.text.trim() === '' ? (
+              <StateLine className="panel-state">Empty file.</StateLine>
+            ) : (
+              <Markdown
+                content={file.text}
+                sourceIds={sourceIds}
+                activeRef={activeRef}
+                onSelectRef={onSelectRef}
+                resolveLinkRef={resolveLinkRef}
+              />
+            )}
+          </section>
+        )}
+
+        {!loading && !error && !location.isDir && file && !showPreview && (
           <section
             className={wrap ? 'code-viewer code-viewer--wrap' : 'code-viewer'}
             aria-label={file.path}
