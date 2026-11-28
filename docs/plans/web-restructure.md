@@ -102,17 +102,17 @@ in the same commit that finishes it.
         `@corvus/shared` DTOs. It can also return a scripted SSE body
         (a `ReadableStream`) and record calls.
   - [x] One smoke test that renders `<App />` against the fake API.
-- [ ] **4** `test(web): shell layout, shortcuts and Esc`, written against the
+- [x] **4** `test(web): shell layout, shortcuts and Esc`, written against the
       current code
-  - [ ] ⌘B hides and shows the rail, and the choice survives a remount.
+  - [x] ⌘B hides and shows the rail, and the choice survives a remount.
         ⌘\ toggles the panel.
-  - [ ] At 1000px the panel is a drawer: closed by default; the backdrop and
+  - [x] At 1000px the panel is a drawer: closed by default; the backdrop and
         Esc close it; focus returns to the toggle.
-  - [ ] At 390px the rail is a drawer (☰), closed by Esc or the backdrop, and
+  - [x] At 390px the rail is a drawer (☰), closed by Esc or the backdrop, and
         by a change of view.
-  - [ ] Esc order: a dialog first, then the panel drawer, then the rail
+  - [x] Esc order: a dialog first, then the panel drawer, then the rail
         drawer, then the open file.
-  - [ ] Opening a ref opens the File tab. Changing chats closes it.
+  - [x] Opening a ref opens the File tab. Changing chats closes it.
 - [ ] **5** `test(web): chat streaming`
   - [ ] Text streams in; tool lines show and collapse to "Used N tools".
   - [ ] `done` turns the answer into a stored message with a model tag.
