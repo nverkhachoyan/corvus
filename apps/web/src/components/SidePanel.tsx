@@ -1,5 +1,5 @@
 import { Tabs } from '@base-ui/react/tabs'
-import { FileText, Library, Maximize2, PanelRightClose, X } from 'lucide-react'
+import { FileText, Library, Maximize2, X } from 'lucide-react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { Hint } from './Hint.tsx'
 
@@ -131,21 +131,20 @@ export function SidePanel({
               </button>
             </Hint>
           )}
-          <Hint label="Hide panel" side="bottom" align="end">
-            <button
-              type="button"
-              className="btn btn--ghost btn--icon"
-              aria-label="Hide panel"
-              onClick={onHide}
-            >
-              {/* As a drawer (no resize handle) the panel covers the view, so it closes like one. */}
-              {resizeHandleProps ? (
-                <PanelRightClose size={16} aria-hidden="true" />
-              ) : (
+          {/* Docked, the top bar's toggle hides the panel. As a drawer it covers the top bar, so it
+              needs its own close button. */}
+          {!resizeHandleProps && (
+            <Hint label="Hide panel" side="bottom" align="end">
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon"
+                aria-label="Hide panel"
+                onClick={onHide}
+              >
                 <X size={18} aria-hidden="true" />
-              )}
-            </button>
-          </Hint>
+              </button>
+            </Hint>
+          )}
         </div>
 
         <Tabs.Panel value="library" keepMounted className="side-panel-body">
