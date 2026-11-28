@@ -1,5 +1,5 @@
 import type { SourceDto } from '@corvus/shared'
-import { RefreshCw, Settings2 } from 'lucide-react'
+import { FolderOpen, RefreshCw, Settings2 } from 'lucide-react'
 import { useState } from 'react'
 import { reindexSource } from '../api.ts'
 import { formatRelativeTime } from '../lib/time.ts'
@@ -88,10 +88,18 @@ type RailSourcesProps = {
   error: string | null
   onRefresh: () => Promise<void>
   onManage: () => void
+  onBrowseSource: (sourceId: string) => void
 }
 
 /** The rail's Sources tab: what Corvus reads, how fresh it is, and re-index. */
-export function RailSources({ sources, loading, error, onRefresh, onManage }: RailSourcesProps) {
+export function RailSources({
+  sources,
+  loading,
+  error,
+  onRefresh,
+  onManage,
+  onBrowseSource,
+}: RailSourcesProps) {
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set())
   const [notice, setNotice] = useState<{ id: string; text: string; error: boolean } | null>(null)
 
@@ -140,22 +148,34 @@ export function RailSources({ sources, loading, error, onRefresh, onManage }: Ra
                   <Bead source={source} />
                   <span className="mono rail-source-id">{source.id}</span>
                   <span className="kind-tag mono">{source.kind}</span>
-                  <Hint label="Re-index" side="top">
-                    <button
-                      type="button"
-                      className="btn btn--ghost btn--icon rail-source-reindex"
-                      aria-label={`Re-index ${source.id}`}
-                      aria-busy={isBusy}
-                      disabled={isBusy}
-                      onClick={() => void handleReindex(source.id)}
-                    >
-                      <RefreshCw
-                        size={13}
-                        aria-hidden="true"
-                        className={isBusy ? 'spin' : undefined}
-                      />
-                    </button>
-                  </Hint>
+                  <div className="rail-source-actions">
+                    <Hint label="Browse files" side="top">
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--icon"
+                        aria-label={`Browse ${source.id} files`}
+                        onClick={() => onBrowseSource(source.id)}
+                      >
+                        <FolderOpen size={13} aria-hidden="true" />
+                      </button>
+                    </Hint>
+                    <Hint label="Re-index" side="top">
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--icon"
+                        aria-label={`Re-index ${source.id}`}
+                        aria-busy={isBusy}
+                        disabled={isBusy}
+                        onClick={() => void handleReindex(source.id)}
+                      >
+                        <RefreshCw
+                          size={13}
+                          aria-hidden="true"
+                          className={isBusy ? 'spin' : undefined}
+                        />
+                      </button>
+                    </Hint>
+                  </div>
                 </div>
                 {source.git && (
                   <div className="rail-source-meta mono tabular">

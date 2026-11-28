@@ -121,10 +121,15 @@ export function App() {
     requestAnimationFrame(() => railCloseRef.current?.focus())
   }, [drawerMode])
 
-  // A file belongs to the view that opened it: leaving the view closes it.
+  // A file belongs to the view that opened it: leaving the view closes it, unless explicitly preserved.
   const routeKey = formatRoute(route)
+  const preserveFileRef = useRef(false)
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the view changes
   useEffect(() => {
+    if (preserveFileRef.current) {
+      preserveFileRef.current = false
+      return
+    }
     setFileRef(null)
     setPanelTab('library')
     if (drawerMode) setPanelOpen(false)
@@ -492,6 +497,13 @@ export function App() {
                 error={statusError}
                 onRefresh={() => fetchStatus()}
                 onManage={handleOpenSources}
+                onBrowseSource={(sourceId) => {
+                  if (route.view === 'sources') {
+                    preserveFileRef.current = true
+                    navigate({ view: 'chat', threadId: null })
+                  }
+                  handleSelectRef(`${sourceId}:`)
+                }}
               />
             </Tabs.Panel>
           </Tabs.Root>
@@ -661,7 +673,12 @@ export function App() {
                 }
                 file={
                   fileRef !== null && (
-                    <FilePanel refString={fileRef} onGenerate={handleGenerateFromRef} />
+                    <FilePanel
+                      refString={fileRef}
+                      onGenerate={handleGenerateFromRef}
+                      onAskRef={(ref) => handleDraft(`Explain \`${ref}\`: `, false)}
+                      onSelectRef={handleSelectRef}
+                    />
                   )
                 }
               />

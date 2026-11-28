@@ -1,5 +1,5 @@
 import { Tabs } from '@base-ui/react/tabs'
-import { FileText, Library, PanelRightClose, X } from 'lucide-react'
+import { FileText, FolderOpen, Library, PanelRightClose, X } from 'lucide-react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { Hint } from './Hint.tsx'
 
@@ -21,14 +21,21 @@ type SidePanelProps = {
   onHide: () => void
 }
 
+function isDirRef(ref: string): boolean {
+  const colonIdx = ref.indexOf(':')
+  if (colonIdx === -1) return false
+  const rest = ref.slice(colonIdx + 1).split('#')[0] ?? ''
+  return rest.length === 0 || rest.endsWith('/')
+}
+
 function fileName(ref: string): string {
-  const path = ref.slice(ref.indexOf(':') + 1).split('#')[0] ?? ref
-  return (
-    path
-      .split('/')
-      .filter((s) => s.length > 0)
-      .at(-1) ?? ref
-  )
+  const colonIdx = ref.indexOf(':')
+  const sourceId = colonIdx >= 0 ? ref.slice(0, colonIdx) : ref
+  const path = colonIdx >= 0 ? (ref.slice(colonIdx + 1).split('#')[0] ?? '') : ref
+  const parts = path.split('/').filter((s) => s.length > 0)
+  const leaf = parts.at(-1)
+  if (!leaf) return `${sourceId}/`
+  return path.endsWith('/') ? `${leaf}/` : leaf
 }
 
 /** The right-hand panel beside the main view: the Library, and the file a ref opened. */
@@ -100,7 +107,11 @@ export function SidePanel({
                   className="side-tab-file-btn"
                   title={fileRef}
                 >
-                  <FileText size={13} aria-hidden="true" />
+                  {isDirRef(fileRef) ? (
+                    <FolderOpen size={13} aria-hidden="true" />
+                  ) : (
+                    <FileText size={13} aria-hidden="true" />
+                  )}
                   <span className="mono side-tab-file-name">{fileName(fileRef)}</span>
                 </Tabs.Tab>
                 <Hint label="Close file (Esc)" side="bottom">
