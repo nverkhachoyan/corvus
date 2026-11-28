@@ -17,7 +17,7 @@ type ReviewViewProps = RefProps & {
   artifactId: string
   onTitleChange: (title: string | null) => void
   onOpenThread: (threadId: string) => void
-  /** Leaves Review: to the chat that made the artifact, or a new chat. */
+  /** Leaves Review for the chat or page you were on before. */
   onBack: () => void
   /** An attempt was stored, so the library's last score changed. */
   onAttemptSubmitted: () => void
@@ -101,7 +101,7 @@ export function ReviewView({
           <div>
             <button type="button" className="btn btn--ghost" onClick={onBack}>
               <ArrowLeft size={14} aria-hidden="true" />
-              <span>Back to chat</span>
+              <span>Back</span>
             </button>
           </div>
         </div>

@@ -9,7 +9,7 @@ import { type PanelTab, SidePanel } from './components/SidePanel.tsx'
 import { ThemeSwitch } from './components/ThemeSwitch.tsx'
 import { ThreadList } from './components/ThreadList.tsx'
 import { generatePrompt } from './lib/artifacts.ts'
-import { formatRoute, useHashRoute } from './lib/router.ts'
+import { formatRoute, type Route, useHashRoute } from './lib/router.ts'
 import { readStored, useMediaQuery, writeStored } from './lib/storage.ts'
 import { useTheme } from './lib/theme.ts'
 import { type ChatDraft, ChatView } from './views/ChatView.tsx'
@@ -163,14 +163,14 @@ export function App() {
   const providers = status?.providers ?? []
   const sourceIds = useMemo(() => sources.map((s) => s.id), [sources])
 
-  const reviewedArtifact =
-    route.view === 'review' ? artifacts.find((a) => a.id === route.artifactId) : undefined
-  /** The chat in context: the open thread, or the one that made the artifact under review. */
-  const contextThreadId =
-    route.view === 'chat' ? route.threadId : (reviewedArtifact?.threadId ?? null)
-  const contextThreadTitle = contextThreadId
-    ? threads.find((t) => t.id === contextThreadId)?.title?.trim() || 'Untitled'
+  const activeThreadId = route.view === 'chat' ? route.threadId : null
+  const activeThreadListTitle = activeThreadId
+    ? threads.find((t) => t.id === activeThreadId)?.title?.trim() || 'Untitled'
     : null
+
+  // Where Review returns to: the last chat or page you were on before opening it.
+  const lastOutsideReviewRef = useRef<Route>({ view: 'chat', threadId: null })
+  if (route.view !== 'review') lastOutsideReviewRef.current = route
 
   const handleThreadCreated = useCallback(
     (created: ThreadDto) => {
@@ -210,8 +210,8 @@ export function App() {
   )
 
   const handleLeaveReview = useCallback(() => {
-    navigate({ view: 'chat', threadId: reviewedArtifact?.threadId ?? null })
-  }, [navigate, reviewedArtifact])
+    navigate(lastOutsideReviewRef.current)
+  }, [navigate])
 
   const handleDeleteArtifact = useCallback(
     async (artifact: ArtifactSummaryDto) => {
@@ -220,7 +220,7 @@ export function App() {
       try {
         await deleteArtifact(artifact.id)
         if (route.view === 'review' && route.artifactId === artifact.id) {
-          navigate({ view: 'chat', threadId: artifact.threadId })
+          navigate(lastOutsideReviewRef.current)
         }
       } catch (err: unknown) {
         setArtifactsError(errorMessage(err, 'Failed to delete'))
@@ -280,7 +280,7 @@ export function App() {
 
   const chatTitle =
     route.view === 'chat' && route.threadId
-      ? (activeThreadTitle ?? contextThreadTitle ?? 'Untitled')
+      ? (activeThreadTitle ?? activeThreadListTitle ?? 'Untitled')
       : null
 
   return (
@@ -365,7 +365,7 @@ export function App() {
           >
             <ThreadList
               threads={threads}
-              activeThreadId={contextThreadId}
+              activeThreadId={activeThreadId}
               loading={threadsLoading}
               onSelectThread={handleSelectThread}
             />
@@ -415,18 +415,7 @@ export function App() {
                 <span className="breadcrumb-root">Sources</span>
               ) : route.view === 'review' ? (
                 <>
-                  {contextThreadId && contextThreadTitle ? (
-                    <button
-                      type="button"
-                      className="breadcrumb-link link-button"
-                      title={`Back to “${contextThreadTitle}”`}
-                      onClick={handleLeaveReview}
-                    >
-                      {contextThreadTitle}
-                    </button>
-                  ) : (
-                    <span className="breadcrumb-root">Review</span>
-                  )}
+                  <span className="breadcrumb-root">Library</span>
                   {reviewTitle && (
                     <>
                       <span className="breadcrumb-sep" aria-hidden="true">
@@ -530,7 +519,6 @@ export function App() {
                   artifacts={artifacts}
                   loading={artifactsLoading}
                   error={artifactsError}
-                  contextThreadId={contextThreadId}
                   activeArtifactId={route.view === 'review' ? route.artifactId : null}
                   generateHint={
                     route.view === 'chat' && route.threadId

@@ -8,8 +8,6 @@ type LibraryPanelProps = {
   artifacts: readonly ArtifactSummaryDto[]
   loading: boolean
   error: string | null
-  /** The chat whose artifacts are listed first. */
-  contextThreadId: string | null
   /** The artifact being reviewed, if any. */
   activeArtifactId: string | null
   /** Where a Generate request goes, shown under the form. */
@@ -186,7 +184,6 @@ export function LibraryPanel({
   artifacts,
   loading,
   error,
-  contextThreadId,
   activeArtifactId,
   generateHint,
   onOpen,
@@ -194,9 +191,6 @@ export function LibraryPanel({
   onGenerate,
 }: LibraryPanelProps) {
   const sorted = [...artifacts].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-  const fromThisChat = contextThreadId ? sorted.filter((a) => a.threadId === contextThreadId) : []
-  const rest = sorted.filter((a) => !fromThisChat.includes(a))
-  const rowProps = { onOpen, onDelete }
 
   return (
     <div className="library-panel">
@@ -219,40 +213,17 @@ export function LibraryPanel({
             </p>
           </div>
         ) : (
-          <>
-            {fromThisChat.length > 0 && (
-              <section className="lib-section" aria-label="From this chat">
-                <h2 className="lib-section-label label-mono">This chat</h2>
-                <ul className="lib-list">
-                  {fromThisChat.map((a) => (
-                    <ArtifactRow
-                      key={a.id}
-                      artifact={a}
-                      active={a.id === activeArtifactId}
-                      {...rowProps}
-                    />
-                  ))}
-                </ul>
-              </section>
-            )}
-            {rest.length > 0 && (
-              <section className="lib-section" aria-label="Recent">
-                <h2 className="lib-section-label label-mono">
-                  {fromThisChat.length > 0 ? 'Other chats' : 'Recent'}
-                </h2>
-                <ul className="lib-list">
-                  {rest.map((a) => (
-                    <ArtifactRow
-                      key={a.id}
-                      artifact={a}
-                      active={a.id === activeArtifactId}
-                      {...rowProps}
-                    />
-                  ))}
-                </ul>
-              </section>
-            )}
-          </>
+          <ul className="lib-list" aria-label="Quizzes and decks, newest first">
+            {sorted.map((a) => (
+              <ArtifactRow
+                key={a.id}
+                artifact={a}
+                active={a.id === activeArtifactId}
+                onOpen={onOpen}
+                onDelete={onDelete}
+              />
+            ))}
+          </ul>
         )}
       </div>
       <GenerateForm hint={generateHint} onGenerate={onGenerate} />

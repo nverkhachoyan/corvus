@@ -711,16 +711,6 @@ a:focus-visible {
   flex-shrink: 0;
 }
 
-.breadcrumb-link {
-  color: var(--ink);
-  font-weight: 600;
-  max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex-shrink: 1;
-}
-
 .breadcrumb-title {
   font-weight: 600;
   color: var(--ink);
@@ -1548,13 +1538,6 @@ a:focus-visible {
 
 .library-empty p {
   margin: 0 0 6px;
-}
-
-.lib-section-label {
-  padding: 2px 8px 6px;
-  font-size: 10.5px;
-  color: var(--ink-3);
-  margin: 0;
 }
 
 .lib-list {

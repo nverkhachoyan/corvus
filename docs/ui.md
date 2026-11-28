@@ -48,10 +48,10 @@ produced or cites (right).
 ```
 ┌ rail 248 ─────────┬ main ───────────────────┬ panel ─────────────────┐
 │ ◆ Corvus       [✎]│ title             [▣]   │ [Library 2] [main.c ×] │
-│ [Threads|Sources] │                         │ THIS CHAT              │
-│ TODAY             │  chat or Review         │  QUIZ  Ch.6 (v2)       │
-│  Quiz me on…    ● │                         │        8 questions·13% │
-│  What did I do…   │                         │ OTHER CHATS            │
+│ [Threads|Sources] │                         │ QUIZ  Ch.6 (v2)        │
+│ TODAY             │  chat or Review         │       8 questions·13%  │
+│  Quiz me on…    ● │                         │ DECK  Ch.6 notes       │
+│  What did I do…   │                         │       15 cards         │
 │ ● sysprog main ±1 │  [composer]             │ [✦ Generate…]          │
 │ THEME  ◐ ☀ ☾      │                         │                        │
 └───────────────────┴─────────────────────────┴────────────────────────┘
@@ -73,8 +73,7 @@ produced or cites (right).
     ±1`, which opens the Sources tab) and the theme switch (System, Light,
     Dark).
 - **Top bar (48px):** the current chat's title (or `New chat`, or `Sources`).
-  On Review it reads `chat title / artifact title`, and the chat title links
-  back to that chat. On the right, a toggle for the right panel; it shows a dot
+  On Review it reads `Library / artifact title`. On the right, a toggle for the right panel; it shows a dot
   when a quiz or deck was saved while the Library was out of sight.
 - **Main pane:** Chat, Review or the Sources page.
 - **Right panel** (`clamp(380px, 40%, 640px)`), beside Chat and Review only:
@@ -105,11 +104,11 @@ produced or cites (right).
    becomes stop while a turn runs. The text area takes focus again when a turn
    ends. Each answer shows the model that actually produced it as a small mono
    label. When a turn saves a quiz or deck, the answer shows a soft-primary
-   link to it ("QUIZ · title · Take →"), and it appears in the Library tab
-   straight away, under "This chat".
-2. **Library** (panel tab). Quizzes and decks, newest first: those made in the
-   chat in view (or the chat behind the artifact under review) under "This
-   chat", the rest under "Other chats" (or "Recent"). Each row shows kind,
+   link to it ("QUIZ · title · Take →"), and it appears at the top of the
+   Library tab straight away.
+2. **Library** (panel tab). One list of quizzes and decks, newest first. It is
+   not grouped by the chat that made them; that link only shows in the Review
+   header. Each row shows kind,
    title (two lines at most), item count, last quiz score or "not taken", and
    age; hovering shows the scope. A row opens Review, and the one under review
    is highlighted. Delete sits on each row (shown on hover or focus) and asks
@@ -131,7 +130,8 @@ produced or cites (right).
    stores an attempt and reveals right/wrong, explanations and citation chips;
    past attempt scores are listed below. A deck shows one card at a time: Space
    reveals the back (with citations), ← / → move between cards. No spaced
-   repetition in v1. Leaving goes back to the chat that made it.
+   repetition in v1. Leaving (after a delete, say) returns to the chat or page
+   you were on before opening it, not to the chat that made the artifact.
 5. **Sources** (`#/sources`), for the rare changes. A table: id, kind, root
    path, branch and HEAD, file and chunk counts, last indexed, and actions
    (re-index, remove). "Add source" opens a small form: id, path, ignore globs,
