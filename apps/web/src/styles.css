@@ -290,6 +290,7 @@ a:focus-visible {
 
 /* App Shell */
 .app-shell {
+  position: relative;
   display: flex;
   height: 100%;
   width: 100%;
@@ -778,6 +779,7 @@ a:focus-visible {
 }
 
 .chat-scroll {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -1866,6 +1868,7 @@ a:focus-visible {
 
 /* Sources View */
 .sources-view {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
