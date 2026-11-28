@@ -91,17 +91,17 @@ in the same commit that finishes it.
         breakpoints next to the base rule; server data only through
         `api/` query hooks; UI state in `state/` stores; logic in `*.logic.ts`
         with tests.
-- [ ] **3** `build(web): Vitest browser mode with Playwright`
-  - [ ] devDeps `@vitest/browser-playwright` (same version as vitest),
+- [x] **3** `build(web): Vitest browser mode with Playwright`
+  - [x] devDeps `@vitest/browser-playwright` (same version as vitest),
         `playwright` (the version whose Chromium matches
         `~/.cache/ms-playwright/chromium-1255`, or run
         `playwright install chromium`), `vitest-browser-react`.
-  - [ ] `vitest.config.ts` with `unit` and `browser` projects. `pnpm -r test`
+  - [x] `vitest.config.ts` with `unit` and `browser` projects. `pnpm -r test`
         runs both.
-  - [ ] `test/fakeApi.ts`: a typed router over `fetch` that returns
+  - [x] `test/fakeApi.ts`: a typed router over `fetch` that returns
         `@corvus/shared` DTOs. It can also return a scripted SSE body
         (a `ReadableStream`) and record calls.
-  - [ ] One smoke test that renders `<App />` against the fake API.
+  - [x] One smoke test that renders `<App />` against the fake API.
 - [ ] **4** `test(web): shell layout, shortcuts and Esc`, written against the
       current code
   - [ ] ⌘B hides and shows the rail, and the choice survives a remount.

@@ -1,0 +1,654 @@
+import type {
+  AddSourceRequest,
+  ArtifactDto,
+  ArtifactSummaryDto,
+  AttemptDto,
+  CreateThreadRequest,
+  FileDto,
+  FlashcardsPayload,
+  IndexResultDto,
+  ListDto,
+  MessageDto,
+  ProviderDto,
+  QuizPayload,
+  SearchHitDto,
+  SourceDto,
+  StatusDto,
+  SubmitAttemptRequest,
+  ThreadDetailDto,
+  ThreadDto,
+  TurnRequest,
+  TurnStreamEvent,
+  UpdateThreadRequest,
+} from '@corvus/shared'
+
+export type RecordedCall = {
+  method: string
+  url: string
+  pathname: string
+  search: string
+  body?: unknown
+}
+
+export type SseController = {
+  stream: ReadableStream<Uint8Array>
+  send: (event: TurnStreamEvent) => void
+  close: () => void
+  error: (err: unknown) => void
+  readonly closed: boolean
+}
+
+export function createSseStream(): SseController {
+  const encoder = new TextEncoder()
+  let controller: ReadableStreamDefaultController<Uint8Array> | null = null
+  let closed = false
+  const buffered: Uint8Array[] = []
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c
+      for (const chunk of buffered) {
+        c.enqueue(chunk)
+      }
+      buffered.length = 0
+      if (closed) {
+        c.close()
+      }
+    },
+    cancel() {
+      closed = true
+    },
+  })
+
+  return {
+    stream,
+    get closed() {
+      return closed
+    },
+    send(event: TurnStreamEvent) {
+      if (closed) return
+      const bytes = encoder.encode(`data: ${JSON.stringify(event)}\n\n`)
+      if (controller) {
+        controller.enqueue(bytes)
+      } else {
+        buffered.push(bytes)
+      }
+    },
+    close() {
+      if (closed) return
+      closed = true
+      if (controller) {
+        controller.close()
+      }
+    },
+    error(err: unknown) {
+      if (closed) return
+      closed = true
+      if (controller) {
+        controller.error(err)
+      }
+    },
+  }
+}
+
+export function sseResponse(stream: ReadableStream<Uint8Array>): Response {
+  return new Response(stream, {
+    status: 200,
+    headers: { 'Content-Type': 'text/event-stream' },
+  })
+}
+
+export function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+export function makeSource(overrides: Partial<SourceDto> = {}): SourceDto {
+  return {
+    id: 'sysprog',
+    kind: 'git',
+    rootPath: '/repo/sysprog',
+    roles: [
+      { glob: 'exercises/**', role: 'work' },
+      { glob: 'notes/**', role: 'progress' },
+    ],
+    ignore: [],
+    lastIndexedAt: '2026-11-28T10:00:00.000Z',
+    files: 42,
+    chunks: 210,
+    git: { branch: 'main', head: '40a0210', uncommitted: 1 },
+    watching: true,
+    ...overrides,
+  }
+}
+
+export function makeProvider(overrides: Partial<ProviderDto> = {}): ProviderDto {
+  return {
+    id: 'claude-code',
+    label: 'Claude Code',
+    available: true,
+    detail: 'claude 2.1.0',
+    models: [
+      {
+        id: 'default',
+        label: 'Default',
+        resolved: 'claude-opus-5-5',
+        efforts: ['low', 'medium', 'high', 'max'],
+        fastMode: true,
+      },
+      {
+        id: 'claude-sonnet-4-6',
+        label: 'Sonnet 4.6',
+        note: 'Fast everyday model',
+        efforts: ['low', 'medium', 'high'],
+        fastMode: false,
+      },
+    ],
+    ...overrides,
+  }
+}
+
+export function makeThread(overrides: Partial<ThreadDto> = {}): ThreadDto {
+  return {
+    id: 't1',
+    title: 'Chapter 6 review',
+    provider: 'claude-code',
+    model: null,
+    effort: null,
+    fastMode: false,
+    createdAt: '2026-11-28T09:00:00.000Z',
+    updatedAt: '2026-11-28T09:05:00.000Z',
+    running: false,
+    ...overrides,
+  }
+}
+
+export function makeMessage(overrides: Partial<MessageDto> = {}): MessageDto {
+  return {
+    id: 1,
+    threadId: 't1',
+    role: 'user',
+    content: 'Explain buffered I/O',
+    events: [],
+    model: null,
+    effort: null,
+    fastMode: false,
+    createdAt: '2026-11-28T09:00:00.000Z',
+    ...overrides,
+  }
+}
+
+export function makeQuizArtifact(
+  overrides: Omit<Partial<ArtifactDto>, 'kind' | 'payload'> & { payload?: QuizPayload } = {},
+): ArtifactDto {
+  const payload: QuizPayload = overrides.payload ?? {
+    questions: [
+      {
+        prompt: 'What does `fsync` flush?',
+        choices: ['Only stdio buffers', 'Kernel page cache to storage', 'CPU L1 cache'],
+        answer: 1,
+        explanation: '`fsync` asks the kernel to flush dirty buffers for the descriptor to disk.',
+        citations: ['sysprog:src/io.c#L1-3'],
+      },
+      {
+        prompt: 'Which flag opens a file read-only?',
+        choices: ['O_RDONLY', 'O_WRONLY', 'O_RDWR'],
+        answer: 0,
+        explanation: '`O_RDONLY` opens for reading only.',
+        citations: ['sysprog:src/io.c#L4-6'],
+      },
+    ],
+  }
+  return {
+    id: 'q1',
+    kind: 'quiz',
+    title: 'Buffered I/O quiz',
+    scope: { refs: ['sysprog:src/io.c'] },
+    itemCount: payload.questions.length,
+    model: 'claude-opus-5-5',
+    threadId: 't1',
+    createdAt: '2026-11-28T09:10:00.000Z',
+    files: 1,
+    staleFiles: 0,
+    attemptCount: 0,
+    lastScore: null,
+    provenance: [
+      {
+        sourceId: 'sysprog',
+        path: 'src/io.c',
+        version: 'abc1234',
+        currentVersion: 'abc1234',
+        stale: false,
+        missing: false,
+      },
+    ],
+    attempts: [],
+    ...overrides,
+    payload,
+  }
+}
+
+export function makeFlashcardsArtifact(
+  overrides: Omit<Partial<ArtifactDto>, 'kind' | 'payload'> & { payload?: FlashcardsPayload } = {},
+): ArtifactDto {
+  const payload: FlashcardsPayload = overrides.payload ?? {
+    cards: [
+      {
+        front: 'What does `EINTR` mean?',
+        back: 'A blocking syscall was interrupted by a signal handler.',
+        citations: ['sysprog:src/io.c#L1-3'],
+      },
+      {
+        front: 'What is `O_CLOEXEC` for?',
+        back: 'Closes the file descriptor automatically across `execve`.',
+        citations: ['sysprog:src/io.c#L4-6'],
+      },
+    ],
+  }
+  return {
+    id: 'd1',
+    kind: 'flashcards',
+    title: 'Syscalls deck',
+    scope: { refs: ['sysprog:src/io.c'] },
+    itemCount: payload.cards.length,
+    model: 'claude-opus-5-5',
+    threadId: 't1',
+    createdAt: '2026-11-28T09:15:00.000Z',
+    files: 1,
+    staleFiles: 0,
+    attemptCount: 0,
+    lastScore: null,
+    provenance: [
+      {
+        sourceId: 'sysprog',
+        path: 'src/io.c',
+        version: 'abc1234',
+        currentVersion: 'abc1234',
+        stale: false,
+        missing: false,
+      },
+    ],
+    attempts: [],
+    ...overrides,
+    payload,
+  }
+}
+
+export function makeFile(overrides: Partial<FileDto> = {}): FileDto {
+  const text =
+    overrides.text ??
+    [
+      '#include <unistd.h>',
+      '#include <fcntl.h>',
+      'int read_all(int fd) {',
+      '  char buf[64];',
+      '  return (int)read(fd, buf, sizeof(buf));',
+      '}',
+    ].join('\n')
+  return {
+    ref: 'sysprog:src/io.c',
+    sourceId: 'sysprog',
+    path: 'src/io.c',
+    text,
+    totalLines: text.split('\n').length,
+    range: null,
+    ...overrides,
+  }
+}
+
+function toArtifactSummary(a: ArtifactDto): ArtifactSummaryDto {
+  return {
+    id: a.id,
+    kind: a.kind,
+    title: a.title,
+    scope: a.scope,
+    itemCount: a.itemCount,
+    model: a.model,
+    threadId: a.threadId,
+    createdAt: a.createdAt,
+    files: a.files,
+    staleFiles: a.staleFiles,
+    attemptCount: a.attemptCount,
+    lastScore: a.lastScore,
+  }
+}
+
+function parseFileRef(ref: string): {
+  baseRef: string
+  range: { start: number; end: number } | null
+} {
+  const hashIdx = ref.indexOf('#')
+  if (hashIdx < 0) return { baseRef: ref, range: null }
+  const baseRef = ref.slice(0, hashIdx)
+  const frag = ref.slice(hashIdx + 1)
+  const m = /^L(\d+)(?:-(\d+))?$/.exec(frag)
+  if (!m) return { baseRef, range: null }
+  const start = Number(m[1])
+  const end = m[2] ? Number(m[2]) : start
+  return { baseRef, range: { start, end } }
+}
+
+export type FakeApiOptions = {
+  sources?: SourceDto[]
+  providers?: ProviderDto[]
+  threads?: ThreadDto[]
+  messagesByThread?: Record<string, MessageDto[]>
+  artifacts?: ArtifactDto[]
+  files?: Record<string, FileDto>
+  directories?: Record<string, ListDto>
+  searchHits?: SearchHitDto[]
+  onPostTurn?: (
+    threadId: string,
+    body: TurnRequest,
+    signal?: AbortSignal,
+  ) => Response | Promise<Response>
+  onAttachTurn?: (threadId: string, signal?: AbortSignal) => Response | Promise<Response>
+  onCancelTurn?: (threadId: string) => { cancelled: boolean } | Promise<{ cancelled: boolean }>
+}
+
+export type FakeApi = {
+  sources: SourceDto[]
+  providers: ProviderDto[]
+  threads: ThreadDto[]
+  messagesByThread: Map<string, MessageDto[]>
+  artifacts: ArtifactDto[]
+  files: Map<string, FileDto>
+  directories: Map<string, ListDto>
+  searchHits: SearchHitDto[]
+  calls: RecordedCall[]
+  onPostTurn?: FakeApiOptions['onPostTurn']
+  onAttachTurn?: FakeApiOptions['onAttachTurn']
+  onCancelTurn?: FakeApiOptions['onCancelTurn']
+  install: () => () => void
+  restore: () => void
+}
+
+export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
+  const sources = [...(options.sources ?? [makeSource()])]
+  const providers = [...(options.providers ?? [makeProvider()])]
+  const threads = [...(options.threads ?? [])]
+  const messagesByThread = new Map<string, MessageDto[]>(
+    Object.entries(options.messagesByThread ?? {}).map(([id, msgs]) => [id, [...msgs]]),
+  )
+  const artifacts = [...(options.artifacts ?? [])]
+  const files = new Map<string, FileDto>(Object.entries(options.files ?? {}))
+  const directories = new Map<string, ListDto>(Object.entries(options.directories ?? {}))
+  const searchHits = [...(options.searchHits ?? [])]
+  const calls: RecordedCall[] = []
+
+  let nextThreadSeq = threads.length + 1
+  let nextAttemptSeq = 1
+  let originalFetch: typeof globalThis.fetch | null = null
+
+  const api: FakeApi = {
+    sources,
+    providers,
+    threads,
+    messagesByThread,
+    artifacts,
+    files,
+    directories,
+    searchHits,
+    calls,
+    onPostTurn: options.onPostTurn,
+    onAttachTurn: options.onAttachTurn,
+    onCancelTurn: options.onCancelTurn,
+    install() {
+      if (originalFetch !== null) return api.restore
+      originalFetch = globalThis.fetch.bind(globalThis)
+      globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+        const rawUrl =
+          typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+        const url = new URL(rawUrl, window.location.origin)
+        if (!url.pathname.startsWith('/api/')) {
+          if (!originalFetch) throw new Error('originalFetch missing')
+          return originalFetch(input, init)
+        }
+
+        const method = (
+          init?.method ?? (input instanceof Request ? input.method : 'GET')
+        ).toUpperCase()
+        let parsedBody: unknown
+        if (typeof init?.body === 'string' && init.body.length > 0) {
+          try {
+            parsedBody = JSON.parse(init.body)
+          } catch {
+            parsedBody = init.body
+          }
+        }
+        calls.push({
+          method,
+          url: rawUrl,
+          pathname: url.pathname,
+          search: url.search,
+          body: parsedBody,
+        })
+
+        return handleApiRequest(api, method, url, parsedBody, init?.signal ?? undefined)
+      }
+      return api.restore
+    },
+    restore() {
+      if (originalFetch !== null) {
+        globalThis.fetch = originalFetch
+        originalFetch = null
+      }
+    },
+  }
+
+  async function handleApiRequest(
+    state: FakeApi,
+    method: string,
+    url: URL,
+    body: unknown,
+    signal?: AbortSignal,
+  ): Promise<Response> {
+    const { pathname, searchParams } = url
+
+    if (method === 'GET' && pathname === '/api/status') {
+      const dto: StatusDto = { sources: state.sources, providers: state.providers }
+      return jsonResponse(dto)
+    }
+
+    if (method === 'GET' && pathname === '/api/providers') {
+      return jsonResponse(state.providers)
+    }
+
+    if (method === 'GET' && pathname === '/api/sources') {
+      return jsonResponse(state.sources)
+    }
+
+    if (method === 'POST' && pathname === '/api/sources') {
+      const req = body as AddSourceRequest
+      const created = makeSource({
+        id: req.id,
+        kind: req.kind ?? 'folder',
+        rootPath: req.path,
+        ignore: req.ignore ?? [],
+        roles: req.roles ?? [],
+        git: req.kind === 'git' ? { branch: 'main', head: '0000000', uncommitted: 0 } : null,
+      })
+      state.sources.push(created)
+      return jsonResponse(created, 201)
+    }
+
+    const sourceIndexMatch = /^\/api\/sources\/([^/]+)\/index$/.exec(pathname)
+    if (method === 'POST' && sourceIndexMatch) {
+      const result: IndexResultDto = {
+        added: 0,
+        updated: 1,
+        removed: 0,
+        unchanged: 41,
+        chunks: 210,
+        durationMs: 12,
+      }
+      return jsonResponse(result)
+    }
+
+    const sourceMatch = /^\/api\/sources\/([^/]+)$/.exec(pathname)
+    if (method === 'DELETE' && sourceMatch) {
+      const id = decodeURIComponent(sourceMatch[1] ?? '')
+      const idx = state.sources.findIndex((s) => s.id === id)
+      if (idx >= 0) state.sources.splice(idx, 1)
+      return new Response(null, { status: 204 })
+    }
+
+    if (method === 'GET' && pathname === '/api/files') {
+      const ref = searchParams.get('ref') ?? ''
+      const { baseRef, range } = parseFileRef(ref)
+      const file = state.files.get(ref) ?? state.files.get(baseRef)
+      if (!file) {
+        return jsonResponse({ error: `File not found: ${ref}` }, 404)
+      }
+      const dto: FileDto = { ...file, ref, range: range ?? file.range }
+      return jsonResponse(dto)
+    }
+
+    if (method === 'GET' && pathname === '/api/list') {
+      const ref = searchParams.get('ref') ?? ''
+      const dir = state.directories.get(ref)
+      if (!dir) {
+        return jsonResponse({ ref, entries: [] } satisfies ListDto)
+      }
+      return jsonResponse(dir)
+    }
+
+    if (method === 'GET' && pathname === '/api/search') {
+      const q = (searchParams.get('q') ?? '').toLowerCase()
+      const hits = state.searchHits.filter(
+        (h) => h.path.toLowerCase().includes(q) || h.snippet.toLowerCase().includes(q),
+      )
+      return jsonResponse(hits)
+    }
+
+    if (method === 'GET' && pathname === '/api/threads') {
+      return jsonResponse([...state.threads])
+    }
+
+    if (method === 'POST' && pathname === '/api/threads') {
+      const req = (body ?? {}) as CreateThreadRequest
+      const id = `thread-${nextThreadSeq++}`
+      const now = new Date().toISOString()
+      const thread: ThreadDto = {
+        id,
+        title: null,
+        provider: req.provider ?? state.providers.find((p) => p.available)?.id ?? null,
+        model: req.model ?? null,
+        effort: req.effort ?? null,
+        fastMode: req.fastMode ?? false,
+        createdAt: now,
+        updatedAt: now,
+        running: false,
+      }
+      state.threads.unshift(thread)
+      state.messagesByThread.set(id, [])
+      return jsonResponse(thread, 201)
+    }
+
+    const threadTurnMatch = /^\/api\/threads\/([^/]+)\/turn$/.exec(pathname)
+    if (threadTurnMatch) {
+      const id = decodeURIComponent(threadTurnMatch[1] ?? '')
+      if (method === 'POST') {
+        if (state.onPostTurn) {
+          return state.onPostTurn(id, body as TurnRequest, signal)
+        }
+        const sse = createSseStream()
+        sse.close()
+        return sseResponse(sse.stream)
+      }
+      if (method === 'GET') {
+        if (state.onAttachTurn) {
+          return state.onAttachTurn(id, signal)
+        }
+        return jsonResponse({ error: 'No running turn' }, 404)
+      }
+    }
+
+    const threadCancelMatch = /^\/api\/threads\/([^/]+)\/cancel$/.exec(pathname)
+    if (method === 'POST' && threadCancelMatch) {
+      const id = decodeURIComponent(threadCancelMatch[1] ?? '')
+      if (state.onCancelTurn) {
+        return jsonResponse(await state.onCancelTurn(id))
+      }
+      return jsonResponse({ cancelled: true })
+    }
+
+    const threadMatch = /^\/api\/threads\/([^/]+)$/.exec(pathname)
+    if (threadMatch) {
+      const id = decodeURIComponent(threadMatch[1] ?? '')
+      if (method === 'GET') {
+        const thread = state.threads.find((t) => t.id === id)
+        if (!thread) return jsonResponse({ error: `Thread not found: ${id}` }, 404)
+        const dto: ThreadDetailDto = {
+          thread,
+          messages: state.messagesByThread.get(id) ?? [],
+        }
+        return jsonResponse(dto)
+      }
+      if (method === 'PATCH') {
+        const req = body as UpdateThreadRequest
+        const thread = state.threads.find((t) => t.id === id)
+        if (!thread) return jsonResponse({ error: `Thread not found: ${id}` }, 404)
+        thread.title = req.title
+        return jsonResponse(thread)
+      }
+      if (method === 'DELETE') {
+        const idx = state.threads.findIndex((t) => t.id === id)
+        if (idx >= 0) state.threads.splice(idx, 1)
+        state.messagesByThread.delete(id)
+        return new Response(null, { status: 204 })
+      }
+    }
+
+    if (method === 'GET' && pathname === '/api/artifacts') {
+      return jsonResponse(state.artifacts.map(toArtifactSummary))
+    }
+
+    const attemptMatch = /^\/api\/artifacts\/([^/]+)\/attempts$/.exec(pathname)
+    if (method === 'POST' && attemptMatch) {
+      const id = decodeURIComponent(attemptMatch[1] ?? '')
+      const artifact = state.artifacts.find((a) => a.id === id)
+      if (artifact?.kind !== 'quiz') {
+        return jsonResponse({ error: `Quiz not found: ${id}` }, 404)
+      }
+      const req = body as SubmitAttemptRequest
+      const questions = artifact.payload.questions
+      let correct = 0
+      for (let i = 0; i < questions.length; i++) {
+        if (req.answers[i] === questions[i]?.answer) correct++
+      }
+      const score = questions.length > 0 ? correct / questions.length : 0
+      const attempt: AttemptDto = {
+        id: nextAttemptSeq++,
+        answers: req.answers,
+        score,
+        createdAt: new Date().toISOString(),
+      }
+      artifact.attempts.unshift(attempt)
+      artifact.attemptCount = artifact.attempts.length
+      artifact.lastScore = score
+      return jsonResponse(attempt, 201)
+    }
+
+    const artifactMatch = /^\/api\/artifacts\/([^/]+)$/.exec(pathname)
+    if (artifactMatch) {
+      const id = decodeURIComponent(artifactMatch[1] ?? '')
+      if (method === 'GET') {
+        const artifact = state.artifacts.find((a) => a.id === id)
+        if (!artifact) return jsonResponse({ error: `Artifact not found: ${id}` }, 404)
+        return jsonResponse(artifact)
+      }
+      if (method === 'DELETE') {
+        const idx = state.artifacts.findIndex((a) => a.id === id)
+        if (idx >= 0) state.artifacts.splice(idx, 1)
+        return new Response(null, { status: 204 })
+      }
+    }
+
+    return jsonResponse({ error: `Unhandled fakeApi route: ${method} ${pathname}` }, 500)
+  }
+
+  return api
+}

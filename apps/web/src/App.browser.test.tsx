@@ -1,0 +1,31 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { page } from 'vitest/browser'
+import { render } from 'vitest-browser-react'
+import { App } from './App.tsx'
+import { createFakeApi, makeThread } from './test/fakeApi.ts'
+
+describe('App smoke', () => {
+  let restoreApi: (() => void) | null = null
+
+  afterEach(() => {
+    restoreApi?.()
+    restoreApi = null
+  })
+
+  it('renders the shell, threads and empty chat against the fake API', async () => {
+    await page.viewport(1440, 900)
+    const api = createFakeApi({
+      threads: [makeThread({ id: 't1', title: 'Buffered I/O notes' })],
+    })
+    restoreApi = api.install()
+
+    const screen = await render(<App />)
+
+    await expect.element(screen.getByText('Corvus')).toBeVisible()
+    await expect.element(screen.getByText('Buffered I/O notes')).toBeVisible()
+    await expect.element(screen.getByText('Where am I?')).toBeVisible()
+    expect(api.calls.some((c) => c.pathname === '/api/status')).toBe(true)
+    expect(api.calls.some((c) => c.pathname === '/api/threads')).toBe(true)
+    expect(api.calls.some((c) => c.pathname === '/api/artifacts')).toBe(true)
+  })
+})
