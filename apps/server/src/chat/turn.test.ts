@@ -1,0 +1,289 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { AGENT_INSTRUCTIONS } from '../agent/prompt.ts'
+import type { ChatEvent, ChatProvider, Detection, TurnInput } from '../providers/types.ts'
+import { addSource } from '../registry.ts'
+import { openMemoryDb } from '../store/index.ts'
+import { addMessage, createThread, getMessages, getThread, updateThread } from './threads.ts'
+import { runChatTurn } from './turn.ts'
+
+class FakeChatProvider implements ChatProvider {
+  readonly id = 'fake-provider'
+  readonly label = 'Fake Provider'
+  calls: TurnInput[] = []
+  scriptedResponses: ((input: TurnInput) => AsyncIterable<ChatEvent>)[] = []
+
+  async detect(): Promise<Detection> {
+    return { available: true, detail: 'fake' }
+  }
+
+  async *turn(input: TurnInput): AsyncIterable<ChatEvent> {
+    this.calls.push(input)
+    const handler = this.scriptedResponses.shift()
+    if (!handler) {
+      yield { type: 'done', status: 'completed' }
+      return
+    }
+    yield* handler(input)
+  }
+}
+
+describe('chat/turn', () => {
+  it('system prompt contains the agent instructions and the digest', async () => {
+    const db = openMemoryDb()
+    const tempDir = mkdtempSync(join(tmpdir(), 'corvus-turn-digest-'))
+    try {
+      await addSource(db, { id: 'notes', kind: 'folder', rootPath: tempDir })
+      const provider = new FakeChatProvider()
+      provider.scriptedResponses.push(async function* () {
+        yield { type: 'text', text: 'Hello!' }
+        yield { type: 'done', status: 'completed' }
+      })
+
+      const thread = createThread(db)
+      await runChatTurn(db, provider, thread.id, 'Hi there')
+
+      expect(provider.calls).toHaveLength(1)
+      const system = provider.calls[0]?.system ?? ''
+      expect(system).toContain(AGENT_INSTRUCTIONS)
+      expect(system).toContain('# Workspace digest')
+      expect(system).toContain('## notes (folder)')
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true })
+      db.close()
+    }
+  })
+
+  it('history excludes the new message', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'assistant reply' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const thread = createThread(db)
+    addMessage(db, thread.id, { role: 'user', content: 'prior user message' })
+    addMessage(db, thread.id, { role: 'assistant', content: 'prior reply' })
+
+    await runChatTurn(db, provider, thread.id, 'new user question')
+
+    expect(provider.calls).toHaveLength(1)
+    expect(provider.calls[0]?.history).toEqual([
+      { role: 'user', content: 'prior user message' },
+      { role: 'assistant', content: 'prior reply' },
+    ])
+    expect(provider.calls[0]?.prompt).toBe('new user question')
+
+    // And messages in db has: prior user message, prior reply, new user question, assistant reply
+    const msgs = getMessages(db, thread.id)
+    expect(msgs.map((m) => m.content)).toEqual([
+      'prior user message',
+      'prior reply',
+      'new user question',
+      'assistant reply',
+    ])
+    db.close()
+  })
+
+  it('session id stored and passed as resume next turn', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+
+    // Turn 1
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'session', sessionId: 'sess-12345' }
+      yield { type: 'text', text: 'First answer' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const thread = createThread(db)
+    await runChatTurn(db, provider, thread.id, 'Question 1')
+
+    const updatedThread = getThread(db, thread.id)
+    expect(updatedThread?.providerSession).toBe('sess-12345')
+    expect(provider.calls[0]?.resume).toBeUndefined()
+
+    // Turn 2
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Second answer' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    await runChatTurn(db, provider, thread.id, 'Question 2')
+    expect(provider.calls[1]?.resume).toBe('sess-12345')
+    db.close()
+  })
+
+  it('assistant message stored with events', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'I will search.' }
+      yield {
+        type: 'tool_call',
+        id: 'tc-1',
+        name: 'search',
+        input: { query: 'test' },
+      }
+      yield {
+        type: 'tool_result',
+        id: 'tc-1',
+        output: 'found 1 hit',
+        isError: false,
+      }
+      yield { type: 'text', text: ' Found it!' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const thread = createThread(db)
+    const result = await runChatTurn(db, provider, thread.id, 'Search something')
+
+    expect(result.status).toBe('completed')
+    expect(result.text).toBe('I will search. Found it!')
+
+    const messages = getMessages(db, thread.id)
+    expect(messages).toHaveLength(2)
+    const asstMsg = messages[1]
+    expect(asstMsg?.role).toBe('assistant')
+    expect(asstMsg?.content).toBe('I will search. Found it!')
+    expect(asstMsg?.events).toEqual([
+      { type: 'tool_call', id: 'tc-1', name: 'search', input: { query: 'test' } },
+      { type: 'tool_result', id: 'tc-1', output: 'found 1 hit', isError: false },
+    ])
+    db.close()
+  })
+
+  it('lastSeen updated only on completion', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+
+    const thread = createThread(db)
+    updateThread(db, thread.id, { lastSeen: { initial: 'sha0' } })
+
+    // Failed turn
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Oops' }
+      yield { type: 'done', status: 'failed', error: 'boom' }
+    })
+
+    await runChatTurn(db, provider, thread.id, 'Fail turn')
+    expect(getThread(db, thread.id)?.lastSeen).toEqual({ initial: 'sha0' })
+
+    // Interrupted turn
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Wait' }
+      yield { type: 'done', status: 'interrupted' }
+    })
+
+    await runChatTurn(db, provider, thread.id, 'Interrupted turn')
+    expect(getThread(db, thread.id)?.lastSeen).toEqual({ initial: 'sha0' })
+
+    // Completed turn
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Success' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    await runChatTurn(db, provider, thread.id, 'Success turn')
+    // No git sources registered in openMemoryDb, heads is {}
+    expect(getThread(db, thread.id)?.lastSeen).toEqual({})
+    db.close()
+  })
+
+  it('session-not-found retry happens once without resume and with history', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+
+    const thread = createThread(db)
+    updateThread(db, thread.id, { providerSession: 'stale-session-id' })
+    addMessage(db, thread.id, { role: 'user', content: 'older msg' })
+    addMessage(db, thread.id, { role: 'assistant', content: 'older reply' })
+
+    // Attempt 1: fails with session not found
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'done', status: 'failed', error: 'Session not found: stale-session-id' }
+    })
+
+    // Attempt 2: retry succeeds
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'session', sessionId: 'fresh-session-id' }
+      yield { type: 'text', text: 'Retried successfully!' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const forwardedEvents: ChatEvent[] = []
+    const result = await runChatTurn(db, provider, thread.id, 'Trigger retry', {
+      onEvent: (e) => forwardedEvents.push(e),
+    })
+
+    expect(result.status).toBe('completed')
+    expect(result.text).toBe('Retried successfully!')
+    expect(provider.calls).toHaveLength(2)
+
+    // Call 1 used resume
+    expect(provider.calls[0]?.resume).toBe('stale-session-id')
+
+    // Call 2 had no resume and carried history
+    expect(provider.calls[1]?.resume).toBeUndefined()
+    expect(provider.calls[1]?.history).toEqual([
+      { role: 'user', content: 'older msg' },
+      { role: 'assistant', content: 'older reply' },
+    ])
+
+    // Forwarded events should only be from the retry run
+    expect(forwardedEvents).toEqual([
+      { type: 'session', sessionId: 'fresh-session-id' },
+      { type: 'text', text: 'Retried successfully!' },
+      { type: 'done', status: 'completed' },
+    ])
+
+    // Provider session updated to fresh
+    expect(getThread(db, thread.id)?.providerSession).toBe('fresh-session-id')
+    db.close()
+  })
+
+  it('failed turn returns error and keeps partial text', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Partial text before failure' }
+      yield { type: 'done', status: 'failed', error: 'Network crashed' }
+    })
+
+    const thread = createThread(db)
+    const result = await runChatTurn(db, provider, thread.id, 'Will fail')
+
+    expect(result.status).toBe('failed')
+    expect(result.text).toBe('Partial text before failure')
+    expect(result.error).toBe('Network crashed')
+
+    const messages = getMessages(db, thread.id)
+    expect(messages).toHaveLength(2)
+    expect(messages[1]?.role).toBe('assistant')
+    expect(messages[1]?.content).toBe('Partial text before failure')
+    db.close()
+  })
+
+  it('sets thread title from first user message (first 60 chars) if it has none', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const thread = createThread(db)
+    expect(thread.title).toBeNull()
+
+    const longMessage = 'A'.repeat(80)
+    await runChatTurn(db, provider, thread.id, longMessage)
+
+    const updated = getThread(db, thread.id)
+    expect(updated?.title).toBe('A'.repeat(60))
+    db.close()
+  })
+})

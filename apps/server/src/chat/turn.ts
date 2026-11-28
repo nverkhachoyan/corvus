@@ -1,0 +1,181 @@
+import type { DatabaseSync } from 'node:sqlite'
+import { buildDigest } from '../agent/digest.ts'
+import { buildSystemPrompt } from '../agent/prompt.ts'
+import { createToolContext } from '../agent/tools.ts'
+import type { ChatEvent, ChatHistoryMessage, ChatProvider } from '../providers/types.ts'
+import { addMessage, getMessages, getThread, updateThread } from './threads.ts'
+
+export type TurnCallbacks = { onEvent?: (e: ChatEvent) => void }
+
+export function isSessionNotFoundError(error: string | undefined): boolean {
+  if (!error) return false
+  const lower = error.toLowerCase()
+  if (!lower.includes('session')) return false
+  return (
+    lower.includes('not found') ||
+    lower.includes('no conversation') ||
+    lower.includes('does not exist')
+  )
+}
+
+export async function runChatTurn(
+  db: DatabaseSync,
+  provider: ChatProvider,
+  threadId: string,
+  userText: string,
+  opts?: { signal?: AbortSignal; model?: string } & TurnCallbacks,
+): Promise<{
+  text: string
+  events: ChatEvent[]
+  status: 'completed' | 'interrupted' | 'failed'
+  error?: string
+}> {
+  const thread = getThread(db, threadId)
+  if (!thread) {
+    throw new Error(`Thread not found: ${threadId}`)
+  }
+
+  // Set thread title from the first user message (first 60 chars) if it has none
+  if (thread.title === null) {
+    const title = userText.slice(0, 60)
+    updateThread(db, threadId, { title })
+    thread.title = title
+  }
+
+  // history = previous messages (excluding the new one) as {role, content}
+  const prevMessages = getMessages(db, threadId)
+  const history: ChatHistoryMessage[] = prevMessages.map((m) => ({
+    role: m.role,
+    content: m.content,
+  }))
+
+  // Store the user message first
+  addMessage(db, threadId, { role: 'user', content: userText })
+
+  // Build the digest with buildDigest(db, loadSource, { lastSeen: thread.lastSeen })
+  // and the system prompt with buildSystemPrompt
+  const toolCtx = createToolContext(db)
+  const digest = await buildDigest(db, toolCtx.loadSource, { lastSeen: thread.lastSeen })
+  const system = buildSystemPrompt(digest.text)
+
+  const resumeId = thread.providerSession ?? undefined
+
+  async function executeTurn(currentResume: string | undefined): Promise<{
+    text: string
+    events: ChatEvent[]
+    status: 'completed' | 'interrupted' | 'failed'
+    error?: string
+    sessionNotFound: boolean
+  }> {
+    let text = ''
+    const events: ChatEvent[] = []
+    let status: 'completed' | 'interrupted' | 'failed' = 'completed'
+    let error: string | undefined
+
+    try {
+      for await (const event of provider.turn({
+        prompt: userText,
+        system,
+        history,
+        resume: currentResume,
+        model: opts?.model,
+        signal: opts?.signal,
+      })) {
+        if (
+          event.type === 'done' &&
+          event.status === 'failed' &&
+          currentResume &&
+          isSessionNotFoundError(event.error)
+        ) {
+          return {
+            text,
+            events,
+            status: 'failed',
+            error: event.error,
+            sessionNotFound: true,
+          }
+        }
+
+        opts?.onEvent?.(event)
+        events.push(event)
+
+        if (event.type === 'text') {
+          text += event.text
+        } else if (event.type === 'session') {
+          updateThread(db, threadId, { providerSession: event.sessionId })
+        } else if (event.type === 'done') {
+          status = event.status
+          error = event.error
+        }
+      }
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err)
+      if (currentResume && isSessionNotFoundError(errMsg)) {
+        return {
+          text,
+          events,
+          status: 'failed',
+          error: errMsg,
+          sessionNotFound: true,
+        }
+      }
+      return {
+        text,
+        events,
+        status: 'failed',
+        error: errMsg,
+        sessionNotFound: false,
+      }
+    }
+
+    return {
+      text,
+      events,
+      status,
+      error,
+      sessionNotFound: false,
+    }
+  }
+
+  let result = await executeTurn(resumeId)
+
+  // If the turn failed AND a resume id was used AND the error suggests the session wasn't found,
+  // retry ONCE without resume (history replay) and forward that run's events instead.
+  if (result.sessionNotFound && resumeId) {
+    updateThread(db, threadId, { providerSession: null })
+    result = await executeTurn(undefined)
+  }
+
+  const toolEvents = result.events.filter((e) => e.type === 'tool_call' || e.type === 'tool_result')
+
+  if (result.status === 'completed') {
+    addMessage(db, threadId, {
+      role: 'assistant',
+      content: result.text,
+      events: toolEvents.length > 0 ? toolEvents : null,
+    })
+    updateThread(db, threadId, { lastSeen: digest.heads })
+    return {
+      text: result.text,
+      events: result.events,
+      status: 'completed',
+    }
+  }
+
+  // On failed/interrupted still store whatever text arrived (if any) as an assistant message
+  // and return the error; don't update lastSeen.
+  if (result.text.length > 0) {
+    addMessage(db, threadId, {
+      role: 'assistant',
+      content: result.text,
+      events: toolEvents.length > 0 ? toolEvents : null,
+    })
+  }
+
+  return {
+    text: result.text,
+    events: result.events,
+    status: result.status,
+    error: result.error,
+  }
+}

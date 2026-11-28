@@ -1,13 +1,18 @@
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
 import type { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { createThread, getThread, listThreads } from './chat/threads.ts'
+import { runChatTurn } from './chat/turn.ts'
 import { loadConfig } from './config.ts'
 import { formatLines } from './format.ts'
 import { indexSource } from './index/indexer.ts'
 import { search } from './index/search.ts'
 import { runMcpStdio } from './mcp/server.ts'
+import { defaultMcpLaunch, listProviders, pickProvider } from './providers/index.ts'
+import type { ChatEvent, ChatProvider } from './providers/types.ts'
 import type { SourceKind } from './registry.ts'
 import { addSource, listSources, loadSource, removeSource } from './registry.ts'
 import { parseRef } from './sources/refs.ts'
@@ -21,6 +26,8 @@ export type CliIo = {
   err: (line: string) => void
   /** Ends long-running commands such as `watch`. Without it, they run until the process exits. */
   signal?: AbortSignal
+  dataDir?: string
+  providers?: ChatProvider[]
 }
 
 const USAGE = `Usage: corvus <command> [options]
@@ -34,6 +41,9 @@ Commands:
   read <ref>
   changes <id> [--since <sha>] [--limit <n>]
   watch [<id>]
+  ask <question...> [--provider <id>] [--thread <id>]
+  chat [--provider <id>] [--thread <id>]
+  threads [--limit <n>]
   mcp
   help`
 
@@ -447,6 +457,204 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
     return runWatch(argv.slice(1), db, io)
   }
 
+  if (command === 'ask') {
+    let parsed: ReturnType<
+      typeof parseArgs<{
+        options: {
+          provider: { type: 'string' }
+          thread: { type: 'string' }
+        }
+        allowPositionals: true
+      }>
+    >
+    try {
+      parsed = parseArgs({
+        args: argv.slice(1),
+        options: {
+          provider: { type: 'string' },
+          thread: { type: 'string' },
+        },
+        allowPositionals: true,
+      })
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 2
+    }
+
+    if (parsed.positionals.length === 0) {
+      io.err('Usage: corvus ask <question...> [--provider <id>] [--thread <id>]')
+      return 2
+    }
+
+    const question = parsed.positionals.join(' ')
+
+    let provider: ChatProvider
+    try {
+      provider = await resolveProvider(io, parsed.values.provider)
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+
+    let threadId: string
+    if (parsed.values.thread) {
+      const thread = getThread(db, parsed.values.thread)
+      if (!thread) {
+        io.err(`Unknown thread: ${parsed.values.thread}`)
+        return 1
+      }
+      threadId = thread.id
+    } else {
+      const newThread = createThread(db, { provider: provider.id })
+      threadId = newThread.id
+    }
+
+    let lineBuffer = ''
+    try {
+      const result = await runChatTurn(db, provider, threadId, question, {
+        signal: io.signal,
+        onEvent: (event: ChatEvent) => {
+          if (event.type === 'text') {
+            lineBuffer += event.text
+            const lines = lineBuffer.split('\n')
+            lineBuffer = lines.pop() ?? ''
+            for (const l of lines) {
+              io.out(l)
+            }
+          } else if (event.type === 'tool_call') {
+            if (lineBuffer.length > 0) {
+              io.out(lineBuffer)
+              lineBuffer = ''
+            }
+            const inputStr = JSON.stringify(event.input)
+            const truncated = inputStr.length > 120 ? inputStr.slice(0, 120) : inputStr
+            io.out(`  → ${event.name} ${truncated}`)
+          }
+        },
+      })
+
+      if (lineBuffer.length > 0) {
+        io.out(lineBuffer)
+        lineBuffer = ''
+      }
+
+      io.out(`[thread ${threadId} · ${result.status}]`)
+
+      if (result.status !== 'completed') {
+        if (result.error) {
+          io.err(result.error)
+        }
+        return 1
+      }
+      return 0
+    } catch (err) {
+      if (lineBuffer.length > 0) {
+        io.out(lineBuffer)
+        lineBuffer = ''
+      }
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+  }
+
+  if (command === 'chat') {
+    let parsed: ReturnType<
+      typeof parseArgs<{
+        options: {
+          provider: { type: 'string' }
+          thread: { type: 'string' }
+        }
+        allowPositionals: true
+      }>
+    >
+    try {
+      parsed = parseArgs({
+        args: argv.slice(1),
+        options: {
+          provider: { type: 'string' },
+          thread: { type: 'string' },
+        },
+        allowPositionals: true,
+      })
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 2
+    }
+
+    let provider: ChatProvider
+    try {
+      provider = await resolveProvider(io, parsed.values.provider)
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+
+    let threadId: string
+    if (parsed.values.thread) {
+      const thread = getThread(db, parsed.values.thread)
+      if (!thread) {
+        io.err(`Unknown thread: ${parsed.values.thread}`)
+        return 1
+      }
+      threadId = thread.id
+    } else {
+      const newThread = createThread(db, { provider: provider.id })
+      threadId = newThread.id
+    }
+
+    return runInteractiveChat(db, provider, threadId, io)
+  }
+
+  if (command === 'threads') {
+    let parsed: ReturnType<
+      typeof parseArgs<{
+        options: {
+          limit: { type: 'string' }
+        }
+        allowPositionals: true
+      }>
+    >
+    try {
+      parsed = parseArgs({
+        args: argv.slice(1),
+        options: {
+          limit: { type: 'string' },
+        },
+        allowPositionals: true,
+      })
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 2
+    }
+
+    if (parsed.positionals.length > 0) {
+      io.err('Usage: corvus threads [--limit <n>]')
+      return 2
+    }
+
+    let limit: number | undefined
+    if (parsed.values.limit !== undefined) {
+      limit = Number(parsed.values.limit)
+      if (!Number.isInteger(limit) || limit <= 0) {
+        io.err(`Limit must be a positive integer, got ${parsed.values.limit}`)
+        return 2
+      }
+    }
+
+    try {
+      const threads = listThreads(db, limit)
+      for (const t of threads) {
+        const providerStr = t.provider ?? 'none'
+        const titleStr = t.title ?? '(untitled)'
+        io.out(`${t.id}  ${t.createdAt}  ${providerStr}  ${titleStr}`)
+      }
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+    return 0
+  }
+
   if (command === 'mcp') {
     if (argv.length > 1) {
       io.err('Usage: corvus mcp')
@@ -509,6 +717,110 @@ async function runWatch(args: string[], db: DatabaseSync, io: CliIo): Promise<nu
   } finally {
     await Promise.all(watchers.map((w) => w.close()))
   }
+}
+
+async function resolveProvider(io: CliIo, preferredId?: string): Promise<ChatProvider> {
+  let providers: readonly ChatProvider[]
+  if (io.providers) {
+    providers = io.providers
+  } else {
+    const dataDir = io.dataDir ?? loadConfig().dataDir
+    const mcp = defaultMcpLaunch(dataDir)
+    const workDir = join(dataDir, 'harness')
+    providers = listProviders({ mcp, workDir })
+  }
+  return pickProvider(providers, preferredId)
+}
+
+async function runInteractiveChat(
+  db: DatabaseSync,
+  provider: ChatProvider,
+  threadId: string,
+  io: CliIo,
+): Promise<number> {
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  })
+
+  let isClosed = false
+  rl.on('close', () => {
+    isClosed = true
+  })
+
+  let turnAbort: AbortController | null = null
+
+  rl.on('SIGINT', () => {
+    if (turnAbort) {
+      turnAbort.abort()
+    } else {
+      rl.close()
+    }
+  })
+
+  function askUser(): Promise<string | null> {
+    return new Promise((resolve) => {
+      if (isClosed) return resolve(null)
+      const onClose = () => resolve(null)
+      rl.once('close', onClose)
+      rl.question('you> ', (answer) => {
+        rl.removeListener('close', onClose)
+        resolve(answer)
+      })
+    })
+  }
+
+  try {
+    while (true) {
+      const line = await askUser()
+      if (line === null) break
+      const trimmed = line.trim()
+      if (trimmed === '/exit') break
+      if (trimmed === '') continue
+
+      turnAbort = new AbortController()
+      try {
+        let lineBuffer = ''
+        const result = await runChatTurn(db, provider, threadId, trimmed, {
+          signal: turnAbort.signal,
+          onEvent: (event: ChatEvent) => {
+            if (event.type === 'text') {
+              lineBuffer += event.text
+              const lines = lineBuffer.split('\n')
+              lineBuffer = lines.pop() ?? ''
+              for (const l of lines) {
+                io.out(l)
+              }
+            } else if (event.type === 'tool_call') {
+              if (lineBuffer.length > 0) {
+                io.out(lineBuffer)
+                lineBuffer = ''
+              }
+              const inputStr = JSON.stringify(event.input)
+              const truncated = inputStr.length > 120 ? inputStr.slice(0, 120) : inputStr
+              io.out(`  → ${event.name} ${truncated}`)
+            }
+          },
+        })
+        if (lineBuffer.length > 0) {
+          io.out(lineBuffer)
+          lineBuffer = ''
+        }
+        io.out(`[thread ${threadId} · ${result.status}]`)
+        if (result.status !== 'completed' && result.error) {
+          io.err(result.error)
+        }
+      } catch (err) {
+        io.err(err instanceof Error ? err.message : String(err))
+      } finally {
+        turnAbort = null
+      }
+    }
+  } finally {
+    rl.close()
+  }
+
+  return 0
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

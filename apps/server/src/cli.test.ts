@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
+import { createThread } from './chat/threads.ts'
 import { type CliIo, runCli } from './cli.ts'
+import type { ChatEvent, ChatProvider, Detection, TurnInput } from './providers/types.ts'
 import { getSource } from './registry.ts'
 import { openMemoryDb } from './store/index.ts'
 
@@ -320,5 +322,160 @@ describe('watch', () => {
     const { io, err } = createIo()
     expect(await runCli(['watch'], openMemoryDb(), io)).toBe(1)
     expect(err[0]).toMatch(/No sources/)
+  })
+})
+
+class FakeCliProvider implements ChatProvider {
+  readonly id: string
+  readonly label: string
+  responses: ((input: TurnInput) => AsyncIterable<ChatEvent>)[] = []
+  lastInput?: TurnInput
+
+  constructor(id = 'fake-provider', label = 'Fake Provider') {
+    this.id = id
+    this.label = label
+  }
+
+  async detect(): Promise<Detection> {
+    return { available: true, detail: 'fake' }
+  }
+
+  async *turn(input: TurnInput): AsyncIterable<ChatEvent> {
+    this.lastInput = input
+    const handler = this.responses.shift()
+    if (!handler) {
+      yield { type: 'text', text: 'default response\n' }
+      yield { type: 'done', status: 'completed' }
+      return
+    }
+    yield* handler(input)
+  }
+}
+
+describe('ask', () => {
+  it('runs a turn, streams complete lines, formats tool calls, and prints thread status', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeCliProvider()
+    provider.responses.push(async function* () {
+      yield { type: 'text', text: 'first line\nsecond ' }
+      yield {
+        type: 'tool_call',
+        id: 'tc-1',
+        name: 'search',
+        input: { query: 'load_buf' },
+      }
+      yield { type: 'tool_result', id: 'tc-1', output: 'result', isError: false }
+      yield { type: 'text', text: 'line finished\n' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const { io, out, err } = createIo()
+    const code = await runCli(['ask', 'how', 'does', 'buffer', 'work'], db, {
+      ...io,
+      providers: [provider],
+    })
+
+    expect(code).toBe(0)
+    expect(err).toEqual([])
+    expect(out[0]).toBe('first line')
+    expect(out[1]).toBe('second ')
+    expect(out[2]).toBe('  → search {"query":"load_buf"}')
+    expect(out[3]).toBe('line finished')
+    expect(out[4]).toMatch(/^\[thread [0-9a-f-]+ · completed\]$/)
+  })
+
+  it('uses an existing thread when --thread is passed', async () => {
+    const db = openMemoryDb()
+    const thread = createThread(db, { title: 'Existing Thread' })
+    const provider = new FakeCliProvider()
+    provider.responses.push(async function* () {
+      yield { type: 'text', text: 'reply\n' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const { io, out, err } = createIo()
+    const code = await runCli(['ask', 'followup', '--thread', thread.id], db, {
+      ...io,
+      providers: [provider],
+    })
+
+    expect(code).toBe(0)
+    expect(err).toEqual([])
+    expect(out).toContain(`[thread ${thread.id} · completed]`)
+  })
+
+  it('prints error to io.err and exits 1 on failed turn', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeCliProvider()
+    provider.responses.push(async function* () {
+      yield { type: 'text', text: 'partial answer\n' }
+      yield { type: 'done', status: 'failed', error: 'LLM failed' }
+    })
+
+    const { io, out, err } = createIo()
+    const code = await runCli(['ask', 'fail question'], db, {
+      ...io,
+      providers: [provider],
+    })
+
+    expect(code).toBe(1)
+    expect(err).toContain('LLM failed')
+    expect(out.some((l) => l.includes('· failed]'))).toBe(true)
+  })
+
+  it('requires a question and rejects unknown thread', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeCliProvider()
+
+    // Missing question
+    const noQ = createIo()
+    const codeNoQ = await runCli(['ask'], db, { ...noQ.io, providers: [provider] })
+    expect(codeNoQ).toBe(2)
+    expect(noQ.err.join('\n')).toContain('Usage: corvus ask')
+
+    // Unknown thread
+    const badThread = createIo()
+    const codeBadThread = await runCli(['ask', 'question', '--thread', 'unknown-id'], db, {
+      ...badThread.io,
+      providers: [provider],
+    })
+    expect(codeBadThread).toBe(1)
+    expect(badThread.err.join('\n')).toContain('Unknown thread: unknown-id')
+  })
+})
+
+describe('threads', () => {
+  it('lists threads newest first with correct formatting and respects --limit', async () => {
+    const db = openMemoryDb()
+    const t1 = createThread(db, { title: 'Thread 1', provider: 'p1' })
+    await new Promise((r) => setTimeout(r, 10))
+    const t2 = createThread(db, { title: 'Thread 2', provider: 'p2' })
+
+    const { io, out, err } = createIo()
+    const code = await runCli(['threads'], db, io)
+    expect(code).toBe(0)
+    expect(err).toEqual([])
+    expect(out).toHaveLength(2)
+    expect(out[0]).toBe(`${t2.id}  ${t2.createdAt}  p2  Thread 2`)
+    expect(out[1]).toBe(`${t1.id}  ${t1.createdAt}  p1  Thread 1`)
+
+    const limitIo = createIo()
+    const limitCode = await runCli(['threads', '--limit', '1'], db, limitIo.io)
+    expect(limitCode).toBe(0)
+    expect(limitIo.out).toHaveLength(1)
+    expect(limitIo.out[0]).toBe(`${t2.id}  ${t2.createdAt}  p2  Thread 2`)
+  })
+
+  it('rejects positional arguments and invalid limit', async () => {
+    const db = openMemoryDb()
+    const posIo = createIo()
+    const posCode = await runCli(['threads', 'unexpected'], db, posIo.io)
+    expect(posCode).toBe(2)
+    expect(posIo.err.join('\n')).toContain('Usage: corvus threads')
+
+    const badLimitIo = createIo()
+    const badLimitCode = await runCli(['threads', '--limit', '0'], db, badLimitIo.io)
+    expect(badLimitCode).toBe(2)
+    expect(badLimitIo.err.join('\n')).toContain('Limit must be a positive integer')
   })
 })

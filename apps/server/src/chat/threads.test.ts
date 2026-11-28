@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest'
+import { openMemoryDb } from '../store/index.ts'
+import {
+  addMessage,
+  createThread,
+  getMessages,
+  getThread,
+  listThreads,
+  toMessage,
+  toThread,
+  updateThread,
+} from './threads.ts'
+
+describe('chat/threads', () => {
+  it('creates and retrieves a thread with defaults', () => {
+    const db = openMemoryDb()
+    const thread = createThread(db)
+    expect(thread.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
+    expect(thread.title).toBeNull()
+    expect(thread.provider).toBeNull()
+    expect(thread.providerSession).toBeNull()
+    expect(thread.lastSeen).toEqual({})
+    expect(thread.createdAt).toBeDefined()
+
+    const fetched = getThread(db, thread.id)
+    expect(fetched).toEqual(thread)
+    expect(getThread(db, 'nonexistent')).toBeNull()
+    db.close()
+  })
+
+  it('creates a thread with title and provider, and updates them', () => {
+    const db = openMemoryDb()
+    const thread = createThread(db, { title: 'First Chat', provider: 'claude-code' })
+    expect(thread.title).toBe('First Chat')
+    expect(thread.provider).toBe('claude-code')
+
+    const updated = updateThread(db, thread.id, {
+      title: 'Updated Chat',
+      providerSession: 'sess-abc',
+      lastSeen: { src1: 'sha123' },
+    })
+
+    expect(updated).not.toBeNull()
+    expect(updated?.title).toBe('Updated Chat')
+    expect(updated?.providerSession).toBe('sess-abc')
+    expect(updated?.lastSeen).toEqual({ src1: 'sha123' })
+
+    const reloaded = getThread(db, thread.id)
+    expect(reloaded).toEqual(updated)
+    db.close()
+  })
+
+  it('lists threads newest first and respects limit', async () => {
+    const db = openMemoryDb()
+    const t1 = createThread(db, { title: 'T1' })
+    // Ensure distinct timestamps
+    await new Promise((r) => setTimeout(r, 10))
+    const t2 = createThread(db, { title: 'T2' })
+    await new Promise((r) => setTimeout(r, 10))
+    const t3 = createThread(db, { title: 'T3' })
+
+    const all = listThreads(db)
+    expect(all).toHaveLength(3)
+    expect(all.map((t) => t.id)).toEqual([t3.id, t2.id, t1.id])
+
+    const limited = listThreads(db, 2)
+    expect(limited).toHaveLength(2)
+    expect(limited.map((t) => t.id)).toEqual([t3.id, t2.id])
+    db.close()
+  })
+
+  it('adds and retrieves messages with events', () => {
+    const db = openMemoryDb()
+    const thread = createThread(db)
+
+    const userMsg = addMessage(db, thread.id, { role: 'user', content: 'Hello' })
+    expect(userMsg.id).toBeGreaterThan(0)
+    expect(userMsg.threadId).toBe(thread.id)
+    expect(userMsg.role).toBe('user')
+    expect(userMsg.content).toBe('Hello')
+    expect(userMsg.events).toBeNull()
+
+    const asstMsg = addMessage(db, thread.id, {
+      role: 'assistant',
+      content: 'Here is what I found.',
+      events: [
+        { type: 'tool_call', id: 'call_1', name: 'search', input: { query: 'test' } },
+        { type: 'tool_result', id: 'call_1', output: 'ok', isError: false },
+      ],
+    })
+    expect(asstMsg.role).toBe('assistant')
+    expect(asstMsg.events).toHaveLength(2)
+
+    const messages = getMessages(db, thread.id)
+    expect(messages).toHaveLength(2)
+    expect(messages[0]).toEqual(userMsg)
+    expect(messages[1]).toEqual(asstMsg)
+    db.close()
+  })
+
+  it('validates rows and rejects malformed data without casts', () => {
+    // Malformed thread row
+    expect(() => toThread({ id: 123 } as unknown as Record<string, unknown>)).toThrow(
+      'Malformed thread row',
+    )
+    expect(() =>
+      toThread({
+        id: 't-1',
+        title: 42,
+        created_at: '2026-01-01',
+        last_seen_json: '{}',
+      } as unknown as Record<string, unknown>),
+    ).toThrow('title must be string or null')
+    expect(() =>
+      toThread({
+        id: 't-1',
+        title: 'Title',
+        created_at: '2026-01-01',
+        last_seen_json: 'not json',
+      }),
+    ).toThrow()
+    expect(() =>
+      toThread({
+        id: 't-1',
+        title: 'Title',
+        created_at: '2026-01-01',
+        last_seen_json: '{"k": 123}',
+      }),
+    ).toThrow('values must be strings')
+
+    // Malformed message row
+    expect(() => toMessage({ id: 'bad' } as unknown as Record<string, unknown>)).toThrow(
+      'Malformed message row',
+    )
+    expect(() =>
+      toMessage({
+        id: 1,
+        thread_id: 't-1',
+        role: 'system',
+        content: 'hello',
+        created_at: '2026-01-01',
+      }),
+    ).toThrow('Invalid message role')
+    expect(() =>
+      toMessage({
+        id: 1,
+        thread_id: 't-1',
+        role: 'user',
+        content: 'hello',
+        events_json: 'not-array',
+        created_at: '2026-01-01',
+      }),
+    ).toThrow('events_json must be valid JSON')
+    expect(() =>
+      toMessage({
+        id: 1,
+        thread_id: 't-1',
+        role: 'user',
+        content: 'hello',
+        events_json: '{"not": "array"}',
+        created_at: '2026-01-01',
+      }),
+    ).toThrow('events_json must be a JSON array')
+    expect(() =>
+      toMessage({
+        id: 1,
+        thread_id: 't-1',
+        role: 'user',
+        content: 'hello',
+        events_json: JSON.stringify([{ type: 'invalid_event_type' }]),
+        created_at: '2026-01-01',
+      }),
+    ).toThrow('Invalid ChatEvent in events_json')
+  })
+})
