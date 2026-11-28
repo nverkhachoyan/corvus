@@ -184,7 +184,7 @@ in the same commit that finishes it.
         `onRouteChange`. Each reads the 1100/820 media queries when called.
   - [x] Focus restore lives in the actions, not in App.
   - [x] The 1100/820 query strings live in one place (`app/breakpoints.ts`).
-- [ ] **17** `refactor(web): one shortcut handler`. `app/useShortcuts.ts`
+- [x] **17** `refactor(web): one shortcut handler`. `app/useShortcuts.ts`
       registers a single listener once and reads the stores when a key is
       pressed. `escapeAction(state)` in `app/shortcuts.logic.ts` gets a unit
       test.

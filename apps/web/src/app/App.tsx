@@ -51,6 +51,7 @@ import { Hint } from '../ui/Hint.tsx'
 import { ThemeSwitch } from '../ui/ThemeSwitch.tsx'
 import { PANEL_DRAWER_QUERY, RAIL_DRAWER_QUERY } from './breakpoints.ts'
 import { createQueryClient } from './queryClient.ts'
+import { useShortcuts } from './useShortcuts.ts'
 
 const MIN_MAIN_WIDTH = 360
 
@@ -357,85 +358,10 @@ function AppContent() {
     '--panel-width': `${panelResize.width}px`,
   } as CSSProperties
 
-  // Global workbench shortcuts: Cmd/Ctrl+K (palette), Cmd/Ctrl+B (sidebar), Cmd/Ctrl+\ (panel),
-  // Alt+N (new chat), ? (shortcuts).
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return
-      const key = event.key.toLowerCase()
-      if ((event.metaKey || event.ctrlKey) && key === 'k') {
-        event.preventDefault()
-        setPaletteOpen((open) => !open)
-        return
-      }
-      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && key === 'b') {
-        event.preventDefault()
-        toggleRail()
-        return
-      }
-      if ((event.metaKey || event.ctrlKey) && event.key === '\\') {
-        if (panelAvailable) {
-          event.preventDefault()
-          showPanel(!panelVisible)
-        }
-        return
-      }
-      if (event.altKey && !event.metaKey && !event.ctrlKey && key === 'n') {
-        event.preventDefault()
-        handleNewChat()
-        return
-      }
-      if (event.key === '?' && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        const target = event.target
-        if (
-          target instanceof HTMLElement &&
-          target.closest(
-            'input, textarea, select, [contenteditable], dialog, [role="dialog"], [role="alertdialog"]',
-          )
-        ) {
-          return
-        }
-        event.preventDefault()
-        setShortcutsOpen((open) => !open)
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [panelAvailable, panelVisible, showPanel, handleNewChat, toggleRail])
-
-  // Esc closes overlays on narrow screens (panel or rail drawer), otherwise the open file.
-  useEffect(() => {
-    if (!panelVisible && !(railDrawerMode && railOpen)) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
-      // Esc in a dialog closes only the dialog.
-      if (
-        event.target instanceof Element &&
-        event.target.closest('dialog, [role="dialog"], [role="alertdialog"]')
-      ) {
-        return
-      }
-      if (panelVisible && drawerMode) {
-        showPanel(false, true)
-      } else if (railDrawerMode && railOpen) {
-        closeRail(true)
-      } else if (panelVisible && panelTab === 'file' && fileRef !== null) {
-        closeFile()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [
-    panelVisible,
-    drawerMode,
-    railDrawerMode,
-    railOpen,
-    panelTab,
-    fileRef,
-    closeFile,
-    showPanel,
-    closeRail,
-  ])
+  useShortcuts({
+    togglePalette: () => setPaletteOpen((open) => !open),
+    toggleShortcuts: () => setShortcutsOpen((open) => !open),
+  })
 
   const chatTitle =
     route.view === 'chat' && route.threadId
