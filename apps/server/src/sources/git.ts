@@ -256,6 +256,25 @@ export async function createGitSource(
       return `git:${hex}`
     },
 
+    async latestAdditions(relPath: string): Promise<string[]> {
+      await resolveInside(realRoot, relPath)
+      const uncommitted = await runGit(realRoot, [
+        'diff',
+        'HEAD',
+        '--unified=0',
+        '--',
+        relPath,
+      ]).catch(() => '')
+      const diff =
+        uncommitted.trim() !== ''
+          ? uncommitted
+          : await runGit(realRoot, ['log', '-1', '-p', '--format=', '--unified=0', '--', relPath])
+      return diff
+        .split('\n')
+        .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
+        .map((line) => line.slice(1))
+    },
+
     async changesSince(opts: { sinceSha?: string; limit?: number } = {}): Promise<Changes> {
       const limit = opts.limit ?? DEFAULT_COMMIT_LIMIT
       if (!Number.isSafeInteger(limit) || limit < 0) {

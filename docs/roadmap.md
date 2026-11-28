@@ -45,7 +45,7 @@ key.
 - [ ] Research how T3 Code drives provider CLIs (`docs/research/`)
 - [ ] Provider interface, normalized events, `corvus providers` detection
 - [ ] Claude Code harness provider with recorded-output tests
-- [ ] Workspace digest and system prompt
+- [x] Workspace digest (system prompt comes with the provider)
 - [ ] Threads and messages stored; `corvus chat` in the terminal
 - [ ] Eval runner: ask each question, check the cited refs
 

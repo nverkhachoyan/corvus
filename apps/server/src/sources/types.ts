@@ -36,4 +36,6 @@ export interface Source {
   read(path: string, range?: LineRange): Promise<string>
   version(path: string): Promise<string>
   changesSince?(opts: { sinceSha?: string; limit?: number }): Promise<Changes>
+  /** Lines added to `path` by its latest change: uncommitted edits, else its last commit. */
+  latestAdditions?(path: string): Promise<string[]>
 }
