@@ -1744,24 +1744,26 @@ a:focus-visible {
 }
 
 .file-panel-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "crumb crumb"
+    "ref actions";
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
+  column-gap: 12px;
+  row-gap: 2px;
+  padding: 8px 10px 6px 14px;
   background: var(--surface-2);
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
 }
 
 .file-panel-meta {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  display: contents;
 }
 
 .file-breadcrumb {
+  grid-area: crumb;
   font-size: 12px;
   color: var(--ink-2);
   display: flex;
@@ -1796,6 +1798,8 @@ a:focus-visible {
 }
 
 .file-panel-ref {
+  grid-area: ref;
+  min-width: 0;
   font-size: 11px;
   color: var(--ink-2);
   overflow: hidden;
@@ -1804,6 +1808,7 @@ a:focus-visible {
 }
 
 .file-panel-actions {
+  grid-area: actions;
   display: flex;
   align-items: center;
   gap: 4px;
