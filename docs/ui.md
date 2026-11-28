@@ -48,11 +48,11 @@ produced or cites (right).
 ```
 ┌ rail 248 ─────────┬ main ───────────────────┬ panel ─────────────────┐
 │ ◆ Corvus       [✎]│ title             [▣]   │ [Library 2] [main.c ×] │
-│ [Threads|Sources] │                         │ QUIZ  Ch.6 (v2)        │
-│ TODAY             │  chat or Review         │       8 questions·13%  │
-│  Quiz me on…    ● │                         │ DECK  Ch.6 notes       │
-│  What did I do…   │                         │       15 cards         │
-│ ● sysprog main ±1 │  [composer]             │ [✦ Generate…]          │
+│ [Threads|Sources] │                         │ [☑ Quiz] [▤ Flashcards]│
+│ TODAY             │  chat or Review         │ ────────────────────── │
+│  Quiz me on…    ● │                         │ ☑ Ch.6 (v2)            │
+│  What did I do…   │                         │   8 questions · 13%    │
+│ ● sysprog main ±1 │  [composer]             │ ▤ Ch.6 notes · 15 cards│
 │ THEME  ◐ ☀ ☾      │                         │                        │
 └───────────────────┴─────────────────────────┴────────────────────────┘
 ```
@@ -106,16 +106,21 @@ produced or cites (right).
    label. When a turn saves a quiz or deck, the answer shows a soft-primary
    link to it ("QUIZ · title · Take →"), and it appears at the top of the
    Library tab straight away.
-2. **Library** (panel tab). One list of quizzes and decks, newest first. It is
-   not grouped by the chat that made them; that link only shows in the Review
-   header. Each row shows kind,
+2. **Library** (panel tab). At the top, one tool tile per kind Corvus can
+   make, after Gemini Notebook's Studio: **Quiz** and **Flashcards**, each an
+   icon, a name and a one-line hint. A tile opens a small form under the tiles
+   (what to cover, optional count; Esc or Cancel closes it). Sent empty, it
+   covers "this week's work", so a quiz is two clicks. It sends the request in
+   the open chat, or in a new chat from Review. Generation always goes through
+   the agent; there is no separate generate endpoint. New kinds get a tile only
+   when Corvus can make them (audio, slides and mind maps are non-goals).
+   Below, one list of quizzes and decks, newest first. It is not grouped by the
+   chat that made them; that link only shows in the Review header. Each row
+   shows its kind's icon,
    title (two lines at most), item count, last quiz score or "not taken", and
    age; hovering shows the scope. A row opens Review, and the one under review
    is highlighted. Delete sits on each row (shown on hover or focus) and asks
-   first. At the bottom, **Generate** opens a small form (Quiz | Cards, scope,
-   optional count) that sends the request in the open chat, or in a new chat
-   from Review. Generation always goes through the agent; there is no separate
-   generate endpoint.
+   first.
 3. **File** (panel tab). The path on the first line (it drops leading folders
    before the file name when space is short), then the ref and line count with
    **Quiz**, **Cards** and **Copy ref**. Line-numbered mono text with the cited
