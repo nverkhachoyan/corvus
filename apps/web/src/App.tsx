@@ -1,12 +1,14 @@
 import type { ArtifactKind, StatusDto, ThreadDto } from '@corvus/shared'
-import { Database, Library, Menu, MessageSquare, Plus, X } from 'lucide-react'
+import { Bird, Database, Library, Menu, MessageSquare, Plus, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getStatus, listThreads } from './api.ts'
 import { FilePanel } from './components/FilePanel.tsx'
 import { StatusRibbon } from './components/StatusRibbon.tsx'
+import { ThemeSwitch } from './components/ThemeSwitch.tsx'
 import { ThreadList } from './components/ThreadList.tsx'
 import { generatePrompt } from './lib/artifacts.ts'
 import { useHashRoute } from './lib/router.ts'
+import { useTheme } from './lib/theme.ts'
 import { ChatView } from './views/ChatView.tsx'
 import { LibraryView } from './views/LibraryView.tsx'
 import { ReviewView } from './views/ReviewView.tsx'
@@ -19,6 +21,7 @@ const THREADS_POLL_MS = 3_000
 
 export function App() {
   const [route, navigate] = useHashRoute()
+  const [theme, setTheme] = useTheme()
   const [status, setStatus] = useState<StatusDto | null>(null)
   const [statusLoaded, setStatusLoaded] = useState(false)
   const [statusError, setStatusError] = useState<string | null>(null)
@@ -169,7 +172,10 @@ export function App() {
       <aside className={railOpen ? 'left-rail left-rail--open' : 'left-rail'} aria-label="Sidebar">
         <div className="rail-brand">
           <button type="button" className="wordmark" onClick={handleNewChat}>
-            Corvus
+            <span className="wordmark-mark" aria-hidden="true">
+              <Bird size={14} strokeWidth={2.25} />
+            </span>
+            <span>Corvus</span>
           </button>
           <button
             type="button"
@@ -223,13 +229,17 @@ export function App() {
         </div>
 
         <div className="rail-threads">
-          <div className="rail-section-label label-mono">THREADS</div>
           <ThreadList
             threads={threads}
             activeThreadId={activeThreadId}
             loading={threadsLoading}
             onSelectThread={handleSelectThread}
           />
+        </div>
+
+        <div className="rail-footer">
+          <span className="label-mono">THEME</span>
+          <ThemeSwitch value={theme} onChange={setTheme} />
         </div>
       </aside>
 

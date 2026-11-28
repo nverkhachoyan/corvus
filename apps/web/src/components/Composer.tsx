@@ -1,17 +1,9 @@
 import type { ProviderDto } from '@corvus/shared'
 import { ArrowUp, Square, Zap } from 'lucide-react'
-import { type FormEvent, type KeyboardEvent, useRef, useState } from 'react'
-
-const SUGGESTED_PROMPTS = [
-  'Where am I?',
-  'What did I do this week?',
-  'Review my latest code',
-  "Quiz me on this week's work",
-] as const
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
 
 type ComposerProps = {
   streaming: boolean
-  showSuggestions: boolean
   providers: readonly ProviderDto[]
   statusLoaded: boolean
   selectedModel: string
@@ -49,7 +41,6 @@ function formatProviderBadge(provider: ProviderDto, reportedModel?: string | nul
 
 export function Composer({
   streaming,
-  showSuggestions,
   providers,
   statusLoaded,
   selectedModel,
@@ -64,6 +55,13 @@ export function Composer({
 }: ComposerProps) {
   const [text, setText] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  // Ready for the next question once a turn ends; skipped on touch screens to keep the keyboard down.
+  useEffect(() => {
+    if (!streaming && window.matchMedia('(pointer: fine)').matches) {
+      textareaRef.current?.focus()
+    }
+  }, [streaming])
 
   const activeProvider = providers.find((provider) => provider.available) ?? null
   const currentModelOption =
@@ -110,23 +108,7 @@ export function Composer({
   return (
     <div className="composer-region">
       <div className="composer-inner">
-        {showSuggestions && (
-          <fieldset className="suggested-prompts" aria-label="Suggested prompts">
-            {SUGGESTED_PROMPTS.map((prompt) => (
-              <button
-                key={prompt}
-                type="button"
-                className="prompt-chip"
-                disabled={streaming}
-                onClick={() => submitText(prompt)}
-              >
-                {prompt}
-              </button>
-            ))}
-          </fieldset>
-        )}
-
-        <form className="composer-form" onSubmit={handleSubmit}>
+        <form className="composer-box" onSubmit={handleSubmit}>
           <label className="sr-only" htmlFor="chat-composer-input">
             Ask Corvus about your study sources
           </label>
@@ -134,7 +116,7 @@ export function Composer({
             id="chat-composer-input"
             ref={textareaRef}
             className="composer-textarea"
-            rows={2}
+            rows={1}
             placeholder="Ask about your code, notes, or recent changes…"
             value={text}
             disabled={streaming}
@@ -220,28 +202,25 @@ export function Composer({
             </div>
 
             <div className="composer-actions">
-              <span className="composer-hint mono" aria-hidden="true">
-                Enter to send · Shift+Enter newline
-              </span>
               {streaming ? (
                 <button
                   type="button"
-                  className="btn btn--stop"
+                  className="btn btn--stop composer-send"
                   onClick={onStop}
                   aria-label="Stop response"
+                  title="Stop"
                 >
-                  <Square size={13} aria-hidden="true" />
-                  <span>Stop</span>
+                  <Square size={12} fill="currentColor" aria-hidden="true" />
                 </button>
               ) : (
                 <button
                   type="submit"
-                  className="btn btn--primary"
+                  className="btn btn--primary composer-send"
                   disabled={!canSend}
                   aria-label="Send message"
+                  title="Send (Enter)"
                 >
-                  <ArrowUp size={14} aria-hidden="true" />
-                  <span>Send</span>
+                  <ArrowUp size={16} aria-hidden="true" />
                 </button>
               )}
             </div>

@@ -3,7 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>Corvus</title>
+    <script>
+      // Apply the saved theme before first paint (see src/lib/theme.ts).
+      var savedTheme = null
+      try {
+        savedTheme = localStorage.getItem('corvus.theme')
+      } catch {}
+      if (savedTheme === 'light' || savedTheme === 'dark') {
+        document.documentElement.dataset.theme = savedTheme
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,10 +1,22 @@
 import type { ChatEvent, MessageDto, ProviderDto, ThreadDto, TurnStreamEvent } from '@corvus/shared'
+import { Code, Compass, GraduationCap, History } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { attachTurn, cancelTurn, createThread, getThread, HttpError, streamTurn } from '../api.ts'
 import { Composer } from '../components/Composer.tsx'
 import { Markdown } from '../components/Markdown.tsx'
 import { ToolCalls } from '../components/ToolCalls.tsx'
 import { KIND_LABEL, savedArtifacts } from '../lib/artifacts.ts'
+
+const SUGGESTED_PROMPTS = [
+  { text: 'Where am I?', hint: 'Pick up where you left off', Icon: Compass },
+  { text: 'What did I do this week?', hint: 'Recent commits and edits', Icon: History },
+  { text: 'Review my latest code', hint: 'Feedback on what just changed', Icon: Code },
+  {
+    text: "Quiz me on this week's work",
+    hint: 'A cited quiz on recent material',
+    Icon: GraduationCap,
+  },
+] as const
 
 type ChatViewProps = {
   threadId: string | null
@@ -477,9 +489,25 @@ export function ChatView({
               <p className="label-mono">STUDY NOTEBOOK</p>
               <h1 className="chat-empty-heading">Ask about your repo, notes, or latest work.</h1>
               <p className="chat-empty-body">
-                Answers cite files directly as refs. Click any ref chip to inspect the exact lines
-                beside the conversation.
+                Answers cite files as refs. Click a ref to see the exact lines beside the
+                conversation.
               </p>
+              <ul className="prompt-grid" aria-label="Suggested prompts">
+                {SUGGESTED_PROMPTS.map(({ text, hint, Icon }) => (
+                  <li key={text}>
+                    <button
+                      type="button"
+                      className="prompt-card"
+                      disabled={liveTurn.streaming}
+                      onClick={() => void handleSend(text)}
+                    >
+                      <Icon size={16} aria-hidden="true" className="prompt-card-icon" />
+                      <span className="prompt-card-text">{text}</span>
+                      <span className="prompt-card-hint">{hint}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
@@ -571,7 +599,6 @@ export function ChatView({
 
       <Composer
         streaming={liveTurn.streaming}
-        showSuggestions={isEmpty}
         providers={providers}
         statusLoaded={statusLoaded}
         selectedModel={selectedModel}

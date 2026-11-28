@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { splitRefs } from './refs.ts'
+import { shortRefLabel, splitRefs } from './refs.ts'
 
 describe('splitRefs', () => {
   const sources = ['sysprog', 'notes']
@@ -146,5 +146,18 @@ describe('splitRefs', () => {
         range: null,
       },
     ])
+  })
+})
+
+describe('shortRefLabel', () => {
+  it('keeps the file name and range', () => {
+    expect(shortRefLabel('sysprog:exercises/chapter05/main.c#L253-268')).toBe('main.c:253-268')
+    expect(shortRefLabel('sysprog:a/main.c#L253-L268')).toBe('main.c:253-268')
+  })
+
+  it('handles single lines and whole files', () => {
+    expect(shortRefLabel('notes:a/b.md#L4')).toBe('b.md:4')
+    expect(shortRefLabel('notes:a/b.md#L4-4')).toBe('b.md:4')
+    expect(shortRefLabel('notes:a/b.md')).toBe('b.md')
   })
 })

@@ -1,3 +1,4 @@
+import { FileText } from 'lucide-react'
 import {
   Children,
   type ComponentPropsWithoutRef,
@@ -10,7 +11,7 @@ import {
 } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { isParsedRef, type ParsedRef, splitRefs } from '../lib/refs.ts'
+import { isParsedRef, type ParsedRef, shortRefLabel, splitRefs } from '../lib/refs.ts'
 
 const InsidePreContext = createContext(false)
 
@@ -35,9 +36,11 @@ function RefChip({ parsed, active, onSelect }: RefChipProps) {
       type="button"
       className={active ? 'ref-chip ref-chip--active' : 'ref-chip'}
       onClick={() => onSelect(parsed.ref)}
-      title={`Open ${parsed.ref}`}
+      title={parsed.ref}
+      aria-label={`Open ${parsed.ref}`}
     >
-      {parsed.ref}
+      <FileText size={11} aria-hidden="true" className="ref-chip-icon" />
+      {shortRefLabel(parsed.ref)}
     </button>
   )
 }

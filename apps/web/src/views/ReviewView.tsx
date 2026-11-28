@@ -1,9 +1,10 @@
 import type { ArtifactDto, AttemptDto, Flashcard, QuizQuestion } from '@corvus/shared'
-import { ArrowLeft, ArrowRight, Check, RotateCcw, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, FileText, RotateCcw, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getArtifact, submitAttempt } from '../api.ts'
 import { Markdown } from '../components/Markdown.tsx'
 import { describeScope, formatScore, KIND_LABEL } from '../lib/artifacts.ts'
+import { shortRefLabel } from '../lib/refs.ts'
 import { formatRelativeTime } from '../lib/time.ts'
 
 type RefProps = {
@@ -38,9 +39,11 @@ function Citations({
           type="button"
           className={activeRef === ref ? 'ref-chip ref-chip--active' : 'ref-chip'}
           onClick={() => onSelectRef(ref)}
-          title={`Open ${ref}`}
+          title={ref}
+          aria-label={`Open ${ref}`}
         >
-          {ref}
+          <FileText size={11} aria-hidden="true" className="ref-chip-icon" />
+          {shortRefLabel(ref)}
         </button>
       ))}
     </div>

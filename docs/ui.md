@@ -10,7 +10,13 @@ context, so only its look and a few patterns carried over. No code was copied.
 
 ## Tokens
 
-Light theme first; dark comes later by redefining the same variables.
+Two themes share one set of variables: light (below) and dark, which redefines
+every token in `styles.css`. The theme follows the system setting unless the
+rail footer's switch picks Light or Dark; that choice is kept in localStorage
+and applied in `index.html` before first paint. Components never hard-code a
+color; soft fills and borders have their own tokens (`--primary-line`,
+`--danger-soft`, `--warning-line` and so on). In dark mode `--primary` is
+lighter for legible text, and filled buttons use `--primary-fill`.
 
 | Token                                  | Value                             | Use                                                |
 | -------------------------------------- | --------------------------------- | -------------------------------------------------- |
@@ -36,8 +42,11 @@ Light theme first; dark comes later by redefining the same variables.
 
 ## Layout
 
-- **Left rail (240px):** "Corvus" wordmark, nav (Chat, Sources, Library), then the list
-  of chat threads, newest first, with a "New chat" button.
+- **Left rail (248px):** "Corvus" wordmark with a small mark, nav (Chat,
+  Sources, Library), a "New chat" button, then the chat threads, newest first,
+  grouped by day (Today, Yesterday, Previous 7 days, Older). Each thread is one
+  line: title and a short age (`5m`, `3h`), or a pulsing dot while it answers.
+  The footer holds the theme switch (System, Light, Dark).
 - **Top bar (48px):** breadcrumb of the current view, and the status ribbon for
   each git source: `sysprog · main · 40a0210 · clean`, with a bead that is green
   when the watcher is live.
@@ -52,11 +61,13 @@ Light theme first; dark comes later by redefining the same variables.
    lists, code) with every `source:path#Lx-y` ref turned into a mono chip that
    opens the file view at those lines. Tool calls show as one muted line each
    (`→ search "load_buf"`), collapsed into "used 5 tools" once the answer
-   arrives. The composer is at the bottom, with suggested prompts above it
-   when the thread is empty ("Where am I?", "What did I do this week?",
-   "Review my latest code"), a provider badge (`Claude Code 2.1.332`), a model
+   arrives. An empty thread shows four suggested prompts as cards ("Where
+   am I?", "What did I do this week?", "Review my latest code", "Quiz me on
+   this week's work"). The composer is one bordered box at the bottom: the
+   text area, then a toolbar with a provider badge (`Claude Code 2.1.332`), a model
    picker (the provider's choices, `Default` preselected; saved per thread),
-   an effort picker, a fast toggle, and a stop button while a turn runs. Each answer shows the model that
+   an effort picker, a fast toggle, and a round send button that becomes stop
+   while a turn runs. The text area takes focus again when a turn ends. Each answer shows the model that
    actually produced it as a small mono label. When a turn saves a quiz or deck, the answer
    shows a soft-primary link to it ("QUIZ · title · Take →").
 2. **Sources.** A table: id, kind, root path, branch and HEAD, file and chunk

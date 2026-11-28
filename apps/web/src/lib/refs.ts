@@ -148,3 +148,17 @@ export function splitRefs(text: string, sourceIds: Iterable<string>): TextSegmen
 export function isParsedRef(segment: TextSegment): segment is ParsedRef {
   return typeof segment !== 'string'
 }
+
+/** A short chip label: the file name and line range, e.g. `main.c:253-268`. */
+export function shortRefLabel(ref: string): string {
+  const hashAt = ref.lastIndexOf('#L')
+  const location = hashAt >= 0 ? ref.slice(0, hashAt) : ref
+  const path = location.slice(location.indexOf(':') + 1)
+  const name = path.split('/').filter(Boolean).at(-1) ?? path
+  if (hashAt < 0) return name
+  const [start, end] = ref
+    .slice(hashAt + 2)
+    .replace(/L/g, '')
+    .split('-')
+  return end && end !== start ? `${name}:${start}-${end}` : `${name}:${start}`
+}

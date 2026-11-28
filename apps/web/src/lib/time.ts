@@ -19,3 +19,31 @@ export function formatRelativeTime(iso: string | null, nowMs: number = Date.now(
   const date = new Date(parsed)
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
+
+export type DayGroup = 'Today' | 'Yesterday' | 'Previous 7 days' | 'Older'
+
+/** Buckets a timestamp by calendar day in local time, for grouping lists. */
+export function dayGroup(iso: string, now: Date = new Date()): DayGroup {
+  const parsed = Date.parse(iso)
+  if (Number.isNaN(parsed)) return 'Older'
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const dayMs = 86_400_000
+  if (parsed >= startOfToday) return 'Today'
+  if (parsed >= startOfToday - dayMs) return 'Yesterday'
+  if (parsed >= startOfToday - 7 * dayMs) return 'Previous 7 days'
+  return 'Older'
+}
+
+/** A short age for dense lists: `now`, `5m`, `3h`, `2d`, then `Nov 3`. */
+export function formatShortAge(iso: string, nowMs: number = Date.now()): string {
+  const parsed = Date.parse(iso)
+  if (Number.isNaN(parsed)) return ''
+  const diffMin = Math.floor((nowMs - parsed) / 60_000)
+  if (diffMin < 1) return 'now'
+  if (diffMin < 60) return `${diffMin}m`
+  const diffHr = Math.floor(diffMin / 60)
+  if (diffHr < 24) return `${diffHr}h`
+  const diffDays = Math.floor(diffHr / 24)
+  if (diffDays < 7) return `${diffDays}d`
+  return new Date(parsed).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
