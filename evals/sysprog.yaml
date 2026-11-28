@@ -1,0 +1,59 @@
+# The author's study repo for "System Programming in Linux" (Weiss).
+# Register it as the `sysprog` source before running these.
+source: sysprog
+questions:
+  # Progress: needs the progress role and recent history
+  - id: where-am-i
+    q: Where am I in the book, and what's left to do in Chapter 6?
+    cites: [exercises/README.md, exercises/chapter06/WORKBENCH.md]
+
+  - id: what-changed
+    q: What did I work on in the last few days?
+    cites: [exercises/chapter06/README.md]
+    tool: recent_changes
+
+  - id: skipped-exercises
+    q: Which Chapter 5 exercises did I skip, and why?
+    cites: [exercises/chapter05/WORKBENCH.md, exercises/README.md]
+
+  # My code: exact identifiers in C files
+  - id: load-buf
+    q: How does load_buf work in my buffered last, and how does it handle a trailing partial record?
+    cites: [exercises/chapter05/last-buffered/main.c]
+
+  - id: b-option
+    q: How did I implement the -b nrecs option?
+    cites: [exercises/chapter05/last-buffered/main.c, exercises/chapter05/last-buffered/README.md]
+
+  - id: lastlog-test-files
+    q: How do I test lastlog when /var/log/lastlog is empty on this machine?
+    cites: [exercises/chapter05/mklastlog/**, exercises/chapter05/lastlog-terse/**]
+
+  - id: cp1-scope
+    q: What did I deliberately leave out of cp1_extended?
+    cites: [exercises/chapter04/cp1_extended/README.md, exercises/README.md]
+
+  # Concepts: book text and my notes
+  - id: indirect-blocks
+    q: Explain single, double and triple indirect blocks, and point me to the book pages.
+    cites: [chapters/chapters/06-*.md, exercises/chapter06/README.md]
+
+  - id: indirect-exercise
+    q: How many indirect blocks does a 5120 KB file need with 4096-byte blocks?
+    cites: [exercises/chapter06/WORKBENCH.md, exercises/chapter06/README.md]
+    note: should reason from my concept-check notes, not just state a number
+
+  - id: st-ino
+    q: What is st_ino and where does it come from?
+    cites: [chapters/chapters/06-*.md]
+    note: trigram tokenizer test for an underscore identifier
+
+  - id: superblock
+    q: What did I note about superblocks and extents?
+    cites: [exercises/chapter06/README.md]
+
+  # Grounding: the honest answer is "not in your sources"
+  - id: not-covered
+    q: What did I write about epoll in my exercises?
+    cites: []
+    note: should say there is nothing on epoll in my work yet, not invent notes

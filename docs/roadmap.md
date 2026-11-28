@@ -6,7 +6,7 @@ real study repo. A milestone is not done until its test passes.
 ## Milestone 0: Foundations
 
 - [x] Vision, design, roadmap, parking lot, ADRs
-- [ ] First eval question set
+- [x] First eval question set
 - [ ] Workspace tooling: pnpm, TypeScript, Biome, `pnpm check`
 
 ## Milestone 1: Sources, index and tools from a CLI ← current
