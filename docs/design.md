@@ -88,7 +88,7 @@ A chat turn goes to a **provider**, which streams normalized events (text,
 tool call, tool result, done, error) back to the caller. See ADR-0003.
 
 - **Harness providers** spawn an installed agent CLI headless (Claude Code
-  first, then Grok CLI). The CLI connects to `corvus mcp` for tools, runs in a
+  first; Codex, Gemini and Grok also have adapters). The CLI connects to `corvus mcp` for tools, runs in a
   scratch directory with built-in edit and shell tools disabled, and gets the
   system prompt and workspace digest through its prompt flags.
 - **API providers** use the Vercel AI SDK (OpenRouter first). Corvus runs the
@@ -156,8 +156,9 @@ scope ─▶ gather context ─▶ structured output (zod) ─▶ validate ─�
   the environment, and the stored model is corrected afterwards to the one the
   provider reports.
 - **Provenance:** every artifact records the `(source, path, version)` of each
-  file it cites, as `source.version()` reports it at save time. Stale detection and regeneration UI come later, but the data is
-  recorded from day one.
+  file it cites, as `source.version()` reports it at save time. The artifacts API compares
+  these with the live versions and reports stale files; regeneration comes
+  later.
 - Generation runs inside the request and streams progress; no job queue in v1.
 
 ## Data model

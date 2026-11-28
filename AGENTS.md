@@ -6,8 +6,9 @@ Instructions for coding agents and contributors. They apply to the whole repo.
 
 - Read `docs/vision.md` (scope and non-goals), `docs/design.md`, and the
   current milestone in `docs/roadmap.md`.
-- Work on the current milestone's agenda. If an idea isn't on it, add it to
-  `docs/parking-lot.md` instead of building it.
+- Build what the user asks for. If a milestone is open, its agenda is the
+  default work. Ideas that come up along the way and nobody asked for go to
+  `docs/parking-lot.md` instead of being built.
 - Changing a decision in `docs/adrs/` requires a new ADR.
 
 ## Rules

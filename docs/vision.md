@@ -59,7 +59,8 @@ In scope:
 - Cloning, pulling or webhooks for remote repos.
 - Embeddings or vector search. Lexical search plus tools comes first.
 - Background jobs, or generating content automatically on commit.
-- Providers beyond Claude Code (Grok CLI and an API route are parked).
+- Providers beyond Claude Code. (Codex, Gemini and Grok harnesses were added
+  after v1; an API route is still parked.)
 - A mobile app, mind maps, slides, or graphs.
 
 ## Measures of success

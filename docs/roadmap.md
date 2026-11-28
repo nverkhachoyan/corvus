@@ -97,5 +97,10 @@ review, and runs that survive a reload.
 
 ## After v1
 
-Use Corvus for a week or two of real study, then review the
-[parking lot](parking-lot.md) and pick what comes next.
+v1 is complete and no milestone is open. Features the author asks for are built
+directly; a large one gets a milestone here first, with a done test. Candidates
+are in the [parking lot](parking-lot.md).
+
+Built since v1 without a milestone: Codex, Gemini and Grok harness providers
+with a provider picker, stale-provenance flags on artifacts, shuffled and
+missed-only retakes, and a rendered Markdown view in the file viewer.

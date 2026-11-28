@@ -5,28 +5,29 @@ live source. You keep studying in your own repo (editor, terminal, commits);
 Corvus indexes it, notices what changed, and gives you an agent to chat with
 about your work and to generate quizzes and flashcards from it.
 
-**Status:** v1 in progress. See [the roadmap](docs/roadmap.md) for the current
-milestone and agenda.
+**Status:** v1 complete. See [the roadmap](docs/roadmap.md) for what was built
+and the [parking lot](docs/parking-lot.md) for what might come next.
 
 ## Docs
 
 - [Vision](docs/vision.md): what Corvus is, v1 scope, and non-goals.
 - [Design](docs/design.md): architecture, modules, and data model.
 - [Roadmap](docs/roadmap.md): milestones, done tests, and the current agenda.
-- [Parking lot](docs/parking-lot.md): good ideas that are not v1.
+- [Parking lot](docs/parking-lot.md): ideas nobody has asked to build yet.
+- [UI](docs/ui.md): web UI direction and conventions.
 - [ADRs](docs/adrs/): decisions that should not be re-argued casually.
 - [Evals](evals/): real questions that define "works well".
 
 ## Layout
 
 ```text
-apps/server   Node process: sources, index, agent, generators, HTTP
-docs/         vision, design, roadmap, ADRs
-evals/        question sets used to judge retrieval and answers
-data/         runtime state (gitignored): corvus.db, uploads
+apps/server      Node process: sources, index, agent, generators, HTTP
+apps/web        React + Vite web UI
+packages/shared API contract shared by server and web
+docs/           vision, design, roadmap, ADRs
+evals/          question sets used to judge retrieval and answers
+data/           runtime state (gitignored): corvus.db, uploads
 ```
-
-The web app (`apps/web`) arrives in milestone 2.
 
 ## Commands
 
