@@ -68,21 +68,28 @@ stream, click a cited ref and see the highlighted lines, and add a source.
 
 Passed 2026-11-27 on the author's laptop (`corvus serve` run locally rather than
 on the VM): chats stream and cited refs open in the file panel. Adding a source
-from the UI has not been tried by hand yet.
+from the UI was tried by hand during milestone 3.
 
 Refinements done afterwards: the answering model is shown on each answer, and a
 model picker uses Claude Code's live model list (read from its startup
 handshake, so Default shows what it resolves to). There is also an effort
 picker and a fast-mode toggle.
 
-## Milestone 3: Quizzes and flashcards ← next
+## Milestone 3: Quizzes and flashcards ✅
 
 **Done test:** "quiz me on this week's chapter 6 work" produces questions
 grounded in the actual exercises, with working citations.
 
-- Scope resolution, quiz and flashcard generators with zod schemas
-- Provenance recorded per artifact
-- Library and Review views; quiz attempts stored
+- [x] Scope resolution, quiz and flashcard generators with zod schemas
+      (`save_quiz` / `save_flashcards` tools; the agent resolves the scope)
+- [x] Provenance recorded per artifact (the version of each cited file, taken
+      when it is saved)
+- [x] Library and Review views; quiz attempts stored
+
+Done test passed 2026-11-27 in the web UI with Claude Code on haiku: a 7-question
+quiz grounded in the learner's chapter 6 notes, all 9 citations valid
+([results](../evals/results/2026-11-27-m3-quiz.md)). Adding a source from the UI
+was also tried by hand; this fixed `~/` paths, relative paths and file paths.
 
 ## After v1
 

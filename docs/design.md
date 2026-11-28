@@ -148,8 +148,15 @@ scope ─▶ gather context ─▶ structured output (zod) ─▶ validate ─�
   attempts are stored.
 - **Flashcards:** front, back and citations. Review is a simple flip-through;
   spaced repetition comes later.
+- **How it runs:** generation is a chat turn. The agent resolves the scope with
+  the read-only tools and then calls `save_quiz` or `save_flashcards`. The
+  tool checks every citation against the live files (the source exists, the
+  file exists, the range is inside it) and stores nothing if any citation fails.
+  Each turn passes its thread id and requested model to the MCP server through
+  the environment, and the stored model is corrected afterwards to the one the
+  provider reports.
 - **Provenance:** every artifact records the `(source, path, version)` of each
-  file it used. Stale detection and regeneration UI come later, but the data is
+  file it cites, as `source.version()` reports it at save time. Stale detection and regeneration UI come later, but the data is
   recorded from day one.
 - Generation runs inside the request and streams progress; no job queue in v1.
 
@@ -164,7 +171,7 @@ chunks      id, source_id, path, start_line, end_line, version, role, text
 chunks_fts  FTS5(text, path) over chunks, tokenize = trigram
 threads     id, title, created_at, last_seen_sha
 messages    id, thread_id, role, content, tool_calls_json, created_at
-artifacts   id, kind, title, scope_json, payload_json, model, created_at
+artifacts   id, kind, title, scope_json, payload_json, model, created_at, thread_id
 provenance  artifact_id, source_id, path, version
 attempts    id, artifact_id, answers_json, score, created_at
 ```
