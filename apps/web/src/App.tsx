@@ -3,12 +3,12 @@ import { Bird, Database, Menu, MessageSquare, PanelRight, SquarePen, X } from 'l
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { deleteArtifact, getStatus, listArtifacts, listThreads } from './api.ts'
 import { FilePanel } from './components/FilePanel.tsx'
+import { GenerateDialog, type GenerateTool } from './components/GenerateDialog.tsx'
 import { LibraryPanel } from './components/LibraryPanel.tsx'
 import { GitStatusLines, RailSources } from './components/RailSources.tsx'
 import { type PanelTab, SidePanel } from './components/SidePanel.tsx'
 import { ThemeSwitch } from './components/ThemeSwitch.tsx'
 import { ThreadList } from './components/ThreadList.tsx'
-import { generatePrompt } from './lib/artifacts.ts'
 import { formatRoute, type Route, useHashRoute } from './lib/router.ts'
 import { readStored, useMediaQuery, writeStored } from './lib/storage.ts'
 import { useTheme } from './lib/theme.ts'
@@ -245,10 +245,20 @@ export function App() {
 
   const handleGenerate = useCallback((text: string) => handleDraft(text, true), [handleDraft])
 
-  const handleGenerateFromRef = useCallback(
-    (kind: ArtifactKind, ref: string) => handleDraft(generatePrompt(kind, ref), false),
-    [handleDraft],
+  // The Generate dialog, opened by a Library tool tile or by Quiz / Cards on an open file.
+  const [generateTool, setGenerateTool] = useState<GenerateTool | null>(null)
+  const handleOpenTool = useCallback(
+    (kind: ArtifactKind) => setGenerateTool({ kind, topic: '' }),
+    [],
   )
+  const handleGenerateFromRef = useCallback(
+    (kind: ArtifactKind, ref: string) => setGenerateTool({ kind, topic: ref }),
+    [],
+  )
+  const generateHint =
+    route.view === 'chat' && route.threadId
+      ? 'Runs in this chat, so you can refine it there.'
+      : 'Starts a new chat, so you can watch it work.'
 
   const handleDraftConsumed = useCallback(() => setDraft(null), [])
 
@@ -271,6 +281,8 @@ export function App() {
     if (!panelVisible) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
+      // Esc in a dialog closes only the dialog.
+      if (event.target instanceof Element && event.target.closest('dialog')) return
       if (drawerMode) setPanelOpen(false)
       else if (panelTab === 'file' && fileRef !== null) handleCloseFile()
     }
@@ -520,14 +532,9 @@ export function App() {
                   loading={artifactsLoading}
                   error={artifactsError}
                   activeArtifactId={route.view === 'review' ? route.artifactId : null}
-                  generateHint={
-                    route.view === 'chat' && route.threadId
-                      ? 'Asks in this chat, so you can refine it.'
-                      : 'Starts a new chat, so you can watch it work.'
-                  }
                   onOpen={handleOpenArtifact}
                   onDelete={handleDeleteArtifact}
-                  onGenerate={handleGenerate}
+                  onOpenTool={handleOpenTool}
                 />
               }
               file={
@@ -539,6 +546,16 @@ export function App() {
           )}
         </div>
       </div>
+
+      {generateTool && (
+        <GenerateDialog
+          tool={generateTool}
+          sourceIds={sourceIds}
+          hint={generateHint}
+          onGenerate={handleGenerate}
+          onClose={() => setGenerateTool(null)}
+        />
+      )}
     </div>
   )
 }

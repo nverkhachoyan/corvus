@@ -1,6 +1,12 @@
 import type { ChatEvent } from '@corvus/shared'
 import { describe, expect, it } from 'vitest'
-import { describeScope, formatScore, generatePrompt, savedArtifacts } from './artifacts.ts'
+import {
+  describeScope,
+  formatScore,
+  generatePrompt,
+  generateRequest,
+  savedArtifacts,
+} from './artifacts.ts'
 import { formatRoute, parseHash } from './router.ts'
 
 const ID = '0f8e2b7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b'
@@ -40,5 +46,39 @@ describe('review routes', () => {
     expect(parseHash(`#/review/${ID}`)).toEqual({ view: 'review', artifactId: ID })
     expect(formatRoute({ view: 'review', artifactId: ID })).toBe(`#/review/${ID}`)
     expect(parseHash('#/review/')).toEqual({ view: 'chat', threadId: null })
+  })
+})
+
+describe('generateRequest', () => {
+  it('turns the dialog choices into one chat message', () => {
+    const base = {
+      kind: 'quiz',
+      topic: '',
+      size: 'standard',
+      difficulty: 'medium',
+      sourceId: null,
+    } as const
+    expect(generateRequest(base)).toBe("Make a quiz on this week's work.")
+    expect(
+      generateRequest({
+        ...base,
+        size: 'more',
+        difficulty: 'hard',
+        topic: 'inodes\nindirect blocks',
+      }),
+    ).toBe(
+      'Make a quiz with 12 questions on inodes; indirect blocks. Make it hard: reasoning, edge cases and reading code, not recall.',
+    )
+    expect(
+      generateRequest({
+        ...base,
+        kind: 'flashcards',
+        size: 'fewer',
+        difficulty: 'easy',
+        sourceId: 'notes',
+      }),
+    ).toBe(
+      "Make a flashcard deck with 6 cards on this week's work. Keep it easy: key facts, definitions and what things are for. Use only the notes source.",
+    )
   })
 })

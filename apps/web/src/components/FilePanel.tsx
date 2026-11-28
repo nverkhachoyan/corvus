@@ -5,7 +5,7 @@ import { getFile } from '../api.ts'
 
 type FilePanelProps = {
   refString: string
-  /** Ask the agent for a quiz or flashcards on this ref. */
+  /** Opens the Generate dialog for a quiz or flashcards on this ref. */
   onGenerate: (kind: ArtifactKind, ref: string) => void
 }
 
@@ -139,7 +139,7 @@ export function FilePanel({ refString, onGenerate }: FilePanelProps) {
             type="button"
             className="btn btn--ghost btn--icon-text"
             onClick={() => onGenerate('quiz', file?.ref ?? refString)}
-            title="Ask for a quiz on these lines (fills in the chat box)"
+            title="Make a quiz on these lines"
           >
             <ListChecks size={14} aria-hidden="true" />
             <span>Quiz</span>
@@ -148,7 +148,7 @@ export function FilePanel({ refString, onGenerate }: FilePanelProps) {
             type="button"
             className="btn btn--ghost btn--icon-text"
             onClick={() => onGenerate('flashcards', file?.ref ?? refString)}
-            title="Ask for flashcards on these lines (fills in the chat box)"
+            title="Make flashcards on these lines"
           >
             <Layers size={14} aria-hidden="true" />
             <span>Cards</span>

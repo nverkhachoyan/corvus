@@ -108,12 +108,9 @@ produced or cites (right).
    Library tab straight away.
 2. **Library** (panel tab). At the top, one tool tile per kind Corvus can
    make, after Gemini Notebook's Studio: **Quiz** and **Flashcards**, each an
-   icon, a name and a one-line hint. A tile opens a small form under the tiles
-   (what to cover, optional count; Esc or Cancel closes it). Sent empty, it
-   covers "this week's work", so a quiz is two clicks. It sends the request in
-   the open chat, or in a new chat from Review. Generation always goes through
-   the agent; there is no separate generate endpoint. New kinds get a tile only
-   when Corvus can make them (audio, slides and mind maps are non-goals).
+   icon, a name and a one-line hint. A tile opens the Generate dialog (below).
+   New kinds get a tile only when Corvus can make them (audio, slides and mind
+   maps are non-goals).
    Below, one list of quizzes and decks, newest first. It is not grouped by the
    chat that made them; that link only shows in the Review header. Each row
    shows its kind's icon,
@@ -124,10 +121,8 @@ produced or cites (right).
 3. **File** (panel tab). The path on the first line (it drops leading folders
    before the file name when space is short), then the ref and line count with
    **Quiz**, **Cards** and **Copy ref**. Line-numbered mono text with the cited
-   range highlighted and scrolled into view. Read-only. Quiz and Cards fill in
-   the composer of the open chat ("Make a quiz on sysprog:a.c#L1-9.") so the
-   request can be edited before sending; from Review they open a new chat with
-   it filled in.
+   range highlighted and scrolled into view. Read-only. Quiz and Cards open the
+   Generate dialog with the ref as the topic.
 4. **Review** (`#/review/:id`), in the main pane with the panel beside it.
    Header with kind, title, scope, model and age (linking to its chat); a
    `FROM` strip of the cited files with their short versions, which open in the
@@ -137,7 +132,22 @@ produced or cites (right).
    reveals the back (with citations), ← / → move between cards. No spaced
    repetition in v1. Leaving (after a delete, say) returns to the chat or page
    you were on before opening it, not to the chat that made the artifact.
-5. **Sources** (`#/sources`), for the rare changes. A table: id, kind, root
+5. **Generate dialog** (a native `<dialog>`, after Gemini Notebook's
+   generation modal). Header with the kind's icon and name and a close button.
+   Pill choices: **Number of questions / cards** (Fewer with its count,
+   Standard, More with its count) and **Difficulty** (Easy, Medium, Hard), with
+   Standard and Medium preselected, plus **Sources** (All, or one) when there
+   is more than one source. Then "What should it cover?", a text area whose
+   placeholder lists things to try; left empty it covers this week's work, and
+   a count written there wins over the setting. The footer says where it runs
+   ("Runs in this chat" or "Starts a new chat") beside Cancel and Generate
+   (Ctrl+Enter). Generate turns the choices into one chat message
+   (`generateRequest`) and sends it; generation always goes through the agent,
+   and there is no separate generate endpoint. Esc, the close button or a
+   backdrop click closes it. Question types, images, language and "generate
+   later" are left out: quizzes are multiple choice, and there are no
+   background jobs.
+6. **Sources** (`#/sources`), for the rare changes. A table: id, kind, root
    path, branch and HEAD, file and chunk counts, last indexed, and actions
    (re-index, remove). "Add source" opens a small form: id, path, ignore globs,
    role globs. The right panel is hidden here.

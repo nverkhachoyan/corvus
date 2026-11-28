@@ -65,3 +65,40 @@ export function generatePrompt(kind: ArtifactKind, scope: string, count?: number
       : `a flashcard deck${count ? ` with ${count} cards` : ''}`
   return `Make ${what} on ${scope.trim().replace(/[.\s]+$/, '')}.`
 }
+
+/** What a Generate request covers when the topic is left empty. */
+export const DEFAULT_SCOPE = "this week's work"
+
+export type GenerateSize = 'fewer' | 'standard' | 'more'
+export type GenerateDifficulty = 'easy' | 'medium' | 'hard'
+
+/** Item counts for Fewer and More; Standard leaves the count to the agent (5–8 / 10–15). */
+export const SIZE_COUNTS: Record<ArtifactKind, { fewer: number; more: number }> = {
+  quiz: { fewer: 4, more: 12 },
+  flashcards: { fewer: 6, more: 25 },
+}
+
+const DIFFICULTY_NOTE: Record<GenerateDifficulty, string> = {
+  easy: ' Keep it easy: key facts, definitions and what things are for.',
+  medium: '',
+  hard: ' Make it hard: reasoning, edge cases and reading code, not recall.',
+}
+
+export type GenerateOptions = {
+  kind: ArtifactKind
+  topic: string
+  size: GenerateSize
+  difficulty: GenerateDifficulty
+  /** Limit the material to one source; null uses them all. */
+  sourceId: string | null
+}
+
+/** The chat message for the Generate dialog's choices. */
+export function generateRequest(options: GenerateOptions): string {
+  const count = options.size === 'standard' ? undefined : SIZE_COUNTS[options.kind][options.size]
+  const topic = options.topic.trim().replace(/\s*\n\s*/g, '; ') || DEFAULT_SCOPE
+  let text = generatePrompt(options.kind, topic, count)
+  text += DIFFICULTY_NOTE[options.difficulty]
+  if (options.sourceId) text += ` Use only the ${options.sourceId} source.`
+  return text
+}
