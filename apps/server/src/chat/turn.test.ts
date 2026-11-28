@@ -8,7 +8,7 @@ import type { ChatEvent, ChatProvider, Detection, TurnInput } from '../providers
 import { addSource, loadSource } from '../registry.ts'
 import { openMemoryDb } from '../store/index.ts'
 import { addMessage, createThread, getMessages, getThread, updateThread } from './threads.ts'
-import { runChatTurn } from './turn.ts'
+import { runChatTurn, savedArtifactTitle, titleFromText } from './turn.ts'
 
 class FakeChatProvider implements ChatProvider {
   readonly id = 'fake-provider'
@@ -322,7 +322,7 @@ describe('chat/turn', () => {
     db.close()
   })
 
-  it('sets thread title from first user message (first 60 chars) if it has none', async () => {
+  it('sets thread title from first user message (60 chars at most) if it has none', async () => {
     const db = openMemoryDb()
     const provider = new FakeChatProvider()
     provider.scriptedResponses.push(async function* () {
@@ -336,8 +336,51 @@ describe('chat/turn', () => {
     await runChatTurn(db, provider, thread.id, longMessage)
 
     const updated = getThread(db, thread.id)
-    expect(updated?.title).toBe('A'.repeat(60))
+    expect(updated?.title).toBe(`${'A'.repeat(59)}…`)
     db.close()
+  })
+
+  it('cuts titles on a word boundary', () => {
+    expect(titleFromText('Short question?')).toBe('Short question?')
+    expect(
+      titleFromText(
+        'Where is my chapter 6 workbench file, and what is the next exercise? Two sentences.',
+      ),
+    ).toBe('Where is my chapter 6 workbench file, and what is the next…')
+    expect(titleFromText('line one\n\nline two')).toBe('line one line two')
+  })
+
+  it('renames a new thread after the quiz or deck its first turn saved', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+    provider.scriptedResponses.push(async function* () {
+      yield {
+        type: 'tool_call',
+        id: 't1',
+        name: 'mcp__corvus__save_flashcards',
+        input: { title: 'Chapter 6 terms' },
+      }
+      yield { type: 'tool_result', id: 't1', output: 'saved', isError: false }
+      yield { type: 'done', status: 'completed' }
+    })
+    const thread = createThread(db)
+    await runChatTurn(
+      db,
+      provider,
+      thread.id,
+      'Make a flashcard deck on sysprog:exercises/chapter06/README.md.',
+    )
+    expect(getThread(db, thread.id)?.title).toBe('Chapter 6 terms')
+    db.close()
+  })
+
+  it('ignores failed saves when naming a thread', () => {
+    expect(
+      savedArtifactTitle([
+        { type: 'tool_call', id: 'a', name: 'save_quiz', input: { title: 'Q' } },
+        { type: 'tool_result', id: 'a', output: 'invalid', isError: true },
+      ]),
+    ).toBeNull()
   })
 
   it('calls onUserMessage and onAssistantMessage callbacks with stored rows', async () => {

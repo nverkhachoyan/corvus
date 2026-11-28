@@ -24,6 +24,35 @@ export function isSessionNotFoundError(error: string | undefined): boolean {
   )
 }
 
+const TITLE_MAX = 60
+
+/** A thread title from its first message: one line, cut on a word boundary with an ellipsis. */
+export function titleFromText(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim()
+  if (line.length <= TITLE_MAX) return line
+  const head = line.slice(0, TITLE_MAX - 1)
+  const space = head.lastIndexOf(' ')
+  return `${(space > TITLE_MAX / 2 ? head.slice(0, space) : head).replace(/[\s,.;:]+$/, '')}…`
+}
+
+/** The title of the first quiz or deck a turn saved, if any. */
+export function savedArtifactTitle(events: readonly ChatEvent[]): string | null {
+  const titles = new Map<string, string>()
+  for (const event of events) {
+    if (event.type === 'tool_call' && /(?:^|__)save_(?:quiz|flashcards)$/.test(event.name)) {
+      const input = event.input
+      if (typeof input === 'object' && input !== null && 'title' in input) {
+        const title = input.title
+        if (typeof title === 'string' && title.trim()) titles.set(event.id, title.trim())
+      }
+    } else if (event.type === 'tool_result' && !event.isError) {
+      const title = titles.get(event.id)
+      if (title) return title
+    }
+  }
+  return null
+}
+
 export async function runChatTurn(
   db: DatabaseSync,
   provider: ChatProvider,
@@ -64,9 +93,10 @@ export async function runChatTurn(
   const selectedEffort = rawEffort === 'default' ? undefined : rawEffort
   const selectedFastMode = opts?.fastMode ?? thread.fastMode
 
-  // Set thread title from the first user message (first 60 chars) if it has none
-  if (thread.title === null) {
-    const title = userText.slice(0, 60)
+  // Title a new thread from its first message; a quiz or deck it saves renames it below.
+  const autoTitled = thread.title === null
+  if (autoTitled) {
+    const title = titleFromText(userText)
     updateThread(db, threadId, { title })
     thread.title = title
   }
@@ -203,6 +233,10 @@ export async function runChatTurn(
   if (result.reportedModel) {
     setArtifactModel(db, threadId, turnStartedAt, result.reportedModel)
   }
+
+  // "Make a flashcard deck on sysprog:…" says less than the deck's own title.
+  const artifactTitle = autoTitled ? savedArtifactTitle(result.events) : null
+  if (artifactTitle) updateThread(db, threadId, { title: titleFromText(artifactTitle) })
 
   const toolEvents = result.events.filter((e) => e.type === 'tool_call' || e.type === 'tool_result')
 
