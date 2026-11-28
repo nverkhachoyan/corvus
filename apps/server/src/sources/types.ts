@@ -1,0 +1,39 @@
+export type Role = 'reference' | 'work' | 'progress'
+
+export type LineRange = { start: number; end: number } // 1-based, inclusive
+
+export type Ref = { sourceId: string; path: string; range?: LineRange }
+
+export type Entry = { path: string; size: number } // path relative to root, '/' separators
+
+export type SourceConfig = {
+  include?: string[] // globs; default: everything
+  ignore?: string[] // globs, applied after include
+  maxFileBytes?: number // default 512 * 1024
+  roles?: { glob: string; role: Role }[] // first match wins; default role 'work'
+}
+
+export type Commit = {
+  sha: string
+  date: string
+  subject: string
+  files: { path: string; added: number | null; deleted: number | null }[]
+}
+
+export type Changes = {
+  head: string | null
+  commits: Commit[]
+  uncommitted: { path: string; status: string }[]
+  truncated: boolean
+}
+
+export interface Source {
+  readonly id: string
+  readonly kind: 'git' | 'folder'
+  readonly root: string
+  readonly config: SourceConfig
+  list(): Promise<Entry[]>
+  read(path: string, range?: LineRange): Promise<string>
+  version(path: string): Promise<string>
+  changesSince?(opts: { sinceSha?: string; limit?: number }): Promise<Changes>
+}

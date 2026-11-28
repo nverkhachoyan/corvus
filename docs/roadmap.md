@@ -18,8 +18,8 @@ results for the study repo, including a file edited seconds earlier, and
 Agenda (one commit or a few per item):
 
 - [x] `store/`: open `data/corvus.db`, migration runner, first migration
-- [ ] `sources/`: refs, path safety, folder source, tests
-- [ ] `sources/`: git source (`list`, `read`, `version`, `changesSince`), tests
+- [x] `sources/`: refs, path safety, folder source, tests
+- [x] `sources/`: git source (`list`, `read`, `version`, `changesSince`), tests
       against a temporary repo
 - [ ] `index/`: Markdown and code chunkers, tests
 - [ ] `index/`: FTS5 indexing, search, incremental re-index by version

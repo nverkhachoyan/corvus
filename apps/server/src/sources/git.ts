@@ -1,0 +1,318 @@
+import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { lstat, readFile, realpath } from 'node:fs/promises'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { comparePaths, isBinaryFile, isEnoent, maxBytesFor, readSourceFile } from './files.ts'
+import { isIncluded, resolveInside } from './paths.ts'
+import type { Changes, Commit, Entry, LineRange, Source, SourceConfig } from './types.ts'
+
+const execFileAsync = promisify(execFile)
+
+const GIT_MAX_BUFFER = 16 * 1024 * 1024
+const DEFAULT_COMMIT_LIMIT = 20
+const RECORD_SEPARATOR = '\x1e'
+
+type ExecFileError = Error & {
+  code?: number | string
+  stderr?: string
+}
+
+function isExecFileError(err: unknown): err is ExecFileError {
+  return err instanceof Error && 'code' in err
+}
+
+async function runGit(cwd: string, args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, {
+    cwd,
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+    maxBuffer: GIT_MAX_BUFFER,
+    encoding: 'utf8',
+  })
+  return stdout
+}
+
+async function tryResolveCommit(cwd: string, ref: string): Promise<string | null> {
+  if (ref.length === 0 || ref.startsWith('-')) {
+    return null
+  }
+  try {
+    const out = await runGit(cwd, ['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`])
+    const sha = out.trim()
+    return sha.length > 0 ? sha : null
+  } catch (err) {
+    if (isExecFileError(err) && typeof err.code === 'number') {
+      return null
+    }
+    throw err
+  }
+}
+
+async function isAncestor(
+  cwd: string,
+  ancestorSha: string,
+  descendantSha: string,
+): Promise<boolean> {
+  try {
+    await runGit(cwd, ['merge-base', '--is-ancestor', '--', ancestorSha, descendantSha])
+    return true
+  } catch (err) {
+    if (isExecFileError(err) && typeof err.code === 'number') {
+      return false
+    }
+    throw err
+  }
+}
+
+function parseGitLog(raw: string): Commit[] {
+  if (raw.length === 0) {
+    return []
+  }
+
+  const tokens = raw.split('\0')
+  const commits: Commit[] = []
+  let i = 0
+
+  while (i < tokens.length) {
+    const header = tokens[i]
+    if (header === undefined || header.length === 0) {
+      i += 1
+      continue
+    }
+    if (!header.startsWith(RECORD_SEPARATOR)) {
+      throw new Error(`Unexpected git log token: ${JSON.stringify(header)}`)
+    }
+
+    const sha = header.slice(1)
+    const date = tokens[i + 1]
+    const subject = tokens[i + 2]
+    if (date === undefined || subject === undefined) {
+      throw new Error('Malformed git log commit header')
+    }
+    i += 3
+
+    const files: Commit['files'] = []
+    while (i < tokens.length) {
+      const tok = tokens[i]
+      if (tok === undefined || tok.length === 0 || tok.startsWith(RECORD_SEPARATOR)) {
+        break
+      }
+
+      const line = tok.startsWith('\n') ? tok.slice(1) : tok
+      const firstTab = line.indexOf('\t')
+      const secondTab = firstTab === -1 ? -1 : line.indexOf('\t', firstTab + 1)
+      if (firstTab === -1 || secondTab === -1) {
+        throw new Error(`Malformed git numstat entry: ${JSON.stringify(tok)}`)
+      }
+
+      const addedStr = line.slice(0, firstTab)
+      const deletedStr = line.slice(firstTab + 1, secondTab)
+      const added = addedStr === '-' ? null : Number(addedStr)
+      const deleted = deletedStr === '-' ? null : Number(deletedStr)
+      let filePath = line.slice(secondTab + 1)
+
+      if (filePath.length === 0) {
+        const newPath = tokens[i + 2]
+        if (newPath === undefined) {
+          throw new Error('Malformed git numstat rename entry')
+        }
+        filePath = newPath
+        i += 3
+      } else {
+        i += 1
+      }
+
+      files.push({ path: filePath, added, deleted })
+    }
+
+    commits.push({ sha, date, subject, files })
+  }
+
+  return commits
+}
+
+function parseGitStatus(raw: string): { path: string; status: string }[] {
+  if (raw.length === 0) {
+    return []
+  }
+
+  const tokens = raw.split('\0')
+  const entries: { path: string; status: string }[] = []
+
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    if (token === undefined || token.length === 0) {
+      continue
+    }
+    const status = token.slice(0, 2)
+    const path = token.slice(3)
+    entries.push({ path, status })
+
+    const x = status[0]
+    const y = status[1]
+    if (x === 'R' || x === 'C' || y === 'R' || y === 'C') {
+      // In porcelain v1 -z mode, rename/copy entries are followed by the original path.
+      i += 1
+    }
+  }
+
+  return entries
+}
+
+export async function createGitSource(
+  id: string,
+  root: string,
+  config: SourceConfig = {},
+): Promise<Source> {
+  const realRoot = await realpath(root)
+
+  let topLevelRaw: string
+  try {
+    topLevelRaw = await runGit(realRoot, ['rev-parse', '--show-toplevel'])
+  } catch (err) {
+    throw new Error(`Not a git working tree: ${root}`, { cause: err })
+  }
+
+  const realTopLevel = await realpath(topLevelRaw.trim())
+  if (realTopLevel !== realRoot) {
+    throw new Error(
+      `Git source root must be the top level of the working tree (${realTopLevel}), got ${realRoot}`,
+    )
+  }
+
+  const maxFileBytes = maxBytesFor(config)
+
+  return {
+    id,
+    kind: 'git',
+    root: realRoot,
+    config,
+
+    async list(): Promise<Entry[]> {
+      const stdout = await runGit(realRoot, [
+        'ls-files',
+        '-z',
+        '--cached',
+        '--others',
+        '--exclude-standard',
+      ])
+
+      const seen = new Set<string>()
+      const entries: Entry[] = []
+
+      for (const relPath of stdout.split('\0')) {
+        if (relPath.length === 0 || seen.has(relPath)) {
+          continue
+        }
+        seen.add(relPath)
+
+        if (!isIncluded(config, relPath)) {
+          continue
+        }
+
+        const fullPath = join(realRoot, relPath)
+        let info: Awaited<ReturnType<typeof lstat>>
+        try {
+          info = await lstat(fullPath)
+        } catch (err) {
+          if (isEnoent(err)) continue
+          throw err
+        }
+
+        if (info.isSymbolicLink() || !info.isFile() || info.size > maxFileBytes) {
+          continue
+        }
+
+        let binary: boolean
+        try {
+          binary = await isBinaryFile(fullPath, info.size)
+        } catch (err) {
+          if (isEnoent(err)) continue
+          throw err
+        }
+
+        if (binary) {
+          continue
+        }
+
+        entries.push({ path: relPath, size: info.size })
+      }
+
+      entries.sort(comparePaths)
+      return entries
+    },
+
+    async read(relPath: string, range?: LineRange): Promise<string> {
+      return readSourceFile(realRoot, relPath, maxFileBytes, range)
+    },
+
+    async version(relPath: string): Promise<string> {
+      const fullPath = await resolveInside(realRoot, relPath)
+      const bytes = await readFile(fullPath)
+      const hex = createHash('sha1')
+        .update(`blob ${bytes.byteLength}\0`)
+        .update(bytes)
+        .digest('hex')
+      return `git:${hex}`
+    },
+
+    async changesSince(opts: { sinceSha?: string; limit?: number } = {}): Promise<Changes> {
+      const limit = opts.limit ?? DEFAULT_COMMIT_LIMIT
+      if (!Number.isSafeInteger(limit) || limit < 0) {
+        throw new Error(`Invalid commit limit: ${limit}`)
+      }
+
+      const [head, statusOut] = await Promise.all([
+        tryResolveCommit(realRoot, 'HEAD'),
+        runGit(realRoot, ['status', '--porcelain=v1', '-z']),
+      ])
+
+      const uncommitted = parseGitStatus(statusOut)
+
+      if (head === null) {
+        return {
+          head: null,
+          commits: [],
+          uncommitted,
+          truncated: opts.sinceSha !== undefined,
+        }
+      }
+
+      let truncated = false
+      let rangeSpec = head
+
+      if (opts.sinceSha !== undefined) {
+        const resolvedSince = await tryResolveCommit(realRoot, opts.sinceSha)
+        if (resolvedSince !== null && (await isAncestor(realRoot, resolvedSince, head))) {
+          rangeSpec = `${resolvedSince}..${head}`
+        } else {
+          truncated = true
+        }
+      }
+
+      const logOut = await runGit(realRoot, [
+        'log',
+        '-z',
+        '--numstat',
+        '--format=%x1e%H%x00%aI%x00%s',
+        '-n',
+        String(limit + 1),
+        rangeSpec,
+        '--',
+      ])
+
+      let commits = parseGitLog(logOut)
+      if (commits.length > limit) {
+        commits = commits.slice(0, limit)
+        truncated = true
+      }
+
+      return {
+        head,
+        commits,
+        uncommitted,
+        truncated,
+      }
+    },
+  }
+}

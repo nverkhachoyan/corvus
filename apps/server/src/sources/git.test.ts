@@ -1,0 +1,217 @@
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, rm, symlink, unlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createGitSource } from './git.ts'
+
+const execFileAsync = promisify(execFile)
+const tempDirs: string[] = []
+
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+async function git(cwd: string, ...args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
+  return stdout
+}
+
+async function commitAll(cwd: string, message: string): Promise<string> {
+  await git(cwd, 'add', '-A')
+  await git(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-m', message)
+  return (await git(cwd, 'rev-parse', 'HEAD')).trim()
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+describe('createGitSource', () => {
+  it('throws when root is a subdirectory of a git repo or not a git repo', async () => {
+    const nonGit = await makeTempDir('corvus-nongit-')
+    await expect(createGitSource('bad', nonGit)).rejects.toThrow()
+
+    const repo = await makeTempDir('corvus-git-sub-')
+    await git(repo, 'init')
+    const sub = join(repo, 'subdir')
+    await mkdir(sub, { recursive: true })
+
+    await expect(createGitSource('sub', sub)).rejects.toThrow(/top level/i)
+  })
+
+  it('lists tracked and untracked non-ignored files while skipping ignored, deleted, binary, oversized, and symlinks', async () => {
+    const repo = await makeTempDir('corvus-git-list-')
+    await git(repo, 'init')
+
+    await writeFile(join(repo, '.gitignore'), '*.log\nbuild/\n')
+    await writeFile(join(repo, 'tracked.c'), 'int a = 1;\n')
+    await writeFile(join(repo, 'deleted.c'), 'int b = 2;\n')
+    await writeFile(join(repo, 'debug.log'), 'ignored log\n')
+    await mkdir(join(repo, 'build'), { recursive: true })
+    await writeFile(join(repo, 'build', 'out.txt'), 'ignored dir\n')
+    await writeFile(join(repo, 'bin.o'), Buffer.from([0x7f, 0x45, 0x00, 0x01]))
+    await writeFile(join(repo, 'big.txt'), 'x'.repeat(200))
+    await symlink(join(repo, 'tracked.c'), join(repo, 'link.c'))
+    await commitAll(repo, 'initial')
+
+    await unlink(join(repo, 'deleted.c'))
+    await writeFile(join(repo, 'untracked.md'), '# hello\n')
+
+    const source = await createGitSource('sysprog', repo, { maxFileBytes: 100 })
+    const entries = await source.list()
+    const paths = entries.map((e) => e.path)
+
+    expect(paths).toContain('tracked.c')
+    expect(paths).toContain('untracked.md')
+    expect(paths).toContain('.gitignore')
+    expect(paths).not.toContain('debug.log')
+    expect(paths).not.toContain('build/out.txt')
+    expect(paths).not.toContain('deleted.c')
+    expect(paths).not.toContain('bin.o')
+    expect(paths).not.toContain('big.txt')
+    expect(paths).not.toContain('link.c')
+  })
+
+  it('computes version matching git hash-object for a modified working-tree file', async () => {
+    const repo = await makeTempDir('corvus-git-ver-')
+    await git(repo, 'init')
+
+    const filePath = join(repo, 'main.c')
+    await writeFile(filePath, 'int main(void) { return 0; }\n')
+    await commitAll(repo, 'initial')
+
+    await writeFile(filePath, 'int main(void) { return 42; }\n// modified\n')
+
+    const source = await createGitSource('sysprog', repo)
+    const actual = await source.version('main.c')
+    const expectedHash = (await git(repo, 'hash-object', 'main.c')).trim()
+
+    expect(actual).toBe(`git:${expectedHash}`)
+    expect(await source.read('main.c', { start: 1, end: 1 })).toBe('int main(void) { return 42; }')
+  })
+
+  it('handles a repo with zero commits without throwing', async () => {
+    const repo = await makeTempDir('corvus-git-empty-')
+    await git(repo, 'init')
+    await writeFile(join(repo, 'draft.md'), 'hello\n')
+
+    const source = await createGitSource('sysprog', repo)
+    expect(source.changesSince).toBeDefined()
+    const changes = await source.changesSince?.({})
+
+    expect(changes).toEqual({
+      head: null,
+      commits: [],
+      uncommitted: [{ path: 'draft.md', status: '??' }],
+      truncated: false,
+    })
+  })
+
+  it('reports commits with numstat, special subjects, sinceSha, truncation, and uncommitted modifications/renames', async () => {
+    const repo = await makeTempDir('corvus-git-changes-')
+    await git(repo, 'init')
+
+    await writeFile(join(repo, 'a.c'), 'line1\nline2\n')
+    const sha1 = await commitAll(repo, 'first commit')
+
+    await writeFile(join(repo, 'a.c'), 'line1\nline2\nline3\n')
+    await writeFile(join(repo, 'blob.bin'), Buffer.from([0x00, 0x01, 0x02]))
+    const sha2 = await commitAll(repo, 'subject with | pipe,\ttab, and unicode 🚀 café')
+
+    await writeFile(join(repo, 'b.c'), 'int x = 1;\n')
+    const sha3 = await commitAll(repo, 'third commit')
+
+    const source = await createGitSource('sysprog', repo)
+
+    // Valid sinceSha returns only newer commits with accurate numstat
+    const since1 = await source.changesSince?.({ sinceSha: sha1 })
+    expect(since1?.head).toBe(sha3)
+    expect(since1?.truncated).toBe(false)
+    expect(since1?.commits).toHaveLength(2)
+    expect(since1?.commits[0]).toMatchObject({
+      sha: sha3,
+      subject: 'third commit',
+      files: [{ path: 'b.c', added: 1, deleted: 0 }],
+    })
+    expect(since1?.commits[1]).toMatchObject({
+      sha: sha2,
+      subject: 'subject with | pipe,\ttab, and unicode 🚀 café',
+      files: [
+        { path: 'a.c', added: 1, deleted: 0 },
+        { path: 'blob.bin', added: null, deleted: null },
+      ],
+    })
+
+    // sinceSha === head gives empty commits and truncated=false
+    const sinceHead = await source.changesSince?.({ sinceSha: sha3 })
+    expect(sinceHead?.commits).toEqual([])
+    expect(sinceHead?.truncated).toBe(false)
+
+    // Cap sets truncated=true
+    const capped = await source.changesSince?.({ limit: 2 })
+    expect(capped?.commits).toHaveLength(2)
+    expect(capped?.truncated).toBe(true)
+
+    // Unknown sinceSha falls back to latest commits with truncated=true
+    const unknown = await source.changesSince?.({
+      sinceSha: 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef',
+      limit: 2,
+    })
+    expect(unknown?.truncated).toBe(true)
+    expect(unknown?.commits.map((c) => c.sha)).toEqual([sha3, sha2])
+
+    // Commit containing a rename and an empty commit parses numstat cleanly
+    await git(repo, 'mv', 'b.c', 'moved.c')
+    const sha4 = await commitAll(repo, 'rename file')
+    await git(
+      repo,
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@t',
+      'commit',
+      '--allow-empty',
+      '-m',
+      'empty',
+    )
+    const sha5 = (await git(repo, 'rev-parse', 'HEAD')).trim()
+
+    const afterRename = await source.changesSince?.({ sinceSha: sha3 })
+    expect(afterRename?.truncated).toBe(false)
+    expect(afterRename?.commits).toHaveLength(2)
+    expect(afterRename?.commits[0]).toMatchObject({ sha: sha5, subject: 'empty', files: [] })
+    expect(afterRename?.commits[1]).toMatchObject({
+      sha: sha4,
+      subject: 'rename file',
+      files: [{ path: 'moved.c', added: 0, deleted: 0 }],
+    })
+
+    // Non-ancestor sinceSha (from a diverged branch) gives truncated=true
+    await git(repo, 'checkout', '-b', 'side', sha1)
+    await writeFile(join(repo, 'side.c'), 'int side = 1;\n')
+    const sideSha = await commitAll(repo, 'side branch commit')
+    await git(repo, 'checkout', '-')
+
+    const diverged = await source.changesSince?.({ sinceSha: sideSha, limit: 2 })
+    expect(diverged?.truncated).toBe(true)
+    expect(diverged?.commits.map((c) => c.sha)).toEqual([sha5, sha4])
+
+    // Uncommitted modified file and staged rename
+    await writeFile(join(repo, 'a.c'), 'modified\n')
+    await git(repo, 'mv', 'moved.c', 'renamed.c')
+
+    const withUncommitted = await source.changesSince?.({ sinceSha: sha5 })
+    expect(withUncommitted?.uncommitted).toContainEqual({ path: 'a.c', status: ' M' })
+    expect(withUncommitted?.uncommitted).toContainEqual({ path: 'renamed.c', status: 'R ' })
+    expect(withUncommitted?.uncommitted.some((u) => u.path === 'moved.c')).toBe(false)
+  })
+})
