@@ -81,6 +81,7 @@ function ChoiceGroup<T extends string>({
 /** The modal behind a Library tool tile: a few choices, then one chat message. */
 export function GenerateDialog({ tool, sourceIds, onGenerate, onClose }: GenerateDialogProps) {
   const topicRef = useRef<HTMLTextAreaElement | null>(null)
+  const popupRef = useRef<HTMLDivElement | null>(null)
   const [topic, setTopic] = useState(tool.topic)
   const [size, setSize] = useState<GenerateSize>('standard')
   const [difficulty, setDifficulty] = useState<GenerateDifficulty>('medium')
@@ -111,7 +112,14 @@ export function GenerateDialog({ tool, sourceIds, onGenerate, onClose }: Generat
     >
       <Dialog.Portal>
         <Dialog.Backdrop className="dialog-backdrop" />
-        <Dialog.Popup className="gen-dialog" initialFocus={topicRef}>
+        <Dialog.Popup
+          ref={popupRef}
+          className="gen-dialog"
+          // On a touch screen, focusing the text area would raise the keyboard over the choices.
+          initialFocus={() =>
+            window.matchMedia('(pointer: coarse)').matches ? popupRef.current : topicRef.current
+          }
+        >
           <form className="gen-dialog-form" onSubmit={handleSubmit}>
             <header className="gen-dialog-head">
               <Dialog.Title className="gen-dialog-title">{TITLE[kind]}</Dialog.Title>

@@ -300,8 +300,10 @@ a:focus-visible {
   cursor: not-allowed;
 }
 
-.btn:hover:not(:disabled) {
-  background: var(--surface-2);
+@media (hover: hover) {
+  .btn:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
 }
 
 .btn--primary {
@@ -310,9 +312,11 @@ a:focus-visible {
   color: var(--on-primary);
 }
 
-.btn--primary:hover:not(:disabled) {
-  background: var(--primary-fill-hover);
-  border-color: var(--primary-fill-hover);
+@media (hover: hover) {
+  .btn--primary:hover:not(:disabled) {
+    background: var(--primary-fill-hover);
+    border-color: var(--primary-fill-hover);
+  }
 }
 
 .btn--ghost {
@@ -321,9 +325,11 @@ a:focus-visible {
   color: var(--ink-2);
 }
 
-.btn--ghost:hover:not(:disabled) {
-  background: var(--surface-3);
-  color: var(--ink);
+@media (hover: hover) {
+  .btn--ghost:hover:not(:disabled) {
+    background: var(--surface-3);
+    color: var(--ink);
+  }
 }
 
 .btn--stop {
@@ -332,8 +338,10 @@ a:focus-visible {
   color: var(--danger);
 }
 
-.btn--stop:hover:not(:disabled) {
-  background: var(--danger-soft);
+@media (hover: hover) {
+  .btn--stop:hover:not(:disabled) {
+    background: var(--danger-soft);
+  }
 }
 
 .btn--danger {
@@ -342,9 +350,11 @@ a:focus-visible {
   color: var(--on-primary);
 }
 
-.btn--danger:hover:not(:disabled) {
-  background: var(--danger-fill-hover);
-  border-color: var(--danger-fill-hover);
+@media (hover: hover) {
+  .btn--danger:hover:not(:disabled) {
+    background: var(--danger-fill-hover);
+    border-color: var(--danger-fill-hover);
+  }
 }
 
 .btn--sm {
@@ -356,10 +366,12 @@ a:focus-visible {
   padding: 5px;
 }
 
-.btn--danger-hover:hover:not(:disabled) {
-  color: var(--danger);
-  border-color: var(--danger-line);
-  background: var(--danger-soft);
+@media (hover: hover) {
+  .btn--danger-hover:hover:not(:disabled) {
+    color: var(--danger);
+    border-color: var(--danger-line);
+    background: var(--danger-soft);
+  }
 }
 
 /* App Shell */
@@ -420,10 +432,15 @@ a:focus-visible {
   left: -5px;
 }
 
-.resize-handle:hover::after,
 .resize-handle:focus-visible::after,
 .resize-handle--active::after {
   background: var(--primary);
+}
+
+@media (hover: hover) {
+  .resize-handle:hover::after {
+    background: var(--primary);
+  }
 }
 
 .resize-handle:focus-visible {
@@ -562,8 +579,10 @@ a:focus-visible {
   white-space: nowrap;
 }
 
-.rail-status:hover {
-  background: var(--surface-3);
+@media (hover: hover) {
+  .rail-status:hover {
+    background: var(--surface-3);
+  }
 }
 
 .rail-status-id {
@@ -621,8 +640,10 @@ a:focus-visible {
   cursor: pointer;
 }
 
-.theme-switch-option:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  .theme-switch-option:hover {
+    color: var(--ink);
+  }
 }
 
 .theme-switch-option:focus-visible {
@@ -694,9 +715,11 @@ a:focus-visible {
   cursor: pointer;
 }
 
-.thread-filter-clear:hover {
-  background: var(--surface-3);
-  color: var(--ink);
+@media (hover: hover) {
+  .thread-filter-clear:hover {
+    background: var(--surface-3);
+    color: var(--ink);
+  }
 }
 
 .thread-list {
@@ -727,8 +750,10 @@ a:focus-visible {
   cursor: pointer;
 }
 
-.thread-row:hover .thread-item {
-  background: var(--surface-3);
+@media (hover: hover) {
+  .thread-row:hover .thread-item {
+    background: var(--surface-3);
+  }
 }
 
 .thread-item--active {
@@ -736,8 +761,10 @@ a:focus-visible {
   border-color: var(--primary-line);
 }
 
-.thread-row--active:hover .thread-item--active {
-  background: var(--primary-soft);
+@media (hover: hover) {
+  .thread-row--active:hover .thread-item--active {
+    background: var(--primary-soft);
+  }
 }
 
 .thread-row-actions {
@@ -759,10 +786,16 @@ a:focus-visible {
   background: linear-gradient(90deg, transparent, var(--primary-soft) 36%);
 }
 
-.thread-row:hover .thread-row-actions,
 .thread-row:focus-within .thread-row-actions {
   opacity: 1;
   pointer-events: auto;
+}
+
+@media (hover: hover) {
+  .thread-row:hover .thread-row-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .thread-row-btn {
@@ -778,14 +811,18 @@ a:focus-visible {
   cursor: pointer;
 }
 
-.thread-row-btn:hover {
-  background: var(--surface);
-  color: var(--ink);
+@media (hover: hover) {
+  .thread-row-btn:hover {
+    background: var(--surface);
+    color: var(--ink);
+  }
 }
 
-.thread-row-btn--danger:hover {
-  background: var(--danger-soft);
-  color: var(--danger);
+@media (hover: hover) {
+  .thread-row-btn--danger:hover {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
 }
 
 .thread-edit-form {
@@ -1000,9 +1037,11 @@ a:focus-visible {
   cursor: not-allowed;
 }
 
-.prompt-chip:hover:not(:disabled) {
-  border-color: var(--primary-line);
-  background: var(--primary-soft);
+@media (hover: hover) {
+  .prompt-chip:hover:not(:disabled) {
+    border-color: var(--primary-line);
+    background: var(--primary-soft);
+  }
 }
 
 .message-row {
@@ -1064,9 +1103,14 @@ a:focus-visible {
   transition: opacity 120ms ease;
 }
 
-.message-row:hover .message-actions,
 .message-row:focus-within .message-actions {
   opacity: 1;
+}
+
+@media (hover: hover) {
+  .message-row:hover .message-actions {
+    opacity: 1;
+  }
 }
 
 @media (hover: none) {
@@ -1100,10 +1144,12 @@ a:focus-visible {
   cursor: not-allowed;
 }
 
-.msg-action-btn:hover:not(:disabled) {
-  background: var(--surface-2);
-  border-color: var(--line);
-  color: var(--ink);
+@media (hover: hover) {
+  .msg-action-btn:hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: var(--line);
+    color: var(--ink);
+  }
 }
 
 .msg-action-btn--labeled {
@@ -1135,9 +1181,11 @@ a:focus-visible {
   cursor: pointer;
 }
 
-.tool-calls-toggle:hover {
-  background: var(--surface-2);
-  color: var(--ink);
+@media (hover: hover) {
+  .tool-calls-toggle:hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
 }
 
 .tool-calls-list {
@@ -1331,10 +1379,12 @@ a:focus-visible {
     color 120ms ease;
 }
 
-.code-block-copy:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.22);
-  color: #ffffff;
+@media (hover: hover) {
+  .code-block-copy:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+  }
 }
 
 .markdown .code-block-pre {
@@ -1609,9 +1659,11 @@ a:focus-visible {
   text-overflow: ellipsis;
 }
 
-.ref-chip:hover {
-  background: var(--primary-soft-hover);
-  border-color: var(--primary);
+@media (hover: hover) {
+  .ref-chip:hover {
+    background: var(--primary-soft-hover);
+    border-color: var(--primary);
+  }
 }
 
 .ref-chip--active {
@@ -1620,9 +1672,11 @@ a:focus-visible {
   color: var(--on-primary);
 }
 
-.ref-chip--active:hover {
-  background: var(--primary-fill-hover);
-  border-color: var(--primary-fill-hover);
+@media (hover: hover) {
+  .ref-chip--active:hover {
+    background: var(--primary-fill-hover);
+    border-color: var(--primary-fill-hover);
+  }
 }
 
 /* Composer */
@@ -1809,10 +1863,16 @@ a:focus-visible {
   cursor: not-allowed;
 }
 
-.mp-trigger:hover:not(:disabled),
 .mp-trigger[data-popup-open] {
   background: var(--surface-2);
   color: var(--ink);
+}
+
+@media (hover: hover) {
+  .mp-trigger:hover:not(:disabled) {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
 }
 
 .mp-trigger-name {
@@ -1890,8 +1950,10 @@ a:focus-visible {
   font-size: var(--text-md);
 }
 
-.mp-row:hover {
-  background: var(--surface-2);
+@media (hover: hover) {
+  .mp-row:hover {
+    background: var(--surface-2);
+  }
 }
 
 .mp-row[data-checked] {
@@ -1925,9 +1987,11 @@ a:focus-visible {
   cursor: pointer;
 }
 
-.mp-pill:hover {
-  border-color: var(--line-strong);
-  color: var(--ink);
+@media (hover: hover) {
+  .mp-pill:hover {
+    border-color: var(--line-strong);
+    color: var(--ink);
+  }
 }
 
 .mp-pill[data-checked] {
@@ -2037,16 +2101,25 @@ a:focus-visible {
   cursor: pointer;
 }
 
-.side-tab:hover {
-  color: var(--ink);
-  background: var(--surface-3);
+@media (hover: hover) {
+  .side-tab:hover {
+    color: var(--ink);
+    background: var(--surface-3);
+  }
 }
 
-.side-tab--active,
-.side-tab--active:hover {
+.side-tab--active {
   background: var(--surface);
   border-color: var(--line);
   color: var(--ink);
+}
+
+@media (hover: hover) {
+  .side-tab--active:hover {
+    background: var(--surface);
+    border-color: var(--line);
+    color: var(--ink);
+  }
 }
 
 .side-tab-count {
@@ -2117,9 +2190,11 @@ a:focus-visible {
   outline-offset: -2px;
 }
 
-.side-tab-close:hover {
-  background: var(--surface-3);
-  color: var(--ink);
+@media (hover: hover) {
+  .side-tab-close:hover {
+    background: var(--surface-3);
+    color: var(--ink);
+  }
 }
 
 .side-panel-body {
@@ -2182,14 +2257,22 @@ a:focus-visible {
   border-radius: var(--radius-sm);
 }
 
-.lib-row:hover {
-  background: var(--surface-2);
+@media (hover: hover) {
+  .lib-row:hover {
+    background: var(--surface-2);
+  }
 }
 
-.lib-row--active,
-.lib-row--active:hover {
+.lib-row--active {
   background: var(--primary-soft);
   border-color: var(--primary-line);
+}
+
+@media (hover: hover) {
+  .lib-row--active:hover {
+    background: var(--primary-soft);
+    border-color: var(--primary-line);
+  }
 }
 
 .lib-row-main {
@@ -2245,16 +2328,28 @@ a:focus-visible {
   border-color: var(--line);
 }
 
-.lib-row:hover .lib-row-delete,
 .lib-row:focus-within .lib-row-delete {
   opacity: 1;
   pointer-events: auto;
   box-shadow: -8px 0 10px var(--surface-2);
 }
 
-.lib-row--active:hover .lib-row-delete,
+@media (hover: hover) {
+  .lib-row:hover .lib-row-delete {
+    opacity: 1;
+    pointer-events: auto;
+    box-shadow: -8px 0 10px var(--surface-2);
+  }
+}
+
 .lib-row--active:focus-within .lib-row-delete {
   box-shadow: -8px 0 10px var(--primary-soft);
+}
+
+@media (hover: hover) {
+  .lib-row--active:hover .lib-row-delete {
+    box-shadow: -8px 0 10px var(--primary-soft);
+  }
 }
 
 /* Touch: no delete in the list (Review's Details has it), and taller rows. */
@@ -2407,10 +2502,12 @@ a:focus-visible {
     color 120ms ease;
 }
 
-.choice:hover {
-  background: var(--surface-2);
-  border-color: var(--line-strong);
-  color: var(--ink);
+@media (hover: hover) {
+  .choice:hover {
+    background: var(--surface-2);
+    border-color: var(--line-strong);
+    color: var(--ink);
+  }
 }
 
 .choice:focus-visible {
@@ -2419,12 +2516,20 @@ a:focus-visible {
 }
 
 .choice[data-checked],
-.choice--on,
-.choice--on:hover {
+.choice--on {
   background: var(--primary-soft);
   border-color: var(--primary-line);
   color: var(--primary);
   font-weight: 500;
+}
+
+@media (hover: hover) {
+  .choice--on:hover {
+    background: var(--primary-soft);
+    border-color: var(--primary-line);
+    color: var(--primary);
+    font-weight: 500;
+  }
 }
 
 .gen-dialog-topic {
@@ -2935,9 +3040,11 @@ a:focus-visible {
   cursor: pointer;
 }
 
-.file-breadcrumb-btn:hover {
-  background: var(--surface-3);
-  color: var(--ink);
+@media (hover: hover) {
+  .file-breadcrumb-btn:hover {
+    background: var(--surface-3);
+    color: var(--ink);
+  }
 }
 
 .file-panel-range {
@@ -3016,9 +3123,11 @@ a:focus-visible {
   font-size: var(--text-md);
 }
 
-.dir-entry:hover {
-  background: var(--surface-2);
-  border-color: var(--line);
+@media (hover: hover) {
+  .dir-entry:hover {
+    background: var(--surface-2);
+    border-color: var(--line);
+  }
 }
 
 .dir-entry-icon {
@@ -3128,9 +3237,11 @@ a:focus-visible {
   cursor: pointer;
 }
 
-.code-line-num:hover {
-  color: var(--primary);
-  background: var(--surface-2);
+@media (hover: hover) {
+  .code-line-num:hover {
+    color: var(--primary);
+    background: var(--surface-2);
+  }
 }
 
 .code-line--highlighted .code-line-num {
@@ -3395,8 +3506,10 @@ a:focus-visible {
   border-bottom: none;
 }
 
-.sources-table tbody tr:hover {
-  background: var(--bg);
+@media (hover: hover) {
+  .sources-table tbody tr:hover {
+    background: var(--bg);
+  }
 }
 
 .col-actions {
@@ -3538,10 +3651,12 @@ a:focus-visible {
   cursor: pointer;
 }
 
-.link-button:hover {
-  color: var(--primary);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+@media (hover: hover) {
+  .link-button:hover {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
 }
 
 .ref-chip--stale {
@@ -3550,9 +3665,11 @@ a:focus-visible {
   border-color: var(--warning-line);
 }
 
-.ref-chip--stale:hover {
-  border-color: var(--warning);
-  background: var(--warning-soft);
+@media (hover: hover) {
+  .ref-chip--stale:hover {
+    border-color: var(--warning);
+    background: var(--warning-soft);
+  }
 }
 
 .ref-chip--missing {
@@ -3561,9 +3678,11 @@ a:focus-visible {
   border-color: var(--danger-line);
 }
 
-.ref-chip--missing:hover {
-  border-color: var(--danger);
-  background: var(--danger-soft);
+@media (hover: hover) {
+  .ref-chip--missing:hover {
+    border-color: var(--danger);
+    background: var(--danger-soft);
+  }
 }
 
 .markdown--inline,
@@ -4529,9 +4648,11 @@ a:focus-visible {
   cursor: pointer;
 }
 
-.artifact-link:hover {
-  border-color: var(--primary-line);
-  background: var(--primary-soft);
+@media (hover: hover) {
+  .artifact-link:hover {
+    border-color: var(--primary-line);
+    background: var(--primary-soft);
+  }
 }
 
 .artifact-link-icon {
@@ -4758,6 +4879,42 @@ a:focus-visible {
   .side-tab-close {
     width: 32px;
     height: 32px;
+  }
+
+  .side-panel-tabs {
+    height: 52px;
+  }
+
+  .side-tab {
+    height: 40px;
+  }
+
+  .btn,
+  .rail-status,
+  .tool-calls-toggle {
+    min-height: 40px;
+  }
+
+  .msg-action-btn {
+    min-width: 40px;
+    height: 40px;
+  }
+
+  .prompt-chip,
+  .palette-item,
+  .study-back {
+    min-height: 44px;
+  }
+
+  /* Ref chips sit inline in prose: a taller hit area, the same line height. */
+  .ref-chip {
+    position: relative;
+  }
+
+  .ref-chip::after {
+    content: "";
+    position: absolute;
+    inset: -10px -2px;
   }
 }
 
