@@ -1,3 +1,4 @@
+import { Tabs } from '@base-ui/react/tabs'
 import type { ArtifactKind, ArtifactSummaryDto, StatusDto, ThreadDto } from '@corvus/shared'
 import { Bird, Database, Menu, MessageSquare, PanelRight, SquarePen, X } from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -315,7 +316,7 @@ export function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       // Esc in a dialog closes only the dialog.
-      if (event.target instanceof Element && event.target.closest('dialog')) return
+      if (event.target instanceof Element && event.target.closest('dialog, [role="dialog"]')) return
       if (drawerMode) setPanelOpen(false)
       else if (panelTab === 'file' && fileRef !== null) handleCloseFile()
     }
@@ -373,60 +374,47 @@ export function App() {
           </div>
         </div>
 
-        <div className="rail-tabs" role="tablist" aria-label="Sidebar">
-          <button
-            type="button"
-            role="tab"
-            id="rail-tab-threads"
-            aria-selected={railTab === 'threads'}
-            aria-controls="rail-panel-threads"
-            className={railTab === 'threads' ? 'rail-tab rail-tab--active' : 'rail-tab'}
-            onClick={() => chooseRailTab('threads')}
-          >
-            <MessageSquare size={14} aria-hidden="true" />
-            <span>Threads</span>
-            {railTab !== 'threads' && anyRunning && (
-              <span className="streaming-dot" title="A chat is answering">
-                <span className="sr-only">(answering)</span>
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="rail-tab-sources"
-            aria-selected={railTab === 'sources'}
-            aria-controls="rail-panel-sources"
-            className={railTab === 'sources' ? 'rail-tab rail-tab--active' : 'rail-tab'}
-            onClick={() => chooseRailTab('sources')}
-          >
-            <Database size={14} aria-hidden="true" />
-            <span>Sources</span>
-            <span className="rail-tab-count mono tabular">{sources.length}</span>
-          </button>
-        </div>
+        <Tabs.Root
+          className="rail-tabs-root"
+          value={railTab}
+          onValueChange={(next) => {
+            if (next === 'threads' || next === 'sources') chooseRailTab(next)
+          }}
+        >
+          <Tabs.List className="rail-tabs" aria-label="Sidebar">
+            <Tabs.Tab
+              value="threads"
+              id="rail-tab-threads"
+              className={railTab === 'threads' ? 'rail-tab rail-tab--active' : 'rail-tab'}
+            >
+              <MessageSquare size={14} aria-hidden="true" />
+              <span>Threads</span>
+              {railTab !== 'threads' && anyRunning && (
+                <span className="streaming-dot" title="A chat is answering">
+                  <span className="sr-only">(answering)</span>
+                </span>
+              )}
+            </Tabs.Tab>
+            <Tabs.Tab
+              value="sources"
+              id="rail-tab-sources"
+              className={railTab === 'sources' ? 'rail-tab rail-tab--active' : 'rail-tab'}
+            >
+              <Database size={14} aria-hidden="true" />
+              <span>Sources</span>
+              <span className="rail-tab-count mono tabular">{sources.length}</span>
+            </Tabs.Tab>
+          </Tabs.List>
 
-        {railTab === 'threads' ? (
-          <div
-            className="rail-threads"
-            role="tabpanel"
-            id="rail-panel-threads"
-            aria-labelledby="rail-tab-threads"
-          >
+          <Tabs.Panel value="threads" className="rail-threads">
             <ThreadList
               threads={threads}
               activeThreadId={activeThreadId}
               loading={threadsLoading}
               onSelectThread={handleSelectThread}
             />
-          </div>
-        ) : (
-          <div
-            className="rail-threads"
-            role="tabpanel"
-            id="rail-panel-sources"
-            aria-labelledby="rail-tab-sources"
-          >
+          </Tabs.Panel>
+          <Tabs.Panel value="sources" className="rail-threads">
             <RailSources
               sources={sources}
               loading={!statusLoaded}
@@ -434,8 +422,8 @@ export function App() {
               onRefresh={() => fetchStatus()}
               onManage={handleOpenSources}
             />
-          </div>
-        )}
+          </Tabs.Panel>
+        </Tabs.Root>
 
         <div className="rail-footer">
           {railTab === 'threads' && (

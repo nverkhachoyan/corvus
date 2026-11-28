@@ -1,3 +1,4 @@
+import { Collapsible } from '@base-ui/react/collapsible'
 import type { ChatEvent } from '@corvus/shared'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
@@ -98,35 +99,28 @@ export function ToolCalls({ events, live }: ToolCallsProps) {
   const countLabel = calls.length === 1 ? 'Used 1 tool' : `Used ${calls.length} tools`
 
   return (
-    <div className="tool-calls">
-      <button
-        type="button"
-        className="tool-calls-toggle"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((prev) => !prev)}
-      >
+    <Collapsible.Root className="tool-calls" open={expanded} onOpenChange={setExpanded}>
+      <Collapsible.Trigger className="tool-calls-toggle">
         {expanded ? (
           <ChevronDown size={13} aria-hidden="true" />
         ) : (
           <ChevronRight size={13} aria-hidden="true" />
         )}
         <span>{countLabel}</span>
-      </button>
-      {expanded && (
-        <div className="tool-calls-list">
-          {calls.map((call) => (
-            <div
-              key={call.id}
-              className={call.isError ? 'tool-call-line tool-call-line--error' : 'tool-call-line'}
-            >
-              <span className="tool-call-arrow" aria-hidden="true">
-                →
-              </span>
-              <span className="tool-call-text">{call.label}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+      </Collapsible.Trigger>
+      <Collapsible.Panel className="tool-calls-list">
+        {calls.map((call) => (
+          <div
+            key={call.id}
+            className={call.isError ? 'tool-call-line tool-call-line--error' : 'tool-call-line'}
+          >
+            <span className="tool-call-arrow" aria-hidden="true">
+              →
+            </span>
+            <span className="tool-call-text">{call.label}</span>
+          </div>
+        ))}
+      </Collapsible.Panel>
+    </Collapsible.Root>
   )
 }

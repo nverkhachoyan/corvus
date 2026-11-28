@@ -1,5 +1,6 @@
+import { Select } from '@base-ui/react/select'
 import type { ProviderDto } from '@corvus/shared'
-import { ArrowUp, Square, Zap } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, Square, Zap } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
 
 type ComposerProps = {
@@ -32,6 +33,65 @@ function formatProviderLabel(provider: ProviderDto): string {
     return detail
   }
   return `${provider.label} ${detail}`
+}
+
+type PickerOption = { value: string; label: string; note?: string }
+
+function ComposerSelect({
+  value,
+  options,
+  disabled,
+  ariaLabel,
+  onChange,
+}: {
+  value: string
+  options: readonly PickerOption[]
+  disabled: boolean
+  ariaLabel: string
+  onChange: (next: string) => void
+}) {
+  const items = options.map((o) => ({ value: o.value, label: o.label }))
+  return (
+    <Select.Root
+      value={value}
+      items={items}
+      disabled={disabled}
+      onValueChange={(next) => {
+        if (next !== null) onChange(next)
+      }}
+    >
+      <Select.Trigger className="model-picker mono" aria-label={ariaLabel}>
+        <Select.Value className="model-picker-value" />
+        <Select.Icon className="model-picker-icon">
+          <ChevronDown size={11} aria-hidden="true" />
+        </Select.Icon>
+      </Select.Trigger>
+      <Select.Portal>
+        <Select.Positioner side="top" align="start" sideOffset={6} className="select-positioner">
+          <Select.Popup className="select-popup">
+            <Select.List className="select-list">
+              {options.map((opt) => (
+                <Select.Item
+                  key={opt.value}
+                  value={opt.value}
+                  className="select-item"
+                  title={opt.note}
+                >
+                  <Select.ItemIndicator className="select-item-indicator">
+                    <Check size={12} aria-hidden="true" />
+                  </Select.ItemIndicator>
+                  <span className="select-item-content">
+                    <Select.ItemText className="mono">{opt.label}</Select.ItemText>
+                    {opt.note && <span className="select-item-note">{opt.note}</span>}
+                  </span>
+                </Select.Item>
+              ))}
+            </Select.List>
+          </Select.Popup>
+        </Select.Positioner>
+      </Select.Portal>
+    </Select.Root>
+  )
 }
 
 function formatProviderBadge(provider: ProviderDto, reportedModel?: string | null): string {
@@ -173,37 +233,34 @@ export function Composer({
               {activeProvider?.models && activeProvider.models.length > 0 && (
                 <>
                   <span className="composer-divider" aria-hidden="true" />
-                  <select
-                    className="model-picker mono"
+                  <ComposerSelect
                     value={selectedModel}
+                    options={activeProvider.models.map((opt) => ({
+                      value: opt.id,
+                      label: opt.label,
+                      note: opt.note,
+                    }))}
                     disabled={streaming}
-                    onChange={(event) => onSelectModel(event.target.value)}
-                    aria-label="Model"
-                  >
-                    {activeProvider.models.map((opt) => (
-                      <option key={opt.id} value={opt.id} title={opt.note}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                    ariaLabel="Model"
+                    onChange={onSelectModel}
+                  />
                 </>
               )}
 
               {currentModelOption?.efforts && currentModelOption.efforts.length > 0 && (
-                <select
-                  className="model-picker mono"
+                <ComposerSelect
                   value={selectedEffort}
+                  options={[
+                    { value: 'default', label: 'Default' },
+                    ...currentModelOption.efforts.map((effort) => ({
+                      value: effort,
+                      label: effort,
+                    })),
+                  ]}
                   disabled={streaming}
-                  onChange={(event) => onSelectEffort(event.target.value)}
-                  aria-label="Effort"
-                >
-                  <option value="default">Default</option>
-                  {currentModelOption.efforts.map((effort) => (
-                    <option key={effort} value={effort}>
-                      {effort}
-                    </option>
-                  ))}
-                </select>
+                  ariaLabel="Effort"
+                  onChange={onSelectEffort}
+                />
               )}
 
               {currentModelOption?.fastMode && (

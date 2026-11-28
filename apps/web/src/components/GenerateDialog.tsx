@@ -1,3 +1,4 @@
+import { Dialog } from '@base-ui/react/dialog'
 import type { ArtifactKind } from '@corvus/shared'
 import { Check, Layers, ListChecks, Sparkles, X } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
@@ -86,7 +87,6 @@ export function GenerateDialog({
   onGenerate,
   onClose,
 }: GenerateDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null)
   const topicRef = useRef<HTMLTextAreaElement | null>(null)
   const [topic, setTopic] = useState(tool.topic)
   const [size, setSize] = useState<GenerateSize>('standard')
@@ -94,15 +94,10 @@ export function GenerateDialog({
   const [sourceId, setSourceId] = useState<string>('')
 
   useEffect(() => {
-    const dialog = dialogRef.current
-    if (dialog && !dialog.open) dialog.showModal()
-    // showModal() moves focus to the first control; the topic is where typing starts.
     const textarea = topicRef.current
     if (textarea) {
-      textarea.focus()
       textarea.setSelectionRange(textarea.value.length, textarea.value.length)
     }
-    return () => dialog?.close()
   }, [])
 
   const { kind } = tool
@@ -117,114 +112,107 @@ export function GenerateDialog({
   }
 
   return (
-    // The native dialog traps focus, closes on Esc (the cancel event) and restores focus.
-    // biome-ignore lint/a11y/useKeyWithClickEvents: closing on a backdrop click; Esc is the keyboard path
-    <dialog
-      ref={dialogRef}
-      className="gen-dialog"
-      aria-labelledby="gen-dialog-title"
-      onCancel={(event) => {
-        event.preventDefault()
-        onClose()
-      }}
-      onClick={(event) => {
-        // A click on the backdrop lands on the dialog element itself.
-        if (event.target === event.currentTarget) onClose()
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
       }}
     >
-      <form className="gen-dialog-form" onSubmit={handleSubmit}>
-        <header className="gen-dialog-head">
-          <span className="lib-tool-icon" aria-hidden="true">
-            <Icon size={16} />
-          </span>
-          <h2 id="gen-dialog-title" className="gen-dialog-title">
-            {TITLE[kind]}
-          </h2>
-          <button
-            type="button"
-            className="btn btn--ghost btn--icon gen-dialog-close"
-            aria-label="Close"
-            onClick={onClose}
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
-        </header>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="dialog-backdrop" />
+        <Dialog.Popup className="gen-dialog" initialFocus={topicRef}>
+          <form className="gen-dialog-form" onSubmit={handleSubmit}>
+            <header className="gen-dialog-head">
+              <span className="lib-tool-icon" aria-hidden="true">
+                <Icon size={16} />
+              </span>
+              <Dialog.Title className="gen-dialog-title">{TITLE[kind]}</Dialog.Title>
+              <Dialog.Close
+                type="button"
+                className="btn btn--ghost btn--icon gen-dialog-close"
+                aria-label="Close"
+              >
+                <X size={16} aria-hidden="true" />
+              </Dialog.Close>
+            </header>
 
-        <div className="gen-dialog-body">
-          <div className="gen-dialog-row">
-            <ChoiceGroup
-              name="gen-size"
-              legend={kind === 'quiz' ? 'Number of questions' : 'Number of cards'}
-              value={size}
-              onChange={setSize}
-              options={[
-                { value: 'fewer', label: `Fewer (${counts.fewer})` },
-                { value: 'standard', label: 'Standard' },
-                { value: 'more', label: `More (${counts.more})` },
-              ]}
-            />
-            <ChoiceGroup
-              name="gen-difficulty"
-              legend="Difficulty"
-              value={difficulty}
-              onChange={setDifficulty}
-              options={[
-                { value: 'easy', label: 'Easy' },
-                { value: 'medium', label: 'Medium' },
-                { value: 'hard', label: 'Hard' },
-              ]}
-            />
-          </div>
+            <div className="gen-dialog-body">
+              <div className="gen-dialog-row">
+                <ChoiceGroup
+                  name="gen-size"
+                  legend={kind === 'quiz' ? 'Number of questions' : 'Number of cards'}
+                  value={size}
+                  onChange={setSize}
+                  options={[
+                    { value: 'fewer', label: `Fewer (${counts.fewer})` },
+                    { value: 'standard', label: 'Standard' },
+                    { value: 'more', label: `More (${counts.more})` },
+                  ]}
+                />
+                <ChoiceGroup
+                  name="gen-difficulty"
+                  legend="Difficulty"
+                  value={difficulty}
+                  onChange={setDifficulty}
+                  options={[
+                    { value: 'easy', label: 'Easy' },
+                    { value: 'medium', label: 'Medium' },
+                    { value: 'hard', label: 'Hard' },
+                  ]}
+                />
+              </div>
 
-          {sourceIds.length > 1 && (
-            <ChoiceGroup
-              name="gen-source"
-              legend="Sources"
-              value={sourceId}
-              onChange={setSourceId}
-              options={[
-                { value: '', label: 'All sources' },
-                ...sourceIds.map((id) => ({ value: id, label: id })),
-              ]}
-            />
-          )}
+              {sourceIds.length > 1 && (
+                <ChoiceGroup
+                  name="gen-source"
+                  legend="Sources"
+                  value={sourceId}
+                  onChange={setSourceId}
+                  options={[
+                    { value: '', label: 'All sources' },
+                    ...sourceIds.map((id) => ({ value: id, label: id })),
+                  ]}
+                />
+              )}
 
-          <div className="gen-dialog-topic">
-            <label htmlFor="gen-topic" className="form-label">
-              What should it cover?
-            </label>
-            <textarea
-              id="gen-topic"
-              ref={topicRef}
-              className="textarea gen-dialog-textarea"
-              rows={5}
-              value={topic}
-              placeholder={`Things to try:\n${EXAMPLES[kind].map((e) => `• ${e}`).join('\n')}`}
-              onChange={(event) => setTopic(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                  event.currentTarget.form?.requestSubmit()
-                }
-              }}
-            />
-            <span className="form-help">
-              A chapter, topic, time span, file or ref; a count here overrides the {noun} setting.
-              Left empty, it covers {DEFAULT_SCOPE}.
-            </span>
-          </div>
-        </div>
+              <div className="gen-dialog-topic">
+                <label htmlFor="gen-topic" className="form-label">
+                  What should it cover?
+                </label>
+                <textarea
+                  id="gen-topic"
+                  ref={topicRef}
+                  className="textarea gen-dialog-textarea"
+                  rows={5}
+                  value={topic}
+                  placeholder={`Things to try:\n${EXAMPLES[kind].map((e) => `• ${e}`).join('\n')}`}
+                  onChange={(event) => setTopic(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                      event.currentTarget.form?.requestSubmit()
+                    }
+                  }}
+                />
+                <span className="form-help">
+                  A chapter, topic, time span, file or ref; a count here overrides the {noun}{' '}
+                  setting. Left empty, it covers {DEFAULT_SCOPE}.
+                </span>
+              </div>
+            </div>
 
-        <footer className="gen-dialog-foot">
-          <span className="gen-dialog-hint">{hint}</span>
-          <button type="button" className="btn btn--ghost" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn btn--primary" title="Generate (Ctrl+Enter)">
-            <Sparkles size={14} aria-hidden="true" />
-            <span>Generate</span>
-          </button>
-        </footer>
-      </form>
-    </dialog>
+            <footer className="gen-dialog-foot">
+              <span className="gen-dialog-hint">{hint}</span>
+              <Dialog.Close type="button" className="btn btn--ghost">
+                Cancel
+              </Dialog.Close>
+              <button type="submit" className="btn btn--primary" title="Generate (Ctrl+Enter)">
+                <Sparkles size={14} aria-hidden="true" />
+                <span>Generate</span>
+              </button>
+            </footer>
+          </form>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 }
