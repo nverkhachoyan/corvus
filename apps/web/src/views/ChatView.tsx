@@ -647,6 +647,10 @@ export function ChatView({
                   </li>
                 ))}
               </ul>
+              <p className="chat-empty-shortcuts mono">
+                <kbd className="kbd">⌘K</kbd> search code, threads &amp; library ·{' '}
+                <kbd className="kbd">?</kbd> keyboard shortcuts
+              </p>
             </div>
           )}
 

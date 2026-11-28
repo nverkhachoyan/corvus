@@ -61,20 +61,24 @@ produced or cites (right).
   then a **Threads | Sources** tab switch (the choice is remembered in
   localStorage).
   - **Threads** lists chats, newest first, grouped by day (Today, Yesterday,
-    Previous 7 days, Older). Each is one line: title and a short age (`5m`,
-    `3h`), or a pulsing dot while it answers. A turn keeps running on the
-    server when you leave its chat; the dot shows where, and the Threads tab
-    itself shows the dot while Sources is open.
+    Previous 7 days, Older), with a quick title filter input when there are
+    several threads. Each row is one line: title and a short age (`5m`, `3h`),
+    or a pulsing dot while it answers, with hover/focus actions to rename
+    inline or delete (with confirmation). A turn keeps running on the server
+    when you leave its chat; the dot shows where, and the Threads tab itself
+    shows the dot while Sources is open.
   - **Sources** shows each source as a small card: watcher bead, id, kind,
     branch · HEAD · uncommitted count, files and chunks, and when it was last
-    indexed, with a re-index button. "Add or remove sources" opens the Sources
-    page.
+    indexed, with **Browse files** and **Re-index** buttons. "Add or remove
+    sources" opens the Sources page.
   - The footer holds one status line per git source (`● sysprog main 40a0210
-    ±1`, which opens the Sources tab) and the theme switch (System, Light,
-    Dark).
+    ±1`, which opens the Sources tab), the theme switch (System, Light, Dark),
+    and a keyboard shortcuts button (`?`).
 - **Top bar (48px):** the current chat's title (or `New chat`, or `Sources`).
-  On Review it reads `Library / artifact title`. On the right, a toggle for the right panel; it shows a dot
-  when a quiz or deck was saved while the Library was out of sight.
+  On Review it reads `Library / artifact title`. On the right, a quick search /
+  command palette trigger (`⌘K`) and a toggle for the right panel (`⌘\`); the
+  panel toggle shows a dot when a quiz or deck was saved while the Library was
+  out of sight.
 - **Main pane:** Chat, Review or the Sources page.
 - **Right panel** (`clamp(380px, 40%, 640px)`), beside Chat and Review only:
   - a **Library** tab, always there, with its count;
@@ -91,69 +95,79 @@ produced or cites (right).
 ## Views
 
 1. **Chat.** Messages in a single column (max ~760px). User messages sit on the
-   right in a soft-primary bubble. Assistant answers render Markdown (tables,
-   lists, code) with every `source:path#Lx-y` ref turned into a mono chip that
-   opens it in the panel's File tab. Tool calls show as one muted line each
-   (`→ search "load_buf"`), collapsed into "used 5 tools" once the answer
-   arrives. An empty thread shows four suggested prompts as cards ("Where
-   am I?", "What did I do this week?", "Review my latest code", "Quiz me on
-   this week's work"). The composer is one bordered box at the bottom: the
-   text area, then a toolbar with a provider badge (`Claude Code 2.1.332`), a
-   model picker (the provider's choices, `Default` preselected; saved per
-   thread), an effort picker, a fast toggle, and a round send button that
-   becomes stop while a turn runs. The text area takes focus again when a turn
-   ends. Each answer shows the model that actually produced it as a small mono
-   label. When a turn saves a quiz or deck, the answer shows a soft-primary
-   link to it ("QUIZ · title · Take →"), and it appears at the top of the
-   Library tab straight away.
+   right in a soft-primary bubble with hover Copy and Edit-in-composer actions.
+   Assistant answers render Markdown (tables, lists, syntax-highlighted code
+   blocks with language tags and one-click Copy) with every `source:path#Lx-y`
+   ref turned into a mono chip that previews the cited lines on hover and opens
+   them in the panel's File tab on click. Hovering an assistant message reveals
+   Copy, Quiz on cited refs, and Regenerate actions. Tool calls show as one
+   muted line each (`→ search "load_buf"`), collapsed into "Used 5 tools" once
+   the answer arrives. An empty thread shows four suggested prompts as cards
+   ("Where am I?", "What did I do this week?", "Review my latest code", "Quiz
+   me on this week's work"). The composer is one bordered box at the bottom:
+   the text area, then a toolbar with a provider badge (`Claude Code`), a model
+   picker (sticky last-used choice for new chats; saved per thread), an effort
+   picker, a fast toggle, and a round send button that becomes stop while a
+   turn runs. The text area takes focus again when a turn ends. Each answer
+   shows the model that actually produced it as a small mono label. When a turn
+   saves a quiz or deck, the answer shows a soft-primary link to it ("QUIZ ·
+   title · Take →"), and it appears at the top of the Library tab straight away.
 2. **Library** (panel tab). At the top, one tool tile per kind Corvus can
    make, after Gemini Notebook's Studio: **Quiz** and **Flashcards**, each an
-   icon, a name and a one-line hint. A tile opens the Generate dialog (below).
-   New kinds get a tile only when Corvus can make them (audio, slides and mind
-   maps are non-goals).
+   icon, a name and a one-line hint, plus an All / Quizzes / Flashcards filter
+   bar once both kinds exist. A tile opens the Generate dialog (below). New
+   kinds get a tile only when Corvus can make them (audio, slides and mind maps
+   are non-goals).
    Below, one list of quizzes and decks, newest first. It is not grouped by the
    chat that made them; that link only shows in the Review header. Each row
-   shows its kind's icon,
-   title (two lines at most), item count, last quiz score or "not taken", and
-   age; hovering shows the scope. A row opens Review, and the one under review
-   is highlighted. Delete sits on each row (shown on hover or focus) and asks
-   first.
-3. **File** (panel tab). The path on the first line (it drops leading folders
-   before the file name when space is short), then the ref and line count with
-   **Quiz**, **Cards** and **Copy ref**. Line-numbered mono text with the cited
-   range highlighted and scrolled into view. Read-only. Quiz and Cards open the
-   Generate dialog with the ref as the topic.
+   shows its kind's icon, title (two lines at most), item count, last quiz
+   score or "not taken", age, and a subtle `stale` badge when any cited source
+   file has changed on disk since generation; hovering shows the scope. A row
+   opens Review, and the one under review is highlighted. Delete sits on each
+   row (shown on hover or focus) and asks first.
+3. **File** (panel tab). Clickable path breadcrumbs (dropping leading folders
+   when space is short) with a language badge, then the effective ref and line
+   count with **Ask**, **Quiz**, **Cards** and **Copy**. Syntax-highlighted,
+   line-numbered mono text with the cited range highlighted and scrolled into
+   view. Clicking a line number selects it; Shift+clicking selects a line range
+   so Ask, Quiz, Cards and Copy target those exact lines. Clicking any parent
+   folder in the breadcrumb—or "Browse files" on a source card—opens an inline
+   directory browser with filter-as-you-type. Read-only.
 4. **Review** (`#/review/:id`), in the main pane with the panel beside it.
    Header with kind, title, scope, model and age (linking to its chat); a
-   `FROM` strip of the cited files with their short versions, which open in the
-   File tab. A quiz shows every question at once with lettered choices; Submit
-   stores an attempt and reveals right/wrong, explanations and citation chips;
-   past attempt scores are listed below. A deck shows one card at a time: Space
-   reveals the back (with citations), ← / → move between cards. No spaced
-   repetition in v1. Leaving (after a delete, say) returns to the chat or page
-   you were on before opening it, not to the chat that made the artifact.
-5. **Generate dialog** (a native `<dialog>`, after Gemini Notebook's
-   generation modal). Header with the kind's icon and name and a close button.
-   Pill choices: **Number of questions / cards** (Fewer with its count,
-   Standard, More with its count) and **Difficulty** (Easy, Medium, Hard), with
-   Standard and Medium preselected, plus **Sources** (All, or one) when there
-   is more than one source. Then "What should it cover?", a text area whose
-   placeholder lists things to try; left empty it covers this week's work, and
-   a count written there wins over the setting. The footer says where it runs
-   ("Runs in this chat" or "Starts a new chat") beside Cancel and Generate
-   (Ctrl+Enter). Generate turns the choices into one chat message
-   (`generateRequest`) and sends it; generation always goes through the agent,
-   and there is no separate generate endpoint. Esc, the close button or a
-   backdrop click closes it. Question types, images, language and "generate
-   later" are left out: quizzes are multiple choice, and there are no
-   background jobs.
-6. **Sources** (`#/sources`), for the rare changes. A table: id, kind, root
+   `FROM` strip of the cited files with their short versions (marked `changed`
+   or `missing` when live disk versions diverge from recorded provenance, with
+   a one-click Regenerate banner). A quiz has a sticky question jump strip,
+   optional choice shuffling, keyboard shortcuts (`J`/`K` between questions,
+   `1`–`4` or `A`–`D` to pick, `Enter` to submit), local "Retake missed
+   questions only" drill mode, and clickable past attempt chips to inspect
+   previous runs. A flashcard deck shows a progress bar, one card at a time
+   (`Space` flips, `←`/`→` or `K`/`J` move, `S` shuffles), and session
+   self-grading (`1` Review again / `2` Got it) with a missed-cards drill at
+   the end of a pass. Leaving returns to the chat or page you were on before
+   opening it.
+5. **Command palette (`⌘K`) and keyboard shortcuts (`?`).** `⌘K` opens a quick
+   switcher across threads, library items, actions, and live FTS5 trigram code
+   search across all registered sources. `?` opens the keyboard shortcut reference.
+6. **Generate dialog** (a native dialog). Header with the kind's icon and name
+   and a close button. Pill choices: **Number of questions / cards** (Fewer
+   with its count, Standard, More with its count) and **Difficulty** (Easy,
+   Medium, Hard), with Standard and Medium preselected, plus **Sources** (All,
+   or one) when there is more than one source. Then "What should it cover?", a
+   text area whose placeholder lists things to try; left empty it covers this
+   week's work, and a count written there wins over the setting. The footer
+   says where it runs ("Runs in this chat" or "Starts a new chat") beside
+   Cancel and Generate (Ctrl+Enter). Generate turns the choices into one chat
+   message (`generateRequest`) and sends it; generation always goes through the
+   agent, and there is no separate generate endpoint. Esc, the close button or
+   a backdrop click closes it.
+7. **Sources** (`#/sources`), for the rare changes. A table: id, kind, root
    path, branch and HEAD, file and chunk counts, last indexed, and actions
    (re-index, remove). "Add source" opens a small form: id, path, ignore globs,
    role globs. The right panel is hidden here.
 
-## Not in the UI (v1)
+## Not in the UI
 
 Notebooks, accounts, avatars, notifications, settings pages, sampling knobs
-(temperature and the like), embeddings or throughput stats, podcasts, command
-palette, pagination, spaced repetition, and stale-artifact warnings.
+(temperature and the like), embeddings or throughput stats, podcasts,
+pagination, and persistent FSRS spaced repetition.
