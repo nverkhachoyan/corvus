@@ -1,0 +1,73 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import type { DatabaseSync } from 'node:sqlite'
+
+interface MigrationFile {
+  number: number
+  filename: string
+}
+
+export function migrate(
+  db: DatabaseSync,
+  migrationsDir: URL = new URL('./migrations/', import.meta.url),
+): void {
+  const entries = readdirSync(migrationsDir)
+  const sqlFiles = entries.filter((name) => name.endsWith('.sql'))
+
+  const migrationFiles: MigrationFile[] = []
+  for (const filename of sqlFiles) {
+    const match = filename.match(/^(\d+)-.*\.sql$/)
+    if (!match?.[1]) {
+      throw new Error(`Invalid migration filename format: ${filename}`)
+    }
+    const number = Number.parseInt(match[1], 10)
+    migrationFiles.push({ number, filename })
+  }
+
+  migrationFiles.sort((a, b) => a.number - b.number)
+
+  for (let i = 0; i < migrationFiles.length; i++) {
+    const current = migrationFiles[i]
+    if (!current) continue
+    const expected = i + 1
+    if (i > 0) {
+      const prev = migrationFiles[i - 1]
+      if (prev && current.number === prev.number) {
+        throw new Error(
+          `Duplicate migration number: ${current.number} (${prev.filename} and ${current.filename})`,
+        )
+      }
+    }
+    if (current.number !== expected) {
+      throw new Error(
+        `Migration numbering gap: expected ${expected}, got ${current.number} (${current.filename})`,
+      )
+    }
+  }
+
+  const userVersionRow = db.prepare('PRAGMA user_version').get()
+  let currentVersion = 0
+  if (
+    userVersionRow &&
+    typeof userVersionRow === 'object' &&
+    'user_version' in userVersionRow &&
+    typeof userVersionRow.user_version === 'number'
+  ) {
+    currentVersion = userVersionRow.user_version
+  }
+
+  for (const m of migrationFiles) {
+    if (m.number <= currentVersion) {
+      continue
+    }
+    const sql = readFileSync(new URL(m.filename, migrationsDir), 'utf-8')
+    db.exec('BEGIN')
+    try {
+      db.exec(sql)
+      db.exec(`PRAGMA user_version = ${m.number}`)
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
+}

@@ -17,7 +17,7 @@ results for the study repo, including a file edited seconds earlier, and
 
 Agenda (one commit or a few per item):
 
-- [ ] `store/`: open `data/corvus.db`, migration runner, first migration
+- [x] `store/`: open `data/corvus.db`, migration runner, first migration
 - [ ] `sources/`: refs, path safety, folder source, tests
 - [ ] `sources/`: git source (`list`, `read`, `version`, `changesSince`), tests
       against a temporary repo

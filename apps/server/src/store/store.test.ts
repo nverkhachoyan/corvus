@@ -1,0 +1,139 @@
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { pathToFileURL } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { migrate, openDb, openMemoryDb } from './index.ts'
+
+describe('store', () => {
+  it('fresh migrate sets user_version to 1', () => {
+    const db = new DatabaseSync(':memory:')
+    migrate(db)
+    const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
+    expect(row.user_version).toBe(1)
+    db.close()
+  })
+
+  it('running migrate twice is a no-op', () => {
+    const db = new DatabaseSync(':memory:')
+    migrate(db)
+    migrate(db)
+    const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
+    expect(row.user_version).toBe(1)
+    db.close()
+  })
+
+  it('openDb on a temp dir creates corvus.db', () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'corvus-test-'))
+    try {
+      const db = openDb(tempDir)
+      const dbPath = join(tempDir, 'corvus.db')
+      expect(existsSync(dbPath)).toBe(true)
+
+      const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
+      expect(row.user_version).toBe(1)
+
+      const journalMode = db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
+      expect(journalMode.journal_mode.toLowerCase()).toBe('wal')
+
+      const foreignKeys = db.prepare('PRAGMA foreign_keys').get() as { foreign_keys: number }
+      expect(foreignKeys.foreign_keys).toBe(1)
+
+      db.close()
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true })
+    }
+  })
+
+  it('syncs chunks with chunks_fts and handles updates and cascade deletes', () => {
+    const db = openMemoryDb()
+
+    db.prepare(`
+      INSERT INTO sources (id, kind, root_path)
+      VALUES (?, ?, ?)
+    `).run('src-1', 'git', '/path/to/repo')
+
+    db.prepare(`
+      INSERT INTO chunks (id, source_id, path, start_line, end_line, version, role, heading, text)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      1,
+      'src-1',
+      'src/file.c',
+      1,
+      10,
+      'v1',
+      'work',
+      'File Header',
+      'struct stat sb;\nsb.st_ino = 42;\n',
+    )
+
+    const searchResult = db
+      .prepare('SELECT rowid, text, path, heading FROM chunks_fts WHERE chunks_fts MATCH ?')
+      .all('"st_ino"') as Array<{ rowid: number; text: string; path: string; heading: string }>
+
+    expect(searchResult.length).toBe(1)
+    expect(searchResult[0]?.rowid).toBe(1)
+    expect(searchResult[0]?.path).toBe('src/file.c')
+
+    db.prepare('UPDATE chunks SET text = ? WHERE id = ?').run(
+      'struct stat sb;\nsb.st_dev = 99;\n',
+      1,
+    )
+
+    const afterUpdateOld = db
+      .prepare('SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH ?')
+      .all('"st_ino"')
+    expect(afterUpdateOld.length).toBe(0)
+
+    const afterUpdateNew = db
+      .prepare('SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH ?')
+      .all('"st_dev"')
+    expect(afterUpdateNew.length).toBe(1)
+
+    db.prepare('DELETE FROM sources WHERE id = ?').run('src-1')
+
+    const chunksCount = db.prepare('SELECT count(*) as count FROM chunks').get() as {
+      count: number
+    }
+    expect(chunksCount.count).toBe(0)
+
+    const ftsCount = db
+      .prepare('SELECT count(*) as count FROM chunks_fts WHERE chunks_fts MATCH ?')
+      .get('"st_dev"') as { count: number }
+    expect(ftsCount.count).toBe(0)
+
+    db.close()
+  })
+
+  it('throws an error if migration numbering has duplicates', () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'corvus-migrations-dup-'))
+    try {
+      writeFileSync(join(tempDir, '0001-a.sql'), 'CREATE TABLE a (id INT);')
+      writeFileSync(join(tempDir, '0001-b.sql'), 'CREATE TABLE b (id INT);')
+
+      const db = new DatabaseSync(':memory:')
+      const dirUrl = pathToFileURL(tempDir.endsWith('/') ? tempDir : `${tempDir}/`)
+      expect(() => migrate(db, dirUrl)).toThrow(/Duplicate migration number/)
+      db.close()
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true })
+    }
+  })
+
+  it('throws an error if migration numbering has gaps', () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'corvus-migrations-gap-'))
+    try {
+      writeFileSync(join(tempDir, '0001-a.sql'), 'CREATE TABLE a (id INT);')
+      writeFileSync(join(tempDir, '0003-c.sql'), 'CREATE TABLE c (id INT);')
+
+      const db = new DatabaseSync(':memory:')
+      const dirUrl = pathToFileURL(tempDir.endsWith('/') ? tempDir : `${tempDir}/`)
+      expect(() => migrate(db, dirUrl)).toThrow(/Migration numbering gap/)
+      db.close()
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true })
+    }
+  })
+})
