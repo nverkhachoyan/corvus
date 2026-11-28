@@ -1,11 +1,13 @@
 import type { ProviderDto } from '@corvus/shared'
 import { readStored, writeStored } from './storage.ts'
 
+const PROVIDER_KEY = 'corvus.prefs.provider'
 const MODEL_KEY = 'corvus.prefs.model'
 const EFFORT_KEY = 'corvus.prefs.effort'
 const FAST_KEY = 'corvus.prefs.fastMode'
 
 export type ModelPrefs = {
+  provider: string | null
   model: string
   effort: string
   fastMode: boolean
@@ -13,6 +15,7 @@ export type ModelPrefs = {
 
 export function readModelPrefs(): ModelPrefs {
   return {
+    provider: readStored(PROVIDER_KEY) || null,
     model: readStored(MODEL_KEY) || 'default',
     effort: readStored(EFFORT_KEY) || 'default',
     fastMode: readStored(FAST_KEY) === 'true',
@@ -20,9 +23,24 @@ export function readModelPrefs(): ModelPrefs {
 }
 
 export function writeModelPrefs(prefs: ModelPrefs): void {
+  if (prefs.provider) {
+    writeStored(PROVIDER_KEY, prefs.provider)
+  }
   writeStored(MODEL_KEY, prefs.model)
   writeStored(EFFORT_KEY, prefs.effort)
   writeStored(FAST_KEY, prefs.fastMode ? 'true' : 'false')
+}
+
+/** Picks the preferred provider if available, otherwise the first available provider. */
+export function resolveProvider(
+  preferredId: string | null | undefined,
+  providers: readonly ProviderDto[],
+): ProviderDto | null {
+  if (preferredId) {
+    const match = providers.find((p) => p.id === preferredId && p.available)
+    if (match) return match
+  }
+  return providers.find((p) => p.available) ?? null
 }
 
 /** Clamps saved preferences against the active provider's supported models and capabilities. */
@@ -30,7 +48,9 @@ export function resolvePrefsForProvider(
   prefs: ModelPrefs,
   provider: ProviderDto | null,
 ): ModelPrefs {
-  if (!provider || provider.models.length === 0) return prefs
+  if (!provider || provider.models.length === 0) {
+    return { ...prefs, provider: provider?.id ?? prefs.provider }
+  }
   const modelOpt =
     provider.models.find((m) => m.id === prefs.model) ??
     provider.models.find((m) => m.id === 'default')
@@ -40,5 +60,5 @@ export function resolvePrefsForProvider(
       ? prefs.effort
       : 'default'
   const fastMode = prefs.fastMode && Boolean(modelOpt?.fastMode) && !provider.fastModeUnavailable
-  return { model, effort, fastMode }
+  return { provider: provider.id, model, effort, fastMode }
 }

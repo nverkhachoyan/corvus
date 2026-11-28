@@ -89,8 +89,8 @@ produced or cites (right).
 - **Below 1100px** the panel becomes a drawer over the main pane with a
   backdrop: closed by default, opened by the toggle or a ref, closed by the
   backdrop or Esc. **Below 820px** the rail is a drawer too (☰ in the top
-  bar), the panel takes the whole screen, and the composer toolbar shows the
-  provider as a bead with a tooltip so it stays on one line.
+  bar), the panel takes the whole screen, and the composer toolbar trims the
+  provider and model picker labels so controls stay compact.
 
 ## Views
 
@@ -105,10 +105,13 @@ produced or cites (right).
    the answer arrives. An empty thread shows four suggested prompts as cards
    ("Where am I?", "What did I do this week?", "Review my latest code", "Quiz
    me on this week's work"). The composer is one bordered box at the bottom:
-   the text area, then a toolbar with a provider badge (`Claude Code`), a model
-   picker (sticky last-used choice for new chats; saved per thread), an effort
-   picker, a fast toggle, and a round send button that becomes stop while a
-   turn runs. The text area takes focus again when a turn ends. Each answer
+   the text area, then a toolbar with a provider selector (showing all
+   registered harness providers—Claude Code, Codex, Gemini CLI, Grok CLI—with
+   live availability beads and version or unavailable reason; sticky last-used
+   choice for new chats), a model picker whose choices and capabilities update
+   to match the chosen provider (saved per thread), an effort picker, a fast
+   toggle, and a round send button that becomes stop while a turn runs. The
+   text area takes focus again when a turn ends. Each answer
    shows the model that actually produced it as a small mono label. When a turn
    saves a quiz or deck, the answer shows a soft-primary link to it ("QUIZ ·
    title · Take →"), and it appears at the top of the Library tab straight away.

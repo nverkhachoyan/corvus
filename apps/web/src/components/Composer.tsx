@@ -3,16 +3,19 @@ import { Toggle } from '@base-ui/react/toggle'
 import type { ProviderDto } from '@corvus/shared'
 import { ArrowUp, Check, ChevronDown, Square, Zap } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { resolveProvider } from '../lib/prefs.ts'
 import { Hint } from './Hint.tsx'
 
 type ComposerProps = {
   streaming: boolean
   providers: readonly ProviderDto[]
   statusLoaded: boolean
+  selectedProviderId: string | null
   selectedModel: string
   selectedEffort: string
   fastMode: boolean
   reportedModel?: string | null
+  onSelectProvider: (providerId: string) => void
   onSelectModel: (model: string) => void
   onSelectEffort: (effort: string) => void
   onToggleFastMode: () => void
@@ -22,19 +25,28 @@ type ComposerProps = {
   draft?: { id: number; text: string } | null
 }
 
-function formatProviderLabel(provider: ProviderDto): string {
+function formatProviderDetail(provider: ProviderDto): string {
   const detail = provider.detail.trim()
-  if (!detail) return provider.label
-
+  if (!detail) return provider.available ? 'Available' : 'Unavailable'
   const suffix = `(${provider.label})`
   if (detail.endsWith(suffix)) {
     const version = detail.slice(0, detail.length - suffix.length).trim()
-    return version ? `${provider.label} ${version}` : provider.label
+    return version || detail
   }
-  if (detail.toLowerCase().startsWith(provider.label.toLowerCase())) {
-    return detail
-  }
-  return `${provider.label} ${detail}`
+  return detail
+}
+
+function formatProviderTooltip(provider: ProviderDto, reportedModel?: string | null): string {
+  const detail = formatProviderDetail(provider)
+  const base =
+    detail.toLowerCase().startsWith(provider.label.toLowerCase()) || detail === 'Available'
+      ? provider.label === detail
+        ? provider.label
+        : detail === 'Available'
+          ? provider.label
+          : detail
+      : `${provider.label} ${detail}`
+  return reportedModel ? `${base} · ${reportedModel}` : base
 }
 
 type PickerOption = { value: string; label: string; note?: string }
@@ -96,21 +108,105 @@ function ComposerSelect({
   )
 }
 
-function formatProviderBadge(provider: ProviderDto, reportedModel?: string | null): string {
-  if (reportedModel) {
-    return `${provider.label} · ${reportedModel}`
-  }
-  return formatProviderLabel(provider)
+function ProviderSelect({
+  providers,
+  activeProvider,
+  reportedModel,
+  disabled,
+  onChange,
+}: {
+  providers: readonly ProviderDto[]
+  activeProvider: ProviderDto | null
+  reportedModel?: string | null
+  disabled: boolean
+  onChange: (providerId: string) => void
+}) {
+  const items = providers.map((p) => ({ value: p.id, label: p.label }))
+  const triggerTooltip = activeProvider
+    ? formatProviderTooltip(activeProvider, reportedModel)
+    : 'No available provider detected — click to inspect'
+
+  return (
+    <Select.Root
+      value={activeProvider?.id ?? null}
+      items={items}
+      disabled={disabled}
+      onValueChange={(next) => {
+        if (next !== null) onChange(next)
+      }}
+    >
+      <Hint label={triggerTooltip} side="top" align="start">
+        <Select.Trigger
+          className={`model-picker provider-picker mono ${activeProvider ? '' : 'provider-picker--none'}`}
+          aria-label="Provider"
+        >
+          <span
+            className={`status-bead ${activeProvider ? 'status-bead--success' : 'status-bead--danger'}`}
+            aria-hidden="true"
+          />
+          <span className="model-picker-value provider-picker-label">
+            {activeProvider ? activeProvider.label : 'No provider'}
+          </span>
+          <Select.Icon className="model-picker-icon">
+            <ChevronDown size={11} aria-hidden="true" />
+          </Select.Icon>
+        </Select.Trigger>
+      </Hint>
+      <Select.Portal>
+        <Select.Positioner side="top" align="start" sideOffset={6} className="select-positioner">
+          <Select.Popup className="select-popup provider-select-popup">
+            <Select.List className="select-list">
+              {providers.map((provider) => {
+                const detail = formatProviderDetail(provider)
+                return (
+                  <Select.Item
+                    key={provider.id}
+                    value={provider.id}
+                    disabled={!provider.available}
+                    className={`select-item provider-select-item ${provider.available ? '' : 'select-item--disabled'}`}
+                    title={detail}
+                  >
+                    <span className="select-item-indicator">
+                      {provider.available ? (
+                        <Select.ItemIndicator>
+                          <Check size={12} aria-hidden="true" />
+                        </Select.ItemIndicator>
+                      ) : null}
+                    </span>
+                    <span className="select-item-content">
+                      <span className="provider-select-head">
+                        <span
+                          className={`status-bead ${provider.available ? 'status-bead--success' : 'status-bead--muted'}`}
+                          aria-hidden="true"
+                        />
+                        <Select.ItemText className="mono">{provider.label}</Select.ItemText>
+                        {!provider.available && (
+                          <span className="provider-select-badge mono">Unavailable</span>
+                        )}
+                      </span>
+                      <span className="select-item-note">{detail}</span>
+                    </span>
+                  </Select.Item>
+                )
+              })}
+            </Select.List>
+          </Select.Popup>
+        </Select.Positioner>
+      </Select.Portal>
+    </Select.Root>
+  )
 }
 
 export function Composer({
   streaming,
   providers,
   statusLoaded,
+  selectedProviderId,
   selectedModel,
   selectedEffort,
   fastMode,
   reportedModel,
+  onSelectProvider,
   onSelectModel,
   onSelectEffort,
   onToggleFastMode,
@@ -141,27 +237,20 @@ export function Composer({
     })
   }, [draft])
 
-  const activeProvider = providers.find((provider) => provider.available) ?? null
-  const providerBadgeText = activeProvider
-    ? formatProviderBadge(activeProvider, reportedModel)
-    : undefined
+  const activeProvider = resolveProvider(selectedProviderId, providers)
   const currentModelOption =
     activeProvider?.models.find((m) => m.id === selectedModel) ??
     activeProvider?.models.find((m) => m.id === 'default')
-  const unavailableDetail =
-    !activeProvider && providers.length > 0
-      ? providers.map((p) => `${p.label}: ${p.detail}`).join(' · ')
-      : null
   const fastDisabled = streaming || Boolean(activeProvider?.fastModeUnavailable)
   const fastHint =
     activeProvider?.fastModeUnavailable ??
     'Fast mode: faster output at a higher cost (may use extra usage on subscriptions)'
 
-  const canSend = !streaming && text.trim().length > 0
+  const canSend = !streaming && activeProvider !== null && text.trim().length > 0
 
   function submitText(value: string): void {
     const trimmed = value.trim()
-    if (trimmed.length === 0 || streaming) return
+    if (trimmed.length === 0 || streaming || activeProvider === null) return
     onSend(trimmed)
     setText('')
     if (textareaRef.current) {
@@ -211,36 +300,23 @@ export function Composer({
 
           <div className="composer-bar">
             <div className="composer-bar-left">
-              {activeProvider ? (
-                <Hint label={providerBadgeText} side="top" align="start">
-                  <span
-                    className="provider-badge provider-badge--status"
-                    // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable tooltip trigger when text hides on narrow screens
-                    tabIndex={0}
-                    role="status"
-                    aria-label={providerBadgeText}
-                  >
-                    <span className="status-bead status-bead--success" aria-hidden="true" />
-                    <span className="mono provider-badge-text">{providerBadgeText}</span>
-                  </span>
-                </Hint>
+              {providers.length > 0 ? (
+                <ProviderSelect
+                  providers={providers}
+                  activeProvider={activeProvider}
+                  reportedModel={reportedModel}
+                  disabled={streaming}
+                  onChange={onSelectProvider}
+                />
               ) : (
                 <div className="provider-badge">
                   {statusLoaded ? (
                     <div className="provider-unavailable" role="status">
                       <span className="status-bead status-bead--danger" aria-hidden="true" />
                       <span className="provider-unavailable-title">No provider available</span>
-                      {unavailableDetail && (
-                        <span
-                          className="provider-unavailable-detail mono"
-                          title={unavailableDetail}
-                        >
-                          {unavailableDetail}
-                        </span>
-                      )}
                     </div>
                   ) : (
-                    <span className="mono text-muted">Checking provider…</span>
+                    <span className="mono text-muted">Checking providers…</span>
                   )}
                 </div>
               )}
