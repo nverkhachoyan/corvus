@@ -389,7 +389,7 @@ export function createClaudeCodeProvider(opts: ClaudeCodeProviderOptions): ChatP
           corvus: {
             command: opts.mcp.command,
             args: opts.mcp.args,
-            env: opts.mcp.env,
+            env: { ...opts.mcp.env, ...input.mcpEnv },
           },
         },
       })

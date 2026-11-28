@@ -22,6 +22,8 @@ export type TurnInput = {
   /** An effort level from the model's `efforts`; omitted means the provider's default. */
   effort?: string
   fastMode?: boolean
+  /** Extra environment for this turn's MCP server (e.g. the thread id for save tools). */
+  mcpEnv?: Record<string, string>
   signal?: AbortSignal
 }
 

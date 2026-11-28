@@ -103,7 +103,9 @@ describe('buildDigest', () => {
 
   it('handles no sources', async () => {
     const db = openMemoryDb()
-    const digest = await buildDigest(db, (id) => loadSource(db, id))
-    expect(digest.text).toBe('No sources are registered yet.')
+    const digest = await buildDigest(db, (id) => loadSource(db, id), {
+      now: new Date(2026, 10, 27, 9),
+    })
+    expect(digest.text).toBe('Today is Friday 2026-11-27. No sources are registered yet.')
   })
 })

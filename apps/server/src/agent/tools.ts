@@ -1,6 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
+import { getThread } from '../chat/threads.ts'
 import { formatLines } from '../format.ts'
+import type { ArtifactOrigin } from '../generators/index.ts'
+import { saveFlashcardsInput, saveGenerated, saveQuizInput } from '../generators/index.ts'
 import { search } from '../index/search.ts'
 import { getSource, listSources, loadSource } from '../registry.ts'
 import type { Changes, Source } from '../sources/index.ts'
@@ -9,12 +12,16 @@ import { formatRef, parseRef } from '../sources/index.ts'
 export type ToolContext = {
   db: DatabaseSync
   loadSource: (id: string) => Promise<Source>
+  /** Who is generating: the chat thread and requested model, when Corvus started the session. */
+  origin: ArtifactOrigin
 }
 
 export type CorvusTool<S extends z.ZodRawShape = z.ZodRawShape> = {
   name: string
   description: string
   input: S
+  /** False for tools that write to Corvus's store (never to a source). Default true. */
+  readOnly?: boolean
   run(ctx: ToolContext, args: z.infer<z.ZodObject<S>>): Promise<string>
 }
 
@@ -27,10 +34,14 @@ const DEFAULT_CHANGES_LIMIT = 10
 const MAX_CHANGES_LIMIT = 50
 const SOURCE_ID_RE = /^[a-z0-9][a-z0-9-]*$/
 
-export function createToolContext(db: DatabaseSync): ToolContext {
+export function createToolContext(
+  db: DatabaseSync,
+  origin: ArtifactOrigin = { threadId: null, model: null },
+): ToolContext {
   const cache = new Map<string, Promise<Source>>()
   return {
     db,
+    origin,
     loadSource(id: string): Promise<Source> {
       const existing = cache.get(id)
       if (existing) {
@@ -72,6 +83,7 @@ function defineTool<S extends z.ZodRawShape>(tool: CorvusTool<S>): CorvusTool<z.
     name: tool.name,
     description: tool.description,
     input: tool.input,
+    readOnly: tool.readOnly ?? true,
     run(ctx: ToolContext, args: Record<string, unknown>): Promise<string> {
       const parsed = schema.parse(args)
       return tool.run(ctx, parsed)
@@ -495,10 +507,97 @@ const recentChangesTool = defineTool({
   },
 })
 
+function originFor(ctx: ToolContext): ArtifactOrigin {
+  // The thread may have been deleted while the session ran; don't fail the save over it.
+  const threadId =
+    ctx.origin.threadId !== null && getThread(ctx.db, ctx.origin.threadId)
+      ? ctx.origin.threadId
+      : null
+  return { threadId, model: ctx.origin.model }
+}
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`
+}
+
+function savedMessage(
+  kind: string,
+  title: string,
+  items: string,
+  result: { id: string; provenance: { sourceId: string; path: string; version: string }[] },
+): string {
+  const files = result.provenance.map(
+    (p) => `  ${p.sourceId}:${p.path} @ ${p.version.slice(0, 12)}`,
+  )
+  return [
+    `Saved ${kind} "${title}" with ${items} (id ${result.id}).`,
+    `Provenance (${plural(result.provenance.length, 'file')}):`,
+    ...files,
+    'The learner can take it from the Library. Do not repeat the answers in chat.',
+  ].join('\n')
+}
+
+function notSaved(errors: string[]): never {
+  throw new Error(
+    `Not saved: ${plural(errors.length, 'citation')} could not be verified. ` +
+      'Fix or drop them (read the file to get correct line numbers) and call again.\n' +
+      errors.map((e) => `- ${e}`).join('\n'),
+  )
+}
+
+const saveQuizTool = defineTool({
+  name: 'save_quiz',
+  description:
+    "Save a multiple-choice quiz on the learner's material to Corvus's library (never to a source). " +
+    'Gather and read the material first; every question must be answerable from lines you read and ' +
+    'cite them. Citations are checked against the live files and their versions recorded, so ' +
+    'an invalid ref rejects the whole save with a list of what to fix.',
+  input: saveQuizInput,
+  readOnly: false,
+  async run(ctx, args) {
+    const result = await saveGenerated(
+      ctx.db,
+      ctx.loadSource,
+      {
+        kind: 'quiz',
+        title: args.title,
+        scope: args.scope,
+        payload: { questions: args.questions },
+      },
+      originFor(ctx),
+    )
+    if (!result.ok) notSaved(result.errors)
+    return savedMessage('quiz', args.title, plural(args.questions.length, 'question'), result)
+  },
+})
+
+const saveFlashcardsTool = defineTool({
+  name: 'save_flashcards',
+  description:
+    "Save a flashcard deck on the learner's material to Corvus's library (never to a source). " +
+    'Gather and read the material first; every card must be grounded in lines you read and cite ' +
+    'them. Citations are checked against the live files and their versions recorded, so an ' +
+    'invalid ref rejects the whole save with a list of what to fix.',
+  input: saveFlashcardsInput,
+  readOnly: false,
+  async run(ctx, args) {
+    const result = await saveGenerated(
+      ctx.db,
+      ctx.loadSource,
+      { kind: 'flashcards', title: args.title, scope: args.scope, payload: { cards: args.cards } },
+      originFor(ctx),
+    )
+    if (!result.ok) notSaved(result.errors)
+    return savedMessage('flashcard deck', args.title, plural(args.cards.length, 'card'), result)
+  },
+})
+
 export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   sourcesTool,
   searchTool,
   readTool,
   listTool,
   recentChangesTool,
+  saveQuizTool,
+  saveFlashcardsTool,
 ]

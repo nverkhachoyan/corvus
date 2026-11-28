@@ -4,12 +4,14 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { ToolContext } from '../agent/tools.ts'
 import { corvusTools, createToolContext } from '../agent/tools.ts'
+import type { ArtifactOrigin } from '../generators/index.ts'
 import { listSources } from '../registry.ts'
 import type { Watcher } from '../watch/index.ts'
 import { watchSource } from '../watch/index.ts'
 
 export type RunMcpStdioOptions = {
   signal?: AbortSignal
+  origin?: ArtifactOrigin
   stdin?: Readable
   stdout?: Writable
 }
@@ -27,9 +29,9 @@ export function createMcpServer(ctx: ToolContext): McpServer {
         description: tool.description,
         inputSchema: tool.input,
         annotations: {
-          readOnlyHint: true,
+          readOnlyHint: tool.readOnly !== false,
           destructiveHint: false,
-          idempotentHint: true,
+          idempotentHint: tool.readOnly !== false,
           openWorldHint: false,
         },
       },
@@ -52,7 +54,7 @@ export function createMcpServer(ctx: ToolContext): McpServer {
 }
 
 export async function runMcpStdio(db: DatabaseSync, opts?: RunMcpStdioOptions): Promise<void> {
-  const ctx = createToolContext(db)
+  const ctx = createToolContext(db, opts?.origin)
   const watchers: Watcher[] = []
   const server = createMcpServer(ctx)
   const stdin = opts?.stdin ?? process.stdin

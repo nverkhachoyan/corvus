@@ -7,6 +7,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createToolContext } from '../agent/tools.ts'
+import { createThread } from '../chat/threads.ts'
+import { getArtifact, listArtifacts } from '../generators/index.ts'
 import { indexSource } from '../index/indexer.ts'
 import { addSource } from '../registry.ts'
 import { openDb, openMemoryDb } from '../store/index.ts'
@@ -41,7 +43,7 @@ afterEach(async () => {
 })
 
 describe('mcp server (InMemoryTransport)', () => {
-  it('lists all five tools with input schemas, runs search, and handles bad refs safely', async () => {
+  it('lists all tools with input schemas, runs search, and handles bad refs safely', async () => {
     const db = openMemoryDb()
     const folderDir = await makeTempDir('corvus-mcp-mem-')
     await writeFile(
@@ -61,7 +63,17 @@ describe('mcp server (InMemoryTransport)', () => {
     try {
       const { tools } = await client.listTools()
       const names = tools.map((t) => t.name).sort()
-      expect(names).toEqual(['list', 'read', 'recent_changes', 'search', 'sources'])
+      expect(names).toEqual([
+        'list',
+        'read',
+        'recent_changes',
+        'save_flashcards',
+        'save_quiz',
+        'search',
+        'sources',
+      ])
+      expect(tools.find((t) => t.name === 'read')?.annotations?.readOnlyHint).toBe(true)
+      expect(tools.find((t) => t.name === 'save_quiz')?.annotations?.readOnlyHint).toBe(false)
 
       for (const tool of tools) {
         expect(tool.description).toBeTruthy()
@@ -99,6 +111,7 @@ describe('mcp server (InMemoryTransport)', () => {
 
     const server = createMcpServer({
       db,
+      origin: { threadId: null, model: null },
       async loadSource() {
         throw new Error('boom from loadSource')
       },
@@ -114,6 +127,59 @@ describe('mcp server (InMemoryTransport)', () => {
       const result = await client.callTool({ name: 'sources', arguments: {} })
       expect(result.isError).toBe(true)
       expect(firstText(result).length).toBeGreaterThan(0)
+    } finally {
+      await client.close()
+      await server.close()
+    }
+  })
+
+  it('saves a quiz through save_quiz with origin and provenance, and rejects bad citations', async () => {
+    const db = openMemoryDb()
+    const folderDir = await makeTempDir('corvus-mcp-save-')
+    await writeFile(join(folderDir, 'fs.md'), '# Inodes\n\nNames live in directories.\n')
+    await addSource(db, { id: 'notes', kind: 'folder', rootPath: folderDir })
+    const thread = createThread(db)
+
+    const server = createMcpServer(createToolContext(db, { threadId: thread.id, model: 'haiku' }))
+    const client = new Client({ name: 'corvus-test-client', version: '0.1.0' })
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
+
+    const quiz = (citation: string) => ({
+      title: 'Inodes',
+      scope: { refs: ['notes:fs.md'] },
+      questions: [
+        {
+          prompt: 'Where do file names live?',
+          choices: ['In the inode', 'In directories'],
+          answer: 1,
+          explanation: 'Directories map names to inodes.',
+          citations: [citation],
+        },
+      ],
+    })
+
+    try {
+      const bad = await client.callTool({ name: 'save_quiz', arguments: quiz('notes:fs.md#L3-9') })
+      expect(bad.isError).toBe(true)
+      expect(firstText(bad)).toMatch(/Not saved.*\n- notes:fs\.md#L3-9: line range ends past/s)
+      expect(listArtifacts(db)).toEqual([])
+
+      const invalid = await client.callTool({
+        name: 'save_quiz',
+        arguments: { ...quiz('notes:fs.md#L3'), questions: [] },
+      })
+      expect(invalid.isError).toBe(true)
+
+      const ok = await client.callTool({ name: 'save_quiz', arguments: quiz('notes:fs.md#L3') })
+      expect(ok.isError).toBeFalsy()
+      const id = /\(id ([0-9a-f-]{36})\)/.exec(firstText(ok))?.[1]
+      expect(id).toBeDefined()
+      const artifact = getArtifact(db, id ?? '')
+      expect(artifact).toMatchObject({ kind: 'quiz', model: 'haiku', threadId: thread.id })
+      expect(artifact?.provenance).toEqual([
+        { sourceId: 'notes', path: 'fs.md', version: expect.stringMatching(/^sha256:/) },
+      ])
     } finally {
       await client.close()
       await server.close()
@@ -157,6 +223,8 @@ describe('mcp stdio end-to-end', () => {
         'list',
         'read',
         'recent_changes',
+        'save_flashcards',
+        'save_quiz',
         'search',
         'sources',
       ])

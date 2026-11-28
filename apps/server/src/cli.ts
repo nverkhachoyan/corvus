@@ -809,7 +809,12 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       return 2
     }
     try {
-      await runMcpStdio(db, { signal: io.signal })
+      // Set per turn by Corvus's harness providers so saved artifacts know where they came from.
+      const origin = {
+        threadId: process.env.CORVUS_THREAD_ID || null,
+        model: process.env.CORVUS_MODEL || null,
+      }
+      await runMcpStdio(db, { signal: io.signal, origin })
     } catch (err) {
       io.err(err instanceof Error ? err.message : String(err))
       return 1

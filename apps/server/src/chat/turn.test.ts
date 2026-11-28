@@ -1,10 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { AGENT_INSTRUCTIONS } from '../agent/prompt.ts'
+import { getArtifact, saveGenerated } from '../generators/index.ts'
 import type { ChatEvent, ChatProvider, Detection, TurnInput } from '../providers/types.ts'
-import { addSource } from '../registry.ts'
+import { addSource, loadSource } from '../registry.ts'
 import { openMemoryDb } from '../store/index.ts'
 import { addMessage, createThread, getMessages, getThread, updateThread } from './threads.ts'
 import { runChatTurn } from './turn.ts'
@@ -15,7 +16,7 @@ class FakeChatProvider implements ChatProvider {
   async listModels() {
     return [
       { id: 'default', label: 'Default' },
-      { id: 'sonnet', label: 'Sonnet' },
+      { id: 'sonnet', label: 'Sonnet', resolved: 'claude-sonnet-5-5' },
     ]
   }
   calls: TurnInput[] = []
@@ -37,6 +38,52 @@ class FakeChatProvider implements ChatProvider {
 }
 
 describe('chat/turn', () => {
+  it('tells the MCP server the thread and model, and records the reported model on artifacts', async () => {
+    const db = openMemoryDb()
+    const tempDir = mkdtempSync(join(tmpdir(), 'corvus-turn-artifact-'))
+    try {
+      await addSource(db, { id: 'notes', kind: 'folder', rootPath: tempDir })
+      writeFileSync(join(tempDir, 'a.md'), '# A\n')
+      const provider = new FakeChatProvider()
+      let savedId = ''
+      provider.scriptedResponses.push(async function* (input) {
+        yield { type: 'model', model: 'claude-sonnet-5-5-20261101' }
+        // Stand-in for the CLI calling save_flashcards through MCP during the turn.
+        const result = await saveGenerated(
+          db,
+          (id) => loadSource(db, id),
+          {
+            kind: 'flashcards',
+            title: 'A',
+            scope: {},
+            payload: { cards: [{ front: 'f', back: 'b', citations: ['notes:a.md#L1'] }] },
+          },
+          {
+            threadId: input.mcpEnv?.CORVUS_THREAD_ID ?? null,
+            model: input.mcpEnv?.CORVUS_MODEL ?? null,
+          },
+        )
+        if (result.ok) savedId = result.id
+        yield { type: 'done', status: 'completed' }
+      })
+
+      const thread = createThread(db)
+      await runChatTurn(db, provider, thread.id, 'cards please', { model: 'sonnet' })
+
+      expect(provider.calls[0]?.mcpEnv).toEqual({
+        CORVUS_THREAD_ID: thread.id,
+        CORVUS_MODEL: 'claude-sonnet-5-5',
+      })
+      expect(getArtifact(db, savedId)).toMatchObject({
+        threadId: thread.id,
+        model: 'claude-sonnet-5-5-20261101',
+      })
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true })
+      db.close()
+    }
+  })
+
   it('system prompt contains the agent instructions and the digest', async () => {
     const db = openMemoryDb()
     const tempDir = mkdtempSync(join(tmpdir(), 'corvus-turn-digest-'))

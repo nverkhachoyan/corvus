@@ -11,6 +11,8 @@ export type DigestOptions = {
   /** How many recently changed progress files to excerpt, and how many tail lines of each. */
   progressFiles?: number
   progressTailLines?: number
+  /** Defaults to the current time; injectable for tests. */
+  now?: Date
 }
 
 export type Digest = {
@@ -60,11 +62,18 @@ export async function buildDigest(
     sections.push(lines.join('\n'))
   }
 
+  const today = localDate(opts.now ?? new Date())
   const text =
     sections.length === 0
-      ? 'No sources are registered yet.'
-      : `# Workspace digest\n\n${sections.join('\n\n')}`
+      ? `Today is ${today}. No sources are registered yet.`
+      : `# Workspace digest\n\nToday is ${today}.\n\n${sections.join('\n\n')}`
   return { text, heads }
+}
+
+function localDate(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const weekday = date.toLocaleDateString('en-US', { weekday: 'long' })
+  return `${weekday} ${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
 function describeCommits(changes: Changes, since: string | undefined, max: number): string[] {

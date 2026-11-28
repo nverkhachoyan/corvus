@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { buildDigest } from '../agent/digest.ts'
 import { buildSystemPrompt } from '../agent/prompt.ts'
 import { createToolContext } from '../agent/tools.ts'
+import { setArtifactModel } from '../generators/index.ts'
 import type { ChatEvent, ChatHistoryMessage, ChatProvider } from '../providers/types.ts'
 import type { Message } from './threads.ts'
 import { addMessage, getMessages, getThread, updateThread } from './threads.ts'
@@ -85,6 +86,16 @@ export async function runChatTurn(
 
   const resumeId = thread.providerSession ?? undefined
 
+  // Tell this turn's MCP server who is asking, so save_* tools can record the thread and a
+  // best guess at the model; the model is corrected below once the provider reports it.
+  const turnStartedAt = new Date().toISOString()
+  const modelOption = (await provider.listModels()).find(
+    (m) => m.id === (selectedModel ?? 'default'),
+  )
+  const mcpEnv: Record<string, string> = { CORVUS_THREAD_ID: threadId }
+  const modelGuess = modelOption?.resolved ?? selectedModel
+  if (modelGuess && modelGuess !== 'default') mcpEnv.CORVUS_MODEL = modelGuess
+
   async function executeTurn(currentResume: string | undefined): Promise<{
     text: string
     events: ChatEvent[]
@@ -108,6 +119,7 @@ export async function runChatTurn(
         model: selectedModel,
         effort: selectedEffort,
         fastMode: selectedFastMode,
+        mcpEnv,
         signal: opts?.signal,
       })) {
         if (
@@ -182,6 +194,10 @@ export async function runChatTurn(
   if (result.sessionNotFound && resumeId) {
     updateThread(db, threadId, { providerSession: null })
     result = await executeTurn(undefined)
+  }
+
+  if (result.reportedModel) {
+    setArtifactModel(db, threadId, turnStartedAt, result.reportedModel)
   }
 
   const toolEvents = result.events.filter((e) => e.type === 'tool_call' || e.type === 'tool_result')
