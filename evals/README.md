@@ -7,12 +7,12 @@ only) and by a script from milestone 2.
 ## Format
 
 ```yaml
-source: sysprog            # source id the refs below belong to
+source: sysprog # source id the refs below belong to
 questions:
   - id: short-kebab-id
     q: The question as you'd really ask it.
-    cites: [path/or/glob]  # a good answer cites at least one of these
-    tool: recent_changes   # optional: a tool the agent should use
+    cites: [path/or/glob] # a good answer cites at least one of these
+    tool: recent_changes # optional: a tool the agent should use
     note: optional hint for whoever judges the answer
 ```
 

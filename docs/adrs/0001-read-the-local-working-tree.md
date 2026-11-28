@@ -6,7 +6,7 @@
 
 ## Context
 
-The core promise is that the agent knows what the learner is doing *now*.
+The core promise is that the agent knows what the learner is doing _now_.
 A git repo can reach Corvus in two ways: Corvus clones it and pulls, or Corvus
 reads a working tree that already exists on the same machine. A clone only sees
 pushed commits. The learner works over SSH on a VM where both the repo and

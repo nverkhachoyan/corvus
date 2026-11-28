@@ -25,14 +25,14 @@ No queue, no worker process, no separate packages until a second consumer exists
 
 ## Modules (`apps/server/src/`)
 
-| Module | Owns | Depends on |
-|---|---|---|
-| `sources/` | `Source` interface, git and folder implementations, refs, path safety | — |
-| `index/` | chunking, FTS5 indexing, incremental re-index, search | `sources`, `store` |
-| `agent/` | system prompt, workspace digest, tools, chat loop | `sources`, `index`, `store`, `generators` |
-| `generators/` | quiz and flashcard generation, schemas, provenance | `sources`, `index`, `store` |
-| `store/` | SQLite connection, migrations, queries | — |
-| `http/` | routes, SSE streaming, serving the web build | everything above |
+| Module        | Owns                                                                  | Depends on                                |
+| ------------- | --------------------------------------------------------------------- | ----------------------------------------- |
+| `sources/`    | `Source` interface, git and folder implementations, refs, path safety | —                                         |
+| `index/`      | chunking, FTS5 indexing, incremental re-index, search                 | `sources`, `store`                        |
+| `agent/`      | system prompt, workspace digest, tools, chat loop                     | `sources`, `index`, `store`, `generators` |
+| `generators/` | quiz and flashcard generation, schemas, provenance                    | `sources`, `index`, `store`               |
+| `store/`      | SQLite connection, migrations, queries                                | —                                         |
+| `http/`       | routes, SSE streaming, serving the web build                          | everything above                          |
 
 Dependencies point one way. `sources` and `store` know nothing about the agent.
 
@@ -88,13 +88,13 @@ Each chat turn runs a tool loop through the AI SDK, streamed to the browser.
 
 **Tools** (all read-only except `generate`, which writes only to Corvus's store):
 
-| Tool | Returns |
-|---|---|
-| `search(query, roles?, limit?)` | ranked chunks with refs and snippets |
-| `read(ref)` | live file text, line-numbered, capped in size |
-| `list(ref)` | directory entries |
-| `recent_changes(since?)` | commits (message + file stats) and uncommitted files |
-| `generate(kind, scope, options)` | runs a generator and returns the artifact id |
+| Tool                             | Returns                                              |
+| -------------------------------- | ---------------------------------------------------- |
+| `search(query, roles?, limit?)`  | ranked chunks with refs and snippets                 |
+| `read(ref)`                      | live file text, line-numbered, capped in size        |
+| `list(ref)`                      | directory entries                                    |
+| `recent_changes(since?)`         | commits (message + file stats) and uncommitted files |
+| `generate(kind, scope, options)` | runs a generator and returns the artifact id         |
 
 **Workspace digest:** built in code at the start of each thread, with no model
 call. It holds commits since the thread's last-seen SHA, uncommitted files, and

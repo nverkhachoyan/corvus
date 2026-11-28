@@ -1,0 +1,20 @@
+{
+  "name": "corvus",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "check": "biome check . && pnpm run typecheck",
+    "typecheck": "tsc -p apps/server --noEmit",
+    "format": "biome check --write .",
+    "dev": "pnpm --filter @corvus/server dev"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2"
+  }
+}

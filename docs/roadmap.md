@@ -3,11 +3,11 @@
 Each milestone ends with a **done test** that is checked by hand against the
 real study repo. A milestone is not done until its test passes.
 
-## Milestone 0: Foundations
+## Milestone 0: Foundations ✅
 
 - [x] Vision, design, roadmap, parking lot, ADRs
 - [x] First eval question set
-- [ ] Workspace tooling: pnpm, TypeScript, Biome, `pnpm check`
+- [x] Workspace tooling: pnpm, TypeScript, Biome, `pnpm check`
 
 ## Milestone 1: Sources, index and tools from a CLI ← current
 
