@@ -118,6 +118,13 @@ export function FilePanel({ refString, onGenerate }: FilePanelProps) {
 
   return (
     <section className="file-panel" aria-label="File viewer">
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {copyState === 'copied'
+          ? 'Ref copied to clipboard'
+          : copyState === 'failed'
+            ? 'Could not copy ref'
+            : ''}
+      </span>
       <header className="file-panel-header">
         <div className="file-panel-meta">
           {/* Drawn in reverse with row-reverse, so a long path loses its leading folders, not the file name. */}

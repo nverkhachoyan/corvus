@@ -92,11 +92,11 @@ type RailSourcesProps = {
 
 /** The rail's Sources tab: what Corvus reads, how fresh it is, and re-index. */
 export function RailSources({ sources, loading, error, onRefresh, onManage }: RailSourcesProps) {
-  const [busy, setBusy] = useState<string | null>(null)
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set())
   const [notice, setNotice] = useState<{ id: string; text: string; error: boolean } | null>(null)
 
   async function handleReindex(id: string): Promise<void> {
-    setBusy(id)
+    setBusyIds((prev) => new Set(prev).add(id))
     setNotice(null)
     try {
       const r = await reindexSource(id)
@@ -109,7 +109,11 @@ export function RailSources({ sources, loading, error, onRefresh, onManage }: Ra
     } catch (err: unknown) {
       setNotice({ id, text: err instanceof Error ? err.message : 'Re-index failed', error: true })
     } finally {
-      setBusy(null)
+      setBusyIds((prev) => {
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
     }
   }
 
@@ -121,61 +125,67 @@ export function RailSources({ sources, loading, error, onRefresh, onManage }: Ra
         </div>
       )}
       {loading && sources.length === 0 ? (
-        <p className="rail-empty">Loading sources…</p>
+        <p className="rail-empty" role="status">
+          Loading sources…
+        </p>
       ) : sources.length === 0 ? (
         <p className="rail-empty">No sources yet. Add your study repo to start.</p>
       ) : (
         <ul className="rail-source-list">
-          {sources.map((source) => (
-            <li key={source.id} className="rail-source" title={source.rootPath}>
-              <div className="rail-source-head">
-                <Bead source={source} />
-                <span className="mono rail-source-id">{source.id}</span>
-                <span className="kind-tag mono">{source.kind}</span>
-                <Hint label="Re-index" side="top">
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--icon rail-source-reindex"
-                    aria-label={`Re-index ${source.id}`}
-                    disabled={busy !== null}
-                    onClick={() => void handleReindex(source.id)}
-                  >
-                    <RefreshCw
-                      size={13}
-                      aria-hidden="true"
-                      className={busy === source.id ? 'spin' : undefined}
-                    />
-                  </button>
-                </Hint>
-              </div>
-              {source.git && (
+          {sources.map((source) => {
+            const isBusy = busyIds.has(source.id)
+            return (
+              <li key={source.id} className="rail-source" title={source.rootPath}>
+                <div className="rail-source-head">
+                  <Bead source={source} />
+                  <span className="mono rail-source-id">{source.id}</span>
+                  <span className="kind-tag mono">{source.kind}</span>
+                  <Hint label="Re-index" side="top">
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--icon rail-source-reindex"
+                      aria-label={`Re-index ${source.id}`}
+                      aria-busy={isBusy}
+                      disabled={isBusy}
+                      onClick={() => void handleReindex(source.id)}
+                    >
+                      <RefreshCw
+                        size={13}
+                        aria-hidden="true"
+                        className={isBusy ? 'spin' : undefined}
+                      />
+                    </button>
+                  </Hint>
+                </div>
+                {source.git && (
+                  <div className="rail-source-meta mono tabular">
+                    {source.git.branch ?? 'detached'} · {shortHead(source)} ·{' '}
+                    <span className={source.git.uncommitted > 0 ? 'git-dirty' : undefined}>
+                      {describeChanges(source)}
+                    </span>
+                  </div>
+                )}
                 <div className="rail-source-meta mono tabular">
-                  {source.git.branch ?? 'detached'} · {shortHead(source)} ·{' '}
-                  <span className={source.git.uncommitted > 0 ? 'git-dirty' : undefined}>
-                    {describeChanges(source)}
-                  </span>
+                  {source.files} files · {source.chunks} chunks
                 </div>
-              )}
-              <div className="rail-source-meta mono tabular">
-                {source.files} files · {source.chunks} chunks
-              </div>
-              <div className="rail-source-meta mono tabular text-muted">
-                indexed {formatRelativeTime(source.lastIndexedAt)}
-              </div>
-              {notice?.id === source.id && (
-                <div
-                  className={
-                    notice.error
-                      ? 'rail-source-notice rail-source-notice--error'
-                      : 'rail-source-notice'
-                  }
-                  role={notice.error ? 'alert' : 'status'}
-                >
-                  {notice.text}
+                <div className="rail-source-meta mono tabular text-muted">
+                  indexed {formatRelativeTime(source.lastIndexedAt)}
                 </div>
-              )}
-            </li>
-          ))}
+                {notice?.id === source.id && (
+                  <div
+                    className={
+                      notice.error
+                        ? 'rail-source-notice rail-source-notice--error'
+                        : 'rail-source-notice'
+                    }
+                    role={notice.error ? 'alert' : 'status'}
+                  >
+                    {notice.text}
+                  </div>
+                )}
+              </li>
+            )
+          })}
         </ul>
       )}
       <button type="button" className="btn btn--ghost rail-manage" onClick={onManage}>

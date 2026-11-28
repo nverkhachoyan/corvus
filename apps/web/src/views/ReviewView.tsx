@@ -455,6 +455,10 @@ function FlashcardDeck({
 
   return (
     <div className="deck">
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        Card {index + 1} of {cards.length}
+        {flipped ? ', answer shown' : ''}
+      </div>
       <div className="card flashcard">
         <div className="flashcard-side">
           <span className="label-mono">FRONT</span>

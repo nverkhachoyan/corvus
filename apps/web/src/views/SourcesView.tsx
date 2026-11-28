@@ -1,7 +1,7 @@
 import { Select } from '@base-ui/react/select'
 import type { AddSourceRequest, IndexResultDto, Role, SourceDto } from '@corvus/shared'
 import { Check, ChevronDown, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { addSource, reindexSource, removeSource } from '../api.ts'
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx'
 import { formatRelativeTime } from '../lib/time.ts'
@@ -66,16 +66,24 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
   const [rolesText, setRolesText] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [errorField, setErrorField] = useState<'id' | 'path' | 'roles' | null>(null)
+  const idInputRef = useRef<HTMLInputElement | null>(null)
 
-  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set())
+  const [busyActions, setBusyActions] = useState<ReadonlyMap<string, 'reindex' | 'remove'>>(
+    () => new Map(),
+  )
   const [pendingRemove, setPendingRemove] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null)
 
-  function setBusy(sourceId: string, busy: boolean): void {
-    setBusyIds((prev) => {
-      const next = new Set(prev)
-      if (busy) {
-        next.add(sourceId)
+  useEffect(() => {
+    if (formOpen) idInputRef.current?.focus()
+  }, [formOpen])
+
+  function setBusy(sourceId: string, action: 'reindex' | 'remove' | null): void {
+    setBusyActions((prev) => {
+      const next = new Map(prev)
+      if (action) {
+        next.set(sourceId, action)
       } else {
         next.delete(sourceId)
       }
@@ -86,21 +94,25 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
   async function handleAddSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
     setFormError(null)
+    setErrorField(null)
 
     const trimmedId = id.trim()
     const trimmedPath = path.trim()
     if (!trimmedId) {
       setFormError('Source ID is required.')
+      setErrorField('id')
       return
     }
     if (!trimmedPath) {
       setFormError('Root path is required.')
+      setErrorField('path')
       return
     }
 
     const parsedRoles = parseRoleGlobs(rolesText)
     if (!parsedRoles.ok) {
       setFormError(parsedRoles.error)
+      setErrorField('roles')
       return
     }
 
@@ -139,7 +151,7 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
 
   async function handleReindex(sourceId: string): Promise<void> {
     setNotice(null)
-    setBusy(sourceId, true)
+    setBusy(sourceId, 'reindex')
     try {
       const result = await reindexSource(sourceId)
       setNotice({ kind: 'info', text: formatIndexSummary(sourceId, result) })
@@ -150,7 +162,7 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
         text: err instanceof Error ? err.message : `Failed to re-index ${sourceId}`,
       })
     } finally {
-      setBusy(sourceId, false)
+      setBusy(sourceId, null)
     }
   }
 
@@ -164,7 +176,7 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
     setPendingRemove(null)
 
     setNotice(null)
-    setBusy(sourceId, true)
+    setBusy(sourceId, 'remove')
     try {
       await removeSource(sourceId)
       setNotice({ kind: 'info', text: `Removed source "${sourceId}".` })
@@ -175,7 +187,7 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
         text: err instanceof Error ? err.message : `Failed to remove ${sourceId}`,
       })
     } finally {
-      setBusy(sourceId, false)
+      setBusy(sourceId, null)
     }
   }
 
@@ -194,6 +206,7 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
             onClick={() => {
               setFormOpen((prev) => !prev)
               setFormError(null)
+              setErrorField(null)
             }}
           >
             <Plus size={14} aria-hidden="true" />
@@ -208,7 +221,7 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
             </div>
 
             {formError && (
-              <div className="inline-alert inline-alert--error" role="alert">
+              <div id="source-form-error" className="inline-alert inline-alert--error" role="alert">
                 {formError}
               </div>
             )}
@@ -219,15 +232,25 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
                   ID
                 </label>
                 <input
+                  ref={idInputRef}
                   id="source-id"
                   type="text"
                   className="input mono"
                   placeholder="sysprog"
                   value={id}
-                  onChange={(event) => setId(event.target.value)}
+                  aria-invalid={errorField === 'id' || undefined}
+                  aria-describedby={
+                    errorField === 'id' ? 'source-id-help source-form-error' : 'source-id-help'
+                  }
+                  onChange={(event) => {
+                    setId(event.target.value)
+                    if (errorField === 'id') setErrorField(null)
+                  }}
                   required
                 />
-                <span className="form-help">Lowercase letters, digits, hyphens.</span>
+                <span id="source-id-help" className="form-help">
+                  Lowercase letters, digits, hyphens.
+                </span>
               </div>
 
               <div className="form-field form-field--wide">
@@ -240,18 +263,27 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
                   className="input mono"
                   placeholder="/home/user/projects/system-programming"
                   value={path}
-                  onChange={(event) => setPath(event.target.value)}
+                  aria-invalid={errorField === 'path' || undefined}
+                  aria-describedby={
+                    errorField === 'path'
+                      ? 'source-path-help source-form-error'
+                      : 'source-path-help'
+                  }
+                  onChange={(event) => {
+                    setPath(event.target.value)
+                    if (errorField === 'path') setErrorField(null)
+                  }}
                   required
                 />
-                <span className="form-help">
+                <span id="source-path-help" className="form-help">
                   Absolute directory on the server (~/ works). Sources are always read-only.
                 </span>
               </div>
 
               <div className="form-field">
-                <label htmlFor="source-kind" className="form-label">
+                <span id="source-kind-label" className="form-label">
                   Kind
-                </label>
+                </span>
                 <Select.Root
                   value={kind}
                   items={[
@@ -263,7 +295,11 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
                     if (next === '' || next === 'git' || next === 'folder') setKind(next)
                   }}
                 >
-                  <Select.Trigger id="source-kind" className="input input--select mono">
+                  <Select.Trigger
+                    id="source-kind"
+                    aria-labelledby="source-kind-label"
+                    className="input input--select mono"
+                  >
                     <Select.Value />
                     <Select.Icon className="model-picker-icon">
                       <ChevronDown size={13} aria-hidden="true" />
@@ -324,9 +360,18 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
                   rows={3}
                   placeholder={'book/**=reference\nexercises/**=work\nPROGRESS.md=progress'}
                   value={rolesText}
-                  onChange={(event) => setRolesText(event.target.value)}
+                  aria-invalid={errorField === 'roles' || undefined}
+                  aria-describedby={
+                    errorField === 'roles'
+                      ? 'source-roles-help source-form-error'
+                      : 'source-roles-help'
+                  }
+                  onChange={(event) => {
+                    setRolesText(event.target.value)
+                    if (errorField === 'roles') setErrorField(null)
+                  }}
                 />
-                <span className="form-help">
+                <span id="source-roles-help" className="form-help">
                   One <code className="mono">glob=role</code> per line (reference, work, progress).
                 </span>
               </div>
@@ -340,6 +385,7 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
                 onClick={() => {
                   setFormOpen(false)
                   setFormError(null)
+                  setErrorField(null)
                 }}
               >
                 Cancel
@@ -398,7 +444,8 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
                 </thead>
                 <tbody>
                   {sources.map((source) => {
-                    const isBusy = busyIds.has(source.id)
+                    const busyAction = busyActions.get(source.id) ?? null
+                    const isBusy = busyAction !== null
                     return (
                       <tr key={source.id}>
                         <td className="mono cell-id">
@@ -454,20 +501,26 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
                               type="button"
                               className="btn btn--ghost btn--sm"
                               disabled={isBusy}
+                              aria-busy={busyAction === 'reindex'}
                               onClick={() => handleReindex(source.id)}
                             >
-                              <RefreshCw size={13} aria-hidden="true" />
-                              <span>{isBusy ? 'Working…' : 'Re-index'}</span>
+                              <RefreshCw
+                                size={13}
+                                aria-hidden="true"
+                                className={busyAction === 'reindex' ? 'spin' : undefined}
+                              />
+                              <span>{busyAction === 'reindex' ? 'Re-indexing…' : 'Re-index'}</span>
                             </button>
                             <button
                               type="button"
                               className="btn btn--ghost btn--sm btn--danger-hover"
                               disabled={isBusy}
+                              aria-busy={busyAction === 'remove'}
                               onClick={() => handleRemove(source.id)}
                               aria-label={`Remove ${source.id}`}
                             >
                               <Trash2 size={13} aria-hidden="true" />
-                              <span>Remove</span>
+                              <span>{busyAction === 'remove' ? 'Removing…' : 'Remove'}</span>
                             </button>
                           </div>
                         </td>

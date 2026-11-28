@@ -410,7 +410,7 @@ export function App() {
         <aside
           id="app-left-rail"
           className={railOpen ? 'left-rail left-rail--open' : 'left-rail'}
-          aria-label="Sidebar"
+          aria-label="Navigation"
           inert={railDrawerMode && !railOpen}
         >
           <div className="rail-brand">
@@ -450,7 +450,7 @@ export function App() {
               if (next === 'threads' || next === 'sources') chooseRailTab(next)
             }}
           >
-            <Tabs.List className="rail-tabs" aria-label="Sidebar">
+            <Tabs.List className="rail-tabs" aria-label="Sidebar views">
               <Tabs.Tab
                 value="threads"
                 id="rail-tab-threads"
@@ -594,6 +594,7 @@ export function App() {
               {route.view === 'chat' ? (
                 <ChatView
                   threadId={route.threadId}
+                  threadTitle={chatTitle}
                   sourceIds={sourceIds}
                   providers={providers}
                   statusLoaded={statusLoaded}

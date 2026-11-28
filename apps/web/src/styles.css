@@ -905,14 +905,14 @@ a:focus-visible {
     background-color 120ms ease;
 }
 
-.prompt-card:hover:not(:disabled) {
-  border-color: var(--primary-line);
-  background: var(--primary-soft);
-}
-
 .prompt-card:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.prompt-card:hover:not(:disabled) {
+  border-color: var(--primary-line);
+  background: var(--primary-soft);
 }
 
 .prompt-card-icon {
@@ -1405,16 +1405,16 @@ a:focus-visible {
   flex-shrink: 0;
 }
 
+.model-picker:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .model-picker:hover:not(:disabled),
 .model-picker[data-popup-open] {
   background: var(--surface-2);
   border-color: var(--line);
   color: var(--ink);
-}
-
-.model-picker:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 .select-positioner {

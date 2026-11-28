@@ -20,6 +20,7 @@ const SUGGESTED_PROMPTS = [
 
 type ChatViewProps = {
   threadId: string | null
+  threadTitle?: string | null
   sourceIds: readonly string[]
   providers: readonly ProviderDto[]
   statusLoaded: boolean
@@ -101,6 +102,7 @@ const IDLE_LIVE_TURN: LiveTurn = {
 
 export function ChatView({
   threadId,
+  threadTitle,
   sourceIds,
   providers,
   statusLoaded,
@@ -118,6 +120,7 @@ export function ChatView({
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [liveTurn, setLiveTurn] = useState<LiveTurn>(IDLE_LIVE_TURN)
+  const [completedAnnouncement, setCompletedAnnouncement] = useState(false)
   const [selectedModel, setSelectedModel] = useState<string>('default')
   const [selectedEffort, setSelectedEffort] = useState<string>('default')
   const [fastMode, setFastMode] = useState<boolean>(false)
@@ -155,6 +158,7 @@ export function ChatView({
     // Stop reading the previous thread's stream. Its turn keeps running on the server.
     detachStream(streamAbortRef)
     setLiveTurn(IDLE_LIVE_TURN)
+    setCompletedAnnouncement(false)
 
     if (threadId === null) {
       setMessages([])
@@ -323,6 +327,9 @@ export function ChatView({
               error: doneError ?? prev.error,
               model: null,
             }))
+            if (doneStatus !== 'failed' && doneStatus !== 'interrupted') {
+              setCompletedAnnouncement(true)
+            }
             return
           }
 
@@ -412,6 +419,7 @@ export function ChatView({
       }
 
       setLoadError(null)
+      setCompletedAnnouncement(false)
       setMessages((prev) => [...prev, optimisticUserMessage])
       setLiveTurn({ ...IDLE_LIVE_TURN, streaming: true })
       requestAnimationFrame(() => scrollToBottomIfNear(true))
@@ -493,10 +501,13 @@ export function ChatView({
       ? `Turn failed: ${liveTurn.error ?? 'Unknown error'}`
       : liveTurn.terminalStatus === 'interrupted'
         ? 'Response interrupted'
-        : ''
+        : completedAnnouncement
+          ? 'Response complete'
+          : ''
 
   return (
     <section className="chat-view" aria-label="Chat">
+      {!isEmpty && <h1 className="sr-only">{threadTitle ?? 'Conversation'}</h1>}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {liveAnnouncement}
       </div>

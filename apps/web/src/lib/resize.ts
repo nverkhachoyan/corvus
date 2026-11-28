@@ -130,6 +130,7 @@ export function useResizableWidth({
       'aria-valuemin': minWidth,
       'aria-valuemax': maxWidth,
       'aria-valuenow': width,
+      'aria-valuetext': `${width} pixels`,
       onPointerDown,
       onDoubleClick,
       onKeyDown,
