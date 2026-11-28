@@ -199,7 +199,7 @@ export function mapFastModeReason(reason: string | null): string | null {
 }
 
 export type CachedModels = {
-  listModels: () => Promise<readonly ModelOption[]>
+  listModels: (opts?: { probe?: boolean }) => Promise<readonly ModelOption[]>
   fastModeUnavailable: () => Promise<string | null>
 }
 
@@ -244,7 +244,13 @@ export function cachedModels(
   }
 
   return {
-    listModels: async () => {
+    listModels: async (opts?: { probe?: boolean }) => {
+      if (opts?.probe === false) {
+        if (cached && cached.expires > now()) {
+          return cached.options
+        }
+        return fallback
+      }
       const res = await getResult()
       return res.options
     },

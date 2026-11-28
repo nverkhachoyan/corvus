@@ -1,0 +1,372 @@
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createGeminiProvider, GEMINI_MODELS } from './gemini.ts'
+import type { ChatEvent, McpLaunch } from './types.ts'
+
+const tempDirs: string[] = []
+
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+async function writeFakeCli(dir: string, name: string, scriptBody: string): Promise<string> {
+  const scriptPath = join(dir, name)
+  await writeFile(scriptPath, `#!/usr/bin/env node\n${scriptBody}`, 'utf8')
+  await chmod(scriptPath, 0o755)
+  return scriptPath
+}
+
+async function collectEvents(iter: AsyncIterable<ChatEvent>): Promise<ChatEvent[]> {
+  const events: ChatEvent[] = []
+  for await (const event of iter) {
+    events.push(event)
+  }
+  return events
+}
+
+const TEST_MCP: McpLaunch = {
+  command: '/usr/bin/node',
+  args: ['/abs/corvus/apps/server/src/cli.ts', 'mcp'],
+  env: { CORVUS_DATA_DIR: '/abs/corvus/data' },
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) await rm(dir, { recursive: true, force: true })
+  }
+})
+
+describe('createGeminiProvider', () => {
+  it('detects installed, missing (ENOENT), and failing binaries', async () => {
+    const dir = await makeTempDir('corvus-gemini-detect-')
+    const okBin = await writeFakeCli(dir, 'gemini-ok', `process.stdout.write('0.25.0\\n')`)
+    const failBin = await writeFakeCli(
+      dir,
+      'gemini-fail',
+      `process.stderr.write('bad install\\n'); process.exit(1)`,
+    )
+
+    const okProvider = createGeminiProvider({ mcp: TEST_MCP, bin: okBin, workDir: dir })
+    expect(okProvider.id).toBe('gemini')
+    expect(okProvider.label).toBe('Gemini CLI')
+    expect(await okProvider.detect()).toEqual({ available: true, detail: '0.25.0' })
+
+    const missing = createGeminiProvider({
+      mcp: TEST_MCP,
+      bin: join(dir, 'no-gemini'),
+      workDir: dir,
+    })
+    const missingDet = await missing.detect()
+    expect(missingDet.available).toBe(false)
+    expect(missingDet.detail).toContain('not found in PATH')
+
+    const failing = createGeminiProvider({ mcp: TEST_MCP, bin: failBin, workDir: dir })
+    const failDet = await failing.detect()
+    expect(failDet.available).toBe(false)
+    expect(failDet.detail).toContain('bad install')
+  })
+
+  it('probes models via ACP session/new, skips probe when probe=false, and falls back on error', async () => {
+    const dir = await makeTempDir('corvus-gemini-models-')
+    const startsFile = join(dir, 'starts.log')
+
+    const fakeBin = await writeFakeCli(
+      dir,
+      'fake-gemini-models',
+      `
+import { appendFileSync } from 'node:fs'
+import { createInterface } from 'node:readline'
+appendFileSync(${JSON.stringify(startsFile)}, 'start\\n')
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+const rl = createInterface({ input: process.stdin })
+rl.on('line', (line) => {
+  const msg = JSON.parse(line)
+  if (msg.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } })
+  } else if (msg.method === 'session/new') {
+    send({
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: {
+        sessionId: 'probe-1',
+        models: {
+          currentModelId: 'gemini-2.5-pro',
+          availableModels: [
+            { modelId: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', description: 'Reasoning' },
+            { modelId: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
+          ],
+        },
+      },
+    })
+  }
+})
+`,
+    )
+
+    const provider = createGeminiProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
+    expect(await provider.listModels({ probe: false })).toBe(GEMINI_MODELS)
+    await expect(readFile(startsFile, 'utf8')).rejects.toThrow()
+
+    const models = await provider.listModels()
+    expect(models).toEqual([
+      {
+        id: 'default',
+        label: 'Default · Gemini 2.5 Pro',
+        note: 'Your Gemini CLI setting',
+        resolved: 'gemini-2.5-pro',
+      },
+      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', note: 'Reasoning' },
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+    ])
+
+    const broken = createGeminiProvider({ mcp: TEST_MCP, bin: join(dir, 'missing'), workDir: dir })
+    expect(await broken.listModels()).toBe(GEMINI_MODELS)
+  })
+
+  it('wires MCP, enforces Gemini MCP permission gating, streams events, and suppresses replay on resume', async () => {
+    const dir = await makeTempDir('corvus-gemini-turn-')
+    const workDir = join(dir, 'scratch')
+    const traceFile = join(dir, 'trace.json')
+
+    const fakeBin = await writeFakeCli(
+      dir,
+      'fake-gemini',
+      `
+import { writeFileSync } from 'node:fs'
+import { createInterface } from 'node:readline'
+
+const trace = { argv: process.argv.slice(2), cwd: process.cwd(), requests: [], replies: {} }
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+const rl = createInterface({ input: process.stdin })
+
+let promptId = null
+let replyCount = 0
+
+rl.on('line', (line) => {
+  if (!line.trim()) return
+  const msg = JSON.parse(line)
+  if (msg.method) {
+    trace.requests.push({ method: msg.method, params: msg.params })
+    if (msg.method === 'initialize') {
+      send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } })
+    } else if (msg.method === 'session/new') {
+      send({
+        jsonrpc: '2.0',
+        id: msg.id,
+        result: {
+          sessionId: 'gem-sess-1',
+          models: { currentModelId: 'gemini-2.5-flash', availableModels: [] },
+        },
+      })
+    } else if (msg.method === 'session/load') {
+      // Simulate history replay arriving during session/load (must be ignored by adapter).
+      send({
+        jsonrpc: '2.0',
+        method: 'session/update',
+        params: {
+          sessionId: msg.params.sessionId,
+          update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'STALE REPLAY' } },
+        },
+      })
+      send({
+        jsonrpc: '2.0',
+        id: msg.id,
+        result: { models: { currentModelId: 'gemini-2.5-flash', availableModels: [] } },
+      })
+    } else if (msg.method === 'session/prompt') {
+      promptId = msg.id
+      if (msg.params.sessionId === 'gem-resume-1') {
+        send({
+          jsonrpc: '2.0',
+          method: 'session/update',
+          params: {
+            sessionId: 'gem-resume-1',
+            update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Fresh resumed answer.' } },
+          },
+        })
+        writeFileSync(${JSON.stringify(traceFile)}, JSON.stringify(trace))
+        send({ jsonrpc: '2.0', id: promptId, result: { stopReason: 'end_turn' } })
+        return
+      }
+      send({
+        jsonrpc: '2.0',
+        id: 50,
+        method: 'session/request_permission',
+        params: {
+          toolCall: { toolCallId: 'edit-1', kind: 'edit', title: 'write_file' },
+          options: [
+            { optionId: 'proceed_once', kind: 'allow_once', name: 'Allow' },
+            { optionId: 'cancel', kind: 'reject_once', name: 'Reject' },
+          ],
+        },
+      })
+      send({
+        jsonrpc: '2.0',
+        id: 51,
+        method: 'session/request_permission',
+        params: {
+          toolCall: {
+            toolCallId: 'mcp-1',
+            kind: 'other',
+            title: 'corvus:read',
+            _meta: { 'gemini-cli': { mcp: { server_name: 'corvus', tool_name: 'read' } } },
+          },
+          options: [
+            { optionId: 'proceed_once', kind: 'allow_once', name: 'Allow' },
+            { optionId: 'cancel', kind: 'reject_once', name: 'Reject' },
+          ],
+        },
+      })
+    }
+    return
+  }
+
+  trace.replies[msg.id] = msg.result ?? msg.error
+  replyCount += 1
+  if (replyCount === 2) {
+    send({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: 'gem-sess-1',
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCallId: 'mcp-1',
+          status: 'in_progress',
+          _meta: { 'gemini-cli': { mcp: { server_name: 'corvus', tool_name: 'read' } } },
+          rawInput: { ref: 'notes:ch1.md' },
+        },
+      },
+    })
+    send({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: 'gem-sess-1',
+        update: {
+          sessionUpdate: 'tool_call_update',
+          toolCallId: 'mcp-1',
+          status: 'completed',
+          content: [{ type: 'content', content: { type: 'text', text: '1: # Chapter 1' } }],
+        },
+      },
+    })
+    send({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: 'gem-sess-1',
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Chapter 1 covers syscalls.' } },
+      },
+    })
+    writeFileSync(${JSON.stringify(traceFile)}, JSON.stringify(trace))
+    send({ jsonrpc: '2.0', id: promptId, result: { stopReason: 'end_turn' } })
+  }
+})
+`,
+    )
+
+    const provider = createGeminiProvider({ mcp: TEST_MCP, bin: fakeBin, workDir })
+    const events = await collectEvents(
+      provider.turn({
+        prompt: 'What is in chapter 1?',
+        system: 'You are Corvus.',
+        history: [],
+        model: 'gemini-2.5-flash',
+        mcpEnv: { CORVUS_THREAD_ID: 'thr-2' },
+      }),
+    )
+
+    const trace = JSON.parse(await readFile(traceFile, 'utf8')) as {
+      argv: string[]
+      cwd: string
+      replies: Record<string, unknown>
+    }
+    expect(trace.cwd).toBe(workDir)
+    expect(trace.argv).toEqual([
+      '--acp',
+      '--approval-mode',
+      'default',
+      '--allowed-mcp-server-names',
+      'corvus',
+      '--model',
+      'gemini-2.5-flash',
+    ])
+    expect(trace.replies['50']).toEqual({ outcome: { outcome: 'selected', optionId: 'cancel' } })
+    expect(trace.replies['51']).toEqual({
+      outcome: { outcome: 'selected', optionId: 'proceed_once' },
+    })
+
+    expect(events.slice(0, -1)).toEqual([
+      { type: 'session', sessionId: 'gem-sess-1' },
+      { type: 'model', model: 'gemini-2.5-flash' },
+      { type: 'tool_call', id: 'mcp-1', name: 'read', input: { ref: 'notes:ch1.md' } },
+      { type: 'tool_result', id: 'mcp-1', output: '1: # Chapter 1', isError: false },
+      { type: 'text', text: 'Chapter 1 covers syscalls.' },
+    ])
+    expect(events[events.length - 1]).toMatchObject({ type: 'done', status: 'completed' })
+
+    // Verify resume suppresses replayed history chunks.
+    const resumed = await collectEvents(
+      provider.turn({
+        prompt: 'Follow up',
+        system: 'You are Corvus.',
+        history: [{ role: 'user', content: 'Old' }],
+        resume: 'gem-resume-1',
+      }),
+    )
+    const texts = resumed.filter((e) => e.type === 'text').map((e) => e.text)
+    expect(texts).toEqual(['Fresh resumed answer.'])
+    expect(resumed.some((e) => e.type === 'session')).toBe(false)
+  })
+
+  it('handles abort and non-zero exit cleanly', async () => {
+    const dir = await makeTempDir('corvus-gemini-abort-')
+    const hangBin = await writeFakeCli(
+      dir,
+      'gemini-hang',
+      `
+import { createInterface } from 'node:readline'
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+const rl = createInterface({ input: process.stdin })
+rl.on('line', (line) => {
+  const msg = JSON.parse(line)
+  if (msg.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } })
+  } else if (msg.method === 'session/new') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'hang-1' } })
+  }
+})
+`,
+    )
+
+    const ac = new AbortController()
+    setTimeout(() => ac.abort(), 150)
+    const provider = createGeminiProvider({ mcp: TEST_MCP, bin: hangBin, workDir: dir })
+    const events = await collectEvents(
+      provider.turn({ prompt: 'Wait', system: 'Sys', history: [], signal: ac.signal }),
+    )
+    expect(events.filter((e) => e.type === 'done')).toHaveLength(1)
+    expect(events[events.length - 1]).toMatchObject({ type: 'done', status: 'interrupted' })
+
+    const failBin = await writeFakeCli(
+      dir,
+      'gemini-fail',
+      `process.stderr.write('gemini auth required\\n'); process.exit(1)`,
+    )
+    const failProvider = createGeminiProvider({ mcp: TEST_MCP, bin: failBin, workDir: dir })
+    const failEvents = await collectEvents(
+      failProvider.turn({ prompt: 'Hi', system: 'Sys', history: [] }),
+    )
+    expect(failEvents).toHaveLength(1)
+    expect(failEvents[0]).toMatchObject({ type: 'done', status: 'failed' })
+    if (failEvents[0]?.type === 'done') {
+      expect(failEvents[0].error).toContain('gemini auth required')
+    }
+  })
+})

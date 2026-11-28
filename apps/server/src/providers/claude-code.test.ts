@@ -672,24 +672,31 @@ describe('provider registry', () => {
     expect(launch.env).toEqual({ CORVUS_DATA_DIR: '/tmp/corvus-data' })
   })
 
-  it('listProviders returns Claude Code provider', () => {
+  it('listProviders returns all four harness providers in order', () => {
     const providers = listProviders({ mcp: TEST_MCP, workDir: '/tmp/work' })
-    expect(providers.map((p) => p.id)).toEqual(['claude-code'])
+    expect(providers.map((p) => p.id)).toEqual(['claude-code', 'codex', 'gemini', 'grok'])
   })
 
-  it('pickProvider selects preferred or first available and reports details on failure', async () => {
+  it('pickProvider selects preferred, CORVUS_PROVIDER env, or first available and reports details on failure', async () => {
     const unavailableA = fakeProvider('a', 'Provider A', { available: false, detail: 'missing a' })
     const availableB = fakeProvider('b', 'Provider B', { available: true, detail: 'v1.0' })
+    const availableD = fakeProvider('d', 'Provider D', { available: true, detail: 'v2.0' })
     const unavailableC = fakeProvider('c', 'Provider C', { available: false, detail: 'missing c' })
 
-    expect(await pickProvider([unavailableA, availableB])).toBe(availableB)
-    expect(await pickProvider([unavailableA, availableB], 'b')).toBe(availableB)
+    expect(await pickProvider([unavailableA, availableB], undefined, {})).toBe(availableB)
+    expect(await pickProvider([unavailableA, availableB], 'b', {})).toBe(availableB)
+    expect(await pickProvider([availableB, availableD], undefined, { CORVUS_PROVIDER: 'd' })).toBe(
+      availableD,
+    )
+    expect(await pickProvider([availableB, availableD], 'b', { CORVUS_PROVIDER: 'd' })).toBe(
+      availableB,
+    )
 
-    await expect(pickProvider([unavailableA, availableB], 'unknown')).rejects.toThrow(
+    await expect(pickProvider([unavailableA, availableB], 'unknown', {})).rejects.toThrow(
       /Unknown chat provider 'unknown'/,
     )
-    await expect(pickProvider([unavailableA, availableB], 'a')).rejects.toThrow(/missing a/)
-    await expect(pickProvider([unavailableA, unavailableC])).rejects.toThrow(
+    await expect(pickProvider([unavailableA, availableB], 'a', {})).rejects.toThrow(/missing a/)
+    await expect(pickProvider([unavailableA, unavailableC], undefined, {})).rejects.toThrow(
       /missing a[\s\S]*missing c/,
     )
   })

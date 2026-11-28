@@ -46,8 +46,9 @@ export interface ChatProvider {
   /**
    * Choices for the model picker, starting with `default`. Providers may ask their CLI
    * (cached); they must fall back to a static list rather than fail.
+   * When `opts.probe` is false, skip spawning the CLI and return the static fallback list.
    */
-  listModels(): Promise<readonly ModelOption[]>
+  listModels(opts?: { probe?: boolean }): Promise<readonly ModelOption[]>
   /** Why fast mode is unavailable for this provider overall, or null if it isn't blocked. */
   fastModeUnavailable?(): Promise<string | null>
   detect(): Promise<Detection>

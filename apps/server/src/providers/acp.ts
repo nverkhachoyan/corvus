@@ -1,0 +1,684 @@
+/**
+ * Minimal Agent Client Protocol (ACP) JSON-RPC 2.0 over stdio transport shared by
+ * ACP-compatible harness providers (Grok CLI, Gemini CLI).
+ */
+
+import { type ChildProcess, spawn } from 'node:child_process'
+import { StringDecoder } from 'node:string_decoder'
+import {
+  collectStderr,
+  extractTextOutput,
+  hasCorvusPrefix,
+  isRecord,
+  killProcessGroup,
+  SIGKILL_GRACE_MS,
+  STDERR_FLUSH_WAIT_MS,
+  stripCorvusPrefix,
+  waitWithTimeout,
+} from './process.ts'
+import type { ChatEvent, McpLaunch, ModelOption } from './types.ts'
+
+export type JsonRpcError = {
+  code: number
+  message: string
+  data?: unknown
+}
+
+export class AcpRpcError extends Error {
+  readonly code: number
+  readonly data?: unknown
+
+  constructor(code: number, message: string, data?: unknown) {
+    super(message)
+    this.name = 'AcpRpcError'
+    this.code = code
+    this.data = data
+  }
+}
+
+export type AcpMcpServerStdio = {
+  name: string
+  command: string
+  args: string[]
+  env: { name: string; value: string }[]
+}
+
+export function buildAcpMcpServers(
+  mcp: McpLaunch,
+  mcpEnv?: Record<string, string>,
+): AcpMcpServerStdio[] {
+  const mergedEnv = { ...mcp.env, ...mcpEnv }
+  return [
+    {
+      name: 'corvus',
+      command: mcp.command,
+      args: [...mcp.args],
+      env: Object.entries(mergedEnv).map(([name, value]) => ({ name, value })),
+    },
+  ]
+}
+
+export type AcpServerRequestHandler = (
+  method: string,
+  params: unknown,
+) => Promise<unknown> | unknown
+
+export type AcpNotificationHandler = (method: string, params: unknown) => void
+
+export type AcpClientOptions = {
+  bin: string
+  args: readonly string[]
+  cwd: string
+  env?: NodeJS.ProcessEnv
+  spawnFn?: typeof spawn
+  onNotification?: AcpNotificationHandler
+  onServerRequest?: AcpServerRequestHandler
+}
+
+type PendingRequest = {
+  method: string
+  resolve: (result: unknown) => void
+  reject: (error: Error) => void
+  timer?: ReturnType<typeof setTimeout>
+}
+
+export type AcpClient = {
+  readonly child: ChildProcess
+  request(method: string, params?: unknown, timeoutMs?: number): Promise<unknown>
+  notify(method: string, params?: unknown): void
+  stderrTail(): string
+  waitForExit(): Promise<{
+    code: number | null
+    signal: NodeJS.Signals | null
+    error: Error | null
+  }>
+  close(): Promise<void>
+}
+
+export function createAcpClient(opts: AcpClientOptions): AcpClient {
+  const spawnImpl = opts.spawnFn ?? spawn
+  const child = spawnImpl(opts.bin, [...opts.args], {
+    cwd: opts.cwd,
+    env: opts.env,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    detached: true,
+  })
+
+  const stderr = collectStderr(child)
+  const pending = new Map<number, PendingRequest>()
+  let nextId = 1
+  let exited = false
+  let exitCode: number | null = null
+  let exitSignal: NodeJS.Signals | null = null
+  let spawnError: Error | null = null
+  let killTimer: ReturnType<typeof setTimeout> | undefined
+
+  const clearKillTimer = () => {
+    if (killTimer !== undefined) {
+      clearTimeout(killTimer)
+      killTimer = undefined
+    }
+  }
+
+  const rejectAllPending = (reason: string) => {
+    for (const [id, entry] of pending) {
+      if (entry.timer !== undefined) clearTimeout(entry.timer)
+      pending.delete(id)
+      entry.reject(new Error(`${entry.method} failed: ${reason}`))
+    }
+  }
+
+  const exitPromise = new Promise<{
+    code: number | null
+    signal: NodeJS.Signals | null
+    error: Error | null
+  }>((resolveExit) => {
+    const finish = () => {
+      if (!exited) {
+        exited = true
+        clearKillTimer()
+        const tail = stderr.tail(5)
+        const base = spawnError
+          ? spawnError.message
+          : exitCode !== null
+            ? `process exited with code ${exitCode}`
+            : exitSignal !== null
+              ? `process terminated by signal ${exitSignal}`
+              : 'process exited'
+        rejectAllPending(tail ? `${base} (${tail})` : base)
+        resolveExit({ code: exitCode, signal: exitSignal, error: spawnError })
+      }
+    }
+    child.once('exit', (code, sig) => {
+      exitCode = code
+      exitSignal = sig
+      finish()
+    })
+    child.once('error', (err) => {
+      spawnError = err
+      finish()
+    })
+  })
+
+  child.stdin?.on('error', () => {
+    // Broken pipe errors during shutdown are handled via exitPromise.
+  })
+
+  const writeJson = (payload: Record<string, unknown>): void => {
+    if (exited || !child.stdin || child.stdin.destroyed) {
+      return
+    }
+    try {
+      child.stdin.write(`${JSON.stringify(payload)}\n`)
+    } catch {
+      // Ignore write errors if process is tearing down.
+    }
+  }
+
+  const handleLine = (line: string) => {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(line)
+    } catch {
+      return
+    }
+    if (!isRecord(parsed)) return
+
+    const hasId = typeof parsed.id === 'number' || typeof parsed.id === 'string'
+    const hasMethod = typeof parsed.method === 'string'
+
+    // Response to one of our outgoing requests.
+    if (hasId && !hasMethod) {
+      const numericId = typeof parsed.id === 'number' ? parsed.id : Number(parsed.id)
+      const entry = pending.get(numericId)
+      if (!entry) return
+      if (entry.timer !== undefined) clearTimeout(entry.timer)
+      pending.delete(numericId)
+      if (isRecord(parsed.error)) {
+        const code = typeof parsed.error.code === 'number' ? parsed.error.code : -32000
+        const message =
+          typeof parsed.error.message === 'string' ? parsed.error.message : 'JSON-RPC error'
+        entry.reject(new AcpRpcError(code, message, parsed.error.data))
+      } else {
+        entry.resolve(parsed.result)
+      }
+      return
+    }
+
+    // Server-to-client request (expects a JSON-RPC response with matching id).
+    if (hasId && hasMethod) {
+      const requestId = parsed.id
+      const method = parsed.method as string
+      const params = parsed.params
+      const handler = opts.onServerRequest
+      if (!handler) {
+        writeJson({
+          jsonrpc: '2.0',
+          id: requestId,
+          error: { code: -32601, message: `Method not supported: ${method}` },
+        })
+        return
+      }
+      Promise.resolve()
+        .then(() => handler(method, params))
+        .then(
+          (result) => {
+            writeJson({ jsonrpc: '2.0', id: requestId, result: result ?? {} })
+          },
+          (err: unknown) => {
+            if (err instanceof AcpRpcError) {
+              writeJson({
+                jsonrpc: '2.0',
+                id: requestId,
+                error: {
+                  code: err.code,
+                  message: err.message,
+                  ...(err.data !== undefined ? { data: err.data } : {}),
+                },
+              })
+            } else {
+              const message = err instanceof Error ? err.message : String(err)
+              writeJson({
+                jsonrpc: '2.0',
+                id: requestId,
+                error: { code: -32000, message },
+              })
+            }
+          },
+        )
+      return
+    }
+
+    // Server-to-client notification.
+    if (hasMethod) {
+      opts.onNotification?.(parsed.method as string, parsed.params)
+    }
+  }
+
+  if (child.stdout) {
+    const decoder = new StringDecoder('utf8')
+    let buffer = ''
+    child.stdout.on('data', (chunk: Buffer | string) => {
+      buffer += typeof chunk === 'string' ? chunk : decoder.write(chunk)
+      let newlineIdx = buffer.indexOf('\n')
+      while (newlineIdx !== -1) {
+        const line = buffer.slice(0, newlineIdx).trim()
+        buffer = buffer.slice(newlineIdx + 1)
+        if (line.length > 0) handleLine(line)
+        newlineIdx = buffer.indexOf('\n')
+      }
+    })
+    child.stdout.on('end', () => {
+      buffer += decoder.end()
+      const trailing = buffer.trim()
+      if (trailing.length > 0) handleLine(trailing)
+      buffer = ''
+    })
+    child.stdout.on('error', () => {
+      // Handled via exitPromise.
+    })
+  }
+
+  const terminate = () => {
+    if (exited) return
+    killProcessGroup(child.pid, 'SIGTERM')
+    if (killTimer === undefined) {
+      killTimer = setTimeout(() => {
+        killTimer = undefined
+        if (!exited) {
+          killProcessGroup(child.pid, 'SIGKILL')
+        }
+      }, SIGKILL_GRACE_MS)
+    }
+  }
+
+  return {
+    child,
+
+    request(method: string, params?: unknown, timeoutMs?: number): Promise<unknown> {
+      if (exited) {
+        return Promise.reject(new Error(`${method} failed: process already exited`))
+      }
+      const id = nextId++
+      return new Promise<unknown>((resolve, reject) => {
+        const entry: PendingRequest = { method, resolve, reject }
+        if (timeoutMs !== undefined && timeoutMs > 0) {
+          entry.timer = setTimeout(() => {
+            pending.delete(id)
+            reject(new Error(`${method} timed out after ${timeoutMs}ms`))
+          }, timeoutMs)
+        }
+        pending.set(id, entry)
+        writeJson({
+          jsonrpc: '2.0',
+          id,
+          method,
+          ...(params !== undefined ? { params } : {}),
+        })
+      })
+    },
+
+    notify(method: string, params?: unknown): void {
+      writeJson({
+        jsonrpc: '2.0',
+        method,
+        ...(params !== undefined ? { params } : {}),
+      })
+    },
+
+    stderrTail(): string {
+      return stderr.tail()
+    },
+
+    waitForExit() {
+      return exitPromise
+    },
+
+    async close(): Promise<void> {
+      try {
+        child.stdin?.end()
+      } catch {
+        // Ignore stdin close error.
+      }
+      if (!exited) {
+        terminate()
+        child.stdout?.destroy()
+        child.stderr?.destroy()
+        await exitPromise
+      }
+      await waitWithTimeout(stderr.done, STDERR_FLUSH_WAIT_MS)
+      clearKillTimer()
+    },
+  }
+}
+
+/**
+ * Checks whether an ACP `session/request_permission` tool call belongs to Corvus's MCP server.
+ * Only Corvus's read-only MCP tools (plus `save_quiz`/`save_flashcards`) are allowed;
+ * built-in shell, edit, file-system, and web tools are rejected.
+ */
+export function isCorvusAcpToolCall(toolCall: unknown, allowedServer = 'corvus'): boolean {
+  if (!isRecord(toolCall)) return false
+
+  const meta = isRecord(toolCall._meta) ? toolCall._meta : undefined
+  const rawInput = isRecord(toolCall.rawInput) ? toolCall.rawInput : undefined
+
+  // 1. Gemini CLI metadata: _meta['gemini-cli'].mcp.server_name
+  if (meta && isRecord(meta['gemini-cli']) && isRecord(meta['gemini-cli'].mcp)) {
+    const serverName = meta['gemini-cli'].mcp.server_name
+    if (typeof serverName === 'string') {
+      return serverName === allowedServer
+    }
+  }
+
+  // 2. Grok CLI metadata: _meta['x.ai/tool'].name === 'use_tool' with rawInput.tool_name = 'corvus__*'
+  if (meta && isRecord(meta['x.ai/tool'])) {
+    const xaiToolName = meta['x.ai/tool'].name
+    if (xaiToolName === 'use_tool') {
+      const target = typeof rawInput?.tool_name === 'string' ? rawInput.tool_name : ''
+      return target.startsWith(`${allowedServer}__`)
+    }
+    if (typeof xaiToolName === 'string' && xaiToolName.length > 0) {
+      return hasCorvusPrefix(xaiToolName)
+    }
+  }
+
+  // 3. Generic ACP MCP metadata or explicit server/tool names.
+  if (meta && typeof meta.mcpServer === 'string') {
+    return meta.mcpServer === allowedServer
+  }
+  if (meta && isRecord(meta.mcp) && typeof meta.mcp.serverName === 'string') {
+    return meta.mcp.serverName === allowedServer
+  }
+  if (rawInput && typeof rawInput.server === 'string') {
+    return rawInput.server === allowedServer
+  }
+  if (rawInput && typeof rawInput.tool_name === 'string' && hasCorvusPrefix(rawInput.tool_name)) {
+    return true
+  }
+
+  // Never allow shell/edit/delete/move/read/fetch built-in kinds unless explicitly from our MCP server.
+  const kind = typeof toolCall.kind === 'string' ? toolCall.kind : ''
+  if (
+    kind === 'execute' ||
+    kind === 'edit' ||
+    kind === 'delete' ||
+    kind === 'move' ||
+    kind === 'read' ||
+    kind === 'fetch'
+  ) {
+    return false
+  }
+
+  const title = typeof toolCall.title === 'string' ? toolCall.title : ''
+  if (hasCorvusPrefix(title)) return true
+
+  return false
+}
+
+function pickPermissionOptionId(
+  options: unknown,
+  preferredKinds: readonly string[],
+): string | null {
+  if (!Array.isArray(options)) return null
+  for (const kind of preferredKinds) {
+    for (const option of options) {
+      if (
+        isRecord(option) &&
+        option.kind === kind &&
+        typeof option.optionId === 'string' &&
+        option.optionId.length > 0
+      ) {
+        return option.optionId
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Default Corvus ACP server-request handler:
+ * - Approves ONLY Corvus MCP tool calls on `session/request_permission`.
+ * - Rejects built-in shell, edit, file-system, and other tools.
+ * - Rejects `fs/*` and `terminal/*` client callbacks.
+ */
+export function createCorvusAcpServerRequestHandler(
+  allowedServer = 'corvus',
+): AcpServerRequestHandler {
+  return (method: string, params: unknown) => {
+    if (method === 'session/request_permission' || method === 'session/requestPermission') {
+      const req = isRecord(params) ? params : {}
+      const allowed = isCorvusAcpToolCall(req.toolCall, allowedServer)
+      if (allowed) {
+        const optionId = pickPermissionOptionId(req.options, ['allow_once', 'allow_always'])
+        if (optionId) {
+          return { outcome: { outcome: 'selected', optionId } }
+        }
+        return { outcome: { outcome: 'selected', optionId: 'proceed_once' } }
+      }
+      const rejectId = pickPermissionOptionId(req.options, ['reject_once', 'reject_always'])
+      if (rejectId) {
+        return { outcome: { outcome: 'selected', optionId: rejectId } }
+      }
+      return { outcome: { outcome: 'cancelled' } }
+    }
+
+    if (method.startsWith('fs/') || method.startsWith('terminal/')) {
+      throw new AcpRpcError(-32601, `Method '${method}' is disabled by Corvus read-only sandbox`)
+    }
+
+    throw new AcpRpcError(-32601, `Unsupported client method: ${method}`)
+  }
+}
+
+export type AcpToolUpdateInfo = {
+  id: string
+  name: string
+  input: unknown
+}
+
+function extractToolNameAndInput(update: Record<string, unknown>): {
+  name: string
+  input: unknown
+} {
+  const meta = isRecord(update._meta) ? update._meta : undefined
+  const rawInput = isRecord(update.rawInput) ? update.rawInput : undefined
+
+  // Grok routes MCP tools through `use_tool` with rawInput.tool_name = 'corvus__<tool>'.
+  if (
+    meta &&
+    isRecord(meta['x.ai/tool']) &&
+    meta['x.ai/tool'].name === 'use_tool' &&
+    rawInput &&
+    typeof rawInput.tool_name === 'string'
+  ) {
+    const cleanName = stripCorvusPrefix(rawInput.tool_name)
+    const innerInput =
+      rawInput.arguments !== undefined
+        ? rawInput.arguments
+        : rawInput.input !== undefined
+          ? rawInput.input
+          : rawInput.tool_input !== undefined
+            ? rawInput.tool_input
+            : {}
+    return { name: cleanName, input: innerInput }
+  }
+
+  // Gemini CLI metadata: _meta['gemini-cli'].mcp.tool_name
+  if (
+    meta &&
+    isRecord(meta['gemini-cli']) &&
+    isRecord(meta['gemini-cli'].mcp) &&
+    typeof meta['gemini-cli'].mcp.tool_name === 'string'
+  ) {
+    return {
+      name: stripCorvusPrefix(meta['gemini-cli'].mcp.tool_name),
+      input: update.rawInput ?? {},
+    }
+  }
+
+  const rawName =
+    (typeof rawInput?.tool_name === 'string' && rawInput.tool_name) ||
+    (typeof update.title === 'string' && update.title) ||
+    (typeof update.name === 'string' && update.name) ||
+    'tool'
+
+  return {
+    name: stripCorvusPrefix(rawName),
+    input: update.rawInput ?? {},
+  }
+}
+
+function extractAcpToolResult(update: Record<string, unknown>): {
+  output: string
+  isError: boolean
+} {
+  const status = typeof update.status === 'string' ? update.status : ''
+  const rawOutput = update.rawOutput
+
+  // Grok MCP result wrapper: { type: 'MCP', output: { OkayOutput } | { Error } }
+  if (isRecord(rawOutput) && rawOutput.type === 'MCP' && isRecord(rawOutput.output)) {
+    if (typeof rawOutput.output.Error === 'string') {
+      return { output: rawOutput.output.Error, isError: true }
+    }
+    if (typeof rawOutput.output.OkayOutput === 'string') {
+      return { output: rawOutput.output.OkayOutput, isError: status === 'failed' }
+    }
+  }
+
+  const contentText = extractTextOutput(update.content)
+  const output = contentText.length > 0 ? contentText : extractTextOutput(rawOutput)
+  return {
+    output,
+    isError: status === 'failed' || status === 'error',
+  }
+}
+
+export type AcpUpdateNormalizer = {
+  handleNotification(method: string, params: unknown): ChatEvent[]
+}
+
+/**
+ * Stateful normalizer translating ACP `session/update` notifications into Corvus `ChatEvent`s.
+ */
+export function createAcpUpdateNormalizer(): AcpUpdateNormalizer {
+  const emittedCalls = new Set<string>()
+  const emittedResults = new Set<string>()
+
+  return {
+    handleNotification(method: string, params: unknown): ChatEvent[] {
+      if (method !== 'session/update' || !isRecord(params)) return []
+      const update = isRecord(params.update) ? params.update : params
+      const kind = typeof update.sessionUpdate === 'string' ? update.sessionUpdate : ''
+
+      if (kind === 'agent_message_chunk') {
+        const content = update.content
+        if (isRecord(content) && content.type === 'text' && typeof content.text === 'string') {
+          if (content.text.length > 0) {
+            return [{ type: 'text', text: content.text }]
+          }
+        }
+        return []
+      }
+
+      if (kind === 'tool_call' || kind === 'tool_call_update') {
+        const toolCallId =
+          typeof update.toolCallId === 'string' && update.toolCallId.length > 0
+            ? update.toolCallId
+            : undefined
+        if (!toolCallId) return []
+
+        const events: ChatEvent[] = []
+        if (!emittedCalls.has(toolCallId)) {
+          emittedCalls.add(toolCallId)
+          const { name, input } = extractToolNameAndInput(update)
+          events.push({ type: 'tool_call', id: toolCallId, name, input })
+        }
+
+        const status = typeof update.status === 'string' ? update.status : ''
+        if (
+          (status === 'completed' || status === 'failed' || status === 'error') &&
+          !emittedResults.has(toolCallId)
+        ) {
+          emittedResults.add(toolCallId)
+          const { output, isError } = extractAcpToolResult(update)
+          events.push({ type: 'tool_result', id: toolCallId, output, isError })
+        }
+        return events
+      }
+
+      return []
+    },
+  }
+}
+
+/**
+ * Parses an ACP `models` / `modelState` object (`{ currentModelId, availableModels }`)
+ * into Corvus `ModelOption[]` starting with `default`.
+ */
+export function parseAcpModelState(modelState: unknown, defaultNote: string): ModelOption[] | null {
+  if (!isRecord(modelState) || !Array.isArray(modelState.availableModels)) {
+    return null
+  }
+  const currentModelId =
+    typeof modelState.currentModelId === 'string' && modelState.currentModelId.length > 0
+      ? modelState.currentModelId
+      : undefined
+
+  const discovered: ModelOption[] = []
+  for (const entry of modelState.availableModels) {
+    if (!isRecord(entry)) continue
+    const id =
+      typeof entry.modelId === 'string'
+        ? entry.modelId
+        : typeof entry.id === 'string'
+          ? entry.id
+          : undefined
+    if (!id || id.length === 0) continue
+    const label =
+      typeof entry.name === 'string' && entry.name.trim().length > 0 ? entry.name.trim() : id
+    const option: ModelOption = { id, label }
+    if (typeof entry.description === 'string' && entry.description.trim().length > 0) {
+      option.note = entry.description.trim()
+    }
+    const meta = isRecord(entry._meta) ? entry._meta : undefined
+    if (meta && Array.isArray(meta.reasoningEfforts)) {
+      const efforts: string[] = []
+      for (const eff of meta.reasoningEfforts) {
+        if (isRecord(eff) && typeof eff.value === 'string' && eff.value.length > 0) {
+          efforts.push(eff.value)
+        } else if (typeof eff === 'string' && eff.length > 0) {
+          efforts.push(eff)
+        }
+      }
+      if (efforts.length > 0) {
+        // Order low -> medium -> high -> xhigh -> max when present for clean picker ordering.
+        const order = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+        efforts.sort((a, b) => {
+          const ia = order.indexOf(a)
+          const ib = order.indexOf(b)
+          if (ia === -1 && ib === -1) return a.localeCompare(b)
+          if (ia === -1) return 1
+          if (ib === -1) return -1
+          return ia - ib
+        })
+        option.efforts = efforts
+      }
+    }
+    discovered.push(option)
+  }
+
+  if (discovered.length === 0) return null
+
+  const defaultMatch = currentModelId ? discovered.find((m) => m.id === currentModelId) : undefined
+  const defaultOption: ModelOption = {
+    id: 'default',
+    label: defaultMatch ? `Default · ${defaultMatch.label}` : 'Default',
+    note: defaultNote,
+    ...(currentModelId ? { resolved: currentModelId } : {}),
+    ...(defaultMatch?.efforts ? { efforts: [...defaultMatch.efforts] } : {}),
+    ...(defaultMatch?.fastMode ? { fastMode: true } : {}),
+  }
+
+  return [defaultOption, ...discovered.filter((m) => m.id !== 'default')]
+}

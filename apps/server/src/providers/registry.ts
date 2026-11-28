@@ -1,6 +1,9 @@
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createClaudeCodeProvider } from './claude-code.ts'
+import { createCodexProvider } from './codex.ts'
+import { createGeminiProvider } from './gemini.ts'
+import { createGrokProvider } from './grok.ts'
 import type { ChatProvider, McpLaunch } from './types.ts'
 
 export type ProviderRegistryOptions = {
@@ -18,19 +21,29 @@ export function defaultMcpLaunch(dataDir: string): McpLaunch {
 }
 
 export function listProviders(opts: ProviderRegistryOptions): ChatProvider[] {
-  return [createClaudeCodeProvider({ mcp: opts.mcp, workDir: opts.workDir })]
+  const shared = { mcp: opts.mcp, workDir: opts.workDir }
+  return [
+    createClaudeCodeProvider(shared),
+    createCodexProvider(shared),
+    createGeminiProvider(shared),
+    createGrokProvider(shared),
+  ]
 }
 
 export async function pickProvider(
   providers: readonly ChatProvider[],
   preferredId?: string,
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<ChatProvider> {
-  if (preferredId !== undefined) {
-    const match = providers.find((provider) => provider.id === preferredId)
+  const envPreferred = env.CORVUS_PROVIDER?.trim() || undefined
+  const targetId = preferredId ?? envPreferred
+
+  if (targetId !== undefined) {
+    const match = providers.find((provider) => provider.id === targetId)
     if (!match) {
       const known = providers.map((provider) => provider.id).join(', ')
       throw new Error(
-        `Unknown chat provider '${preferredId}'. Available providers: ${known || '(none)'}`,
+        `Unknown chat provider '${targetId}'. Available providers: ${known || '(none)'}`,
       )
     }
     const detection = await match.detect()
