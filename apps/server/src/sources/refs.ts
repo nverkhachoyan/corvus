@@ -1,7 +1,8 @@
 import type { LineRange, Ref } from './types.ts'
 
 const SOURCE_ID_RE = /^[a-z0-9][a-z0-9-]*$/
-const RANGE_FRAGMENT_RE = /^L([1-9]\d*)(?:-([1-9]\d*))?$/
+// Accepts `#L10-20` and the GitHub-style `#L10-L20` that models often write.
+const RANGE_FRAGMENT_RE = /^L([1-9]\d*)(?:-L?([1-9]\d*))?$/
 
 function validateRange(range: LineRange): void {
   if (!Number.isSafeInteger(range.start) || !Number.isSafeInteger(range.end)) {

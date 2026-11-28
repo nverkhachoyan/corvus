@@ -89,3 +89,11 @@ describe('refs', () => {
     ).toThrow()
   })
 })
+
+describe('parseRef leniency', () => {
+  it('accepts GitHub-style #L10-L20 and normalizes on format', () => {
+    const ref = parseRef('s:a/b.c#L10-L20')
+    expect(ref.range).toEqual({ start: 10, end: 20 })
+    expect(formatRef(ref)).toBe('s:a/b.c#L10-20')
+  })
+})
