@@ -4,6 +4,10 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch src/main.ts",
-    "start": "node src/main.ts"
+    "start": "node src/main.ts",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2"
   }
 }
