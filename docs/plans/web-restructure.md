@@ -151,7 +151,7 @@ in the same commit that finishes it.
 - [x] **9** `refactor(web): thread list query and mutations`. The thread list
       polls every 3 s only while a thread is running. Rename and delete use
       optimistic `setQueryData`, and an error triggers a refetch.
-- [ ] **10** `refactor(web): library query and artifact delete`. The
+- [x] **10** `refactor(web): library query and artifact delete`. The
       new-items dot compares ids in the query result and stays quiet while the
       Library is visible.
 - [ ] **11** `refactor(web): artifact detail and attempt submit`.

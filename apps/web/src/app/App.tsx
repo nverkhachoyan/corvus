@@ -14,7 +14,8 @@ import {
   X,
 } from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { deleteArtifact, listArtifacts, UNREACHABLE } from '../api/client.ts'
+import { useArtifacts, useDeleteArtifact } from '../api/artifacts.ts'
+import { UNREACHABLE } from '../api/client.ts'
 import { queryKeys } from '../api/keys.ts'
 import { queryErrorMessage, useStatus } from '../api/status.ts'
 import { useDeleteThread, useRenameThread, useThreads } from '../api/threads.ts'
@@ -51,10 +52,6 @@ const DRAWER_QUERY = '(max-width: 1100px)'
 /** Below this width the left rail overlays the main view as a drawer. Matches styles.css. */
 const RAIL_DRAWER_QUERY = '(max-width: 820px)'
 
-function isAbort(err: unknown): boolean {
-  return err instanceof DOMException && err.name === 'AbortError'
-}
-
 export function App() {
   const [queryClient] = useState(createQueryClient)
   return (
@@ -84,9 +81,15 @@ function AppContent() {
   const renameThreadMutation = useRenameThread()
   const deleteThreadMutation = useDeleteThread()
 
-  const [artifacts, setArtifacts] = useState<ArtifactSummaryDto[]>([])
-  const [artifactsLoading, setArtifactsLoading] = useState(true)
-  const [artifactsError, setArtifactsError] = useState<string | null>(null)
+  const artifactsQuery = useArtifacts()
+  const deleteArtifactMutation = useDeleteArtifact()
+  const artifacts = artifactsQuery.data ?? []
+  const artifactsLoading = artifactsQuery.isPending
+  const artifactsError = deleteArtifactMutation.error
+    ? queryErrorMessage(deleteArtifactMutation.error, 'Failed to delete')
+    : artifactsQuery.error
+      ? queryErrorMessage(artifactsQuery.error, 'Failed to load the library')
+      : null
   const [unseenArtifacts, setUnseenArtifacts] = useState(false)
   const knownArtifactIdsRef = useRef<ReadonlySet<string> | null>(null)
 
@@ -181,28 +184,19 @@ function AppContent() {
     await statusQuery.refetch()
   }, [statusQuery.refetch])
 
-  const fetchArtifacts = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const next = await listArtifacts(signal)
-      const known = knownArtifactIdsRef.current
-      if (known && !libraryVisibleRef.current && next.some((a) => !known.has(a.id))) {
-        setUnseenArtifacts(true)
-      }
-      knownArtifactIdsRef.current = new Set(next.map((a) => a.id))
-      setArtifacts(next)
-      setArtifactsError(null)
-    } catch (err: unknown) {
-      if (isAbort(err)) return
-      setArtifactsError(queryErrorMessage(err, 'Failed to load the library'))
-    }
-    setArtifactsLoading(false)
-  }, [])
+  const invalidateArtifacts = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.artifacts })
+  }, [queryClient])
 
   useEffect(() => {
-    const controller = new AbortController()
-    void fetchArtifacts(controller.signal)
-    return () => controller.abort()
-  }, [fetchArtifacts])
+    const next = artifactsQuery.data
+    if (!next) return
+    const known = knownArtifactIdsRef.current
+    if (known && !libraryVisibleRef.current && next.some((a) => !known.has(a.id))) {
+      setUnseenArtifacts(true)
+    }
+    knownArtifactIdsRef.current = new Set(next.map((a) => a.id))
+  }, [artifactsQuery.data])
 
   const libraryVisible = panelOpen && (panelTab === 'library' || fileRef === null)
   useEffect(() => {
@@ -239,8 +233,8 @@ function AppContent() {
   const handleTurnFinished = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.threads })
     void queryClient.invalidateQueries({ queryKey: queryKeys.status })
-    void fetchArtifacts()
-  }, [queryClient, fetchArtifacts])
+    invalidateArtifacts()
+  }, [queryClient, invalidateArtifacts])
 
   const handleSelectThread = useCallback(
     (threadId: string) => {
@@ -314,15 +308,14 @@ function AppContent() {
     if (!artifact) return
     setPendingDelete(null)
     try {
-      await deleteArtifact(artifact.id)
+      await deleteArtifactMutation.mutateAsync(artifact.id)
       if (route.view === 'review' && route.artifactId === artifact.id) {
         navigate(lastOutsideReviewRef.current)
       }
-    } catch (err: unknown) {
-      setArtifactsError(queryErrorMessage(err, 'Failed to delete'))
+    } catch {
+      // Mutation error is surfaced through artifactsError; onSettled refreshes the list.
     }
-    await fetchArtifacts()
-  }, [pendingDelete, route, navigate, fetchArtifacts])
+  }, [pendingDelete, deleteArtifactMutation.mutateAsync, route, navigate])
 
   /**
    * Hands text to the chat: the open chat when there is one, otherwise a new chat. Generate
@@ -790,7 +783,7 @@ function AppContent() {
                   onThreadTitleChange={setActiveThreadTitle}
                   onOpenArtifact={handleOpenArtifact}
                   onGenerateFromRef={handleGenerateFromRef}
-                  onArtifactsChanged={fetchArtifacts}
+                  onArtifactsChanged={invalidateArtifacts}
                   draft={draft}
                   onDraftConsumed={handleDraftConsumed}
                 />
@@ -803,7 +796,7 @@ function AppContent() {
                   onSelectRef={handleSelectRef}
                   onOpenThread={handleSelectThread}
                   onBack={handleLeaveReview}
-                  onAttemptSubmitted={fetchArtifacts}
+                  onAttemptSubmitted={invalidateArtifacts}
                   onRegenerate={handleGenerateFromRef}
                   onDelete={(a) =>
                     setPendingDelete({ id: a.id, title: a.title, attemptCount: a.attempts.length })
@@ -849,7 +842,10 @@ function AppContent() {
                     onOpen={handleOpenArtifact}
                     onDelete={handleDeleteArtifact}
                     onOpenTool={handleOpenTool}
-                    onRetry={() => void fetchArtifacts()}
+                    onRetry={() => {
+                      deleteArtifactMutation.reset()
+                      void artifactsQuery.refetch()
+                    }}
                   />
                 }
                 file={
