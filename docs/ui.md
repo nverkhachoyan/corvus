@@ -238,7 +238,7 @@ produced or cites (right).
 7. **Sources** (`#/sources`), the one place for sources. A table: id, kind,
    root path, branch and HEAD, file and chunk counts, last indexed, watcher,
    and actions (Browse, Re-index, Remove); below 820px each source is a card
-   with 40px action buttons. "Add source" opens a small form: id, path, ignore globs,
+   with 40px action buttons, and the page heading is left to the top bar. "Add source" opens a small form: id, path, ignore globs,
    role globs. The right panel is hidden here.
 
 ## Not in the UI
