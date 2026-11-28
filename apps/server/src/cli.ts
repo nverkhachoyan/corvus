@@ -7,6 +7,7 @@ import { loadConfig } from './config.ts'
 import { formatLines } from './format.ts'
 import { indexSource } from './index/indexer.ts'
 import { search } from './index/search.ts'
+import { runMcpStdio } from './mcp/server.ts'
 import type { SourceKind } from './registry.ts'
 import { addSource, listSources, loadSource, removeSource } from './registry.ts'
 import { parseRef } from './sources/refs.ts'
@@ -33,6 +34,7 @@ Commands:
   read <ref>
   changes <id> [--since <sha>] [--limit <n>]
   watch [<id>]
+  mcp
   help`
 
 export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promise<number> {
@@ -443,6 +445,20 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
 
   if (command === 'watch') {
     return runWatch(argv.slice(1), db, io)
+  }
+
+  if (command === 'mcp') {
+    if (argv.length > 1) {
+      io.err('Usage: corvus mcp')
+      return 2
+    }
+    try {
+      await runMcpStdio(db, { signal: io.signal })
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+    return 0
   }
 
   io.err(`Unknown command: ${command}\n\n${USAGE}`)

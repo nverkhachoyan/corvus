@@ -11,6 +11,8 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
-    "chokidar": "6.0.0"
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "chokidar": "6.0.0",
+    "zod": "4.6.7"
   }
 }

@@ -1,0 +1,340 @@
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { afterEach, describe, expect, it } from 'vitest'
+import { indexSource } from '../index/indexer.ts'
+import { addSource } from '../registry.ts'
+import { openMemoryDb } from '../store/index.ts'
+import { corvusTools, createToolContext, formatChanges } from './tools.ts'
+
+const execFileAsync = promisify(execFile)
+const tempDirs: string[] = []
+
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+async function git(cwd: string, ...args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
+  return stdout
+}
+
+function getTool(name: string) {
+  const tool = corvusTools.find((t) => t.name === name)
+  if (!tool) {
+    throw new Error(`Missing tool: ${name}`)
+  }
+  return tool
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+async function setupWorkspace() {
+  const db = openMemoryDb()
+
+  const folderDir = await makeTempDir('corvus-tools-folder-')
+  await mkdir(join(folderDir, 'notes'), { recursive: true })
+  await writeFile(
+    join(folderDir, 'notes', 'signals.md'),
+    '# Signal Handling\n\nUse sigaction instead of signal for portable POSIX handlers.\n',
+  )
+  await writeFile(join(folderDir, 'readme.md'), '# Study Notes\n\nGeneral study notes.\n')
+  await writeFile(join(folderDir, 'binary.dat'), Buffer.from([0x00, 0x01, 0x02, 0x03]))
+
+  const gitDir = await makeTempDir('corvus-tools-git-')
+  await git(gitDir, 'init')
+  await mkdir(join(gitDir, 'book'), { recursive: true })
+  await mkdir(join(gitDir, 'exercises', 'ch05'), { recursive: true })
+  await mkdir(join(gitDir, 'progress'), { recursive: true })
+
+  await writeFile(
+    join(gitDir, 'book', 'ch05.md'),
+    '# Chapter 5: File I/O\n\nThe st_ino field identifies an inode within a filesystem.\n',
+  )
+  await writeFile(
+    join(gitDir, 'exercises', 'ch05', 'stat_demo.c'),
+    '#include <sys/stat.h>\n\nint check_inode(struct stat *sb) {\n  return (int)sb->st_ino;\n}\n',
+  )
+  await writeFile(
+    join(gitDir, 'progress', 'checkpoint.md'),
+    '# Week 3\n\nFinished stat_demo exercise.\n',
+  )
+
+  await git(gitDir, 'add', '-A')
+  await git(
+    gitDir,
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@t',
+    'commit',
+    '-m',
+    'initial study repo',
+  )
+  const firstSha = (await git(gitDir, 'rev-parse', 'HEAD')).trim()
+
+  await writeFile(join(gitDir, 'exercises', 'ch05', 'extra.c'), 'int helper(void) { return 42; }\n')
+  await git(gitDir, 'add', '-A')
+  await git(gitDir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-m', 'add extra helper')
+
+  await writeFile(join(gitDir, 'exercises', 'ch05', 'wip.c'), 'int wip(void) { return 0; }\n')
+
+  const folderSource = await addSource(db, {
+    id: 'notes',
+    kind: 'folder',
+    rootPath: folderDir,
+  })
+  const gitSource = await addSource(db, {
+    id: 'sysprog',
+    kind: 'git',
+    rootPath: gitDir,
+    config: {
+      roles: [
+        { glob: 'book/**', role: 'reference' },
+        { glob: 'progress/**', role: 'progress' },
+      ],
+    },
+  })
+
+  await indexSource(db, folderSource)
+  await indexSource(db, gitSource)
+
+  return { db, ctx: createToolContext(db), folderDir, gitDir, firstSha }
+}
+
+describe('agent tools', () => {
+  it('caches loaded sources per id in createToolContext', async () => {
+    const { db, ctx } = await setupWorkspace()
+    try {
+      const a = await ctx.loadSource('notes')
+      const b = await ctx.loadSource('notes')
+      expect(a).toBe(b)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('sources tool lists registered sources, kinds, role globs, and role meanings without absolute paths', async () => {
+    const { db, ctx, folderDir, gitDir } = await setupWorkspace()
+    try {
+      const out = await getTool('sources').run(ctx, {})
+      expect(out).toContain('reference = book/companion text')
+      expect(out).toContain("work = the learner's code and notes")
+      expect(out).toContain('progress = workbenches/checkpoints')
+      expect(out).toContain('sysprog (git)')
+      expect(out).toContain('book/**=reference, progress/**=progress')
+      expect(out).toContain('notes (folder)')
+      expect(out).not.toContain(folderDir)
+      expect(out).not.toContain(gitDir)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('search tool returns formatted hits, respects filters, and advises rephrasing on no hits', async () => {
+    const { db, ctx } = await setupWorkspace()
+    try {
+      const searchTool = getTool('search')
+
+      const allHits = await searchTool.run(ctx, { query: 'st_ino' })
+      expect(allHits).toContain('sysprog:book/ch05.md#L1-3  [reference]  Chapter 5: File I/O')
+      expect(allHits).toContain(
+        'sysprog:exercises/ch05/stat_demo.c#L3-5  [work]  int check_inode(struct stat *sb)',
+      )
+      expect(allHits).toContain('«st_ino»')
+
+      const refOnly = await searchTool.run(ctx, { query: 'st_ino', roles: ['reference'] })
+      expect(refOnly).toContain('sysprog:book/ch05.md')
+      expect(refOnly).not.toContain('stat_demo.c')
+
+      const notesOnly = await searchTool.run(ctx, { query: 'sigaction', sources: ['notes'] })
+      expect(notesOnly).toContain('notes:notes/signals.md#L1-3  [work]  Signal Handling')
+
+      const noHits = await searchTool.run(ctx, { query: 'completelynonexistenttokenxyz' })
+      expect(noHits).toContain('No results')
+      expect(noHits.toLowerCase()).toContain('try')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('read tool reads whole files, line ranges, caps at 300 lines and 24 KB with next-range notes, and returns error text', async () => {
+    const { db, ctx, folderDir } = await setupWorkspace()
+    try {
+      const readTool = getTool('read')
+
+      // Whole file
+      const whole = await readTool.run(ctx, { ref: 'sysprog:exercises/ch05/stat_demo.c' })
+      expect(whole).toContain('sysprog:exercises/ch05/stat_demo.c#L1-5')
+      expect(whole).toContain('1 │ #include <sys/stat.h>')
+      expect(whole).toContain('4 │   return (int)sb->st_ino;')
+
+      // Specific line range
+      const ranged = await readTool.run(ctx, { ref: 'sysprog:exercises/ch05/stat_demo.c#L3-4' })
+      expect(ranged).toContain('sysprog:exercises/ch05/stat_demo.c#L3-4')
+      expect(ranged).toContain('3 │ int check_inode(struct stat *sb) {')
+      expect(ranged).not.toContain('1 │')
+
+      // 300-line cap
+      const manyLines = Array.from({ length: 350 }, (_, i) => `line ${i + 1}`).join('\n')
+      await writeFile(join(folderDir, 'long.txt'), `${manyLines}\n`)
+      const cappedLines = await readTool.run(ctx, { ref: 'notes:long.txt' })
+      expect(cappedLines).toContain('notes:long.txt#L1-300')
+      expect(cappedLines).toContain('300 │ line 300')
+      expect(cappedLines).not.toContain('301 │')
+      expect(cappedLines).toContain('request notes:long.txt#L301-350 to continue')
+
+      // Follow the suggested next range
+      const cont = await readTool.run(ctx, { ref: 'notes:long.txt#L301-350' })
+      expect(cont).toContain('301 │ line 301')
+      expect(cont).toContain('350 │ line 350')
+      expect(cont).not.toContain('truncated')
+
+      // 24 KB cap (100 lines x 400 bytes = ~40 KB, under 300 lines)
+      const wideLines = Array.from(
+        { length: 100 },
+        (_, i) => `row-${String(i + 1).padStart(3, '0')}: ${'x'.repeat(390)}`,
+      ).join('\n')
+      await writeFile(join(folderDir, 'wide.txt'), `${wideLines}\n`)
+      const cappedBytes = await readTool.run(ctx, { ref: 'notes:wide.txt' })
+      expect(cappedBytes).toContain('truncated at 24 KB')
+      expect(cappedBytes).toMatch(/request notes:wide\.txt#L\d+-\d+ to continue/)
+
+      // Error cases return one-line explanations without throwing
+      const traversal = await readTool.run(ctx, { ref: 'notes:../secret.txt' })
+      expect(traversal).toContain('Cannot read')
+      expect(traversal).toContain('..')
+      expect(traversal).not.toContain('\n')
+
+      const unknownSource = await readTool.run(ctx, { ref: 'nope:file.txt' })
+      expect(unknownSource).toContain('Unknown source: nope')
+      expect(unknownSource).not.toContain('\n')
+
+      const binary = await readTool.run(ctx, { ref: 'notes:binary.dat' })
+      expect(binary).toContain('binary')
+      expect(binary).not.toContain('\n')
+
+      const missing = await readTool.run(ctx, { ref: 'notes:does-not-exist.md' })
+      expect(missing).toContain('file not found')
+      expect(missing).not.toContain(folderDir)
+      expect(missing).not.toContain('\n')
+
+      const smallLimitDir = await makeTempDir('corvus-tools-small-')
+      await writeFile(join(smallLimitDir, 'huge.txt'), 'a'.repeat(200))
+      await addSource(db, {
+        id: 'tiny',
+        kind: 'folder',
+        rootPath: smallLimitDir,
+        config: { maxFileBytes: 64 },
+      })
+      const tooBig = await readTool.run(ctx, { ref: 'tiny:huge.txt' })
+      expect(tooBig).toContain('maxFileBytes')
+      expect(tooBig).not.toContain('\n')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('list tool lists root and subdirectories with dirs trailing / and file sizes, and caps at 200 entries', async () => {
+    const { db, ctx, folderDir } = await setupWorkspace()
+    try {
+      const listTool = getTool('list')
+
+      const rootOut = await listTool.run(ctx, { ref: 'sysprog:' })
+      expect(rootOut).toContain('sysprog:')
+      expect(rootOut).toContain('  book/')
+      expect(rootOut).toContain('  exercises/')
+      expect(rootOut).toContain('  progress/')
+      expect(rootOut).not.toContain('stat_demo.c')
+
+      const subdirOut = await listTool.run(ctx, { ref: 'sysprog:exercises/ch05' })
+      expect(subdirOut).toContain('sysprog:exercises/ch05/')
+      expect(subdirOut).toMatch(/stat_demo\.c\s+\(\d+ B\)/)
+      expect(subdirOut).toMatch(/extra\.c\s+\(\d+ B\)/)
+
+      // 200-entry cap
+      const bigDir = join(folderDir, 'many')
+      await mkdir(bigDir, { recursive: true })
+      await Promise.all(
+        Array.from({ length: 210 }, (_, i) =>
+          writeFile(join(bigDir, `f-${String(i).padStart(3, '0')}.txt`), 'ok\n'),
+        ),
+      )
+      const cappedList = await listTool.run(ctx, { ref: 'notes:many' })
+      expect(cappedList).toContain('10 more entries not shown')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('recent_changes tool reports git history and uncommitted files, and excludes/explains folder sources', async () => {
+    const { db, ctx, firstSha } = await setupWorkspace()
+    try {
+      const changesTool = getTool('recent_changes')
+
+      // Default: all git sources only (folder source omitted)
+      const allGit = await changesTool.run(ctx, {})
+      expect(allGit).toContain('[sysprog]')
+      expect(allGit).toContain('HEAD: ')
+      expect(allGit).toContain('add extra helper')
+      expect(allGit).toContain('initial study repo')
+      expect(allGit).toContain('+1 -0 exercises/ch05/extra.c')
+      expect(allGit).toContain('uncommitted:')
+      expect(allGit).toContain('?? exercises/ch05/wip.c')
+      expect(allGit).not.toContain('[notes]')
+
+      // With since + limit
+      const sinceFirst = await changesTool.run(ctx, {
+        source: 'sysprog',
+        since: firstSha,
+        limit: 1,
+      })
+      expect(sinceFirst).toContain('add extra helper')
+      expect(sinceFirst).not.toContain('initial study repo')
+
+      // Truncated note when limit < total commits
+      const limited = await changesTool.run(ctx, { source: 'sysprog', limit: 1 })
+      expect(limited).toContain('(older commits not shown)')
+
+      // Folder source explicitly requested
+      const folderResp = await changesTool.run(ctx, { source: 'notes' })
+      expect(folderResp).toContain('folder source')
+
+      // formatChanges exported helper
+      expect(
+        formatChanges({
+          head: null,
+          commits: [],
+          uncommitted: [],
+          truncated: false,
+        }),
+      ).toBe('HEAD: none\nuncommitted: none')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('recent_changes reports when no git sources are registered', async () => {
+    const db = openMemoryDb()
+    const folderDir = await makeTempDir('corvus-tools-folder-only-')
+    await writeFile(join(folderDir, 'a.md'), '# Only Folder\n')
+    try {
+      await addSource(db, { id: 'onlyfolder', kind: 'folder', rootPath: folderDir })
+      const out = await getTool('recent_changes').run(createToolContext(db), {})
+      expect(out).toContain('No git sources registered')
+    } finally {
+      db.close()
+    }
+  })
+})

@@ -1,0 +1,174 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createToolContext } from '../agent/tools.ts'
+import { indexSource } from '../index/indexer.ts'
+import { addSource } from '../registry.ts'
+import { openDb, openMemoryDb } from '../store/index.ts'
+import { createMcpServer } from './server.ts'
+
+const tempDirs: string[] = []
+
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+function firstText(result: Awaited<ReturnType<Client['callTool']>>): string {
+  if (!('content' in result) || !Array.isArray(result.content)) {
+    throw new Error('Unexpected tool result shape')
+  }
+  const item = result.content[0]
+  if (item?.type !== 'text') {
+    throw new Error(`Expected text content item, got ${JSON.stringify(item)}`)
+  }
+  return item.text
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+describe('mcp server (InMemoryTransport)', () => {
+  it('lists all five tools with input schemas, runs search, and handles bad refs safely', async () => {
+    const db = openMemoryDb()
+    const folderDir = await makeTempDir('corvus-mcp-mem-')
+    await writeFile(
+      join(folderDir, 'memory.md'),
+      '# Paging\n\nVirtual addresses translate through page_table_walk.\n',
+    )
+
+    const source = await addSource(db, { id: 'notes', kind: 'folder', rootPath: folderDir })
+    await indexSource(db, source)
+
+    const server = createMcpServer(createToolContext(db))
+    const client = new Client({ name: 'corvus-test-client', version: '0.1.0' })
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
+
+    try {
+      const { tools } = await client.listTools()
+      const names = tools.map((t) => t.name).sort()
+      expect(names).toEqual(['list', 'read', 'recent_changes', 'search', 'sources'])
+
+      for (const tool of tools) {
+        expect(tool.description).toBeTruthy()
+        expect(tool.inputSchema.type).toBe('object')
+      }
+
+      const searchSchema = tools.find((t) => t.name === 'search')?.inputSchema
+      expect(searchSchema?.required).toContain('query')
+
+      const searchResult = await client.callTool({
+        name: 'search',
+        arguments: { query: 'page_table_walk' },
+      })
+      expect(searchResult.isError).toBeFalsy()
+      expect(firstText(searchResult)).toContain('notes:memory.md#L1-3')
+
+      const badReadResult = await client.callTool({
+        name: 'read',
+        arguments: { ref: 'unknown:missing.txt' },
+      })
+      const badReadText = firstText(badReadResult)
+      expect(badReadText).toContain('Unknown source: unknown')
+    } finally {
+      await client.close()
+      await server.close()
+      db.close()
+    }
+  })
+
+  it('returns isError: true text when a tool throws unexpectedly', async () => {
+    const db = openMemoryDb()
+    const folderDir = await makeTempDir('corvus-mcp-err-')
+    await writeFile(join(folderDir, 'a.md'), '# A\n')
+    await addSource(db, { id: 'notes', kind: 'folder', rootPath: folderDir })
+
+    const server = createMcpServer({
+      db,
+      async loadSource() {
+        throw new Error('boom from loadSource')
+      },
+    })
+    const client = new Client({ name: 'corvus-test-client', version: '0.1.0' })
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
+
+    try {
+      // Force an unexpected throw by closing the DB before calling sources
+      db.close()
+      const result = await client.callTool({ name: 'sources', arguments: {} })
+      expect(result.isError).toBe(true)
+      expect(firstText(result).length).toBeGreaterThan(0)
+    } finally {
+      await client.close()
+      await server.close()
+    }
+  })
+})
+
+describe('mcp stdio end-to-end', () => {
+  it('spawns cli.ts mcp over stdio, catches up index, serves tools, and exits cleanly', async () => {
+    const dataDir = await makeTempDir('corvus-mcp-data-')
+    const sourceDir = await makeTempDir('corvus-mcp-src-')
+    await writeFile(
+      join(sourceDir, 'kernel.md'),
+      '# Interrupts\n\nAn interrupt descriptor table handles irq_dispatch.\n',
+    )
+
+    // Register source without indexing — runMcpStdio must catch up before serving.
+    const db = openDb(dataDir)
+    try {
+      await addSource(db, { id: 'study', kind: 'folder', rootPath: sourceDir })
+    } finally {
+      db.close()
+    }
+
+    const cliPath = resolve(fileURLToPath(new URL('../cli.ts', import.meta.url)))
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [cliPath, 'mcp'],
+      env: {
+        PATH: process.env.PATH ?? '',
+        CORVUS_DATA_DIR: dataDir,
+      },
+      stderr: 'pipe',
+    })
+    const client = new Client({ name: 'corvus-stdio-test', version: '0.1.0' })
+
+    await client.connect(transport)
+    try {
+      const { tools } = await client.listTools()
+      expect(tools.map((t) => t.name).sort()).toEqual([
+        'list',
+        'read',
+        'recent_changes',
+        'search',
+        'sources',
+      ])
+
+      const searchResult = await client.callTool({
+        name: 'search',
+        arguments: { query: 'irq_dispatch' },
+      })
+      expect(searchResult.isError).toBeFalsy()
+      expect(firstText(searchResult)).toContain('study:kernel.md#L1-3')
+    } finally {
+      await client.close()
+    }
+  })
+})

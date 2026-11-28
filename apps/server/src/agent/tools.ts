@@ -1,0 +1,504 @@
+import type { DatabaseSync } from 'node:sqlite'
+import { z } from 'zod'
+import { formatLines } from '../format.ts'
+import { search } from '../index/search.ts'
+import { getSource, listSources, loadSource } from '../registry.ts'
+import type { Changes, Source } from '../sources/index.ts'
+import { formatRef, parseRef } from '../sources/index.ts'
+
+export type ToolContext = {
+  db: DatabaseSync
+  loadSource: (id: string) => Promise<Source>
+}
+
+export type CorvusTool<S extends z.ZodRawShape = z.ZodRawShape> = {
+  name: string
+  description: string
+  input: S
+  run(ctx: ToolContext, args: z.infer<z.ZodObject<S>>): Promise<string>
+}
+
+const DEFAULT_SEARCH_LIMIT = 8
+const MAX_SEARCH_LIMIT = 25
+const MAX_READ_LINES = 300
+const MAX_READ_BYTES = 24 * 1024
+const MAX_LIST_ENTRIES = 200
+const DEFAULT_CHANGES_LIMIT = 10
+const MAX_CHANGES_LIMIT = 50
+const SOURCE_ID_RE = /^[a-z0-9][a-z0-9-]*$/
+
+export function createToolContext(db: DatabaseSync): ToolContext {
+  const cache = new Map<string, Promise<Source>>()
+  return {
+    db,
+    loadSource(id: string): Promise<Source> {
+      const existing = cache.get(id)
+      if (existing) {
+        return existing
+      }
+      const loading = loadSource(db, id).catch((err: unknown) => {
+        cache.delete(id)
+        throw err
+      })
+      cache.set(id, loading)
+      return loading
+    },
+  }
+}
+
+export function formatChanges(changes: Changes): string {
+  const lines: string[] = [`HEAD: ${changes.head ?? 'none'}`]
+  for (const commit of changes.commits) {
+    lines.push(`${commit.sha.slice(0, 7)} ${commit.date} ${commit.subject}`)
+    for (const file of commit.files) {
+      const stats =
+        file.added === null || file.deleted === null ? 'bin' : `+${file.added} -${file.deleted}`
+      lines.push(`  ${stats} ${file.path}`)
+    }
+  }
+  lines.push(changes.uncommitted.length === 0 ? 'uncommitted: none' : 'uncommitted:')
+  for (const u of changes.uncommitted) {
+    lines.push(`  ${u.status} ${u.path}`)
+  }
+  if (changes.truncated) {
+    lines.push('(older commits not shown)')
+  }
+  return lines.join('\n')
+}
+
+function defineTool<S extends z.ZodRawShape>(tool: CorvusTool<S>): CorvusTool<z.ZodRawShape> {
+  const schema = z.object(tool.input)
+  return {
+    name: tool.name,
+    description: tool.description,
+    input: tool.input,
+    run(ctx: ToolContext, args: Record<string, unknown>): Promise<string> {
+      const parsed = schema.parse(args)
+      return tool.run(ctx, parsed)
+    },
+  }
+}
+
+function errorCode(err: unknown): string | null {
+  if (typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string') {
+    return err.code
+  }
+  return null
+}
+
+function oneLine(message: string): string {
+  return message.replace(/\s+/g, ' ').trim()
+}
+
+function truncateUtf8(str: string, maxBytes: number): string {
+  const buf = Buffer.from(str, 'utf8')
+  if (buf.byteLength <= maxBytes) {
+    return str
+  }
+  let end = maxBytes
+  while (end > 0 && ((buf[end] ?? 0) & 0xc0) === 0x80) {
+    end -= 1
+  }
+  return buf.subarray(0, end).toString('utf8')
+}
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function parseListRef(input: string): { sourceId: string; dirPath: string } {
+  const colonIdx = input.indexOf(':')
+  if (colonIdx === -1) {
+    throw new Error(`Malformed ref (missing ':'): ${input}. Use "source:" or "source:dir/path".`)
+  }
+  const sourceId = input.slice(0, colonIdx)
+  if (!SOURCE_ID_RE.test(sourceId)) {
+    throw new Error(`Invalid sourceId in ref: ${sourceId}`)
+  }
+  const rest = input.slice(colonIdx + 1)
+  if (rest.includes('#')) {
+    throw new Error(`Directory ref must not include a line range: ${input}`)
+  }
+  if (rest.includes('\0')) {
+    throw new Error(`Invalid path in ref: ${input}`)
+  }
+  if (rest.startsWith('/')) {
+    throw new Error(`Path must be relative to source root: ${input}`)
+  }
+  const dirPath = rest.replace(/\/+$/, '')
+  if (dirPath.split('/').includes('..')) {
+    throw new Error(`Path must not contain ".." segments: ${input}`)
+  }
+  return { sourceId, dirPath }
+}
+
+const sourcesTool = defineTool({
+  name: 'sources',
+  description:
+    'List registered study sources (id, kind, and role globs) and what each role means. ' +
+    'Call this first when you need valid source ids before using search, read, list, or recent_changes. ' +
+    'Content is addressed by ref: "source:relative/path#Lstart-end" (or "source:" to list a source root).',
+  input: {},
+  async run(ctx) {
+    const records = listSources(ctx.db)
+    const lines: string[] = [
+      'Roles:',
+      '  reference = book/companion text',
+      "  work = the learner's code and notes (default when no glob matches)",
+      '  progress = workbenches/checkpoints',
+      '',
+    ]
+
+    if (records.length === 0) {
+      lines.push('Sources: none registered.')
+      return lines.join('\n')
+    }
+
+    lines.push('Sources:')
+    for (const record of records) {
+      lines.push(`- ${record.id} (${record.kind})`)
+      const roleRules = record.config.roles
+      if (roleRules && roleRules.length > 0) {
+        const formatted = roleRules.map((r) => `${r.glob}=${r.role}`).join(', ')
+        lines.push(`  roles: ${formatted} (default: work)`)
+      } else {
+        lines.push('  roles: default (work)')
+      }
+    }
+    return lines.join('\n')
+  },
+})
+
+const searchTool = defineTool({
+  name: 'search',
+  description:
+    'Full-text search across indexed study sources. Returns ranked chunks with refs ' +
+    '("source:path#Lstart-end"), role, heading, and highlighted snippets. ' +
+    'Use key terms or exact code identifiers (3+ chars) rather than full questions. ' +
+    'Filter with roles: ["reference"] for book/companion text, ["work"] for learner code/notes, ' +
+    'or ["progress"] for workbenches/checkpoints. Follow up with read(ref) to inspect full context.',
+  input: {
+    query: z
+      .string()
+      .min(1)
+      .describe('Key terms or identifiers to search for (avoid full questions).'),
+    roles: z
+      .array(z.enum(['reference', 'work', 'progress']))
+      .optional()
+      .describe('Optional role filter: reference, work, progress.'),
+    sources: z
+      .array(z.string().min(1))
+      .optional()
+      .describe('Optional source id filter (see the sources tool).'),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_SEARCH_LIMIT)
+      .optional()
+      .describe(
+        `Maximum number of results to return (default ${DEFAULT_SEARCH_LIMIT}, max ${MAX_SEARCH_LIMIT}).`,
+      ),
+  },
+  async run(ctx, args) {
+    const limit = Math.min(args.limit ?? DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT)
+    const hits = search(ctx.db, args.query, {
+      roles: args.roles,
+      sourceIds: args.sources,
+      limit,
+    })
+
+    if (hits.length === 0) {
+      return (
+        `No results for "${args.query}". ` +
+        'Try fewer or different key terms, exact code identifiers (at least 3 characters), ' +
+        'or relax role/source filters.'
+      )
+    }
+
+    return hits
+      .map((hit) => {
+        const headingPart = hit.heading ? `  ${hit.heading}` : ''
+        return `${hit.ref}  [${hit.role}]${headingPart}\n  ${hit.snippet}`
+      })
+      .join('\n\n')
+  },
+})
+
+const readTool = defineTool({
+  name: 'read',
+  description:
+    'Read a live file or line range from a source using a ref: "source:relative/path" ' +
+    'or "source:relative/path#Lstart-end" (1-based inclusive, e.g. "sysprog:exercises/ch05/last.c#L40-72"). ' +
+    `Returns line-numbered text, capped at ${MAX_READ_LINES} lines and ${MAX_READ_BYTES / 1024} KB per call; ` +
+    'if truncated, a note indicates the next range to request.',
+  input: {
+    ref: z
+      .string()
+      .min(1)
+      .describe('File ref in the form "source:path" or "source:path#Lstart-end".'),
+  },
+  async run(ctx, args) {
+    let parsed: ReturnType<typeof parseRef>
+    try {
+      parsed = parseRef(args.ref)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      return `Cannot read "${args.ref}": ${oneLine(msg)}`
+    }
+
+    let source: Source
+    try {
+      source = await ctx.loadSource(parsed.sourceId)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      return `Cannot read "${args.ref}": ${oneLine(msg)}`
+    }
+
+    let fullText: string
+    try {
+      fullText = await source.read(parsed.path, parsed.range)
+    } catch (err) {
+      const code = errorCode(err)
+      const baseRef = `${parsed.sourceId}:${parsed.path}`
+      if (code === 'ENOENT') {
+        return `Cannot read "${baseRef}": file not found.`
+      }
+      if (code === 'EACCES') {
+        return `Cannot read "${baseRef}": permission denied.`
+      }
+      if (code === 'EISDIR') {
+        return `Cannot read "${baseRef}": path is a directory (use the list tool).`
+      }
+      const msg = err instanceof Error ? err.message : String(err)
+      return `Cannot read "${baseRef}": ${oneLine(msg)}`
+    }
+
+    const startLine = parsed.range ? parsed.range.start : 1
+    if (fullText.length === 0) {
+      return `${parsed.sourceId}:${parsed.path}\n(empty file)`
+    }
+
+    const lines = fullText.endsWith('\n') ? fullText.slice(0, -1).split('\n') : fullText.split('\n')
+    const kept: string[] = []
+    let bytes = 0
+    let truncatedByLines = false
+    let truncatedByBytes = false
+    let singleLineTruncated = false
+
+    for (const line of lines) {
+      if (kept.length >= MAX_READ_LINES) {
+        truncatedByLines = true
+        break
+      }
+      const lineBytes = Buffer.byteLength(line, 'utf8') + (kept.length > 0 ? 1 : 0)
+      if (bytes + lineBytes > MAX_READ_BYTES) {
+        if (kept.length === 0) {
+          kept.push(truncateUtf8(line, MAX_READ_BYTES))
+          singleLineTruncated = true
+          truncatedByBytes = true
+        } else {
+          truncatedByBytes = true
+        }
+        break
+      }
+      kept.push(line)
+      bytes += lineBytes
+    }
+
+    const lastShown = startLine + kept.length - 1
+    const lastAvailable = startLine + lines.length - 1
+    const shownRef = formatRef({
+      sourceId: parsed.sourceId,
+      path: parsed.path,
+      range: { start: startLine, end: lastShown },
+    })
+
+    const body = `${shownRef}\n${formatLines(kept.join('\n'), startLine)}`
+
+    if (!truncatedByLines && !truncatedByBytes) {
+      return body
+    }
+
+    if (singleLineTruncated) {
+      if (lastAvailable > startLine) {
+        const nextStart = startLine + 1
+        const nextEnd = Math.min(nextStart + MAX_READ_LINES - 1, lastAvailable)
+        const nextRef = formatRef({
+          sourceId: parsed.sourceId,
+          path: parsed.path,
+          range: { start: nextStart, end: nextEnd },
+        })
+        return `${body}\n… (line ${startLine} truncated at ${MAX_READ_BYTES / 1024} KB; request ${nextRef} for subsequent lines)`
+      }
+      return `${body}\n… (line ${startLine} truncated at ${MAX_READ_BYTES / 1024} KB)`
+    }
+
+    const nextStart = lastShown + 1
+    const nextEnd = Math.min(nextStart + MAX_READ_LINES - 1, lastAvailable)
+    const nextRef = formatRef({
+      sourceId: parsed.sourceId,
+      path: parsed.path,
+      range: { start: nextStart, end: nextEnd },
+    })
+    const reason = truncatedByBytes
+      ? `truncated at ${MAX_READ_BYTES / 1024} KB`
+      : `truncated at ${MAX_READ_LINES} lines`
+    return `${body}\n… (${reason} after line ${lastShown}; request ${nextRef} to continue)`
+  },
+})
+
+const listTool = defineTool({
+  name: 'list',
+  description:
+    'List immediate children (subdirectories ending with "/" and files with sizes) at a source root ' +
+    'or subdirectory. Ref format: "source:" for root or "source:dir/subdir" for a subdirectory ' +
+    `(e.g. "sysprog:" or "sysprog:exercises/chapter05"). Capped at ${MAX_LIST_ENTRIES} entries.`,
+  input: {
+    ref: z
+      .string()
+      .min(1)
+      .describe('Source root ("source:") or directory ref ("source:path/to/dir").'),
+  },
+  async run(ctx, args) {
+    let parsed: { sourceId: string; dirPath: string }
+    try {
+      parsed = parseListRef(args.ref)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      return `Cannot list "${args.ref}": ${oneLine(msg)}`
+    }
+
+    let source: Source
+    try {
+      source = await ctx.loadSource(parsed.sourceId)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      return `Cannot list "${args.ref}": ${oneLine(msg)}`
+    }
+
+    const entries = await source.list()
+    const prefix = parsed.dirPath === '' ? '' : `${parsed.dirPath}/`
+    const dirs = new Set<string>()
+    const files: { name: string; size: number }[] = []
+
+    for (const entry of entries) {
+      if (prefix !== '' && !entry.path.startsWith(prefix)) {
+        continue
+      }
+      const rest = entry.path.slice(prefix.length)
+      const slashIdx = rest.indexOf('/')
+      if (slashIdx === -1) {
+        files.push({ name: rest, size: entry.size })
+      } else {
+        dirs.add(`${rest.slice(0, slashIdx)}/`)
+      }
+    }
+
+    const headerRef =
+      parsed.dirPath === '' ? `${parsed.sourceId}:` : `${parsed.sourceId}:${parsed.dirPath}/`
+
+    if (dirs.size === 0 && files.length === 0) {
+      if (parsed.dirPath !== '' && entries.some((e) => e.path === parsed.dirPath)) {
+        return `${parsed.sourceId}:${parsed.dirPath} is a file, not a directory (use the read tool).`
+      }
+      return `No entries under ${headerRef}`
+    }
+
+    const sortedDirs = [...dirs].sort()
+    files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+
+    const allLines: string[] = [
+      ...sortedDirs.map((d) => `  ${d}`),
+      ...files.map((f) => `  ${f.name}  (${formatSize(f.size)})`),
+    ]
+
+    const shown = allLines.slice(0, MAX_LIST_ENTRIES)
+    const lines = [headerRef, ...shown]
+    if (allLines.length > MAX_LIST_ENTRIES) {
+      lines.push(
+        `… (${allLines.length - MAX_LIST_ENTRIES} more entries not shown; list a subdirectory to narrow down)`,
+      )
+    }
+    return lines.join('\n')
+  },
+})
+
+const recentChangesTool = defineTool({
+  name: 'recent_changes',
+  description:
+    'Show recent git commits (SHA, date, subject, file line stats) and uncommitted working-tree ' +
+    'changes for git sources. Use this to see what the learner has been working on recently. ' +
+    'Omit source to inspect all registered git sources (folder sources are skipped). ' +
+    'Pass a commit SHA in since to see only changes after that commit.',
+  input: {
+    source: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('Optional git source id. Omit to inspect all registered git sources.'),
+    since: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('Optional commit SHA or ref to show commits since.'),
+    limit: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_CHANGES_LIMIT)
+      .optional()
+      .describe(
+        `Maximum commits per source (default ${DEFAULT_CHANGES_LIMIT}, max ${MAX_CHANGES_LIMIT}).`,
+      ),
+  },
+  async run(ctx, args) {
+    const limit = Math.min(args.limit ?? DEFAULT_CHANGES_LIMIT, MAX_CHANGES_LIMIT)
+
+    if (args.source !== undefined) {
+      const record = getSource(ctx.db, args.source)
+      if (!record) {
+        return `Unknown source: ${args.source}. Use the sources tool to see registered sources.`
+      }
+      if (record.kind !== 'git') {
+        return `Source "${args.source}" is a folder source (not a git repository), so recent changes are unavailable.`
+      }
+      const source = await ctx.loadSource(record.id)
+      if (typeof source.changesSince !== 'function') {
+        return `Source "${args.source}" does not support recent changes.`
+      }
+      const changes = await source.changesSince({ sinceSha: args.since, limit })
+      return `[${source.id}]\n${formatChanges(changes)}`
+    }
+
+    const gitRecords = listSources(ctx.db).filter((s) => s.kind === 'git')
+    if (gitRecords.length === 0) {
+      return 'No git sources registered. (Folder sources do not track git history.)'
+    }
+
+    const sections: string[] = []
+    for (const record of gitRecords) {
+      const source = await ctx.loadSource(record.id)
+      if (typeof source.changesSince !== 'function') {
+        continue
+      }
+      const changes = await source.changesSince({ sinceSha: args.since, limit })
+      sections.push(`[${source.id}]\n${formatChanges(changes)}`)
+    }
+    return sections.join('\n\n')
+  },
+})
+
+export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
+  sourcesTool,
+  searchTool,
+  readTool,
+  listTool,
+  recentChangesTool,
+]
