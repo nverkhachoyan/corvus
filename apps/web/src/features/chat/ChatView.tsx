@@ -1,5 +1,4 @@
 import type {
-  ArtifactKind,
   ChatEvent,
   MessageDto,
   ProviderDto,
@@ -9,7 +8,7 @@ import type {
 } from '@corvus/shared'
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Layers, ListChecks, Pencil, RotateCw } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   attachTurn,
   cancelTurn,
@@ -19,12 +18,13 @@ import {
   streamTurn,
 } from '../../api/client.ts'
 import { queryKeys } from '../../api/keys.ts'
-import { queryErrorMessage } from '../../api/status.ts'
+import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import {
   seedThreadDetail,
   setThreadRunning,
   upsertThreadMessage,
   useThreadDetail,
+  useThreads,
 } from '../../api/threads.ts'
 import { savedArtifacts } from '../../lib/artifacts.ts'
 import { copyToClipboard } from '../../lib/clipboard.ts'
@@ -36,10 +36,14 @@ import {
   writeModelPrefs,
 } from '../../lib/prefs.ts'
 import { isParsedRef, splitRefs } from '../../lib/refs.ts'
+import { useDialogsStore } from '../../state/dialogs.ts'
 import { useDraftStore } from '../../state/draft.ts'
+import { useLayoutStore } from '../../state/layout.ts'
+import { navigate, useRoute } from '../../state/route.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
+import { isDirRef } from '../files/FileBrowserDialog.tsx'
 import { Composer } from './Composer.tsx'
 import { ToolCalls } from './ToolCalls.tsx'
 
@@ -49,26 +53,6 @@ const SUGGESTED_PROMPTS = [
   'Review my latest code',
   "Quiz me on this week's work",
 ] as const
-
-type ChatViewProps = {
-  threadId: string | null
-  threadTitle?: string | null
-  sourceIds: readonly string[]
-  providers: readonly ProviderDto[]
-  statusLoaded: boolean
-  /** Why the status poll failed (the server is unreachable, say), or null. */
-  statusError: string | null
-  activeRef: string | null
-  onSelectRef: (ref: string) => void
-  onThreadCreated: (thread: ThreadDto) => void
-  onTurnFinished: () => void
-  onThreadTitleChange: (title: string | null) => void
-  onOpenArtifact: (artifactId: string) => void
-  /** Opens the Generate dialog prefilled with refs from a message. */
-  onGenerateFromRef: (kind: ArtifactKind, topic: string) => void
-  /** A turn saved a quiz or deck; the library should refresh. */
-  onArtifactsChanged: () => void
-}
 
 function ArtifactLinks({
   events,
@@ -176,26 +160,67 @@ function CopyActionButton({ text, label = 'Copy message' }: { text: string; labe
   )
 }
 
-export function ChatView({
-  threadId,
-  threadTitle,
-  sourceIds,
-  providers,
-  statusLoaded,
-  statusError,
-  activeRef,
-  onSelectRef,
-  onThreadCreated,
-  onTurnFinished,
-  onThreadTitleChange,
-  onOpenArtifact,
-  onGenerateFromRef,
-  onArtifactsChanged,
-}: ChatViewProps) {
+export function ChatView() {
   const queryClient = useQueryClient()
+  const route = useRoute()
+  const threadId = route.view === 'chat' ? route.threadId : null
+
+  const statusQuery = useStatus()
+  const threadsQuery = useThreads()
+  const sources = statusQuery.data?.sources ?? []
+  const providers = statusQuery.data?.providers ?? []
+  const sourceIds = useMemo(() => sources.map((s) => s.id), [sources])
+  const statusLoaded = statusQuery.isFetched
+  const statusError = statusQuery.error
+    ? queryErrorMessage(statusQuery.error, 'Unable to reach Corvus server')
+    : null
+
+  const activeRef = useLayoutStore((s) => s.fileRef)
+  const openRef = useLayoutStore((s) => s.openRef)
+  const openFileBrowser = useDialogsStore((s) => s.openFileBrowser)
+  const openGenerate = useDialogsStore((s) => s.openGenerate)
   const draft = useDraftStore((s) => s.draft)
   const consumeDraft = useDraftStore((s) => s.consume)
+
+  const onSelectRef = useCallback(
+    (ref: string) => {
+      if (isDirRef(ref)) openFileBrowser(ref)
+      else openRef(ref)
+    },
+    [openFileBrowser, openRef],
+  )
+
+  const onOpenArtifact = useCallback((artifactId: string) => {
+    navigate({ view: 'review', artifactId })
+  }, [])
+
+  const onArtifactsChanged = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.artifacts })
+  }, [queryClient])
+
+  const onTurnFinished = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.threads })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.status })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.artifacts })
+  }, [queryClient])
+
+  const onThreadCreated = useCallback(
+    (created: ThreadDto) => {
+      queryClient.setQueryData<ThreadDto[]>(queryKeys.threads, (prev) => [
+        created,
+        ...(prev ?? []).filter((t) => t.id !== created.id),
+      ])
+      navigate({ view: 'chat', threadId: created.id }, { replace: true })
+    },
+    [queryClient],
+  )
+
   const detailQuery = useThreadDetail(threadId)
+  const listedThread = threadId ? threadsQuery.data?.find((t) => t.id === threadId) : undefined
+  const threadTitle = threadId
+    ? (detailQuery.data?.thread.title ??
+      (listedThread ? listedThread.title?.trim() || 'Untitled' : ''))
+    : null
   const [pendingMessages, setPendingMessages] = useState<MessageDto[]>([])
   const messages = threadId === null ? pendingMessages : (detailQuery.data?.messages ?? [])
   const loading = threadId !== null && detailQuery.isPending
@@ -263,7 +288,6 @@ export function ChatView({
     syncedThreadIdRef.current = null
 
     if (threadId === null) {
-      onThreadTitleChange(null)
       const saved = readModelPrefs()
       setSelectedProviderId(saved.provider)
       setSelectedModel(saved.model)
@@ -273,13 +297,12 @@ export function ChatView({
     }
 
     pendingInitialScrollRef.current = true
-  }, [threadId, onThreadTitleChange, queryClient])
+  }, [threadId, queryClient])
 
-  // Sync thread title, saved model prefs, initial scroll, and running-turn attach from query data.
+  // Sync saved model prefs, initial scroll, and running-turn attach from query data.
   const detail = detailQuery.data
   useEffect(() => {
     if (threadId === null || !detail || detail.thread.id !== threadId) return
-    onThreadTitleChange(detail.thread.title)
     if (syncedThreadIdRef.current !== threadId) {
       syncedThreadIdRef.current = threadId
       setSelectedProviderId(detail.thread.provider)
@@ -294,7 +317,7 @@ export function ChatView({
     if (detail.thread.running && !streamAbortRef.current) {
       attachRef.current(threadId)
     }
-  }, [threadId, detail, onThreadTitleChange])
+  }, [threadId, detail])
 
   // Clamp sticky provider & model prefs once providers finish loading.
   useEffect(() => {
@@ -799,9 +822,7 @@ export function ChatView({
                             type="button"
                             className="msg-action-btn msg-action-btn--labeled"
                             aria-label="Quiz on cited refs"
-                            onClick={() =>
-                              onGenerateFromRef('quiz', citedRefs.slice(0, 6).join(', '))
-                            }
+                            onClick={() => openGenerate('quiz', citedRefs.slice(0, 6).join(', '))}
                           >
                             <ListChecks size={12} aria-hidden="true" />
                             <span>Quiz</span>

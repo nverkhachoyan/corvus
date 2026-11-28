@@ -1,22 +1,20 @@
-import type { ArtifactDto, ArtifactKind, ProviderDto } from '@corvus/shared'
-import { useArtifact } from '../../api/artifacts.ts'
-import { queryErrorMessage } from '../../api/status.ts'
+import type { ArtifactDto } from '@corvus/shared'
+import { useCallback, useMemo } from 'react'
+import { useArtifact, useDeleteArtifact } from '../../api/artifacts.ts'
+import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { modelNameForId } from '../../lib/prefs.ts'
+import { confirm } from '../../state/confirm.ts'
+import { useDialogsStore } from '../../state/dialogs.ts'
+import { useLayoutStore } from '../../state/layout.ts'
+import { leaveReview, navigate } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
+import { isDirRef } from '../files/FileBrowserDialog.tsx'
 import { DeckStudy } from './DeckStudy.tsx'
 import { QuizStudy } from './QuizStudy.tsx'
-import { BackButton, type RefProps, StudyScreen } from './StudyChrome.tsx'
+import { BackButton, StudyScreen } from './StudyChrome.tsx'
 
-type ReviewViewProps = RefProps & {
+type ReviewViewProps = {
   artifactId: string
-  /** Installed providers, to name the model that made it. */
-  providers: readonly ProviderDto[]
-  onOpenThread: (threadId: string) => void
-  /** Leaves Review for the chat or page you were on before. */
-  onBack: () => void
-  /** Opens Generate dialog prefilled with this artifact's scope to regenerate against live files. */
-  onRegenerate: (kind: ArtifactKind, topic: string) => void
-  onDelete: (artifact: ArtifactDto) => void
 }
 
 function scopeToTopic(artifact: ArtifactDto): string {
@@ -31,18 +29,59 @@ function scopeToTopic(artifact: ArtifactDto): string {
 }
 
 /** Takes a quiz or studies a deck, one question or card at a time. */
-export function ReviewView({
-  artifactId,
-  providers,
-  sourceIds,
-  activeRef,
-  onSelectRef,
-  onOpenThread,
-  onBack,
-  onRegenerate,
-  onDelete,
-}: ReviewViewProps) {
+export function ReviewView({ artifactId }: ReviewViewProps) {
+  const statusQuery = useStatus()
   const artifactQuery = useArtifact(artifactId)
+  const deleteArtifactMutation = useDeleteArtifact()
+
+  const activeRef = useLayoutStore((s) => s.fileRef)
+  const openRef = useLayoutStore((s) => s.openRef)
+  const closeRail = useLayoutStore((s) => s.closeRail)
+  const openFileBrowser = useDialogsStore((s) => s.openFileBrowser)
+  const openGenerate = useDialogsStore((s) => s.openGenerate)
+
+  const providers = statusQuery.data?.providers ?? []
+  const sources = statusQuery.data?.sources ?? []
+  const sourceIds = useMemo(() => sources.map((s) => s.id), [sources])
+
+  const onSelectRef = useCallback(
+    (ref: string) => {
+      if (isDirRef(ref)) openFileBrowser(ref)
+      else openRef(ref)
+    },
+    [openFileBrowser, openRef],
+  )
+
+  const onOpenThread = useCallback(
+    (threadId: string) => {
+      navigate({ view: 'chat', threadId })
+      closeRail()
+    },
+    [closeRail],
+  )
+
+  const handleDelete = useCallback(
+    async (artifact: ArtifactDto) => {
+      const confirmed = await confirm({
+        title: `Delete "${artifact.title}"?`,
+        description:
+          artifact.attempts.length > 0
+            ? `This will permanently delete the item and its ${artifact.attempts.length} attempts.`
+            : 'This will permanently delete the item from your library.',
+        confirmLabel: 'Delete',
+        destructive: true,
+      })
+      if (!confirmed) return
+      try {
+        await deleteArtifactMutation.mutateAsync(artifact.id)
+        leaveReview()
+      } catch {
+        // Refetched via onSettled.
+      }
+    },
+    [deleteArtifactMutation.mutateAsync],
+  )
+
   const artifact = artifactQuery.data ?? null
   const error = artifactQuery.error
     ? queryErrorMessage(artifactQuery.error, 'Failed to load')
@@ -50,7 +89,7 @@ export function ReviewView({
 
   if (error) {
     return (
-      <StudyScreen label="Review" head={<BackButton onBack={onBack} />}>
+      <StudyScreen label="Review" head={<BackButton onBack={leaveReview} />}>
         <StateLine error onRetry={() => void artifactQuery.refetch()}>
           {error}
         </StateLine>
@@ -66,7 +105,7 @@ export function ReviewView({
     )
   }
 
-  const regenerate = () => onRegenerate(artifact.kind, scopeToTopic(artifact))
+  const regenerate = () => openGenerate(artifact.kind, scopeToTopic(artifact))
   const modelName = modelNameForId(artifact.model, providers)
 
   return artifact.kind === 'quiz' ? (
@@ -74,11 +113,11 @@ export function ReviewView({
       key={artifact.id}
       artifact={artifact}
       questions={artifact.payload.questions}
-      onBack={onBack}
+      onBack={leaveReview}
       onOpenThread={onOpenThread}
       modelName={modelName}
       onRegenerate={regenerate}
-      onDelete={() => onDelete(artifact)}
+      onDelete={() => void handleDelete(artifact)}
       sourceIds={sourceIds}
       activeRef={activeRef}
       onSelectRef={onSelectRef}
@@ -88,11 +127,11 @@ export function ReviewView({
       key={artifact.id}
       artifact={artifact}
       cards={artifact.payload.cards}
-      onBack={onBack}
+      onBack={leaveReview}
       onOpenThread={onOpenThread}
       modelName={modelName}
       onRegenerate={regenerate}
-      onDelete={() => onDelete(artifact)}
+      onDelete={() => void handleDelete(artifact)}
       sourceIds={sourceIds}
       activeRef={activeRef}
       onSelectRef={onSelectRef}

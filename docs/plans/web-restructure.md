@@ -196,7 +196,7 @@ in the same commit that finishes it.
 - [x] **19** `refactor(web): composer drafts through the store`
       (`state/draft.ts`, `sendToChat(text, { send })`). Drop the
       `draft`/`onDraftConsumed` props.
-- [ ] **20** `refactor(web): split the shell`. `app/Shell.tsx`, `Rail.tsx`
+- [x] **20** `refactor(web): split the shell`. `app/Shell.tsx`, `Rail.tsx`
       and `TopBar.tsx` (including the inline rename). `App.tsx` only sets up
       providers. Views take few props or none.
 

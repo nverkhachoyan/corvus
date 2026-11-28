@@ -1,20 +1,13 @@
 import { Select } from '@base-ui/react/select'
-import type { AddSourceRequest, IndexResultDto, Role, SourceDto } from '@corvus/shared'
+import type { AddSourceRequest, IndexResultDto, Role } from '@corvus/shared'
 import { Check, ChevronDown, FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useAddSource, useReindexSource, useRemoveSource } from '../../api/sources.ts'
+import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
 import { confirm } from '../../state/confirm.ts'
+import { useDialogsStore } from '../../state/dialogs.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
-
-type SourcesViewProps = {
-  sources: readonly SourceDto[]
-  loading: boolean
-  error: string | null
-  onRefresh: () => Promise<void>
-  /** Opens the file browser at a source's root. */
-  onBrowseSource: (sourceId: string) => void
-}
 
 function asRole(value: string): Role | null {
   return value === 'reference' || value === 'work' || value === 'progress' ? value : null
@@ -63,13 +56,15 @@ function formatIndexSummary(sourceId: string, result: IndexResultDto): string {
   return `Re-indexed ${sourceId}: +${result.added} added, ~${result.updated} updated, -${result.removed} removed · ${result.chunks} chunks (${result.durationMs} ms)`
 }
 
-export function SourcesView({
-  sources,
-  loading,
-  error,
-  onRefresh,
-  onBrowseSource,
-}: SourcesViewProps) {
+export function SourcesView() {
+  const statusQuery = useStatus()
+  const sources = statusQuery.data?.sources ?? []
+  const loading = !statusQuery.isFetched
+  const error = statusQuery.error
+    ? queryErrorMessage(statusQuery.error, 'Unable to reach Corvus server')
+    : null
+  const openFileBrowser = useDialogsStore((s) => s.openFileBrowser)
+
   const [formOpen, setFormOpen] = useState(false)
   const [id, setId] = useState('')
   const [path, setPath] = useState('')
@@ -384,7 +379,7 @@ export function SourcesView({
 
         <div className="card table-card">
           {error && sources.length === 0 ? (
-            <StateLine className="table-empty" error onRetry={onRefresh}>
+            <StateLine className="table-empty" error onRetry={() => void statusQuery.refetch()}>
               {error}
             </StateLine>
           ) : loading && sources.length === 0 ? (
@@ -472,7 +467,7 @@ export function SourcesView({
                             <button
                               type="button"
                               className="btn btn--ghost btn--sm"
-                              onClick={() => onBrowseSource(source.id)}
+                              onClick={() => openFileBrowser(`${source.id}:`)}
                               aria-label={`Browse ${source.id} files`}
                             >
                               <FolderOpen size={13} aria-hidden="true" />
