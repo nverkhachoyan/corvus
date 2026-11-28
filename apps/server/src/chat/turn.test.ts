@@ -365,6 +365,49 @@ describe('chat/turn', () => {
     db.close()
   })
 
+  it('passes effort and fastMode through from opts or thread to provider.turn and saves on message', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+
+    // 1. From opts
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Reply 1' }
+      yield { type: 'done', status: 'completed' }
+    })
+    const t1 = createThread(db)
+    await runChatTurn(db, provider, t1.id, 'Msg 1', { effort: 'high', fastMode: true })
+    expect(provider.calls[0]?.effort).toBe('high')
+    expect(provider.calls[0]?.fastMode).toBe(true)
+    const msgs1 = getMessages(db, t1.id)
+    expect(msgs1[1]?.effort).toBe('high')
+    expect(msgs1[1]?.fastMode).toBe(true)
+
+    // 2. From thread when opts are omitted
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Reply 2' }
+      yield { type: 'done', status: 'completed' }
+    })
+    const t2 = createThread(db, { effort: 'low', fastMode: false })
+    await runChatTurn(db, provider, t2.id, 'Msg 2')
+    expect(provider.calls[1]?.effort).toBe('low')
+    expect(provider.calls[1]?.fastMode).toBe(false)
+    const msgs2 = getMessages(db, t2.id)
+    expect(msgs2[1]?.effort).toBe('low')
+    expect(msgs2[1]?.fastMode).toBe(false)
+
+    // 3. opts.effort 'default' clears effort
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Reply 3' }
+      yield { type: 'done', status: 'completed' }
+    })
+    await runChatTurn(db, provider, t2.id, 'Msg 3', { effort: 'default' })
+    expect(provider.calls[2]?.effort).toBeUndefined()
+    const msgs3 = getMessages(db, t2.id)
+    expect(msgs3[3]?.effort).toBeNull()
+
+    db.close()
+  })
+
   it('captures model event, forwards to onEvent, and stores on assistant message', async () => {
     const db = openMemoryDb()
     const provider = new FakeChatProvider()

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type {
+  ApiError,
   FileDto,
   IndexResultDto,
   ListDto,
@@ -57,11 +58,21 @@ afterEach(async () => {
 class FakeChatProvider implements ChatProvider {
   readonly id = 'fake-provider'
   readonly label = 'Fake Provider'
+  fastModeBlockedReason: string | null = null
   async listModels() {
     return [
-      { id: 'default', label: 'Default', note: 'Default model' },
-      { id: 'sonnet', label: 'Sonnet' },
+      {
+        id: 'default',
+        label: 'Default',
+        note: 'Default model',
+        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+        fastMode: true,
+      },
+      { id: 'sonnet', label: 'Sonnet', efforts: ['low', 'medium', 'high'] },
     ]
+  }
+  async fastModeUnavailable() {
+    return this.fastModeBlockedReason
   }
   calls: TurnInput[] = []
   scriptedResponses: ((input: TurnInput) => AsyncIterable<ChatEvent>)[] = []
@@ -140,8 +151,18 @@ describe('HTTP API (app.ts)', () => {
       available: true,
       detail: 'ready',
       models: [
-        { id: 'default', label: 'Default', note: 'Default model' },
-        { id: 'sonnet', label: 'Sonnet' },
+        {
+          id: 'default',
+          label: 'Default',
+          note: 'Default model',
+          efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+          fastMode: true,
+        },
+        {
+          id: 'sonnet',
+          label: 'Sonnet',
+          efforts: ['low', 'medium', 'high'],
+        },
       ],
     })
 
@@ -170,9 +191,10 @@ describe('HTTP API (app.ts)', () => {
     db.close()
   })
 
-  it('supports providers endpoint with caching', async () => {
+  it('supports providers endpoint with caching and includes fastModeUnavailable', async () => {
     const db = openMemoryDb()
     const provider = new FakeChatProvider()
+    provider.fastModeBlockedReason = 'Fast mode needs a first-party Anthropic account'
     const app = createApp({
       db,
       providers: [provider],
@@ -189,9 +211,16 @@ describe('HTTP API (app.ts)', () => {
         label: 'Fake Provider',
         available: true,
         detail: 'ready',
+        fastModeUnavailable: 'Fast mode needs a first-party Anthropic account',
         models: [
-          { id: 'default', label: 'Default', note: 'Default model' },
-          { id: 'sonnet', label: 'Sonnet' },
+          {
+            id: 'default',
+            label: 'Default',
+            note: 'Default model',
+            efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+            fastMode: true,
+          },
+          { id: 'sonnet', label: 'Sonnet', efforts: ['low', 'medium', 'high'] },
         ],
       },
     ])
@@ -477,11 +506,119 @@ describe('HTTP API (app.ts)', () => {
     const defaultRes = await app.request('/api/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider: 'fake-provider', model: 'default' }),
+      body: JSON.stringify({
+        provider: 'fake-provider',
+        model: 'default',
+        effort: 'high',
+        fastMode: true,
+      }),
     })
     expect(defaultRes.status).toBe(201)
     const defaultDto = (await defaultRes.json()) as ThreadDto
     expect(defaultDto.model).toBeNull()
+    expect(defaultDto.effort).toBe('high')
+    expect(defaultDto.fastMode).toBe(true)
+
+    // Invalid effort for model
+    const badEffortRes = await app.request('/api/threads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'fake-provider', model: 'sonnet', effort: 'max' }),
+    })
+    expect(badEffortRes.status).toBe(400)
+    const badEffortBody = (await badEffortRes.json()) as ApiError
+    expect(badEffortBody.error).toContain("Invalid effort 'max' for model 'sonnet'")
+
+    // Fast mode on model that does not support it
+    const badFastRes = await app.request('/api/threads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'fake-provider', model: 'sonnet', fastMode: true }),
+    })
+    expect(badFastRes.status).toBe(400)
+    const badFastBody = (await badFastRes.json()) as ApiError
+    expect(badFastBody.error).toContain("Model 'sonnet' does not support fast mode")
+
+    // Fast mode when provider is blocked
+    provider.fastModeBlockedReason = 'Fast mode needs a first-party Anthropic account'
+    const blockedFastRes = await app.request('/api/threads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'fake-provider', model: 'default', fastMode: true }),
+    })
+    expect(blockedFastRes.status).toBe(400)
+    const blockedFastBody = (await blockedFastRes.json()) as ApiError
+    expect(blockedFastBody.error).toContain(
+      'Fast mode is unavailable: Fast mode needs a first-party Anthropic account',
+    )
+    provider.fastModeBlockedReason = null
+
+    db.close()
+  })
+
+  it('validates and persists effort and fastMode on turn request', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Hi' }
+      yield { type: 'done', status: 'completed' }
+    })
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Hi 2' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const thread = createThread(db, { provider: 'fake-provider' })
+    const app = createApp({
+      db,
+      providers: [provider],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    // Invalid effort for effective model
+    const badEffortTurn = await app.request(`/api/threads/${thread.id}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Hello', model: 'sonnet', effort: 'max' }),
+    })
+    expect(badEffortTurn.status).toBe(400)
+
+    // Fast mode on model without fast mode
+    const badFastTurn = await app.request(`/api/threads/${thread.id}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Hello', model: 'sonnet', fastMode: true }),
+    })
+    expect(badFastTurn.status).toBe(400)
+
+    // Valid effort and fast mode saved on thread
+    const turn1 = await app.request(`/api/threads/${thread.id}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Hello', effort: 'high', fastMode: true }),
+    })
+    expect(turn1.status).toBe(200)
+    await turn1.text()
+    const updatedThread = getThread(db, thread.id)
+    expect(updatedThread?.effort).toBe('high')
+    expect(updatedThread?.fastMode).toBe(true)
+    expect(provider.calls[0]?.effort).toBe('high')
+    expect(provider.calls[0]?.fastMode).toBe(true)
+
+    // 'default' effort clears to null
+    const turn2 = await app.request(`/api/threads/${thread.id}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Hello again', effort: 'default', fastMode: false }),
+    })
+    expect(turn2.status).toBe(200)
+    await turn2.text()
+    const clearedThread = getThread(db, thread.id)
+    expect(clearedThread?.effort).toBeNull()
+    expect(clearedThread?.fastMode).toBe(false)
+    expect(provider.calls[1]?.effort).toBeUndefined()
+    expect(provider.calls[1]?.fastMode).toBe(false)
 
     db.close()
   })

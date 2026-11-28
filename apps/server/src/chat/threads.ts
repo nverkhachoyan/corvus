@@ -7,6 +7,8 @@ export type Thread = {
   title: string | null
   provider: string | null
   model: string | null
+  effort: string | null
+  fastMode: boolean
   providerSession: string | null
   lastSeen: Record<string, string>
   createdAt: string
@@ -19,6 +21,8 @@ export type Message = {
   content: string
   events: ChatEvent[] | null
   model: string | null
+  effort: string | null
+  fastMode: boolean
   createdAt: string
 }
 
@@ -105,7 +109,17 @@ function parseEvents(json: string): ChatEvent[] {
 }
 
 export function toThread(row: Record<string, unknown>): Thread {
-  const { id, title, provider, model, provider_session, last_seen_json, created_at } = row
+  const {
+    id,
+    title,
+    provider,
+    model,
+    effort,
+    fast_mode,
+    provider_session,
+    last_seen_json,
+    created_at,
+  } = row
   if (
     typeof id !== 'string' ||
     typeof created_at !== 'string' ||
@@ -122,6 +136,12 @@ export function toThread(row: Record<string, unknown>): Thread {
   if (model !== null && model !== undefined && typeof model !== 'string') {
     throw new Error('Malformed thread row: model must be string or null')
   }
+  if (effort !== null && effort !== undefined && typeof effort !== 'string') {
+    throw new Error('Malformed thread row: effort must be string or null')
+  }
+  if (fast_mode !== undefined && typeof fast_mode !== 'number') {
+    throw new Error('Malformed thread row: fast_mode must be number')
+  }
   if (
     provider_session !== null &&
     provider_session !== undefined &&
@@ -134,6 +154,8 @@ export function toThread(row: Record<string, unknown>): Thread {
     title: typeof title === 'string' ? title : null,
     provider: typeof provider === 'string' ? provider : null,
     model: typeof model === 'string' ? model : null,
+    effort: typeof effort === 'string' ? effort : null,
+    fastMode: fast_mode === 1,
     providerSession: typeof provider_session === 'string' ? provider_session : null,
     lastSeen: parseLastSeen(last_seen_json),
     createdAt: created_at,
@@ -141,7 +163,7 @@ export function toThread(row: Record<string, unknown>): Thread {
 }
 
 export function toMessage(row: Record<string, unknown>): Message {
-  const { id, thread_id, role, content, events_json, created_at, model } = row
+  const { id, thread_id, role, content, events_json, created_at, model, effort, fast_mode } = row
   if (
     typeof id !== 'number' ||
     typeof thread_id !== 'string' ||
@@ -160,6 +182,12 @@ export function toMessage(row: Record<string, unknown>): Message {
   if (model !== null && model !== undefined && typeof model !== 'string') {
     throw new Error('Malformed message row: model must be string or null')
   }
+  if (effort !== null && effort !== undefined && typeof effort !== 'string') {
+    throw new Error('Malformed message row: effort must be string or null')
+  }
+  if (fast_mode !== undefined && typeof fast_mode !== 'number') {
+    throw new Error('Malformed message row: fast_mode must be number')
+  }
   return {
     id,
     threadId: thread_id,
@@ -167,27 +195,39 @@ export function toMessage(row: Record<string, unknown>): Message {
     content,
     events: typeof events_json === 'string' ? parseEvents(events_json) : null,
     model: typeof model === 'string' ? model : null,
+    effort: typeof effort === 'string' ? effort : null,
+    fastMode: fast_mode === 1,
     createdAt: created_at,
   }
 }
 
 export function createThread(
   db: DatabaseSync,
-  input?: { title?: string | null; provider?: string | null; model?: string | null },
+  input?: {
+    title?: string | null
+    provider?: string | null
+    model?: string | null
+    effort?: string | null
+    fastMode?: boolean
+  },
 ): Thread {
   const id = randomUUID()
   const createdAt = new Date().toISOString()
   const title = input?.title ?? null
   const provider = input?.provider ?? null
   const model = input?.model ?? null
+  const effort = input?.effort ?? null
+  const fastMode = input?.fastMode ?? false
   db.prepare(
-    'INSERT INTO threads (id, title, provider, model, provider_session, last_seen_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  ).run(id, title, provider, model, null, '{}', createdAt)
+    'INSERT INTO threads (id, title, provider, model, effort, fast_mode, provider_session, last_seen_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run(id, title, provider, model, effort, fastMode ? 1 : 0, null, '{}', createdAt)
   return {
     id,
     title,
     provider,
     model,
+    effort,
+    fastMode,
     providerSession: null,
     lastSeen: {},
     createdAt,
@@ -227,6 +267,8 @@ export function addMessage(
     content: string
     events?: ChatEvent[] | null
     model?: string | null
+    effort?: string | null
+    fastMode?: boolean
   },
 ): Message {
   if (input.role !== 'user' && input.role !== 'assistant') {
@@ -236,11 +278,22 @@ export function addMessage(
   const eventsJson =
     input.events !== undefined && input.events !== null ? JSON.stringify(input.events) : null
   const model = input.model ?? null
+  const effort = input.effort ?? null
+  const fastMode = input.fastMode ?? false
   const result = db
     .prepare(
-      'INSERT INTO messages (thread_id, role, content, events_json, created_at, model) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO messages (thread_id, role, content, events_json, created_at, model, effort, fast_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     )
-    .run(threadId, input.role, input.content, eventsJson, createdAt, model)
+    .run(
+      threadId,
+      input.role,
+      input.content,
+      eventsJson,
+      createdAt,
+      model,
+      effort,
+      fastMode ? 1 : 0,
+    )
   return {
     id: Number(result.lastInsertRowid),
     threadId,
@@ -248,6 +301,8 @@ export function addMessage(
     content: input.content,
     events: input.events ?? null,
     model,
+    effort,
+    fastMode,
     createdAt,
   }
 }
@@ -273,10 +328,12 @@ export function updateThread(
     title?: string | null
     provider?: string | null
     model?: string | null
+    effort?: string | null
+    fastMode?: boolean
   },
 ): Thread | null {
   const setClauses: string[] = []
-  const params: (string | null)[] = []
+  const params: (string | number | null)[] = []
 
   if (updates.providerSession !== undefined) {
     setClauses.push('provider_session = ?')
@@ -297,6 +354,14 @@ export function updateThread(
   if (updates.model !== undefined) {
     setClauses.push('model = ?')
     params.push(updates.model)
+  }
+  if (updates.effort !== undefined) {
+    setClauses.push('effort = ?')
+    params.push(updates.effort)
+  }
+  if (updates.fastMode !== undefined) {
+    setClauses.push('fast_mode = ?')
+    params.push(updates.fastMode ? 1 : 0)
   }
 
   if (setClauses.length > 0) {

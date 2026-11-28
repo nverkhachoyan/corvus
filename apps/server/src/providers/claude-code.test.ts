@@ -315,6 +315,70 @@ process.stdout.write(JSON.stringify({
     expect(recordedArgv).not.toContain('--model')
   })
 
+  it('passes --effort and --fast-mode when set and omits them when absent or default', async () => {
+    const dir = await makeTempDir('corvus-claude-effort-fast-')
+    const argvFile = join(dir, 'argv.json')
+
+    const fakeBin = await writeFakeCli(
+      dir,
+      'fake-claude',
+      `
+import { writeFileSync } from 'node:fs'
+const args = process.argv.slice(2)
+writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args))
+process.stdout.write(JSON.stringify({
+  type: 'result',
+  subtype: 'success',
+  is_error: false,
+  duration_ms: 10,
+  result: 'ok',
+}) + '\\n')
+`,
+    )
+
+    const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
+
+    // Test with effort and fastMode
+    await collectEvents(
+      provider.turn({
+        prompt: 'High effort fast',
+        system: 'System',
+        history: [],
+        effort: 'high',
+        fastMode: true,
+      }),
+    )
+    let recordedArgv = await readArgv(argvFile)
+    expect(recordedArgv[recordedArgv.indexOf('--effort') + 1]).toBe('high')
+    expect(recordedArgv[recordedArgv.indexOf('--fast-mode') + 1]).toBe('on')
+
+    // Test with default effort and fastMode false
+    await collectEvents(
+      provider.turn({
+        prompt: 'Default effort no fast',
+        system: 'System',
+        history: [],
+        effort: 'default',
+        fastMode: false,
+      }),
+    )
+    recordedArgv = await readArgv(argvFile)
+    expect(recordedArgv).not.toContain('--effort')
+    expect(recordedArgv).not.toContain('--fast-mode')
+
+    // Test with undefined effort and undefined fastMode
+    await collectEvents(
+      provider.turn({
+        prompt: 'No effort no fast',
+        system: 'System',
+        history: [],
+      }),
+    )
+    recordedArgv = await readArgv(argvFile)
+    expect(recordedArgv).not.toContain('--effort')
+    expect(recordedArgv).not.toContain('--fast-mode')
+  })
+
   it('uses --resume without emitting a new session event', async () => {
     const dir = await makeTempDir('corvus-claude-resume-')
     const argvFile = join(dir, 'argv.json')

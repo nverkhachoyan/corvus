@@ -20,15 +20,34 @@ const MODELS = [
     resolvedModel: 'claude-opus-5-5',
     displayName: 'Default (recommended)',
     description: 'Opus 5.5 · Best for everyday, complex tasks',
+    supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+    supportsFastMode: true,
+    efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    fastMode: true,
   },
-  { value: 'opus', resolvedModel: 'claude-opus-5-5', displayName: 'Opus 5.5' },
-  { value: 'sonnet', resolvedModel: 'claude-sonnet-5-5', displayName: 'Sonnet 5.5' },
+  {
+    value: 'opus',
+    resolvedModel: 'claude-opus-5-5',
+    displayName: 'Opus 5.5',
+    supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+    supportsFastMode: true,
+    efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    fastMode: true,
+  },
+  {
+    value: 'sonnet',
+    resolvedModel: 'claude-sonnet-5-5',
+    displayName: 'Sonnet 5.5',
+    supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+    efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+  },
   { value: 'claude-opus-4-8', resolvedModel: 'claude-opus-4-8', displayName: 'Opus 4.8' },
 ]
 
 /** A fake `claude` that answers the initialize request (or misbehaves) and logs each start. */
 async function fakeClaude(
   behavior: 'reply' | 'silent' | 'fail',
+  fastModeDisabledReason?: string | null,
 ): Promise<{ bin: string; log: string }> {
   const dir = await mkdtemp(join(tmpdir(), 'corvus-fake-claude-'))
   dirs.push(dir)
@@ -39,7 +58,11 @@ async function fakeClaude(
     response: {
       subtype: 'success',
       request_id: 'REQ',
-      response: { models: MODELS, account: { email: 'secret@example.com' } },
+      response: {
+        models: MODELS,
+        ...(fastModeDisabledReason ? { fast_mode_disabled_reason: fastModeDisabledReason } : {}),
+        account: { email: 'secret@example.com' },
+      },
     },
   }
   await writeFile(
@@ -69,9 +92,26 @@ describe('probeClaudeModels', () => {
     const { bin } = await fakeClaude('reply')
     const workDir = await mkdtemp(join(tmpdir(), 'corvus-probe-'))
     dirs.push(workDir)
-    const models = await probeClaudeModels({ bin, workDir })
-    expect(models?.map((m) => m.value)).toEqual(['default', 'opus', 'sonnet', 'claude-opus-4-8'])
-    expect(JSON.stringify(models)).not.toContain('secret@example.com')
+    const result = await probeClaudeModels({ bin, workDir })
+    expect(result?.models.map((m) => m.value)).toEqual([
+      'default',
+      'opus',
+      'sonnet',
+      'claude-opus-4-8',
+    ])
+    expect(result?.models[0]?.efforts).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+    expect(result?.models[0]?.fastMode).toBe(true)
+    expect(result?.models[2]?.fastMode).toBeUndefined()
+    expect(result?.fastModeReason).toBeNull()
+    expect(JSON.stringify(result)).not.toContain('secret@example.com')
+  })
+
+  it('reads fast_mode_disabled_reason from the handshake', async () => {
+    const { bin } = await fakeClaude('reply', 'not_first_party')
+    const workDir = await mkdtemp(join(tmpdir(), 'corvus-probe-'))
+    dirs.push(workDir)
+    const result = await probeClaudeModels({ bin, workDir })
+    expect(result?.fastModeReason).toBe('not_first_party')
   })
 
   it('returns null on timeout or exit', async () => {
@@ -97,16 +137,29 @@ describe('parseControlResponse', () => {
 })
 
 describe('toModelOptions', () => {
-  it('keeps aliases, labels Default with what it resolves to, drops pinned versions', () => {
+  it('keeps aliases, labels Default with what it resolves to, copies efforts and fastMode, drops pinned versions', () => {
     expect(toModelOptions(MODELS)).toEqual([
       {
         id: 'default',
         label: 'Default · Opus 5.5',
         note: 'Opus 5.5 · Best for everyday, complex tasks',
         resolved: 'claude-opus-5-5',
+        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+        fastMode: true,
       },
-      { id: 'opus', label: 'Opus 5.5', resolved: 'claude-opus-5-5' },
-      { id: 'sonnet', label: 'Sonnet 5.5', resolved: 'claude-sonnet-5-5' },
+      {
+        id: 'opus',
+        label: 'Opus 5.5',
+        resolved: 'claude-opus-5-5',
+        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+        fastMode: true,
+      },
+      {
+        id: 'sonnet',
+        label: 'Sonnet 5.5',
+        resolved: 'claude-sonnet-5-5',
+        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+      },
     ])
   })
 
@@ -120,30 +173,56 @@ describe('cachedModels', () => {
   it('probes once for concurrent callers and caches successes for 10 minutes', async () => {
     let t = 0
     let probes = 0
-    const list = cachedModels(
+    const { listModels, fastModeUnavailable } = cachedModels(
       async () => {
         probes++
-        return MODELS
+        return { models: MODELS, fastModeReason: 'disabled_by_env' }
       },
       [],
       () => t,
     )
-    const [a, b] = await Promise.all([list(), list()])
+    const [a, b, reason] = await Promise.all([listModels(), listModels(), fastModeUnavailable()])
     expect(a).toBe(b)
+    expect(reason).toBe('Fast mode is disabled by an environment setting')
     expect(probes).toBe(1)
     t += 9 * 60_000
-    await list()
+    await listModels()
     expect(probes).toBe(1)
     t += 2 * 60_000
-    await list()
+    await listModels()
     expect(probes).toBe(2)
+  })
+
+  it('maps various fast mode reasons and handles raw reasons', async () => {
+    const checkReason = async (raw: string | null) => {
+      const { fastModeUnavailable } = cachedModels(
+        async () => ({ models: MODELS, fastModeReason: raw }),
+        [],
+      )
+      return fastModeUnavailable()
+    }
+
+    expect(await checkReason('not_first_party')).toBe(
+      'Fast mode needs a first-party Anthropic account',
+    )
+    expect(await checkReason('disabled_by_env')).toBe(
+      'Fast mode is disabled by an environment setting',
+    )
+    expect(await checkReason('model_not_allowed')).toBe(
+      "Your organization doesn't allow the fast-mode model",
+    )
+    expect(await checkReason('network_error')).toBe("Fast mode availability couldn't be checked")
+    expect(await checkReason('unknown')).toBe("Fast mode availability couldn't be checked")
+    expect(await checkReason('pending')).toBe("Fast mode availability couldn't be checked")
+    expect(await checkReason('custom_reason')).toBe('custom_reason')
+    expect(await checkReason(null)).toBeNull()
   })
 
   it('falls back on failure and retries after a minute', async () => {
     let t = 0
     let probes = 0
     const fallback = [{ id: 'default', label: 'Default' }]
-    const list = cachedModels(
+    const { listModels, fastModeUnavailable } = cachedModels(
       async () => {
         probes++
         return null
@@ -151,12 +230,13 @@ describe('cachedModels', () => {
       fallback,
       () => t,
     )
-    expect(await list()).toBe(fallback)
+    expect(await listModels()).toBe(fallback)
+    expect(await fastModeUnavailable()).toBeNull()
     t += 30_000
-    await list()
+    await listModels()
     expect(probes).toBe(1)
     t += 31_000
-    await list()
+    await listModels()
     expect(probes).toBe(2)
   })
 
@@ -164,9 +244,12 @@ describe('cachedModels', () => {
     const { bin, log } = await fakeClaude('reply')
     const workDir = await mkdtemp(join(tmpdir(), 'corvus-probe-'))
     dirs.push(workDir)
-    const list = cachedModels(() => probeClaudeModels({ bin, workDir }), [])
-    await list()
-    await list()
+    const { listModels, fastModeUnavailable } = cachedModels(
+      () => probeClaudeModels({ bin, workDir }),
+      [],
+    )
+    await listModels()
+    await fastModeUnavailable()
     expect((await readFile(log, 'utf8')).trim().split('\n')).toHaveLength(1)
   })
 })

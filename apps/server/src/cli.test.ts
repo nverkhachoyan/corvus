@@ -328,11 +328,31 @@ describe('watch', () => {
 class FakeCliProvider implements ChatProvider {
   readonly id: string
   readonly label: string
+  fastModeReason: string | null = null
   async listModels() {
     return [
-      { id: 'default', label: 'Default' },
-      { id: 'sonnet', label: 'Sonnet' },
+      {
+        id: 'default',
+        label: 'Default',
+        resolved: 'claude-opus-5-5',
+        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+        fastMode: true,
+      },
+      {
+        id: 'opus',
+        label: 'Opus',
+        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+        fastMode: true,
+      },
+      {
+        id: 'sonnet',
+        label: 'Sonnet',
+        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+      },
     ]
+  }
+  async fastModeUnavailable() {
+    return this.fastModeReason
   }
   responses: ((input: TurnInput) => AsyncIterable<ChatEvent>)[] = []
   lastInput?: TurnInput
@@ -478,6 +498,59 @@ describe('ask', () => {
     expect(provider.lastInput?.model).toBe('sonnet')
     expect(out.some((l) => l.includes('· claude-opus-5-5 · completed]'))).toBe(true)
   })
+
+  it('validates --effort and --fast flags, passes them through, and includes them in status line', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeCliProvider()
+    provider.responses.push(async function* () {
+      yield { type: 'model', model: 'claude-opus-5-5' }
+      yield { type: 'text', text: 'response\n' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    // Rejects invalid effort
+    const { io: ioBadEffort, err: errBadEffort } = createIo()
+    const codeBadEffort = await runCli(['ask', 'hi', '--effort', 'invalid'], db, {
+      ...ioBadEffort,
+      providers: [provider],
+    })
+    expect(codeBadEffort).toBe(2)
+    expect(errBadEffort.join('\n')).toContain('Invalid effort "invalid"')
+
+    // Rejects --fast on model that does not support it
+    const { io: ioBadFast, err: errBadFast } = createIo()
+    const codeBadFast = await runCli(['ask', 'hi', '--model', 'sonnet', '--fast'], db, {
+      ...ioBadFast,
+      providers: [provider],
+    })
+    expect(codeBadFast).toBe(2)
+    expect(errBadFast.join('\n')).toContain('Model "sonnet" does not support fast mode')
+
+    // Rejects --fast when provider is blocked
+    provider.fastModeReason = 'Fast mode is disabled by an environment setting'
+    const { io: ioBlocked, err: errBlocked } = createIo()
+    const codeBlocked = await runCli(['ask', 'hi', '--fast'], db, {
+      ...ioBlocked,
+      providers: [provider],
+    })
+    expect(codeBlocked).toBe(2)
+    expect(errBlocked.join('\n')).toContain(
+      'Fast mode is unavailable: Fast mode is disabled by an environment setting',
+    )
+    provider.fastModeReason = null
+
+    // Valid --effort high and --fast
+    const { io, out, err } = createIo()
+    const code = await runCli(['ask', 'hello', '--effort', 'high', '--fast'], db, {
+      ...io,
+      providers: [provider],
+    })
+    expect(code).toBe(0)
+    expect(err).toEqual([])
+    expect(provider.lastInput?.effort).toBe('high')
+    expect(provider.lastInput?.fastMode).toBe(true)
+    expect(out.some((l) => l.includes('· claude-opus-5-5 · high · fast · completed]'))).toBe(true)
+  })
 })
 
 describe('threads', () => {
@@ -517,14 +590,29 @@ describe('threads', () => {
 })
 
 describe('providers and eval', () => {
-  it('lists providers with their detection result', async () => {
+  it('lists providers with their detection result, models compact efforts, and fast mode status', async () => {
     const { io, out } = createIo()
+    const provider = new FakeCliProvider('fake-a', 'Fake A')
     const code = await runCli(['providers'], openMemoryDb(), {
       ...io,
-      providers: [new FakeCliProvider('fake-a', 'Fake A')],
+      providers: [provider],
     })
     expect(code).toBe(0)
-    expect(out).toEqual(['fake-a  available  fake  models: default, sonnet'])
+    expect(out).toEqual([
+      'fake-a  available  fake  models: default (claude-opus-5-5; effort low..max; fast), opus (effort low..max; fast), sonnet (effort low..max)',
+    ])
+
+    // When fast mode is blocked:
+    provider.fastModeReason = 'Fast mode needs a first-party Anthropic account'
+    const { io: ioBlocked, out: outBlocked } = createIo()
+    await runCli(['providers'], openMemoryDb(), {
+      ...ioBlocked,
+      providers: [provider],
+    })
+    expect(outBlocked).toEqual([
+      'fake-a  available  fake  models: default (claude-opus-5-5; effort low..max; fast), opus (effort low..max; fast), sonnet (effort low..max)',
+      'fast mode unavailable: Fast mode needs a first-party Anthropic account',
+    ])
   })
 
   it('runs an eval set, prints verdicts and writes a report', async () => {

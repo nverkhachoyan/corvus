@@ -28,13 +28,20 @@ export async function runChatTurn(
   provider: ChatProvider,
   threadId: string,
   userText: string,
-  opts?: { signal?: AbortSignal; model?: string } & TurnCallbacks,
+  opts?: {
+    signal?: AbortSignal
+    model?: string
+    effort?: string
+    fastMode?: boolean
+  } & TurnCallbacks,
 ): Promise<{
   text: string
   events: ChatEvent[]
   status: 'completed' | 'interrupted' | 'failed'
   error?: string
   model?: string
+  effort?: string
+  fastMode?: boolean
 }> {
   const thread = getThread(db, threadId)
   if (!thread) {
@@ -48,6 +55,9 @@ export async function runChatTurn(
   }
 
   const selectedModel = opts?.model ?? thread.model ?? undefined
+  const rawEffort = opts?.effort ?? thread.effort ?? undefined
+  const selectedEffort = rawEffort === 'default' ? undefined : rawEffort
+  const selectedFastMode = opts?.fastMode ?? thread.fastMode
 
   // Set thread title from the first user message (first 60 chars) if it has none
   if (thread.title === null) {
@@ -96,6 +106,8 @@ export async function runChatTurn(
         history,
         resume: currentResume,
         model: selectedModel,
+        effort: selectedEffort,
+        fastMode: selectedFastMode,
         signal: opts?.signal,
       })) {
         if (
@@ -180,6 +192,8 @@ export async function runChatTurn(
       content: result.text,
       events: toolEvents.length > 0 ? toolEvents : null,
       model: result.reportedModel ?? null,
+      effort: selectedEffort ?? null,
+      fastMode: selectedFastMode,
     })
     await opts?.onAssistantMessage?.(assistantMessage)
     updateThread(db, threadId, { lastSeen: digest.heads })
@@ -188,6 +202,8 @@ export async function runChatTurn(
       events: result.events,
       status: 'completed',
       model: result.reportedModel,
+      effort: selectedEffort,
+      fastMode: selectedFastMode,
     }
   }
 
@@ -199,6 +215,8 @@ export async function runChatTurn(
       content: result.text,
       events: toolEvents.length > 0 ? toolEvents : null,
       model: result.reportedModel ?? null,
+      effort: selectedEffort ?? null,
+      fastMode: selectedFastMode,
     })
     await opts?.onAssistantMessage?.(assistantMessage)
   }
@@ -209,5 +227,7 @@ export async function runChatTurn(
     status: result.status,
     error: result.error,
     model: result.reportedModel,
+    effort: selectedEffort,
+    fastMode: selectedFastMode,
   }
 }

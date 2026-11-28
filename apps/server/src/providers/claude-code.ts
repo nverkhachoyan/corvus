@@ -316,7 +316,7 @@ function waitWithTimeout(promise: Promise<void>, timeoutMs: number): Promise<voi
 export function createClaudeCodeProvider(opts: ClaudeCodeProviderOptions): ChatProvider {
   const bin = opts.bin ?? 'claude'
   const spawnImpl = opts.spawnFn ?? spawn
-  const listModels = cachedModels(
+  const { listModels, fastModeUnavailable } = cachedModels(
     () => probeClaudeModels({ bin, workDir: opts.workDir, spawnFn: spawnImpl }),
     CLAUDE_CODE_MODELS,
   )
@@ -325,6 +325,7 @@ export function createClaudeCodeProvider(opts: ClaudeCodeProviderOptions): ChatP
     id: 'claude-code',
     label: 'Claude Code',
     listModels,
+    fastModeUnavailable,
 
     detect(): Promise<Detection> {
       return new Promise<Detection>((resolveDetection) => {
@@ -414,6 +415,14 @@ export function createClaudeCodeProvider(opts: ClaudeCodeProviderOptions): ChatP
 
       if (input.model && input.model !== 'default') {
         args.push('--model', input.model)
+      }
+
+      if (input.effort && input.effort !== 'default') {
+        args.push('--effort', input.effort)
+      }
+
+      if (input.fastMode) {
+        args.push('--fast-mode', 'on')
       }
 
       if (isResume) {

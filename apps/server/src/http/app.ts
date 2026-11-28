@@ -97,6 +97,8 @@ function toMessageDto(m: Message): MessageDto {
     content: m.content,
     events: m.events ?? [],
     model: m.model,
+    effort: m.effort,
+    fastMode: m.fastMode,
     createdAt: m.createdAt,
   }
 }
@@ -115,13 +117,20 @@ export function createApp(deps: AppDependencies): Hono {
     const results = await Promise.all(
       deps.providers.map(async (provider) => {
         const detection = await provider.detect()
-        return {
+        const fastModeReason = provider.fastModeUnavailable
+          ? await provider.fastModeUnavailable()
+          : null
+        const dto: ProviderDto = {
           id: provider.id,
           label: provider.label,
           available: detection.available,
           detail: detection.detail,
           models: [...(await provider.listModels())],
         }
+        if (fastModeReason) {
+          dto.fastModeUnavailable = fastModeReason
+        }
+        return dto
       }),
     )
     cachedProviders = results
@@ -519,6 +528,8 @@ export function createApp(deps: AppDependencies): Hono {
         t.title,
         t.provider,
         t.model,
+        t.effort,
+        t.fast_mode,
         t.created_at,
         COALESCE(MAX(m.created_at), t.created_at) AS updated_at
       FROM threads t
@@ -535,6 +546,8 @@ export function createApp(deps: AppDependencies): Hono {
         title: r.title !== null && r.title !== undefined ? String(r.title) : null,
         provider: r.provider !== null && r.provider !== undefined ? String(r.provider) : null,
         model: r.model !== null && r.model !== undefined ? String(r.model) : null,
+        effort: r.effort !== null && r.effort !== undefined ? String(r.effort) : null,
+        fastMode: r.fast_mode === 1 || r.fast_mode === true,
         createdAt: String(r.created_at),
         updatedAt: String(r.updated_at),
       }
@@ -545,6 +558,8 @@ export function createApp(deps: AppDependencies): Hono {
   const CreateThreadSchema = z.object({
     provider: z.string().optional(),
     model: z.string().optional(),
+    effort: z.string().optional(),
+    fastMode: z.boolean().optional(),
   })
 
   app.post('/api/threads', async (c) => {
@@ -575,22 +590,54 @@ export function createApp(deps: AppDependencies): Hono {
       }
     }
 
+    const models = chosenProvider ? await chosenProvider.listModels() : []
     if (reqData.model !== undefined) {
-      if (
-        !chosenProvider ||
-        !(await chosenProvider.listModels()).some((m) => m.id === reqData.model)
-      ) {
+      if (!models.some((m) => m.id === reqData.model)) {
         return c.json({ error: `Invalid model: ${reqData.model}` }, 400)
       }
     }
 
+    const effectiveModelId = reqData.model ?? 'default'
+    const effectiveModel = models.find((m) => m.id === effectiveModelId)
+
+    if (reqData.effort !== undefined && reqData.effort !== 'default') {
+      const allowedEfforts = effectiveModel?.efforts ?? []
+      if (!allowedEfforts.includes(reqData.effort)) {
+        return c.json(
+          { error: `Invalid effort '${reqData.effort}' for model '${effectiveModelId}'` },
+          400,
+        )
+      }
+    }
+
+    if (reqData.fastMode === true) {
+      if (!effectiveModel?.fastMode) {
+        return c.json({ error: `Model '${effectiveModelId}' does not support fast mode` }, 400)
+      }
+      const blockedReason = chosenProvider?.fastModeUnavailable
+        ? await chosenProvider.fastModeUnavailable()
+        : null
+      if (blockedReason) {
+        return c.json({ error: `Fast mode is unavailable: ${blockedReason}` }, 400)
+      }
+    }
+
     const savedModel = reqData.model === 'default' ? null : (reqData.model ?? null)
-    const thread = createThread(deps.db, { provider: reqData.provider, model: savedModel })
+    const savedEffort = reqData.effort === 'default' ? null : (reqData.effort ?? null)
+    const savedFastMode = reqData.fastMode ?? false
+    const thread = createThread(deps.db, {
+      provider: reqData.provider,
+      model: savedModel,
+      effort: savedEffort,
+      fastMode: savedFastMode,
+    })
     const threadDto: ThreadDto = {
       id: thread.id,
       title: thread.title,
       provider: thread.provider,
       model: thread.model,
+      effort: thread.effort,
+      fastMode: thread.fastMode,
       createdAt: thread.createdAt,
       updatedAt: thread.createdAt,
     }
@@ -612,6 +659,8 @@ export function createApp(deps: AppDependencies): Hono {
       title: thread.title,
       provider: thread.provider,
       model: thread.model,
+      effort: thread.effort,
+      fastMode: thread.fastMode,
       createdAt: thread.createdAt,
       updatedAt,
     }
@@ -637,6 +686,8 @@ export function createApp(deps: AppDependencies): Hono {
     text: z.string().min(1, 'Text cannot be empty'),
     provider: z.string().optional(),
     model: z.string().optional(),
+    effort: z.string().optional(),
+    fastMode: z.boolean().optional(),
   })
 
   app.post('/api/threads/:id/turn', async (c) => {
@@ -673,15 +724,54 @@ export function createApp(deps: AppDependencies): Hono {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
     }
 
+    const models = await provider.listModels()
     if (turnReq.model !== undefined) {
-      if (!(await provider.listModels()).some((m) => m.id === turnReq.model)) {
+      if (!models.some((m) => m.id === turnReq.model)) {
         return c.json(
           { error: `Invalid model '${turnReq.model}' for provider '${provider.id}'` },
           400,
         )
       }
-      const savedModel = turnReq.model === 'default' ? null : turnReq.model
-      updateThread(deps.db, id, { model: savedModel })
+    }
+
+    const effectiveModelId = turnReq.model ?? thread.model ?? 'default'
+    const effectiveModel = models.find((m) => m.id === effectiveModelId)
+
+    if (turnReq.effort !== undefined && turnReq.effort !== 'default') {
+      const allowedEfforts = effectiveModel?.efforts ?? []
+      if (!allowedEfforts.includes(turnReq.effort)) {
+        return c.json(
+          { error: `Invalid effort '${turnReq.effort}' for model '${effectiveModelId}'` },
+          400,
+        )
+      }
+    }
+
+    const targetFastMode = turnReq.fastMode ?? thread.fastMode
+    if (targetFastMode) {
+      if (!effectiveModel?.fastMode) {
+        return c.json({ error: `Model '${effectiveModelId}' does not support fast mode` }, 400)
+      }
+      const blockedReason = provider.fastModeUnavailable
+        ? await provider.fastModeUnavailable()
+        : null
+      if (blockedReason) {
+        return c.json({ error: `Fast mode is unavailable: ${blockedReason}` }, 400)
+      }
+    }
+
+    const threadUpdates: Parameters<typeof updateThread>[2] = {}
+    if (turnReq.model !== undefined) {
+      threadUpdates.model = turnReq.model === 'default' ? null : turnReq.model
+    }
+    if (turnReq.effort !== undefined) {
+      threadUpdates.effort = turnReq.effort === 'default' ? null : turnReq.effort
+    }
+    if (turnReq.fastMode !== undefined) {
+      threadUpdates.fastMode = turnReq.fastMode
+    }
+    if (Object.keys(threadUpdates).length > 0) {
+      updateThread(deps.db, id, threadUpdates)
     }
 
     activeTurns.add(id)
@@ -695,6 +785,8 @@ export function createApp(deps: AppDependencies): Hono {
       try {
         await runChatTurn(deps.db, provider, id, turnReq.text, {
           model: turnReq.model,
+          effort: turnReq.effort,
+          fastMode: turnReq.fastMode,
           signal: abortController.signal,
           onUserMessage: async (m) => {
             const event: TurnStreamEvent = {

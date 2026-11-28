@@ -26,6 +26,18 @@ type LiveTurn = {
   model: string | null
 }
 
+function formatAssistantTag(
+  model: string | null | undefined,
+  effort: string | null | undefined,
+  fastMode: boolean | undefined,
+): string | null {
+  const parts: string[] = []
+  if (model) parts.push(model)
+  if (effort && effort !== 'default') parts.push(effort)
+  if (fastMode) parts.push('fast')
+  return parts.length > 0 ? parts.join(' · ') : null
+}
+
 const IDLE_LIVE_TURN: LiveTurn = {
   streaming: false,
   text: '',
@@ -51,6 +63,8 @@ export function ChatView({
   const [loadError, setLoadError] = useState<string | null>(null)
   const [liveTurn, setLiveTurn] = useState<LiveTurn>(IDLE_LIVE_TURN)
   const [selectedModel, setSelectedModel] = useState<string>('default')
+  const [selectedEffort, setSelectedEffort] = useState<string>('default')
+  const [fastMode, setFastMode] = useState<boolean>(false)
 
   const streamAbortRef = useRef<AbortController | null>(null)
   const justCreatedThreadIdRef = useRef<string | null>(null)
@@ -85,6 +99,8 @@ export function ChatView({
       setLoadError(null)
       onThreadTitleChange(null)
       setSelectedModel('default')
+      setSelectedEffort('default')
+      setFastMode(false)
       return
     }
 
@@ -97,6 +113,8 @@ export function ChatView({
         setMessages(detail.messages)
         onThreadTitleChange(detail.thread.title)
         setSelectedModel(detail.thread.model ?? 'default')
+        setSelectedEffort(detail.thread.effort ?? 'default')
+        setFastMode(detail.thread.fastMode ?? false)
         setLoading(false)
       })
       .catch((err: unknown) => {
@@ -124,6 +142,25 @@ export function ChatView({
     }
   }, [liveTurn.streaming, scrollToBottomIfNear])
 
+  const handleSelectModel = useCallback(
+    (newModelId: string) => {
+      setSelectedModel(newModelId)
+      const activeProvider = providers.find((p) => p.available)
+      const newModel = activeProvider?.models.find((m) => m.id === newModelId)
+      if (selectedEffort !== 'default' && !newModel?.efforts?.includes(selectedEffort)) {
+        setSelectedEffort('default')
+      }
+      if (!newModel?.fastMode) {
+        setFastMode(false)
+      }
+    },
+    [providers, selectedEffort],
+  )
+
+  const handleToggleFastMode = useCallback(() => {
+    setFastMode((prev) => !prev)
+  }, [])
+
   const handleStop = useCallback(() => {
     if (streamAbortRef.current) {
       streamAbortRef.current.abort()
@@ -146,6 +183,8 @@ export function ChatView({
         content: text,
         events: [],
         model: null,
+        effort: selectedEffort === 'default' ? null : selectedEffort,
+        fastMode,
         createdAt: new Date().toISOString(),
       }
 
@@ -166,8 +205,13 @@ export function ChatView({
           const activeProvider = providers.find((p) => p.available)
           const created = await createThread(
             activeProvider
-              ? { provider: activeProvider.id, model: selectedModel }
-              : { model: selectedModel },
+              ? {
+                  provider: activeProvider.id,
+                  model: selectedModel,
+                  effort: selectedEffort,
+                  fastMode,
+                }
+              : { model: selectedModel, effort: selectedEffort, fastMode },
           )
           activeThreadId = created.id
           justCreatedThreadIdRef.current = created.id
@@ -180,7 +224,7 @@ export function ChatView({
 
         await streamTurn(
           activeThreadId,
-          { text, model: selectedModel },
+          { text, model: selectedModel, effort: selectedEffort, fastMode },
           (streamEvent) => {
             if (streamEvent.type === 'user_message') {
               setMessages((prev) =>
@@ -286,7 +330,16 @@ export function ChatView({
         onTurnFinished()
       }
     },
-    [threadId, providers, selectedModel, onThreadCreated, onTurnFinished, scrollToBottomIfNear],
+    [
+      threadId,
+      providers,
+      selectedModel,
+      selectedEffort,
+      fastMode,
+      onThreadCreated,
+      onTurnFinished,
+      scrollToBottomIfNear,
+    ],
   )
 
   const hasLiveDraft =
@@ -363,8 +416,10 @@ export function ChatView({
                   ) : (
                     <p className="text-muted mono">(no text response)</p>
                   )}
-                  {message.model && (
-                    <div className="message-model-tag mono text-muted">{message.model}</div>
+                  {formatAssistantTag(message.model, message.effort, message.fastMode) && (
+                    <div className="message-model-tag mono text-muted">
+                      {formatAssistantTag(message.model, message.effort, message.fastMode)}
+                    </div>
                   )}
                 </div>
               </article>
@@ -408,8 +463,10 @@ export function ChatView({
                   </div>
                 )}
 
-                {liveTurn.model && (
-                  <div className="message-model-tag mono text-muted">{liveTurn.model}</div>
+                {formatAssistantTag(liveTurn.model, selectedEffort, fastMode) && (
+                  <div className="message-model-tag mono text-muted">
+                    {formatAssistantTag(liveTurn.model, selectedEffort, fastMode)}
+                  </div>
                 )}
               </div>
             </article>
@@ -425,8 +482,12 @@ export function ChatView({
         providers={providers}
         statusLoaded={statusLoaded}
         selectedModel={selectedModel}
+        selectedEffort={selectedEffort}
+        fastMode={fastMode}
         reportedModel={currentReportedModel}
-        onSelectModel={setSelectedModel}
+        onSelectModel={handleSelectModel}
+        onSelectEffort={setSelectedEffort}
+        onToggleFastMode={handleToggleFastMode}
         onSend={handleSend}
         onStop={handleStop}
       />

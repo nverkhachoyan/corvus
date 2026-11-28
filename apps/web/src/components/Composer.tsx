@@ -1,5 +1,5 @@
 import type { ProviderDto } from '@corvus/shared'
-import { ArrowUp, Square } from 'lucide-react'
+import { ArrowUp, Square, Zap } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useRef, useState } from 'react'
 
 const SUGGESTED_PROMPTS = [
@@ -14,8 +14,12 @@ type ComposerProps = {
   providers: readonly ProviderDto[]
   statusLoaded: boolean
   selectedModel: string
+  selectedEffort: string
+  fastMode: boolean
   reportedModel?: string | null
   onSelectModel: (model: string) => void
+  onSelectEffort: (effort: string) => void
+  onToggleFastMode: () => void
   onSend: (text: string) => void
   onStop: () => void
 }
@@ -48,8 +52,12 @@ export function Composer({
   providers,
   statusLoaded,
   selectedModel,
+  selectedEffort,
+  fastMode,
   reportedModel,
   onSelectModel,
+  onSelectEffort,
+  onToggleFastMode,
   onSend,
   onStop,
 }: ComposerProps) {
@@ -57,6 +65,9 @@ export function Composer({
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const activeProvider = providers.find((provider) => provider.available) ?? null
+  const currentModelOption =
+    activeProvider?.models.find((m) => m.id === selectedModel) ??
+    activeProvider?.models.find((m) => m.id === 'default')
   const unavailableDetail =
     !activeProvider && providers.length > 0
       ? providers.map((p) => `${p.label}: ${p.detail}`).join(' · ')
@@ -169,6 +180,41 @@ export function Composer({
                     </option>
                   ))}
                 </select>
+              )}
+
+              {currentModelOption?.efforts && currentModelOption.efforts.length > 0 && (
+                <select
+                  className="model-picker mono"
+                  value={selectedEffort}
+                  disabled={streaming}
+                  onChange={(event) => onSelectEffort(event.target.value)}
+                  aria-label="Effort"
+                >
+                  <option value="default">Default</option>
+                  {currentModelOption.efforts.map((effort) => (
+                    <option key={effort} value={effort}>
+                      {effort}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {currentModelOption?.fastMode && (
+                <button
+                  type="button"
+                  className={`btn btn--fast ${fastMode ? 'btn--fast-active' : ''}`}
+                  disabled={streaming || Boolean(activeProvider?.fastModeUnavailable)}
+                  aria-pressed={fastMode}
+                  aria-label="Fast mode"
+                  title={
+                    activeProvider?.fastModeUnavailable ??
+                    'Fast mode: faster output at a higher cost (may use extra usage on subscriptions)'
+                  }
+                  onClick={onToggleFastMode}
+                >
+                  <Zap size={12} aria-hidden="true" />
+                  <span>Fast</span>
+                </button>
               )}
             </div>
 

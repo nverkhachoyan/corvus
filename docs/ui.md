@@ -56,7 +56,7 @@ Light theme first; dark comes later by redefining the same variables.
    when the thread is empty ("Where am I?", "What did I do this week?",
    "Review my latest code"), a provider badge (`Claude Code 2.1.332`), a model
    picker (the provider's choices, `Default` preselected; saved per thread),
-   and a stop button while a turn runs. Each answer shows the model that
+   an effort picker, a fast toggle, and a stop button while a turn runs. Each answer shows the model that
    actually produced it as a small mono label.
 2. **Sources.** A table: id, kind, root path, branch and HEAD, file and chunk
    counts, last indexed, and actions (re-index, remove). "Add source" opens a

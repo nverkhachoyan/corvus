@@ -55,6 +55,8 @@ export type ProviderDto = {
   available: boolean
   detail: string
   models: ModelOptionDto[]
+  /** Why fast mode can't be used with this provider at all, when the provider knows. */
+  fastModeUnavailable?: string
 }
 
 /**
@@ -67,6 +69,10 @@ export type ModelOptionDto = {
   note?: string
   /** The concrete model this choice runs, when the provider can tell (e.g. `claude-opus-5-5`). */
   resolved?: string
+  /** Effort levels the model accepts (e.g. low…max); absent when it has no effort control. */
+  efforts?: string[]
+  /** Whether the model supports fast mode (faster output at a higher cost). */
+  fastMode?: boolean
 }
 
 export type AddSourceRequest = {
@@ -117,6 +123,9 @@ export type ThreadDto = {
   provider: string | null
   /** The model option chosen for this thread; null means `default`. */
   model: string | null
+  /** The effort level chosen for this thread; null means the provider's default. */
+  effort: string | null
+  fastMode: boolean
   createdAt: string
   /** Time of the newest message, or createdAt. */
   updatedAt: string
@@ -131,14 +140,31 @@ export type MessageDto = {
   events: ChatEvent[]
   /** For assistant messages, the model that produced it as the provider reported it. */
   model: string | null
+  /** For assistant messages, the effort and fast-mode settings the turn was run with. */
+  effort: string | null
+  fastMode: boolean
   createdAt: string
 }
 
 export type ThreadDetailDto = { thread: ThreadDto; messages: MessageDto[] }
 
-export type CreateThreadRequest = { provider?: string; model?: string }
-/** `model` is a ModelOptionDto id; it is saved on the thread (`default` clears it). */
-export type TurnRequest = { text: string; provider?: string; model?: string }
+export type CreateThreadRequest = {
+  provider?: string
+  model?: string
+  effort?: string
+  fastMode?: boolean
+}
+/**
+ * `model` is a ModelOptionDto id and `effort` one of its `efforts`; both are saved on the
+ * thread (`default` clears either). `fastMode` is saved too.
+ */
+export type TurnRequest = {
+  text: string
+  provider?: string
+  model?: string
+  effort?: string
+  fastMode?: boolean
+}
 
 /** Every non-2xx response has this body. */
 export type ApiError = { error: string }

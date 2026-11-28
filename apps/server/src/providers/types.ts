@@ -19,13 +19,24 @@ export type TurnInput = {
   /** Session id from an earlier `session` event, if the provider supports resuming. */
   resume?: string
   model?: string
+  /** An effort level from the model's `efforts`; omitted means the provider's default. */
+  effort?: string
+  fastMode?: boolean
   signal?: AbortSignal
 }
 
 export type Detection = { available: boolean; detail: string }
 
 /** A model choice; id `default` means the provider passes no model flag. */
-export type ModelOption = { id: string; label: string; note?: string; resolved?: string }
+export type ModelOption = {
+  id: string
+  label: string
+  note?: string
+  resolved?: string
+  /** Effort levels the model accepts; absent when it has no effort control. */
+  efforts?: string[]
+  fastMode?: boolean
+}
 
 export interface ChatProvider {
   readonly id: string
@@ -35,6 +46,8 @@ export interface ChatProvider {
    * (cached); they must fall back to a static list rather than fail.
    */
   listModels(): Promise<readonly ModelOption[]>
+  /** Why fast mode is unavailable for this provider overall, or null if it isn't blocked. */
+  fastModeUnavailable?(): Promise<string | null>
   detect(): Promise<Detection>
   /** Must always end with exactly one `done` event, including on failure or abort. */
   turn(input: TurnInput): AsyncIterable<ChatEvent>

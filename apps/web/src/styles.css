@@ -954,6 +954,27 @@ a:focus-visible {
   background: var(--surface-2);
 }
 
+.btn--fast {
+  padding: 2px 7px;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  line-height: 1.4;
+  gap: 4px;
+}
+
+.btn--fast[aria-pressed="true"],
+.btn--fast-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.btn--fast[aria-pressed="true"]:hover:not(:disabled),
+.btn--fast-active:hover:not(:disabled) {
+  background: #4b4dd4;
+  border-color: #4b4dd4;
+}
+
 .provider-badge {
   display: flex;
   align-items: center;

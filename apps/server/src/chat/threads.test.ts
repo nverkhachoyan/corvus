@@ -20,6 +20,8 @@ describe('chat/threads', () => {
     expect(thread.title).toBeNull()
     expect(thread.provider).toBeNull()
     expect(thread.model).toBeNull()
+    expect(thread.effort).toBeNull()
+    expect(thread.fastMode).toBe(false)
     expect(thread.providerSession).toBeNull()
     expect(thread.lastSeen).toEqual({})
     expect(thread.createdAt).toBeDefined()
@@ -36,15 +38,21 @@ describe('chat/threads', () => {
       title: 'First Chat',
       provider: 'claude-code',
       model: 'sonnet',
+      effort: 'high',
+      fastMode: true,
     })
     expect(thread.title).toBe('First Chat')
     expect(thread.provider).toBe('claude-code')
     expect(thread.model).toBe('sonnet')
+    expect(thread.effort).toBe('high')
+    expect(thread.fastMode).toBe(true)
 
     const updated = updateThread(db, thread.id, {
       title: 'Updated Chat',
       provider: 'claude-code-2',
       model: 'haiku',
+      effort: 'low',
+      fastMode: false,
       providerSession: 'sess-abc',
       lastSeen: { src1: 'sha123' },
     })
@@ -53,6 +61,8 @@ describe('chat/threads', () => {
     expect(updated?.title).toBe('Updated Chat')
     expect(updated?.provider).toBe('claude-code-2')
     expect(updated?.model).toBe('haiku')
+    expect(updated?.effort).toBe('low')
+    expect(updated?.fastMode).toBe(false)
     expect(updated?.providerSession).toBe('sess-abc')
     expect(updated?.lastSeen).toEqual({ src1: 'sha123' })
 
@@ -90,6 +100,8 @@ describe('chat/threads', () => {
     expect(userMsg.role).toBe('user')
     expect(userMsg.content).toBe('Hello')
     expect(userMsg.events).toBeNull()
+    expect(userMsg.effort).toBeNull()
+    expect(userMsg.fastMode).toBe(false)
 
     const asstMsg = addMessage(db, thread.id, {
       role: 'assistant',
@@ -99,10 +111,14 @@ describe('chat/threads', () => {
         { type: 'tool_result', id: 'call_1', output: 'ok', isError: false },
       ],
       model: 'claude-sonnet-4-4',
+      effort: 'max',
+      fastMode: true,
     })
     expect(asstMsg.role).toBe('assistant')
     expect(asstMsg.events).toHaveLength(2)
     expect(asstMsg.model).toBe('claude-sonnet-4-4')
+    expect(asstMsg.effort).toBe('max')
+    expect(asstMsg.fastMode).toBe(true)
 
     const messages = getMessages(db, thread.id)
     expect(messages).toHaveLength(2)

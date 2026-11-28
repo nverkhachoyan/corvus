@@ -43,8 +43,8 @@ Commands:
   read <ref>
   changes <id> [--since <sha>] [--limit <n>]
   watch [<id>]
-  ask <question...> [--provider <id>] [--model <id>] [--thread <id>]
-  chat [--provider <id>] [--model <id>] [--thread <id>]
+  ask <question...> [--provider <id>] [--model <id>] [--effort <level>] [--fast] [--thread <id>]
+  chat [--provider <id>] [--model <id>] [--effort <level>] [--fast] [--thread <id>]
   threads [--limit <n>]
   providers
   eval <set.yaml> [--provider <id>] [--only <id>]... [--out <report.md>]
@@ -468,6 +468,8 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
         options: {
           provider: { type: 'string' }
           model: { type: 'string' }
+          effort: { type: 'string' }
+          fast: { type: 'boolean' }
           thread: { type: 'string' }
         }
         allowPositionals: true
@@ -479,6 +481,8 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
         options: {
           provider: { type: 'string' },
           model: { type: 'string' },
+          effort: { type: 'string' },
+          fast: { type: 'boolean' },
           thread: { type: 'string' },
         },
         allowPositionals: true,
@@ -489,7 +493,9 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
     }
 
     if (parsed.positionals.length === 0) {
-      io.err('Usage: corvus ask <question...> [--provider <id>] [--model <id>] [--thread <id>]')
+      io.err(
+        'Usage: corvus ask <question...> [--provider <id>] [--model <id>] [--effort <level>] [--fast] [--thread <id>]',
+      )
       return 2
     }
 
@@ -503,31 +509,70 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       return 1
     }
 
-    if (
-      parsed.values.model !== undefined &&
-      !(await provider.listModels()).some((m) => m.id === parsed.values.model)
-    ) {
-      const known = (await provider.listModels()).map((m) => m.id).join(', ')
+    const models = await provider.listModels()
+    if (parsed.values.model !== undefined && !models.some((m) => m.id === parsed.values.model)) {
+      const known = models.map((m) => m.id).join(', ')
       io.err(`Invalid model "${parsed.values.model}". Available models: ${known}`)
       return 2
     }
 
-    const modelOpt = parsed.values.model
-    const savedModel = modelOpt === 'default' ? null : (modelOpt ?? null)
-
-    let threadId: string
+    let existingThread = null
     if (parsed.values.thread) {
-      const thread = getThread(db, parsed.values.thread)
-      if (!thread) {
+      existingThread = getThread(db, parsed.values.thread)
+      if (!existingThread) {
         io.err(`Unknown thread: ${parsed.values.thread}`)
         return 1
       }
-      threadId = thread.id
-      if (modelOpt !== undefined) {
-        updateThread(db, threadId, { model: savedModel })
+    }
+
+    const effectiveModelId = parsed.values.model ?? existingThread?.model ?? 'default'
+    const effectiveModel = models.find((m) => m.id === effectiveModelId)
+
+    if (parsed.values.effort !== undefined && parsed.values.effort !== 'default') {
+      const allowedEfforts = effectiveModel?.efforts ?? []
+      if (!allowedEfforts.includes(parsed.values.effort)) {
+        io.err(`Invalid effort "${parsed.values.effort}" for model "${effectiveModelId}".`)
+        return 2
+      }
+    }
+
+    if (parsed.values.fast) {
+      if (!effectiveModel?.fastMode) {
+        io.err(`Model "${effectiveModelId}" does not support fast mode.`)
+        return 2
+      }
+      const blockedReason = provider.fastModeUnavailable
+        ? await provider.fastModeUnavailable()
+        : null
+      if (blockedReason) {
+        io.err(`Fast mode is unavailable: ${blockedReason}`)
+        return 2
+      }
+    }
+
+    const modelOpt = parsed.values.model
+    const savedModel = modelOpt === 'default' ? null : (modelOpt ?? null)
+    const effortOpt = parsed.values.effort
+    const savedEffort = effortOpt === 'default' ? null : (effortOpt ?? null)
+    const fastOpt = parsed.values.fast
+
+    let threadId: string
+    if (existingThread) {
+      threadId = existingThread.id
+      const updates: Parameters<typeof updateThread>[2] = {}
+      if (modelOpt !== undefined) updates.model = savedModel
+      if (effortOpt !== undefined) updates.effort = savedEffort
+      if (fastOpt !== undefined) updates.fastMode = fastOpt
+      if (Object.keys(updates).length > 0) {
+        updateThread(db, threadId, updates)
       }
     } else {
-      const newThread = createThread(db, { provider: provider.id, model: savedModel })
+      const newThread = createThread(db, {
+        provider: provider.id,
+        model: savedModel,
+        effort: savedEffort,
+        fastMode: fastOpt ?? false,
+      })
       threadId = newThread.id
     }
 
@@ -537,6 +582,8 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       const result = await runChatTurn(db, provider, threadId, question, {
         signal: io.signal,
         model: modelOpt,
+        effort: effortOpt,
+        fastMode: fastOpt,
         onEvent: (event: ChatEvent) => {
           if (event.type === 'model') {
             reportedModel = event.model
@@ -565,9 +612,12 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       }
 
       const finalModel = reportedModel ?? result.model
-      const statusLine = finalModel
-        ? `[thread ${threadId} · ${finalModel} · ${result.status}]`
-        : `[thread ${threadId} · ${result.status}]`
+      const parts = [`thread ${threadId}`]
+      if (finalModel) parts.push(finalModel)
+      if (result.effort && result.effort !== 'default') parts.push(result.effort)
+      if (result.fastMode) parts.push('fast')
+      parts.push(result.status)
+      const statusLine = `[${parts.join(' · ')}]`
       io.out(statusLine)
 
       if (result.status !== 'completed') {
@@ -593,6 +643,8 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
         options: {
           provider: { type: 'string' }
           model: { type: 'string' }
+          effort: { type: 'string' }
+          fast: { type: 'boolean' }
           thread: { type: 'string' }
         }
         allowPositionals: true
@@ -604,6 +656,8 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
         options: {
           provider: { type: 'string' },
           model: { type: 'string' },
+          effort: { type: 'string' },
+          fast: { type: 'boolean' },
           thread: { type: 'string' },
         },
         allowPositionals: true,
@@ -621,35 +675,74 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       return 1
     }
 
-    if (
-      parsed.values.model !== undefined &&
-      !(await provider.listModels()).some((m) => m.id === parsed.values.model)
-    ) {
-      const known = (await provider.listModels()).map((m) => m.id).join(', ')
+    const models = await provider.listModels()
+    if (parsed.values.model !== undefined && !models.some((m) => m.id === parsed.values.model)) {
+      const known = models.map((m) => m.id).join(', ')
       io.err(`Invalid model "${parsed.values.model}". Available models: ${known}`)
       return 2
     }
 
-    const modelOpt = parsed.values.model
-    const savedModel = modelOpt === 'default' ? null : (modelOpt ?? null)
-
-    let threadId: string
+    let existingThread = null
     if (parsed.values.thread) {
-      const thread = getThread(db, parsed.values.thread)
-      if (!thread) {
+      existingThread = getThread(db, parsed.values.thread)
+      if (!existingThread) {
         io.err(`Unknown thread: ${parsed.values.thread}`)
         return 1
       }
-      threadId = thread.id
-      if (modelOpt !== undefined) {
-        updateThread(db, threadId, { model: savedModel })
+    }
+
+    const effectiveModelId = parsed.values.model ?? existingThread?.model ?? 'default'
+    const effectiveModel = models.find((m) => m.id === effectiveModelId)
+
+    if (parsed.values.effort !== undefined && parsed.values.effort !== 'default') {
+      const allowedEfforts = effectiveModel?.efforts ?? []
+      if (!allowedEfforts.includes(parsed.values.effort)) {
+        io.err(`Invalid effort "${parsed.values.effort}" for model "${effectiveModelId}".`)
+        return 2
+      }
+    }
+
+    if (parsed.values.fast) {
+      if (!effectiveModel?.fastMode) {
+        io.err(`Model "${effectiveModelId}" does not support fast mode.`)
+        return 2
+      }
+      const blockedReason = provider.fastModeUnavailable
+        ? await provider.fastModeUnavailable()
+        : null
+      if (blockedReason) {
+        io.err(`Fast mode is unavailable: ${blockedReason}`)
+        return 2
+      }
+    }
+
+    const modelOpt = parsed.values.model
+    const savedModel = modelOpt === 'default' ? null : (modelOpt ?? null)
+    const effortOpt = parsed.values.effort
+    const savedEffort = effortOpt === 'default' ? null : (effortOpt ?? null)
+    const fastOpt = parsed.values.fast
+
+    let threadId: string
+    if (existingThread) {
+      threadId = existingThread.id
+      const updates: Parameters<typeof updateThread>[2] = {}
+      if (modelOpt !== undefined) updates.model = savedModel
+      if (effortOpt !== undefined) updates.effort = savedEffort
+      if (fastOpt !== undefined) updates.fastMode = fastOpt
+      if (Object.keys(updates).length > 0) {
+        updateThread(db, threadId, updates)
       }
     } else {
-      const newThread = createThread(db, { provider: provider.id, model: savedModel })
+      const newThread = createThread(db, {
+        provider: provider.id,
+        model: savedModel,
+        effort: savedEffort,
+        fastMode: fastOpt ?? false,
+      })
       threadId = newThread.id
     }
 
-    return runInteractiveChat(db, provider, threadId, io, modelOpt)
+    return runInteractiveChat(db, provider, threadId, io, modelOpt, effortOpt, fastOpt)
   }
 
   if (command === 'threads') {
@@ -788,6 +881,29 @@ async function resolveProvider(io: CliIo, preferredId?: string): Promise<ChatPro
   return pickProvider(availableProviders(io), preferredId)
 }
 
+function formatModelOption(m: {
+  id: string
+  resolved?: string
+  efforts?: string[]
+  fastMode?: boolean
+}): string {
+  const details: string[] = []
+  if (m.resolved && m.id === 'default') {
+    details.push(m.resolved)
+  }
+  if (m.efforts && m.efforts.length > 0) {
+    const effortText =
+      m.efforts.length === 1
+        ? `effort ${m.efforts[0]}`
+        : `effort ${m.efforts[0]}..${m.efforts[m.efforts.length - 1]}`
+    details.push(effortText)
+  }
+  if (m.fastMode) {
+    details.push('fast')
+  }
+  return details.length > 0 ? `${m.id} (${details.join('; ')})` : m.id
+}
+
 async function runProviders(args: string[], io: CliIo): Promise<number> {
   if (args.length > 0) {
     io.err(USAGE)
@@ -795,12 +911,17 @@ async function runProviders(args: string[], io: CliIo): Promise<number> {
   }
   for (const provider of availableProviders(io)) {
     const { available, detail } = await provider.detect()
-    const modelsStr = (await provider.listModels())
-      .map((m) => (m.resolved && m.id === 'default' ? `default (${m.resolved})` : m.id))
-      .join(', ')
+    const models = await provider.listModels()
+    const modelsStr = models.map(formatModelOption).join(', ')
     io.out(
       `${provider.id}  ${available ? 'available' : 'unavailable'}  ${detail}  models: ${modelsStr}`,
     )
+    if (provider.fastModeUnavailable) {
+      const reason = await provider.fastModeUnavailable()
+      if (reason) {
+        io.out(`fast mode unavailable: ${reason}`)
+      }
+    }
   }
   return 0
 }
@@ -921,6 +1042,8 @@ async function runInteractiveChat(
   threadId: string,
   io: CliIo,
   model?: string,
+  effort?: string,
+  fastMode?: boolean,
 ): Promise<number> {
   const rl = createInterface({
     input: process.stdin,
@@ -969,6 +1092,8 @@ async function runInteractiveChat(
         const result = await runChatTurn(db, provider, threadId, trimmed, {
           signal: turnAbort.signal,
           model,
+          effort,
+          fastMode,
           onEvent: (event: ChatEvent) => {
             if (event.type === 'model') {
               reportedModel = event.model
@@ -995,9 +1120,12 @@ async function runInteractiveChat(
           lineBuffer = ''
         }
         const finalModel = reportedModel ?? result.model
-        const statusLine = finalModel
-          ? `[thread ${threadId} · ${finalModel} · ${result.status}]`
-          : `[thread ${threadId} · ${result.status}]`
+        const parts = [`thread ${threadId}`]
+        if (finalModel) parts.push(finalModel)
+        if (result.effort && result.effort !== 'default') parts.push(result.effort)
+        if (result.fastMode) parts.push('fast')
+        parts.push(result.status)
+        const statusLine = `[${parts.join(' · ')}]`
         io.out(statusLine)
         if (result.status !== 'completed' && result.error) {
           io.err(result.error)

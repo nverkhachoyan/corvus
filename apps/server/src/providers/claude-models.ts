@@ -15,6 +15,13 @@ export type ProbedModel = {
   resolvedModel?: string
   displayName: string
   description?: string
+  efforts?: string[]
+  fastMode?: boolean
+}
+
+export type ProbeResult = {
+  models: ProbedModel[]
+  fastModeReason: string | null
 }
 
 const PROBE_ARGS = [
@@ -30,6 +37,8 @@ const PROBE_ARGS = [
   '',
   '--strict-mcp-config',
   '--no-session-persistence',
+  '--fast-mode',
+  'on',
 ]
 
 export async function probeClaudeModels(opts: {
@@ -37,7 +46,7 @@ export async function probeClaudeModels(opts: {
   workDir: string
   spawnFn?: typeof spawn
   timeoutMs?: number
-}): Promise<ProbedModel[] | null> {
+}): Promise<ProbeResult | null> {
   try {
     await mkdir(opts.workDir, { recursive: true })
   } catch {
@@ -55,7 +64,7 @@ export async function probeClaudeModels(opts: {
       detached: true,
     })
 
-    const finish = (result: ProbedModel[] | null) => {
+    const finish = (result: ProbeResult | null) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
@@ -81,8 +90,8 @@ export async function probeClaudeModels(opts: {
       while (newline !== -1) {
         const line = buffer.slice(0, newline).trim()
         buffer = buffer.slice(newline + 1)
-        const models = line ? parseControlResponse(line, requestId) : undefined
-        if (models !== undefined) return finish(models)
+        const result = line ? parseControlResponse(line, requestId) : undefined
+        if (result !== undefined) return finish(result)
         newline = buffer.indexOf('\n')
       }
     })
@@ -93,11 +102,11 @@ export async function probeClaudeModels(opts: {
   })
 }
 
-/** The models of our control_response, null if it's malformed, undefined for other lines. */
+/** The probe result of our control_response, null if it's malformed, undefined for other lines. */
 export function parseControlResponse(
   line: string,
   requestId: string,
-): ProbedModel[] | null | undefined {
+): ProbeResult | null | undefined {
   let value: unknown
   try {
     value = JSON.parse(line)
@@ -111,19 +120,38 @@ export function parseControlResponse(
   if (request_id !== undefined && request_id !== requestId) return undefined
   if (!isRecord(response) || !Array.isArray(response.models)) return null
 
+  const fastModeReason =
+    typeof response.fast_mode_disabled_reason === 'string'
+      ? response.fast_mode_disabled_reason
+      : null
+
   const models: ProbedModel[] = []
   for (const entry of response.models) {
     if (!isRecord(entry)) continue
-    const { value: id, resolvedModel, displayName, description } = entry
+    const {
+      value: id,
+      resolvedModel,
+      displayName,
+      description,
+      supportedEffortLevels,
+      supportsFastMode,
+    } = entry
     if (typeof id !== 'string' || typeof displayName !== 'string') continue
+
+    const efforts = Array.isArray(supportedEffortLevels)
+      ? supportedEffortLevels.filter((e): e is string => typeof e === 'string')
+      : undefined
+
     models.push({
       value: id,
       displayName,
       ...(typeof resolvedModel === 'string' ? { resolvedModel } : {}),
       ...(typeof description === 'string' ? { description } : {}),
+      ...(efforts && efforts.length > 0 ? { efforts } : {}),
+      ...(supportsFastMode === true ? { fastMode: true } : {}),
     })
   }
-  return models.length > 0 ? models : null
+  return models.length > 0 ? { models, fastModeReason } : null
 }
 
 /**
@@ -137,6 +165,8 @@ export function toModelOptions(probed: readonly ProbedModel[]): ModelOption[] {
     const option: ModelOption = { id: m.value, label: m.displayName }
     if (m.description) option.note = m.description
     if (m.resolvedModel) option.resolved = m.resolvedModel
+    if (m.efforts) option.efforts = [...m.efforts]
+    if (m.fastMode !== undefined) option.fastMode = m.fastMode
     return option
   })
   if (def) {
@@ -150,27 +180,78 @@ export function toModelOptions(probed: readonly ProbedModel[]): ModelOption[] {
   return options
 }
 
-/** Caches a model lister: successes for 10 minutes, fallbacks for 1, one probe in flight. */
+export function mapFastModeReason(reason: string | null): string | null {
+  if (!reason) return null
+  switch (reason) {
+    case 'not_first_party':
+      return 'Fast mode needs a first-party Anthropic account'
+    case 'disabled_by_env':
+      return 'Fast mode is disabled by an environment setting'
+    case 'model_not_allowed':
+      return "Your organization doesn't allow the fast-mode model"
+    case 'network_error':
+    case 'unknown':
+    case 'pending':
+      return "Fast mode availability couldn't be checked"
+    default:
+      return reason
+  }
+}
+
+export type CachedModels = {
+  listModels: () => Promise<readonly ModelOption[]>
+  fastModeUnavailable: () => Promise<string | null>
+}
+
+/** Caches a model probe: successes for 10 minutes, fallbacks for 1, one probe in flight. */
 export function cachedModels(
-  probe: () => Promise<ProbedModel[] | null>,
+  probe: () => Promise<ProbeResult | null>,
   fallback: readonly ModelOption[],
   now: () => number = Date.now,
-): () => Promise<readonly ModelOption[]> {
-  let cached: { options: readonly ModelOption[]; expires: number } | null = null
-  let inFlight: Promise<readonly ModelOption[]> | null = null
-  return () => {
-    if (cached && cached.expires > now()) return Promise.resolve(cached.options)
+): CachedModels {
+  let cached: {
+    options: readonly ModelOption[]
+    fastModeReason: string | null
+    expires: number
+  } | null = null
+  let inFlight: Promise<{
+    options: readonly ModelOption[]
+    fastModeReason: string | null
+  }> | null = null
+
+  const getResult = (): Promise<{
+    options: readonly ModelOption[]
+    fastModeReason: string | null
+  }> => {
+    if (cached && cached.expires > now()) {
+      return Promise.resolve({
+        options: cached.options,
+        fastModeReason: cached.fastModeReason,
+      })
+    }
     inFlight ??= probe()
       .catch(() => null)
       .then((probed) => {
-        const options = probed ? toModelOptions(probed) : fallback
-        cached = { options, expires: now() + (probed ? 10 : 1) * 60_000 }
-        return options
+        const options = probed ? toModelOptions(probed.models) : fallback
+        const fastModeReason = probed ? probed.fastModeReason : null
+        cached = { options, fastModeReason, expires: now() + (probed ? 10 : 1) * 60_000 }
+        return { options, fastModeReason }
       })
       .finally(() => {
         inFlight = null
       })
     return inFlight
+  }
+
+  return {
+    listModels: async () => {
+      const res = await getResult()
+      return res.options
+    },
+    fastModeUnavailable: async () => {
+      const res = await getResult()
+      return mapFastModeReason(res.fastModeReason)
+    },
   }
 }
 
