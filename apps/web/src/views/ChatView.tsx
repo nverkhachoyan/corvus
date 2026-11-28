@@ -25,6 +25,7 @@ import { Markdown } from '../components/Markdown.tsx'
 import { ToolCalls } from '../components/ToolCalls.tsx'
 import { KIND_LABEL, savedArtifacts } from '../lib/artifacts.ts'
 import { copyToClipboard } from '../lib/clipboard.ts'
+import { readModelPrefs, resolvePrefsForProvider, writeModelPrefs } from '../lib/prefs.ts'
 import { isParsedRef, splitRefs } from '../lib/refs.ts'
 
 const SUGGESTED_PROMPTS = [
@@ -188,9 +189,10 @@ export function ChatView({
   const [loadError, setLoadError] = useState<string | null>(null)
   const [liveTurn, setLiveTurn] = useState<LiveTurn>(IDLE_LIVE_TURN)
   const [completedAnnouncement, setCompletedAnnouncement] = useState(false)
-  const [selectedModel, setSelectedModel] = useState<string>('default')
-  const [selectedEffort, setSelectedEffort] = useState<string>('default')
-  const [fastMode, setFastMode] = useState<boolean>(false)
+  const initialPrefs = readModelPrefs()
+  const [selectedModel, setSelectedModel] = useState<string>(initialPrefs.model)
+  const [selectedEffort, setSelectedEffort] = useState<string>(initialPrefs.effort)
+  const [fastMode, setFastMode] = useState<boolean>(initialPrefs.fastMode)
   const [composerDraft, setComposerDraft] = useState<{ id: number; text: string } | null>(null)
 
   /** The stream this view is reading. Aborting it only detaches; the server keeps the turn. */
@@ -232,9 +234,10 @@ export function ChatView({
       setLoading(false)
       setLoadError(null)
       onThreadTitleChange(null)
-      setSelectedModel('default')
-      setSelectedEffort('default')
-      setFastMode(false)
+      const saved = readModelPrefs()
+      setSelectedModel(saved.model)
+      setSelectedEffort(saved.effort)
+      setFastMode(saved.fastMode)
       return
     }
 
@@ -263,6 +266,19 @@ export function ChatView({
     return () => controller.abort()
   }, [threadId, onThreadTitleChange])
 
+  // Clamp sticky prefs once providers finish loading on a fresh chat.
+  useEffect(() => {
+    if (threadId !== null || providers.length === 0) return
+    const activeProvider = providers.find((p) => p.available) ?? null
+    const resolved = resolvePrefsForProvider(
+      { model: selectedModel, effort: selectedEffort, fastMode },
+      activeProvider,
+    )
+    if (resolved.model !== selectedModel) setSelectedModel(resolved.model)
+    if (resolved.effort !== selectedEffort) setSelectedEffort(resolved.effort)
+    if (resolved.fastMode !== fastMode) setFastMode(resolved.fastMode)
+  }, [threadId, providers, selectedModel, selectedEffort, fastMode])
+
   useEffect(() => {
     return () => detachStream(streamAbortRef)
   }, [])
@@ -289,22 +305,36 @@ export function ChatView({
 
   const handleSelectModel = useCallback(
     (newModelId: string) => {
-      setSelectedModel(newModelId)
       const activeProvider = providers.find((p) => p.available)
       const newModel = activeProvider?.models.find((m) => m.id === newModelId)
-      if (selectedEffort !== 'default' && !newModel?.efforts?.includes(selectedEffort)) {
-        setSelectedEffort('default')
-      }
-      if (!newModel?.fastMode) {
-        setFastMode(false)
-      }
+      const nextEffort =
+        selectedEffort !== 'default' && !newModel?.efforts?.includes(selectedEffort)
+          ? 'default'
+          : selectedEffort
+      const nextFast = newModel?.fastMode ? fastMode : false
+      setSelectedModel(newModelId)
+      setSelectedEffort(nextEffort)
+      setFastMode(nextFast)
+      writeModelPrefs({ model: newModelId, effort: nextEffort, fastMode: nextFast })
     },
-    [providers, selectedEffort],
+    [providers, selectedEffort, fastMode],
+  )
+
+  const handleSelectEffort = useCallback(
+    (nextEffort: string) => {
+      setSelectedEffort(nextEffort)
+      writeModelPrefs({ model: selectedModel, effort: nextEffort, fastMode })
+    },
+    [selectedModel, fastMode],
   )
 
   const handleToggleFastMode = useCallback(() => {
-    setFastMode((prev) => !prev)
-  }, [])
+    setFastMode((prev) => {
+      const next = !prev
+      writeModelPrefs({ model: selectedModel, effort: selectedEffort, fastMode: next })
+      return next
+    })
+  }, [selectedModel, selectedEffort])
 
   const handleStop = useCallback(() => {
     const controller = streamAbortRef.current
@@ -778,7 +808,7 @@ export function ChatView({
         fastMode={fastMode}
         reportedModel={currentReportedModel}
         onSelectModel={handleSelectModel}
-        onSelectEffort={setSelectedEffort}
+        onSelectEffort={handleSelectEffort}
         onToggleFastMode={handleToggleFastMode}
         onSend={handleSend}
         onStop={handleStop}

@@ -2,15 +2,34 @@ import { Tabs } from '@base-ui/react/tabs'
 import { Toggle } from '@base-ui/react/toggle'
 import { Tooltip } from '@base-ui/react/tooltip'
 import type { ArtifactKind, ArtifactSummaryDto, StatusDto, ThreadDto } from '@corvus/shared'
-import { Bird, Database, Menu, MessageSquare, PanelRight, SquarePen, X } from 'lucide-react'
+import {
+  Bird,
+  Database,
+  Keyboard,
+  Menu,
+  MessageSquare,
+  PanelRight,
+  Search,
+  SquarePen,
+  X,
+} from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { deleteArtifact, getStatus, listArtifacts, listThreads } from './api.ts'
+import {
+  deleteArtifact,
+  deleteThread,
+  getStatus,
+  listArtifacts,
+  listThreads,
+  updateThread,
+} from './api.ts'
+import { CommandPalette } from './components/CommandPalette.tsx'
 import { ConfirmDialog } from './components/ConfirmDialog.tsx'
 import { FilePanel } from './components/FilePanel.tsx'
 import { GenerateDialog, type GenerateTool } from './components/GenerateDialog.tsx'
 import { Hint } from './components/Hint.tsx'
 import { LibraryPanel } from './components/LibraryPanel.tsx'
 import { GitStatusLines, RailSources } from './components/RailSources.tsx'
+import { ShortcutsDialog } from './components/ShortcutsDialog.tsx'
 import { type PanelTab, SidePanel } from './components/SidePanel.tsx'
 import { ThemeSwitch } from './components/ThemeSwitch.tsx'
 import { ThreadList } from './components/ThreadList.tsx'
@@ -255,6 +274,39 @@ export function App() {
   }, [navigate])
 
   const [pendingDelete, setPendingDelete] = useState<ArtifactSummaryDto | null>(null)
+  const [pendingDeleteThread, setPendingDeleteThread] = useState<ThreadDto | null>(null)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+
+  const handleRenameThread = useCallback(
+    async (threadId: string, title: string) => {
+      const updated = await updateThread(threadId, { title })
+      setThreads((prev) => prev.map((t) => (t.id === threadId ? updated : t)))
+      if (route.view === 'chat' && route.threadId === threadId) {
+        setActiveThreadTitle(updated.title)
+      }
+    },
+    [route],
+  )
+
+  const handleDeleteThread = useCallback((thread: ThreadDto) => {
+    setPendingDeleteThread(thread)
+  }, [])
+
+  const confirmDeleteThread = useCallback(async () => {
+    const thread = pendingDeleteThread
+    if (!thread) return
+    setPendingDeleteThread(null)
+    try {
+      await deleteThread(thread.id)
+      setThreads((prev) => prev.filter((t) => t.id !== thread.id))
+      if (route.view === 'chat' && route.threadId === thread.id) {
+        navigate({ view: 'chat', threadId: null })
+      }
+    } catch {
+      await fetchThreads()
+    }
+  }, [pendingDeleteThread, route, navigate, fetchThreads])
 
   const handleDeleteArtifact = useCallback((artifact: ArtifactSummaryDto) => {
     setPendingDelete(artifact)
@@ -353,6 +405,46 @@ export function App() {
     '--rail-width': `${railResize.width}px`,
     '--panel-width': `${panelResize.width}px`,
   } as CSSProperties
+
+  // Global workbench shortcuts: Cmd/Ctrl+K (palette), Cmd/Ctrl+\ (panel), Alt+N (new chat), ? (shortcuts).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
+      const key = event.key.toLowerCase()
+      if ((event.metaKey || event.ctrlKey) && key === 'k') {
+        event.preventDefault()
+        setPaletteOpen((open) => !open)
+        return
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key === '\\') {
+        if (panelAvailable) {
+          event.preventDefault()
+          showPanel(!panelVisible)
+        }
+        return
+      }
+      if (event.altKey && !event.metaKey && !event.ctrlKey && key === 'n') {
+        event.preventDefault()
+        handleNewChat()
+        return
+      }
+      if (event.key === '?' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const target = event.target
+        if (
+          target instanceof HTMLElement &&
+          target.closest(
+            'input, textarea, select, [contenteditable], dialog, [role="dialog"], [role="alertdialog"]',
+          )
+        ) {
+          return
+        }
+        event.preventDefault()
+        setShortcutsOpen((open) => !open)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [panelAvailable, panelVisible, showPanel, handleNewChat])
 
   // Esc closes overlays on narrow screens (panel or rail drawer), otherwise the open file.
   useEffect(() => {
@@ -488,6 +580,8 @@ export function App() {
                 activeThreadId={activeThreadId}
                 loading={threadsLoading}
                 onSelectThread={handleSelectThread}
+                onRenameThread={handleRenameThread}
+                onDeleteThread={handleDeleteThread}
               />
             </Tabs.Panel>
             <Tabs.Panel value="sources" className="rail-threads">
@@ -514,7 +608,19 @@ export function App() {
             )}
             <div className="rail-footer-row">
               <span className="label-mono">THEME</span>
-              <ThemeSwitch value={theme} onChange={setTheme} />
+              <div className="rail-footer-controls">
+                <ThemeSwitch value={theme} onChange={setTheme} />
+                <Hint label="Keyboard shortcuts (?)" side="top" align="end">
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--icon rail-shortcuts-btn"
+                    aria-label="Keyboard shortcuts"
+                    onClick={() => setShortcutsOpen(true)}
+                  >
+                    <Keyboard size={14} aria-hidden="true" />
+                  </button>
+                </Hint>
+              </div>
             </div>
           </div>
           <Hint label="Drag to resize · Double-click to reset" side="right">
@@ -571,6 +677,18 @@ export function App() {
             </div>
 
             <div className="top-bar-right">
+              <Hint label="Quick search & commands (⌘K)" side="bottom" align="end">
+                <button
+                  type="button"
+                  className="palette-trigger"
+                  aria-label="Open command palette"
+                  onClick={() => setPaletteOpen(true)}
+                >
+                  <Search size={13} aria-hidden="true" />
+                  <span className="palette-trigger-text">Search</span>
+                  <kbd className="kbd mono">⌘K</kbd>
+                </button>
+              </Hint>
               {panelAvailable && (
                 <Hint
                   label={panelVisible ? 'Hide panel' : 'Show Library'}
@@ -696,6 +814,48 @@ export function App() {
             onClose={() => setGenerateTool(null)}
           />
         )}
+
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          threads={threads}
+          artifacts={artifacts}
+          sources={sources}
+          theme={theme}
+          onNewChat={handleNewChat}
+          onSelectThread={handleSelectThread}
+          onOpenArtifact={handleOpenArtifact}
+          onSelectRef={(ref) => {
+            if (route.view === 'sources') {
+              preserveFileRef.current = true
+              navigate({ view: 'chat', threadId: null })
+            }
+            handleSelectRef(ref)
+          }}
+          onOpenTool={handleOpenTool}
+          onOpenSources={handleOpenSources}
+          onTogglePanel={() => {
+            if (panelAvailable) showPanel(!panelVisible)
+          }}
+          onSetTheme={setTheme}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+        />
+
+        <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+        <ConfirmDialog
+          open={pendingDeleteThread !== null}
+          title={
+            pendingDeleteThread
+              ? `Delete "${pendingDeleteThread.title?.trim() || 'Untitled'}"?`
+              : ''
+          }
+          description="This permanently deletes the conversation and its messages. Generated quizzes and decks stay in your library."
+          confirmLabel="Delete"
+          destructive
+          onConfirm={() => void confirmDeleteThread()}
+          onCancel={() => setPendingDeleteThread(null)}
+        />
 
         <ConfirmDialog
           open={pendingDelete !== null}
