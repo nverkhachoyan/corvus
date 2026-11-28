@@ -5,6 +5,9 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type {
   ApiError,
+  ArtifactDto,
+  ArtifactSummaryDto,
+  AttemptDto,
   FileDto,
   IndexResultDto,
   ListDto,
@@ -18,9 +21,10 @@ import type {
 } from '@corvus/shared'
 import { afterEach, describe, expect, it } from 'vitest'
 import { addMessage, createThread, getMessages, getThread } from '../chat/threads.ts'
+import { saveGenerated } from '../generators/index.ts'
 import { indexSource } from '../index/indexer.ts'
 import type { ChatEvent, ChatProvider, Detection, TurnInput } from '../providers/types.ts'
-import { addSource } from '../registry.ts'
+import { addSource, loadSource } from '../registry.ts'
 import { openMemoryDb } from '../store/index.ts'
 import type { Watcher } from '../watch/index.ts'
 import { createApp } from './app.ts'
@@ -930,5 +934,70 @@ describe('HTTP API (app.ts)', () => {
     // Verify it is closed
     await expect(fetch(`${boundUrl}/api/status`)).rejects.toThrow()
     db.close()
+  })
+
+  it('lists, shows, scores and deletes artifacts', async () => {
+    const db = openMemoryDb()
+    const folderDir = await makeTempDir('corvus-test-artifacts-')
+    await writeFile(join(folderDir, 'fs.md'), '# Inodes\n\nNames live in directories.\n')
+    await addSource(db, { id: 'notes', kind: 'folder', rootPath: folderDir })
+    const saved = await saveGenerated(
+      db,
+      (id) => loadSource(db, id),
+      {
+        kind: 'quiz',
+        title: 'Inodes',
+        scope: { query: 'inodes' },
+        payload: {
+          questions: [
+            {
+              prompt: 'Where do names live?',
+              choices: ['Inode', 'Directory'],
+              answer: 1,
+              explanation: 'Directories.',
+              citations: ['notes:fs.md#L3'],
+            },
+          ],
+        },
+      },
+      { threadId: null, model: 'haiku' },
+    )
+    if (!saved.ok) throw new Error(saved.errors.join('\n'))
+    const app = createApp({
+      db,
+      providers: [new FakeChatProvider()],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    const list = (await (await app.request('/api/artifacts')).json()) as ArtifactSummaryDto[]
+    expect(list).toHaveLength(1)
+    expect(list[0]).toMatchObject({ id: saved.id, kind: 'quiz', itemCount: 1, files: 1 })
+
+    const detailRes = await app.request(`/api/artifacts/${saved.id}`)
+    const detail = (await detailRes.json()) as ArtifactDto
+    expect(detail.kind).toBe('quiz')
+    expect(detail.provenance[0]?.path).toBe('fs.md')
+
+    const post = (answers: unknown) =>
+      app.request(`/api/artifacts/${saved.id}/attempts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answers }),
+      })
+    const attemptRes = await post([1])
+    expect(attemptRes.status).toBe(201)
+    expect(((await attemptRes.json()) as AttemptDto).score).toBe(1)
+    expect((await post([0, 1])).status).toBe(400)
+    expect((await post(['x'])).status).toBe(400)
+
+    const after = (await (await app.request(`/api/artifacts/${saved.id}`)).json()) as ArtifactDto
+    expect(after.attempts).toHaveLength(1)
+
+    expect((await app.request('/api/artifacts/nope')).status).toBe(404)
+    expect((await app.request(`/api/artifacts/${saved.id}`, { method: 'DELETE' })).status).toBe(200)
+    const gone = await app.request(`/api/artifacts/${saved.id}`)
+    expect(gone.status).toBe(404)
+    expect(((await gone.json()) as ApiError).error).toMatch(/not found/)
   })
 })

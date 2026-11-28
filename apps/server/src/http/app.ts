@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type {
   AddSourceRequest,
+  AttemptDto,
   CreateThreadRequest,
   FileDto,
   IndexResultDto,
@@ -32,6 +33,7 @@ import {
   updateThread,
 } from '../chat/threads.ts'
 import { runChatTurn } from '../chat/turn.ts'
+import { addAttempt, deleteArtifact, getArtifact, listArtifacts } from '../generators/index.ts'
 import { indexSource } from '../index/indexer.ts'
 import { search } from '../index/search.ts'
 import { pickProvider } from '../providers/index.ts'
@@ -825,6 +827,53 @@ export function createApp(deps: AppDependencies): Hono {
         activeTurns.delete(id)
       }
     })
+  })
+
+  // 9. Artifacts (quizzes and flashcards). They are created by the agent's save_* tools.
+  app.get('/api/artifacts', (c) => c.json(listArtifacts(deps.db)))
+
+  app.get('/api/artifacts/:id', (c) => {
+    const artifact = getArtifact(deps.db, c.req.param('id'))
+    if (!artifact) {
+      return c.json({ error: `Artifact not found: ${c.req.param('id')}` }, 404)
+    }
+    return c.json(artifact)
+  })
+
+  app.delete('/api/artifacts/:id', (c) => {
+    if (!deleteArtifact(deps.db, c.req.param('id'))) {
+      return c.json({ error: `Artifact not found: ${c.req.param('id')}` }, 404)
+    }
+    return c.json({ ok: true })
+  })
+
+  const SubmitAttemptSchema = z.object({
+    answers: z.array(z.number().int().min(0).nullable()),
+  })
+
+  app.post('/api/artifacts/:id/attempts', async (c) => {
+    const id = c.req.param('id')
+    const artifact = getArtifact(deps.db, id)
+    if (!artifact) {
+      return c.json({ error: `Artifact not found: ${id}` }, 404)
+    }
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400)
+    }
+    const parsed = SubmitAttemptSchema.safeParse(body)
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid body' }, 400)
+    }
+    let attempt: AttemptDto
+    try {
+      attempt = addAttempt(deps.db, id, parsed.data.answers)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+    return c.json(attempt, 201)
   })
 
   // Unknown /api routes → 404 JSON
