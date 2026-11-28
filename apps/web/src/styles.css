@@ -378,12 +378,6 @@ a:focus-visible {
 }
 
 /* App Shell */
-@media (min-width: 821px) {
-  .left-rail--collapsed {
-    display: none;
-  }
-}
-
 .app-shell {
   position: relative;
   display: flex;
@@ -402,6 +396,13 @@ a:focus-visible {
   background: var(--surface-2);
   border-right: 1px solid var(--line);
   min-height: 0;
+}
+
+/* After .left-rail so it wins; below 820px the rail is a drawer and ignores it. */
+@media (min-width: 821px) {
+  .left-rail--collapsed {
+    display: none;
+  }
 }
 
 .app-shell--resizing * {
