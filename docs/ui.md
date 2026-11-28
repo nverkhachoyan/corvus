@@ -83,7 +83,8 @@ produced or cites (right).
 - **Right panel** (`clamp(380px, 40%, 640px)`), beside Chat and Review only:
   - a **Library** tab, always there, with its count;
   - a **File** tab, named after the file, when a ref is open. It has a close
-    button, and Esc closes it.
+    button, and Esc closes it. An **Expand** button opens the file in the file
+    browser (below).
   - The file belongs to the view that opened it: changing chat or view closes
     it. Whether the panel is open is remembered.
 - **Below 1100px** the panel becomes a drawer over the main pane with a
@@ -134,8 +135,13 @@ produced or cites (right).
    line-numbered mono text with the cited range highlighted and scrolled into
    view. Clicking a line number selects it; Shift+clicking selects a line range
    so Ask, Quiz, Cards and Copy target those exact lines. Clicking any parent
-   folder in the breadcrumb—or "Browse files" on a source card—opens an inline
-   directory browser with filter-as-you-type. Read-only.
+   folder in the breadcrumb opens the file browser there. Read-only.
+   **File browser** (dialog, from "Browse files" on a source card, a breadcrumb
+   folder, any folder ref, or Expand on the File tab): the folder on the left
+   with filter-as-you-type, the picked file on the right with the same actions.
+   Ask, Quiz and Cards close it and act; "Show in side panel" moves the file
+   back to the File tab. Below 820px it fills the screen and shows one pane at a
+   time, with a back button from the file to its folder.
 4. **Review** (`#/review/:id`), in the main pane with the panel beside it: a
    focused study mode, built first for a phone held in one hand. Every screen
    has a slim header, a scrolling body and a footer that keeps the main action

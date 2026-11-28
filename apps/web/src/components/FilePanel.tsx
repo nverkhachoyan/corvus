@@ -22,6 +22,8 @@ import { Hint } from './Hint.tsx'
 
 type FilePanelProps = {
   refString: string
+  /** In a folder listing, the file shown beside it, marked as current. */
+  activeRef?: string | null
   /** Opens the Generate dialog for a quiz or flashcards on this ref. */
   onGenerate: (kind: ArtifactKind, ref: string) => void
   /** Drops a ref-focused question starter into the Chat composer. */
@@ -58,8 +60,15 @@ function isCodeFile(path: string): boolean {
   return lang !== null && lang !== 'markdown' && lang !== 'plaintext'
 }
 
-export function FilePanel({ refString, onGenerate, onAskRef, onSelectRef }: FilePanelProps) {
+export function FilePanel({
+  refString,
+  activeRef = null,
+  onGenerate,
+  onAskRef,
+  onSelectRef,
+}: FilePanelProps) {
   const location = useMemo(() => parseRefLocation(refString), [refString])
+  const activePath = activeRef?.split('#')[0] ?? null
 
   const [file, setFile] = useState<FileDto | null>(null)
   const [dirList, setDirList] = useState<ListDto | null>(null)
@@ -430,11 +439,13 @@ export function FilePanel({ refString, onGenerate, onAskRef, onSelectRef }: File
                       : `${location.sourceId}:${entry.path}`
                   const Icon =
                     entry.kind === 'dir' ? Folder : isCodeFile(entry.path) ? FileCode2 : FileText
+                  const isActive = targetRef === activePath
                   return (
                     <li key={entry.path}>
                       <button
                         type="button"
-                        className="dir-entry"
+                        className={isActive ? 'dir-entry dir-entry--active' : 'dir-entry'}
+                        aria-current={isActive ? 'true' : undefined}
                         onClick={() => onSelectRef(targetRef)}
                       >
                         <Icon

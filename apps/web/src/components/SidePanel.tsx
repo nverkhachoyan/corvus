@@ -1,5 +1,5 @@
 import { Tabs } from '@base-ui/react/tabs'
-import { FileText, FolderOpen, Library, PanelRightClose, X } from 'lucide-react'
+import { FileText, Library, Maximize2, PanelRightClose, X } from 'lucide-react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { Hint } from './Hint.tsx'
 
@@ -18,14 +18,9 @@ type SidePanelProps = {
   resizing?: boolean
   onTabChange: (tab: PanelTab) => void
   onCloseFile: () => void
+  /** Opens the open file in the large file browser. */
+  onExpandFile: () => void
   onHide: () => void
-}
-
-function isDirRef(ref: string): boolean {
-  const colonIdx = ref.indexOf(':')
-  if (colonIdx === -1) return false
-  const rest = ref.slice(colonIdx + 1).split('#')[0] ?? ''
-  return rest.length === 0 || rest.endsWith('/')
 }
 
 function fileName(ref: string): string {
@@ -50,6 +45,7 @@ export function SidePanel({
   resizing,
   onTabChange,
   onCloseFile,
+  onExpandFile,
   onHide,
 }: SidePanelProps) {
   const showFile = tab === 'file' && fileRef !== null
@@ -107,11 +103,7 @@ export function SidePanel({
                   className="side-tab-file-btn"
                   title={fileRef}
                 >
-                  {isDirRef(fileRef) ? (
-                    <FolderOpen size={13} aria-hidden="true" />
-                  ) : (
-                    <FileText size={13} aria-hidden="true" />
-                  )}
+                  <FileText size={13} aria-hidden="true" />
                   <span className="mono side-tab-file-name">{fileName(fileRef)}</span>
                 </Tabs.Tab>
                 <Hint label="Close file (Esc)" side="bottom">
@@ -127,6 +119,18 @@ export function SidePanel({
               </div>
             )}
           </Tabs.List>
+          {showFile && (
+            <Hint label="Expand" side="bottom">
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon side-panel-expand"
+                aria-label="Expand file"
+                onClick={onExpandFile}
+              >
+                <Maximize2 size={15} aria-hidden="true" />
+              </button>
+            </Hint>
+          )}
           <Hint label="Hide panel" side="bottom" align="end">
             <button
               type="button"

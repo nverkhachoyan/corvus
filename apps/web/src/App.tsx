@@ -24,6 +24,7 @@ import {
 } from './api.ts'
 import { CommandPalette } from './components/CommandPalette.tsx'
 import { ConfirmDialog } from './components/ConfirmDialog.tsx'
+import { FileBrowserDialog, isDirRef } from './components/FileBrowserDialog.tsx'
 import { FilePanel } from './components/FilePanel.tsx'
 import { GenerateDialog, type GenerateTool } from './components/GenerateDialog.tsx'
 import { Hint } from './components/Hint.tsx'
@@ -359,8 +360,15 @@ export function App() {
 
   const handleDraftConsumed = useCallback(() => setDraft(null), [])
 
+  // The large file browser. Folders always open here; a file opens here from the panel's Expand.
+  const [browseRef, setBrowseRef] = useState<string | null>(null)
+
   const handleSelectRef = useCallback(
     (ref: string) => {
+      if (isDirRef(ref)) {
+        setBrowseRef(ref)
+        return
+      }
       setFileRef(ref)
       setPanelTab('file')
       if (railDrawerMode) setRailOpen(false)
@@ -591,13 +599,7 @@ export function App() {
                 error={statusError}
                 onRefresh={() => fetchStatus()}
                 onManage={handleOpenSources}
-                onBrowseSource={(sourceId) => {
-                  if (route.view === 'sources') {
-                    preserveFileRef.current = true
-                    navigate({ view: 'chat', threadId: null })
-                  }
-                  handleSelectRef(`${sourceId}:`)
-                }}
+                onBrowseSource={(sourceId) => setBrowseRef(`${sourceId}:`)}
               />
             </Tabs.Panel>
           </Tabs.Root>
@@ -779,6 +781,7 @@ export function App() {
                 resizing={panelResize.dragging}
                 onTabChange={setPanelTab}
                 onCloseFile={handleCloseFile}
+                onExpandFile={() => setBrowseRef(fileRef)}
                 onHide={() => showPanel(false, true)}
                 library={
                   <LibraryPanel
@@ -805,6 +808,30 @@ export function App() {
             )}
           </div>
         </div>
+
+        {browseRef !== null && (
+          <FileBrowserDialog
+            key={browseRef}
+            initialRef={browseRef}
+            onClose={() => setBrowseRef(null)}
+            onGenerate={(kind, ref) => {
+              setBrowseRef(null)
+              handleGenerateFromRef(kind, ref)
+            }}
+            onAskRef={(ref) => {
+              setBrowseRef(null)
+              handleDraft(`Explain \`${ref}\`: `, false)
+            }}
+            onDock={(ref) => {
+              setBrowseRef(null)
+              if (route.view === 'sources') {
+                preserveFileRef.current = true
+                navigate({ view: 'chat', threadId: null })
+              }
+              handleSelectRef(ref)
+            }}
+          />
+        )}
 
         {generateTool && (
           <GenerateDialog
