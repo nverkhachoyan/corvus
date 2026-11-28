@@ -1,0 +1,582 @@
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { isAbsolute, join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createClaudeCodeProvider } from './claude-code.ts'
+import { defaultMcpLaunch, listProviders, pickProvider } from './registry.ts'
+import type { ChatEvent, ChatProvider, Detection, McpLaunch } from './types.ts'
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const tempDirs: string[] = []
+
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+async function writeFakeCli(dir: string, name: string, scriptBody: string): Promise<string> {
+  const scriptPath = join(dir, name)
+  await writeFile(scriptPath, `#!/usr/bin/env node\n${scriptBody}`, 'utf8')
+  await chmod(scriptPath, 0o755)
+  return scriptPath
+}
+
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function waitForFile(filePath: string, timeoutMs = 3_000): Promise<string> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    try {
+      const text = await readFile(filePath, 'utf8')
+      if (text.trim().length > 0) return text
+    } catch {
+      // File not written yet.
+    }
+    await new Promise((resolveWait) => setTimeout(resolveWait, 25))
+  }
+  throw new Error(`Timed out waiting for ${filePath}`)
+}
+
+async function readArgv(filePath: string): Promise<string[]> {
+  const parsed: unknown = JSON.parse(await readFile(filePath, 'utf8'))
+  if (!Array.isArray(parsed) || !parsed.every((item): item is string => typeof item === 'string')) {
+    throw new Error(`Expected string[] in ${filePath}`)
+  }
+  return parsed
+}
+
+async function collectEvents(iter: AsyncIterable<ChatEvent>): Promise<ChatEvent[]> {
+  const events: ChatEvent[] = []
+  for await (const event of iter) {
+    events.push(event)
+  }
+  return events
+}
+
+const TEST_MCP: McpLaunch = {
+  command: '/usr/bin/node',
+  args: ['/abs/corvus/apps/server/src/cli.ts', 'mcp'],
+  env: { CORVUS_DATA_DIR: '/abs/corvus/data' },
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+describe('createClaudeCodeProvider', () => {
+  it('passes required flags, avoids forbidden flags, strips mcp prefix, handles chunked NDJSON, and completes', async () => {
+    const dir = await makeTempDir('corvus-claude-ok-')
+    const workDir = join(dir, 'nested', 'scratch')
+    const argvFile = join(dir, 'argv.json')
+    const cwdFile = join(dir, 'cwd.txt')
+
+    const fakeBin = await writeFakeCli(
+      dir,
+      'fake-claude',
+      `
+import { writeFileSync } from 'node:fs'
+
+const args = process.argv.slice(2)
+if (args.includes('--version')) {
+  process.stdout.write('2.1.332 (Claude Code)\\n')
+  process.exit(0)
+}
+
+writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args))
+writeFileSync(${JSON.stringify(cwdFile)}, process.cwd())
+
+const sessionFlagIdx = args.indexOf('--session-id')
+const sessionId = sessionFlagIdx !== -1 ? args[sessionFlagIdx + 1] : 'unknown'
+
+const writeLine = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+
+writeLine({
+  type: 'system',
+  subtype: 'init',
+  session_id: sessionId,
+  mcp_servers: [{ name: 'corvus', status: 'connected' }],
+})
+process.stdout.write('\\n')
+process.stdout.write('not valid json debug noise\\n')
+writeLine({
+  type: 'system',
+  subtype: 'thinking_tokens',
+  tokens: 42,
+})
+writeLine({
+  type: 'assistant',
+  session_id: sessionId,
+  message: {
+    role: 'assistant',
+    content: [
+      { type: 'thinking', thinking: 'internal thought should be ignored' },
+      { type: 'text', text: 'Let me search your notes.' },
+      {
+        type: 'tool_use',
+        id: 'toolu_1',
+        name: 'mcp__corvus__search',
+        input: { query: 'page tables' },
+      },
+    ],
+  },
+})
+writeLine({
+  type: 'user',
+  session_id: sessionId,
+  message: {
+    role: 'user',
+    content: [
+      {
+        type: 'tool_result',
+        tool_use_id: 'toolu_1',
+        content: [
+          { type: 'text', text: 'notes:vm.md#L1-5' },
+          { type: 'text', text: 'Page tables map virtual to physical.' },
+        ],
+        is_error: false,
+      },
+    ],
+  },
+})
+writeLine({
+  type: 'rate_limit_event',
+  status: 'allowed',
+})
+
+const splitLine = JSON.stringify({
+  type: 'assistant',
+  session_id: sessionId,
+  message: {
+    role: 'assistant',
+    content: [{ type: 'text', text: 'Found it in notes:vm.md#L1-5.' }],
+  },
+}) + '\\n'
+const mid = Math.floor(splitLine.length / 2)
+process.stdout.write(splitLine.slice(0, mid))
+
+setTimeout(() => {
+  process.stdout.write(splitLine.slice(mid))
+  writeLine({
+    type: 'result',
+    subtype: 'success',
+    is_error: false,
+    duration_ms: 321,
+    result: 'Found it in notes:vm.md#L1-5.',
+    session_id: sessionId,
+  })
+  process.exit(0)
+}, 30)
+`,
+    )
+
+    const provider = createClaudeCodeProvider({
+      mcp: TEST_MCP,
+      bin: fakeBin,
+      workDir,
+    })
+
+    expect(provider.id).toBe('claude-code')
+    expect(provider.label).toBe('Claude Code')
+    expect(await provider.detect()).toEqual({
+      available: true,
+      detail: '2.1.332 (Claude Code)',
+    })
+
+    const events = await collectEvents(
+      provider.turn({
+        prompt: 'Explain page tables',
+        system: 'You are Corvus.',
+        history: [],
+        model: 'sonnet',
+      }),
+    )
+
+    const recordedArgv = await readArgv(argvFile)
+    const recordedCwd = await readFile(cwdFile, 'utf8')
+    expect(recordedCwd).toBe(workDir)
+
+    // Verify required flags and exact values.
+    expect(recordedArgv[recordedArgv.indexOf('-p') + 1]).toBe('Explain page tables')
+    expect(recordedArgv[recordedArgv.indexOf('--output-format') + 1]).toBe('stream-json')
+    expect(recordedArgv).toContain('--verbose')
+    expect(recordedArgv).toContain('--strict-mcp-config')
+    expect(recordedArgv[recordedArgv.indexOf('--tools') + 1]).toBe('')
+    expect(recordedArgv[recordedArgv.indexOf('--allowedTools') + 1]).toBe('mcp__corvus__*')
+    expect(recordedArgv[recordedArgv.indexOf('--setting-sources') + 1]).toBe('')
+    expect(recordedArgv[recordedArgv.indexOf('--append-system-prompt') + 1]).toBe('You are Corvus.')
+    expect(recordedArgv[recordedArgv.indexOf('--model') + 1]).toBe('sonnet')
+
+    const mcpConfigRaw = recordedArgv[recordedArgv.indexOf('--mcp-config') + 1]
+    expect(mcpConfigRaw).toBeDefined()
+    expect(JSON.parse(mcpConfigRaw ?? '')).toEqual({
+      mcpServers: {
+        corvus: {
+          command: TEST_MCP.command,
+          args: TEST_MCP.args,
+          env: TEST_MCP.env,
+        },
+      },
+    })
+
+    // Forbidden flags must not appear.
+    expect(recordedArgv).not.toContain('--bare')
+    expect(recordedArgv).not.toContain('--permission-mode')
+    expect(recordedArgv).not.toContain('bypassPermissions')
+    expect(recordedArgv).not.toContain('--resume')
+
+    // Session event is first with a valid UUID matching --session-id.
+    const firstEvent = events[0]
+    expect(firstEvent?.type).toBe('session')
+    if (firstEvent?.type !== 'session') throw new Error('Expected session event')
+    expect(firstEvent.sessionId).toMatch(UUID_RE)
+    expect(recordedArgv[recordedArgv.indexOf('--session-id') + 1]).toBe(firstEvent.sessionId)
+
+    // Exact normalized event sequence.
+    expect(events).toEqual([
+      { type: 'session', sessionId: firstEvent.sessionId },
+      { type: 'text', text: 'Let me search your notes.' },
+      {
+        type: 'tool_call',
+        id: 'toolu_1',
+        name: 'search',
+        input: { query: 'page tables' },
+      },
+      {
+        type: 'tool_result',
+        id: 'toolu_1',
+        output: 'notes:vm.md#L1-5\nPage tables map virtual to physical.',
+        isError: false,
+      },
+      { type: 'text', text: 'Found it in notes:vm.md#L1-5.' },
+      { type: 'done', status: 'completed', durationMs: 321 },
+    ])
+  })
+
+  it('uses --resume without emitting a new session event', async () => {
+    const dir = await makeTempDir('corvus-claude-resume-')
+    const argvFile = join(dir, 'argv.json')
+    const existingSession = '11111111-2222-4333-8444-555555555555'
+
+    const fakeBin = await writeFakeCli(
+      dir,
+      'fake-claude',
+      `
+import { writeFileSync } from 'node:fs'
+
+const args = process.argv.slice(2)
+writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args))
+process.stdout.write(JSON.stringify({
+  type: 'assistant',
+  session_id: ${JSON.stringify(existingSession)},
+  message: { role: 'assistant', content: [{ type: 'text', text: 'Resumed reply.' }] },
+}) + '\\n')
+process.stdout.write(JSON.stringify({
+  type: 'result',
+  subtype: 'success',
+  is_error: false,
+  duration_ms: 55,
+  result: 'Resumed reply.',
+  session_id: ${JSON.stringify(existingSession)},
+}) + '\\n')
+`,
+    )
+
+    const provider = createClaudeCodeProvider({
+      mcp: TEST_MCP,
+      bin: fakeBin,
+      workDir: dir,
+    })
+
+    const events = await collectEvents(
+      provider.turn({
+        prompt: 'Follow-up question',
+        system: 'System prompt',
+        history: [{ role: 'user', content: 'Old turn' }],
+        resume: existingSession,
+      }),
+    )
+
+    const recordedArgv = await readArgv(argvFile)
+    expect(recordedArgv[recordedArgv.indexOf('--resume') + 1]).toBe(existingSession)
+    expect(recordedArgv).not.toContain('--session-id')
+    expect(recordedArgv[recordedArgv.indexOf('-p') + 1]).toBe('Follow-up question')
+    expect(events.some((ev) => ev.type === 'session')).toBe(false)
+    expect(events).toEqual([
+      { type: 'text', text: 'Resumed reply.' },
+      { type: 'done', status: 'completed', durationMs: 55 },
+    ])
+  })
+
+  it('replays history in the prompt when starting a fresh session with prior history', async () => {
+    const dir = await makeTempDir('corvus-claude-history-')
+    const argvFile = join(dir, 'argv.json')
+
+    const fakeBin = await writeFakeCli(
+      dir,
+      'fake-claude',
+      `
+import { writeFileSync } from 'node:fs'
+const args = process.argv.slice(2)
+writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args))
+process.stdout.write(JSON.stringify({
+  type: 'result',
+  subtype: 'success',
+  is_error: false,
+  duration_ms: 10,
+  result: 'ok',
+}) + '\\n')
+`,
+    )
+
+    const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
+    await collectEvents(
+      provider.turn({
+        prompt: 'What did we just discuss?',
+        system: 'System',
+        history: [
+          { role: 'user', content: 'Explain TLB' },
+          { role: 'assistant', content: 'A TLB caches page table entries.' },
+        ],
+      }),
+    )
+
+    const recordedArgv = await readArgv(argvFile)
+    const promptArg = recordedArgv[recordedArgv.indexOf('-p') + 1] ?? ''
+    expect(promptArg).toContain('Explain TLB')
+    expect(promptArg).toContain('A TLB caches page table entries.')
+    expect(promptArg).toContain('What did we just discuss?')
+  })
+
+  it('reports failed done with stderr tail, result error, and failed MCP status', async () => {
+    const dir = await makeTempDir('corvus-claude-fail-')
+    const fakeBin = await writeFakeCli(
+      dir,
+      'fake-claude',
+      `
+for (let i = 1; i <= 25; i++) {
+  process.stderr.write('stderr-line-' + i + '\\n')
+}
+process.stdout.write(JSON.stringify({
+  type: 'system',
+  subtype: 'init',
+  mcp_servers: [{ name: 'corvus', status: 'failed', error: 'spawn ENOENT' }],
+}) + '\\n')
+process.stdout.write(JSON.stringify({
+  type: 'result',
+  subtype: 'error_during_execution',
+  is_error: true,
+  duration_ms: 88,
+  result: 'Tool execution failed',
+}) + '\\n')
+process.exit(1)
+`,
+    )
+
+    const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
+    const events = await collectEvents(
+      provider.turn({
+        prompt: 'Run failing turn',
+        system: 'System',
+        history: [],
+      }),
+    )
+
+    const doneEvents = events.filter((e) => e.type === 'done')
+    expect(doneEvents).toHaveLength(1)
+    const done = doneEvents[0]
+    if (done?.type !== 'done') throw new Error('Expected done event')
+    expect(done.status).toBe('failed')
+    expect(done.durationMs).toBe(88)
+    expect(done.error).toContain('Tool execution failed')
+    expect(done.error).toContain('error_during_execution')
+    expect(done.error).toContain('MCP server "corvus" status: failed (spawn ENOENT)')
+    expect(done.error).toContain('exit code 1')
+    expect(done.error).toContain('stderr-line-25')
+    expect(done.error).toContain('stderr-line-6')
+    expect(done.error).not.toContain('stderr-line-1\n')
+  })
+
+  it('surfaces a clear session-not-found error when resume fails with missing session', async () => {
+    const dir = await makeTempDir('corvus-claude-missing-session-')
+    const missingId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+
+    const fakeBin = await writeFakeCli(
+      dir,
+      'fake-claude',
+      `
+process.stderr.write('No conversation found with session ID: ${missingId}\\n')
+process.exit(1)
+`,
+    )
+
+    const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
+    const events = await collectEvents(
+      provider.turn({
+        prompt: 'Continue',
+        system: 'System',
+        history: [],
+        resume: missingId,
+      }),
+    )
+
+    const done = events.at(-1)
+    expect(done?.type).toBe('done')
+    if (done?.type !== 'done') throw new Error('Expected done')
+    expect(done.status).toBe('failed')
+    expect(done.error).toContain(`Session '${missingId}' not found`)
+  })
+
+  it('aborts mid-stream, emits interrupted done, and kills the child process', async () => {
+    const dir = await makeTempDir('corvus-claude-abort-')
+    const pidFile = join(dir, 'child.pid')
+
+    const fakeBin = await writeFakeCli(
+      dir,
+      'fake-claude',
+      `
+import { writeFileSync } from 'node:fs'
+writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))
+process.stdout.write(JSON.stringify({
+  type: 'assistant',
+  message: { role: 'assistant', content: [{ type: 'text', text: 'Starting...' }] },
+}) + '\\n')
+setInterval(() => {}, 10_000)
+`,
+    )
+
+    const controller = new AbortController()
+    const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
+
+    const events: ChatEvent[] = []
+    for await (const event of provider.turn({
+      prompt: 'Sleep forever',
+      system: 'System',
+      history: [],
+      signal: controller.signal,
+    })) {
+      events.push(event)
+      if (event.type === 'text') {
+        controller.abort()
+      }
+    }
+
+    const childPid = Number((await waitForFile(pidFile)).trim())
+    expect(Number.isInteger(childPid)).toBe(true)
+    expect(isProcessAlive(childPid)).toBe(false)
+
+    const doneEvents = events.filter((e) => e.type === 'done')
+    expect(doneEvents).toHaveLength(1)
+    expect(doneEvents[0]?.type === 'done' && doneEvents[0].status).toBe('interrupted')
+  })
+
+  it('kills the child process when the consumer breaks out of iteration early', async () => {
+    const dir = await makeTempDir('corvus-claude-break-')
+    const pidFile = join(dir, 'child.pid')
+
+    const fakeBin = await writeFakeCli(
+      dir,
+      'fake-claude',
+      `
+import { writeFileSync } from 'node:fs'
+writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))
+process.stdout.write(JSON.stringify({
+  type: 'assistant',
+  message: { role: 'assistant', content: [{ type: 'text', text: 'Chunk 1' }] },
+}) + '\\n')
+setInterval(() => {}, 10_000)
+`,
+    )
+
+    const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
+
+    const seen: ChatEvent[] = []
+    for await (const event of provider.turn({
+      prompt: 'Break early',
+      system: 'System',
+      history: [],
+    })) {
+      seen.push(event)
+      if (event.type === 'text') {
+        break
+      }
+    }
+
+    expect(seen.some((e) => e.type === 'text')).toBe(true)
+    const childPid = Number((await waitForFile(pidFile)).trim())
+    expect(Number.isInteger(childPid)).toBe(true)
+    expect(isProcessAlive(childPid)).toBe(false)
+  })
+
+  it('detect() returns available: false for a missing binary', async () => {
+    const dir = await makeTempDir('corvus-claude-missing-')
+    const missingBin = join(dir, 'does-not-exist-claude')
+    const provider = createClaudeCodeProvider({
+      mcp: TEST_MCP,
+      bin: missingBin,
+      workDir: dir,
+    })
+
+    const detection = await provider.detect()
+    expect(detection.available).toBe(false)
+    expect(detection.detail).toContain(missingBin)
+  })
+})
+
+describe('provider registry', () => {
+  function fakeProvider(id: string, label: string, detection: Detection): ChatProvider {
+    return {
+      id,
+      label,
+      detect: async () => detection,
+      async *turn() {
+        yield { type: 'done', status: 'completed' }
+      },
+    }
+  }
+
+  it('builds defaultMcpLaunch pointing at cli.ts with CORVUS_DATA_DIR', () => {
+    const launch = defaultMcpLaunch('/tmp/corvus-data')
+    expect(launch.command).toBe(process.execPath)
+    expect(launch.args).toHaveLength(2)
+    expect(isAbsolute(launch.args[0] ?? '')).toBe(true)
+    expect(launch.args[0]?.endsWith('/apps/server/src/cli.ts')).toBe(true)
+    expect(launch.args[1]).toBe('mcp')
+    expect(launch.env).toEqual({ CORVUS_DATA_DIR: '/tmp/corvus-data' })
+  })
+
+  it('listProviders returns Claude Code provider', () => {
+    const providers = listProviders({ mcp: TEST_MCP, workDir: '/tmp/work' })
+    expect(providers.map((p) => p.id)).toEqual(['claude-code'])
+  })
+
+  it('pickProvider selects preferred or first available and reports details on failure', async () => {
+    const unavailableA = fakeProvider('a', 'Provider A', { available: false, detail: 'missing a' })
+    const availableB = fakeProvider('b', 'Provider B', { available: true, detail: 'v1.0' })
+    const unavailableC = fakeProvider('c', 'Provider C', { available: false, detail: 'missing c' })
+
+    expect(await pickProvider([unavailableA, availableB])).toBe(availableB)
+    expect(await pickProvider([unavailableA, availableB], 'b')).toBe(availableB)
+
+    await expect(pickProvider([unavailableA, availableB], 'unknown')).rejects.toThrow(
+      /Unknown chat provider 'unknown'/,
+    )
+    await expect(pickProvider([unavailableA, availableB], 'a')).rejects.toThrow(/missing a/)
+    await expect(pickProvider([unavailableA, unavailableC])).rejects.toThrow(
+      /missing a[\s\S]*missing c/,
+    )
+  })
+})

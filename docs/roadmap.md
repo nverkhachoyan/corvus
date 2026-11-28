@@ -43,8 +43,8 @@ key.
 - [x] `agent/tools.ts`: shared tool definitions
 - [x] `corvus mcp`: stdio MCP server with live index
 - [x] Research how T3 Code drives provider CLIs (`docs/research/`)
-- [ ] Provider interface, normalized events, `corvus providers` detection
-- [ ] Claude Code harness provider with recorded-output tests
+- [x] Provider interface, normalized events, detection (`corvus providers` command pending)
+- [x] Claude Code harness provider with recorded-output tests
 - [x] Workspace digest (system prompt comes with the provider)
 - [ ] Threads and messages stored; `corvus chat` in the terminal
 - [ ] Eval runner: ask each question, check the cited refs
