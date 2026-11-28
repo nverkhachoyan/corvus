@@ -24,7 +24,7 @@ import { FileBrowserDialog, isDirRef } from '../features/files/FileBrowserDialog
 import { FilePanel } from '../features/files/FilePanel.tsx'
 import { GenerateDialog, type GenerateTool } from '../features/library/GenerateDialog.tsx'
 import { LibraryPanel } from '../features/library/LibraryPanel.tsx'
-import { type PanelTab, SidePanel } from '../features/library/SidePanel.tsx'
+import { SidePanel } from '../features/library/SidePanel.tsx'
 import { CommandPalette } from '../features/palette/CommandPalette.tsx'
 import { ShortcutsDialog } from '../features/palette/ShortcutsDialog.tsx'
 import { ReviewView } from '../features/review/ReviewView.tsx'
@@ -33,27 +33,32 @@ import { SourcesView } from '../features/sources/SourcesView.tsx'
 import { ThreadList } from '../features/threads/ThreadList.tsx'
 import { ThreadMenu } from '../features/threads/ThreadMenu.tsx'
 import { useResizableWidth } from '../lib/resize.ts'
-import { readStored, useMediaQuery, writeStored } from '../lib/storage.ts'
+import { useMediaQuery } from '../lib/storage.ts'
 import { useTheme } from '../lib/theme.ts'
+import {
+  PANEL_DEFAULT_WIDTH,
+  PANEL_MAX_WIDTH,
+  PANEL_MIN_WIDTH,
+  RAIL_DEFAULT_WIDTH,
+  RAIL_MAX_WIDTH,
+  RAIL_MIN_WIDTH,
+  registerLayoutFocusTarget,
+  useLayoutStore,
+} from '../state/layout.ts'
 import { formatRoute, leaveReview, navigate, useRoute } from '../state/route.ts'
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx'
 import { Hint } from '../ui/Hint.tsx'
 import { ThemeSwitch } from '../ui/ThemeSwitch.tsx'
+import { PANEL_DRAWER_QUERY, RAIL_DRAWER_QUERY } from './breakpoints.ts'
 import { createQueryClient } from './queryClient.ts'
 
-const PANEL_STORAGE_KEY = 'corvus.panel'
-const RAIL_STORAGE_KEY = 'corvus.rail'
-const RAIL_WIDTH_STORAGE_KEY = 'corvus.railWidth'
-const PANEL_WIDTH_STORAGE_KEY = 'corvus.panelWidth'
 const MIN_MAIN_WIDTH = 360
 
-/** Below this width the panel overlays the main view as a drawer. Matches styles.css. */
-const DRAWER_QUERY = '(max-width: 1100px)'
-/** Below this width the left rail overlays the main view as a drawer. Matches styles.css. */
-const RAIL_DRAWER_QUERY = '(max-width: 820px)'
-
 export function App() {
-  const [queryClient] = useState(createQueryClient)
+  const [queryClient] = useState(() => {
+    useLayoutStore.getState().hydrate()
+    return createQueryClient()
+  })
   return (
     <QueryClientProvider client={queryClient}>
       <AppContent />
@@ -95,90 +100,55 @@ function AppContent() {
 
   const [activeThreadTitle, setActiveThreadTitle] = useState<string | null>(null)
   const railDrawerMode = useMediaQuery(RAIL_DRAWER_QUERY)
-  const [railOpen, setRailOpen] = useState(false)
-  const railToggleRef = useRef<HTMLButtonElement | null>(null)
-  const railCloseRef = useRef<HTMLButtonElement | null>(null)
-  const railHideRef = useRef<HTMLButtonElement | null>(null)
-  // Docked rail on wide screens: collapsible, remembered. Below 820px it is a drawer instead.
-  const [railCollapsed, setRailCollapsed] = useState(
-    () => readStored(RAIL_STORAGE_KEY) === 'collapsed',
-  )
+  const drawerMode = useMediaQuery(PANEL_DRAWER_QUERY)
+
+  const railCollapsed = useLayoutStore((s) => s.railCollapsed)
+  const railOpen = useLayoutStore((s) => s.railOpen)
+  const panelOpen = useLayoutStore((s) => s.panelOpen)
+  const panelTab = useLayoutStore((s) => s.panelTab)
+  const fileRef = useLayoutStore((s) => s.fileRef)
+  const fileViewRef = useLayoutStore((s) => s.fileViewRef)
+  const railWidth = useLayoutStore((s) => s.railWidth)
+  const panelWidth = useLayoutStore((s) => s.panelWidth)
+  const collapseRail = useLayoutStore((s) => s.collapseRail)
+  const openRail = useLayoutStore((s) => s.openRail)
+  const closeRail = useLayoutStore((s) => s.closeRail)
+  const toggleRail = useLayoutStore((s) => s.toggleRail)
+  const showPanel = useLayoutStore((s) => s.showPanel)
+  const setPanelTab = useLayoutStore((s) => s.setPanelTab)
+  const openRef = useLayoutStore((s) => s.openRef)
+  const closeFile = useLayoutStore((s) => s.closeFile)
+  const setFileViewRef = useLayoutStore((s) => s.setFileViewRef)
+  const preserveFileOnNextRoute = useLayoutStore((s) => s.preserveFileOnNextRoute)
+  const onRouteChange = useLayoutStore((s) => s.onRouteChange)
+  const syncPanelDrawerMode = useLayoutStore((s) => s.syncPanelDrawerMode)
+  const syncRailDrawerMode = useLayoutStore((s) => s.syncRailDrawerMode)
+  const setRailWidth = useLayoutStore((s) => s.setRailWidth)
+  const setPanelWidth = useLayoutStore((s) => s.setPanelWidth)
+
   const railDocked = !railDrawerMode && !railCollapsed
-  const panelToggleRef = useRef<HTMLButtonElement | null>(null)
   const [draft, setDraft] = useState<ChatDraft | null>(null)
 
-  useEffect(() => {
-    if (!railDrawerMode) setRailOpen(false)
-  }, [railDrawerMode])
-
-  const closeRail = useCallback((restoreFocus = false) => {
-    setRailOpen(false)
-    if (restoreFocus) {
-      requestAnimationFrame(() => railToggleRef.current?.focus())
-    }
-  }, [])
-
-  // The right panel. Docked on wide screens (open state remembered), a drawer below 1100px.
-  const drawerMode = useMediaQuery(DRAWER_QUERY)
-  const [panelOpen, setPanelOpen] = useState(
-    () => !window.matchMedia(DRAWER_QUERY).matches && readStored(PANEL_STORAGE_KEY) !== 'closed',
-  )
-  const [panelTab, setPanelTab] = useState<PanelTab>('library')
-  const [fileRef, setFileRef] = useState<string | null>(null)
-  // What the open file's actions target (its selected lines, say), so Expand keeps them.
-  const [fileViewRef, setFileViewRef] = useState<string | null>(null)
   const libraryVisibleRef = useRef(false)
   libraryVisibleRef.current = panelOpen && (panelTab === 'library' || fileRef === null)
 
   useEffect(() => {
-    setPanelOpen(drawerMode ? false : readStored(PANEL_STORAGE_KEY) !== 'closed')
-  }, [drawerMode])
+    syncRailDrawerMode(railDrawerMode)
+  }, [railDrawerMode, syncRailDrawerMode])
 
-  const showPanel = useCallback(
-    (open: boolean, restoreFocus = false) => {
-      setPanelOpen(open)
-      if (open && railDrawerMode) setRailOpen(false)
-      if (!drawerMode) writeStored(PANEL_STORAGE_KEY, open ? 'open' : 'closed')
-      if (!open && drawerMode && restoreFocus) {
-        requestAnimationFrame(() => panelToggleRef.current?.focus())
-      }
-    },
-    [drawerMode, railDrawerMode],
-  )
-
-  const collapseRail = useCallback((collapsed: boolean, restoreFocus = false) => {
-    setRailCollapsed(collapsed)
-    writeStored(RAIL_STORAGE_KEY, collapsed ? 'collapsed' : 'open')
-    // The button pressed goes away, so focus moves to its counterpart.
-    if (restoreFocus) {
-      requestAnimationFrame(() => (collapsed ? railToggleRef : railHideRef).current?.focus())
-    }
-  }, [])
-
-  const openRail = useCallback(() => {
-    if (drawerMode) setPanelOpen(false)
-    setRailOpen(true)
-    requestAnimationFrame(() => railCloseRef.current?.focus())
-  }, [drawerMode])
+  useEffect(() => {
+    syncPanelDrawerMode(drawerMode)
+  }, [drawerMode, syncPanelDrawerMode])
 
   // A file belongs to the view that opened it: leaving the view closes it, unless explicitly preserved.
   const routeKey = formatRoute(route)
   const [renaming, setRenaming] = useState(false)
   const [renameValue, setRenameValue] = useState('')
-  const preserveFileRef = useRef(false)
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the view changes
   useEffect(() => {
-    if (preserveFileRef.current) {
-      preserveFileRef.current = false
-      return
-    }
-    setFileRef(null)
-    setPanelTab('library')
-    if (drawerMode) setPanelOpen(false)
-    // A drawer left open would cover the view you just moved to (browser back, the palette).
-    setRailOpen(false)
+    onRouteChange()
     setRenaming(false)
-  }, [routeKey])
+  }, [routeKey, onRouteChange])
 
   const refetchStatus = useCallback(async () => {
     await statusQuery.refetch()
@@ -232,20 +202,23 @@ function AppContent() {
     invalidateArtifacts()
   }, [queryClient, invalidateArtifacts])
 
-  const handleSelectThread = useCallback((threadId: string) => {
-    navigate({ view: 'chat', threadId })
-    setRailOpen(false)
-  }, [])
+  const handleSelectThread = useCallback(
+    (threadId: string) => {
+      navigate({ view: 'chat', threadId })
+      closeRail()
+    },
+    [closeRail],
+  )
 
   const handleNewChat = useCallback(() => {
     navigate({ view: 'chat', threadId: null })
-    setRailOpen(false)
-  }, [])
+    closeRail()
+  }, [closeRail])
 
   const handleOpenSources = useCallback(() => {
     navigate({ view: 'sources' })
-    setRailOpen(false)
-  }, [])
+    closeRail()
+  }, [closeRail])
 
   const handleOpenArtifact = useCallback((artifactId: string) => {
     navigate({ view: 'review', artifactId })
@@ -317,9 +290,9 @@ function AppContent() {
     (text: string, send: boolean) => {
       setDraft({ id: Date.now(), text, send })
       if (route.view !== 'chat') navigate({ view: 'chat', threadId: null })
-      if (drawerMode) setPanelOpen(false)
+      if (drawerMode) showPanel(false)
     },
-    [route.view, drawerMode],
+    [route.view, drawerMode, showPanel],
   )
 
   const handleGenerate = useCallback((text: string) => handleDraft(text, true), [handleDraft])
@@ -346,45 +319,36 @@ function AppContent() {
         setBrowseRef(ref)
         return
       }
-      setFileRef(ref)
-      setPanelTab('file')
-      if (railDrawerMode) setRailOpen(false)
-      setPanelOpen(true)
+      openRef(ref)
     },
-    [railDrawerMode],
+    [openRef],
   )
-
-  const handleCloseFile = useCallback(() => {
-    setFileRef(null)
-    setPanelTab('library')
-  }, [])
 
   const panelAvailable = route.view !== 'sources'
   const panelVisible = panelAvailable && panelOpen
 
   const railResize = useResizableWidth({
-    storageKey: RAIL_WIDTH_STORAGE_KEY,
-    defaultWidth: 248,
-    minWidth: 200,
-    maxWidth: 380,
+    width: railWidth,
+    onWidthChange: setRailWidth,
+    defaultWidth: RAIL_DEFAULT_WIDTH,
+    minWidth: RAIL_MIN_WIDTH,
+    maxWidth: RAIL_MAX_WIDTH,
     direction: 'right',
     getMaxWidth: () =>
       window.innerWidth -
       MIN_MAIN_WIDTH -
-      (panelVisible && !drawerMode ? panelWidthRef.current : 0),
+      (panelVisible && !drawerMode ? useLayoutStore.getState().panelWidth : 0),
   })
 
   const panelResize = useResizableWidth({
-    storageKey: PANEL_WIDTH_STORAGE_KEY,
-    defaultWidth: 420,
-    minWidth: 320,
-    maxWidth: 680,
+    width: panelWidth,
+    onWidthChange: setPanelWidth,
+    defaultWidth: PANEL_DEFAULT_WIDTH,
+    minWidth: PANEL_MIN_WIDTH,
+    maxWidth: PANEL_MAX_WIDTH,
     direction: 'left',
-    getMaxWidth: () => window.innerWidth - (railDocked ? railResize.width : 0) - MIN_MAIN_WIDTH,
+    getMaxWidth: () => window.innerWidth - (railDocked ? railWidth : 0) - MIN_MAIN_WIDTH,
   })
-
-  const panelWidthRef = useRef(panelResize.width)
-  panelWidthRef.current = panelResize.width
 
   const shellStyle = {
     '--rail-width': `${railResize.width}px`,
@@ -406,12 +370,7 @@ function AppContent() {
       }
       if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && key === 'b') {
         event.preventDefault()
-        if (railDrawerMode) {
-          if (railOpen) closeRail(true)
-          else openRail()
-        } else {
-          collapseRail(!railCollapsed)
-        }
+        toggleRail()
         return
       }
       if ((event.metaKey || event.ctrlKey) && event.key === '\\') {
@@ -442,18 +401,7 @@ function AppContent() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [
-    panelAvailable,
-    panelVisible,
-    showPanel,
-    handleNewChat,
-    railDrawerMode,
-    railOpen,
-    railCollapsed,
-    closeRail,
-    openRail,
-    collapseRail,
-  ])
+  }, [panelAvailable, panelVisible, showPanel, handleNewChat, toggleRail])
 
   // Esc closes overlays on narrow screens (panel or rail drawer), otherwise the open file.
   useEffect(() => {
@@ -472,7 +420,7 @@ function AppContent() {
       } else if (railDrawerMode && railOpen) {
         closeRail(true)
       } else if (panelVisible && panelTab === 'file' && fileRef !== null) {
-        handleCloseFile()
+        closeFile()
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -484,7 +432,7 @@ function AppContent() {
     railOpen,
     panelTab,
     fileRef,
-    handleCloseFile,
+    closeFile,
     showPanel,
     closeRail,
   ])
@@ -565,7 +513,7 @@ function AppContent() {
               </Hint>
               {railDrawerMode ? (
                 <button
-                  ref={railCloseRef}
+                  ref={(el) => registerLayoutFocusTarget('railClose', el)}
                   type="button"
                   className="btn btn--ghost btn--icon"
                   aria-label="Close navigation"
@@ -576,7 +524,7 @@ function AppContent() {
               ) : (
                 <Hint label="Hide sidebar" side="bottom">
                   <button
-                    ref={railHideRef}
+                    ref={(el) => registerLayoutFocusTarget('railHide', el)}
                     type="button"
                     className="btn btn--ghost btn--icon"
                     aria-label="Hide sidebar"
@@ -639,7 +587,7 @@ function AppContent() {
             <div className="top-bar-left">
               {railDrawerMode ? (
                 <button
-                  ref={railToggleRef}
+                  ref={(el) => registerLayoutFocusTarget('railToggle', el)}
                   type="button"
                   className="btn btn--ghost btn--icon"
                   aria-label="Open navigation"
@@ -654,7 +602,7 @@ function AppContent() {
                   <>
                     <Hint label="Show sidebar" side="bottom" align="start">
                       <button
-                        ref={railToggleRef}
+                        ref={(el) => registerLayoutFocusTarget('railToggle', el)}
                         type="button"
                         className="btn btn--ghost btn--icon"
                         aria-label="Show sidebar"
@@ -735,7 +683,7 @@ function AppContent() {
                   align="end"
                 >
                   <Toggle
-                    ref={panelToggleRef}
+                    ref={(el) => registerLayoutFocusTarget('panelToggle', el)}
                     pressed={panelVisible}
                     onPressedChange={(open) => showPanel(open)}
                     className={
@@ -821,7 +769,7 @@ function AppContent() {
                 resizeHandleProps={drawerMode ? undefined : panelResize.handleProps}
                 resizing={panelResize.dragging}
                 onTabChange={setPanelTab}
-                onCloseFile={handleCloseFile}
+                onCloseFile={closeFile}
                 onExpandFile={() => setBrowseRef(fileViewRef ?? fileRef)}
                 onHide={() => showPanel(false, true)}
                 library={
@@ -871,7 +819,7 @@ function AppContent() {
             onDock={(ref) => {
               setBrowseRef(null)
               if (route.view === 'sources') {
-                preserveFileRef.current = true
+                preserveFileOnNextRoute()
                 navigate({ view: 'chat', threadId: null })
               }
               handleSelectRef(ref)
@@ -900,7 +848,7 @@ function AppContent() {
           onOpenArtifact={handleOpenArtifact}
           onSelectRef={(ref) => {
             if (route.view === 'sources') {
-              preserveFileRef.current = true
+              preserveFileOnNextRoute()
               navigate({ view: 'chat', threadId: null })
             }
             handleSelectRef(ref)
@@ -910,10 +858,7 @@ function AppContent() {
           onTogglePanel={() => {
             if (panelAvailable) showPanel(!panelVisible)
           }}
-          onToggleSidebar={() => {
-            if (railDrawerMode) openRail()
-            else collapseRail(!railCollapsed)
-          }}
+          onToggleSidebar={() => toggleRail()}
           onSetTheme={setTheme}
           onOpenShortcuts={() => setShortcutsOpen(true)}
         />

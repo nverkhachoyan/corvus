@@ -6,10 +6,10 @@ import {
   useRef,
   useState,
 } from 'react'
-import { readStored, writeStored } from './storage.ts'
 
 type UseResizableWidthOptions = {
-  storageKey: string
+  width: number
+  onWidthChange: (width: number, persist: boolean) => void
   defaultWidth: number
   minWidth: number
   maxWidth: number
@@ -23,25 +23,15 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(min, max))
 }
 
-function readInitialWidth(key: string, fallback: number, min: number, max: number): number {
-  const raw = readStored(key)
-  if (!raw) return fallback
-  const parsed = Number.parseInt(raw, 10)
-  if (!Number.isFinite(parsed)) return fallback
-  return clamp(parsed, min, max)
-}
-
 export function useResizableWidth({
-  storageKey,
+  width,
+  onWidthChange,
   defaultWidth,
   minWidth,
   maxWidth,
   direction,
   getMaxWidth,
 }: UseResizableWidthOptions) {
-  const [width, setWidth] = useState(() =>
-    readInitialWidth(storageKey, defaultWidth, minWidth, maxWidth),
-  )
   const [dragging, setDragging] = useState(false)
   const widthRef = useRef(width)
   widthRef.current = width
@@ -77,7 +67,7 @@ export function useResizableWidth({
         const delta =
           direction === 'right' ? moveEvent.clientX - startX : startX - moveEvent.clientX
         latestWidth = Math.round(clamp(startWidth + delta, minWidth, effectiveMax()))
-        setWidth(latestWidth)
+        onWidthChange(latestWidth, false)
       }
 
       const onEnd = () => {
@@ -85,21 +75,20 @@ export function useResizableWidth({
         window.removeEventListener('pointerup', onEnd)
         window.removeEventListener('pointercancel', onEnd)
         setDragging(false)
-        writeStored(storageKey, String(latestWidth))
+        onWidthChange(latestWidth, true)
       }
 
       window.addEventListener('pointermove', onMove)
       window.addEventListener('pointerup', onEnd)
       window.addEventListener('pointercancel', onEnd)
     },
-    [direction, effectiveMax, minWidth, storageKey],
+    [direction, effectiveMax, minWidth, onWidthChange],
   )
 
   const onDoubleClick = useCallback(() => {
     const reset = clamp(defaultWidth, minWidth, effectiveMax())
-    setWidth(reset)
-    writeStored(storageKey, String(reset))
-  }, [defaultWidth, effectiveMax, minWidth, storageKey])
+    onWidthChange(reset, true)
+  }, [defaultWidth, effectiveMax, minWidth, onWidthChange])
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLHRElement>) => {
@@ -115,10 +104,9 @@ export function useResizableWidth({
       if (next === null) return
       event.preventDefault()
       const clamped = Math.round(clamp(next, minWidth, effectiveMax()))
-      setWidth(clamped)
-      writeStored(storageKey, String(clamped))
+      onWidthChange(clamped, true)
     },
-    [defaultWidth, direction, effectiveMax, minWidth, storageKey],
+    [defaultWidth, direction, effectiveMax, minWidth, onWidthChange],
   )
 
   return {

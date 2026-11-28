@@ -17,6 +17,7 @@ import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } fr
 import { UNREACHABLE } from '../../api/client.ts'
 import { useDirectory, useFile } from '../../api/files.ts'
 import { queryErrorMessage } from '../../api/status.ts'
+import { isRailDrawerViewport } from '../../app/breakpoints.ts'
 import { copyToClipboard } from '../../lib/clipboard.ts'
 import { highlightCodeLines, languageFromPath } from '../../lib/highlight.ts'
 import { mdxToMarkdown } from '../../lib/mdx.ts'
@@ -74,7 +75,7 @@ function initialWrap(): boolean {
   const stored = readStored(WRAP_STORAGE_KEY)
   if (stored === 'on') return true
   if (stored === 'off') return false
-  return window.matchMedia('(max-width: 820px)').matches
+  return isRailDrawerViewport()
 }
 
 const MARKDOWN_VIEW_STORAGE_KEY = 'corvus.markdownView'

@@ -176,14 +176,14 @@ in the same commit that finishes it.
 - [x] **15** `refactor(web): route as an external store` (`state/route.ts`:
       `useRoute`, `navigate`, `formatRoute`, `parseHash`; keep its tests). It
       also remembers where Review should return to.
-- [ ] **16** `build(web): add zustand; rail and panel in a layout store`
+- [x] **16** `build(web): add zustand; rail and panel in a layout store`
       (`state/layout.ts`)
-  - [ ] State: `railCollapsed`, `railOpen` (drawer), `panelOpen`, `panelTab`,
+  - [x] State: `railCollapsed`, `railOpen` (drawer), `panelOpen`, `panelTab`,
         `fileRef`, `fileViewRef`, widths.
-  - [ ] Actions: `toggleRail`, `showPanel`, `openRef`, `closeFile`,
+  - [x] Actions: `toggleRail`, `showPanel`, `openRef`, `closeFile`,
         `onRouteChange`. Each reads the 1100/820 media queries when called.
-  - [ ] Focus restore lives in the actions, not in App.
-  - [ ] The 1100/820 query strings live in one place (`app/breakpoints.ts`).
+  - [x] Focus restore lives in the actions, not in App.
+  - [x] The 1100/820 query strings live in one place (`app/breakpoints.ts`).
 - [ ] **17** `refactor(web): one shortcut handler`. `app/useShortcuts.ts`
       registers a single listener once and reads the stores when a key is
       pressed. `escapeAction(state)` in `app/shortcuts.logic.ts` gets a unit
