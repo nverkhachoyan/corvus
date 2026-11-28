@@ -2,7 +2,6 @@ import type { ArtifactKind, FileDto, ListDto } from '@corvus/shared'
 import {
   Check,
   Copy,
-  Crosshair,
   FileCode2,
   FileText,
   Folder,
@@ -15,8 +14,8 @@ import {
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getFile, listDirectory } from '../api.ts'
 import { copyToClipboard } from '../lib/clipboard.ts'
-import { highlightCodeLines, languageFromPath, languageLabel } from '../lib/highlight.ts'
-import { formatCanonicalRef, type LineRange, shortRefLabel } from '../lib/refs.ts'
+import { highlightCodeLines, languageFromPath } from '../lib/highlight.ts'
+import { formatCanonicalRef, type LineRange } from '../lib/refs.ts'
 import { HighlightedHtml } from './HighlightedCode.tsx'
 import { Hint } from './Hint.tsx'
 
@@ -30,6 +29,8 @@ type FilePanelProps = {
   onAskRef: (ref: string) => void
   /** Navigates to another file or directory ref inside the File panel. */
   onSelectRef: (ref: string) => void
+  /** The ref the actions target (the file, its cited range, or the selected lines). */
+  onEffectiveRefChange?: (ref: string) => void
 }
 
 function parseRefLocation(refString: string): {
@@ -66,6 +67,7 @@ export function FilePanel({
   onGenerate,
   onAskRef,
   onSelectRef,
+  onEffectiveRefChange,
 }: FilePanelProps) {
   const location = useMemo(() => parseRefLocation(refString), [refString])
   const activePath = activeRef?.split('#')[0] ?? null
@@ -133,7 +135,6 @@ export function FilePanel({
   }, [])
 
   const language = useMemo(() => (file ? languageFromPath(file.path) : null), [file])
-  const langBadge = useMemo(() => languageLabel(language), [language])
   const highlightedLines = useMemo(
     () => (file ? highlightCodeLines(file.text, language) : []),
     [file, language],
@@ -164,6 +165,10 @@ export function FilePanel({
     }
     return file.ref
   }, [file, refString, selection])
+
+  useEffect(() => {
+    if (!location.isDir) onEffectiveRefChange?.(effectiveRef)
+  }, [effectiveRef, location.isDir, onEffectiveRefChange])
 
   async function handleCopyRef(targetRef = effectiveRef): Promise<void> {
     const ok = await copyToClipboard(targetRef)
@@ -223,11 +228,14 @@ export function FilePanel({
     return dirList.entries.filter((entry) => entry.name.toLowerCase().includes(needle))
   }, [dirList, dirFilter])
 
-  const selectionLineCount = selection ? selection.end - selection.start + 1 : 0
-  const selectionRangeLabel = selection
-    ? selection.start === selection.end
-      ? `L${selection.start}`
-      : `L${selection.start}–${selection.end}`
+  // The lines the actions target, shown under the path: a selection, else the cited range.
+  const shownRange: LineRange | null =
+    selection ?? (citedStart !== null ? { start: citedStart, end: citedEnd ?? citedStart } : null)
+  const shownLineCount = shownRange ? shownRange.end - shownRange.start + 1 : 0
+  const shownRangeLabel = shownRange
+    ? shownRange.start === shownRange.end
+      ? `L${shownRange.start}`
+      : `L${shownRange.start}–${shownRange.end}`
     : null
 
   return (
@@ -240,162 +248,141 @@ export function FilePanel({
             : ''}
       </span>
       <header className="file-panel-header">
-        <div className="file-panel-meta">
-          <div className="file-panel-crumb-row">
-            {/* Drawn in reverse with row-reverse, so a long path loses its leading folders, not the file name. */}
-            <nav
-              className="file-breadcrumb mono"
-              aria-label="File path"
-              title={breadcrumbItems.map((b) => b.label).join(' / ')}
-            >
-              {breadcrumbItems
-                .map((item, idx) => (
-                  <span
-                    key={item.ref}
-                    className={
-                      item.isLeaf
-                        ? 'file-breadcrumb-part file-breadcrumb-part--leaf'
-                        : 'file-breadcrumb-part'
-                    }
-                  >
-                    {idx > 0 && (
-                      <span className="file-breadcrumb-sep" aria-hidden="true">
-                        /
-                      </span>
-                    )}
-                    {item.isLeaf ? (
-                      <span className="file-breadcrumb-leaf">{item.label}</span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="file-breadcrumb-btn"
-                        onClick={() => onSelectRef(item.ref)}
-                        title={`Browse ${item.ref}`}
-                      >
-                        {item.label}
-                      </button>
-                    )}
-                  </span>
-                ))
-                .reverse()}
-            </nav>
-            {!location.isDir && langBadge && (
-              <span className="file-lang-tag mono">{langBadge}</span>
-            )}
-          </div>
+        <div className="file-panel-crumb-row">
+          {/* Drawn in reverse with row-reverse, so a long path loses its leading folders, not the file name. */}
+          <nav
+            className="file-breadcrumb mono"
+            aria-label="File path"
+            title={breadcrumbItems.map((b) => b.label).join(' / ')}
+          >
+            {breadcrumbItems
+              .map((item, idx) => (
+                <span
+                  key={item.ref}
+                  className={
+                    item.isLeaf
+                      ? 'file-breadcrumb-part file-breadcrumb-part--leaf'
+                      : 'file-breadcrumb-part'
+                  }
+                >
+                  {idx > 0 && (
+                    <span className="file-breadcrumb-sep" aria-hidden="true">
+                      /
+                    </span>
+                  )}
+                  {item.isLeaf ? (
+                    <span className="file-breadcrumb-leaf">{item.label}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="file-breadcrumb-btn"
+                      onClick={() => onSelectRef(item.ref)}
+                      title={`Browse ${item.ref}`}
+                    >
+                      {item.label}
+                    </button>
+                  )}
+                </span>
+              ))
+              .reverse()}
+          </nav>
 
-          <div className="file-panel-ref mono tabular" title={effectiveRef}>
-            {location.isDir
-              ? `${location.sourceId}:${location.path || '/'}${dirList ? ` · ${dirList.entries.length} items` : ''}`
-              : `${shortRefLabel(effectiveRef)}${file ? ` · ${file.totalLines} lines` : ''}`}
-          </div>
-        </div>
-
-        {!location.isDir && (
-          <div className="file-panel-actions">
-            {citedStart !== null && selection !== null && (
+          {!location.isDir && (
+            <div className="file-panel-actions">
+              <Hint label="Ask about these lines in chat" side="bottom">
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--icon"
+                  aria-label="Ask about these lines in chat"
+                  onClick={() => onAskRef(effectiveRef)}
+                >
+                  <MessageSquarePlus size={15} aria-hidden="true" />
+                </button>
+              </Hint>
+              <Hint label="Make a quiz on these lines" side="bottom">
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--icon"
+                  aria-label="Make a quiz on these lines"
+                  onClick={() => onGenerate('quiz', effectiveRef)}
+                >
+                  <ListChecks size={15} aria-hidden="true" />
+                </button>
+              </Hint>
+              <Hint label="Make flashcards on these lines" side="bottom">
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--icon"
+                  aria-label="Make flashcards on these lines"
+                  onClick={() => onGenerate('flashcards', effectiveRef)}
+                >
+                  <Layers size={15} aria-hidden="true" />
+                </button>
+              </Hint>
               <Hint
-                label={`Jump to cited L${citedStart}${citedEnd && citedEnd !== citedStart ? `–${citedEnd}` : ''}`}
+                label={copyState === 'copied' ? 'Copied' : `Copy ${effectiveRef}`}
                 side="bottom"
+                align="end"
               >
                 <button
                   type="button"
                   className="btn btn--ghost btn--icon"
-                  aria-label="Jump to cited lines"
-                  onClick={() => {
-                    setSelection(null)
-                    selectionAnchorRef.current = null
-                    scrollToCited()
-                  }}
+                  onClick={() => void handleCopyRef()}
+                  aria-label={
+                    copyState === 'copied'
+                      ? 'Ref copied'
+                      : copyState === 'failed'
+                        ? 'Copy failed'
+                        : 'Copy ref'
+                  }
                 >
-                  <Crosshair size={14} aria-hidden="true" />
+                  {copyState === 'copied' ? (
+                    <Check size={15} aria-hidden="true" />
+                  ) : (
+                    <Copy size={15} aria-hidden="true" />
+                  )}
                 </button>
               </Hint>
+            </div>
+          )}
+        </div>
+
+        {!location.isDir && file && shownRange && (
+          <div className="file-panel-range">
+            <span className="mono tabular">{shownRangeLabel}</span>
+            <span className="file-panel-range-count tabular">
+              {shownLineCount} {shownLineCount === 1 ? 'line' : 'lines'}
+              {selection ? ' selected' : ' cited'}
+            </span>
+            {selection && citedStart !== null && (
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => {
+                  setSelection(null)
+                  selectionAnchorRef.current = null
+                  scrollToCited()
+                }}
+              >
+                Back to cited lines
+              </button>
             )}
-            <Hint label="Ask about these lines in chat" side="bottom">
+            {selection && (
               <button
                 type="button"
-                className="btn btn--ghost btn--icon-text"
-                aria-label="Ask about these lines in chat"
-                onClick={() => onAskRef(effectiveRef)}
+                className="btn btn--ghost btn--icon file-panel-range-clear"
+                aria-label="Clear line selection"
+                onClick={() => {
+                  setSelection(null)
+                  selectionAnchorRef.current = null
+                }}
               >
-                <MessageSquarePlus size={14} aria-hidden="true" />
-                <span>Ask</span>
+                <X size={13} aria-hidden="true" />
               </button>
-            </Hint>
-            <Hint label="Make a quiz on these lines" side="bottom">
-              <button
-                type="button"
-                className="btn btn--ghost btn--icon-text"
-                aria-label="Make a quiz on these lines"
-                onClick={() => onGenerate('quiz', effectiveRef)}
-              >
-                <ListChecks size={14} aria-hidden="true" />
-                <span>Quiz</span>
-              </button>
-            </Hint>
-            <Hint label="Make flashcards on these lines" side="bottom">
-              <button
-                type="button"
-                className="btn btn--ghost btn--icon-text"
-                aria-label="Make flashcards on these lines"
-                onClick={() => onGenerate('flashcards', effectiveRef)}
-              >
-                <Layers size={14} aria-hidden="true" />
-                <span>Cards</span>
-              </button>
-            </Hint>
-            <Hint label="Copy ref" side="bottom" align="end">
-              <button
-                type="button"
-                className="btn btn--ghost btn--icon-text"
-                onClick={() => void handleCopyRef()}
-                aria-label={
-                  copyState === 'copied'
-                    ? 'Ref copied'
-                    : copyState === 'failed'
-                      ? 'Copy failed'
-                      : 'Copy ref'
-                }
-              >
-                {copyState === 'copied' ? (
-                  <Check size={14} aria-hidden="true" />
-                ) : (
-                  <Copy size={14} aria-hidden="true" />
-                )}
-                <span>
-                  {copyState === 'copied'
-                    ? 'Copied'
-                    : copyState === 'failed'
-                      ? 'Copy failed'
-                      : 'Copy'}
-                </span>
-              </button>
-            </Hint>
+            )}
           </div>
         )}
       </header>
-
-      {!location.isDir && selection && file && (
-        <div className="file-selection-bar" role="status">
-          <span className="mono tabular file-selection-label">
-            Selected <strong>{selectionRangeLabel}</strong> ({selectionLineCount}{' '}
-            {selectionLineCount === 1 ? 'line' : 'lines'})
-          </span>
-          <span className="file-selection-hint">Shift+click to extend</span>
-          <button
-            type="button"
-            className="btn btn--ghost btn--icon file-selection-clear"
-            aria-label="Clear line selection"
-            onClick={() => {
-              setSelection(null)
-              selectionAnchorRef.current = null
-            }}
-          >
-            <X size={13} aria-hidden="true" />
-          </button>
-        </div>
-      )}
 
       <div className="file-panel-body">
         {loading && (

@@ -47,34 +47,30 @@ produced or cites (right).
 
 ```
 ┌ rail 248 ─────────┬ main ───────────────────┬ panel ─────────────────┐
-│ ◆ Corvus       [✎]│ title             [▣]   │ [Library 2] [main.c ×] │
-│ [Threads|Sources] │                         │ [☑ Quiz] [▤ Flashcards]│
-│ TODAY             │  chat or Review         │ ────────────────────── │
+│ ◆ Corvus       [✎]│ title ⋯        [⌕] [▣]  │ [Library 2] [main.c ×] │
+│ [filter chats…]   │                         │ [+ Quiz] [+ Flashcards]│
+│ Today             │  chat or Review         │ ────────────────────── │
 │  Quiz me on…    ● │                         │ ☑ Ch.6 (v2)            │
 │  What did I do…   │                         │   8 questions · 13%    │
 │ ● sysprog main ±1 │  [composer]             │ ▤ Ch.6 notes · 15 cards│
-│ THEME  ◐ ☀ ☾      │                         │                        │
+│ ◐ ☀ ☾         [⌨] │                         │                        │
 └───────────────────┴─────────────────────────┴────────────────────────┘
 ```
 
 - **Left rail (248px):** the "Corvus" wordmark and a New chat icon button,
-  then a **Threads | Sources** tab switch (the choice is remembered in
-  localStorage).
-  - **Threads** lists chats, newest first, grouped by day (Today, Yesterday,
+  then the chats. Sources have one home, the Sources page; the rail has no
+  Sources tab.
+  - **Chats** are listed newest first, grouped by day (Today, Yesterday,
     Previous 7 days, Older), with a quick title filter input when there are
     several threads. Each row is one line: title and a short age (`5m`, `3h`),
     or a pulsing dot while it answers, with hover/focus actions to rename
     inline or delete (with confirmation). On touch screens rows are 44px tall
     and have no row actions; the chat's `⋯` menu in the top bar does both. A turn keeps running on the server
-    when you leave its chat; the dot shows where, and the Threads tab itself
-    shows the dot while Sources is open.
-  - **Sources** shows each source as a small card: watcher bead, id, kind,
-    branch · HEAD · uncommitted count, files and chunks, and when it was last
-    indexed, with **Browse files** and **Re-index** buttons. "Add or remove
-    sources" opens the Sources page.
-  - The footer holds one status line per git source (`● sysprog main 40a0210
-    ±1`, which opens the Sources tab), the theme switch (System, Light, Dark),
-    and a keyboard shortcuts button (`?`).
+    when you leave its chat; the dot shows where.
+  - The footer holds one status line per source (`● sysprog main 40a0210
+    ±1`; its tooltip has the path and watcher state, and it opens the Sources
+    page), then the theme switch (System, Light, Dark) and, on screens with a
+    keyboard, a keyboard shortcuts button (`?`).
 - **Top bar (48px):** the current chat's title (or `New chat`, or `Sources`),
   with a `⋯` menu beside an open chat's title (Rename, inline in the bar, and
   Delete). On Review it reads `Library`; the study screen shows the title, and
@@ -126,27 +122,31 @@ produced or cites (right).
    at the top of the Library tab straight away.
    A new thread is titled from its first message (cut on a word boundary with
    `…`); if that first turn saves a quiz or deck, the thread takes its title.
-2. **Library** (panel tab). At the top, one tool tile per kind Corvus can
-   make, after Gemini Notebook's Studio: **Quiz** and **Flashcards**, each an
-   icon, a name and a one-line hint, plus an All / Quizzes / Flashcards filter
-   bar once both kinds exist. A tile opens the Generate dialog (below). New
-   kinds get a tile only when Corvus can make them (audio, slides and mind maps
-   are non-goals).
+2. **Library** (panel tab). At the top, one row of plain buttons, one per
+   kind Corvus can make: **+ Quiz** and **+ Flashcards**. Each opens the
+   Generate dialog (below). New kinds get a button only when Corvus can make
+   them (audio, slides and mind maps are non-goals). There is no kind filter;
+   the row icon tells them apart.
    Below, one list of quizzes and decks, newest first. It is not grouped by the
    chat that made them; that link only shows in the Review header. Each row
    shows its kind's icon, title (two lines at most), item count, last quiz
-   score or "not taken", age, and a subtle `stale` badge when any cited source
-   file has changed on disk since generation; hovering shows the scope. A row
-   opens Review, and the one under review is highlighted. Delete sits on each
-   row (shown on hover or focus) and asks first.
-3. **File** (panel tab). Clickable path breadcrumbs (dropping leading folders
-   when space is short) with a language badge, then the effective ref and line
-   count with **Ask**, **Quiz**, **Cards** and **Copy**. Syntax-highlighted,
+   score or "not taken", age, and "· sources changed" in the warning colour
+   when any cited source file has changed on disk since generation; hovering
+   shows the scope. A row opens Review, and the one under review is
+   highlighted. Delete sits on each row (shown on hover or focus) and asks
+   first; touch screens have no delete in the list, only in Review's Details.
+   The empty state is one sentence.
+3. **File** (panel tab). One header row: clickable path breadcrumbs (dropping
+   leading folders when space is short) and four icon buttons, **Ask**,
+   **Quiz**, **Cards** and **Copy** (labels in tooltips). A second, quiet line
+   appears only when there is a range: `L6–10 · 5 lines cited` or `… selected`,
+   with "Back to cited lines" and a clear button for a selection. Expand keeps
+   the selection. Folder listings show only the breadcrumb. Syntax-highlighted,
    line-numbered mono text with the cited range highlighted and scrolled into
    view. Clicking a line number selects it; Shift+clicking selects a line range
    so Ask, Quiz, Cards and Copy target those exact lines. Clicking any parent
    folder in the breadcrumb opens the file browser there. Read-only.
-   **File browser** (dialog, from "Browse files" on a source card, a breadcrumb
+   **File browser** (dialog, from Browse on the Sources page, a breadcrumb
    folder, any folder ref, or Expand on the File tab): the folder on the left
    with filter-as-you-type, the picked file on the right with the same actions.
    Ask, Quiz and Cards close it and act; "Show in side panel" moves the file
@@ -164,7 +164,7 @@ produced or cites (right).
      cards for a deck; remembered per browser) and a collapsed **Details** row
      with what it covers, the cited files and their saved short versions
      (`changed` or `missing` against the live tree), age, model and a link to
-     its chat, and past attempts, which open as a results review.
+     its chat, past attempts, which open as a results review, and Delete.
    - **Quiz:** one question at a time under a close button, a progress bar and
      `3/8`. Choices are plain rows with a radio circle (no letter badges). Pick
      an answer (tap, `1`–`6` or `A`–`F`); **Check** marks it right or wrong
@@ -197,9 +197,10 @@ produced or cites (right).
    message (`generateRequest`) and sends it; generation always goes through the
    agent, and there is no separate generate endpoint. Esc, the close button or
    a backdrop click closes it.
-7. **Sources** (`#/sources`), for the rare changes. A table: id, kind, root
-   path, branch and HEAD, file and chunk counts, last indexed, and actions
-   (re-index, remove). "Add source" opens a small form: id, path, ignore globs,
+7. **Sources** (`#/sources`), the one place for sources. A table: id, kind,
+   root path, branch and HEAD, file and chunk counts, last indexed, watcher,
+   and actions (Browse, Re-index, Remove); below 820px each source is a card
+   with 40px action buttons. "Add source" opens a small form: id, path, ignore globs,
    role globs. The right panel is hidden here.
 
 ## Not in the UI

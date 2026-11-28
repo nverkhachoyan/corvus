@@ -232,12 +232,14 @@ function SourceChip({
 export function ArtifactDetails({
   artifact,
   onOpenThread,
+  onDelete,
   activeRef,
   onSelectRef,
   children,
 }: {
   artifact: ArtifactDto
   onOpenThread: (threadId: string) => void
+  onDelete: () => void
   children?: ReactNode
 } & Omit<RefProps, 'sourceIds'>) {
   const threadId = artifact.threadId
@@ -292,6 +294,9 @@ export function ArtifactDetails({
           </div>
           {children}
         </dl>
+        <button type="button" className="link-button study-delete" onClick={onDelete}>
+          Delete {artifact.kind === 'quiz' ? 'quiz' : 'deck'}
+        </button>
       </Collapsible.Panel>
     </Collapsible.Root>
   )

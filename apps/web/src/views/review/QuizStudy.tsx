@@ -46,6 +46,7 @@ type QuizStudyProps = RefProps & {
   onBack: () => void
   onOpenThread: (threadId: string) => void
   onRegenerate: () => void
+  onDelete: () => void
   /** An attempt was stored: reload the artifact and the library's last score. */
   onSubmitted: () => void
 }
@@ -88,6 +89,7 @@ export function QuizStudy({
   onBack,
   onOpenThread,
   onRegenerate,
+  onDelete,
   onSubmitted,
   sourceIds,
   activeRef,
@@ -353,6 +355,7 @@ export function QuizStudy({
         <ArtifactDetails
           artifact={artifact}
           onOpenThread={onOpenThread}
+          onDelete={onDelete}
           activeRef={activeRef}
           onSelectRef={onSelectRef}
         >

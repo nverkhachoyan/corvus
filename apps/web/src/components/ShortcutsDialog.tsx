@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { Keyboard, X } from 'lucide-react'
+import { X } from 'lucide-react'
 
 type ShortcutsDialogProps = {
   open: boolean
@@ -57,9 +57,6 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
         <Dialog.Backdrop className="dialog-backdrop" />
         <Dialog.Popup className="shortcuts-dialog">
           <header className="gen-dialog-head">
-            <span className="lib-tool-icon" aria-hidden="true">
-              <Keyboard size={15} />
-            </span>
             <Dialog.Title className="gen-dialog-title">Keyboard shortcuts</Dialog.Title>
             <Dialog.Close
               type="button"

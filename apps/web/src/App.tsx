@@ -1,18 +1,7 @@
-import { Tabs } from '@base-ui/react/tabs'
 import { Toggle } from '@base-ui/react/toggle'
 import { Tooltip } from '@base-ui/react/tooltip'
 import type { ArtifactKind, ArtifactSummaryDto, StatusDto, ThreadDto } from '@corvus/shared'
-import {
-  Bird,
-  Database,
-  Keyboard,
-  Menu,
-  MessageSquare,
-  PanelRight,
-  Search,
-  SquarePen,
-  X,
-} from 'lucide-react'
+import { Bird, Keyboard, Menu, PanelRight, Search, SquarePen, X } from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   deleteArtifact,
@@ -27,9 +16,9 @@ import { ConfirmDialog } from './components/ConfirmDialog.tsx'
 import { FileBrowserDialog, isDirRef } from './components/FileBrowserDialog.tsx'
 import { FilePanel } from './components/FilePanel.tsx'
 import { GenerateDialog, type GenerateTool } from './components/GenerateDialog.tsx'
+import { GitStatusLines } from './components/GitStatusLines.tsx'
 import { Hint } from './components/Hint.tsx'
 import { LibraryPanel } from './components/LibraryPanel.tsx'
-import { GitStatusLines, RailSources } from './components/RailSources.tsx'
 import { ShortcutsDialog } from './components/ShortcutsDialog.tsx'
 import { type PanelTab, SidePanel } from './components/SidePanel.tsx'
 import { ThemeSwitch } from './components/ThemeSwitch.tsx'
@@ -46,12 +35,10 @@ import { SourcesView } from './views/SourcesView.tsx'
 const STATUS_POLL_MS = 10_000
 const THREADS_POLL_MS = 3_000
 const PANEL_STORAGE_KEY = 'corvus.panel'
-const RAIL_TAB_STORAGE_KEY = 'corvus.railTab'
 const RAIL_WIDTH_STORAGE_KEY = 'corvus.railWidth'
 const PANEL_WIDTH_STORAGE_KEY = 'corvus.panelWidth'
 const MIN_MAIN_WIDTH = 360
 
-type RailTab = 'threads' | 'sources'
 /** Below this width the panel overlays the main view as a drawer. Matches styles.css. */
 const DRAWER_QUERY = '(max-width: 1100px)'
 /** Below this width the left rail overlays the main view as a drawer. Matches styles.css. */
@@ -89,13 +76,6 @@ export function App() {
   const railToggleRef = useRef<HTMLButtonElement | null>(null)
   const railCloseRef = useRef<HTMLButtonElement | null>(null)
   const panelToggleRef = useRef<HTMLButtonElement | null>(null)
-  const [railTab, setRailTab] = useState<RailTab>(() =>
-    readStored(RAIL_TAB_STORAGE_KEY) === 'sources' ? 'sources' : 'threads',
-  )
-  const chooseRailTab = useCallback((tab: RailTab) => {
-    setRailTab(tab)
-    writeStored(RAIL_TAB_STORAGE_KEY, tab)
-  }, [])
   const [draft, setDraft] = useState<ChatDraft | null>(null)
 
   useEffect(() => {
@@ -116,6 +96,8 @@ export function App() {
   )
   const [panelTab, setPanelTab] = useState<PanelTab>('library')
   const [fileRef, setFileRef] = useState<string | null>(null)
+  // What the open file's actions target (its selected lines, say), so Expand keeps them.
+  const [fileViewRef, setFileViewRef] = useState<string | null>(null)
   const libraryVisibleRef = useRef(false)
   libraryVisibleRef.current = panelOpen && (panelTab === 'library' || fileRef === null)
 
@@ -224,7 +206,6 @@ export function App() {
     if (libraryVisible) setUnseenArtifacts(false)
   }, [libraryVisible])
 
-  const anyRunning = threads.some((t) => t.running)
   const sources = status?.sources ?? []
   const providers = status?.providers ?? []
   const sourceIds = useMemo(() => sources.map((s) => s.id), [sources])
@@ -279,7 +260,10 @@ export function App() {
     navigate(lastOutsideReviewRef.current)
   }, [navigate])
 
-  const [pendingDelete, setPendingDelete] = useState<ArtifactSummaryDto | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<Pick<
+    ArtifactSummaryDto,
+    'id' | 'title' | 'attemptCount'
+  > | null>(null)
   const [pendingDeleteThread, setPendingDeleteThread] = useState<ThreadDto | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
@@ -568,81 +552,31 @@ export function App() {
             </div>
           </div>
 
-          <Tabs.Root
-            className="rail-tabs-root"
-            value={railTab}
-            onValueChange={(next) => {
-              if (next === 'threads' || next === 'sources') chooseRailTab(next)
-            }}
-          >
-            <Tabs.List className="rail-tabs" aria-label="Sidebar views">
-              <Tabs.Tab
-                value="threads"
-                id="rail-tab-threads"
-                className={railTab === 'threads' ? 'rail-tab rail-tab--active' : 'rail-tab'}
-              >
-                <MessageSquare size={14} aria-hidden="true" />
-                <span>Threads</span>
-                {railTab !== 'threads' && anyRunning && (
-                  <Hint label="A chat is answering" side="bottom">
-                    <span className="streaming-dot">
-                      <span className="sr-only">(answering)</span>
-                    </span>
-                  </Hint>
-                )}
-              </Tabs.Tab>
-              <Tabs.Tab
-                value="sources"
-                id="rail-tab-sources"
-                className={railTab === 'sources' ? 'rail-tab rail-tab--active' : 'rail-tab'}
-              >
-                <Database size={14} aria-hidden="true" />
-                <span>Sources</span>
-                <span className="rail-tab-count mono tabular">{sources.length}</span>
-              </Tabs.Tab>
-            </Tabs.List>
-
-            <Tabs.Panel value="threads" className="rail-threads">
-              <ThreadList
-                threads={threads}
-                activeThreadId={activeThreadId}
-                loading={threadsLoading}
-                onSelectThread={handleSelectThread}
-                onRenameThread={handleRenameThread}
-                onDeleteThread={handleDeleteThread}
-              />
-            </Tabs.Panel>
-            <Tabs.Panel value="sources" className="rail-threads">
-              <RailSources
-                sources={sources}
-                loading={!statusLoaded}
-                error={statusError}
-                onRefresh={() => fetchStatus()}
-                onManage={handleOpenSources}
-                onBrowseSource={(sourceId) => setBrowseRef(`${sourceId}:`)}
-              />
-            </Tabs.Panel>
-          </Tabs.Root>
+          <nav className="rail-threads" aria-label="Chats">
+            <ThreadList
+              threads={threads}
+              activeThreadId={activeThreadId}
+              loading={threadsLoading}
+              onSelectThread={handleSelectThread}
+              onRenameThread={handleRenameThread}
+              onDeleteThread={handleDeleteThread}
+            />
+          </nav>
 
           <div className="rail-footer">
-            {railTab === 'threads' && (
-              <GitStatusLines sources={sources} onSelect={() => chooseRailTab('sources')} />
-            )}
+            <GitStatusLines sources={sources} onSelect={handleOpenSources} />
             <div className="rail-footer-row">
-              <span className="label-mono">THEME</span>
-              <div className="rail-footer-controls">
-                <ThemeSwitch value={theme} onChange={setTheme} />
-                <Hint label="Keyboard shortcuts (?)" side="top" align="end">
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--icon rail-shortcuts-btn"
-                    aria-label="Keyboard shortcuts"
-                    onClick={() => setShortcutsOpen(true)}
-                  >
-                    <Keyboard size={14} aria-hidden="true" />
-                  </button>
-                </Hint>
-              </div>
+              <ThemeSwitch value={theme} onChange={setTheme} />
+              <Hint label="Keyboard shortcuts (?)" side="top" align="end">
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--icon rail-shortcuts-btn"
+                  aria-label="Keyboard shortcuts"
+                  onClick={() => setShortcutsOpen(true)}
+                >
+                  <Keyboard size={14} aria-hidden="true" />
+                </button>
+              </Hint>
             </div>
           </div>
           <Hint label="Drag to resize · Double-click to reset" side="right">
@@ -782,10 +716,14 @@ export function App() {
                   onBack={handleLeaveReview}
                   onAttemptSubmitted={fetchArtifacts}
                   onRegenerate={handleGenerateFromRef}
+                  onDelete={(a) =>
+                    setPendingDelete({ id: a.id, title: a.title, attemptCount: a.attempts.length })
+                  }
                 />
               ) : (
                 <SourcesView
                   sources={sources}
+                  onBrowseSource={(sourceId) => setBrowseRef(`${sourceId}:`)}
                   loading={!statusLoaded}
                   error={statusError}
                   onRefresh={() => fetchStatus()}
@@ -811,7 +749,7 @@ export function App() {
                 resizing={panelResize.dragging}
                 onTabChange={setPanelTab}
                 onCloseFile={handleCloseFile}
-                onExpandFile={() => setBrowseRef(fileRef)}
+                onExpandFile={() => setBrowseRef(fileViewRef ?? fileRef)}
                 onHide={() => showPanel(false, true)}
                 library={
                   <LibraryPanel
@@ -831,6 +769,7 @@ export function App() {
                       onGenerate={handleGenerateFromRef}
                       onAskRef={(ref) => handleDraft(`Explain \`${ref}\`: `, false)}
                       onSelectRef={handleSelectRef}
+                      onEffectiveRefChange={setFileViewRef}
                     />
                   )
                 }

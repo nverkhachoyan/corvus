@@ -1,6 +1,6 @@
 import { Select } from '@base-ui/react/select'
 import type { AddSourceRequest, IndexResultDto, Role, SourceDto } from '@corvus/shared'
-import { Check, ChevronDown, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { addSource, reindexSource, removeSource } from '../api.ts'
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx'
@@ -11,9 +11,13 @@ type SourcesViewProps = {
   loading: boolean
   error: string | null
   onRefresh: () => Promise<void>
+  /** Opens the file browser at a source's root. */
+  onBrowseSource: (sourceId: string) => void
 }
 
-const VALID_ROLES = new Set<Role>(['reference', 'work', 'progress'])
+function asRole(value: string): Role | null {
+  return value === 'reference' || value === 'work' || value === 'progress' ? value : null
+}
 
 function parseLines(raw: string): string[] {
   return raw
@@ -37,17 +41,18 @@ function parseRoleGlobs(
       }
     }
     const glob = line.slice(0, eqIdx).trim()
-    const role = line.slice(eqIdx + 1).trim()
+    const rawRole = line.slice(eqIdx + 1).trim()
     if (glob.length === 0) {
       return { ok: false, error: `Missing glob in role line "${line}".` }
     }
-    if (!VALID_ROLES.has(role as Role)) {
+    const role = asRole(rawRole)
+    if (!role) {
       return {
         ok: false,
-        error: `Invalid role "${role}" in "${line}". Use reference, work, or progress.`,
+        error: `Invalid role "${rawRole}" in "${line}". Use reference, work, or progress.`,
       }
     }
-    roles.push({ glob, role: role as Role })
+    roles.push({ glob, role })
   }
 
   return { ok: true, roles }
@@ -57,7 +62,13 @@ function formatIndexSummary(sourceId: string, result: IndexResultDto): string {
   return `Re-indexed ${sourceId}: +${result.added} added, ~${result.updated} updated, -${result.removed} removed · ${result.chunks} chunks (${result.durationMs} ms)`
 }
 
-export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewProps) {
+export function SourcesView({
+  sources,
+  loading,
+  error,
+  onRefresh,
+  onBrowseSource,
+}: SourcesViewProps) {
   const [formOpen, setFormOpen] = useState(false)
   const [id, setId] = useState('')
   const [path, setPath] = useState('')
@@ -195,10 +206,7 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
     <section className="sources-view" aria-label="Sources">
       <div className="sources-inner">
         <div className="sources-header">
-          <div>
-            <p className="label-mono">SOURCES</p>
-            <h1 className="sources-title">Registered study sources</h1>
-          </div>
+          <h1 className="sources-title">Sources</h1>
           <button
             type="button"
             className="btn btn--primary"
@@ -216,10 +224,6 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
 
         {formOpen && (
           <form className="card source-form" onSubmit={handleAddSubmit} noValidate>
-            <div className="source-form-header">
-              <span className="label-mono">NEW SOURCE</span>
-            </div>
-
             {formError && (
               <div id="source-form-error" className="inline-alert inline-alert--error" role="alert">
                 {formError}
@@ -497,6 +501,15 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
                         </td>
                         <td className="col-actions">
                           <div className="row-actions">
+                            <button
+                              type="button"
+                              className="btn btn--ghost btn--sm"
+                              onClick={() => onBrowseSource(source.id)}
+                              aria-label={`Browse ${source.id} files`}
+                            >
+                              <FolderOpen size={13} aria-hidden="true" />
+                              <span>Browse</span>
+                            </button>
                             <button
                               type="button"
                               className="btn btn--ghost btn--sm"

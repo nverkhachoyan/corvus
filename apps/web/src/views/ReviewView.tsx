@@ -15,6 +15,7 @@ type ReviewViewProps = RefProps & {
   onAttemptSubmitted: () => void
   /** Opens Generate dialog prefilled with this artifact's scope to regenerate against live files. */
   onRegenerate: (kind: ArtifactKind, topic: string) => void
+  onDelete: (artifact: ArtifactDto) => void
 }
 
 function scopeToTopic(artifact: ArtifactDto): string {
@@ -38,6 +39,7 @@ export function ReviewView({
   onBack,
   onAttemptSubmitted,
   onRegenerate,
+  onDelete,
 }: ReviewViewProps) {
   const [artifact, setArtifact] = useState<ArtifactDto | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -108,6 +110,7 @@ export function ReviewView({
       onBack={onBack}
       onOpenThread={onOpenThread}
       onRegenerate={regenerate}
+      onDelete={() => onDelete(artifact)}
       onSubmitted={handleSubmitted}
       sourceIds={sourceIds}
       activeRef={activeRef}
@@ -121,6 +124,7 @@ export function ReviewView({
       onBack={onBack}
       onOpenThread={onOpenThread}
       onRegenerate={regenerate}
+      onDelete={() => onDelete(artifact)}
       sourceIds={sourceIds}
       activeRef={activeRef}
       onSelectRef={onSelectRef}

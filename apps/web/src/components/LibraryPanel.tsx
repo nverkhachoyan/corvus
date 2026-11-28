@@ -1,6 +1,5 @@
 import type { ArtifactKind, ArtifactSummaryDto } from '@corvus/shared'
-import { AlertTriangle, Layers, ListChecks, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { Layers, ListChecks, Plus, Trash2 } from 'lucide-react'
 import { describeScope, formatScore, KIND_LABEL } from '../lib/artifacts.ts'
 import { formatShortAge } from '../lib/time.ts'
 import { Hint } from './Hint.tsx'
@@ -18,8 +17,8 @@ type LibraryPanelProps = {
 }
 
 const TOOLS = [
-  { kind: 'quiz', label: 'Quiz', hint: 'Multiple choice, graded', Icon: ListChecks },
-  { kind: 'flashcards', label: 'Flashcards', hint: 'Front and back, one at a time', Icon: Layers },
+  { kind: 'quiz', label: 'Quiz' },
+  { kind: 'flashcards', label: 'Flashcards' },
 ] as const
 
 const KIND_ICON = { quiz: ListChecks, flashcards: Layers } as const
@@ -56,15 +55,10 @@ function ArtifactRow({
           <Icon size={15} />
         </span>
         <span className="lib-row-title">{artifact.title}</span>
-        <span className="lib-row-meta mono tabular">
+        <span className="lib-row-meta tabular">
           <span className="sr-only">{KIND_LABEL[artifact.kind]}: </span>
           {describeItems(artifact)} · {formatShortAge(artifact.createdAt)}
-          {staleFiles > 0 && (
-            <span className="lib-row-stale" title={`${staleFiles} cited file(s) changed`}>
-              <AlertTriangle size={10} aria-hidden="true" />
-              <span>stale</span>
-            </span>
-          )}
+          {staleFiles > 0 && <span className="lib-row-stale">· sources changed</span>}
         </span>
       </button>
       <Hint label="Delete" side="left">
@@ -90,62 +84,24 @@ export function LibraryPanel({
   onDelete,
   onOpenTool,
 }: LibraryPanelProps) {
-  const [kindFilter, setKindFilter] = useState<'all' | ArtifactKind>('all')
-  const hasQuiz = artifacts.some((a) => a.kind === 'quiz')
-  const hasCards = artifacts.some((a) => a.kind === 'flashcards')
-  const showFilter = hasQuiz && hasCards && artifacts.length >= 3
-
-  const sorted = [...artifacts]
-    .filter((a) => !showFilter || kindFilter === 'all' || a.kind === kindFilter)
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+  const sorted = [...artifacts].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
 
   return (
     <div className="library-panel">
       <div className="lib-tools">
-        <div className="lib-tool-grid">
-          {TOOLS.map(({ kind, label, hint, Icon }) => (
-            <button
-              key={kind}
-              type="button"
-              className="lib-tool"
-              aria-haspopup="dialog"
-              onClick={() => onOpenTool(kind)}
-            >
-              <span className="lib-tool-icon" aria-hidden="true">
-                <Icon size={16} />
-              </span>
-              <span className="lib-tool-text">
-                <span className="lib-tool-label">{label}</span>
-                <span className="lib-tool-hint">{hint}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-        {showFilter && (
-          <fieldset className="lib-filter-bar" aria-label="Filter library">
-            {(
-              [
-                ['all', `All (${artifacts.length})`],
-                ['quiz', 'Quizzes'],
-                ['flashcards', 'Flashcards'],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                className={
-                  kindFilter === value
-                    ? 'lib-filter-pill lib-filter-pill--active mono'
-                    : 'lib-filter-pill mono'
-                }
-                aria-pressed={kindFilter === value}
-                onClick={() => setKindFilter(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </fieldset>
-        )}
+        {TOOLS.map(({ kind, label }) => (
+          <button
+            key={kind}
+            type="button"
+            className="btn lib-new"
+            aria-haspopup="dialog"
+            aria-label={`New ${label.toLowerCase()}`}
+            onClick={() => onOpenTool(kind)}
+          >
+            <Plus size={14} aria-hidden="true" />
+            <span>{label}</span>
+          </button>
+        ))}
       </div>
       <div className="library-panel-scroll">
         {error && (
@@ -154,17 +110,11 @@ export function LibraryPanel({
           </div>
         )}
         {loading && artifacts.length === 0 ? (
-          <p className="panel-state mono" role="status">
+          <p className="panel-state" role="status">
             Loading library…
           </p>
         ) : artifacts.length === 0 ? (
-          <div className="library-empty">
-            <p className="label-mono">LIBRARY</p>
-            <p>
-              Quizzes and flashcard decks land here. Pick a tool above, or ask in chat (“quiz me on
-              this week’s work”).
-            </p>
-          </div>
+          <p className="library-empty">Your quizzes and decks will show up here.</p>
         ) : (
           <ul className="lib-list" aria-label="Quizzes and decks, newest first">
             {sorted.map((a) => (

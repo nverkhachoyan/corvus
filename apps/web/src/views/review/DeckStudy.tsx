@@ -40,6 +40,7 @@ type DeckStudyProps = RefProps & {
   onBack: () => void
   onOpenThread: (threadId: string) => void
   onRegenerate: () => void
+  onDelete: () => void
 }
 
 export function DeckStudy({
@@ -48,6 +49,7 @@ export function DeckStudy({
   onBack,
   onOpenThread,
   onRegenerate,
+  onDelete,
   sourceIds,
   activeRef,
   onSelectRef,
@@ -383,6 +385,7 @@ export function DeckStudy({
         <ArtifactDetails
           artifact={artifact}
           onOpenThread={onOpenThread}
+          onDelete={onDelete}
           activeRef={activeRef}
           onSelectRef={onSelectRef}
         />
