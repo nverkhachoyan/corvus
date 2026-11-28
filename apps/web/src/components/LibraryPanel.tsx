@@ -27,7 +27,8 @@ const KIND_ICON = { quiz: ListChecks, flashcards: Layers } as const
 
 function describeItems(artifact: ArtifactSummaryDto): string {
   if (artifact.kind === 'flashcards') return `${artifact.itemCount} cards`
-  const score = artifact.attemptCount > 0 ? formatScore(artifact.lastScore) : 'not taken'
+  const score =
+    artifact.attemptCount > 0 ? formatScore(artifact.lastScore, artifact.itemCount) : 'not taken'
   return `${artifact.itemCount} questions · ${score}`
 }
 

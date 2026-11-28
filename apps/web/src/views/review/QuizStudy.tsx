@@ -45,6 +45,8 @@ type QuizStudyProps = RefProps & {
   questions: QuizQuestion[]
   onBack: () => void
   onOpenThread: (threadId: string) => void
+  /** The model that made it, by its friendly name ("Opus 5.5"). */
+  modelName: string
   onRegenerate: () => void
   onDelete: () => void
   /** An attempt was stored: reload the artifact and the library's last score. */
@@ -88,6 +90,7 @@ export function QuizStudy({
   questions,
   onBack,
   onOpenThread,
+  modelName,
   onRegenerate,
   onDelete,
   onSubmitted,
@@ -355,6 +358,7 @@ export function QuizStudy({
         <ArtifactDetails
           artifact={artifact}
           onOpenThread={onOpenThread}
+          modelName={modelName}
           onDelete={onDelete}
           activeRef={activeRef}
           onSelectRef={onSelectRef}
@@ -380,7 +384,7 @@ export function QuizStudy({
                       })
                     }
                   >
-                    <span className="tabular">{formatScore(attempt.score)}</span>
+                    <span className="tabular">{formatScore(attempt.score, questions.length)}</span>
                     <span className="study-attempt-age">
                       {formatRelativeTime(attempt.createdAt)}
                     </span>

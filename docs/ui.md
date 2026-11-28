@@ -29,19 +29,23 @@ lighter for legible text, and filled buttons use `--primary-fill`.
 | `--primary`                            | `#5A5CE3`                         | the single accent: active nav, send, links to refs |
 | `--primary-soft`                       | `#EFF1FF`                         | ref chips, hover fills, selected rows              |
 | `--inverse`                            | `#22262D`                         | code blocks                                        |
-| `--success` / `--warning` / `--danger` | `#217B44` / `#AB6C00` / `#BE423F` | status beads only                                  |
+| `--success` / `--warning` / `--danger` | `#217B44` / `#9A6100` / `#BE423F` | status beads only                                  |
 
 - **Type:** Inter for prose, UI, labels, counts and ages; JetBrains Mono only
   for code, refs, paths, hashes, branch names and tool-call lines. Numbers use
   tabular figures. Every size is a token (`--text-xs` 11px, `-sm` 12, `-md` 13,
   `-base` 14, `-lg` 15, `-xl` 16, `-2xl` 18, `-3xl` 20, `-4xl` 24, `-5xl` 26,
   `-display` 56 for the quiz score); no one-off or half-pixel sizes. Fonts are
-  self-hosted (`@fontsource`), not loaded from Google.
+  self-hosted (`@fontsource`), not loaded from Google. Mono text has no
+  ligatures, so `->`, `!=` and `>=` read as typed. Every text token reaches
+  WCAG AA (4.5:1) on the surfaces it sits on, in both themes.
 - **Shape:** `--radius-sm` 4px on inputs, buttons and chips; `--radius-md` 8px
   on cards and code; `--radius-lg` 12px on popovers, dialogs and the composer;
-  `--radius-xl` 16px on study cards, choices and bottom sheets; pills for
-  status beads, choice pills and prompt chips.
+  `--radius-xl` 16px on study cards, choices and bottom sheets;
+  `--radius-pill` for status beads, choice pills and prompt chips.
 - **Depth:** borders, not shadows. Only popovers get a soft shadow.
+- **Motion:** short fades and slides only; under `prefers-reduced-motion` one
+  global rule turns off every animation and transition.
 - **Labels:** none in uppercase or mono. Group headings (Today, Code & notes)
   are small sentence-case sans text in `--ink-3` (`.section-label`). No key
   chips in the chrome: shortcuts live in tooltips and the `?` sheet. Details
@@ -152,7 +156,7 @@ produced or cites (right).
    Below, one list of quizzes and decks, newest first. It is not grouped by the
    chat that made them; that link only shows in the Review header. Each row
    shows its kind's icon, title (two lines at most), item count, last quiz
-   score or "not taken", age, and "· sources changed" in the warning colour
+   score as right out of total (`6/8`, the form used everywhere) or "not taken", age, and "· sources changed" in the warning colour
    when any cited source file has changed on disk since generation; hovering
    shows the scope. A row opens Review, and the one under review is
    highlighted. Delete sits on each row (shown on hover or focus) and asks
@@ -168,8 +172,8 @@ produced or cites (right).
    appears only when there is a range: `L6–10 · 5 lines cited` or `… selected`,
    with "Back to cited lines" and a clear button for a selection. Expand keeps
    the selection. Folder listings show only the breadcrumb. Syntax-highlighted,
-   line-numbered mono text with the cited range highlighted and scrolled into
-   view. Clicking a line number selects it; Shift+clicking selects a line range
+   line-numbered mono text with the cited range tinted (no edge strip) and
+   scrolled into view. Clicking a line number selects it; Shift+clicking selects a line range
    so Ask, Quiz, Cards and Copy target those exact lines. Clicking any parent
    folder in the breadcrumb opens the file browser there. Read-only.
    **File browser** (dialog, from Browse on the Sources page, a breadcrumb
@@ -189,8 +193,8 @@ produced or cites (right).
      notice with Regenerate. Below sit a Shuffle switch (answers for a quiz,
      cards for a deck; remembered per browser) and a collapsed **Details** row
      with what it covers, the cited files and their saved short versions
-     (`changed` or `missing` against the live tree), age, model and a link to
-     its chat, past attempts, which open as a results review, and Delete.
+     (`changed` or `missing` against the live tree), age, the model by name
+     (`Opus 5.5`) and a link to its chat, past attempts, which open as a results review, and Delete.
    - **Quiz:** one question at a time under a close button, a progress bar and
      `3/8`. Choices are plain rows with a radio circle (no letter badges). Pick
      an answer (tap, `1`–`6` or `A`–`F`); **Check** marks it right or wrong

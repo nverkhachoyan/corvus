@@ -723,6 +723,7 @@ export function App() {
               ) : route.view === 'review' ? (
                 <ReviewView
                   artifactId={route.artifactId}
+                  providers={providers}
                   sourceIds={sourceIds}
                   activeRef={fileRef}
                   onSelectRef={handleSelectRef}

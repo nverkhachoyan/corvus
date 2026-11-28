@@ -39,6 +39,8 @@ type DeckStudyProps = RefProps & {
   cards: Flashcard[]
   onBack: () => void
   onOpenThread: (threadId: string) => void
+  /** The model that made it, by its friendly name ("Opus 5.5"). */
+  modelName: string
   onRegenerate: () => void
   onDelete: () => void
 }
@@ -48,6 +50,7 @@ export function DeckStudy({
   cards,
   onBack,
   onOpenThread,
+  modelName,
   onRegenerate,
   onDelete,
   sourceIds,
@@ -385,6 +388,7 @@ export function DeckStudy({
         <ArtifactDetails
           artifact={artifact}
           onOpenThread={onOpenThread}
+          modelName={modelName}
           onDelete={onDelete}
           activeRef={activeRef}
           onSelectRef={onSelectRef}

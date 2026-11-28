@@ -29,8 +29,9 @@ describe('artifact formatting', () => {
   it('describes scopes, scores and generate prompts', () => {
     expect(describeScope({})).toBe('—')
     expect(describeScope({ query: 'inodes', refs: ['a:b', 'a:c'] })).toBe('inodes · a:b +1')
-    expect(formatScore(0.833)).toBe('83%')
-    expect(formatScore(null)).toBe('—')
+    expect(formatScore(0.833, 6)).toBe('5/6')
+    expect(formatScore(1, 8)).toBe('8/8')
+    expect(formatScore(null, 8)).toBe('—')
     expect(generatePrompt('quiz', "this week's chapter 6 work. ", 5)).toBe(
       "Make a quiz with 5 questions on this week's chapter 6 work.",
     )

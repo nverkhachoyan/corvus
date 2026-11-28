@@ -231,6 +231,7 @@ function SourceChip({
 /** Everything about the artifact that isn't needed to study it, folded away. */
 export function ArtifactDetails({
   artifact,
+  modelName,
   onOpenThread,
   onDelete,
   activeRef,
@@ -238,6 +239,7 @@ export function ArtifactDetails({
   children,
 }: {
   artifact: ArtifactDto
+  modelName: string
   onOpenThread: (threadId: string) => void
   onDelete: () => void
   children?: ReactNode
@@ -277,7 +279,7 @@ export function ArtifactDetails({
           <div className="study-fact">
             <dt>Made</dt>
             <dd>
-              {formatRelativeTime(artifact.createdAt)} by {artifact.model}
+              {formatRelativeTime(artifact.createdAt)} by {modelName}
               {threadId && (
                 <>
                   {' · '}

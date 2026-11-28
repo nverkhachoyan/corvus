@@ -20,7 +20,7 @@
   --inverse-ink: #edf0f5;
   --success: #217b44;
   --success-soft: #eef7f1;
-  --warning: #ab6c00;
+  --warning: #9a6100;
   --warning-soft: #fdf8ee;
   --warning-line: #edd7aa;
   --danger: #be423f;
@@ -63,6 +63,7 @@
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
+  --radius-pill: 999px;
 
   /* Type scale: every font size in the app is one of these. */
   --text-xs: 11px;
@@ -222,6 +223,8 @@ a:focus-visible {
 
 .mono {
   font-family: var(--font-mono);
+  /* Code reads as typed: no ligatures turning -> into → or != into ≠. */
+  font-variant-ligatures: none;
 }
 
 .tabular {
@@ -257,7 +260,7 @@ a:focus-visible {
   display: inline-block;
   width: 7px;
   height: 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   flex-shrink: 0;
 }
 
@@ -1022,7 +1025,7 @@ a:focus-visible {
   min-height: 36px;
   padding: 6px 14px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--ink);
   font-size: var(--text-base);
@@ -1200,6 +1203,7 @@ a:focus-visible {
   align-items: baseline;
   gap: 6px;
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-size: var(--text-sm);
   color: var(--ink-2);
   min-width: 0;
@@ -1231,7 +1235,7 @@ a:focus-visible {
 .streaming-dot {
   width: 7px;
   height: 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--primary);
   animation: pulse 1.2s ease-in-out infinite;
 }
@@ -1325,6 +1329,7 @@ a:focus-visible {
 
 .markdown code {
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-size: 0.88em;
   background: var(--surface-3);
   border-radius: var(--radius-sm);
@@ -1570,7 +1575,6 @@ a:focus-visible {
 
 .ref-preview-line--cited .ref-preview-num {
   color: var(--primary);
-  box-shadow: inset 2px 0 0 var(--primary);
 }
 
 .ref-preview-text {
@@ -1633,6 +1637,7 @@ a:focus-visible {
   align-items: center;
   gap: 4px;
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-size: var(--text-sm);
   line-height: 1.4;
   color: var(--primary);
@@ -1851,7 +1856,7 @@ a:focus-visible {
   height: 30px;
   padding: 0 8px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--ink-2);
   font-size: var(--text-md);
@@ -1980,7 +1985,7 @@ a:focus-visible {
   min-height: 28px;
   padding: 0 10px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--ink-2);
   font-size: var(--text-md);
@@ -2131,7 +2136,7 @@ a:focus-visible {
 .toggle-dot {
   width: 7px;
   height: 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--primary-fill);
 }
 
@@ -2491,7 +2496,7 @@ a:focus-visible {
   gap: 5px;
   padding: 5px 12px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   font-size: var(--text-md);
   color: var(--ink-2);
@@ -3253,14 +3258,12 @@ a:focus-visible {
   color: var(--primary);
   font-weight: 500;
   background: var(--primary-soft);
-  box-shadow: inset 2px 0 0 var(--primary);
 }
 
 .code-line--selected .code-line-num {
   color: var(--primary);
   font-weight: 600;
   background: var(--primary-soft);
-  box-shadow: inset 3px 0 0 var(--primary);
 }
 
 .code-line-text {
@@ -3741,7 +3744,7 @@ a:focus-visible {
   justify-content: center;
   flex-shrink: 0;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: none;
   color: var(--ink-2);
   cursor: pointer;
@@ -3769,7 +3772,7 @@ a:focus-visible {
 .study-progress {
   flex: 1;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
   overflow: hidden;
 }
@@ -3976,7 +3979,7 @@ a:focus-visible {
   width: 44px;
   height: 26px;
   padding: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--line-strong);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -3995,7 +3998,7 @@ a:focus-visible {
 .study-switch-thumb {
   width: 22px;
   height: 22px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: #ffffff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
   transition: transform 150ms ease;
@@ -4084,6 +4087,7 @@ a:focus-visible {
 .study-source-version {
   flex-shrink: 0;
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-size: var(--text-sm);
   color: var(--ink-2);
 }
@@ -4094,7 +4098,7 @@ a:focus-visible {
   gap: 6px;
   padding: 3px 10px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   font-size: var(--text-md);
   cursor: pointer;
@@ -4122,12 +4126,6 @@ a:focus-visible {
 
 .study-prompt .markdown p {
   margin-bottom: 12px;
-}
-
-/* Show C as typed: no ligatures turning != into ≠ or == into one bar. */
-.study .markdown code,
-.study .markdown pre {
-  font-variant-ligatures: none;
 }
 
 .study .markdown :not(pre) > code {
@@ -4378,7 +4376,7 @@ a:focus-visible {
   justify-content: center;
   width: 22px;
   height: 22px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .study-mark--right {
@@ -4620,22 +4618,6 @@ a:focus-visible {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .study-question,
-  .study-feedback,
-  .study-card,
-  .study-card-back {
-    animation: none;
-  }
-
-  .study-progress-fill,
-  .study-switch,
-  .study-switch-thumb,
-  .study-btn {
-    transition: none;
-  }
-}
-
 .artifact-links {
   display: flex;
   flex-direction: column;
@@ -4781,15 +4763,17 @@ a:focus-visible {
   }
 }
 
+/* Reduced motion: no animation or transition anywhere (spinners and the streaming dot stop). */
 @media (prefers-reduced-motion: reduce) {
-  .streaming-dot,
-  .spin {
-    animation: none;
-  }
-
-  .left-rail,
-  .left-rail--open {
-    transition: none;
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every rule */
+    animation: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every rule */
+    transition: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every rule */
+    scroll-behavior: auto !important;
   }
 }
 

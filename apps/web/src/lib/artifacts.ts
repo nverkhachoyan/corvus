@@ -53,8 +53,9 @@ export function describeScope(scope: ArtifactScope): string {
   return parts.length > 0 ? parts.join(' · ') : '—'
 }
 
-export function formatScore(score: number | null): string {
-  return score === null ? '—' : `${Math.round(score * 100)}%`
+/** A quiz score as questions right out of the total (`6/8`), the form Review shows it in. */
+export function formatScore(score: number | null, total: number): string {
+  return score === null ? '—' : `${Math.round(score * total)}/${total}`
 }
 
 /** The chat message that asks the agent to generate an artifact. */

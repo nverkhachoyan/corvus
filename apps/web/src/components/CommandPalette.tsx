@@ -197,7 +197,7 @@ export function CommandPalette({
       const scoreText =
         artifact.kind === 'quiz'
           ? artifact.attemptCount > 0
-            ? formatScore(artifact.lastScore)
+            ? formatScore(artifact.lastScore, artifact.itemCount)
             : 'new'
           : `${artifact.itemCount} cards`
       list.push({
