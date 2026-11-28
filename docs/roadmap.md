@@ -91,6 +91,10 @@ quiz grounded in the learner's chapter 6 notes, all 9 citations valid
 ([results](../evals/results/2026-11-27-m3-quiz.md)). Adding a source from the UI
 was also tried by hand; this fixed `~/` paths, relative paths and file paths.
 
+Refinements done afterwards: Review became a focused study mode built for a
+phone: one question or card at a time, answers checked as you go, a results
+review, and runs that survive a reload.
+
 ## After v1
 
 Use Corvus for a week or two of real study, then review the

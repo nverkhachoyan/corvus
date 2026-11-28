@@ -136,19 +136,33 @@ produced or cites (right).
    so Ask, Quiz, Cards and Copy target those exact lines. Clicking any parent
    folder in the breadcrumb—or "Browse files" on a source card—opens an inline
    directory browser with filter-as-you-type. Read-only.
-4. **Review** (`#/review/:id`), in the main pane with the panel beside it.
-   Header with kind, title, scope, model and age (linking to its chat); a
-   `FROM` strip of the cited files with their short versions (marked `changed`
-   or `missing` when live disk versions diverge from recorded provenance, with
-   a one-click Regenerate banner). A quiz has a sticky question jump strip,
-   optional choice shuffling, keyboard shortcuts (`J`/`K` between questions,
-   `1`–`4` or `A`–`D` to pick, `Enter` to submit), local "Retake missed
-   questions only" drill mode, and clickable past attempt chips to inspect
-   previous runs. A flashcard deck shows a progress bar, one card at a time
-   (`Space` flips, `←`/`→` or `K`/`J` move, `S` shuffles), and session
-   self-grading (`1` Review again / `2` Got it) with a missed-cards drill at
-   the end of a pass. Leaving returns to the chat or page you were on before
-   opening it.
+4. **Review** (`#/review/:id`), in the main pane with the panel beside it: a
+   focused study mode, built first for a phone held in one hand. Every screen
+   has a slim header, a scrolling body and a footer that keeps the main action
+   in one place, within thumb reach. No uppercase labels, banners or key hints
+   in the flow; the shortcuts are listed under `?`.
+   - **Cover:** kind and count, the title, and where you stand (last score, or
+     the question or card you stopped at), with Start, Resume or "Practice N
+     missed" in the footer. A changed or missing cited file shows one quiet
+     notice with Regenerate. Below sit a Shuffle switch (answers for a quiz,
+     cards for a deck; remembered per browser) and a collapsed **Details** row
+     with what it covers, the cited files and their saved short versions
+     (`changed` or `missing` against the live tree), age, model and a link to
+     its chat, and past attempts, which open as a results review.
+   - **Quiz:** one question at a time under a close button, a progress bar and
+     `3/8`. Pick an answer (tap, `1`–`6` or `A`–`F`); **Check** marks it right
+     or wrong and shows the explanation and its citations; **Continue** moves
+     on (`Enter` does both). "I don't know" shows the answer and counts it as
+     missed. Results show the score, a tap-to-expand review of each question
+     (your answer, the answer and why), and "Retake N missed", a practice
+     round that is not saved as an attempt.
+   - **Flashcards:** one card at a time. Tapping the card, Show answer or
+     `Space` reveals the back under the front; **Again** or **Got it** (`1`,
+     `2`) rates it and moves on, and `←`/`→` step through. The end of a pass
+     lists the cards to go over again, with "Review N again".
+   - A run in progress is kept in the browser, so a reload or a phone dropping
+     the tab resumes it from the cover. Leaving returns to the chat or page you
+     were on before opening it.
 5. **Command palette (`⌘K`) and keyboard shortcuts (`?`).** `⌘K` opens a quick
    switcher across threads, library items, actions, and live FTS5 trigram code
    search across all registered sources. `?` opens the keyboard shortcut reference.

@@ -29,20 +29,18 @@ const SECTIONS: {
     ],
   },
   {
-    title: 'Quiz review',
+    title: 'Quiz',
     items: [
-      { keys: ['J', 'K'], label: 'Next / previous question' },
-      { keys: ['1–4'], label: 'Choose option A–D' },
-      { keys: ['Enter'], label: 'Submit quiz' },
+      { keys: ['1–6', 'A–F'], label: 'Choose an answer' },
+      { keys: ['Enter'], label: 'Check, then continue' },
     ],
   },
   {
     title: 'Flashcards',
     items: [
-      { keys: ['Space'], label: 'Flip card' },
+      { keys: ['Space'], label: 'Show answer' },
+      { keys: ['1', '2'], label: 'Again / Got it' },
       { keys: ['←', '→'], label: 'Previous / next card' },
-      { keys: ['1', '2'], label: 'Mark review again / got it' },
-      { keys: ['S'], label: 'Shuffle deck' },
     ],
   },
 ]
