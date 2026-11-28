@@ -9,6 +9,8 @@ export default defineConfig({
   server: {
     // Same loopback binding as `corvus serve`; a fixed port so an SSH tunnel stays valid.
     host: '127.0.0.1',
+    // Accept the Host header `tailscale serve` forwards (https://<machine>.<tailnet>.ts.net/).
+    allowedHosts: ['.ts.net'],
     port: 5173,
     strictPort: true,
     proxy: {

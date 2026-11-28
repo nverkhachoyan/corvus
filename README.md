@@ -45,6 +45,8 @@ pnpm build      # build the web UI that `corvus serve` serves on :4321
 127.0.0.1:5173, which hot-reloads the UI and proxies `/api` to the API. A
 restart stops any chat turn in progress. Run one side alone with
 `pnpm dev:server` or `pnpm dev:web`. Over SSH, forward port 5173 in dev and
-4321 otherwise.
+4321 otherwise. Over Tailscale, run `tailscale serve --bg 5173` (or `4321`) on
+the host and open `https://<machine>.<tailnet>.ts.net/` from another device on
+the tailnet; both servers stay bound to loopback.
 
 Contributors and coding agents: read [AGENTS.md](AGENTS.md).
