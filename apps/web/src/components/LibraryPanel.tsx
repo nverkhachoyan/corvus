@@ -1,5 +1,6 @@
 import type { ArtifactKind, ArtifactSummaryDto } from '@corvus/shared'
-import { Layers, ListChecks, Trash2 } from 'lucide-react'
+import { AlertTriangle, Layers, ListChecks, Trash2 } from 'lucide-react'
+import { useState } from 'react'
 import { describeScope, formatScore, KIND_LABEL } from '../lib/artifacts.ts'
 import { formatShortAge } from '../lib/time.ts'
 import { Hint } from './Hint.tsx'
@@ -41,13 +42,14 @@ function ArtifactRow({
   onDelete: (artifact: ArtifactSummaryDto) => void
 }) {
   const Icon = KIND_ICON[artifact.kind]
+  const staleFiles = artifact.staleFiles ?? 0
   return (
     <li className={active ? 'lib-row lib-row--active' : 'lib-row'}>
       <button
         type="button"
         className="lib-row-main"
         aria-current={active ? 'page' : undefined}
-        title={`${artifact.title}\n${describeScope(artifact.scope)}`}
+        title={`${artifact.title}\n${describeScope(artifact.scope)}${staleFiles > 0 ? `\n${staleFiles} cited file${staleFiles === 1 ? '' : 's'} changed since generation` : ''}`}
         onClick={() => onOpen(artifact.id)}
       >
         <span className="lib-row-icon" aria-hidden="true">
@@ -57,6 +59,12 @@ function ArtifactRow({
         <span className="lib-row-meta mono tabular">
           <span className="sr-only">{KIND_LABEL[artifact.kind]}: </span>
           {describeItems(artifact)} · {formatShortAge(artifact.createdAt)}
+          {staleFiles > 0 && (
+            <span className="lib-row-stale" title={`${staleFiles} cited file(s) changed`}>
+              <AlertTriangle size={10} aria-hidden="true" />
+              <span>stale</span>
+            </span>
+          )}
         </span>
       </button>
       <Hint label="Delete" side="left">
@@ -82,7 +90,14 @@ export function LibraryPanel({
   onDelete,
   onOpenTool,
 }: LibraryPanelProps) {
-  const sorted = [...artifacts].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+  const [kindFilter, setKindFilter] = useState<'all' | ArtifactKind>('all')
+  const hasQuiz = artifacts.some((a) => a.kind === 'quiz')
+  const hasCards = artifacts.some((a) => a.kind === 'flashcards')
+  const showFilter = hasQuiz && hasCards && artifacts.length >= 3
+
+  const sorted = [...artifacts]
+    .filter((a) => !showFilter || kindFilter === 'all' || a.kind === kindFilter)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
 
   return (
     <div className="library-panel">
@@ -106,6 +121,31 @@ export function LibraryPanel({
             </button>
           ))}
         </div>
+        {showFilter && (
+          <fieldset className="lib-filter-bar" aria-label="Filter library">
+            {(
+              [
+                ['all', `All (${artifacts.length})`],
+                ['quiz', 'Quizzes'],
+                ['flashcards', 'Flashcards'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className={
+                  kindFilter === value
+                    ? 'lib-filter-pill lib-filter-pill--active mono'
+                    : 'lib-filter-pill mono'
+                }
+                aria-pressed={kindFilter === value}
+                onClick={() => setKindFilter(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </fieldset>
+        )}
       </div>
       <div className="library-panel-scroll">
         {error && (

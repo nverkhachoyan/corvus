@@ -749,6 +749,7 @@ export function App() {
                   onOpenThread={handleSelectThread}
                   onBack={handleLeaveReview}
                   onAttemptSubmitted={fetchArtifacts}
+                  onRegenerate={handleGenerateFromRef}
                 />
               ) : (
                 <SourcesView
