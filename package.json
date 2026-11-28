@@ -11,7 +11,8 @@
     "typecheck": "tsc -p apps/server --noEmit",
     "format": "biome check --write .",
     "dev": "pnpm --filter @corvus/server dev",
-    "test": "pnpm --filter @corvus/server test"
+    "test": "pnpm --filter @corvus/server test",
+    "corvus": "node apps/server/src/cli.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

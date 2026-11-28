@@ -1,0 +1,324 @@
+import { execFile } from 'node:child_process'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { afterEach, describe, expect, it } from 'vitest'
+import { type CliIo, runCli } from './cli.ts'
+import { getSource } from './registry.ts'
+import { openMemoryDb } from './store/index.ts'
+
+const execFileAsync = promisify(execFile)
+const tempDirs: string[] = []
+
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+async function git(cwd: string, ...args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
+  return stdout
+}
+
+function createIo(): { io: CliIo; out: string[]; err: string[] } {
+  const out: string[] = []
+  const err: string[] = []
+  const io: CliIo = {
+    out: (line: string) => out.push(line),
+    err: (line: string) => err.push(line),
+  }
+  return { io, out, err }
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+describe('cli', () => {
+  it('exits with 2 and prints usage for no args and unknown command', async () => {
+    const db = openMemoryDb()
+
+    const noArgs = createIo()
+    const codeNoArgs = await runCli([], db, noArgs.io)
+    expect(codeNoArgs).toBe(2)
+    expect(noArgs.err.join('\n')).toContain('Usage: corvus')
+
+    const unknownCmd = createIo()
+    const codeUnknown = await runCli(['foobar'], db, unknownCmd.io)
+    expect(codeUnknown).toBe(2)
+    expect(unknownCmd.err.join('\n')).toContain('Unknown command: foobar')
+
+    const helpCmd = createIo()
+    const codeHelp = await runCli(['help'], db, helpCmd.io)
+    expect(codeHelp).toBe(0)
+    expect(helpCmd.out.join('\n')).toContain('Usage: corvus')
+  })
+
+  it('adds (auto-detecting folder and git), lists, and removes sources', async () => {
+    const db = openMemoryDb()
+
+    // 1. Folder auto-detection
+    const folderDir = await makeTempDir('corvus-cli-folder-')
+    await writeFile(join(folderDir, 'notes.md'), '# Notes\n')
+    const addFolderIo = createIo()
+    const addFolderCode = await runCli(['source', 'add', 'fsrc', folderDir], db, addFolderIo.io)
+    expect(addFolderCode).toBe(0)
+    expect(getSource(db, 'fsrc')?.kind).toBe('folder')
+
+    // 2. Git auto-detection
+    const gitDir = await makeTempDir('corvus-cli-git-')
+    await git(gitDir, 'init')
+    await writeFile(join(gitDir, 'main.c'), 'int main() { return 0; }\n')
+    await git(gitDir, 'add', '-A')
+    await git(gitDir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-m', 'initial commit')
+    const addGitIo = createIo()
+    const addGitCode = await runCli(['source', 'add', 'gsrc', gitDir], db, addGitIo.io)
+    expect(addGitCode).toBe(0)
+    expect(getSource(db, 'gsrc')?.kind).toBe('git')
+
+    // 3. List sources
+    const listIo = createIo()
+    const listCode = await runCli(['source', 'list'], db, listIo.io)
+    expect(listCode).toBe(0)
+    const listOutput = listIo.out.join('\n')
+    expect(listOutput).toContain(`fsrc  folder  ${folderDir}  last indexed: never`)
+    expect(listOutput).toContain(`gsrc  git  ${gitDir}  last indexed: never`)
+
+    // 4. Remove source
+    const removeIo = createIo()
+    const removeCode = await runCli(['source', 'remove', 'fsrc'], db, removeIo.io)
+    expect(removeCode).toBe(0)
+    expect(getSource(db, 'fsrc')).toBeNull()
+  })
+
+  it('parses --role rules and rejects invalid roles with exit 2', async () => {
+    const db = openMemoryDb()
+    const folderDir = await makeTempDir('corvus-cli-roles-')
+    await writeFile(join(folderDir, 'a.md'), '# A\n')
+
+    // Bad role
+    const badRoleIo = createIo()
+    const badRoleCode = await runCli(
+      ['source', 'add', 'bad-role', folderDir, '--role', 'chapters/**=invalidRole'],
+      db,
+      badRoleIo.io,
+    )
+    expect(badRoleCode).toBe(2)
+    expect(badRoleIo.err.join('\n')).toContain('Invalid role')
+
+    // Bad role syntax (missing '=')
+    const badSyntaxIo = createIo()
+    const badSyntaxCode = await runCli(
+      ['source', 'add', 'bad-syntax', folderDir, '--role', 'chapters/**'],
+      db,
+      badSyntaxIo.io,
+    )
+    expect(badSyntaxCode).toBe(2)
+    expect(badSyntaxIo.err.join('\n')).toContain('Invalid role rule')
+
+    // Valid roles
+    const validRoleIo = createIo()
+    const validRoleCode = await runCli(
+      [
+        'source',
+        'add',
+        'good-role',
+        folderDir,
+        '--role',
+        'chapters/**=reference',
+        '--role',
+        'exercises/**=progress',
+      ],
+      db,
+      validRoleIo.io,
+    )
+    expect(validRoleCode).toBe(0)
+    expect(getSource(db, 'good-role')?.config.roles).toEqual([
+      { glob: 'chapters/**', role: 'reference' },
+      { glob: 'exercises/**', role: 'progress' },
+    ])
+  })
+
+  it('indexes sources and prints stats', async () => {
+    const db = openMemoryDb()
+    const folderDir = await makeTempDir('corvus-cli-index-')
+    await writeFile(join(folderDir, 'a.md'), '# Title A\nSome content here.\n')
+    await writeFile(join(folderDir, 'b.md'), '# Title B\nMore content here.\n')
+
+    await runCli(['source', 'add', 'idx-src', folderDir], db, createIo().io)
+
+    const indexIo = createIo()
+    const indexCode = await runCli(['index', 'idx-src'], db, indexIo.io)
+    expect(indexCode).toBe(0)
+    expect(indexIo.out[0]).toMatch(/^idx-src: \+2 ~0 -0 =0 \(\d+ chunks\) in \d+ms$/)
+
+    // Re-indexing reports unchanged
+    const reindexIo = createIo()
+    const reindexCode = await runCli(['index'], db, reindexIo.io)
+    expect(reindexCode).toBe(0)
+    expect(reindexIo.out[0]).toMatch(/^idx-src: \+0 ~0 -0 =2 \(\d+ chunks\) in \d+ms$/)
+  })
+
+  it('searches indexed sources, finds terms, and prints formatted hits', async () => {
+    const db = openMemoryDb()
+    const folderDir = await makeTempDir('corvus-cli-search-')
+    await writeFile(
+      join(folderDir, 'sample.md'),
+      '# Kernel Architecture\nVirtual memory management details.\n',
+    )
+
+    await runCli(['source', 'add', 'search-src', folderDir], db, createIo().io)
+    await runCli(['index', 'search-src'], db, createIo().io)
+
+    // Matching query
+    const searchIo = createIo()
+    const searchCode = await runCli(['search', 'virtual', 'memory'], db, searchIo.io)
+    expect(searchCode).toBe(0)
+    const outStr = searchIo.out.join('\n')
+    expect(outStr).toContain('search-src:sample.md#L1-2  [work]')
+    expect(outStr.toLowerCase()).toContain('«virtual» «memory»')
+
+    // Non-matching query
+    const noResultsIo = createIo()
+    const noResultsCode = await runCli(['search', 'nonexistenttermxyz'], db, noResultsIo.io)
+    expect(noResultsCode).toBe(0)
+    expect(noResultsIo.out).toEqual(['no results'])
+  })
+
+  it('reads content with/without range, uses correct line numbers, and caps at 400 lines', async () => {
+    const db = openMemoryDb()
+    const folderDir = await makeTempDir('corvus-cli-read-')
+
+    // Short file: 5 lines
+    const shortContent = 'line one\nline two\nline three\nline four\nline five\n'
+    await writeFile(join(folderDir, 'short.txt'), shortContent)
+
+    // Big file: 450 lines
+    const bigLines = Array.from({ length: 450 }, (_, i) => `content line ${i + 1}`)
+    await writeFile(join(folderDir, 'big.txt'), `${bigLines.join('\n')}\n`)
+
+    await runCli(['source', 'add', 'read-src', folderDir], db, createIo().io)
+
+    // 1. Read without range
+    const readNoRangeIo = createIo()
+    const readNoRangeCode = await runCli(['read', 'read-src:short.txt'], db, readNoRangeIo.io)
+    expect(readNoRangeCode).toBe(0)
+    expect(readNoRangeIo.out[0]).toBe(
+      '1 │ line one\n2 │ line two\n3 │ line three\n4 │ line four\n5 │ line five',
+    )
+
+    // 2. Read with range
+    const readRangeIo = createIo()
+    const readRangeCode = await runCli(['read', 'read-src:short.txt#L2-4'], db, readRangeIo.io)
+    expect(readRangeCode).toBe(0)
+    expect(readRangeIo.out[0]).toBe('2 │ line two\n3 │ line three\n4 │ line four')
+
+    // 3. 400-line cap without range
+    const readBigIo = createIo()
+    const readBigCode = await runCli(['read', 'read-src:big.txt'], db, readBigIo.io)
+    expect(readBigCode).toBe(0)
+    expect(readBigIo.out).toHaveLength(2)
+    // Formatted output has 400 lines (line 1 to 400)
+    const formattedLines = (readBigIo.out[0] ?? '').split('\n')
+    expect(formattedLines).toHaveLength(400)
+    expect(formattedLines[0]).toBe('  1 │ content line 1')
+    expect(formattedLines[399]).toBe('400 │ content line 400')
+    expect(readBigIo.out[1]).toBe('… (50 more lines; use #Lstart-end)')
+
+    // 4. 400-line cap with range
+    const readBigRangeIo = createIo()
+    const readBigRangeCode = await runCli(
+      ['read', 'read-src:big.txt#L1-420'],
+      db,
+      readBigRangeIo.io,
+    )
+    expect(readBigRangeCode).toBe(0)
+    expect(readBigRangeIo.out).toHaveLength(2)
+    const formattedRangeLines = (readBigRangeIo.out[0] ?? '').split('\n')
+    expect(formattedRangeLines).toHaveLength(400)
+    expect(readBigRangeIo.out[1]).toBe('… (20 more lines; use #Lstart-end)')
+  })
+
+  it('lists git changes with commits and uncommitted files', async () => {
+    const db = openMemoryDb()
+    const gitDir = await makeTempDir('corvus-cli-changes-')
+    await git(gitDir, 'init')
+
+    await writeFile(join(gitDir, 'file.txt'), 'hello\n')
+    await git(gitDir, 'add', '-A')
+    await git(gitDir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-m', 'first commit')
+
+    await runCli(['source', 'add', 'git-changes', gitDir], db, createIo().io)
+
+    // Create an uncommitted file
+    await writeFile(join(gitDir, 'uncommitted.txt'), 'uncommitted work\n')
+
+    const changesIo = createIo()
+    const changesCode = await runCli(['changes', 'git-changes'], db, changesIo.io)
+    expect(changesCode).toBe(0)
+
+    const output = changesIo.out.join('\n')
+    expect(output).toContain('HEAD: ')
+    expect(output).toContain('first commit')
+    expect(output).toContain('+1 -0 file.txt')
+    expect(output).toContain('uncommitted:')
+    expect(output).toContain('?? uncommitted.txt')
+  })
+
+  it('fails with exit 1 when changes is called on a folder source', async () => {
+    const db = openMemoryDb()
+    const folderDir = await makeTempDir('corvus-cli-folder-changes-')
+    await writeFile(join(folderDir, 'a.txt'), 'hello\n')
+
+    await runCli(['source', 'add', 'f-changes', folderDir], db, createIo().io)
+
+    const changesIo = createIo()
+    const changesCode = await runCli(['changes', 'f-changes'], db, changesIo.io)
+    expect(changesCode).toBe(1)
+    expect(changesIo.err.join('\n')).toContain('is not a git source')
+  })
+})
+
+describe('watch', () => {
+  async function waitFor(check: () => boolean, timeoutMs = 4000): Promise<void> {
+    const deadline = Date.now() + timeoutMs
+    while (!check()) {
+      if (Date.now() > deadline) throw new Error('timed out waiting for condition')
+      await new Promise((r) => setTimeout(r, 50))
+    }
+  }
+
+  it('indexes a new file live and stops on abort', async () => {
+    const db = openMemoryDb()
+    const dir = await makeTempDir('corvus-cli-watch-')
+    await writeFile(join(dir, 'a.md'), '# A\n\nfirst file\n')
+    const { io, out, err } = createIo()
+    expect(await runCli(['source', 'add', 'notes', dir], db, io)).toBe(0)
+
+    const stop = new AbortController()
+    const running = runCli(['watch'], db, { ...io, signal: stop.signal })
+    await waitFor(() => out.some((l) => l.startsWith('notes: watching (+1')))
+
+    await writeFile(join(dir, 'b.md'), '# B\n\nwatched_term here\n')
+    await waitFor(() => out.includes('notes: added b.md'))
+    expect(await runCli(['search', 'watched_term'], db, io)).toBe(0)
+    expect(out.some((l) => l.startsWith('notes:b.md#L1-3'))).toBe(true)
+
+    stop.abort()
+    expect(await running).toBe(0)
+    expect(err).toEqual([])
+  })
+
+  it('fails when there are no sources', async () => {
+    const { io, err } = createIo()
+    expect(await runCli(['watch'], openMemoryDb(), io)).toBe(1)
+    expect(err[0]).toMatch(/No sources/)
+  })
+})

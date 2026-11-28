@@ -1,0 +1,515 @@
+import { existsSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import type { DatabaseSync } from 'node:sqlite'
+import { pathToFileURL } from 'node:url'
+import { parseArgs } from 'node:util'
+import { loadConfig } from './config.ts'
+import { formatLines } from './format.ts'
+import { indexSource } from './index/indexer.ts'
+import { search } from './index/search.ts'
+import type { SourceKind } from './registry.ts'
+import { addSource, listSources, loadSource, removeSource } from './registry.ts'
+import { parseRef } from './sources/refs.ts'
+import type { Ref, Role, SourceConfig } from './sources/types.ts'
+import { openDb } from './store/db.ts'
+import type { Watcher } from './watch/index.ts'
+import { watchSource } from './watch/index.ts'
+
+export type CliIo = {
+  out: (line: string) => void
+  err: (line: string) => void
+  /** Ends long-running commands such as `watch`. Without it, they run until the process exits. */
+  signal?: AbortSignal
+}
+
+const USAGE = `Usage: corvus <command> [options]
+
+Commands:
+  source add <id> <path> [--kind git|folder] [--ignore <glob>]... [--role <glob>=<role>]...
+  source list
+  source remove <id>
+  index [<id>]
+  search <query...> [--source <id>]... [--role <role>]... [--limit <n>]
+  read <ref>
+  changes <id> [--since <sha>] [--limit <n>]
+  watch [<id>]
+  help`
+
+export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promise<number> {
+  if (argv.length === 0) {
+    io.err(USAGE)
+    return 2
+  }
+
+  const command = argv[0]
+
+  if (command === 'help' || command === '--help' || command === '-h') {
+    io.out(USAGE)
+    return 0
+  }
+
+  if (command === 'source') {
+    const sub = argv[1]
+    if (sub === 'add') {
+      let parsed: ReturnType<
+        typeof parseArgs<{
+          options: {
+            kind: { type: 'string' }
+            ignore: { type: 'string'; multiple: true }
+            role: { type: 'string'; multiple: true }
+          }
+          allowPositionals: true
+        }>
+      >
+      try {
+        parsed = parseArgs({
+          args: argv.slice(2),
+          options: {
+            kind: { type: 'string' },
+            ignore: { type: 'string', multiple: true },
+            role: { type: 'string', multiple: true },
+          },
+          allowPositionals: true,
+        })
+      } catch (err) {
+        io.err(err instanceof Error ? err.message : String(err))
+        return 2
+      }
+
+      if (parsed.positionals.length !== 2) {
+        io.err(
+          'Usage: corvus source add <id> <path> [--kind git|folder] [--ignore <glob>]... [--role <glob>=<role>]...',
+        )
+        return 2
+      }
+
+      const id = parsed.positionals[0]
+      const rawPath = parsed.positionals[1]
+      if (!id || !rawPath) {
+        io.err(
+          'Usage: corvus source add <id> <path> [--kind git|folder] [--ignore <glob>]... [--role <glob>=<role>]...',
+        )
+        return 2
+      }
+
+      if (
+        parsed.values.kind !== undefined &&
+        parsed.values.kind !== 'git' &&
+        parsed.values.kind !== 'folder'
+      ) {
+        io.err(`Invalid kind: ${parsed.values.kind}. Must be git or folder`)
+        return 2
+      }
+
+      const rootPath = resolve(rawPath)
+      const kind: SourceKind =
+        (parsed.values.kind as SourceKind | undefined) ??
+        (existsSync(join(rootPath, '.git')) ? 'git' : 'folder')
+
+      const roles: { glob: string; role: Role }[] = []
+      if (parsed.values.role) {
+        for (const ruleStr of parsed.values.role) {
+          const eqIdx = ruleStr.lastIndexOf('=')
+          if (eqIdx <= 0 || eqIdx === ruleStr.length - 1) {
+            io.err(`Invalid role rule "${ruleStr}". Expected <glob>=<role>`)
+            return 2
+          }
+          const glob = ruleStr.slice(0, eqIdx)
+          const role = ruleStr.slice(eqIdx + 1)
+          if (role !== 'reference' && role !== 'work' && role !== 'progress') {
+            io.err(`Invalid role: ${role}. Roles must be reference|work|progress`)
+            return 2
+          }
+          roles.push({ glob, role })
+        }
+      }
+
+      const config: SourceConfig = {}
+      if (parsed.values.ignore && parsed.values.ignore.length > 0) {
+        config.ignore = parsed.values.ignore
+      }
+      if (roles.length > 0) {
+        config.roles = roles
+      }
+
+      try {
+        await addSource(db, { id, kind, rootPath, config })
+      } catch (err) {
+        io.err(err instanceof Error ? err.message : String(err))
+        return 1
+      }
+      return 0
+    }
+
+    if (sub === 'list') {
+      if (argv.length > 2) {
+        io.err('Usage: corvus source list')
+        return 2
+      }
+      try {
+        const sources = listSources(db)
+        for (const s of sources) {
+          const lastIndexed = s.lastIndexedAt ?? 'never'
+          io.out(`${s.id}  ${s.kind}  ${s.rootPath}  last indexed: ${lastIndexed}`)
+        }
+      } catch (err) {
+        io.err(err instanceof Error ? err.message : String(err))
+        return 1
+      }
+      return 0
+    }
+
+    if (sub === 'remove') {
+      if (argv.length !== 3) {
+        io.err('Usage: corvus source remove <id>')
+        return 2
+      }
+      const id = argv[2]
+      if (!id) {
+        io.err('Usage: corvus source remove <id>')
+        return 2
+      }
+      try {
+        const removed = removeSource(db, id)
+        if (!removed) {
+          io.err(`Unknown source: ${id}`)
+          return 1
+        }
+      } catch (err) {
+        io.err(err instanceof Error ? err.message : String(err))
+        return 1
+      }
+      return 0
+    }
+
+    io.err(USAGE)
+    return 2
+  }
+
+  if (command === 'index') {
+    let parsed: ReturnType<typeof parseArgs<{ allowPositionals: true }>>
+    try {
+      parsed = parseArgs({
+        args: argv.slice(1),
+        allowPositionals: true,
+      })
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 2
+    }
+
+    if (parsed.positionals.length > 1) {
+      io.err('Usage: corvus index [<id>]')
+      return 2
+    }
+
+    try {
+      if (parsed.positionals.length === 1) {
+        const id = parsed.positionals[0]
+        if (!id) {
+          io.err('Usage: corvus index [<id>]')
+          return 2
+        }
+        const source = await loadSource(db, id)
+        const start = performance.now()
+        const stats = await indexSource(db, source)
+        const ms = Math.round(performance.now() - start)
+        io.out(
+          `${source.id}: +${stats.added} ~${stats.updated} -${stats.removed} =${stats.unchanged} (${stats.chunks} chunks) in ${ms}ms`,
+        )
+      } else {
+        const sources = listSources(db)
+        for (const record of sources) {
+          const source = await loadSource(db, record.id)
+          const start = performance.now()
+          const stats = await indexSource(db, source)
+          const ms = Math.round(performance.now() - start)
+          io.out(
+            `${source.id}: +${stats.added} ~${stats.updated} -${stats.removed} =${stats.unchanged} (${stats.chunks} chunks) in ${ms}ms`,
+          )
+        }
+      }
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+    return 0
+  }
+
+  if (command === 'search') {
+    let parsed: ReturnType<
+      typeof parseArgs<{
+        options: {
+          source: { type: 'string'; multiple: true }
+          role: { type: 'string'; multiple: true }
+          limit: { type: 'string' }
+        }
+        allowPositionals: true
+      }>
+    >
+    try {
+      parsed = parseArgs({
+        args: argv.slice(1),
+        options: {
+          source: { type: 'string', multiple: true },
+          role: { type: 'string', multiple: true },
+          limit: { type: 'string' },
+        },
+        allowPositionals: true,
+      })
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 2
+    }
+
+    if (parsed.positionals.length === 0) {
+      io.err('Usage: corvus search <query...> [--source <id>]... [--role <role>]... [--limit <n>]')
+      return 2
+    }
+    const query = parsed.positionals.join(' ')
+
+    let roles: Role[] | undefined
+    if (parsed.values.role) {
+      roles = []
+      for (const r of parsed.values.role) {
+        if (r !== 'reference' && r !== 'work' && r !== 'progress') {
+          io.err(`Invalid role: ${r}. Roles must be reference|work|progress`)
+          return 2
+        }
+        roles.push(r)
+      }
+    }
+
+    let limit: number | undefined
+    if (parsed.values.limit !== undefined) {
+      limit = Number(parsed.values.limit)
+      if (!Number.isInteger(limit) || limit <= 0) {
+        io.err(`Limit must be a positive integer, got ${parsed.values.limit}`)
+        return 2
+      }
+    }
+
+    try {
+      const hits = search(db, query, {
+        sourceIds: parsed.values.source,
+        roles,
+        limit,
+      })
+      if (hits.length === 0) {
+        io.out('no results')
+      } else {
+        for (const hit of hits) {
+          const headingPart = hit.heading ? `  ${hit.heading}` : ''
+          io.out(`${hit.ref}  [${hit.role}]${headingPart}`)
+          io.out(`  ${hit.snippet}`)
+        }
+      }
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+    return 0
+  }
+
+  if (command === 'read') {
+    let parsed: ReturnType<typeof parseArgs<{ allowPositionals: true }>>
+    try {
+      parsed = parseArgs({
+        args: argv.slice(1),
+        allowPositionals: true,
+      })
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 2
+    }
+
+    if (parsed.positionals.length !== 1) {
+      io.err('Usage: corvus read <ref>')
+      return 2
+    }
+
+    const refStr = parsed.positionals[0]
+    if (!refStr) {
+      io.err('Usage: corvus read <ref>')
+      return 2
+    }
+
+    let ref: Ref
+    try {
+      ref = parseRef(refStr)
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 2
+    }
+
+    try {
+      const source = await loadSource(db, ref.sourceId)
+      const fullText = await source.read(ref.path, ref.range)
+      const lines =
+        fullText.length === 0
+          ? []
+          : (fullText.endsWith('\n') ? fullText.slice(0, -1) : fullText).split('\n')
+      const startLine = ref.range ? ref.range.start : 1
+      if (lines.length > 400) {
+        const displayed = lines.slice(0, 400).join('\n')
+        const remaining = lines.length - 400
+        io.out(formatLines(displayed, startLine))
+        io.out(`… (${remaining} more lines; use #Lstart-end)`)
+      } else {
+        io.out(formatLines(fullText, startLine))
+      }
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+    return 0
+  }
+
+  if (command === 'changes') {
+    let parsed: ReturnType<
+      typeof parseArgs<{
+        options: {
+          since: { type: 'string' }
+          limit: { type: 'string' }
+        }
+        allowPositionals: true
+      }>
+    >
+    try {
+      parsed = parseArgs({
+        args: argv.slice(1),
+        options: {
+          since: { type: 'string' },
+          limit: { type: 'string' },
+        },
+        allowPositionals: true,
+      })
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 2
+    }
+
+    if (parsed.positionals.length !== 1) {
+      io.err('Usage: corvus changes <id> [--since <sha>] [--limit <n>]')
+      return 2
+    }
+
+    const id = parsed.positionals[0]
+    if (!id) {
+      io.err('Usage: corvus changes <id> [--since <sha>] [--limit <n>]')
+      return 2
+    }
+
+    let limit: number | undefined
+    if (parsed.values.limit !== undefined) {
+      limit = Number(parsed.values.limit)
+      if (!Number.isInteger(limit) || limit < 0) {
+        io.err(`Limit must be a non-negative integer, got ${parsed.values.limit}`)
+        return 2
+      }
+    }
+
+    try {
+      const source = await loadSource(db, id)
+      if (source.kind !== 'git' || typeof source.changesSince !== 'function') {
+        throw new Error(`Source "${id}" is not a git source`)
+      }
+      const changes = await source.changesSince({
+        sinceSha: parsed.values.since,
+        limit,
+      })
+      io.out(`HEAD: ${changes.head ?? 'none'}`)
+      for (const commit of changes.commits) {
+        io.out(`${commit.sha.slice(0, 7)} ${commit.date} ${commit.subject}`)
+        for (const file of commit.files) {
+          const stats =
+            file.added === null || file.deleted === null ? 'bin' : `+${file.added} -${file.deleted}`
+          io.out(`  ${stats} ${file.path}`)
+        }
+      }
+      io.out(changes.uncommitted.length === 0 ? 'uncommitted: none' : 'uncommitted:')
+      for (const u of changes.uncommitted) {
+        io.out(`  ${u.status} ${u.path}`)
+      }
+      if (changes.truncated) {
+        io.out('(older commits not shown)')
+      }
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+    return 0
+  }
+
+  if (command === 'watch') {
+    return runWatch(argv.slice(1), db, io)
+  }
+
+  io.err(`Unknown command: ${command}\n\n${USAGE}`)
+  return 2
+}
+
+async function runWatch(args: string[], db: DatabaseSync, io: CliIo): Promise<number> {
+  if (args.length > 1) {
+    io.err(USAGE)
+    return 2
+  }
+  const ids = args[0] ? [args[0]] : listSources(db).map((s) => s.id)
+  if (ids.length === 0) {
+    io.err('No sources registered; add one with `corvus source add`')
+    return 1
+  }
+
+  const watchers: Watcher[] = []
+  try {
+    for (const id of ids) {
+      const source = await loadSource(db, id)
+      const started = Date.now()
+      watchers.push(
+        await watchSource(db, source, {
+          onEvent: (e) => {
+            if (e.type === 'ready') {
+              const { added, updated, removed, chunks } = e.stats
+              io.out(
+                `${id}: watching (+${added} ~${updated} -${removed}, ${chunks} chunks, ready in ${Date.now() - started}ms)`,
+              )
+            } else if (e.type === 'indexed') {
+              if (e.result !== 'unchanged') io.out(`${id}: ${e.result} ${e.path}`)
+            } else {
+              io.err(`${id}: error${e.path ? ` in ${e.path}` : ''}: ${e.error.message}`)
+            }
+          },
+        }),
+      )
+    }
+    await new Promise<void>((resolve) => {
+      if (io.signal?.aborted) return resolve()
+      io.signal?.addEventListener('abort', () => resolve(), { once: true })
+    })
+    return 0
+  } catch (err) {
+    io.err(err instanceof Error ? err.message : String(err))
+    return 1
+  } finally {
+    await Promise.all(watchers.map((w) => w.close()))
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const config = loadConfig()
+  const db = openDb(config.dataDir)
+  const stop = new AbortController()
+  process.once('SIGINT', () => stop.abort())
+  process.once('SIGTERM', () => stop.abort())
+  const io: CliIo = {
+    out: (line: string) => console.log(line),
+    err: (line: string) => console.error(line),
+    signal: stop.signal,
+  }
+  try {
+    const code = await runCli(process.argv.slice(2), db, io)
+    process.exitCode = code
+  } finally {
+    db.close()
+  }
+}
