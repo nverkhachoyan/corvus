@@ -4,7 +4,7 @@ import { Check, ChevronDown, FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useAddSource, useReindexSource, useRemoveSource } from '../../api/sources.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
-import { ConfirmDialog } from '../../ui/ConfirmDialog.tsx'
+import { confirm } from '../../state/confirm.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 
 type SourcesViewProps = {
@@ -85,7 +85,6 @@ export function SourcesView({
   const removeMutation = useRemoveSource()
   const submitting = addMutation.isPending
 
-  const [pendingRemove, setPendingRemove] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null)
 
   useEffect(() => {
@@ -159,14 +158,14 @@ export function SourcesView({
     }
   }
 
-  function handleRemove(sourceId: string): void {
-    setPendingRemove(sourceId)
-  }
-
-  async function confirmRemove(): Promise<void> {
-    const sourceId = pendingRemove
-    if (!sourceId) return
-    setPendingRemove(null)
+  async function handleRemove(sourceId: string): Promise<void> {
+    const confirmed = await confirm({
+      title: `Remove source "${sourceId}"?`,
+      description: 'Indexed chunks will be removed; files on disk are never modified.',
+      confirmLabel: 'Remove',
+      destructive: true,
+    })
+    if (!confirmed) return
 
     setNotice(null)
     try {
@@ -498,7 +497,7 @@ export function SourcesView({
                               className="btn btn--ghost btn--sm btn--danger-hover"
                               disabled={isBusy}
                               aria-busy={busyAction === 'remove'}
-                              onClick={() => handleRemove(source.id)}
+                              onClick={() => void handleRemove(source.id)}
                               aria-label={`Remove ${source.id}`}
                             >
                               <Trash2 size={13} aria-hidden="true" />
@@ -515,16 +514,6 @@ export function SourcesView({
           )}
         </div>
       </div>
-
-      <ConfirmDialog
-        open={pendingRemove !== null}
-        title={pendingRemove ? `Remove source "${pendingRemove}"?` : ''}
-        description="Indexed chunks will be removed; files on disk are never modified."
-        confirmLabel="Remove"
-        destructive
-        onConfirm={() => void confirmRemove()}
-        onCancel={() => setPendingRemove(null)}
-      />
     </section>
   )
 }

@@ -1,22 +1,15 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
+import { useDialogsStore } from '../state/dialogs.ts'
 import { useLayoutStore } from '../state/layout.ts'
 import { getRoute, navigate } from '../state/route.ts'
 import { isPanelDrawerViewport, isRailDrawerViewport } from './breakpoints.ts'
 import { escapeAction } from './shortcuts.logic.ts'
 
-type ShortcutCallbacks = {
-  togglePalette: () => void
-  toggleShortcuts: () => void
-}
-
 /**
  * Registers one global keydown listener for workbench shortcuts and Escape priority,
- * reading route and layout stores at event time.
+ * reading route, layout and dialog stores at event time.
  */
-export function useShortcuts(callbacks: ShortcutCallbacks): void {
-  const callbacksRef = useRef(callbacks)
-  callbacksRef.current = callbacks
-
+export function useShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
@@ -45,7 +38,7 @@ export function useShortcuts(callbacks: ShortcutCallbacks): void {
       const key = event.key.toLowerCase()
       if ((event.metaKey || event.ctrlKey) && key === 'k') {
         event.preventDefault()
-        callbacksRef.current.togglePalette()
+        useDialogsStore.getState().togglePalette()
         return
       }
 
@@ -82,7 +75,7 @@ export function useShortcuts(callbacks: ShortcutCallbacks): void {
           return
         }
         event.preventDefault()
-        callbacksRef.current.toggleShortcuts()
+        useDialogsStore.getState().toggleShortcuts()
       }
     }
 

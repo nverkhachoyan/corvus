@@ -20,13 +20,10 @@ import { queryKeys } from '../api/keys.ts'
 import { queryErrorMessage, useStatus } from '../api/status.ts'
 import { useDeleteThread, useRenameThread, useThreads } from '../api/threads.ts'
 import { type ChatDraft, ChatView } from '../features/chat/ChatView.tsx'
-import { FileBrowserDialog, isDirRef } from '../features/files/FileBrowserDialog.tsx'
+import { isDirRef } from '../features/files/FileBrowserDialog.tsx'
 import { FilePanel } from '../features/files/FilePanel.tsx'
-import { GenerateDialog, type GenerateTool } from '../features/library/GenerateDialog.tsx'
 import { LibraryPanel } from '../features/library/LibraryPanel.tsx'
 import { SidePanel } from '../features/library/SidePanel.tsx'
-import { CommandPalette } from '../features/palette/CommandPalette.tsx'
-import { ShortcutsDialog } from '../features/palette/ShortcutsDialog.tsx'
 import { ReviewView } from '../features/review/ReviewView.tsx'
 import { GitStatusLines } from '../features/sources/GitStatusLines.tsx'
 import { SourcesView } from '../features/sources/SourcesView.tsx'
@@ -35,6 +32,8 @@ import { ThreadMenu } from '../features/threads/ThreadMenu.tsx'
 import { useResizableWidth } from '../lib/resize.ts'
 import { useMediaQuery } from '../lib/storage.ts'
 import { useTheme } from '../lib/theme.ts'
+import { confirm } from '../state/confirm.ts'
+import { useDialogsStore } from '../state/dialogs.ts'
 import {
   PANEL_DEFAULT_WIDTH,
   PANEL_MAX_WIDTH,
@@ -46,10 +45,10 @@ import {
   useLayoutStore,
 } from '../state/layout.ts'
 import { formatRoute, leaveReview, navigate, useRoute } from '../state/route.ts'
-import { ConfirmDialog } from '../ui/ConfirmDialog.tsx'
 import { Hint } from '../ui/Hint.tsx'
 import { ThemeSwitch } from '../ui/ThemeSwitch.tsx'
 import { PANEL_DRAWER_QUERY, RAIL_DRAWER_QUERY } from './breakpoints.ts'
+import { DialogHost } from './DialogHost.tsx'
 import { createQueryClient } from './queryClient.ts'
 import { useShortcuts } from './useShortcuts.ts'
 
@@ -114,18 +113,21 @@ function AppContent() {
   const collapseRail = useLayoutStore((s) => s.collapseRail)
   const openRail = useLayoutStore((s) => s.openRail)
   const closeRail = useLayoutStore((s) => s.closeRail)
-  const toggleRail = useLayoutStore((s) => s.toggleRail)
   const showPanel = useLayoutStore((s) => s.showPanel)
   const setPanelTab = useLayoutStore((s) => s.setPanelTab)
   const openRef = useLayoutStore((s) => s.openRef)
   const closeFile = useLayoutStore((s) => s.closeFile)
   const setFileViewRef = useLayoutStore((s) => s.setFileViewRef)
-  const preserveFileOnNextRoute = useLayoutStore((s) => s.preserveFileOnNextRoute)
   const onRouteChange = useLayoutStore((s) => s.onRouteChange)
   const syncPanelDrawerMode = useLayoutStore((s) => s.syncPanelDrawerMode)
   const syncRailDrawerMode = useLayoutStore((s) => s.syncRailDrawerMode)
   const setRailWidth = useLayoutStore((s) => s.setRailWidth)
   const setPanelWidth = useLayoutStore((s) => s.setPanelWidth)
+
+  const setPaletteOpen = useDialogsStore((s) => s.setPaletteOpen)
+  const setShortcutsOpen = useDialogsStore((s) => s.setShortcutsOpen)
+  const openGenerate = useDialogsStore((s) => s.openGenerate)
+  const openFileBrowser = useDialogsStore((s) => s.openFileBrowser)
 
   const railDocked = !railDrawerMode && !railCollapsed
   const [draft, setDraft] = useState<ChatDraft | null>(null)
@@ -229,14 +231,6 @@ function AppContent() {
     leaveReview()
   }, [])
 
-  const [pendingDelete, setPendingDelete] = useState<Pick<
-    ArtifactSummaryDto,
-    'id' | 'title' | 'attemptCount'
-  > | null>(null)
-  const [pendingDeleteThread, setPendingDeleteThread] = useState<ThreadDto | null>(null)
-  const [paletteOpen, setPaletteOpen] = useState(false)
-  const [shortcutsOpen, setShortcutsOpen] = useState(false)
-
   const handleRenameThread = useCallback(
     async (threadId: string, title: string) => {
       const updated = await renameThreadMutation.mutateAsync({ id: threadId, title })
@@ -247,41 +241,51 @@ function AppContent() {
     [renameThreadMutation.mutateAsync, route],
   )
 
-  const handleDeleteThread = useCallback((thread: ThreadDto) => {
-    setPendingDeleteThread(thread)
-  }, [])
-
-  const confirmDeleteThread = useCallback(async () => {
-    const thread = pendingDeleteThread
-    if (!thread) return
-    setPendingDeleteThread(null)
-    try {
-      await deleteThreadMutation.mutateAsync(thread.id)
-      if (route.view === 'chat' && route.threadId === thread.id) {
-        navigate({ view: 'chat', threadId: null })
+  const handleDeleteThread = useCallback(
+    async (thread: ThreadDto) => {
+      const confirmed = await confirm({
+        title: `Delete "${thread.title?.trim() || 'Untitled'}"?`,
+        description:
+          'This permanently deletes the conversation and its messages. Generated quizzes and decks stay in your library.',
+        confirmLabel: 'Delete',
+        destructive: true,
+      })
+      if (!confirmed) return
+      try {
+        await deleteThreadMutation.mutateAsync(thread.id)
+        if (route.view === 'chat' && route.threadId === thread.id) {
+          navigate({ view: 'chat', threadId: null })
+        }
+      } catch {
+        // onError already refetches the thread list.
       }
-    } catch {
-      // onError already refetches the thread list.
-    }
-  }, [pendingDeleteThread, deleteThreadMutation.mutateAsync, route])
+    },
+    [deleteThreadMutation.mutateAsync, route],
+  )
 
-  const handleDeleteArtifact = useCallback((artifact: ArtifactSummaryDto) => {
-    setPendingDelete(artifact)
-  }, [])
-
-  const confirmDeleteArtifact = useCallback(async () => {
-    const artifact = pendingDelete
-    if (!artifact) return
-    setPendingDelete(null)
-    try {
-      await deleteArtifactMutation.mutateAsync(artifact.id)
-      if (route.view === 'review' && route.artifactId === artifact.id) {
-        leaveReview()
+  const handleDeleteArtifact = useCallback(
+    async (artifact: Pick<ArtifactSummaryDto, 'id' | 'title' | 'attemptCount'>) => {
+      const confirmed = await confirm({
+        title: `Delete "${artifact.title}"?`,
+        description:
+          artifact.attemptCount > 0
+            ? `This will permanently delete the item and its ${artifact.attemptCount} attempts.`
+            : 'This will permanently delete the item from your library.',
+        confirmLabel: 'Delete',
+        destructive: true,
+      })
+      if (!confirmed) return
+      try {
+        await deleteArtifactMutation.mutateAsync(artifact.id)
+        if (route.view === 'review' && route.artifactId === artifact.id) {
+          leaveReview()
+        }
+      } catch {
+        // Mutation error is surfaced through artifactsError; onSettled refreshes the list.
       }
-    } catch {
-      // Mutation error is surfaced through artifactsError; onSettled refreshes the list.
-    }
-  }, [pendingDelete, deleteArtifactMutation.mutateAsync, route])
+    },
+    [deleteArtifactMutation.mutateAsync, route],
+  )
 
   /**
    * Hands text to the chat: the open chat when there is one, otherwise a new chat. Generate
@@ -296,33 +300,23 @@ function AppContent() {
     [route.view, drawerMode, showPanel],
   )
 
-  const handleGenerate = useCallback((text: string) => handleDraft(text, true), [handleDraft])
-
-  // The Generate dialog, opened by a Library tool tile or by Quiz / Cards on an open file.
-  const [generateTool, setGenerateTool] = useState<GenerateTool | null>(null)
-  const handleOpenTool = useCallback(
-    (kind: ArtifactKind) => setGenerateTool({ kind, topic: '' }),
-    [],
-  )
+  const handleOpenTool = useCallback((kind: ArtifactKind) => openGenerate(kind, ''), [openGenerate])
   const handleGenerateFromRef = useCallback(
-    (kind: ArtifactKind, ref: string) => setGenerateTool({ kind, topic: ref }),
-    [],
+    (kind: ArtifactKind, ref: string) => openGenerate(kind, ref),
+    [openGenerate],
   )
 
   const handleDraftConsumed = useCallback(() => setDraft(null), [])
 
-  // The large file browser. Folders always open here; a file opens here from the panel's Expand.
-  const [browseRef, setBrowseRef] = useState<string | null>(null)
-
   const handleSelectRef = useCallback(
     (ref: string) => {
       if (isDirRef(ref)) {
-        setBrowseRef(ref)
+        openFileBrowser(ref)
         return
       }
       openRef(ref)
     },
-    [openRef],
+    [openFileBrowser, openRef],
   )
 
   const panelAvailable = route.view !== 'sources'
@@ -358,10 +352,7 @@ function AppContent() {
     '--panel-width': `${panelResize.width}px`,
   } as CSSProperties
 
-  useShortcuts({
-    togglePalette: () => setPaletteOpen((open) => !open),
-    toggleShortcuts: () => setShortcutsOpen((open) => !open),
-  })
+  useShortcuts()
 
   const chatTitle =
     route.view === 'chat' && route.threadId
@@ -471,7 +462,7 @@ function AppContent() {
               error={threadsError}
               onSelectThread={handleSelectThread}
               onRenameThread={handleRenameThread}
-              onDeleteThread={handleDeleteThread}
+              onDeleteThread={(thread) => void handleDeleteThread(thread)}
             />
           </nav>
 
@@ -586,7 +577,7 @@ function AppContent() {
               {activeThread && !renaming && (
                 <ThreadMenu
                   onRename={startTopBarRename}
-                  onDelete={() => handleDeleteThread(activeThread)}
+                  onDelete={() => void handleDeleteThread(activeThread)}
                 />
               )}
             </div>
@@ -664,13 +655,17 @@ function AppContent() {
                   onBack={handleLeaveReview}
                   onRegenerate={handleGenerateFromRef}
                   onDelete={(a) =>
-                    setPendingDelete({ id: a.id, title: a.title, attemptCount: a.attempts.length })
+                    void handleDeleteArtifact({
+                      id: a.id,
+                      title: a.title,
+                      attemptCount: a.attempts.length,
+                    })
                   }
                 />
               ) : (
                 <SourcesView
                   sources={sources}
-                  onBrowseSource={(sourceId) => setBrowseRef(`${sourceId}:`)}
+                  onBrowseSource={(sourceId) => openFileBrowser(`${sourceId}:`)}
                   loading={!statusLoaded}
                   error={statusError}
                   onRefresh={refetchStatus}
@@ -696,7 +691,10 @@ function AppContent() {
                 resizing={panelResize.dragging}
                 onTabChange={setPanelTab}
                 onCloseFile={closeFile}
-                onExpandFile={() => setBrowseRef(fileViewRef ?? fileRef)}
+                onExpandFile={() => {
+                  const target = fileViewRef ?? fileRef
+                  if (target) openFileBrowser(target)
+                }}
                 onHide={() => showPanel(false, true)}
                 library={
                   <LibraryPanel
@@ -705,7 +703,7 @@ function AppContent() {
                     error={artifactsError}
                     activeArtifactId={route.view === 'review' ? route.artifactId : null}
                     onOpen={handleOpenArtifact}
-                    onDelete={handleDeleteArtifact}
+                    onDelete={(a) => void handleDeleteArtifact(a)}
                     onOpenTool={handleOpenTool}
                     onRetry={() => {
                       deleteArtifactMutation.reset()
@@ -729,95 +727,7 @@ function AppContent() {
           </div>
         </div>
 
-        {browseRef !== null && (
-          <FileBrowserDialog
-            key={browseRef}
-            initialRef={browseRef}
-            onClose={() => setBrowseRef(null)}
-            onGenerate={(kind, ref) => {
-              setBrowseRef(null)
-              handleGenerateFromRef(kind, ref)
-            }}
-            onAskRef={(ref) => {
-              setBrowseRef(null)
-              handleDraft(`Explain \`${ref}\`: `, false)
-            }}
-            onDock={(ref) => {
-              setBrowseRef(null)
-              if (route.view === 'sources') {
-                preserveFileOnNextRoute()
-                navigate({ view: 'chat', threadId: null })
-              }
-              handleSelectRef(ref)
-            }}
-          />
-        )}
-
-        {generateTool && (
-          <GenerateDialog
-            tool={generateTool}
-            sourceIds={sourceIds}
-            onGenerate={handleGenerate}
-            onClose={() => setGenerateTool(null)}
-          />
-        )}
-
-        <CommandPalette
-          open={paletteOpen}
-          onClose={() => setPaletteOpen(false)}
-          threads={threads}
-          artifacts={artifacts}
-          sources={sources}
-          theme={theme}
-          onNewChat={handleNewChat}
-          onSelectThread={handleSelectThread}
-          onOpenArtifact={handleOpenArtifact}
-          onSelectRef={(ref) => {
-            if (route.view === 'sources') {
-              preserveFileOnNextRoute()
-              navigate({ view: 'chat', threadId: null })
-            }
-            handleSelectRef(ref)
-          }}
-          onOpenTool={handleOpenTool}
-          onOpenSources={handleOpenSources}
-          onTogglePanel={() => {
-            if (panelAvailable) showPanel(!panelVisible)
-          }}
-          onToggleSidebar={() => toggleRail()}
-          onSetTheme={setTheme}
-          onOpenShortcuts={() => setShortcutsOpen(true)}
-        />
-
-        <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-
-        <ConfirmDialog
-          open={pendingDeleteThread !== null}
-          title={
-            pendingDeleteThread
-              ? `Delete "${pendingDeleteThread.title?.trim() || 'Untitled'}"?`
-              : ''
-          }
-          description="This permanently deletes the conversation and its messages. Generated quizzes and decks stay in your library."
-          confirmLabel="Delete"
-          destructive
-          onConfirm={() => void confirmDeleteThread()}
-          onCancel={() => setPendingDeleteThread(null)}
-        />
-
-        <ConfirmDialog
-          open={pendingDelete !== null}
-          title={pendingDelete ? `Delete "${pendingDelete.title}"?` : ''}
-          description={
-            pendingDelete && pendingDelete.attemptCount > 0
-              ? `This will permanently delete the item and its ${pendingDelete.attemptCount} attempts.`
-              : 'This will permanently delete the item from your library.'
-          }
-          confirmLabel="Delete"
-          destructive
-          onConfirm={() => void confirmDeleteArtifact()}
-          onCancel={() => setPendingDelete(null)}
-        />
+        <DialogHost theme={theme} onSetTheme={setTheme} onDraft={handleDraft} />
       </div>
     </Tooltip.Provider>
   )

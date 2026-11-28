@@ -188,7 +188,7 @@ in the same commit that finishes it.
       registers a single listener once and reads the stores when a key is
       pressed. `escapeAction(state)` in `app/shortcuts.logic.ts` gets a unit
       test.
-- [ ] **18** `refactor(web): dialog store and confirm()`. `state/dialogs.ts`
+- [x] **18** `refactor(web): dialog store and confirm()`. `state/dialogs.ts`
       covers the palette, shortcuts, generate and file browser.
       `state/confirm.ts` provides `confirm({ title, description, destructive })`
       returning `Promise<boolean>`. One `app/DialogHost.tsx`. This replaces
