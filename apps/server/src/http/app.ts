@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { isAbsolute, join, resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type {
   AddSourceRequest,
@@ -241,9 +242,17 @@ export function createApp(deps: AppDependencies): Hono {
     }
 
     const reqData: AddSourceRequest = parseResult.data
-    const rootPath = resolve(reqData.path)
+    // The path is typed in a browser that may be on another machine, so a relative path would
+    // silently resolve against the server's working directory. Accept absolute or ~/ paths.
+    const rawPath = reqData.path.trim()
+    const expanded =
+      rawPath === '~' || rawPath.startsWith('~/') ? join(homedir(), rawPath.slice(1)) : rawPath
+    if (!isAbsolute(expanded)) {
+      return c.json({ error: `Use an absolute path (or ~/...): ${rawPath}` }, 400)
+    }
+    const rootPath = resolve(expanded)
     if (!existsSync(rootPath)) {
-      return c.json({ error: `Path does not exist: ${reqData.path}` }, 400)
+      return c.json({ error: `Path does not exist: ${rootPath}` }, 400)
     }
 
     const kind: SourceKind = reqData.kind ?? (existsSync(join(rootPath, '.git')) ? 'git' : 'folder')
@@ -265,6 +274,8 @@ export function createApp(deps: AppDependencies): Hono {
     try {
       await indexSource(deps.db, source)
     } catch (err) {
+      // Don't leave a half-registered source behind.
+      removeSource(deps.db, reqData.id)
       return c.json(
         { error: `Indexing failed: ${err instanceof Error ? err.message : String(err)}` },
         500,

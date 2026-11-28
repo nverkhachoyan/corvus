@@ -272,6 +272,32 @@ describe('HTTP API (app.ts)', () => {
     })
     expect(noPathRes.status).toBe(400)
 
+    const post = (body: unknown) =>
+      app.request('/api/sources', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+
+    // A relative path is refused rather than resolved against the server's cwd
+    const relRes = await post({ id: 'rel', path: 'docs' })
+    expect(relRes.status).toBe(400)
+    expect(((await relRes.json()) as ApiError).error).toMatch(/absolute path/)
+
+    // ~/ is expanded to the home directory (this one doesn't exist)
+    const tildeRes = await post({ id: 'tilde', path: '~/corvus-no-such-dir-xyz' })
+    expect(((await tildeRes.json()) as ApiError).error).toMatch(
+      /^Path does not exist: \/.*\/corvus-no-such-dir-xyz$/,
+    )
+
+    // A file is not a source, and nothing is left registered
+    const otherDir = await makeTempDir('corvus-add-file-')
+    await writeFile(join(otherDir, 'note.md'), '# Note\n')
+    const fileRes = await post({ id: 'a-file', path: join(otherDir, 'note.md') })
+    expect(fileRes.status).toBe(400)
+    expect(((await fileRes.json()) as ApiError).error).toMatch(/Not a directory/)
+    expect((await app.request('/api/sources/a-file/index', { method: 'POST' })).status).toBe(404)
+
     // Successful add
     const addRes = await app.request('/api/sources', {
       method: 'POST',

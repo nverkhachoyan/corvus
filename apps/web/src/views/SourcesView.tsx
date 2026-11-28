@@ -238,7 +238,7 @@ export function SourcesView({ sources, loading, error, onRefresh }: SourcesViewP
                   required
                 />
                 <span className="form-help">
-                  Absolute directory on the server. Sources are always read-only.
+                  Absolute directory on the server (~/ works). Sources are always read-only.
                 </span>
               </div>
 

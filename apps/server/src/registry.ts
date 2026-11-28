@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
 import type { Role, Source, SourceConfig } from './sources/index.ts'
 import { createFolderSource, createGitSource } from './sources/index.ts'
@@ -27,6 +28,15 @@ export async function addSource(
     throw new Error(`Source already exists: ${input.id}`)
   }
   const config = input.config ?? {}
+  let isDir = false
+  try {
+    isDir = statSync(input.rootPath).isDirectory()
+  } catch {
+    throw new Error(`Path does not exist: ${input.rootPath}`)
+  }
+  if (!isDir) {
+    throw new Error(`Not a directory: ${input.rootPath}`)
+  }
   const source = await openSource(input.id, input.kind, input.rootPath, config)
   db.prepare('INSERT INTO sources (id, kind, root_path, config_json) VALUES (?, ?, ?, ?)').run(
     source.id,
