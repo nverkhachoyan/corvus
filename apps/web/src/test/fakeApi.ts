@@ -133,8 +133,15 @@ export function makeProvider(overrides: Partial<ProviderDto> = {}): ProviderDto 
     models: [
       {
         id: 'default',
-        label: 'Default',
+        label: 'Default (Opus 5.5)',
         resolved: 'claude-opus-5-5',
+        efforts: ['low', 'medium', 'high', 'max'],
+        fastMode: true,
+      },
+      {
+        id: 'claude-opus-5-5',
+        label: 'Opus 5.5',
+        note: 'Deep reasoning',
         efforts: ['low', 'medium', 'high', 'max'],
         fastMode: true,
       },

@@ -1,0 +1,256 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import { render } from 'vitest-browser-react'
+import { App } from './App.tsx'
+import {
+  createFakeApi,
+  createSseStream,
+  makeMessage,
+  makeThread,
+  sseResponse,
+} from './test/fakeApi.ts'
+
+describe('Chat streaming', () => {
+  let restoreApi: (() => void) | null = null
+
+  afterEach(() => {
+    restoreApi?.()
+    restoreApi = null
+  })
+
+  it('streams text and tool calls, then collapses tools and shows the model tag on completion', async () => {
+    await page.viewport(1440, 900)
+    const sse = createSseStream()
+    const api = createFakeApi({
+      threads: [makeThread({ id: 't1', title: 'Streaming chat' })],
+      messagesByThread: { t1: [] },
+      onPostTurn: () => sseResponse(sse.stream),
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/chat/t1'
+
+    const screen = await render(<App />)
+    const input = screen.getByRole('textbox', { name: 'Ask Corvus about your study sources' })
+    await input.fill('How does load_buf work?')
+    await screen.getByRole('button', { name: 'Send message' }).click()
+
+    sse.send({
+      type: 'user_message',
+      message: makeMessage({
+        id: 10,
+        threadId: 't1',
+        role: 'user',
+        content: 'How does load_buf work?',
+      }),
+    })
+    sse.send({
+      type: 'event',
+      event: {
+        type: 'tool_call',
+        id: 'tc1',
+        name: 'mcp__corvus__search',
+        input: { query: 'load_buf' },
+      },
+    })
+    sse.send({
+      type: 'event',
+      event: { type: 'tool_result', id: 'tc1', output: '1 hit', isError: false },
+    })
+    sse.send({
+      type: 'event',
+      event: { type: 'tool_call', id: 'tc2', name: 'read', input: { ref: 'sysprog:src/io.c' } },
+    })
+    sse.send({
+      type: 'event',
+      event: { type: 'tool_result', id: 'tc2', output: 'int read_all...', isError: false },
+    })
+
+    // Live tool lines appear while streaming
+    await expect.element(screen.getByText('search "load_buf"')).toBeVisible()
+    await expect.element(screen.getByText('read sysprog:src/io.c')).toBeVisible()
+
+    // Text streams incrementally
+    sse.send({ type: 'event', event: { type: 'text', text: 'It fills the buffer ' } })
+    await expect.element(screen.getByText('It fills the buffer')).toBeVisible()
+    sse.send({ type: 'event', event: { type: 'text', text: 'via read(2).' } })
+    await expect.element(screen.getByText('It fills the buffer via read(2).')).toBeVisible()
+
+    // Finish turn with done + stored assistant message
+    const storedAssistant = makeMessage({
+      id: 11,
+      threadId: 't1',
+      role: 'assistant',
+      content: 'It fills the buffer via read(2).',
+      events: [
+        { type: 'tool_call', id: 'tc1', name: 'mcp__corvus__search', input: { query: 'load_buf' } },
+        { type: 'tool_result', id: 'tc1', output: '1 hit', isError: false },
+        { type: 'tool_call', id: 'tc2', name: 'read', input: { ref: 'sysprog:src/io.c' } },
+        { type: 'tool_result', id: 'tc2', output: 'int read_all...', isError: false },
+      ],
+      model: 'claude-opus-5-5',
+      effort: 'high',
+      fastMode: false,
+    })
+    api.messagesByThread.set('t1', [
+      makeMessage({ id: 10, threadId: 't1', role: 'user', content: 'How does load_buf work?' }),
+      storedAssistant,
+    ])
+    sse.send({ type: 'event', event: { type: 'done', status: 'completed' } })
+    sse.send({ type: 'assistant_message', message: storedAssistant })
+    sse.close()
+
+    // Tools collapse into "Used 2 tools" and model tag appears on the stored message
+    await expect.element(screen.getByRole('button', { name: 'Used 2 tools' })).toBeVisible()
+    await expect.element(screen.getByText('Opus 5.5 · high')).toBeVisible()
+    await expect.element(screen.getByRole('button', { name: 'Send message' })).toBeVisible()
+  })
+
+  it('shows Failed on stream error and Stopped when Stop is clicked', async () => {
+    await page.viewport(1440, 900)
+    let turnCount = 0
+    const firstSse = createSseStream()
+    const secondSse = createSseStream()
+    const api = createFakeApi({
+      threads: [makeThread({ id: 't1', title: 'Error and stop' })],
+      messagesByThread: { t1: [] },
+      onPostTurn: () => {
+        turnCount += 1
+        return sseResponse(turnCount === 1 ? firstSse.stream : secondSse.stream)
+      },
+      onCancelTurn: () => {
+        secondSse.send({ type: 'event', event: { type: 'done', status: 'interrupted' } })
+        secondSse.close()
+        return { cancelled: true }
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/chat/t1'
+
+    const screen = await render(<App />)
+    const input = screen.getByRole('textbox', { name: 'Ask Corvus about your study sources' })
+
+    // 1. Failure
+    await input.fill('Trigger failure')
+    await userEvent.keyboard('{Enter}')
+    firstSse.send({
+      type: 'event',
+      event: { type: 'done', status: 'failed', error: 'CLI crashed' },
+    })
+    firstSse.close()
+    await expect.element(screen.getByRole('alert')).toHaveTextContent('Failed: CLI crashed')
+
+    // 2. Stop
+    await input.fill('Long running question')
+    await userEvent.keyboard('{Enter}')
+    secondSse.send({ type: 'event', event: { type: 'text', text: 'Partial answer…' } })
+    await expect.element(screen.getByText('Partial answer…')).toBeVisible()
+
+    const stopBtn = screen.getByRole('button', { name: 'Stop response' })
+    await expect.element(stopBtn).toBeVisible()
+    await stopBtn.click()
+
+    await expect.element(screen.getByText('Stopped')).toBeVisible()
+    expect(
+      api.calls.some((c) => c.method === 'POST' && c.pathname === '/api/threads/t1/cancel'),
+    ).toBe(true)
+  })
+
+  it('creates a thread from New chat and updates the URL without a loading flash', async () => {
+    await page.viewport(1440, 900)
+    const sse = createSseStream()
+    const api = createFakeApi({
+      onPostTurn: () => sseResponse(sse.stream),
+    })
+    restoreApi = api.install()
+
+    const screen = await render(<App />)
+    await expect.element(screen.getByText('Where am I?')).toBeVisible()
+
+    const input = screen.getByRole('textbox', { name: 'Ask Corvus about your study sources' })
+    await input.fill('Start a brand new thread')
+    await screen.getByRole('button', { name: 'Send message' }).click()
+
+    await expect.element(screen.getByText('Start a brand new thread')).toBeVisible()
+    await expect.element(screen.getByText('Thinking…')).toBeVisible()
+
+    // URL changed to the created thread and never showed Loading conversation…
+    const created = api.threads[0]
+    expect(created).toBeDefined()
+    expect(window.location.hash).toBe(`#/chat/${created?.id}`)
+    expect(document.body.textContent).not.toContain('Loading conversation…')
+    expect(
+      api.calls.some((c) => c.method === 'GET' && c.pathname === `/api/threads/${created?.id}`),
+    ).toBe(false)
+
+    sse.send({ type: 'event', event: { type: 'text', text: 'Hello from new thread.' } })
+    await expect.element(screen.getByText('Hello from new thread.')).toBeVisible()
+    sse.close()
+  })
+
+  it('re-attaches to a running turn when leaving a chat and returning', async () => {
+    await page.viewport(1440, 900)
+    const postSse = createSseStream()
+    const attachSse = createSseStream()
+    let attachCalls = 0
+    const t1 = makeThread({ id: 't1', title: 'Running chat' })
+    const t2 = makeThread({ id: 't2', title: 'Other chat' })
+    const userMsg = makeMessage({ id: 20, threadId: 't1', role: 'user', content: 'Keep running' })
+
+    const api = createFakeApi({
+      threads: [t1, t2],
+      messagesByThread: {
+        t1: [],
+        t2: [makeMessage({ id: 21, threadId: 't2', role: 'assistant', content: 'Idle chat.' })],
+      },
+      onPostTurn: () => {
+        t1.running = true
+        api.messagesByThread.set('t1', [userMsg])
+        return sseResponse(postSse.stream)
+      },
+      onAttachTurn: () => {
+        attachCalls += 1
+        return sseResponse(attachSse.stream)
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/chat/t1'
+
+    const screen = await render(<App />)
+    const input = screen.getByRole('textbox', { name: 'Ask Corvus about your study sources' })
+    await input.fill('Keep running')
+    await userEvent.keyboard('{Enter}')
+
+    postSse.send({ type: 'user_message', message: userMsg })
+    postSse.send({ type: 'event', event: { type: 'text', text: 'Part 1… ' } })
+    await expect.element(screen.getByText('Part 1…')).toBeVisible()
+
+    // Leave for another chat
+    await screen.getByRole('button', { name: /^Other chat/ }).click()
+    await expect.element(screen.getByText('Idle chat.')).toBeVisible()
+
+    // Come back to the running chat -> attaches via GET /api/threads/t1/turn
+    await screen.getByRole('button', { name: /^Running chat/ }).click()
+    await expect.element(screen.getByText('Keep running')).toBeVisible()
+    expect(attachCalls).toBe(1)
+
+    // Replay + finish on the attached stream
+    attachSse.send({ type: 'event', event: { type: 'text', text: 'Part 1… Part 2 done.' } })
+    await expect.element(screen.getByText('Part 1… Part 2 done.')).toBeVisible()
+
+    const finishedAssistant = makeMessage({
+      id: 22,
+      threadId: 't1',
+      role: 'assistant',
+      content: 'Part 1… Part 2 done.',
+      model: 'claude-opus-5-5',
+    })
+    t1.running = false
+    api.messagesByThread.set('t1', [userMsg, finishedAssistant])
+    attachSse.send({ type: 'event', event: { type: 'done', status: 'completed' } })
+    attachSse.send({ type: 'assistant_message', message: finishedAssistant })
+    attachSse.close()
+
+    await expect.element(screen.getByText('Opus 5.5')).toBeVisible()
+    await expect.element(screen.getByRole('button', { name: 'Send message' })).toBeVisible()
+  })
+})

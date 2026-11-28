@@ -113,13 +113,13 @@ in the same commit that finishes it.
   - [x] Esc order: a dialog first, then the panel drawer, then the rail
         drawer, then the open file.
   - [x] Opening a ref opens the File tab. Changing chats closes it.
-- [ ] **5** `test(web): chat streaming`
-  - [ ] Text streams in; tool lines show and collapse to "Used N tools".
-  - [ ] `done` turns the answer into a stored message with a model tag.
-  - [ ] A failure shows `Failed: …`; Stop shows `Stopped`.
-  - [ ] Sending from New chat creates the thread and the URL changes with no
+- [x] **5** `test(web): chat streaming`
+  - [x] Text streams in; tool lines show and collapse to "Used N tools".
+  - [x] `done` turns the answer into a stored message with a model tag.
+  - [x] A failure shows `Failed: …`; Stop shows `Stopped`.
+  - [x] Sending from New chat creates the thread and the URL changes with no
         loading flash.
-  - [ ] Leaving a running chat and coming back attaches to the same turn.
+  - [x] Leaving a running chat and coming back attaches to the same turn.
 - [ ] **6** `test(web): study flows and file line selection`
   - [ ] Quiz: pick, Check, Continue, I don't know, results, Retake missed.
         Keys `1`–`6` and `Enter` work.
