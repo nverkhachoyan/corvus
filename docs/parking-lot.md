@@ -26,8 +26,9 @@ bottom with one line on why they matter.
 - Remote git sources: clone plus scheduled pull.
 - Choosing a different model per task.
 - More harness providers (Codex, Gemini CLI), each after checking vendor terms.
-- New chats started from Generate (Library or file panel) use the Default model;
-  remembering the last model and effort for new chats would keep generation cheap.
+- New chats (including Generate from Review or a fresh chat) use the Default
+  model; remembering the last model and effort for new chats would keep
+  generation cheap.
 - Shuffle quiz choices and card order per attempt, so position isn't memorized.
 - `corvus quiz` / `corvus cards` in the terminal to take artifacts without the web UI.
 - Retake only the questions missed in the last attempt.

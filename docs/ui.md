@@ -42,53 +42,100 @@ lighter for legible text, and filled buttons use `--primary-fill`.
 
 ## Layout
 
-- **Left rail (248px):** "Corvus" wordmark with a small mark, nav (Chat,
-  Sources, Library), a "New chat" button, then the chat threads, newest first,
-  grouped by day (Today, Yesterday, Previous 7 days, Older). Each thread is one
-  line: title and a short age (`5m`, `3h`), or a pulsing dot while it answers.
-  The footer holds the theme switch (System, Light, Dark).
-- **Top bar (48px):** breadcrumb of the current view, and the status ribbon for
-  each git source: `sysprog · main · 40a0210 · clean`, with a bead that is green
-  when the watcher is live.
-- **Main pane:** the current view. The file view opens as a right-hand panel
-  beside the chat when a ref is clicked, so the answer and its evidence are both
-  visible. It opens full width on narrow screens.
+Three columns: what you have (left), what you are doing (centre), and what it
+produced or cites (right).
+
+```
+┌ rail 248 ─────────┬ main ───────────────────┬ panel ─────────────────┐
+│ ◆ Corvus       [✎]│ title             [▣]   │ [Library 2] [main.c ×] │
+│ [Threads|Sources] │                         │ THIS CHAT              │
+│ TODAY             │  chat or Review         │  QUIZ  Ch.6 (v2)       │
+│  Quiz me on…    ● │                         │        8 questions·13% │
+│  What did I do…   │                         │ OTHER CHATS            │
+│ ● sysprog main ±1 │  [composer]             │ [✦ Generate…]          │
+│ THEME  ◐ ☀ ☾      │                         │                        │
+└───────────────────┴─────────────────────────┴────────────────────────┘
+```
+
+- **Left rail (248px):** the "Corvus" wordmark and a New chat icon button,
+  then a **Threads | Sources** tab switch (the choice is remembered in
+  localStorage).
+  - **Threads** lists chats, newest first, grouped by day (Today, Yesterday,
+    Previous 7 days, Older). Each is one line: title and a short age (`5m`,
+    `3h`), or a pulsing dot while it answers. A turn keeps running on the
+    server when you leave its chat; the dot shows where, and the Threads tab
+    itself shows the dot while Sources is open.
+  - **Sources** shows each source as a small card: watcher bead, id, kind,
+    branch · HEAD · uncommitted count, files and chunks, and when it was last
+    indexed, with a re-index button. "Add or remove sources" opens the Sources
+    page.
+  - The footer holds one status line per git source (`● sysprog main 40a0210
+    ±1`, which opens the Sources tab) and the theme switch (System, Light,
+    Dark).
+- **Top bar (48px):** the current chat's title (or `New chat`, or `Sources`).
+  On Review it reads `chat title / artifact title`, and the chat title links
+  back to that chat. On the right, a toggle for the right panel; it shows a dot
+  when a quiz or deck was saved while the Library was out of sight.
+- **Main pane:** Chat, Review or the Sources page.
+- **Right panel** (`clamp(380px, 40%, 640px)`), beside Chat and Review only:
+  - a **Library** tab, always there, with its count;
+  - a **File** tab, named after the file, when a ref is open. It has a close
+    button, and Esc closes it.
+  - The file belongs to the view that opened it: changing chat or view closes
+    it. Whether the panel is open is remembered.
+- **Below 1100px** the panel becomes a drawer over the main pane with a
+  backdrop: closed by default, opened by the toggle or a ref, closed by the
+  backdrop or Esc. **Below 820px** the rail is a drawer too (☰ in the top
+  bar), the panel takes the whole screen, and the composer toolbar shows the
+  provider as a bead with a tooltip so it stays on one line.
 
 ## Views
 
 1. **Chat.** Messages in a single column (max ~760px). User messages sit on the
    right in a soft-primary bubble. Assistant answers render Markdown (tables,
    lists, code) with every `source:path#Lx-y` ref turned into a mono chip that
-   opens the file view at those lines. Tool calls show as one muted line each
+   opens it in the panel's File tab. Tool calls show as one muted line each
    (`→ search "load_buf"`), collapsed into "used 5 tools" once the answer
    arrives. An empty thread shows four suggested prompts as cards ("Where
    am I?", "What did I do this week?", "Review my latest code", "Quiz me on
    this week's work"). The composer is one bordered box at the bottom: the
-   text area, then a toolbar with a provider badge (`Claude Code 2.1.332`), a model
-   picker (the provider's choices, `Default` preselected; saved per thread),
-   an effort picker, a fast toggle, and a round send button that becomes stop
-   while a turn runs. The text area takes focus again when a turn ends. Each answer shows the model that
-   actually produced it as a small mono label. When a turn saves a quiz or deck, the answer
-   shows a soft-primary link to it ("QUIZ · title · Take →").
-2. **Sources.** A table: id, kind, root path, branch and HEAD, file and chunk
-   counts, last indexed, and actions (re-index, remove). "Add source" opens a
-   small form: id, path, ignore globs, role globs.
-3. **File view.** Breadcrumb (`sysprog / exercises / chapter05 / main.c`),
-   line-numbered mono text with the cited range highlighted and scrolled into
-   view, and a header with the ref, **Quiz** and **Cards** buttons (generate on
-   this ref), and a copy button. Read-only.
-4. **Library.** A table of quizzes and decks: kind, title, item count, scope,
-   cited files, model, created (links to the chat that made it), last quiz score,
-   and actions (take/review, delete). A **Generate** form (kind, scope text,
-   optional count) starts a new chat with the request, so generation streams
-   like any answer and can be refined there. Generation always goes through the
-   agent; there is no separate generate endpoint.
-5. **Review** (`#/review/:id`). Header with kind, title, scope, model and age;
-   a `FROM` strip of the cited files with their short versions. A quiz shows
-   every question at once with lettered choices; Submit stores an attempt and
-   reveals right/wrong, explanations and citation chips; past attempt scores are
-   listed below. A deck shows one card at a time: Space reveals the back (with
-   citations), ← / → move between cards. No spaced repetition in v1.
+   text area, then a toolbar with a provider badge (`Claude Code 2.1.332`), a
+   model picker (the provider's choices, `Default` preselected; saved per
+   thread), an effort picker, a fast toggle, and a round send button that
+   becomes stop while a turn runs. The text area takes focus again when a turn
+   ends. Each answer shows the model that actually produced it as a small mono
+   label. When a turn saves a quiz or deck, the answer shows a soft-primary
+   link to it ("QUIZ · title · Take →"), and it appears in the Library tab
+   straight away, under "This chat".
+2. **Library** (panel tab). Quizzes and decks, newest first: those made in the
+   chat in view (or the chat behind the artifact under review) under "This
+   chat", the rest under "Other chats" (or "Recent"). Each row shows kind,
+   title (two lines at most), item count, last quiz score or "not taken", and
+   age; hovering shows the scope. A row opens Review, and the one under review
+   is highlighted. Delete sits on each row (shown on hover or focus) and asks
+   first. At the bottom, **Generate** opens a small form (Quiz | Cards, scope,
+   optional count) that sends the request in the open chat, or in a new chat
+   from Review. Generation always goes through the agent; there is no separate
+   generate endpoint.
+3. **File** (panel tab). The path on the first line (it drops leading folders
+   before the file name when space is short), then the ref and line count with
+   **Quiz**, **Cards** and **Copy ref**. Line-numbered mono text with the cited
+   range highlighted and scrolled into view. Read-only. Quiz and Cards fill in
+   the composer of the open chat ("Make a quiz on sysprog:a.c#L1-9.") so the
+   request can be edited before sending; from Review they open a new chat with
+   it filled in.
+4. **Review** (`#/review/:id`), in the main pane with the panel beside it.
+   Header with kind, title, scope, model and age (linking to its chat); a
+   `FROM` strip of the cited files with their short versions, which open in the
+   File tab. A quiz shows every question at once with lettered choices; Submit
+   stores an attempt and reveals right/wrong, explanations and citation chips;
+   past attempt scores are listed below. A deck shows one card at a time: Space
+   reveals the back (with citations), ← / → move between cards. No spaced
+   repetition in v1. Leaving goes back to the chat that made it.
+5. **Sources** (`#/sources`), for the rare changes. A table: id, kind, root
+   path, branch and HEAD, file and chunk counts, last indexed, and actions
+   (re-index, remove). "Add source" opens a small form: id, path, ignore globs,
+   role globs. The right panel is hidden here.
 
 ## Not in the UI (v1)
 

@@ -178,9 +178,11 @@ attempts    id, artifact_id, answers_json, score, created_at
 
 ## Web (milestone 2)
 
-React + Vite, built and served by the server. Four views: **Sources**, **Chat**,
-**Library** (artifacts) and **Review** (take a quiz, flip cards). Citations open
-the cited lines in a source viewer.
+React + Vite, built and served by the server. Chat and Review (take a quiz,
+flip cards) fill the main pane, with a right panel holding the **Library**
+(artifacts) and the cited lines of an open ref; the rail switches between
+threads and sources, and a Sources page adds and removes them. See
+[ui.md](ui.md).
 
 A `packages/shared` workspace for zod schemas and API types is created when the
 web app first needs them.
