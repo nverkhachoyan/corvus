@@ -2,7 +2,7 @@ import { Select } from '@base-ui/react/select'
 import type { AddSourceRequest, IndexResultDto, Role, SourceDto } from '@corvus/shared'
 import { Check, ChevronDown, FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { addSource, reindexSource, removeSource } from '../../api/client.ts'
+import { useAddSource, useReindexSource, useRemoveSource } from '../../api/sources.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
 import { ConfirmDialog } from '../../ui/ConfirmDialog.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
@@ -76,32 +76,21 @@ export function SourcesView({
   const [kind, setKind] = useState<'' | 'git' | 'folder'>('')
   const [ignoreText, setIgnoreText] = useState('')
   const [rolesText, setRolesText] = useState('')
-  const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [errorField, setErrorField] = useState<'id' | 'path' | 'roles' | null>(null)
   const idInputRef = useRef<HTMLInputElement | null>(null)
 
-  const [busyActions, setBusyActions] = useState<ReadonlyMap<string, 'reindex' | 'remove'>>(
-    () => new Map(),
-  )
+  const addMutation = useAddSource()
+  const reindexMutation = useReindexSource()
+  const removeMutation = useRemoveSource()
+  const submitting = addMutation.isPending
+
   const [pendingRemove, setPendingRemove] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null)
 
   useEffect(() => {
     if (formOpen) idInputRef.current?.focus()
   }, [formOpen])
-
-  function setBusy(sourceId: string, action: 'reindex' | 'remove' | null): void {
-    setBusyActions((prev) => {
-      const next = new Map(prev)
-      if (action) {
-        next.set(sourceId, action)
-      } else {
-        next.delete(sourceId)
-      }
-      return next
-    })
-  }
 
   async function handleAddSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
@@ -143,9 +132,8 @@ export function SourcesView({
       payload.roles = parsedRoles.roles
     }
 
-    setSubmitting(true)
     try {
-      const created = await addSource(payload)
+      const created = await addMutation.mutateAsync(payload)
       setId('')
       setPath('')
       setKind('')
@@ -153,28 +141,21 @@ export function SourcesView({
       setRolesText('')
       setFormOpen(false)
       setNotice({ kind: 'info', text: `Added source "${created.id}".` })
-      await onRefresh()
     } catch (err: unknown) {
       setFormError(err instanceof Error ? err.message : 'Failed to add source')
-    } finally {
-      setSubmitting(false)
     }
   }
 
   async function handleReindex(sourceId: string): Promise<void> {
     setNotice(null)
-    setBusy(sourceId, 'reindex')
     try {
-      const result = await reindexSource(sourceId)
+      const result = await reindexMutation.mutateAsync(sourceId)
       setNotice({ kind: 'info', text: formatIndexSummary(sourceId, result) })
-      await onRefresh()
     } catch (err: unknown) {
       setNotice({
         kind: 'error',
         text: err instanceof Error ? err.message : `Failed to re-index ${sourceId}`,
       })
-    } finally {
-      setBusy(sourceId, null)
     }
   }
 
@@ -188,18 +169,14 @@ export function SourcesView({
     setPendingRemove(null)
 
     setNotice(null)
-    setBusy(sourceId, 'remove')
     try {
-      await removeSource(sourceId)
+      await removeMutation.mutateAsync(sourceId)
       setNotice({ kind: 'info', text: `Removed source "${sourceId}".` })
-      await onRefresh()
     } catch (err: unknown) {
       setNotice({
         kind: 'error',
         text: err instanceof Error ? err.message : `Failed to remove ${sourceId}`,
       })
-    } finally {
-      setBusy(sourceId, null)
     }
   }
 
@@ -435,7 +412,12 @@ export function SourcesView({
                 </thead>
                 <tbody>
                   {sources.map((source) => {
-                    const busyAction = busyActions.get(source.id) ?? null
+                    const busyAction =
+                      reindexMutation.isPending && reindexMutation.variables === source.id
+                        ? 'reindex'
+                        : removeMutation.isPending && removeMutation.variables === source.id
+                          ? 'remove'
+                          : null
                     const isBusy = busyAction !== null
                     return (
                       <tr key={source.id}>

@@ -161,7 +161,7 @@ in the same commit that finishes it.
       `useFile(ref)` and `useDirectory(ref)` serve FilePanel, the RefChip
       preview and FileBrowserDialog. Drop RefChip's module cache. Keep the
       highlighted-lines memo.
-- [ ] **13** `refactor(web): palette search and Sources actions`. The search
+- [x] **13** `refactor(web): palette search and Sources actions`. The search
       query is keyed on the debounced text, using the `signal`. Add, re-index
       and remove become mutations, and their pending state replaces
       `busyActions`.

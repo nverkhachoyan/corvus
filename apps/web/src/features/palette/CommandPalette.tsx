@@ -1,11 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
-import type {
-  ArtifactKind,
-  ArtifactSummaryDto,
-  SearchHitDto,
-  SourceDto,
-  ThreadDto,
-} from '@corvus/shared'
+import type { ArtifactKind, ArtifactSummaryDto, SourceDto, ThreadDto } from '@corvus/shared'
 import {
   Database,
   FileCode2,
@@ -23,7 +17,7 @@ import {
   Sun,
 } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { searchSources } from '../../api/client.ts'
+import { useSourceSearch } from '../../api/search.ts'
 import { describeScope, formatScore } from '../../lib/artifacts.ts'
 import { shortRefLabel } from '../../lib/refs.ts'
 import type { ThemePreference } from '../../lib/theme.ts'
@@ -108,51 +102,37 @@ export function CommandPalette({
   onOpenShortcuts,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
-  const [searchHits, setSearchHits] = useState<SearchHitDto[]>([])
-  const [searching, setSearching] = useState(false)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (!open) {
       setQuery('')
+      setDebouncedQuery('')
       setActiveIndex(0)
-      setSearchHits([])
-      setSearching(false)
     }
   }, [open])
 
-  // Debounced live FTS5 search across registered sources when query >= 2 chars.
+  const trimmedQuery = query.trim()
+  const searchEligible = open && trimmedQuery.length >= 2 && sources.length > 0
+
+  // Debounce FTS5 search text so the query key updates after a short pause.
   useEffect(() => {
-    if (!open) return
-    const trimmed = query.trim()
-    if (trimmed.length < 2 || sources.length === 0) {
-      setSearchHits([])
-      setSearching(false)
+    if (!searchEligible) {
+      setDebouncedQuery('')
       return
     }
-
-    const controller = new AbortController()
-    setSearching(true)
     const timer = window.setTimeout(() => {
-      searchSources({ query: trimmed, limit: 8 }, controller.signal)
-        .then((hits) => {
-          setSearchHits(hits)
-          setSearching(false)
-        })
-        .catch((err: unknown) => {
-          if (err instanceof DOMException && err.name === 'AbortError') return
-          setSearchHits([])
-          setSearching(false)
-        })
+      setDebouncedQuery(trimmedQuery)
     }, 160)
+    return () => window.clearTimeout(timer)
+  }, [searchEligible, trimmedQuery])
 
-    return () => {
-      window.clearTimeout(timer)
-      controller.abort()
-    }
-  }, [open, query, sources.length])
+  const searchQuery = useSourceSearch(debouncedQuery, searchEligible)
+  const searchHits = searchEligible ? (searchQuery.data ?? []) : []
+  const searching = searchEligible && (debouncedQuery !== trimmedQuery || searchQuery.isFetching)
 
   const items = useMemo<PaletteItem[]>(() => {
     const needle = query.trim().toLowerCase()
