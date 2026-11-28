@@ -23,3 +23,5 @@ as the study repo moves on.
 ## Sets
 
 - [`sysprog.yaml`](sysprog.yaml): the author's systems-programming study repo.
+
+Results of each run are kept in [`results/`](results/).

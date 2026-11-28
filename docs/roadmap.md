@@ -9,7 +9,7 @@ real study repo. A milestone is not done until its test passes.
 - [x] First eval question set
 - [x] Workspace tooling: pnpm, TypeScript, Biome, `pnpm check`
 
-## Milestone 1: Sources, index and tools from a CLI ← current
+## Milestone 1: Sources, index and tools from a CLI ✅
 
 **Done test:** from a terminal, `search` and `read` return correct, current
 results for the study repo, including a file edited seconds earlier, and
@@ -26,9 +26,13 @@ Agenda (one commit or a few per item):
 - [x] watcher: re-index changed paths live; catch-up scan on startup
 - [x] CLI: `corvus source add|list`, `corvus index`, `corvus search`,
       `corvus read`, `corvus changes`
-- [ ] Run the search side of `evals/sysprog.yaml` by hand; record results
+- [x] Run the search side of `evals/sysprog.yaml` by hand; record results
+      ([results](../evals/results/2026-11-27-m1-search.md))
 
-## Milestone 2: Agent chat
+Done test passed 2026-11-27: with `corvus watch` running, a new file in the study
+repo was searchable about 0.4 s after it was written, edits and deletes likewise.
+
+## Milestone 2: Agent chat ← current
 
 **Done test:** most eval questions cite the right files, and a new chat
 mentions the latest work without being asked.
