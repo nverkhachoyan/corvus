@@ -34,9 +34,9 @@ describe('artifact formatting', () => {
   })
 })
 
-describe('library routes', () => {
-  it('round-trips library and review routes', () => {
-    expect(parseHash('#/library')).toEqual({ view: 'library' })
+describe('review routes', () => {
+  it('round-trips review routes; the old library route opens a new chat', () => {
+    expect(parseHash('#/library')).toEqual({ view: 'chat', threadId: null })
     expect(parseHash(`#/review/${ID}`)).toEqual({ view: 'review', artifactId: ID })
     expect(formatRoute({ view: 'review', artifactId: ID })).toBe(`#/review/${ID}`)
     expect(parseHash('#/review/')).toEqual({ view: 'chat', threadId: null })

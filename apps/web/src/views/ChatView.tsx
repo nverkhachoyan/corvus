@@ -29,6 +29,8 @@ type ChatViewProps = {
   onTurnFinished: () => void
   onThreadTitleChange: (title: string | null) => void
   onOpenArtifact: (artifactId: string) => void
+  /** A turn saved a quiz or deck; the library should refresh. */
+  onArtifactsChanged: () => void
   /** A message to send as soon as a new chat opens (e.g. a Generate request). */
   pendingPrompt: { id: number; text: string } | null
   onPendingPromptSent: () => void
@@ -103,6 +105,7 @@ export function ChatView({
   onTurnFinished,
   onThreadTitleChange,
   onOpenArtifact,
+  onArtifactsChanged,
   pendingPrompt,
   onPendingPromptSent,
 }: ChatViewProps) {
@@ -443,6 +446,12 @@ export function ChatView({
     onPendingPromptSent()
     void handleSend(pendingPrompt.text)
   }, [pendingPrompt, threadId, handleSend, onPendingPromptSent])
+
+  // Refresh the library as soon as a running turn saves something, not only when it ends.
+  const liveSavedCount = savedArtifacts(liveTurn.events).length
+  useEffect(() => {
+    if (liveSavedCount > 0) onArtifactsChanged()
+  }, [liveSavedCount, onArtifactsChanged])
 
   const hasLiveDraft =
     liveTurn.streaming ||

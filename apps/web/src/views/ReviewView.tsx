@@ -17,7 +17,10 @@ type ReviewViewProps = RefProps & {
   artifactId: string
   onTitleChange: (title: string | null) => void
   onOpenThread: (threadId: string) => void
+  /** Leaves Review: to the chat that made the artifact, or a new chat. */
   onBack: () => void
+  /** An attempt was stored, so the library's last score changed. */
+  onAttemptSubmitted: () => void
 }
 
 const NO_SOURCES: readonly string[] = []
@@ -58,6 +61,7 @@ export function ReviewView({
   onTitleChange,
   onOpenThread,
   onBack,
+  onAttemptSubmitted,
 }: ReviewViewProps) {
   const [artifact, setArtifact] = useState<ArtifactDto | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -97,7 +101,7 @@ export function ReviewView({
           <div>
             <button type="button" className="btn btn--ghost" onClick={onBack}>
               <ArrowLeft size={14} aria-hidden="true" />
-              <span>Library</span>
+              <span>Back to chat</span>
             </button>
           </div>
         </div>
@@ -172,7 +176,10 @@ export function ReviewView({
             artifactId={artifact.id}
             questions={artifact.payload.questions}
             attempts={artifact.attempts}
-            onSubmitted={() => load()}
+            onSubmitted={() => {
+              void load()
+              onAttemptSubmitted()
+            }}
             {...refProps}
           />
         ) : (

@@ -1,11 +1,10 @@
 import type { ArtifactKind, FileDto } from '@corvus/shared'
-import { Check, Copy, Layers, ListChecks, X } from 'lucide-react'
+import { Check, Copy, Layers, ListChecks } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getFile } from '../api.ts'
 
 type FilePanelProps = {
   refString: string
-  onClose: () => void
   /** Ask the agent for a quiz or flashcards on this ref. */
   onGenerate: (kind: ArtifactKind, ref: string) => void
 }
@@ -26,23 +25,13 @@ function toNumberedLines(text: string): NumberedLine[] {
   return result
 }
 
-export function FilePanel({ refString, onClose, onGenerate }: FilePanelProps) {
+export function FilePanel({ refString, onGenerate }: FilePanelProps) {
   const [file, setFile] = useState<FileDto | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const firstHighlightedRef = useRef<HTMLDivElement | null>(null)
   const copyTimeoutRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -108,7 +97,7 @@ export function FilePanel({ refString, onClose, onGenerate }: FilePanelProps) {
   }, [file, refString])
 
   return (
-    <aside className="file-panel" aria-label="File viewer">
+    <section className="file-panel" aria-label="File viewer">
       <header className="file-panel-header">
         <div className="file-panel-meta">
           <nav className="file-breadcrumb mono" aria-label="File path">
@@ -166,15 +155,6 @@ export function FilePanel({ refString, onClose, onGenerate }: FilePanelProps) {
             )}
             <span>{copied ? 'Copied' : 'Copy ref'}</span>
           </button>
-          <button
-            type="button"
-            className="btn btn--ghost btn--icon"
-            onClick={onClose}
-            aria-label="Close file viewer"
-            title="Close (Esc)"
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
         </div>
       </header>
 
@@ -222,6 +202,6 @@ export function FilePanel({ refString, onClose, onGenerate }: FilePanelProps) {
           </section>
         )}
       </div>
-    </aside>
+    </section>
   )
 }

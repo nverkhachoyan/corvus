@@ -1,23 +1,34 @@
-import type { ArtifactKind, StatusDto, ThreadDto } from '@corvus/shared'
-import { Bird, Database, Library, Menu, MessageSquare, Plus, X } from 'lucide-react'
+import type { ArtifactKind, ArtifactSummaryDto, StatusDto, ThreadDto } from '@corvus/shared'
+import { Bird, Database, Menu, MessageSquare, PanelRight, Plus, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getStatus, listThreads } from './api.ts'
+import { deleteArtifact, getStatus, listArtifacts, listThreads } from './api.ts'
 import { FilePanel } from './components/FilePanel.tsx'
+import { LibraryPanel } from './components/LibraryPanel.tsx'
+import { type PanelTab, SidePanel } from './components/SidePanel.tsx'
 import { StatusRibbon } from './components/StatusRibbon.tsx'
 import { ThemeSwitch } from './components/ThemeSwitch.tsx'
 import { ThreadList } from './components/ThreadList.tsx'
 import { generatePrompt } from './lib/artifacts.ts'
-import { useHashRoute } from './lib/router.ts'
+import { formatRoute, useHashRoute } from './lib/router.ts'
+import { readStored, useMediaQuery, writeStored } from './lib/storage.ts'
 import { useTheme } from './lib/theme.ts'
 import { ChatView } from './views/ChatView.tsx'
-import { LibraryView } from './views/LibraryView.tsx'
 import { ReviewView } from './views/ReviewView.tsx'
 import { SourcesView } from './views/SourcesView.tsx'
 
-const VIEW_LABEL = { chat: 'Chat', sources: 'Sources', library: 'Library', review: 'Library' }
-
 const STATUS_POLL_MS = 10_000
 const THREADS_POLL_MS = 3_000
+const PANEL_STORAGE_KEY = 'corvus.panel'
+/** Below this width the panel overlays the main view as a drawer. Matches styles.css. */
+const DRAWER_QUERY = '(max-width: 1100px)'
+
+function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error ? err.message : fallback
+}
+
+function isAbort(err: unknown): boolean {
+  return err instanceof DOMException && err.name === 'AbortError'
+}
 
 export function App() {
   const [route, navigate] = useHashRoute()
@@ -31,40 +42,91 @@ export function App() {
   const threadsRef = useRef<ThreadDto[]>([])
   threadsRef.current = threads
 
+  const [artifacts, setArtifacts] = useState<ArtifactSummaryDto[]>([])
+  const [artifactsLoading, setArtifactsLoading] = useState(true)
+  const [artifactsError, setArtifactsError] = useState<string | null>(null)
+  const [unseenArtifacts, setUnseenArtifacts] = useState(false)
+  const knownArtifactIdsRef = useRef<ReadonlySet<string> | null>(null)
+
   const [activeThreadTitle, setActiveThreadTitle] = useState<string | null>(null)
-  const [selectedRef, setSelectedRef] = useState<string | null>(null)
-  const [railOpen, setRailOpen] = useState(false)
   const [reviewTitle, setReviewTitle] = useState<string | null>(null)
+  const [railOpen, setRailOpen] = useState(false)
   const [pendingPrompt, setPendingPrompt] = useState<{ id: number; text: string } | null>(null)
+
+  // The right panel. Docked on wide screens (open state remembered), a drawer below 1100px.
+  const drawerMode = useMediaQuery(DRAWER_QUERY)
+  const [panelOpen, setPanelOpen] = useState(
+    () => !window.matchMedia(DRAWER_QUERY).matches && readStored(PANEL_STORAGE_KEY) !== 'closed',
+  )
+  const [panelTab, setPanelTab] = useState<PanelTab>('library')
+  const [fileRef, setFileRef] = useState<string | null>(null)
+  const libraryVisibleRef = useRef(false)
+  libraryVisibleRef.current = panelOpen && (panelTab === 'library' || fileRef === null)
+
+  useEffect(() => {
+    setPanelOpen(drawerMode ? false : readStored(PANEL_STORAGE_KEY) !== 'closed')
+  }, [drawerMode])
+
+  const showPanel = useCallback(
+    (open: boolean) => {
+      setPanelOpen(open)
+      if (!drawerMode) writeStored(PANEL_STORAGE_KEY, open ? 'open' : 'closed')
+    },
+    [drawerMode],
+  )
+
+  // A file belongs to the view that opened it: leaving the view closes it.
+  const routeKey = formatRoute(route)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the view changes
+  useEffect(() => {
+    setFileRef(null)
+    setPanelTab('library')
+    if (drawerMode) setPanelOpen(false)
+  }, [routeKey])
 
   const fetchStatus = useCallback(async (signal?: AbortSignal) => {
     try {
-      const next = await getStatus(signal)
-      setStatus(next)
+      setStatus(await getStatus(signal))
       setStatusError(null)
       setStatusLoaded(true)
     } catch (err: unknown) {
-      if (err instanceof DOMException && err.name === 'AbortError') return
-      setStatusError(err instanceof Error ? err.message : 'Unable to reach Corvus server')
+      if (isAbort(err)) return
+      setStatusError(errorMessage(err, 'Unable to reach Corvus server'))
       setStatusLoaded(true)
     }
   }, [])
 
   const fetchThreads = useCallback(async (signal?: AbortSignal) => {
     try {
-      const next = await listThreads(signal)
-      setThreads(next)
-      setThreadsLoading(false)
+      setThreads(await listThreads(signal))
     } catch (err: unknown) {
-      if (err instanceof DOMException && err.name === 'AbortError') return
-      setThreadsLoading(false)
+      if (isAbort(err)) return
     }
+    setThreadsLoading(false)
+  }, [])
+
+  const fetchArtifacts = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const next = await listArtifacts(signal)
+      const known = knownArtifactIdsRef.current
+      if (known && !libraryVisibleRef.current && next.some((a) => !known.has(a.id))) {
+        setUnseenArtifacts(true)
+      }
+      knownArtifactIdsRef.current = new Set(next.map((a) => a.id))
+      setArtifacts(next)
+      setArtifactsError(null)
+    } catch (err: unknown) {
+      if (isAbort(err)) return
+      setArtifactsError(errorMessage(err, 'Failed to load the library'))
+    }
+    setArtifactsLoading(false)
   }, [])
 
   useEffect(() => {
     const controller = new AbortController()
     void fetchStatus(controller.signal)
     void fetchThreads(controller.signal)
+    void fetchArtifacts(controller.signal)
 
     const intervalId = window.setInterval(() => {
       void fetchStatus()
@@ -79,20 +141,25 @@ export function App() {
       window.clearInterval(intervalId)
       window.clearInterval(threadsIntervalId)
     }
-  }, [fetchStatus, fetchThreads])
+  }, [fetchStatus, fetchThreads, fetchArtifacts])
+
+  const libraryVisible = panelOpen && (panelTab === 'library' || fileRef === null)
+  useEffect(() => {
+    if (libraryVisible) setUnseenArtifacts(false)
+  }, [libraryVisible])
 
   const sources = status?.sources ?? []
   const providers = status?.providers ?? []
   const sourceIds = useMemo(() => sources.map((s) => s.id), [sources])
 
-  const activeThreadId = route.view === 'chat' ? route.threadId : null
-
-  const currentThreadTitle = useMemo(() => {
-    if (route.view === 'review') return reviewTitle
-    if (route.view !== 'chat' || !route.threadId) return null
-    const fromList = threads.find((t) => t.id === route.threadId)?.title
-    return activeThreadTitle ?? fromList ?? 'Untitled'
-  }, [route, threads, activeThreadTitle, reviewTitle])
+  const reviewedArtifact =
+    route.view === 'review' ? artifacts.find((a) => a.id === route.artifactId) : undefined
+  /** The chat in context: the open thread, or the one that made the artifact under review. */
+  const contextThreadId =
+    route.view === 'chat' ? route.threadId : (reviewedArtifact?.threadId ?? null)
+  const contextThreadTitle = contextThreadId
+    ? threads.find((t) => t.id === contextThreadId)?.title?.trim() || 'Untitled'
+    : null
 
   const handleThreadCreated = useCallback(
     (created: ThreadDto) => {
@@ -105,7 +172,8 @@ export function App() {
   const handleTurnFinished = useCallback(() => {
     void fetchThreads()
     void fetchStatus()
-  }, [fetchThreads, fetchStatus])
+    void fetchArtifacts()
+  }, [fetchThreads, fetchStatus, fetchArtifacts])
 
   const handleSelectThread = useCallback(
     (threadId: string) => {
@@ -125,14 +193,30 @@ export function App() {
     setRailOpen(false)
   }, [navigate])
 
-  const handleOpenLibrary = useCallback(() => {
-    navigate({ view: 'library' })
-    setRailOpen(false)
-  }, [navigate])
-
   const handleOpenArtifact = useCallback(
     (artifactId: string) => navigate({ view: 'review', artifactId }),
     [navigate],
+  )
+
+  const handleLeaveReview = useCallback(() => {
+    navigate({ view: 'chat', threadId: reviewedArtifact?.threadId ?? null })
+  }, [navigate, reviewedArtifact])
+
+  const handleDeleteArtifact = useCallback(
+    async (artifact: ArtifactSummaryDto) => {
+      const extra = artifact.attemptCount > 0 ? ` and its ${artifact.attemptCount} attempts` : ''
+      if (!window.confirm(`Delete "${artifact.title}"${extra}?`)) return
+      try {
+        await deleteArtifact(artifact.id)
+        if (route.view === 'review' && route.artifactId === artifact.id) {
+          navigate({ view: 'chat', threadId: artifact.threadId })
+        }
+      } catch (err: unknown) {
+        setArtifactsError(errorMessage(err, 'Failed to delete'))
+      }
+      await fetchArtifacts()
+    },
+    [route, navigate, fetchArtifacts],
   )
 
   const handleGenerate = useCallback(
@@ -151,12 +235,35 @@ export function App() {
   const handlePendingPromptSent = useCallback(() => setPendingPrompt(null), [])
 
   const handleSelectRef = useCallback((ref: string) => {
-    setSelectedRef(ref)
+    setFileRef(ref)
+    setPanelTab('file')
+    setPanelOpen(true)
   }, [])
 
-  const handleCloseFilePanel = useCallback(() => {
-    setSelectedRef(null)
+  const handleCloseFile = useCallback(() => {
+    setFileRef(null)
+    setPanelTab('library')
   }, [])
+
+  const panelAvailable = route.view !== 'sources'
+  const panelVisible = panelAvailable && panelOpen
+
+  // Esc closes the drawer on narrow screens, otherwise the open file.
+  useEffect(() => {
+    if (!panelVisible) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (drawerMode) setPanelOpen(false)
+      else if (panelTab === 'file' && fileRef !== null) handleCloseFile()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [panelVisible, drawerMode, panelTab, fileRef, handleCloseFile])
+
+  const chatTitle =
+    route.view === 'chat' && route.threadId
+      ? (activeThreadTitle ?? contextThreadTitle ?? 'Untitled')
+      : null
 
   return (
     <div className="app-shell">
@@ -190,7 +297,7 @@ export function App() {
         <nav className="rail-nav" aria-label="Main navigation">
           <button
             type="button"
-            className={route.view === 'chat' ? 'nav-item nav-item--active' : 'nav-item'}
+            className={route.view !== 'sources' ? 'nav-item nav-item--active' : 'nav-item'}
             aria-current={route.view === 'chat' ? 'page' : undefined}
             onClick={handleNewChat}
           >
@@ -206,19 +313,6 @@ export function App() {
             <Database size={15} aria-hidden="true" />
             <span>Sources</span>
           </button>
-          <button
-            type="button"
-            className={
-              route.view === 'library' || route.view === 'review'
-                ? 'nav-item nav-item--active'
-                : 'nav-item'
-            }
-            aria-current={route.view === 'library' ? 'page' : undefined}
-            onClick={handleOpenLibrary}
-          >
-            <Library size={15} aria-hidden="true" />
-            <span>Library</span>
-          </button>
         </nav>
 
         <div className="rail-action">
@@ -231,7 +325,7 @@ export function App() {
         <div className="rail-threads">
           <ThreadList
             threads={threads}
-            activeThreadId={activeThreadId}
+            activeThreadId={contextThreadId}
             loading={threadsLoading}
             onSelectThread={handleSelectThread}
           />
@@ -256,31 +350,63 @@ export function App() {
             </button>
 
             <nav className="breadcrumb" aria-label="Current location">
-              {route.view === 'review' ? (
-                <button
-                  type="button"
-                  className="breadcrumb-root link-button"
-                  onClick={handleOpenLibrary}
-                >
-                  Library
-                </button>
-              ) : (
-                <span className="breadcrumb-root">{VIEW_LABEL[route.view]}</span>
-              )}
-              {(route.view === 'chat' || route.view === 'review') && currentThreadTitle && (
+              {route.view === 'sources' ? (
+                <span className="breadcrumb-root">Sources</span>
+              ) : route.view === 'review' ? (
                 <>
-                  <span className="breadcrumb-sep" aria-hidden="true">
-                    /
-                  </span>
-                  <span className="breadcrumb-leaf" title={currentThreadTitle}>
-                    {currentThreadTitle}
-                  </span>
+                  {contextThreadId && contextThreadTitle ? (
+                    <button
+                      type="button"
+                      className="breadcrumb-link link-button"
+                      title={`Back to “${contextThreadTitle}”`}
+                      onClick={handleLeaveReview}
+                    >
+                      {contextThreadTitle}
+                    </button>
+                  ) : (
+                    <span className="breadcrumb-root">Review</span>
+                  )}
+                  {reviewTitle && (
+                    <>
+                      <span className="breadcrumb-sep" aria-hidden="true">
+                        /
+                      </span>
+                      <span className="breadcrumb-leaf" title={reviewTitle}>
+                        {reviewTitle}
+                      </span>
+                    </>
+                  )}
                 </>
+              ) : (
+                <span className="breadcrumb-root breadcrumb-title" title={chatTitle ?? undefined}>
+                  {chatTitle ?? 'New chat'}
+                </span>
               )}
             </nav>
           </div>
 
-          <StatusRibbon sources={sources} onOpenSources={handleOpenSources} />
+          <div className="top-bar-right">
+            <StatusRibbon sources={sources} onOpenSources={handleOpenSources} />
+            {panelAvailable && (
+              <button
+                type="button"
+                className={
+                  panelVisible
+                    ? 'btn btn--ghost btn--icon btn--toggled'
+                    : 'btn btn--ghost btn--icon'
+                }
+                aria-pressed={panelVisible}
+                aria-label="Library and file panel"
+                title={panelVisible ? 'Hide panel' : 'Show Library'}
+                onClick={() => showPanel(!panelVisible)}
+              >
+                <PanelRight size={16} aria-hidden="true" />
+                {unseenArtifacts && !panelVisible && (
+                  <span className="toggle-dot" aria-hidden="true" />
+                )}
+              </button>
+            )}
+          </div>
         </header>
 
         <div className="workspace">
@@ -291,30 +417,26 @@ export function App() {
                 sourceIds={sourceIds}
                 providers={providers}
                 statusLoaded={statusLoaded}
-                activeRef={selectedRef}
+                activeRef={fileRef}
                 onSelectRef={handleSelectRef}
                 onThreadCreated={handleThreadCreated}
                 onTurnFinished={handleTurnFinished}
                 onThreadTitleChange={setActiveThreadTitle}
                 onOpenArtifact={handleOpenArtifact}
+                onArtifactsChanged={fetchArtifacts}
                 pendingPrompt={pendingPrompt}
                 onPendingPromptSent={handlePendingPromptSent}
-              />
-            ) : route.view === 'library' ? (
-              <LibraryView
-                onOpen={handleOpenArtifact}
-                onOpenThread={handleSelectThread}
-                onGenerate={handleGenerate}
               />
             ) : route.view === 'review' ? (
               <ReviewView
                 artifactId={route.artifactId}
                 sourceIds={sourceIds}
-                activeRef={selectedRef}
+                activeRef={fileRef}
                 onSelectRef={handleSelectRef}
                 onTitleChange={setReviewTitle}
                 onOpenThread={handleSelectThread}
-                onBack={handleOpenLibrary}
+                onBack={handleLeaveReview}
+                onAttemptSubmitted={fetchArtifacts}
               />
             ) : (
               <SourcesView
@@ -326,11 +448,41 @@ export function App() {
             )}
           </main>
 
-          {selectedRef !== null && (
-            <FilePanel
-              refString={selectedRef}
-              onClose={handleCloseFilePanel}
-              onGenerate={handleGenerateFromRef}
+          {panelVisible && drawerMode && (
+            <button
+              type="button"
+              className="panel-backdrop"
+              aria-label="Hide panel"
+              onClick={() => setPanelOpen(false)}
+            />
+          )}
+          {panelVisible && (
+            <SidePanel
+              tab={panelTab}
+              fileRef={fileRef}
+              artifactCount={artifacts.length}
+              unseen={unseenArtifacts}
+              onTabChange={setPanelTab}
+              onCloseFile={handleCloseFile}
+              onHide={() => showPanel(false)}
+              library={
+                <LibraryPanel
+                  artifacts={artifacts}
+                  loading={artifactsLoading}
+                  error={artifactsError}
+                  contextThreadId={contextThreadId}
+                  activeArtifactId={route.view === 'review' ? route.artifactId : null}
+                  generateHint="Runs as a new chat, so you can watch it work."
+                  onOpen={handleOpenArtifact}
+                  onDelete={handleDeleteArtifact}
+                  onGenerate={handleGenerate}
+                />
+              }
+              file={
+                fileRef !== null && (
+                  <FilePanel refString={fileRef} onGenerate={handleGenerateFromRef} />
+                )
+              }
             />
           )}
         </div>
