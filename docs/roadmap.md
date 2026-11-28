@@ -117,7 +117,7 @@ selection.
 
 - [x] Phase A: docs and tests before refactoring
 - [x] Phase B: folder layout (`app/`, `api/`, `features/`, `ui/`)
-- [ ] Phase C: server data on TanStack Query
+- [x] Phase C: server data on TanStack Query
 - [ ] Phase D: UI state in zustand stores and split shell
 - [ ] Phase E: large components and `*.logic.ts` splits
 - [ ] Phase F: co-located feature CSS in cascade layers; remove `styles.css`

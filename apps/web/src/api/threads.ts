@@ -1,6 +1,6 @@
-import type { ThreadDetailDto, ThreadDto } from '@corvus/shared'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { deleteThread, listThreads, updateThread } from './client.ts'
+import type { MessageDto, ThreadDetailDto, ThreadDto } from '@corvus/shared'
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { deleteThread, getThread, listThreads, updateThread } from './client.ts'
 import { queryKeys } from './keys.ts'
 
 const THREADS_POLL_MS = 3_000
@@ -12,6 +12,56 @@ export function useThreads() {
     refetchOnWindowFocus: true,
     refetchInterval: (query) =>
       query.state.data?.some((t) => t.running) ? THREADS_POLL_MS : false,
+  })
+}
+
+export function useThreadDetail(id: string | null) {
+  return useQuery({
+    queryKey: queryKeys.thread(id ?? ''),
+    queryFn: ({ signal }) => getThread(id ?? '', signal),
+    enabled: id !== null,
+    staleTime: Number.POSITIVE_INFINITY,
+  })
+}
+
+export function seedThreadDetail(
+  queryClient: QueryClient,
+  thread: ThreadDto,
+  messages: MessageDto[],
+): void {
+  queryClient.setQueryData<ThreadDetailDto>(queryKeys.thread(thread.id), { thread, messages })
+}
+
+export function setThreadRunning(
+  queryClient: QueryClient,
+  threadId: string,
+  running: boolean,
+): void {
+  queryClient.setQueryData<ThreadDetailDto>(queryKeys.thread(threadId), (prev) =>
+    prev ? { ...prev, thread: { ...prev.thread, running } } : prev,
+  )
+}
+
+export function upsertThreadMessage(
+  queryClient: QueryClient,
+  threadId: string,
+  message: MessageDto,
+  replaceId: number | null = null,
+): void {
+  queryClient.setQueryData<ThreadDetailDto>(queryKeys.thread(threadId), (prev) => {
+    if (!prev) return prev
+    const messages = prev.messages
+    if (replaceId !== null && messages.some((m) => m.id === replaceId)) {
+      return {
+        ...prev,
+        messages: messages.map((m) => (m.id === replaceId ? message : m)),
+      }
+    }
+    if (messages.some((m) => m.id === message.id)) return prev
+    return {
+      ...prev,
+      messages: [...messages, message],
+    }
   })
 }
 

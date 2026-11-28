@@ -3,9 +3,11 @@ import type {
   ChatEvent,
   MessageDto,
   ProviderDto,
+  ThreadDetailDto,
   ThreadDto,
   TurnStreamEvent,
 } from '@corvus/shared'
+import { useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Layers, ListChecks, Pencil, RotateCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -16,6 +18,14 @@ import {
   HttpError,
   streamTurn,
 } from '../../api/client.ts'
+import { queryKeys } from '../../api/keys.ts'
+import { queryErrorMessage } from '../../api/status.ts'
+import {
+  seedThreadDetail,
+  setThreadRunning,
+  upsertThreadMessage,
+  useThreadDetail,
+} from '../../api/threads.ts'
 import { savedArtifacts } from '../../lib/artifacts.ts'
 import { copyToClipboard } from '../../lib/clipboard.ts'
 import {
@@ -191,10 +201,16 @@ export function ChatView({
   draft,
   onDraftConsumed,
 }: ChatViewProps) {
-  const [messages, setMessages] = useState<MessageDto[]>([])
-  const [loading, setLoading] = useState(false)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
+  const queryClient = useQueryClient()
+  const detailQuery = useThreadDetail(threadId)
+  const [pendingMessages, setPendingMessages] = useState<MessageDto[]>([])
+  const messages = threadId === null ? pendingMessages : (detailQuery.data?.messages ?? [])
+  const loading = threadId !== null && detailQuery.isPending
+  const loadError =
+    threadId !== null && detailQuery.error
+      ? queryErrorMessage(detailQuery.error, "Couldn't load this chat.")
+      : null
+
   const [liveTurn, setLiveTurn] = useState<LiveTurn>(IDLE_LIVE_TURN)
   const [completedAnnouncement, setCompletedAnnouncement] = useState(false)
   const initialPrefs = readModelPrefs()
@@ -206,11 +222,11 @@ export function ChatView({
 
   /** The stream this view is reading. Aborting it only detaches; the server keeps the turn. */
   const streamAbortRef = useRef<AbortController | null>(null)
-  /** Thread of the turn being shown, for Stop. */
+  /** Thread of the turn being shown, for Stop and cache updates. */
   const turnThreadIdRef = useRef<string | null>(null)
   /** Set each render; lets the load effect attach without depending on its identity. */
   const attachRef = useRef<(threadId: string) => void>(() => {})
-  const justCreatedThreadIdRef = useRef<string | null>(null)
+  const syncedThreadIdRef = useRef<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const pendingInitialScrollRef = useRef(false)
@@ -227,22 +243,33 @@ export function ChatView({
     }
   }, [])
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reloadKey reruns it ("Try again")
   useEffect(() => {
-    if (threadId !== null && threadId === justCreatedThreadIdRef.current) {
-      justCreatedThreadIdRef.current = null
+    // Switching into the thread we just created keeps the active stream intact.
+    if (
+      threadId !== null &&
+      streamAbortRef.current !== null &&
+      turnThreadIdRef.current === threadId
+    ) {
+      syncedThreadIdRef.current = threadId
       return
     }
 
-    // Stop reading the previous thread's stream. Its turn keeps running on the server.
-    detachStream(streamAbortRef)
+    // Stop reading the previous thread's stream. Its turn keeps running on the server, so mark
+    // its cache entry stale so returning to it refetches `running` and re-attaches.
+    const prevTurnThreadId = turnThreadIdRef.current
+    if (streamAbortRef.current !== null) {
+      detachStream(streamAbortRef)
+      if (prevTurnThreadId) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.thread(prevTurnThreadId) })
+      }
+    }
+    turnThreadIdRef.current = null
     setLiveTurn(IDLE_LIVE_TURN)
     setCompletedAnnouncement(false)
+    setPendingMessages([])
+    syncedThreadIdRef.current = null
 
     if (threadId === null) {
-      setMessages([])
-      setLoading(false)
-      setLoadError(null)
       onThreadTitleChange(null)
       const saved = readModelPrefs()
       setSelectedProviderId(saved.provider)
@@ -252,31 +279,29 @@ export function ChatView({
       return
     }
 
-    const controller = new AbortController()
-    setLoading(true)
-    setLoadError(null)
+    pendingInitialScrollRef.current = true
+  }, [threadId, onThreadTitleChange, queryClient])
 
-    getThread(threadId, controller.signal)
-      .then((detail) => {
-        pendingInitialScrollRef.current = detail.messages.length > 0
-        setMessages(detail.messages)
-        onThreadTitleChange(detail.thread.title)
-        setSelectedProviderId(detail.thread.provider)
-        setSelectedModel(detail.thread.model ?? 'default')
-        setSelectedEffort(detail.thread.effort ?? 'default')
-        setFastMode(detail.thread.fastMode ?? false)
-        setLoading(false)
-        if (detail.thread.running) attachRef.current(threadId)
-      })
-      .catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === 'AbortError') return
-        setMessages([])
-        setLoadError(err instanceof Error ? err.message : "Couldn't load this chat.")
-        setLoading(false)
-      })
-
-    return () => controller.abort()
-  }, [threadId, onThreadTitleChange, reloadKey])
+  // Sync thread title, saved model prefs, initial scroll, and running-turn attach from query data.
+  const detail = detailQuery.data
+  useEffect(() => {
+    if (threadId === null || !detail || detail.thread.id !== threadId) return
+    onThreadTitleChange(detail.thread.title)
+    if (syncedThreadIdRef.current !== threadId) {
+      syncedThreadIdRef.current = threadId
+      setSelectedProviderId(detail.thread.provider)
+      setSelectedModel(detail.thread.model ?? 'default')
+      setSelectedEffort(detail.thread.effort ?? 'default')
+      setFastMode(detail.thread.fastMode ?? false)
+      if (detail.messages.length > 0 && pendingInitialScrollRef.current) {
+        pendingInitialScrollRef.current = false
+        messagesEndRef.current?.scrollIntoView({ behavior: 'auto' })
+      }
+    }
+    if (detail.thread.running && !streamAbortRef.current) {
+      attachRef.current(threadId)
+    }
+  }, [threadId, detail, onThreadTitleChange])
 
   // Clamp sticky provider & model prefs once providers finish loading.
   useEffect(() => {
@@ -295,13 +320,6 @@ export function ChatView({
   useEffect(() => {
     return () => detachStream(streamAbortRef)
   }, [])
-
-  useEffect(() => {
-    if (!loading && pendingInitialScrollRef.current) {
-      pendingInitialScrollRef.current = false
-      messagesEndRef.current?.scrollIntoView({ behavior: 'auto' })
-    }
-  }, [loading])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll after streamed text/tools/messages commit
   useEffect(() => {
@@ -423,13 +441,18 @@ export function ChatView({
         await read((streamEvent) => {
           if (!isCurrent()) return
           if (streamEvent.type === 'user_message') {
-            setMessages((prev) => {
-              if (optimisticId !== null && prev.some((m) => m.id === optimisticId)) {
-                return prev.map((m) => (m.id === optimisticId ? streamEvent.message : m))
-              }
-              if (prev.some((m) => m.id === streamEvent.message.id)) return prev
-              return [...prev, streamEvent.message]
-            })
+            const targetId = turnThreadIdRef.current
+            if (targetId) {
+              upsertThreadMessage(queryClient, targetId, streamEvent.message, optimisticId)
+            } else {
+              setPendingMessages((prev) => {
+                if (optimisticId !== null && prev.some((m) => m.id === optimisticId)) {
+                  return prev.map((m) => (m.id === optimisticId ? streamEvent.message : m))
+                }
+                if (prev.some((m) => m.id === streamEvent.message.id)) return prev
+                return [...prev, streamEvent.message]
+              })
+            }
             return
           }
 
@@ -457,12 +480,10 @@ export function ChatView({
 
           if (streamEvent.type === 'assistant_message') {
             receivedAssistantMessage = true
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === streamEvent.message.id)) {
-                return prev
-              }
-              return [...prev, streamEvent.message]
-            })
+            const targetId = turnThreadIdRef.current
+            if (targetId) {
+              upsertThreadMessage(queryClient, targetId, streamEvent.message)
+            }
             setLiveTurn((prev) => ({
               streaming: false,
               text: '',
@@ -507,13 +528,18 @@ export function ChatView({
           }))
         }
       } finally {
+        const finishedThreadId = turnThreadIdRef.current
         if (isCurrent()) {
           streamAbortRef.current = null
+          if (finishedThreadId) {
+            setThreadRunning(queryClient, finishedThreadId, false)
+            void queryClient.invalidateQueries({ queryKey: queryKeys.thread(finishedThreadId) })
+          }
         }
         onTurnFinished()
       }
     },
-    [onTurnFinished],
+    [onTurnFinished, queryClient],
   )
 
   /** Shows a turn that is already running on the server (e.g. after switching back). */
@@ -532,14 +558,16 @@ export function ChatView({
           } catch (err: unknown) {
             if (!(err instanceof HttpError && err.status === 404)) throw err
             // It finished between loading the thread and attaching: show the stored result.
-            const detail = await getThread(target, signal)
-            if (streamAbortRef.current === controller) setMessages(detail.messages)
+            const fresh = await getThread(target, signal)
+            if (streamAbortRef.current === controller) {
+              queryClient.setQueryData<ThreadDetailDto>(queryKeys.thread(target), fresh)
+            }
           }
         },
         null,
       )
     },
-    [consumeTurn],
+    [consumeTurn, queryClient],
   )
   attachRef.current = attach
 
@@ -565,9 +593,13 @@ export function ChatView({
         createdAt: new Date().toISOString(),
       }
 
-      setLoadError(null)
       setCompletedAnnouncement(false)
-      setMessages((prev) => [...prev, optimisticUserMessage])
+      if (activeThreadId !== null) {
+        setThreadRunning(queryClient, activeThreadId, true)
+        upsertThreadMessage(queryClient, activeThreadId, optimisticUserMessage)
+      } else {
+        setPendingMessages((prev) => [...prev, optimisticUserMessage])
+      }
       setLiveTurn({ ...IDLE_LIVE_TURN, streaming: true })
       requestAnimationFrame(() => scrollToBottomIfNear(true))
 
@@ -589,7 +621,11 @@ export function ChatView({
             activeThreadId = created.id
             if (signal.aborted) return
             turnThreadIdRef.current = created.id
-            justCreatedThreadIdRef.current = created.id
+            // Seed the cache entry before navigating so the new thread renders with no loading flash.
+            seedThreadDetail(queryClient, { ...created, running: true }, [
+              { ...optimisticUserMessage, threadId: created.id },
+            ])
+            setPendingMessages([])
             onThreadCreated(created)
           }
           await streamTurn(
@@ -618,6 +654,7 @@ export function ChatView({
       onThreadCreated,
       consumeTurn,
       scrollToBottomIfNear,
+      queryClient,
     ],
   )
 
@@ -669,7 +706,7 @@ export function ChatView({
           {loading && <StateLine className="chat-state">Loading conversation…</StateLine>}
 
           {loadError && (
-            <StateLine className="chat-state" error onRetry={() => setReloadKey((k) => k + 1)}>
+            <StateLine className="chat-state" error onRetry={() => void detailQuery.refetch()}>
               {loadError}
             </StateLine>
           )}

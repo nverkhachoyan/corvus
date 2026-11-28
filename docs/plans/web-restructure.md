@@ -165,7 +165,7 @@ in the same commit that finishes it.
       query is keyed on the debounced text, using the `signal`. Add, re-index
       and remove become mutations, and their pending state replaces
       `busyActions`.
-- [ ] **14** `refactor(web): thread messages in the cache`.
+- [x] **14** `refactor(web): thread messages in the cache`.
       `useThreadDetail(id)`. A new thread's entry is seeded before navigating,
       which removes `justCreatedThreadIdRef`. The stream writes `user_message`
       and `assistant_message` into the entry. After `done`, invalidate threads,
