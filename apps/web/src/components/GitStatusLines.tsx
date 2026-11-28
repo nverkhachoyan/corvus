@@ -4,11 +4,22 @@ import { Hint } from './Hint.tsx'
 /** One line per source at the foot of the rail (`● sysprog main 40a0210 ±1`); opens Sources. */
 export function GitStatusLines({
   sources,
+  offline,
   onSelect,
 }: {
   sources: readonly SourceDto[]
+  /** The last status poll could not reach the server: one line says so instead. */
+  offline: boolean
   onSelect: () => void
 }) {
+  if (offline) {
+    return (
+      <button type="button" className="rail-status" onClick={onSelect}>
+        <span className="status-bead status-bead--danger" aria-hidden="true" />
+        <span>Server offline</span>
+      </button>
+    )
+  }
   if (sources.length === 0) {
     return (
       <button type="button" className="rail-status" onClick={onSelect}>

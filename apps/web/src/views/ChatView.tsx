@@ -12,6 +12,7 @@ import { attachTurn, cancelTurn, createThread, getThread, HttpError, streamTurn 
 import { Composer } from '../components/Composer.tsx'
 import { Hint } from '../components/Hint.tsx'
 import { Markdown } from '../components/Markdown.tsx'
+import { StateLine } from '../components/StateLine.tsx'
 import { ToolCalls } from '../components/ToolCalls.tsx'
 import { savedArtifacts } from '../lib/artifacts.ts'
 import { copyToClipboard } from '../lib/clipboard.ts'
@@ -37,6 +38,8 @@ type ChatViewProps = {
   sourceIds: readonly string[]
   providers: readonly ProviderDto[]
   statusLoaded: boolean
+  /** Why the status poll failed (the server is unreachable, say), or null. */
+  statusError: string | null
   activeRef: string | null
   onSelectRef: (ref: string) => void
   onThreadCreated: (thread: ThreadDto) => void
@@ -169,6 +172,7 @@ export function ChatView({
   sourceIds,
   providers,
   statusLoaded,
+  statusError,
   activeRef,
   onSelectRef,
   onThreadCreated,
@@ -183,6 +187,7 @@ export function ChatView({
   const [messages, setMessages] = useState<MessageDto[]>([])
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
   const [liveTurn, setLiveTurn] = useState<LiveTurn>(IDLE_LIVE_TURN)
   const [completedAnnouncement, setCompletedAnnouncement] = useState(false)
   const initialPrefs = readModelPrefs()
@@ -215,6 +220,7 @@ export function ChatView({
     }
   }, [])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reloadKey reruns it ("Try again")
   useEffect(() => {
     if (threadId !== null && threadId === justCreatedThreadIdRef.current) {
       justCreatedThreadIdRef.current = null
@@ -258,12 +264,12 @@ export function ChatView({
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === 'AbortError') return
         setMessages([])
-        setLoadError(err instanceof Error ? err.message : 'Failed to load conversation')
+        setLoadError(err instanceof Error ? err.message : "Couldn't load this chat.")
         setLoading(false)
       })
 
     return () => controller.abort()
-  }, [threadId, onThreadTitleChange])
+  }, [threadId, onThreadTitleChange, reloadKey])
 
   // Clamp sticky provider & model prefs once providers finish loading.
   useEffect(() => {
@@ -630,6 +636,8 @@ export function ChatView({
     liveTurn.events.length > 0 ||
     liveTurn.terminalStatus !== null
 
+  const canChat = providers.some((p) => p.available)
+  const noSources = statusLoaded && statusError === null && sourceIds.length === 0
   const isEmpty = !loading && !loadError && messages.length === 0 && !hasLiveDraft
 
   const liveAnnouncement = liveTurn.streaming
@@ -651,35 +659,38 @@ export function ChatView({
 
       <div className="chat-scroll" ref={scrollContainerRef}>
         <div className="chat-column">
-          {loading && (
-            <div className="chat-state" role="status">
-              Loading conversation…
-            </div>
-          )}
+          {loading && <StateLine className="chat-state">Loading conversation…</StateLine>}
 
           {loadError && (
-            <div className="inline-alert inline-alert--error" role="alert">
-              <strong>Could not load thread:</strong> {loadError}
-            </div>
+            <StateLine className="chat-state" error onRetry={() => setReloadKey((k) => k + 1)}>
+              {loadError}
+            </StateLine>
           )}
 
           {isEmpty && (
             <div className="chat-empty">
               <h1 className="chat-empty-heading">Ask about your repo, notes, or latest work.</h1>
-              <ul className="prompt-list" aria-label="Suggested prompts">
-                {SUGGESTED_PROMPTS.map((text) => (
-                  <li key={text}>
-                    <button
-                      type="button"
-                      className="prompt-chip"
-                      disabled={liveTurn.streaming}
-                      onClick={() => void handleSend(text)}
-                    >
-                      {text}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              {noSources && (
+                <p className="chat-empty-note">
+                  No sources yet. <a href="#/sources">Add one</a> so Corvus has something to read.
+                </p>
+              )}
+              {canChat && !noSources && (
+                <ul className="prompt-list" aria-label="Suggested prompts">
+                  {SUGGESTED_PROMPTS.map((text) => (
+                    <li key={text}>
+                      <button
+                        type="button"
+                        className="prompt-chip"
+                        disabled={liveTurn.streaming}
+                        onClick={() => void handleSend(text)}
+                      >
+                        {text}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
 
@@ -830,6 +841,7 @@ export function ChatView({
         streaming={liveTurn.streaming}
         providers={providers}
         statusLoaded={statusLoaded}
+        statusError={statusError}
         selectedProviderId={selectedProviderId}
         selectedModel={selectedModel}
         selectedEffort={selectedEffort}

@@ -12,12 +12,13 @@ import {
   X,
 } from 'lucide-react'
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getFile, listDirectory } from '../api.ts'
+import { getFile, listDirectory, UNREACHABLE } from '../api.ts'
 import { copyToClipboard } from '../lib/clipboard.ts'
 import { highlightCodeLines, languageFromPath } from '../lib/highlight.ts'
 import { formatCanonicalRef, type LineRange } from '../lib/refs.ts'
 import { HighlightedHtml } from './HighlightedCode.tsx'
 import { Hint } from './Hint.tsx'
+import { StateLine } from './StateLine.tsx'
 
 type FilePanelProps = {
   refString: string
@@ -385,19 +386,14 @@ export function FilePanel({
       </header>
 
       <div className="file-panel-body">
-        {loading && (
-          <div className="panel-state" role="status">
-            Loading {refString}…
-          </div>
-        )}
+        {loading && <StateLine className="panel-state">Loading…</StateLine>}
 
         {!loading && error && (
-          <div className="panel-state panel-state--error" role="alert">
-            <p className="panel-error-title">
-              Could not load {location.isDir ? 'directory' : 'file'}
-            </p>
-            <p className="panel-error-detail mono">{error}</p>
-          </div>
+          <StateLine className="panel-state" error>
+            {error === UNREACHABLE
+              ? error
+              : `Couldn't open this ${location.isDir ? 'folder' : 'file'}: ${error}`}
+          </StateLine>
         )}
 
         {!loading && !error && location.isDir && dirList && (
@@ -414,9 +410,9 @@ export function FilePanel({
               />
             </div>
             {filteredEntries.length === 0 ? (
-              <div className="panel-state">
-                {dirList.entries.length === 0 ? '(empty directory)' : 'No matching files.'}
-              </div>
+              <StateLine className="panel-state">
+                {dirList.entries.length === 0 ? 'Empty folder.' : 'No matching files.'}
+              </StateLine>
             ) : (
               <ul className="dir-list" aria-label="Directory contents">
                 {filteredEntries.map((entry) => {
@@ -463,7 +459,7 @@ export function FilePanel({
         {!loading && !error && !location.isDir && file && (
           <section className="code-viewer" aria-label={file.path}>
             {highlightedLines.length === 0 ? (
-              <div className="panel-state">(empty file)</div>
+              <StateLine className="panel-state">Empty file.</StateLine>
             ) : (
               highlightedLines.map((lineHtml, idx) => {
                 const lineNum = idx + 1

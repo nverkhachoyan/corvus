@@ -3,11 +3,14 @@ import { Pencil, Search, Trash2, X } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { type DayGroup, dayGroup, formatRelativeTime, formatShortAge } from '../lib/time.ts'
 import { Hint } from './Hint.tsx'
+import { StateLine } from './StateLine.tsx'
 
 type ThreadListProps = {
   threads: readonly ThreadDto[]
   activeThreadId: string | null
   loading: boolean
+  /** Why the list could not be loaded, shown only while it is empty. */
+  error: string | null
   onSelectThread: (threadId: string) => void
   onRenameThread: (threadId: string, title: string) => Promise<void>
   onDeleteThread: (thread: ThreadDto) => void
@@ -17,6 +20,7 @@ export function ThreadList({
   threads,
   activeThreadId,
   loading,
+  error,
   onSelectThread,
   onRenameThread,
   onDeleteThread,
@@ -34,16 +38,20 @@ export function ThreadList({
     }
   }, [editingId])
 
-  if (loading && threads.length === 0) {
+  if (error && threads.length === 0) {
     return (
-      <p className="rail-empty" role="status">
-        Loading threads…
-      </p>
+      <StateLine className="rail-empty" error>
+        {error}
+      </StateLine>
     )
   }
 
+  if (loading && threads.length === 0) {
+    return <StateLine className="rail-empty">Loading chats…</StateLine>
+  }
+
   if (threads.length === 0) {
-    return <p className="rail-empty">No conversations yet.</p>
+    return <StateLine className="rail-empty">No chats yet.</StateLine>
   }
 
   const needle = filter.trim().toLowerCase()

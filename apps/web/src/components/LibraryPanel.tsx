@@ -3,6 +3,7 @@ import { Layers, ListChecks, Plus, Trash2 } from 'lucide-react'
 import { describeScope, formatScore, KIND_LABEL } from '../lib/artifacts.ts'
 import { formatShortAge } from '../lib/time.ts'
 import { Hint } from './Hint.tsx'
+import { StateLine } from './StateLine.tsx'
 
 type LibraryPanelProps = {
   artifacts: readonly ArtifactSummaryDto[]
@@ -14,6 +15,7 @@ type LibraryPanelProps = {
   onDelete: (artifact: ArtifactSummaryDto) => void
   /** Opens the Generate dialog for a kind. */
   onOpenTool: (kind: ArtifactKind) => void
+  onRetry: () => void
 }
 
 const TOOLS = [
@@ -83,6 +85,7 @@ export function LibraryPanel({
   onOpen,
   onDelete,
   onOpenTool,
+  onRetry,
 }: LibraryPanelProps) {
   const sorted = [...artifacts].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
 
@@ -104,29 +107,33 @@ export function LibraryPanel({
         ))}
       </div>
       <div className="library-panel-scroll">
-        {error && (
-          <div className="inline-alert inline-alert--error" role="alert">
+        {error && artifacts.length === 0 ? (
+          <StateLine className="library-state" error onRetry={onRetry}>
             {error}
-          </div>
-        )}
-        {loading && artifacts.length === 0 ? (
-          <p className="panel-state" role="status">
-            Loading library…
-          </p>
+          </StateLine>
+        ) : loading && artifacts.length === 0 ? (
+          <StateLine className="library-state">Loading library…</StateLine>
         ) : artifacts.length === 0 ? (
-          <p className="library-empty">Your quizzes and decks will show up here.</p>
+          <StateLine className="library-state">Your quizzes and decks will show up here.</StateLine>
         ) : (
-          <ul className="lib-list" aria-label="Quizzes and decks, newest first">
-            {sorted.map((a) => (
-              <ArtifactRow
-                key={a.id}
-                artifact={a}
-                active={a.id === activeArtifactId}
-                onOpen={onOpen}
-                onDelete={onDelete}
-              />
-            ))}
-          </ul>
+          <>
+            {error && (
+              <StateLine className="library-state" error>
+                {error}
+              </StateLine>
+            )}
+            <ul className="lib-list" aria-label="Quizzes and decks, newest first">
+              {sorted.map((a) => (
+                <ArtifactRow
+                  key={a.id}
+                  artifact={a}
+                  active={a.id === activeArtifactId}
+                  onOpen={onOpen}
+                  onDelete={onDelete}
+                />
+              ))}
+            </ul>
+          </>
         )}
       </div>
     </div>

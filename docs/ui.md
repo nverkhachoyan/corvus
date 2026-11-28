@@ -48,6 +48,13 @@ lighter for legible text, and filled buttons use `--primary-fill`.
   that aren't needed to act sit behind a toggle or a hover, not in a strip.
 - **Touch:** under `(pointer: coarse)` every control is at least 40–44px, and
   nothing needs hover.
+- **States:** loading, empty and error states are one quiet line each
+  (`StateLine`): muted text, or danger-coloured text for an error, with a
+  "Try again" link where retrying helps. No boxes or banners, and an empty
+  state never shows beside an error. When the server can't be reached, every
+  view says the same thing, "Can't reach the Corvus server." (the browser's
+  "Failed to fetch" / "Load failed" and the dev proxy's 502 are never shown),
+  and the rail footer's git lines become one `● Server offline` line.
 
 ## Layout
 
@@ -78,9 +85,10 @@ produced or cites (right).
     when you leave its chat; the dot shows where.
   - The footer holds one status line per source (`● sysprog main 40a0210
     ±1`; its tooltip has the path and watcher state, and it opens the Sources
-    page), then the theme switch (System, Light, Dark) and, on screens with a
+    page; `● Server offline` instead while the server can't be reached), then the theme switch (System, Light, Dark) and, on screens with a
     keyboard, a keyboard shortcuts button (`?`).
-- **Top bar (48px):** the current chat's title (or `New chat`, or `Sources`),
+- **Top bar (48px):** the current chat's title (blank until it is known; or
+  `New chat`, or `Sources`),
   with a `⋯` menu beside an open chat's title (Rename, inline in the bar, and
   Delete). On Review it reads `Library`; the study screen shows the title, and
   below 820px Review hides the top bar altogether. On the right, a search icon
@@ -118,10 +126,13 @@ produced or cites (right).
    the danger colour (`Stopped` when interrupted). An empty thread shows a
    heading and four suggested prompts as plain chips ("Where am I?", "What did
    I do this week?", "Review my latest code", "Quiz me on this week's work").
+   With no sources yet, the chips give way to one line linking to Sources; with
+   no agent CLI installed they are hidden, and the composer says why.
    The composer is one bordered box at the bottom: the text area, then one
    line with a single **model chip** (`Opus 5.5`, plus the effort and a bolt
    for fast mode when set, and the provider's name when more than one is
-   installed) and a round send button that becomes stop while a turn runs.
+   installed; in its place a muted "Checking providers…" or "No agent CLI
+   installed", or the server error in the danger colour) and a round send button that becomes stop while a turn runs.
    The chip opens one popover: Provider (installed ones only, with a muted
    "Not installed: …" line), Model (with each model's note), Effort (Auto or a
    level) and a Fast mode switch. The provider choice is sticky for new chats;

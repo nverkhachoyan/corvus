@@ -12,6 +12,7 @@ type ComposerProps = {
   streaming: boolean
   providers: readonly ProviderDto[]
   statusLoaded: boolean
+  statusError: string | null
   selectedProviderId: string | null
   selectedModel: string
   selectedEffort: string
@@ -87,7 +88,10 @@ function ModelPicker({
   onSelectModel,
   onSelectEffort,
   onToggleFastMode,
-}: Omit<ComposerProps, 'streaming' | 'statusLoaded' | 'onSend' | 'onStop' | 'draft'> & {
+}: Omit<
+  ComposerProps,
+  'streaming' | 'statusLoaded' | 'statusError' | 'onSend' | 'onStop' | 'draft'
+> & {
   disabled: boolean
 }) {
   const fastId = useId()
@@ -185,6 +189,7 @@ export function Composer({
   streaming,
   providers,
   statusLoaded,
+  statusError,
   onSend,
   onStop,
   draft,
@@ -270,8 +275,15 @@ export function Composer({
             {activeProvider ? (
               <ModelPicker providers={providers} disabled={streaming} {...pickerProps} />
             ) : (
-              <span className="composer-status" role="status">
-                {statusLoaded ? 'No agent CLI found' : 'Checking providers…'}
+              <span
+                className={
+                  statusLoaded && statusError
+                    ? 'composer-status composer-status--error'
+                    : 'composer-status'
+                }
+                role="status"
+              >
+                {!statusLoaded ? 'Checking providers…' : (statusError ?? 'No agent CLI installed')}
               </span>
             )}
 

@@ -4,6 +4,7 @@ import { Check, ChevronDown, FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { addSource, reindexSource, removeSource } from '../api.ts'
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx'
+import { StateLine } from '../components/StateLine.tsx'
 import { formatRelativeTime } from '../lib/time.ts'
 
 type SourcesViewProps = {
@@ -225,9 +226,9 @@ export function SourcesView({
         {formOpen && (
           <form className="card source-form" onSubmit={handleAddSubmit} noValidate>
             {formError && (
-              <div id="source-form-error" className="inline-alert inline-alert--error" role="alert">
+              <StateLine id="source-form-error" error>
                 {formError}
-              </div>
+              </StateLine>
             )}
 
             <div className="form-grid">
@@ -401,35 +402,21 @@ export function SourcesView({
           </form>
         )}
 
-        {notice && (
-          <div
-            className={
-              notice.kind === 'error'
-                ? 'inline-alert inline-alert--error'
-                : 'inline-alert inline-alert--info'
-            }
-            role={notice.kind === 'error' ? 'alert' : 'status'}
-          >
-            {notice.text}
-          </div>
-        )}
+        {notice && <StateLine error={notice.kind === 'error'}>{notice.text}</StateLine>}
 
-        {error && (
-          <div className="inline-alert inline-alert--error" role="alert">
-            {error}
-          </div>
-        )}
+        {error && sources.length > 0 && <StateLine error>{error}</StateLine>}
 
         <div className="card table-card">
-          {loading && sources.length === 0 ? (
-            <div className="table-empty" role="status">
-              Loading sources…
-            </div>
+          {error && sources.length === 0 ? (
+            <StateLine className="table-empty" error onRetry={onRefresh}>
+              {error}
+            </StateLine>
+          ) : loading && sources.length === 0 ? (
+            <StateLine className="table-empty">Loading sources…</StateLine>
           ) : sources.length === 0 ? (
-            <div className="table-empty">
-              No sources registered yet. Click <strong>Add source</strong> to index a repository or
-              folder.
-            </div>
+            <StateLine className="table-empty">
+              No sources yet. Add a repository or folder with <strong>Add source</strong>.
+            </StateLine>
           ) : (
             <div className="table-scroll">
               <table className="sources-table">

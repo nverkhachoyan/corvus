@@ -1,10 +1,10 @@
 import type { ArtifactDto, ArtifactKind } from '@corvus/shared'
-import { ArrowLeft } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { getArtifact } from '../api.ts'
+import { StateLine } from '../components/StateLine.tsx'
 import { DeckStudy } from './review/DeckStudy.tsx'
 import { QuizStudy } from './review/QuizStudy.tsx'
-import type { RefProps } from './review/StudyChrome.tsx'
+import { BackButton, type RefProps, StudyScreen } from './review/StudyChrome.tsx'
 
 type ReviewViewProps = RefProps & {
   artifactId: string
@@ -72,30 +72,18 @@ export function ReviewView({
 
   if (error) {
     return (
-      <section className="study" aria-label="Review">
-        <div className="study-body">
-          <div className="study-col study-content">
-            <div className="inline-alert inline-alert--error" role="alert">
-              {error}
-            </div>
-            <div>
-              <button type="button" className="btn btn--ghost" onClick={onBack}>
-                <ArrowLeft size={14} aria-hidden="true" />
-                <span>Back</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
+      <StudyScreen label="Review" head={<BackButton onBack={onBack} />}>
+        <StateLine error onRetry={() => void load()}>
+          {error}
+        </StateLine>
+      </StudyScreen>
     )
   }
 
   if (!artifact) {
     return (
       <section className="study" aria-label="Review">
-        <p className="study-state" role="status">
-          Loading…
-        </p>
+        <StateLine className="study-state">Loading…</StateLine>
       </section>
     )
   }

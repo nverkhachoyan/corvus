@@ -9,6 +9,7 @@ import {
   getStatus,
   listArtifacts,
   listThreads,
+  UNREACHABLE,
   updateThread,
 } from './api.ts'
 import { CommandPalette } from './components/CommandPalette.tsx'
@@ -61,6 +62,7 @@ export function App() {
 
   const [threads, setThreads] = useState<ThreadDto[]>([])
   const [threadsLoading, setThreadsLoading] = useState(true)
+  const [threadsError, setThreadsError] = useState<string | null>(null)
   const threadsRef = useRef<ThreadDto[]>([])
   threadsRef.current = threads
 
@@ -157,8 +159,10 @@ export function App() {
   const fetchThreads = useCallback(async (signal?: AbortSignal) => {
     try {
       setThreads(await listThreads(signal))
+      setThreadsError(null)
     } catch (err: unknown) {
       if (isAbort(err)) return
+      setThreadsError(errorMessage(err, "Couldn't load chats."))
     }
     setThreadsLoading(false)
   }, [])
@@ -211,8 +215,11 @@ export function App() {
   const sourceIds = useMemo(() => sources.map((s) => s.id), [sources])
 
   const activeThreadId = route.view === 'chat' ? route.threadId : null
-  const activeThreadListTitle = activeThreadId
-    ? threads.find((t) => t.id === activeThreadId)?.title?.trim() || 'Untitled'
+  const activeThreadListed = activeThreadId
+    ? threads.find((t) => t.id === activeThreadId)
+    : undefined
+  const activeThreadListTitle = activeThreadListed
+    ? activeThreadListed.title?.trim() || 'Untitled'
     : null
 
   // Where Review returns to: the last chat or page you were on before opening it.
@@ -475,9 +482,10 @@ export function App() {
 
   const chatTitle =
     route.view === 'chat' && route.threadId
-      ? (activeThreadTitle ?? activeThreadListTitle ?? 'Untitled')
+      ? // Blank, not "Untitled", until the chat's title is known.
+        (activeThreadTitle ?? activeThreadListTitle ?? '')
       : null
-  const activeThread = activeThreadId ? threads.find((t) => t.id === activeThreadId) : undefined
+  const activeThread = activeThreadListed
 
   function startTopBarRename(): void {
     setRenameValue(chatTitle ?? '')
@@ -557,6 +565,7 @@ export function App() {
               threads={threads}
               activeThreadId={activeThreadId}
               loading={threadsLoading}
+              error={threadsError}
               onSelectThread={handleSelectThread}
               onRenameThread={handleRenameThread}
               onDeleteThread={handleDeleteThread}
@@ -564,7 +573,11 @@ export function App() {
           </nav>
 
           <div className="rail-footer">
-            <GitStatusLines sources={sources} onSelect={handleOpenSources} />
+            <GitStatusLines
+              sources={sources}
+              offline={statusError === UNREACHABLE}
+              onSelect={handleOpenSources}
+            />
             <div className="rail-footer-row">
               <ThemeSwitch value={theme} onChange={setTheme} />
               <Hint label="Keyboard shortcuts (?)" side="top" align="end">
@@ -695,6 +708,7 @@ export function App() {
                   sourceIds={sourceIds}
                   providers={providers}
                   statusLoaded={statusLoaded}
+                  statusError={statusError}
                   activeRef={fileRef}
                   onSelectRef={handleSelectRef}
                   onThreadCreated={handleThreadCreated}
@@ -760,6 +774,7 @@ export function App() {
                     onOpen={handleOpenArtifact}
                     onDelete={handleDeleteArtifact}
                     onOpenTool={handleOpenTool}
+                    onRetry={() => void fetchArtifacts()}
                   />
                 }
                 file={

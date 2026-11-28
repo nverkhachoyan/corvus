@@ -32,6 +32,27 @@ export class HttpError extends Error {
   }
 }
 
+/** What every view says when the API can't be reached, whatever the browser's own wording. */
+export const UNREACHABLE = "Can't reach the Corvus server."
+
+/**
+ * `fetch` that reports a dead connection plainly: the browser's TypeError ("Failed to fetch",
+ * Safari's "Load failed") and the dev proxy's empty 502-504 both become `UNREACHABLE`.
+ */
+async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
+  let response: Response
+  try {
+    response = await fetch(url, init)
+  } catch (err: unknown) {
+    if (err instanceof TypeError) throw new HttpError(0, UNREACHABLE)
+    throw err
+  }
+  if (response.status >= 502 && response.status <= 504) {
+    throw new HttpError(response.status, UNREACHABLE)
+  }
+  return response
+}
+
 async function readErrorMessage(response: Response): Promise<string> {
   const contentType = response.headers.get('content-type') ?? ''
   if (contentType.includes('application/json')) {
@@ -63,7 +84,7 @@ async function readErrorMessage(response: Response): Promise<string> {
 }
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     ...init,
     headers: {
       Accept: 'application/json',
@@ -78,7 +99,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 async function requestVoid(url: string, init?: RequestInit): Promise<void> {
-  const response = await fetch(url, init)
+  const response = await apiFetch(url, init)
   if (!response.ok) {
     throw new HttpError(response.status, await readErrorMessage(response))
   }
@@ -204,7 +225,7 @@ export async function streamTurn(
   onEvent: (event: TurnStreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await fetch(`/api/threads/${encodeURIComponent(threadId)}/turn`, {
+  const response = await apiFetch(`/api/threads/${encodeURIComponent(threadId)}/turn`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -225,7 +246,7 @@ export async function attachTurn(
   onEvent: (event: TurnStreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await fetch(`/api/threads/${encodeURIComponent(threadId)}/turn`, {
+  const response = await apiFetch(`/api/threads/${encodeURIComponent(threadId)}/turn`, {
     headers: { Accept: 'text/event-stream' },
     signal,
   })
