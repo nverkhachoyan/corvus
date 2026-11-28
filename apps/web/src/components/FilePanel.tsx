@@ -100,21 +100,33 @@ export function FilePanel({ refString, onGenerate }: FilePanelProps) {
     <section className="file-panel" aria-label="File viewer">
       <header className="file-panel-header">
         <div className="file-panel-meta">
-          <nav className="file-breadcrumb mono" aria-label="File path">
-            {breadcrumbSegments.map((segment, idx) => {
-              const segKey = `${breadcrumbSegments.slice(0, idx + 1).join('/')}`
-              const isLast = idx === breadcrumbSegments.length - 1
-              return (
-                <span key={segKey} className="file-breadcrumb-part">
-                  {idx > 0 && (
-                    <span className="file-breadcrumb-sep" aria-hidden="true">
-                      /
-                    </span>
-                  )}
-                  <span className={isLast ? 'file-breadcrumb-leaf' : undefined}>{segment}</span>
-                </span>
-              )
-            })}
+          {/* Drawn in reverse with row-reverse, so a long path loses its leading folders, not the file name. */}
+          <nav
+            className="file-breadcrumb mono"
+            aria-label="File path"
+            title={breadcrumbSegments.join(' / ')}
+          >
+            <span className="sr-only">{breadcrumbSegments.join(' / ')}</span>
+            {breadcrumbSegments
+              .map((segment, idx) => {
+                const segKey = `${breadcrumbSegments.slice(0, idx + 1).join('/')}`
+                const isLast = idx === breadcrumbSegments.length - 1
+                return (
+                  <span
+                    key={segKey}
+                    className={
+                      isLast
+                        ? 'file-breadcrumb-part file-breadcrumb-part--leaf'
+                        : 'file-breadcrumb-part'
+                    }
+                    aria-hidden="true"
+                  >
+                    {idx > 0 && <span className="file-breadcrumb-sep">/</span>}
+                    <span className={isLast ? 'file-breadcrumb-leaf' : undefined}>{segment}</span>
+                  </span>
+                )
+              })
+              .reverse()}
           </nav>
           <div className="file-panel-ref mono tabular" title={file?.ref ?? refString}>
             {file?.ref ?? refString}

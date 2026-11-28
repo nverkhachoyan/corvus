@@ -722,6 +722,8 @@ a:focus-visible {
 }
 
 .breadcrumb-title {
+  font-weight: 600;
+  color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -735,6 +737,7 @@ a:focus-visible {
   gap: 6px;
   font-size: 13px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .breadcrumb-root {
@@ -1742,7 +1745,7 @@ a:focus-visible {
 
 .file-panel-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 10px 14px;
@@ -1762,15 +1765,25 @@ a:focus-visible {
   font-size: 12px;
   color: var(--ink-2);
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: row-reverse;
+  justify-content: flex-start;
   align-items: center;
   gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .file-breadcrumb-part {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
+}
+
+/* Hugs the path to the left when it fits; when it does not, the leading folders are clipped. */
+.file-breadcrumb-part--leaf {
+  margin-right: auto;
 }
 
 .file-breadcrumb-sep {
@@ -2462,6 +2475,37 @@ a:focus-visible {
 
   .prompt-grid {
     grid-template-columns: 1fr;
+  }
+
+  .top-bar {
+    padding: 0 10px;
+  }
+
+  .composer-region {
+    padding: 4px 10px 10px;
+  }
+
+  .composer-bar-left {
+    flex-wrap: nowrap;
+  }
+
+  .provider-badge-text {
+    display: none;
+  }
+
+  .model-picker {
+    max-width: 128px;
+    text-overflow: ellipsis;
+  }
+
+  .file-panel-actions .btn--icon-text span {
+    display: none;
+  }
+
+  .chat-scroll,
+  .sources-view {
+    padding-left: 14px;
+    padding-right: 14px;
   }
 
   .form-grid,

@@ -439,7 +439,7 @@ export function App() {
                   )}
                 </>
               ) : (
-                <span className="breadcrumb-root breadcrumb-title" title={chatTitle ?? undefined}>
+                <span className="breadcrumb-title" title={chatTitle ?? undefined}>
                   {chatTitle ?? 'New chat'}
                 </span>
               )}

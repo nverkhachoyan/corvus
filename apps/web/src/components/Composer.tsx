@@ -142,11 +142,16 @@ export function Composer({
 
           <div className="composer-bar">
             <div className="composer-bar-left">
-              <div className="provider-badge">
+              <div
+                className="provider-badge"
+                title={
+                  activeProvider ? formatProviderBadge(activeProvider, reportedModel) : undefined
+                }
+              >
                 {activeProvider ? (
                   <>
                     <span className="status-bead status-bead--success" aria-hidden="true" />
-                    <span className="mono">
+                    <span className="mono provider-badge-text">
                       {formatProviderBadge(activeProvider, reportedModel)}
                     </span>
                   </>
