@@ -896,15 +896,15 @@ a:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 1px;
-  padding-left: 10px;
+  padding-left: 16px;
   opacity: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, var(--surface-3) 26%);
+  background: linear-gradient(90deg, transparent, var(--surface-3) 36%);
   border-radius: var(--radius-sm);
 }
 
 .thread-row--active .thread-row-actions {
-  background: linear-gradient(90deg, transparent, var(--primary-soft) 26%);
+  background: linear-gradient(90deg, transparent, var(--primary-soft) 36%);
 }
 
 .thread-row:hover .thread-row-actions,
@@ -1551,7 +1551,7 @@ a:focus-visible {
 
 .markdown .code-block-pre {
   margin: 0;
-  padding: 12px 14px;
+  padding: 10px 14px;
   background: transparent;
   color: var(--inverse-ink);
   border-radius: 0;
@@ -2747,6 +2747,18 @@ a:focus-visible {
   outline: none;
 }
 
+.palette-input:focus-visible {
+  outline: none;
+}
+
+.palette-match {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-radius: 2px;
+  padding: 0 2px;
+  font-weight: 600;
+}
+
 .palette-input::placeholder {
   color: var(--ink-3);
 }
@@ -3163,7 +3175,8 @@ a:focus-visible {
 /* Hugs the path to the left when it fits; when it does not, the leading folders are clipped. */
 .file-breadcrumb-part--leaf {
   margin-right: auto;
-  flex-shrink: 1;
+  flex-shrink: 0;
+  max-width: 100%;
   min-width: 0;
 }
 
@@ -3738,7 +3751,7 @@ a:focus-visible {
 
 .quiz-toolbar {
   position: sticky;
-  top: -20px;
+  top: -8px;
   z-index: 5;
   display: flex;
   align-items: center;
@@ -3749,6 +3762,7 @@ a:focus-visible {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
+  box-shadow: 0 -14px 0 var(--bg);
 }
 
 .quiz-jump-strip {

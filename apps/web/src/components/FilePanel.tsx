@@ -16,7 +16,7 @@ import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } fr
 import { getFile, listDirectory } from '../api.ts'
 import { copyToClipboard } from '../lib/clipboard.ts'
 import { highlightCodeLines, languageFromPath, languageLabel } from '../lib/highlight.ts'
-import { formatCanonicalRef, type LineRange } from '../lib/refs.ts'
+import { formatCanonicalRef, type LineRange, shortRefLabel } from '../lib/refs.ts'
 import { HighlightedHtml } from './HighlightedCode.tsx'
 import { Hint } from './Hint.tsx'
 
@@ -68,7 +68,7 @@ export function FilePanel({ refString, onGenerate, onAskRef, onSelectRef }: File
   const [error, setError] = useState<string | null>(null)
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const [selection, setSelection] = useState<LineRange | null>(null)
-  const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null)
+  const selectionAnchorRef = useRef<number | null>(null)
 
   const firstHighlightedRef = useRef<HTMLDivElement | null>(null)
   const copyTimeoutRef = useRef<number | null>(null)
@@ -78,7 +78,7 @@ export function FilePanel({ refString, onGenerate, onAskRef, onSelectRef }: File
     setLoading(true)
     setError(null)
     setSelection(null)
-    setSelectionAnchor(null)
+    selectionAnchorRef.current = null
     setDirFilter('')
 
     if (location.isDir) {
@@ -173,18 +173,19 @@ export function FilePanel({ refString, onGenerate, onAskRef, onSelectRef }: File
   }
 
   function handleLineClick(lineNumber: number, event: MouseEvent<HTMLButtonElement>): void {
-    if (event.shiftKey && selectionAnchor !== null) {
-      const start = Math.min(selectionAnchor, lineNumber)
-      const end = Math.max(selectionAnchor, lineNumber)
+    const anchor = selectionAnchorRef.current
+    if (event.shiftKey && anchor !== null) {
+      const start = Math.min(anchor, lineNumber)
+      const end = Math.max(anchor, lineNumber)
       setSelection({ start, end })
       return
     }
     if (selection && selection.start === lineNumber && selection.end === lineNumber) {
       setSelection(null)
-      setSelectionAnchor(null)
+      selectionAnchorRef.current = null
       return
     }
-    setSelectionAnchor(lineNumber)
+    selectionAnchorRef.current = lineNumber
     setSelection({ start: lineNumber, end: lineNumber })
   }
 
@@ -277,7 +278,7 @@ export function FilePanel({ refString, onGenerate, onAskRef, onSelectRef }: File
           <div className="file-panel-ref mono tabular" title={effectiveRef}>
             {location.isDir
               ? `${location.sourceId}:${location.path || '/'}${dirList ? ` · ${dirList.entries.length} items` : ''}`
-              : `${effectiveRef}${file ? ` · ${file.totalLines} lines` : ''}`}
+              : `${shortRefLabel(effectiveRef)}${file ? ` · ${file.totalLines} lines` : ''}`}
           </div>
         </div>
 
@@ -294,7 +295,7 @@ export function FilePanel({ refString, onGenerate, onAskRef, onSelectRef }: File
                   aria-label="Jump to cited lines"
                   onClick={() => {
                     setSelection(null)
-                    setSelectionAnchor(null)
+                    selectionAnchorRef.current = null
                     scrollToCited()
                   }}
                 >
@@ -379,7 +380,7 @@ export function FilePanel({ refString, onGenerate, onAskRef, onSelectRef }: File
             aria-label="Clear line selection"
             onClick={() => {
               setSelection(null)
-              setSelectionAnchor(null)
+              selectionAnchorRef.current = null
             }}
           >
             <X size={13} aria-hidden="true" />

@@ -50,7 +50,7 @@ type PaletteItem = {
   id: string
   group: 'Code & notes' | 'Threads' | 'Library' | 'Actions'
   title: string
-  subtitle?: string
+  subtitle?: ReactNode
   meta?: string
   icon: ReactNode
   onSelect: () => void
@@ -68,8 +68,23 @@ function matchesQuery(needle: string, ...fields: (string | null | undefined)[]):
     .every((tok) => hay.includes(tok))
 }
 
-function cleanSnippet(snippet: string): string {
-  return snippet.replace(/\s+/g, ' ').trim()
+function renderSnippet(snippet: string): ReactNode {
+  const cleaned = snippet.replace(/\s+/g, ' ').trim()
+  if (!cleaned.includes('«')) return cleaned
+  const parts = cleaned.split(/(«[^»]+»)/g)
+  let offset = 0
+  return parts.map((part) => {
+    const key = `s@${offset}`
+    offset += part.length
+    if (part.startsWith('«') && part.endsWith('»')) {
+      return (
+        <mark key={key} className="palette-match">
+          {part.slice(1, -1)}
+        </mark>
+      )
+    }
+    return part
+  })
 }
 
 export function CommandPalette({
@@ -146,7 +161,7 @@ export function CommandPalette({
         id: `hit:${hit.ref}`,
         group: 'Code & notes',
         title: shortRefLabel(hit.ref),
-        subtitle: cleanSnippet(hit.snippet),
+        subtitle: renderSnippet(hit.snippet),
         meta: `${hit.sourceId} · ${hit.role}`,
         icon: <FileCode2 size={14} aria-hidden="true" />,
         onSelect: () => {
@@ -321,7 +336,13 @@ export function CommandPalette({
     ]
 
     for (const action of actions) {
-      if (matchesQuery(needle, action.title, action.subtitle)) {
+      if (
+        matchesQuery(
+          needle,
+          action.title,
+          typeof action.subtitle === 'string' ? action.subtitle : undefined,
+        )
+      ) {
         list.push(action)
       }
     }
