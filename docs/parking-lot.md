@@ -27,3 +27,7 @@ bottom with one line on why they matter.
 - Shuffle quiz choices and card order per attempt, so position isn't memorized.
 - `corvus quiz` / `corvus cards` in the terminal to take artifacts without the web UI.
 - Retake only the questions missed in the last attempt.
+- Swipe left / right to rate a flashcard, so a phone needs no button reach at all.
+- Select a line range by touch in the file viewer (Shift+click has no touch equivalent).
+- A rendered view for Markdown files in the file viewer, beside the line-numbered source.
+- `corvus eval` cleans up or tags its threads, so eval runs don't crowd the thread list.
