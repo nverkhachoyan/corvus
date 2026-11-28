@@ -23,6 +23,15 @@ Instructions for coding agents and contributors. They apply to the whole repo.
   use erasable syntax only (no enums or parameter properties) and import with
   `.ts` extensions.
 
+## Web (`apps/web`)
+
+- Put CSS beside its component, with breakpoint, `(pointer: coarse)` and
+  `(hover: hover)` rules right after each element's base rule.
+- Read and mutate server data only through `api/` query hooks.
+- Keep cross-component UI state in `state/` stores.
+- Extract non-trivial component logic into `*.logic.ts` with unit tests beside
+  it.
+
 ## Commands
 
 ```sh

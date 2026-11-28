@@ -104,3 +104,21 @@ are in the [parking lot](parking-lot.md).
 Built since v1 without a milestone: Codex, Gemini and Grok harness providers
 with a provider picker, stale-provenance flags on artifacts, shuffled and
 missed-only retakes, and a rendered Markdown view in the file viewer.
+
+## Milestone 4: Web restructure
+
+Plan in [plans/web-restructure.md](plans/web-restructure.md), decisions in
+[ADR-0004](adrs/0004-web-app-structure.md).
+
+**Done test:** the click list in `docs/plans/web-restructure.md` passes at 1440,
+1000 and 390px in light and dark, `App.tsx` is under 100 lines, `styles.css` is
+gone, and browser tests cover the shell, chat streaming, study and file
+selection.
+
+- [ ] Phase A: docs and tests before refactoring
+- [ ] Phase B: folder layout (`app/`, `api/`, `features/`, `ui/`)
+- [ ] Phase C: server data on TanStack Query
+- [ ] Phase D: UI state in zustand stores and split shell
+- [ ] Phase E: large components and `*.logic.ts` splits
+- [ ] Phase F: co-located feature CSS in cascade layers; remove `styles.css`
+- [ ] Phase G: update `docs/design.md` and `docs/ui.md` and verify done test

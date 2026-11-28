@@ -79,15 +79,15 @@ in the same commit that finishes it.
 
 - [x] **1** `docs: research notes and plan for the web restructure`
       (`docs/research/web-architecture.md`, this file).
-- [ ] **2** `docs: ADR-0004 web app structure`
-  - [ ] ADR-0004 records the fixed decisions above and why. It also states
+- [x] **2** `docs: ADR-0004 web app structure`
+  - [x] ADR-0004 records the fixed decisions above and why. It also states
         that this work is an exception to AGENTS.md's dependency rule.
-  - [ ] The roadmap gets a "Web restructure" milestone with one agenda item
+  - [x] The roadmap gets a "Web restructure" milestone with one agenda item
         per phase (A–G). Done test: the click list passes at 1440, 1000 and
         390px in light and dark, `App.tsx` is under 100 lines, `styles.css`
         is gone, and browser tests cover the shell, chat streaming, study and
         file selection.
-  - [ ] AGENTS.md gets a short web section: CSS beside its component with
+  - [x] AGENTS.md gets a short web section: CSS beside its component with
         breakpoints next to the base rule; server data only through
         `api/` query hooks; UI state in `state/` stores; logic in `*.logic.ts`
         with tests.
