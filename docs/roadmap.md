@@ -53,12 +53,18 @@ Done test passed 2026-11-27 with Claude Code: 11 of 11 graded eval questions
 ([results](../evals/results/2026-11-27-m2-claude-code.md)), and a new chat
 brought up the latest session unprompted.
 
-### 2b: Second provider kind and the web UI
+### 2b: Web UI ← current
 
-- Grok CLI harness provider
-- OpenRouter API provider through the AI SDK (proves the interface)
-- Past chats indexed as a `chats` source
-- HTTP + SSE; `apps/web` with Sources and Chat views; citations open the source
+Direction in [ui.md](ui.md). API contract in `packages/shared`.
+
+- [ ] `corvus serve`: HTTP API (Hono) with SSE chat turns, live watchers, serves
+      the web build on 127.0.0.1
+- [ ] `apps/web` (React + Vite): shell, Chat view with streaming and ref chips,
+      file view panel with highlighted lines
+- [ ] Sources view: list, add, re-index, remove
+
+**Done test:** from a browser over an SSH tunnel, start a chat, watch the answer
+stream, click a cited ref and see the highlighted lines, and add a source.
 
 ## Milestone 3: Quizzes and flashcards
 

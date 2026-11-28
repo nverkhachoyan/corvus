@@ -8,7 +8,7 @@
   },
   "scripts": {
     "check": "biome check . && pnpm run typecheck && pnpm run test",
-    "typecheck": "tsc -p apps/server --noEmit",
+    "typecheck": "tsc -p packages/shared --noEmit && tsc -p apps/server --noEmit",
     "format": "biome check --write .",
     "dev": "pnpm --filter @corvus/server dev",
     "test": "pnpm --filter @corvus/server test",

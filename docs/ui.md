@@ -1,0 +1,70 @@
+# UI direction
+
+The web app is a quiet, dense instrument for one learner. It shows what
+Corvus actually knows (sources, the index, git state, the provider) and never
+invents a metric.
+
+The visual language was taken from a Gemini Stitch prototype ("NoteLoom",
+2026-11-27, kept outside the repo). That prototype was made without project
+context, so only its look and a few patterns carried over. No code was copied.
+
+## Tokens
+
+Light theme first; dark comes later by redefining the same variables.
+
+| Token                                  | Value                             | Use                                                |
+| -------------------------------------- | --------------------------------- | -------------------------------------------------- |
+| `--bg`                                 | `#FAFBFD`                         | page canvas                                        |
+| `--surface`                            | `#FFFFFF`                         | cards, messages, file view                         |
+| `--surface-2`                          | `#F4F5F8`                         | left rail, composer, metadata strips               |
+| `--ink`                                | `#1E2229`                         | body text                                          |
+| `--ink-2`                              | `#62666D`                         | secondary text, timestamps, paths                  |
+| `--line`                               | `#DEE1E6`                         | 1px hairline borders everywhere                    |
+| `--primary`                            | `#5A5CE3`                         | the single accent: active nav, send, links to refs |
+| `--primary-soft`                       | `#EFF1FF`                         | ref chips, hover fills, selected rows              |
+| `--inverse`                            | `#22262D`                         | code blocks                                        |
+| `--success` / `--warning` / `--danger` | `#217B44` / `#AB6C00` / `#BE423F` | status beads only                                  |
+
+- **Type:** Inter for prose and UI; JetBrains Mono for refs, paths, hashes,
+  branch names, counts, labels and code. Numbers use tabular figures. Fonts are
+  self-hosted (`@fontsource`), not loaded from Google.
+- **Shape:** 4px radius on inputs, buttons and chips; 8px on cards and code;
+  pills only for status beads.
+- **Depth:** borders, not shadows. Only popovers get a soft shadow.
+- **Labels:** small uppercase mono labels (`SOURCES`, `HEAD 40a0210`) for
+  metadata, as in the prototype.
+
+## Layout
+
+- **Left rail (240px):** "Corvus" wordmark, nav (Chat, Sources), then the list
+  of chat threads, newest first, with a "New chat" button.
+- **Top bar (48px):** breadcrumb of the current view, and the status ribbon for
+  each git source: `sysprog · main · 40a0210 · clean`, with a bead that is green
+  when the watcher is live.
+- **Main pane:** the current view. The file view opens as a right-hand panel
+  beside the chat when a ref is clicked, so the answer and its evidence are both
+  visible. It opens full width on narrow screens.
+
+## Views
+
+1. **Chat.** Messages in a single column (max ~760px). User messages sit on the
+   right in a soft-primary bubble. Assistant answers render Markdown (tables,
+   lists, code) with every `source:path#Lx-y` ref turned into a mono chip that
+   opens the file view at those lines. Tool calls show as one muted line each
+   (`→ search "load_buf"`), collapsed into "used 5 tools" once the answer
+   arrives. The composer is at the bottom, with suggested prompts above it
+   when the thread is empty ("Where am I?", "What did I do this week?",
+   "Review my latest code"), a provider badge (`Claude Code 2.1.332`), and a
+   stop button while a turn runs.
+2. **Sources.** A table: id, kind, root path, branch and HEAD, file and chunk
+   counts, last indexed, and actions (re-index, remove). "Add source" opens a
+   small form: id, path, ignore globs, role globs.
+3. **File view.** Breadcrumb (`sysprog / exercises / chapter05 / main.c`),
+   line-numbered mono text with the cited range highlighted and scrolled into
+   view, and a header with the ref and a copy button. Read-only.
+
+## Not in the UI (v1)
+
+Notebooks, accounts, avatars, notifications, settings pages, model knobs
+(temperature and the like), embeddings or throughput stats, podcasts, command
+palette, and pagination. Quizzes and flashcards come in milestone 3.

@@ -3,19 +3,9 @@
  * agent CLI that reaches Corvus tools over MCP; API providers (later) run the tool loop in-process.
  */
 
-export type ChatEvent =
-  /** The provider's own session id, stored on the thread as a resume hint. */
-  | { type: 'session'; sessionId: string }
-  /** Assistant text. Providers may emit whole blocks or deltas; consumers concatenate. */
-  | { type: 'text'; text: string }
-  | { type: 'tool_call'; id: string; name: string; input: unknown }
-  | { type: 'tool_result'; id: string; output: string; isError: boolean }
-  | {
-      type: 'done'
-      status: 'completed' | 'interrupted' | 'failed'
-      error?: string
-      durationMs?: number
-    }
+import type { ChatEvent } from '@corvus/shared'
+
+export type { ChatEvent }
 
 export type ChatHistoryMessage = { role: 'user' | 'assistant'; content: string }
 

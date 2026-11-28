@@ -15,6 +15,10 @@ bottom with one line on why they matter.
 
 ## Maybe later
 
+- Grok CLI harness provider (ACP over stdio, as T3 Code does).
+- OpenRouter API provider through the AI SDK.
+- Past chats indexed as a searchable `chats` source.
+
 - Embeddings with `sqlite-vec` for hybrid search, if lexical search misses.
 - A `.corvus.yml` manifest inside the study repo (roles, ignores), which would
   also make a "study template" repo possible.
