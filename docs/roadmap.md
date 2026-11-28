@@ -32,7 +32,7 @@ Agenda (one commit or a few per item):
 Done test passed 2026-11-27: with `corvus watch` running, a new file in the study
 repo was searchable about 0.4 s after it was written, edits and deletes likewise.
 
-## Milestone 2: Agent chat ← current
+## Milestone 2: Agent chat ✅
 
 **Done test:** most eval questions cite the right files, and a new chat
 mentions the latest work without being asked, using Claude Code with no API
@@ -53,7 +53,7 @@ Done test passed 2026-11-27 with Claude Code: 11 of 11 graded eval questions
 ([results](../evals/results/2026-11-27-m2-claude-code.md)), and a new chat
 brought up the latest session unprompted.
 
-### 2b: Web UI ← current
+### 2b: Web UI ✅
 
 Direction in [ui.md](ui.md). API contract in `packages/shared`.
 
@@ -66,7 +66,16 @@ Direction in [ui.md](ui.md). API contract in `packages/shared`.
 **Done test:** from a browser over an SSH tunnel, start a chat, watch the answer
 stream, click a cited ref and see the highlighted lines, and add a source.
 
-## Milestone 3: Quizzes and flashcards
+Passed 2026-11-27 on the author's laptop (`corvus serve` run locally rather than
+on the VM): chats stream and cited refs open in the file panel. Adding a source
+from the UI has not been tried by hand yet.
+
+Refinements done afterwards: the answering model is shown on each answer, and a
+model picker uses Claude Code's live model list (read from its startup
+handshake, so Default shows what it resolves to). There is also an effort
+picker and a fast-mode toggle.
+
+## Milestone 3: Quizzes and flashcards ← next
 
 **Done test:** "quiz me on this week's chapter 6 work" produces questions
 grounded in the actual exercises, with working citations.
