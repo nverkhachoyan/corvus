@@ -4,6 +4,8 @@ import { isAbsolute, join, resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type {
   AddSourceRequest,
+  ArtifactDto,
+  ArtifactSummaryDto,
   AttemptDto,
   CreateThreadRequest,
   FileDto,
@@ -11,6 +13,7 @@ import type {
   ListDto,
   ListEntryDto,
   MessageDto,
+  ProvenanceDto,
   ProviderDto,
   Role,
   SearchHitDto,
@@ -20,6 +23,7 @@ import type {
   ThreadDto,
   TurnRequest,
   TurnStreamEvent,
+  UpdateThreadRequest,
 } from '@corvus/shared'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
@@ -712,6 +716,47 @@ export function createApp(deps: AppDependencies): Hono {
     return c.json(detail)
   })
 
+  const UpdateThreadSchema = z.object({
+    title: z.string().trim().min(1, 'Title cannot be empty').max(200, 'Title is too long'),
+  })
+
+  app.patch('/api/threads/:id', async (c) => {
+    const id = c.req.param('id')
+    const existing = getThread(deps.db, id)
+    if (!existing) {
+      return c.json({ error: `Thread not found: ${id}` }, 404)
+    }
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400)
+    }
+    const parsed = UpdateThreadSchema.safeParse(body)
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid body' }, 400)
+    }
+    const reqData: UpdateThreadRequest = parsed.data
+    const updated = updateThread(deps.db, id, { title: reqData.title })
+    if (!updated) {
+      return c.json({ error: `Thread not found: ${id}` }, 404)
+    }
+    const messages = getMessages(deps.db, id)
+    const lastMsg = messages[messages.length - 1]
+    const threadDto: ThreadDto = {
+      id: updated.id,
+      title: updated.title,
+      provider: updated.provider,
+      model: updated.model,
+      effort: updated.effort,
+      fastMode: updated.fastMode,
+      createdAt: updated.createdAt,
+      updatedAt: lastMsg ? lastMsg.createdAt : updated.createdAt,
+      running: turns.isActive(updated.id),
+    }
+    return c.json(threadDto)
+  })
+
   app.delete('/api/threads/:id', (c) => {
     const id = c.req.param('id')
     const thread = getThread(deps.db, id)
@@ -853,15 +898,122 @@ export function createApp(deps: AppDependencies): Hono {
     return c.json({ cancelled: turns.cancel(id) })
   })
 
-  // 9. Artifacts (quizzes and flashcards). They are created by the agent's save_* tools.
-  app.get('/api/artifacts', (c) => c.json(listArtifacts(deps.db)))
+  async function resolveLiveVersions(
+    entries: readonly { sourceId: string; path: string }[],
+  ): Promise<Map<string, string | null>> {
+    const result = new Map<string, string | null>()
+    const sourceCache = new Map<string, Source | null>()
 
-  app.get('/api/artifacts/:id', (c) => {
+    const getLoadedSource = async (sourceId: string): Promise<Source | null> => {
+      if (sourceCache.has(sourceId)) {
+        return sourceCache.get(sourceId) ?? null
+      }
+      let loaded: Source | null = null
+      try {
+        if (getSource(deps.db, sourceId)) {
+          loaded = await loadSource(deps.db, sourceId)
+        }
+      } catch {
+        loaded = null
+      }
+      sourceCache.set(sourceId, loaded)
+      return loaded
+    }
+
+    const unique = new Map<string, { sourceId: string; path: string }>()
+    for (const entry of entries) {
+      unique.set(`${entry.sourceId}:${entry.path}`, entry)
+    }
+
+    await Promise.all(
+      [...unique.entries()].map(async ([key, { sourceId, path }]) => {
+        const source = await getLoadedSource(sourceId)
+        if (!source) {
+          result.set(key, null)
+          return
+        }
+        try {
+          result.set(key, await source.version(path))
+        } catch {
+          result.set(key, null)
+        }
+      }),
+    )
+
+    return result
+  }
+
+  // 9. Artifacts (quizzes and flashcards). They are created by the agent's save_* tools.
+  app.get('/api/artifacts', async (c) => {
+    const artifacts = listArtifacts(deps.db)
+    if (artifacts.length === 0) return c.json(artifacts)
+
+    const rawProvRows = deps.db
+      .prepare('SELECT artifact_id, source_id, path, version FROM provenance')
+      .all()
+    const provRows: { artifactId: string; sourceId: string; path: string; version: string }[] = []
+    for (const row of rawProvRows) {
+      if (
+        typeof row === 'object' &&
+        row !== null &&
+        'artifact_id' in row &&
+        'source_id' in row &&
+        'path' in row &&
+        'version' in row
+      ) {
+        provRows.push({
+          artifactId: String(row.artifact_id),
+          sourceId: String(row.source_id),
+          path: String(row.path),
+          version: String(row.version),
+        })
+      }
+    }
+
+    const liveVersions = await resolveLiveVersions(
+      provRows.map((row) => ({ sourceId: row.sourceId, path: row.path })),
+    )
+
+    const staleByArtifact = new Map<string, number>()
+    for (const row of provRows) {
+      const live = liveVersions.get(`${row.sourceId}:${row.path}`) ?? null
+      if (live === null || live !== row.version) {
+        staleByArtifact.set(row.artifactId, (staleByArtifact.get(row.artifactId) ?? 0) + 1)
+      }
+    }
+
+    const enriched: ArtifactSummaryDto[] = artifacts.map((artifact) => ({
+      ...artifact,
+      staleFiles: staleByArtifact.get(artifact.id) ?? 0,
+    }))
+    return c.json(enriched)
+  })
+
+  app.get('/api/artifacts/:id', async (c) => {
     const artifact = getArtifact(deps.db, c.req.param('id'))
     if (!artifact) {
       return c.json({ error: `Artifact not found: ${c.req.param('id')}` }, 404)
     }
-    return c.json(artifact)
+    const liveVersions = await resolveLiveVersions(artifact.provenance)
+    let staleFiles = 0
+    const provenance: ProvenanceDto[] = artifact.provenance.map((p) => {
+      const currentVersion = liveVersions.get(`${p.sourceId}:${p.path}`) ?? null
+      const missing = currentVersion === null
+      const stale = missing || currentVersion !== p.version
+      if (stale) staleFiles += 1
+      return {
+        ...p,
+        currentVersion,
+        stale,
+        missing,
+      }
+    })
+    const enriched: ArtifactDto = {
+      ...artifact,
+      staleFiles,
+      provenance,
+    }
+    return c.json(enriched)
   })
 
   app.delete('/api/artifacts/:id', (c) => {

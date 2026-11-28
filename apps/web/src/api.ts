@@ -18,6 +18,7 @@ import type {
   ThreadDto,
   TurnRequest,
   TurnStreamEvent,
+  UpdateThreadRequest,
 } from '@corvus/shared'
 import { createSseParser } from './lib/sse.ts'
 
@@ -163,6 +164,13 @@ export function createThread(body: CreateThreadRequest = {}): Promise<ThreadDto>
 
 export function getThread(id: string, signal?: AbortSignal): Promise<ThreadDetailDto> {
   return requestJson<ThreadDetailDto>(`/api/threads/${encodeURIComponent(id)}`, { signal })
+}
+
+export function updateThread(id: string, body: UpdateThreadRequest): Promise<ThreadDto> {
+  return requestJson<ThreadDto>(`/api/threads/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
 }
 
 export function deleteThread(id: string): Promise<void> {

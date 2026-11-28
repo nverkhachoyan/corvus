@@ -1104,4 +1104,108 @@ describe('HTTP API (app.ts)', () => {
     ).toBe(true)
     expect(provider.calls[1]?.signal?.aborted).toBe(true)
   })
+
+  it('renames a thread via PATCH /api/threads/:id and validates title', async () => {
+    const db = openMemoryDb()
+    const app = createApp({
+      db,
+      providers: [new FakeChatProvider()],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    const thread = createThread(db, { title: 'Original title' })
+    const res = await app.request(`/api/threads/${thread.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '  Renamed study session  ' }),
+    })
+    expect(res.status).toBe(200)
+    const updated = (await res.json()) as ThreadDto
+    expect(updated.title).toBe('Renamed study session')
+    expect(getThread(db, thread.id)?.title).toBe('Renamed study session')
+
+    const bad = await app.request(`/api/threads/${thread.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '   ' }),
+    })
+    expect(bad.status).toBe(400)
+
+    const missing = await app.request('/api/threads/nonexistent', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Valid' }),
+    })
+    expect(missing.status).toBe(404)
+  })
+
+  it('reports live provenance staleness on artifacts list and detail', async () => {
+    const db = openMemoryDb()
+    const dir = await makeTempDir('corvus-test-stale-')
+    const filePath = join(dir, 'notes.md')
+    await writeFile(filePath, '# Chapter 6\n\nInodes and extents.\n')
+    await addSource(db, { id: 'study', kind: 'folder', rootPath: dir })
+
+    const saved = await saveGenerated(
+      db,
+      (id) => loadSource(db, id),
+      {
+        kind: 'quiz',
+        title: 'Extents quiz',
+        scope: { refs: ['study:notes.md'] },
+        payload: {
+          questions: [
+            {
+              prompt: 'What is an extent?',
+              choices: ['A contiguous run of blocks', 'A symlink'],
+              answer: 0,
+              explanation: 'Extents map contiguous runs.',
+              citations: ['study:notes.md#L1-3'],
+            },
+          ],
+        },
+      },
+      { threadId: null, model: 'fake' },
+    )
+    if (!saved.ok) throw new Error(saved.errors.join('\n'))
+
+    const app = createApp({
+      db,
+      providers: [new FakeChatProvider()],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    const freshList = (await (await app.request('/api/artifacts')).json()) as ArtifactSummaryDto[]
+    expect(freshList[0]?.staleFiles).toBe(0)
+    const freshDetail = (await (
+      await app.request(`/api/artifacts/${saved.id}`)
+    ).json()) as ArtifactDto
+    expect(freshDetail.staleFiles).toBe(0)
+    expect(freshDetail.provenance[0]?.stale).toBe(false)
+    expect(freshDetail.provenance[0]?.missing).toBe(false)
+
+    // Modify the cited file on disk: staleness should flip immediately.
+    await writeFile(filePath, '# Chapter 6\n\nInodes, indirect blocks, and extents.\n')
+    const staleList = (await (await app.request('/api/artifacts')).json()) as ArtifactSummaryDto[]
+    expect(staleList[0]?.staleFiles).toBe(1)
+    const staleDetail = (await (
+      await app.request(`/api/artifacts/${saved.id}`)
+    ).json()) as ArtifactDto
+    expect(staleDetail.staleFiles).toBe(1)
+    expect(staleDetail.provenance[0]?.stale).toBe(true)
+    expect(staleDetail.provenance[0]?.missing).toBe(false)
+    expect(staleDetail.provenance[0]?.currentVersion).not.toBe(staleDetail.provenance[0]?.version)
+
+    // Remove the cited file: marked stale and missing.
+    await rm(filePath)
+    const missingDetail = (await (
+      await app.request(`/api/artifacts/${saved.id}`)
+    ).json()) as ArtifactDto
+    expect(missingDetail.staleFiles).toBe(1)
+    expect(missingDetail.provenance[0]?.stale).toBe(true)
+    expect(missingDetail.provenance[0]?.missing).toBe(true)
+    expect(missingDetail.provenance[0]?.currentVersion).toBeNull()
+  })
 })

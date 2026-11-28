@@ -160,6 +160,10 @@ export type CreateThreadRequest = {
   effort?: string
   fastMode?: boolean
 }
+
+export type UpdateThreadRequest = {
+  title: string
+}
 /**
  * `model` is a ModelOptionDto id and `effort` one of its `efforts`; both are saved on the
  * thread (`default` clears either). `fastMode` is saved too.
@@ -209,7 +213,17 @@ export type QuizPayload = { questions: QuizQuestion[] }
 export type FlashcardsPayload = { cards: Flashcard[] }
 
 /** A file an artifact used, at the version it had when the artifact was saved. */
-export type ProvenanceDto = { sourceId: string; path: string; version: string }
+export type ProvenanceDto = {
+  sourceId: string
+  path: string
+  version: string
+  /** Current live version on disk, or null when missing/unavailable. */
+  currentVersion?: string | null
+  /** True when the live file changed or disappeared since the artifact was saved. */
+  stale?: boolean
+  /** True when the cited source or file no longer exists on disk. */
+  missing?: boolean
+}
 
 export type AttemptDto = {
   id: number
@@ -234,6 +248,8 @@ export type ArtifactSummaryDto = {
   createdAt: string
   /** How many distinct files it cites. */
   files: number
+  /** How many cited files changed or disappeared since generation. */
+  staleFiles?: number
   attemptCount: number
   lastScore: number | null
 }
