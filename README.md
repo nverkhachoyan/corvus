@@ -15,7 +15,8 @@ about your work and to generate quizzes and flashcards from it.
 - [Design](docs/design.md): architecture, modules, and data model.
 - [Roadmap](docs/roadmap.md): milestones, done tests, and the current agenda.
 - [Parking lot](docs/parking-lot.md): ideas nobody has asked to build yet.
-- [UI](docs/ui.md): web UI direction and conventions.
+- [UI](docs/ui.md): web UI direction, tokens, layout and conventions, with
+  one spec per view in [docs/ui/](docs/ui/).
 - [ADRs](docs/adrs/): decisions that should not be re-argued casually.
 - [Plans](docs/plans/): working plans for milestones (finished ones kept for
   history).

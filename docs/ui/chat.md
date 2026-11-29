@@ -1,0 +1,58 @@
+# Chat
+
+Part of the [UI direction](../ui.md), which holds the tokens, the layout
+and the conventions every view follows.
+
+## Messages
+
+Messages sit in a single column (max ~760px). User messages sit on the right
+in a soft-primary bubble with hover Copy and Edit-in-composer actions.
+
+Assistant answers sit on the canvas, not in a card, and render Markdown
+(tables, lists, syntax-highlighted code blocks with the language named in
+plain case, as written when Corvus doesn't know it, or no tag when there is
+none, and one-click Copy). Every `source:path#Lx-y` ref becomes a tinted mono
+chip (no icon; inline code is a plain soft fill, so the two never look alike)
+that previews the cited lines on hover and opens them in the rail on click. A
+bare `#L43` or `#L27-47` after a full ref is read as that file's lines and
+gets a chip too.
+
+Hovering an assistant message reveals Copy, Quiz on cited refs, and
+Regenerate actions, followed by the name of the model that produced it
+(`Opus 5.5 · high`); on touch screens that row is always shown, muted.
+
+Tool calls show as one muted line each (`→ search "load_buf"`), collapsed into
+"Used 5 tools" once the answer arrives. A failed turn ends with one line,
+`Failed: <reason>`, in the danger colour (`Stopped` when interrupted).
+
+When a turn saves a quiz or deck, the answer shows a link row to it (kind
+icon, title, "Take quiz" or "Study"), and it appears at the top of the
+[Library](library.md) straight away.
+
+## Empty chat
+
+An empty chat shows a heading and four suggested prompts as plain chips
+("Where am I?", "What did I do this week?", "Review my latest code", "Quiz me
+on this week's work"). With no sources yet, the chips give way to one line
+linking to Sources; with no agent CLI installed they are hidden, and the
+composer says why.
+
+## Composer
+
+The composer is one bordered box at the bottom: the text area, then one line
+with a single **model chip** and a round send button that becomes stop while
+a turn runs. The chip reads `Opus 5.5`, plus the effort and a bolt for fast
+mode when set, and the provider's name when more than one is installed; in
+its place a muted "Checking providers…" or "No agent CLI installed", or the
+server error in the danger colour.
+
+The chip opens one popover: Provider (installed ones only, with a muted "Not
+installed: …" line), Model (with each model's note), Effort (Auto or a level)
+and a Fast mode switch. The provider choice is sticky for new chats; model,
+effort and fast are saved per chat. The text area takes focus again when a
+turn ends.
+
+## Titles
+
+A new chat is titled from its first message (cut on a word boundary with
+`…`); if that first turn saves a quiz or deck, the chat takes its title.

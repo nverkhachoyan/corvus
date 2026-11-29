@@ -4,6 +4,10 @@ The web app is a quiet, dense instrument for one learner. It shows what
 Corvus actually knows (sources, the index, git state, the provider) and never
 invents a metric.
 
+This file holds what every screen shares: tokens, conventions and the layout.
+Each view's behaviour is specified in its own file under [`ui/`](ui/), listed
+under [Views](#views).
+
 The visual language was taken from a Gemini Stitch prototype ("NoteLoom",
 2026-11-27, kept outside the repo). That prototype was made without project
 context, so only its look and a few patterns carried over. No code was copied.
@@ -123,7 +127,7 @@ A file opens in the rail too, in place of the tree
     Sources shows the total `±N`, Chats the pulsing dot while a chat answers.
   - **Add source** is a full-width dashed slot (a plus in the accent colour)
     that opens the Add source dialog, a bottom sheet below 820px, titled "Add a
-    source". It holds the same panel as the Sources page (below). Adding closes
+    source". It holds the same panel as the [Sources page](ui/sources.md). Adding closes
     it and the new sources show up in the tree.
   - **Sources** has a Manage sources button on its heading (opens the
     Sources page). Each source is a row that says what kind it is, by its icon
@@ -135,7 +139,7 @@ A file opens in the rail too, in place of the tree
     ([ADR-0008](adrs/0008-guides-corvus-keeps.md)) has an open-book icon in
     the accent colour, its title (cut with an ellipsis before anything else
     gives way) and `12 sections`, no watcher bead and nothing to expand: the
-    row opens the Reader (below) and is highlighted while you read it. New kinds (a PDF) get their own icon and
+    row opens the [Reader](ui/reader.md) and is highlighted while you read it. New kinds (a PDF) get their own icon and
     line the same way. When the rail is narrow the secondary line drops whole
     pieces (the hash first, then the branch) rather than cutting one short. The
     row ends with the watcher bead, and its tooltip has the path and watcher
@@ -150,8 +154,7 @@ A file opens in the rail too, in place of the tree
   - **An open file** replaces the Add source button, both sections and the
     footer (they stay mounted, so the tree keeps its open folders and scroll).
     A bar holds **← Sources**, which goes back to the tree (Esc too), and
-    Expand, which opens the file browser; under it, the file viewer (File,
-    below). The rail then takes its own width, 520px by default, resizable
+    Expand, which opens the file browser; under it, the [file viewer](ui/file.md). The rail then takes its own width, 520px by default, resizable
     (drag, double-click to reset) and remembered, always leaving the main view
     360px and a docked Library 320px. Source rows, ref chips, quiz citations,
     search results and the file browser's "Show in sidebar" all open files
@@ -192,7 +195,7 @@ A file opens in the rail too, in place of the tree
 - **Main pane:** Chat, Review, the Reader or the Sources page. On the Reader
   the top bar reads the guide's title, and the right panel is hidden.
 - **Right panel** (420px by default, resizable), beside Chat and Review only:
-  the **Library**, under a one-line `Library 2` heading. Files open in the
+  the [Library](ui/library.md), under a one-line `Library 2` heading. Files open in the
   rail, not here. Whether the panel is open is remembered.
 - **Below 1100px** the panel becomes a drawer over the main pane with a
   backdrop: closed by default, opened by the toggle, closed by the backdrop,
@@ -202,194 +205,16 @@ A file opens in the rail too, in place of the tree
 
 ## Views
 
-1. **Chat.** Messages in a single column (max ~760px). User messages sit on the
-   right in a soft-primary bubble with hover Copy and Edit-in-composer actions.
-   Assistant answers sit on the canvas, not in a card, and render Markdown (tables, lists, syntax-highlighted code
-   blocks with the language named in plain case, as written when Corvus doesn't know it, or no tag when there is none, and one-click Copy) with every `source:path#Lx-y`
-   ref turned into a tinted mono chip (no icon; inline code is a plain soft
-   fill, so the two never look alike) that previews the cited lines on hover and opens
-   them in the rail on click. A bare `#L43` or `#L27-47` after a
-   full ref is read as that file's lines and gets a chip too. Hovering an assistant message reveals
-   Copy, Quiz on cited refs, and Regenerate actions, followed by the name of
-   the model that produced it (`Opus 5.5 · high`); on touch screens that row
-   is always shown, muted. Tool calls show as one
-   muted line each (`→ search "load_buf"`), collapsed into "Used 5 tools" once
-   the answer arrives. A failed turn ends with one line, `Failed: <reason>`, in
-   the danger colour (`Stopped` when interrupted). An empty thread shows a
-   heading and four suggested prompts as plain chips ("Where am I?", "What did
-   I do this week?", "Review my latest code", "Quiz me on this week's work").
-   With no sources yet, the chips give way to one line linking to Sources; with
-   no agent CLI installed they are hidden, and the composer says why.
-   The composer is one bordered box at the bottom: the text area, then one
-   line with a single **model chip** (`Opus 5.5`, plus the effort and a bolt
-   for fast mode when set, and the provider's name when more than one is
-   installed; in its place a muted "Checking providers…" or "No agent CLI
-   installed", or the server error in the danger colour) and a round send button that becomes stop while a turn runs.
-   The chip opens one popover: Provider (installed ones only, with a muted
-   "Not installed: …" line), Model (with each model's note), Effort (Auto or a
-   level) and a Fast mode switch. The provider choice is sticky for new chats;
-   model, effort and fast are saved per thread. The text area takes focus
-   again when a turn ends. When a turn saves a quiz or deck, the answer shows
-   a link row to it (kind icon, title, "Take quiz" or "Study"), and it appears
-   at the top of the Library straight away.
-   A new thread is titled from its first message (cut on a word boundary with
-   `…`); if that first turn saves a quiz or deck, the thread takes its title.
-2. **Library** (right panel). At the top, one row of plain buttons, one per
-   kind Corvus can make: **+ Quiz** and **+ Flashcards**. Each opens the
-   Generate dialog (below). New kinds get a button only when Corvus can make
-   them (audio, slides and mind maps are non-goals). There is no kind filter;
-   the row icon tells them apart.
-   Below, one list of quizzes and decks, newest first. It is not grouped by the
-   chat that made them; that link only shows in the Review header. Each row
-   shows its kind's icon, title (two lines at most), item count, last quiz
-   score as right out of total (`6/8`, the form used everywhere) or "not taken"
-   (a deck: its card count, then `knew 7/15` once studied), age, and "· sources changed" in the warning colour
-   when any cited source file has changed on disk since generation; hovering
-   shows the scope. A row opens Review, and the one under review is
-   highlighted. Delete sits on each row (shown on hover or focus) and asks
-   first; touch screens have no delete in the list, only in Review's Details.
-   The empty state is one sentence.
-3. **File** (in the rail, see above). One header row: clickable path breadcrumbs (dropping
-   whole leading folders when space is short, never cutting one mid-word) and
-   five icon buttons, **Ask**, **Quiz**, **Cards**, **Wrap** and **Copy**
-   (labels in tooltips). Wrap soft-wraps long lines under the text column; it
-   starts on everywhere (panning sideways loses the line numbers and your
-   place, and the rail is narrow) and is remembered once toggled (ASCII
-   diagrams and tables need it off). A second, quiet line
-   appears only when there is a range: `L6–10 · 5 lines cited` or `… selected`,
-   with "Back to cited lines" and a clear button for a selection. Expand keeps
-   the selection. Folder listings show only the breadcrumb. Syntax-highlighted,
-   line-numbered mono text with the cited range tinted (no edge strip) and
-   scrolled into view. Clicking a line number selects it; Shift+clicking selects a line range
-   so Ask, Quiz, Cards and Copy target those exact lines. Clicking any parent
-   folder in the breadcrumb opens the file browser there. Read-only.
-   In a Markdown preview, a link whose target is a ref (`[p. 259](sysprog:…)`)
-   is a ref chip with that label, and a link to a heading (`#where-did-my-terabyte-go`)
-   scrolls to it. A guide's section, in the Reader, also renders its blocks: a
-   **check** is a bordered box headed `Check 1`, `Check 2`… with its answer
-   behind a **Show answer** disclosure; **Predict first** is a soft-primary box
-   whose options are full-width buttons (44px on touch), and picking one shows
-   `Right.` or `Not quite.` with that option's feedback (another can be picked
-   after a wrong one); a **callout** is a left-ruled box with a bold title,
-   tinted by kind (misconception in the danger colour, tip in success, warn in
-   warning, beyond the book in the accent rule); **Key ideas** is a soft-primary
-   recap; an **explorer card** is a dashed box, "Interactive explorer", its
-   name, and "Opens on learn.nverk.me", opening the published page in a new tab.
-   Answers aren't saved yet.
-   **File browser** (dialog, from Browse on the Sources page, a breadcrumb
-   folder, any folder ref, or Expand on an open file): the folder on the left
-   with filter-as-you-type, the picked file on the right with the same actions.
-   Ask, Quiz and Cards close it and act; "Show in sidebar" moves the file
-   back to the rail. Below 820px it fills the screen and shows one pane at a
-   time, with a back button from the file to its folder.
-4. **Reader** (`#/read/:guide`, `#/read/:guide/:section`, optionally
-   `/L12-20`; [ADR-0008](adrs/0008-guides-corvus-keeps.md)): a guide read as a
-   book, in the main pane with no panel beside it. Type follows the site the
-   guide came from: the system font at 17px, 1.65 line height, a 72-character
-   measure, `##` headings with a hairline above.
-   - **Contents** (the guide's row in the rail): `Guide · book pp. 247–310`,
-     the title, the summary, a primary **Start reading** or **Continue:
-     <section>** button, a ghost "The book's chapter" button (opens the
-     citation sheet), then the sections as a numbered list, each with its page
-     range and draft or reviewed, a check mark once opened, and the last one
-     read numbered in the accent colour. A muted note says it's a rewrite kept
-     by Corvus and where its explorers run.
-   - **A section**: the guide's title (a link back to the contents), `Section
-     4 of 12 · book pp. 253–257`, the title, its question as a lead line, a
-     "You will be able to" box, ghost **Ask**, **Quiz** and **Cards** buttons
-     (Ask puts the section's ref in the composer), the text with the guide's
-     blocks, a Sources list (the book's pages with "Open the chapter", then
-     each outside source as a link with what it was used for), and previous
-     and next as two bordered cards (one column on a phone). Wider than about
-     1080px, an "On this page" list of the section's headings sits beside the
-     text, sticky. On a phone a bar at the foot holds previous, `4 / 12 ·
-     Contents` and next.
-   - A **book citation** opens a sheet over the page, from the right on a
-     laptop and from the bottom on a phone (85% of the height), titled "Cited
-     source", with the file viewer and an **Open in sidebar** button that moves
-     it to the rail. A link to another section opens it. A ref to a guide
-     section from anywhere (a chat answer, search, the palette) opens the
-     Reader at that section, scrolls the cited block to the middle and tints it
-     briefly.
-   - The browser remembers each guide's last section, the scroll position of
-     each section, and which were opened; a section reopens where you left it.
-5. **Review** (`#/review/:id`), in the main pane with the panel beside it: a
-   focused study mode, built first for a phone held in one hand. Every screen
-   has a slim header, a scrolling body and a footer that keeps the main action
-   in one place, within thumb reach. No uppercase labels, banners or key hints
-   in the flow; the shortcuts are listed under `?`.
-   - **Cover:** kind and count, the title, and where you stand (last score, or
-     for a deck how many you knew last time, `Knew 7/15 · 19h ago`, or the
-     question or card you stopped at), with Start, Resume or "Practice N
-     missed" in the footer. A changed or missing cited file shows one quiet
-     notice with Regenerate. Below sit a Shuffle switch (answers for a quiz,
-     cards for a deck; remembered per browser) and a collapsed **Details** row
-     with what it covers, the cited files (named with their folder,
-     `chapter06/README.md`) and their saved short versions
-     (`changed` or `missing` against the live tree), age, the model by name
-     (`Opus 5.5`) and a link to its chat, past attempts, which open as a results review, and Delete.
-   - **Quiz:** one question at a time under a close button, a progress bar and
-     `3/8`. Choices are plain rows with a radio circle (no letter badges). Pick
-     an answer (tap, `1`–`6` or `A`–`F`); **Check** marks it right or wrong
-     (the circle becomes ✓ or ✗) and shows the explanation and its citations;
-     **Continue** moves on (`Enter` does both). "I don't know" shows the answer
-     and counts it as missed. Results show the score once (`6/8`, with "All
-     correct" only when it is), a tap-to-expand review of each question
-     (your answer, the answer and why), and "Retake N missed", a practice
-     round that is not saved as an attempt.
-   - **Flashcards:** one card at a time. Tapping the card, Show answer or
-     `Space` reveals the back under the front; **Again** or **Got it** (`1`,
-     `2`) rates it and moves on, and `←`/`→` step through. The end of a pass
-     shows the score once, like a quiz (`7/15`, with "You knew every card"
-     only when you did), lists the cards to go over again, with "Review N
-     again". A full pass is saved as an attempt; a "Review N again" round is
-     practice and isn't.
-   - A run in progress is kept in the browser, so a reload or a phone dropping
-     the tab resumes it from the cover. Leaving returns to the chat or page you
-     were on before opening it.
-6. **Command palette (`⌘K`) and keyboard shortcuts (`?`).** `⌘K` opens a quick
-   switcher across chats, library items, actions, and live FTS5 trigram code
-   search across all registered sources (snippets from Markdown files drop
-   their markup and read in the sans face; shortcuts such as `Alt+N` show only
-   where there is a keyboard). `?` opens the keyboard shortcut reference.
-7. **Generate dialog** (a Base UI dialog; a bottom sheet below 820px, with 44px
-   choices and a full-width Generate at the bottom). With a mouse the topic box
-   takes focus; on a touch screen the sheet does, so the keyboard stays down
-   until you tap the box. Header with the kind's
-   name and a close button. Pill choices: **Number of questions / cards** (Fewer
-   with its count, Standard, More with its count) and **Difficulty** (Easy,
-   Medium, Hard), with Standard and Medium preselected, plus **Sources** (All,
-   or one) when there is more than one source. Then "What should it cover?", a
-   text area with one example as its placeholder and "Leave empty for this
-   week's work" under it (a count written there still wins over the setting).
-   The footer has Cancel and Generate (Ctrl+Enter); it runs in the open chat,
-   or starts a new one. Generate turns the choices into one chat
-   message (`generateRequest`) and sends it; generation always goes through the
-   agent, and there is no separate generate endpoint. Esc, the close button or
-   a backdrop click closes it.
-8. **Sources** (`#/sources`), where sources are added, re-indexed and
-   removed (the rail only browses them). A table: id, kind,
-   root path, branch and HEAD, file and chunk counts, last indexed, watcher,
-   and actions (Browse, Re-index, Remove as icon buttons with tooltips); below
-   820px each source is a card with labelled 40px action buttons, lines that
-   don't apply to its kind left out and "Indexed 5m ago" spelled out, and the
-   page heading is left to the top bar. An
-   uploaded file shows as kind `uploaded`, "Copy of <name>" for its path, and
-   `—` for the watcher. The right panel is hidden here. "Add source" opens the
-   add panel: a two-way switch, **Upload files** (the default) or **Folder or
-   repo**.
-   - **Upload files** ([ADR-0006](adrs/0006-uploaded-files-as-sources.md)):
-     a dashed drop zone that is also the file picker (on a touch screen it only
-     says "Choose Markdown files"); `.md`, `.markdown` or `.mdx`, up to 512 KB
-     each. Each picked file gets a row: its name, size, a remove button and an
-     ID taken from the file name, with `-2`, `-3`… when that id is taken. A file
-     that can't be uploaded is struck through with the reason and skipped.
-     "Add N files" uploads them one at a time; a file that fails keeps its row
-     with the server's error, and the rest are added. Each file becomes its own
-     source.
-   - **Folder or repo:** the root path first, then the id, which follows the
-     folder's name (slugged) until it is edited; kind, ignore globs and role
-     globs sit under More options.
+Each view has its own spec under [`ui/`](ui/):
+
+- [Chat](ui/chat.md)
+- [Library](ui/library.md)
+- [File viewer and file browser](ui/file.md)
+- [Reader](ui/reader.md)
+- [Review](ui/review.md)
+- [Command palette and shortcuts](ui/palette.md)
+- [Generate dialog](ui/generate.md)
+- [Sources page](ui/sources.md)
 
 ## Not in the UI
 
