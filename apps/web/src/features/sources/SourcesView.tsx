@@ -7,6 +7,7 @@ import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
 import { confirm } from '../../state/confirm.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
+import { Hint } from '../../ui/Hint.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { AddSourcePanel } from './AddSourcePanel.tsx'
 
@@ -117,7 +118,7 @@ export function SourcesView() {
                     <th scope="col">Root path</th>
                     <th scope="col">Branch / HEAD</th>
                     <th scope="col">Index</th>
-                    <th scope="col">Updated</th>
+                    <th scope="col">Indexed</th>
                     <th scope="col">Watcher</th>
                     <th scope="col" className="col-actions">
                       Actions
@@ -153,7 +154,10 @@ export function SourcesView() {
                             source.rootPath
                           )}
                         </td>
-                        <td className="mono tabular cell-git">
+                        <td
+                          className="mono tabular cell-git"
+                          data-empty={source.git ? undefined : 'true'}
+                        >
                           {source.git ? (
                             <>
                               <span>{source.git.branch ?? 'detached'}</span>
@@ -169,16 +173,19 @@ export function SourcesView() {
                           )}
                         </td>
                         <td className="tabular cell-index">
-                          {source.files} files{' '}
-                          <span className="text-muted">· {source.chunks} chunks</span>
+                          {source.files === 1 ? '1 file' : `${source.files} files`}{' '}
+                          <span className="text-muted">
+                            · {source.chunks === 1 ? '1 chunk' : `${source.chunks} chunks`}
+                          </span>
                         </td>
                         <td
                           className="tabular cell-time"
                           title={source.lastIndexedAt ?? 'Never indexed'}
                         >
+                          <span className="cell-label">Indexed </span>
                           {formatRelativeTime(source.lastIndexedAt)}
                         </td>
-                        <td>
+                        <td data-empty={source.kind === 'file' ? 'true' : undefined}>
                           {source.kind === 'file' ? (
                             <span className="text-muted" title="An uploaded copy never changes">
                               —
@@ -199,40 +206,51 @@ export function SourcesView() {
                         </td>
                         <td className="col-actions">
                           <div className="row-actions">
-                            <button
-                              type="button"
-                              className="btn btn--ghost btn--sm"
-                              onClick={() => openFileBrowser(`${source.id}:`)}
-                              aria-label={`Browse ${source.id} files`}
-                            >
-                              <FolderOpen size={13} aria-hidden="true" />
-                              <span>Browse</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn--ghost btn--sm"
-                              disabled={isBusy}
-                              aria-busy={busyAction === 'reindex'}
-                              onClick={() => handleReindex(source.id)}
-                            >
-                              <RefreshCw
-                                size={13}
-                                aria-hidden="true"
-                                className={busyAction === 'reindex' ? 'spin' : undefined}
-                              />
-                              <span>{busyAction === 'reindex' ? 'Re-indexing…' : 'Re-index'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn--ghost btn--sm btn--danger-hover"
-                              disabled={isBusy}
-                              aria-busy={busyAction === 'remove'}
-                              onClick={() => void handleRemove(source.id)}
-                              aria-label={`Remove ${source.id}`}
-                            >
-                              <Trash2 size={13} aria-hidden="true" />
-                              <span>{busyAction === 'remove' ? 'Removing…' : 'Remove'}</span>
-                            </button>
+                            <Hint label="Browse" side="top">
+                              <button
+                                type="button"
+                                className="btn btn--ghost btn--sm row-action"
+                                onClick={() => openFileBrowser(`${source.id}:`)}
+                                aria-label={`Browse ${source.id} files`}
+                              >
+                                <FolderOpen size={13} aria-hidden="true" />
+                                <span className="row-action-label">Browse</span>
+                              </button>
+                            </Hint>
+                            <Hint label="Re-index" side="top">
+                              <button
+                                type="button"
+                                className="btn btn--ghost btn--sm row-action"
+                                disabled={isBusy}
+                                aria-busy={busyAction === 'reindex'}
+                                aria-label={`Re-index ${source.id}`}
+                                onClick={() => handleReindex(source.id)}
+                              >
+                                <RefreshCw
+                                  size={13}
+                                  aria-hidden="true"
+                                  className={busyAction === 'reindex' ? 'spin' : undefined}
+                                />
+                                <span className="row-action-label">
+                                  {busyAction === 'reindex' ? 'Re-indexing…' : 'Re-index'}
+                                </span>
+                              </button>
+                            </Hint>
+                            <Hint label="Remove" side="top">
+                              <button
+                                type="button"
+                                className="btn btn--ghost btn--sm row-action btn--danger-hover"
+                                disabled={isBusy}
+                                aria-busy={busyAction === 'remove'}
+                                onClick={() => void handleRemove(source.id)}
+                                aria-label={`Remove ${source.id}`}
+                              >
+                                <Trash2 size={13} aria-hidden="true" />
+                                <span className="row-action-label">
+                                  {busyAction === 'remove' ? 'Removing…' : 'Remove'}
+                                </span>
+                              </button>
+                            </Hint>
                           </div>
                         </td>
                       </tr>

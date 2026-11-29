@@ -287,8 +287,10 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
 7. **Sources** (`#/sources`), where sources are added, re-indexed and
    removed (the rail only browses them). A table: id, kind,
    root path, branch and HEAD, file and chunk counts, last indexed, watcher,
-   and actions (Browse, Re-index, Remove); below 820px each source is a card
-   with 40px action buttons, and the page heading is left to the top bar. An
+   and actions (Browse, Re-index, Remove as icon buttons with tooltips); below
+   820px each source is a card with labelled 40px action buttons, lines that
+   don't apply to its kind left out and "Indexed 5m ago" spelled out, and the
+   page heading is left to the top bar. An
    uploaded file shows as kind `uploaded`, "Copy of <name>" for its path, and
    `—` for the watcher. The right panel is hidden here. "Add source" opens the
    add panel: a two-way switch, **Upload files** (the default) or **Folder or

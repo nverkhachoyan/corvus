@@ -160,7 +160,29 @@
     display: inline-flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 4px;
+    gap: 2px;
+  }
+
+  /* In the table the actions are icons with tooltips; the phone's cards spell them out. */
+  .row-action {
+    width: 28px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .row-action-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  /* Only the phone's cards, which have no column headings, label the time. */
+  .cell-label {
+    display: none;
   }
 
   /* Phone: each source is a card instead of a seven-column row. */
@@ -190,6 +212,14 @@
       border: none;
     }
 
+    .sources-table td[data-empty] {
+      display: none;
+    }
+
+    .cell-label {
+      display: inline;
+    }
+
     .sources-table .cell-path {
       max-width: none;
       white-space: normal;
@@ -207,9 +237,19 @@
     }
 
     .row-actions .btn {
+      width: auto;
       min-height: 40px;
       padding: 0 14px;
       font-size: var(--text-base);
+    }
+
+    .row-action-label {
+      position: static;
+      width: auto;
+      height: auto;
+      margin: 0;
+      overflow: visible;
+      clip: auto;
     }
   }
 
