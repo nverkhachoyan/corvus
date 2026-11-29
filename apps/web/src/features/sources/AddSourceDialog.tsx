@@ -2,15 +2,15 @@ import './add-source-dialog.css'
 import '../library/generate-dialog.css'
 import { Dialog } from '@base-ui/react/dialog'
 import { X } from 'lucide-react'
-import { AddSourceForm } from './AddSourceForm.tsx'
+import { AddSourcePanel } from './AddSourcePanel.tsx'
 
 type AddSourceDialogProps = {
   open: boolean
-  onAdded: (sourceId: string) => void
+  onAdded: (sourceIds: string[]) => void
   onClose: () => void
 }
 
-/** The rail's Add source button opens this: the Sources page form in a dialog (a sheet on a phone). */
+/** The rail's Add source button opens this: upload files or add a path (a sheet on a phone). */
 export function AddSourceDialog({ open, onAdded, onClose }: AddSourceDialogProps) {
   return (
     <Dialog.Root
@@ -22,7 +22,7 @@ export function AddSourceDialog({ open, onAdded, onClose }: AddSourceDialogProps
       <Dialog.Portal>
         <Dialog.Backdrop className="dialog-backdrop" />
         <Dialog.Popup className="add-source-dialog">
-          <AddSourceForm
+          <AddSourcePanel
             className="source-form--dialog"
             onAdded={onAdded}
             onCancel={onClose}

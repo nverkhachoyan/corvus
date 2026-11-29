@@ -8,7 +8,7 @@ import { formatRelativeTime } from '../../lib/time.ts'
 import { confirm } from '../../state/confirm.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
-import { AddSourceForm } from './AddSourceForm.tsx'
+import { AddSourcePanel } from './AddSourcePanel.tsx'
 
 function formatIndexSummary(sourceId: string, result: IndexResultDto): string {
   return `Re-indexed ${sourceId}: +${result.added} added, ~${result.updated} updated, -${result.removed} removed · ${result.chunks} chunks (${result.durationMs} ms)`
@@ -79,11 +79,15 @@ export function SourcesView() {
         </div>
 
         {formOpen && (
-          <AddSourceForm
+          <AddSourcePanel
             className="card"
-            onAdded={(sourceId) => {
+            onAdded={(sourceIds) => {
               setFormOpen(false)
-              setNotice({ kind: 'info', text: `Added source "${sourceId}".` })
+              const names = sourceIds.map((id) => `"${id}"`).join(', ')
+              setNotice({
+                kind: 'info',
+                text: sourceIds.length === 1 ? `Added source ${names}.` : `Added sources ${names}.`,
+              })
             }}
             onCancel={() => setFormOpen(false)}
           />
@@ -134,11 +138,20 @@ export function SourcesView() {
                         <td className="mono cell-id">
                           <span className="cell-id-wrap">
                             <span>{source.id}</span>
-                            <span className="kind-tag">{source.kind}</span>
+                            <span className="kind-tag">
+                              {source.kind === 'file' ? 'uploaded' : source.kind}
+                            </span>
                           </span>
                         </td>
                         <td className="mono cell-path" title={source.rootPath}>
-                          {source.rootPath}
+                          {source.kind === 'file' ? (
+                            <>
+                              <span className="text-muted">Copy of </span>
+                              {source.file?.path ?? 'a missing file'}
+                            </>
+                          ) : (
+                            source.rootPath
+                          )}
                         </td>
                         <td className="mono tabular cell-git">
                           {source.git ? (
@@ -166,17 +179,23 @@ export function SourcesView() {
                           {formatRelativeTime(source.lastIndexedAt)}
                         </td>
                         <td>
-                          <span className="watching-cell">
-                            <span
-                              className={
-                                source.watching
-                                  ? 'status-bead status-bead--success'
-                                  : 'status-bead status-bead--warning'
-                              }
-                              aria-hidden="true"
-                            />
-                            <span>{source.watching ? 'Live' : 'Off'}</span>
-                          </span>
+                          {source.kind === 'file' ? (
+                            <span className="text-muted" title="An uploaded copy never changes">
+                              —
+                            </span>
+                          ) : (
+                            <span className="watching-cell">
+                              <span
+                                className={
+                                  source.watching
+                                    ? 'status-bead status-bead--success'
+                                    : 'status-bead status-bead--warning'
+                                }
+                                aria-hidden="true"
+                              />
+                              <span>{source.watching ? 'Live' : 'Off'}</span>
+                            </span>
+                          )}
                         </td>
                         <td className="col-actions">
                           <div className="row-actions">

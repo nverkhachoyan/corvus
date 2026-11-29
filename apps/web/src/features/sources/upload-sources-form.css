@@ -1,0 +1,192 @@
+@layer features {
+  /* Upload files: a drop zone that is also the file picker, then one row per file. */
+  .upload-drop {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 18px 16px;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease;
+  }
+
+  @media (hover: hover) {
+    .upload-drop:hover:not(:disabled) {
+      border-color: var(--primary-line);
+      background: var(--primary-soft);
+    }
+  }
+
+  .upload-drop:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  .upload-drop:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  .upload-drop[data-dragging] {
+    border-style: solid;
+    border-color: var(--primary);
+    background: var(--primary-soft);
+  }
+
+  .upload-drop[data-compact] {
+    padding: 10px 12px;
+  }
+
+  .upload-drop-icon {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--primary);
+  }
+
+  .upload-drop[data-compact] .upload-drop-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .upload-drop-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .upload-drop-title {
+    font-size: var(--text-base);
+    font-weight: 500;
+  }
+
+  .upload-drop-or {
+    color: var(--ink-2);
+    font-weight: 400;
+  }
+
+  /* A touch screen has nothing to drop: just the picker. */
+  @media (pointer: coarse) {
+    .upload-drop-or {
+      display: none;
+    }
+  }
+
+  .upload-drop-help {
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+  }
+
+  .upload-drop[data-compact] .upload-drop-help {
+    display: none;
+  }
+
+  .upload-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
+
+  .upload-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 6px;
+    padding: 8px 6px 10px 12px;
+  }
+
+  .upload-row + .upload-row {
+    border-top: 1px solid var(--line);
+  }
+
+  .upload-row-icon {
+    color: var(--ink-3);
+  }
+
+  .upload-row-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-md);
+    font-weight: 500;
+  }
+
+  .upload-row-meta {
+    font-size: var(--text-sm);
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
+  .upload-row[data-status="uploading"] .upload-row-meta {
+    color: var(--primary);
+  }
+
+  .upload-row-remove {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    color: var(--ink-3);
+  }
+
+  @media (pointer: coarse) {
+    .upload-row-remove {
+      width: 40px;
+      height: 40px;
+    }
+  }
+
+  .upload-row-id {
+    grid-column: 2 / 4;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .upload-row-id-label {
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+  }
+
+  .upload-row-id .input {
+    padding: 4px 8px;
+    font-size: var(--text-sm);
+  }
+
+  @media (pointer: coarse) {
+    .upload-row-id .input {
+      min-height: 40px;
+      /* 16px keeps iOS from zooming into the field. */
+      font-size: var(--text-xl);
+    }
+  }
+
+  .upload-row-problem {
+    grid-column: 2 / -1;
+    font-size: var(--text-sm);
+    color: var(--danger);
+  }
+
+  .upload-row[data-status="rejected"] .upload-row-name {
+    color: var(--ink-3);
+    text-decoration: line-through;
+  }
+}

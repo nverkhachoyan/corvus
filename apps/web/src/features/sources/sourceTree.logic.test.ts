@@ -59,6 +59,14 @@ describe('sourceDetail', () => {
     expect(sourceDetail(makeSource({ kind: 'folder', git: null, files: 12 }))).toBe('12 files')
     expect(sourceDetail(makeSource({ kind: 'folder', git: null, files: 1 }))).toBe('1 file')
   })
+
+  it('shows the size of an uploaded file', () => {
+    expect(
+      sourceDetail(
+        makeSource({ kind: 'file', git: null, file: { path: 'notes.md', bytes: 2048 } }),
+      ),
+    ).toBe('2.0 KB')
+  })
 })
 
 describe('expanded nodes', () => {

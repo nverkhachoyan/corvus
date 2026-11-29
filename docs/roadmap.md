@@ -160,6 +160,6 @@ deletes its copy under `data/uploads/`.
 
 - [x] ADR-0006 and this milestone
 - [x] Server: `file` source kind, upload endpoint, copies under `data/uploads/`
-- [ ] Web: Upload files in the Add source dialog and on the Sources page
-- [ ] Web: `file` sources in the rail and the Sources table
+- [x] Web: Upload files in the Add source dialog and on the Sources page
+- [x] Web: `file` sources in the rail and the Sources table
 - [ ] Tests, `docs/ui.md` and `docs/design.md`; done test checked

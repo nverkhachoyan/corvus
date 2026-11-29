@@ -25,14 +25,14 @@ No queue, no worker process, no separate packages until a second consumer exists
 
 ## Modules (`apps/server/src/`)
 
-| Module        | Owns                                                                  | Depends on                                |
-| ------------- | --------------------------------------------------------------------- | ----------------------------------------- |
-| `sources/`    | `Source` interface, git, folder and file sources, refs, path safety   | —                                         |
-| `index/`      | chunking, FTS5 indexing, incremental re-index, search                 | `sources`, `store`                        |
-| `agent/`      | system prompt, workspace digest, tools, chat loop                     | `sources`, `index`, `store`, `generators` |
-| `generators/` | quiz and flashcard generation, schemas, provenance                    | `sources`, `index`, `store`               |
-| `store/`      | SQLite connection, migrations, queries                                | —                                         |
-| `http/`       | routes, SSE streaming, serving the web build                          | everything above                          |
+| Module        | Owns                                                                | Depends on                                |
+| ------------- | ------------------------------------------------------------------- | ----------------------------------------- |
+| `sources/`    | `Source` interface, git, folder and file sources, refs, path safety | —                                         |
+| `index/`      | chunking, FTS5 indexing, incremental re-index, search               | `sources`, `store`                        |
+| `agent/`      | system prompt, workspace digest, tools, chat loop                   | `sources`, `index`, `store`, `generators` |
+| `generators/` | quiz and flashcard generation, schemas, provenance                  | `sources`, `index`, `store`               |
+| `store/`      | SQLite connection, migrations, queries                              | —                                         |
+| `http/`       | routes, SSE streaming, serving the web build                        | everything above                          |
 
 Dependencies point one way. `sources` and `store` know nothing about the agent.
 

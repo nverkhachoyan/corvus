@@ -73,6 +73,27 @@
     font-weight: 500;
   }
 
+  /* An uploaded file has nothing to expand: keep its icon in line with the others. */
+  .tree-chevron-space {
+    flex-shrink: 0;
+    width: 12px;
+  }
+
+  .source-row[data-active="true"] {
+    background: var(--primary-soft);
+    border-color: var(--primary-line);
+  }
+
+  .source-row[data-active="true"] .source-row-id {
+    color: var(--primary);
+  }
+
+  @media (hover: hover) {
+    .source-row[data-active="true"]:hover {
+      background: var(--primary-soft);
+    }
+  }
+
   .source-row-detail {
     flex: 1;
     min-width: 0;

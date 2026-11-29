@@ -1,4 +1,5 @@
 import type { SourceDto } from '@corvus/shared'
+import { formatBytes } from './uploadSources.logic.ts'
 
 /** One letter per uncommitted file, as editors show them. */
 export type ChangeLetter = 'M' | 'A' | 'D' | 'R' | 'U'
@@ -72,12 +73,19 @@ export function sourceDetail(source: SourceDto): string {
     const head = source.git.head?.slice(0, 7)
     return head ? `${branch} ${head}` : branch
   }
+  if (source.kind === 'file') return source.file ? formatBytes(source.file.bytes) : 'uploaded'
   return source.files === 1 ? '1 file' : `${source.files} files`
+}
+
+/** The ref an uploaded file opens at, or null for other kinds (and a copy gone missing). */
+export function fileSourceRef(source: SourceDto): string | null {
+  return source.kind === 'file' && source.file ? `${source.id}:${source.file.path}` : null
 }
 
 /** Spoken kind, so a screen reader hears what the icon shows. */
 export function sourceKindLabel(source: SourceDto): string {
-  return source.kind === 'git' ? 'Git repository' : 'Folder'
+  if (source.kind === 'git') return 'Git repository'
+  return source.kind === 'file' ? 'Uploaded file' : 'Folder'
 }
 
 /** Key for an expanded node: `id:` for a source's root, `id:dir/path` for a folder. */

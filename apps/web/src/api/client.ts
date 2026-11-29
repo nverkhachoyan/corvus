@@ -19,6 +19,7 @@ import type {
   TurnRequest,
   TurnStreamEvent,
   UpdateThreadRequest,
+  UploadSourceRequest,
 } from '@corvus/shared'
 import { createSseParser } from './sse.ts'
 
@@ -119,6 +120,13 @@ export function listSources(signal?: AbortSignal): Promise<SourceDto[]> {
 
 export function addSource(body: AddSourceRequest): Promise<SourceDto> {
   return requestJson<SourceDto>('/api/sources', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function uploadSource(body: UploadSourceRequest): Promise<SourceDto> {
+  return requestJson<SourceDto>('/api/sources/upload', {
     method: 'POST',
     body: JSON.stringify(body),
   })

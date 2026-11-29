@@ -11,6 +11,7 @@ import {
   type ChangeMarks,
   changeMarks,
   changeWord,
+  fileSourceRef,
   nodeKey,
   parseExpanded,
   sourceDetail,
@@ -80,21 +81,66 @@ export function SourceTree({
   } else {
     body = (
       <ul className="source-tree">
-        {sources.map((source) => (
-          <SourceNode
-            key={source.id}
-            source={source}
-            expanded={expanded}
-            activeRef={activeRef}
-            onToggle={toggle}
-            onOpenFile={onOpenFile}
-          />
-        ))}
+        {sources.map((source) =>
+          source.kind === 'file' ? (
+            <FileSourceNode
+              key={source.id}
+              source={source}
+              activeRef={activeRef}
+              onOpenFile={onOpenFile}
+            />
+          ) : (
+            <SourceNode
+              key={source.id}
+              source={source}
+              expanded={expanded}
+              activeRef={activeRef}
+              onToggle={toggle}
+              onOpenFile={onOpenFile}
+            />
+          ),
+        )}
       </ul>
     )
   }
 
   return body
+}
+
+/** An uploaded file is one file: its row opens it, with nothing to expand or watch. */
+function FileSourceNode({
+  source,
+  activeRef,
+  onOpenFile,
+}: {
+  source: SourceDto
+  activeRef: string | null
+  onOpenFile: (ref: string) => void
+}) {
+  const ref = fileSourceRef(source)
+  const active = ref !== null && ref === activeRef
+  return (
+    <li className="source-node" data-kind="file">
+      <Hint label={`Uploaded copy of ${source.file?.path ?? 'a file'}`} side="right">
+        <button
+          type="button"
+          className="source-row"
+          data-active={active ? 'true' : undefined}
+          aria-current={active ? 'true' : undefined}
+          disabled={ref === null}
+          onClick={() => {
+            if (ref) onOpenFile(ref)
+          }}
+        >
+          <span className="tree-chevron-space" aria-hidden="true" />
+          <FileText size={14} aria-hidden="true" className="source-row-icon" />
+          <span className="sr-only">{sourceKindLabel(source)}: </span>
+          <span className="mono source-row-id">{source.id}</span>
+          <span className="mono source-row-detail tabular">{sourceDetail(source)}</span>
+        </button>
+      </Hint>
+    </li>
+  )
 }
 
 function SourceNode({

@@ -108,15 +108,17 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
     Each open section scrolls on its own. A closed heading keeps its signal:
     Sources shows the total `±N`, Chats the pulsing dot while a chat answers.
   - **Add source** is a full-width dashed slot (a plus in the accent colour)
-    that opens the Add source dialog, a bottom sheet below 820px: the same
-    form as the Sources page, titled "Add a source". Adding closes it and the
-    new source shows up in the tree.
+    that opens the Add source dialog, a bottom sheet below 820px, titled "Add a
+    source". It holds the same panel as the Sources page (below). Adding closes
+    it and the new sources show up in the tree.
   - **Sources** has a Manage sources button on its heading (opens the
     Sources page). Each source is a row that says what kind it is, by its icon
     and its secondary line: a git repository has a branch icon (in the accent
     colour), its id, `main 40a0210` and `±N` uncommitted in the warning colour;
-    a folder has a folder icon, its id and its file count. New kinds (a single
-    Markdown file, a PDF) get their own icon and line the same way. The row
+    a folder has a folder icon, its id and its file count; an uploaded file has
+    a document icon, its id and its size, no watcher bead and nothing to
+    expand: the row opens the file. New kinds (a PDF) get their own icon and
+    line the same way. The row
     ends with the watcher bead, and its tooltip has the path and watcher state.
   - A row expands into the source's file tree. Folders expand in place
     (loaded as they open, refetched when the source's files change) and are
@@ -283,9 +285,22 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
    removed (the rail only browses them). A table: id, kind,
    root path, branch and HEAD, file and chunk counts, last indexed, watcher,
    and actions (Browse, Re-index, Remove); below 820px each source is a card
-   with 40px action buttons, and the page heading is left to the top bar. "Add source" opens a small form: the root path first, then
-   the id, which follows the folder's name (slugged) until it is edited; kind,
-   ignore globs and role globs sit under More options. The right panel is hidden here.
+   with 40px action buttons, and the page heading is left to the top bar. "Add source" opens the add panel: a two-way switch, **Upload
+   files** (the default) or **Folder or repo**.
+   - **Upload files** ([ADR-0006](adrs/0006-uploaded-files-as-sources.md)):
+     a dashed drop zone that is also the file picker (on a touch screen it only
+     says "Choose Markdown files"); `.md`, `.markdown` or `.mdx`, up to 512 KB
+     each. Each picked file gets a row: its name, size, a remove button and an
+     ID taken from the file name, with `-2`, `-3`… when that id is taken. A file
+     that can't be uploaded is struck through with the reason and skipped.
+     "Add N files" uploads them one at a time; a file that fails keeps its row
+     with the server's error, and the rest are added. Each file becomes its own
+     source.
+   - **Folder or repo:** the root path first, then the id, which follows the
+     folder's name (slugged) until it is edited; kind, ignore globs and role
+     globs sit under More options.
+   An uploaded file shows as kind `uploaded`, "Copy of <name>" for its path,
+   and `—` for the watcher. The right panel is hidden here.
 
 ## Not in the UI
 

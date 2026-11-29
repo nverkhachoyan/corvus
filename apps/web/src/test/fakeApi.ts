@@ -20,6 +20,7 @@ import type {
   TurnRequest,
   TurnStreamEvent,
   UpdateThreadRequest,
+  UploadSourceRequest,
 } from '@corvus/shared'
 
 export type RecordedCall = {
@@ -485,6 +486,25 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
           req.kind === 'git'
             ? { branch: 'main', head: '0000000', uncommitted: 0, changes: [] }
             : null,
+      })
+      state.sources.push(created)
+      return jsonResponse(created, 201)
+    }
+
+    if (method === 'POST' && pathname === '/api/sources/upload') {
+      const req = body as UploadSourceRequest
+      if (state.sources.some((s) => s.id === req.id)) {
+        return jsonResponse({ error: `Source already exists: ${req.id}` }, 400)
+      }
+      const created = makeSource({
+        id: req.id,
+        kind: 'file',
+        rootPath: `/data/uploads/${req.id}`,
+        roles: [],
+        files: 1,
+        git: null,
+        file: { path: req.name, bytes: new TextEncoder().encode(req.text).length },
+        watching: false,
       })
       state.sources.push(created)
       return jsonResponse(created, 201)

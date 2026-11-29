@@ -6,6 +6,67 @@
     min-height: 0;
   }
 
+  /* Upload files or Folder or repo: a two-way switch above the fields. */
+  .source-mode-bar {
+    padding: 14px 18px 0;
+  }
+
+  .source-mode {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+  }
+
+  .source-mode-option {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: calc(var(--radius-md) - 2px);
+    background: transparent;
+    color: var(--ink-2);
+    font-size: var(--text-md);
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  @media (hover: hover) {
+    .source-mode-option:hover:not([data-pressed]) {
+      color: var(--ink);
+    }
+  }
+
+  @media (pointer: coarse) {
+    .source-mode-option {
+      height: 40px;
+      font-size: var(--text-base);
+    }
+  }
+
+  .source-mode-option[data-pressed] {
+    background: var(--surface);
+    border-color: var(--line);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  }
+
+  .source-mode-option[data-pressed] svg {
+    color: var(--primary);
+  }
+
+  .source-mode-option:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+
   .source-form-body {
     display: flex;
     flex-direction: column;
@@ -133,7 +194,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 18px 18px 6px;
+    padding: 14px 18px 6px;
   }
 
   .source-form--dialog .source-form-main,
