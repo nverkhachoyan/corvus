@@ -237,7 +237,7 @@ in the same commit that finishes it.
 - [x] **29** chat (`features/chat/chat.css`: messages, tool calls, streaming,
       ref chips, ref preview)
 - [x] **30** composer and model picker
-- [ ] **31** side panel and library
+- [x] **31** side panel and library
 - [ ] **32** file view and file browser
 - [ ] **33** dialogs: generate, confirm, palette, shortcuts, chat menu
 - [ ] **34** sources and the state line

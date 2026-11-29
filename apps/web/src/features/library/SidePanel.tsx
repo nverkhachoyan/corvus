@@ -1,3 +1,4 @@
+import './library.css'
 import { Tabs } from '@base-ui/react/tabs'
 import { FileText, Library, Maximize2, X } from 'lucide-react'
 import type { HTMLAttributes, ReactNode } from 'react'
