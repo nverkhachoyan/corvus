@@ -163,3 +163,29 @@ deletes its copy under `data/uploads/`.
 - [x] Web: Upload files in the Add source dialog and on the Sources page
 - [x] Web: `file` sources in the rail and the Sources table
 - [ ] Tests, `docs/ui.md` and `docs/design.md`; done test checked
+
+## Milestone 7: Read chapter 6 in Corvus
+
+Decision in [ADR-0008](adrs/0008-guides-corvus-keeps.md). The `learn/` rewrite
+of chapter 6 becomes a guide Corvus keeps, read in a Reader of its own, to
+prove the format and the reading experience before Corvus writes guides itself.
+
+**Done test:** on a phone over the tunnel, in Corvus: open the chapter 6 guide
+from the rail and read "Filesystem Structure" in the Reader; tap a book
+citation and see that page of the transcription in a sheet; answer a Predict
+and reveal a Check; come back later and Continue where you left off; ask "how
+do sparse superblock backups work?" and get an answer citing the guide (said
+to be Corvus's guide) and the book, whose guide citation opens the Reader at
+those lines; make a quiz on one guide section; open an explorer from its card.
+
+- [x] ADR-0008 and this milestone
+- [x] Server: `guide` source kind, `guide` role, `sources/guides.ts`,
+      `corvus guide add` with `guide.yaml`, ref and link checks,
+      `GET /api/guides/:id`
+- [x] Web: guide blocks (check, predict, callout, key ideas, explorer card),
+      ref links as labelled chips, heading anchors
+- [x] Web: the Reader (contents, sections, citation sheet, progress), guide
+      rows in the rail, guide refs open the Reader
+- [x] Import chapter 6 (`scripts/import-learn-guide.mjs`); `sysprog` stops
+      indexing `learn/`
+- [ ] Done test checked

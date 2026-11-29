@@ -73,6 +73,19 @@
     font-weight: 500;
   }
 
+  /* A guide shows its title, which gives way before the row's other pieces do. */
+  .source-row-title {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .source-node[data-kind="guide"] .source-row-icon {
+    color: var(--primary);
+  }
+
   /* An uploaded file has nothing to expand: keep its icon in line with the others. */
   .tree-chevron-space {
     flex-shrink: 0;

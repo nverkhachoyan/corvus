@@ -1,14 +1,12 @@
+import { useOpenRef } from '../reader/useOpenRef.ts'
 import './chat.css'
 import type { MessageDto } from '@corvus/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { useThreadDetail, useThreads } from '../../api/threads.ts'
-import { useDialogsStore } from '../../state/dialogs.ts'
 import { useDraftStore } from '../../state/draft.ts'
-import { useLayoutStore } from '../../state/layout.ts'
 import { useRoute } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
-import { isDirRef } from '../files/FileBrowserDialog.tsx'
 import { AssistantMessage } from './AssistantMessage.tsx'
 import { ChatEmpty } from './ChatEmpty.tsx'
 import { Composer } from './Composer.tsx'
@@ -45,18 +43,9 @@ export function ChatView() {
     ? queryErrorMessage(statusQuery.error, 'Unable to reach Corvus server')
     : null
 
-  const openRef = useLayoutStore((s) => s.openRef)
-  const openFileBrowser = useDialogsStore((s) => s.openFileBrowser)
+  const onSelectRef = useOpenRef()
   const draft = useDraftStore((s) => s.draft)
   const consumeDraft = useDraftStore((s) => s.consume)
-
-  const onSelectRef = useCallback(
-    (ref: string) => {
-      if (isDirRef(ref)) openFileBrowser(ref)
-      else openRef(ref)
-    },
-    [openFileBrowser, openRef],
-  )
 
   const detailQuery = useThreadDetail(threadId)
   const detail = detailQuery.data

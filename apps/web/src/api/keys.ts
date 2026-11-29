@@ -7,4 +7,5 @@ export const queryKeys = {
   file: (baseRef: string) => ['file', baseRef] as const,
   directory: (ref: string) => ['directory', ref] as const,
   search: (query: string) => ['search', query] as const,
+  guide: (id: string) => ['guides', id] as const,
 } as const

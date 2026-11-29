@@ -129,7 +129,8 @@ describe('agent tools', () => {
     const { db, ctx, folderDir, gitDir } = await setupWorkspace()
     try {
       const out = await getTool('sources').run(ctx, {})
-      expect(out).toContain('reference = book/companion text')
+      expect(out).toContain('reference = the book and other original texts')
+      expect(out).toContain('guide = guides Corvus keeps')
       expect(out).toContain("work = the learner's code and notes")
       expect(out).toContain('progress = workbenches/checkpoints')
       expect(out).toContain('sysprog (git)')

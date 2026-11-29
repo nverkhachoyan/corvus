@@ -27,6 +27,31 @@ describe('route parsing and formatting', () => {
     expect(formatRoute({ view: 'sources' })).toBe('#/sources')
   })
 
+  it('parses and formats Reader routes: contents, a section, and cited lines', () => {
+    expect(parseHash('#/read/ch06-guide')).toEqual({
+      view: 'read',
+      guideId: 'ch06-guide',
+      file: null,
+      lines: null,
+    })
+    expect(parseHash('#/read/ch06-guide/04-groups.md/L12-20')).toEqual({
+      view: 'read',
+      guideId: 'ch06-guide',
+      file: '04-groups.md',
+      lines: { start: 12, end: 20 },
+    })
+    expect(parseHash('#/read/g/a.md/L9')).toMatchObject({ lines: { start: 9, end: 9 } })
+    expect(parseHash('#/read/g/a.md/L9-3')).toMatchObject({ lines: null })
+    expect(parseHash('#/read/g/a.md/nonsense')).toMatchObject({ file: 'a.md', lines: null })
+    expect(formatRoute({ view: 'read', guideId: 'g', file: null, lines: null })).toBe('#/read/g')
+    expect(
+      formatRoute({ view: 'read', guideId: 'g', file: 'a.md', lines: { start: 3, end: 3 } }),
+    ).toBe('#/read/g/a.md/L3')
+    expect(
+      formatRoute({ view: 'read', guideId: 'g', file: 'a.md', lines: { start: 3, end: 8 } }),
+    ).toBe('#/read/g/a.md/L3-8')
+  })
+
   it('remembers where Review should return to', () => {
     resetRouteState()
     navigate({ view: 'chat', threadId: 't42' })

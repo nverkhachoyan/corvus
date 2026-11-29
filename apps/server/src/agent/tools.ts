@@ -150,6 +150,12 @@ function parseListRef(input: string): { sourceId: string; dirPath: string } {
   return { sourceId, dirPath }
 }
 
+function sourceKindLabel(kind: string): string {
+  if (kind === 'file') return 'uploaded file, a copy that does not change'
+  if (kind === 'guide') return 'guide Corvus keeps, every file in the guide role'
+  return kind
+}
+
 const sourcesTool = defineTool({
   name: 'sources',
   description:
@@ -161,9 +167,10 @@ const sourcesTool = defineTool({
     const records = listSources(ctx.db)
     const lines: string[] = [
       'Roles:',
-      '  reference = book/companion text',
+      '  reference = the book and other original texts',
       "  work = the learner's code and notes (default when no glob matches)",
       '  progress = workbenches/checkpoints',
+      '  guide = guides Corvus keeps: rewrites of reference text that cite it',
       '',
     ]
 
@@ -174,9 +181,7 @@ const sourcesTool = defineTool({
 
     lines.push('Sources:')
     for (const record of records) {
-      lines.push(
-        `- ${record.id} (${record.kind === 'file' ? 'uploaded file, a copy that does not change' : record.kind})`,
-      )
+      lines.push(`- ${record.id} (${sourceKindLabel(record.kind)})`)
       const roleRules = record.config.roles
       if (roleRules && roleRules.length > 0) {
         const formatted = roleRules.map((r) => `${r.glob}=${r.role}`).join(', ')
@@ -195,17 +200,18 @@ const searchTool = defineTool({
     'Full-text search across indexed study sources. Returns ranked chunks with refs ' +
     '("source:path#Lstart-end"), role, heading, and highlighted snippets. ' +
     'Use key terms or exact code identifiers (3+ chars) rather than full questions. ' +
-    'Filter with roles: ["reference"] for book/companion text, ["work"] for learner code/notes, ' +
-    'or ["progress"] for workbenches/checkpoints. Follow up with read(ref) to inspect full context.',
+    'Filter with roles: ["reference"] for the book, ["guide"] for guides Corvus keeps, ' +
+    '["work"] for learner code/notes, or ["progress"] for workbenches/checkpoints. ' +
+    'Follow up with read(ref) to inspect full context.',
   input: {
     query: z
       .string()
       .min(1)
       .describe('Key terms or identifiers to search for (avoid full questions).'),
     roles: z
-      .array(z.enum(['reference', 'work', 'progress']))
+      .array(z.enum(['reference', 'work', 'progress', 'guide']))
       .optional()
-      .describe('Optional role filter: reference, work, progress.'),
+      .describe('Optional role filter: reference, work, progress, guide.'),
     sources: z
       .array(z.string().min(1))
       .optional()

@@ -11,7 +11,11 @@ import { StateLine } from '../../ui/StateLine.tsx'
  * The ref a relative link in a Markdown file points to, or null for a link that leaves the
  * source (a URL, a mail link, an in-page anchor, a root-relative path, or one above the root).
  */
-function resolveRelativeLink(sourceId: string, filePath: string, href: string): string | null {
+export function resolveRelativeLink(
+  sourceId: string,
+  filePath: string,
+  href: string,
+): string | null {
   if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('#') || href.startsWith('/')) {
     return null
   }
@@ -40,6 +44,8 @@ function resolveRelativeLink(sourceId: string, filePath: string, href: string): 
 
 export function FileBody({
   file,
+  sourceIds,
+  guideBlocks,
   language,
   showPreview,
   wrap,
@@ -52,6 +58,10 @@ export function FileBody({
   onLineClick,
 }: {
   file: FileDto
+  /** Source ids a preview may cite; refs to other sources (a guide's book) become chips too. */
+  sourceIds: readonly string[]
+  /** Render guide blocks: the file is part of a guide (ADR-0008). */
+  guideBlocks: boolean
   language: string | null
   showPreview: boolean
   wrap: boolean
@@ -76,7 +86,6 @@ export function FileBody({
     (href: string) => resolveRelativeLink(file.sourceId, file.path, href),
     [file.sourceId, file.path],
   )
-  const sourceIds = useMemo(() => [file.sourceId], [file.sourceId])
 
   function handleLineMouseDown(event: MouseEvent<HTMLButtonElement>): void {
     if (event.shiftKey) {
@@ -97,6 +106,7 @@ export function FileBody({
             activeRef={activeRef}
             onSelectRef={onSelectRef}
             resolveLinkRef={resolveLinkRef}
+            guideBlocks={guideBlocks}
           />
         )}
       </section>

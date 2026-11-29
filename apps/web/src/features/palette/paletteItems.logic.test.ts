@@ -55,6 +55,7 @@ const SOURCE: SourceDto = {
   chunks: 40,
   git: null,
   file: null,
+  guide: null,
   watching: true,
 }
 

@@ -9,6 +9,7 @@ import { runChatTurn } from './chat/turn.ts'
 import { loadConfig } from './config.ts'
 import { formatReport, loadEvalSet, runEvalSet } from './evals/run.ts'
 import { formatLines } from './format.ts'
+import { addGuide } from './guides.ts'
 import { runServe } from './http/serve.ts'
 import { indexSource } from './index/indexer.ts'
 import { search } from './index/search.ts'
@@ -17,6 +18,7 @@ import { defaultMcpLaunch, listProviders, pickProvider } from './providers/index
 import type { ChatEvent, ChatProvider } from './providers/types.ts'
 import type { SourceKind } from './registry.ts'
 import { addSource, deleteSource, listSources, loadSource } from './registry.ts'
+import { guidesDirFor } from './sources/guides.ts'
 import { parseRef } from './sources/refs.ts'
 import type { Ref, Role, SourceConfig } from './sources/types.ts'
 import { uploadsDirFor } from './sources/uploads.ts'
@@ -39,6 +41,7 @@ Commands:
   source add <id> <path> [--kind git|folder] [--ignore <glob>]... [--role <glob>=<role>]...
   source list
   source remove <id>
+  guide add <id> <folder> [--replace]
   index [<id>]
   search <query...> [--source <id>]... [--role <role>]... [--limit <n>]
   read <ref>
@@ -134,8 +137,8 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
           }
           const glob = ruleStr.slice(0, eqIdx)
           const role = ruleStr.slice(eqIdx + 1)
-          if (role !== 'reference' && role !== 'work' && role !== 'progress') {
-            io.err(`Invalid role: ${role}. Roles must be reference|work|progress`)
+          if (role !== 'reference' && role !== 'work' && role !== 'progress' && role !== 'guide') {
+            io.err(`Invalid role: ${role}. Roles must be reference|work|progress|guide`)
             return 2
           }
           roles.push({ glob, role })
@@ -189,7 +192,10 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       }
       try {
         const dataDir = io.dataDir ?? loadConfig().dataDir
-        const removed = await deleteSource(db, id, uploadsDirFor(dataDir))
+        const removed = await deleteSource(db, id, {
+          uploadsDir: uploadsDirFor(dataDir),
+          guidesDir: guidesDirFor(dataDir),
+        })
         if (!removed) {
           io.err(`Unknown source: ${id}`)
           return 1
@@ -203,6 +209,49 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
 
     io.err(USAGE)
     return 2
+  }
+
+  if (command === 'guide') {
+    const guideUsage = 'Usage: corvus guide add <id> <folder> [--replace]'
+    if (argv[1] !== 'add') {
+      io.err(guideUsage)
+      return 2
+    }
+    let parsed: ReturnType<
+      typeof parseArgs<{ options: { replace: { type: 'boolean' } }; allowPositionals: true }>
+    >
+    try {
+      parsed = parseArgs({
+        args: argv.slice(2),
+        options: { replace: { type: 'boolean' } },
+        allowPositionals: true,
+      })
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 2
+    }
+    const [id, folder] = parsed.positionals
+    if (parsed.positionals.length !== 2 || !id || !folder) {
+      io.err(guideUsage)
+      return 2
+    }
+    try {
+      const dataDir = io.dataDir ?? loadConfig().dataDir
+      const result = await addGuide(db, {
+        id,
+        folder: resolve(folder),
+        guidesDir: guidesDirFor(dataDir),
+        replace: parsed.values.replace === true,
+      })
+      io.out(
+        `${result.replaced ? 'Replaced' : 'Added'} guide ${result.id}: ${result.files} files, ` +
+          `${result.refs} refs checked, ${result.index.chunks} chunks indexed (${result.root})`,
+      )
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+    return 0
   }
 
   if (command === 'index') {
@@ -291,8 +340,8 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
     if (parsed.values.role) {
       roles = []
       for (const r of parsed.values.role) {
-        if (r !== 'reference' && r !== 'work' && r !== 'progress') {
-          io.err(`Invalid role: ${r}. Roles must be reference|work|progress`)
+        if (r !== 'reference' && r !== 'work' && r !== 'progress' && r !== 'guide') {
+          io.err(`Invalid role: ${r}. Roles must be reference|work|progress|guide`)
           return 2
         }
         roles.push(r)

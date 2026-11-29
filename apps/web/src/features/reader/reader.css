@@ -1,0 +1,506 @@
+@layer features {
+  /* The Reader (ADR-0008): a guide read as a book. Type follows the learn/ site it came from:
+     the system font at 17px, 1.65 line height, a 72-character measure. */
+  .reader {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .reader-scroll {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    container-type: inline-size;
+    background: var(--bg);
+  }
+
+  .reader-layout {
+    display: flex;
+    justify-content: center;
+    gap: 48px;
+    padding: 40px 24px 72px;
+  }
+
+  @media (max-width: 820px) {
+    .reader-layout {
+      padding: 24px 16px 32px;
+    }
+  }
+
+  .reader-page {
+    width: 100%;
+    max-width: 72ch;
+    min-width: 0;
+    color: var(--ink);
+    font-family:
+      ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+      sans-serif;
+    font-size: 17px;
+    line-height: 1.65;
+  }
+
+  .reader-state {
+    margin: 0;
+  }
+
+  /* Header: where you are, the title and the section's question. */
+  .reader-kicker {
+    margin: 0;
+    color: var(--ink-3);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .reader-kicker-link {
+    display: inline-block;
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+
+  @media (hover: hover) {
+    .reader-kicker-link:hover {
+      color: var(--primary);
+    }
+  }
+
+  .reader-title {
+    margin: 6px 0 10px;
+    font-size: 2.1rem;
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+  }
+
+  @media (max-width: 820px) {
+    .reader-title {
+      font-size: 1.7rem;
+    }
+  }
+
+  .reader-lead {
+    margin: 0 0 20px;
+    color: var(--ink-2);
+    font-size: 1.08em;
+  }
+
+  .reader-goals {
+    margin: 0 0 18px;
+    padding: 12px 16px;
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+  }
+
+  .reader-goals-title {
+    margin: 0 0 4px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .reader-goals ul {
+    margin: 0;
+    padding-left: 1.2em;
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  .reader-goals li + li {
+    margin-top: 4px;
+  }
+
+  .reader-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0 0 8px -8px;
+  }
+
+  /* The section's text: Markdown at reading size. */
+  .reader-body .markdown {
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  .reader-body .markdown p,
+  .reader-body .markdown ul,
+  .reader-body .markdown ol {
+    margin: 0 0 1em;
+  }
+
+  .reader-body .markdown li {
+    margin: 0.3em 0;
+  }
+
+  .reader-body .markdown h2 {
+    margin: 2.4em 0 0.7em;
+    padding-top: 0.6em;
+    border-top: 1px solid var(--line);
+    font-size: 1.5em;
+    line-height: 1.25;
+  }
+
+  .reader-body .markdown h3 {
+    margin: 1.8em 0 0.5em;
+    font-size: 1.15em;
+    line-height: 1.3;
+  }
+
+  .reader-body .markdown h2,
+  .reader-body .markdown h3 {
+    scroll-margin-top: 24px;
+  }
+
+  .reader-body .markdown code {
+    font-size: 0.86em;
+  }
+
+  .reader-body .markdown .code-block-pre,
+  .reader-body .markdown table {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* The block a cited range lands on, marked for a moment. */
+  .reader-body .reader-cited {
+    border-radius: var(--radius-sm);
+    animation: reader-cited 2.4s ease-out;
+  }
+
+  @keyframes reader-cited {
+    from {
+      background: var(--primary-soft);
+      box-shadow: 0 0 0 6px var(--primary-soft);
+    }
+    to {
+      background: transparent;
+      box-shadow: 0 0 0 6px transparent;
+    }
+  }
+
+  .reader-sources {
+    margin-top: 2.4em;
+    padding-top: 0.6em;
+    border-top: 1px solid var(--line);
+    color: var(--ink-2);
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  .reader-page .reader-sources h2 {
+    margin: 0 0 8px;
+    color: var(--ink);
+    font-size: 1.15em;
+  }
+
+  .reader-page .reader-sources ul {
+    margin: 0;
+    padding-left: 1.2em;
+  }
+
+  .reader-page .reader-sources li + li {
+    margin-top: 6px;
+  }
+
+  .reader-source-use {
+    color: var(--ink-3);
+  }
+
+  .reader-inline-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--primary);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .reader-inline-button {
+      min-height: 44px;
+    }
+  }
+
+  /* Previous and next, at the end of the section. */
+  .reader-pager {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 2.4em;
+  }
+
+  @media (max-width: 820px) {
+    .reader-pager {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .reader-pager-link {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  @media (hover: hover) {
+    .reader-pager-link:hover {
+      border-color: var(--primary);
+    }
+  }
+
+  .reader-pager-link--next {
+    grid-column: 2;
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  @media (max-width: 820px) {
+    .reader-pager-link--next {
+      grid-column: 1;
+    }
+  }
+
+  .reader-pager-dir {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--ink-3);
+    font-size: 13px;
+  }
+
+  .reader-pager-title {
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  /* On this page: the section's headings, beside the text on a wide screen. */
+  .reader-outline {
+    display: none;
+  }
+
+  @container (min-width: 1080px) {
+    .reader-outline {
+      position: sticky;
+      top: 40px;
+      display: block;
+      align-self: flex-start;
+      width: 220px;
+      max-height: calc(100vh - 140px);
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+  }
+
+  .reader-outline-title {
+    margin: 0 0 6px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+
+  .reader-layout .reader-outline ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .reader-layout .reader-outline li[data-level="3"] {
+    padding-left: 12px;
+  }
+
+  .reader-outline button {
+    display: block;
+    width: 100%;
+    padding: 3px 0;
+    border: none;
+    background: none;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--text-md);
+    line-height: 1.4;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    .reader-outline button:hover {
+      color: var(--primary);
+    }
+  }
+
+  /* A phone's bar: previous, where you are, next, within thumb reach. */
+  .reader-bar {
+    display: none;
+  }
+
+  @media (max-width: 820px) {
+    .reader-bar {
+      position: sticky;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--line);
+      background: var(--surface);
+    }
+  }
+
+  .reader-bar-contents {
+    color: var(--ink-2);
+    font-size: var(--text-md);
+    text-decoration: none;
+  }
+
+  @media (pointer: coarse) {
+    .reader-bar-contents {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0 12px;
+    }
+  }
+
+  .reader-bar-gap {
+    width: 44px;
+  }
+
+  /* The contents page. */
+  .reader-contents-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 28px;
+  }
+
+  .reader-start {
+    text-decoration: none;
+  }
+
+  .reader-toc {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--line);
+  }
+
+  .reader-toc-row {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    padding: 12px 4px;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  @media (hover: hover) {
+    .reader-toc-row:hover .reader-toc-title {
+      color: var(--primary);
+    }
+  }
+
+  .reader-toc-num {
+    width: 1.6em;
+    flex-shrink: 0;
+    color: var(--ink-3);
+    text-align: right;
+  }
+
+  .reader-toc-row[aria-current="true"] .reader-toc-num {
+    color: var(--primary);
+  }
+
+  .reader-toc-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .reader-toc-title {
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .reader-toc-meta {
+    color: var(--ink-3);
+    font-size: 14px;
+  }
+
+  .reader-toc-read {
+    align-self: center;
+    color: var(--success);
+  }
+
+  .reader-note {
+    margin: 24px 0 0;
+    color: var(--ink-3);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  /* A cited source over the page: a side sheet on a laptop, a bottom sheet on a phone. */
+  .citation-sheet {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    width: min(600px, 92vw);
+    background: var(--surface);
+    border-left: 1px solid var(--line);
+    box-shadow: var(--shadow-pop);
+  }
+
+  @media (max-width: 820px) {
+    .citation-sheet {
+      top: auto;
+      left: 0;
+      width: 100%;
+      height: 85dvh;
+      border-left: none;
+      border-top: 1px solid var(--line);
+      border-radius: var(--radius-md) var(--radius-md) 0 0;
+    }
+  }
+
+  .citation-sheet-head {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
+    height: 48px;
+    padding: 0 8px 0 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  @media (pointer: coarse) {
+    .citation-sheet-head {
+      height: 56px;
+    }
+  }
+
+  .citation-sheet-title {
+    flex: 1;
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+
+  .citation-sheet .file-panel {
+    flex: 1;
+    min-height: 0;
+  }
+}

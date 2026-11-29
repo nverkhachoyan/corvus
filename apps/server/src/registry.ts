@@ -5,10 +5,15 @@ import {
   createFileSource,
   createFolderSource,
   createGitSource,
+  createGuideSource,
+  removeGuide,
   removeUpload,
 } from './sources/index.ts'
 
-export type SourceKind = 'git' | 'folder' | 'file'
+export type SourceKind = 'git' | 'folder' | 'file' | 'guide'
+
+/** Corvus's own folders that some sources live in (ADR-0006, ADR-0008). */
+export type OwnedDirs = { uploadsDir: string; guidesDir: string }
 
 export type SourceRecord = {
   id: string
@@ -19,7 +24,7 @@ export type SourceRecord = {
 }
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/
-const ROLES: readonly Role[] = ['reference', 'work', 'progress']
+const ROLES: readonly Role[] = ['reference', 'work', 'progress', 'guide']
 
 /** Registers a source. Validates it by opening it, so a bad path or non-repo fails here. */
 export async function addSource(
@@ -56,16 +61,17 @@ export function removeSource(db: DatabaseSync, id: string): boolean {
   return db.prepare('DELETE FROM sources WHERE id = ?').run(id).changes > 0
 }
 
-/** Unregisters a source; an uploaded file's copy goes with it (ADR-0006). */
+/** Unregisters a source; Corvus's own copy (an upload or a guide) goes with it. */
 export async function deleteSource(
   db: DatabaseSync,
   id: string,
-  uploadsDir: string,
+  dirs: OwnedDirs,
 ): Promise<boolean> {
   const record = getSource(db, id)
   if (!record) return false
   removeSource(db, id)
-  if (record.kind === 'file') await removeUpload(uploadsDir, record.rootPath)
+  if (record.kind === 'file') await removeUpload(dirs.uploadsDir, record.rootPath)
+  if (record.kind === 'guide') await removeGuide(dirs.guidesDir, record.rootPath)
   return true
 }
 
@@ -94,6 +100,7 @@ function openSource(
 ): Promise<Source> {
   if (kind === 'git') return createGitSource(id, rootPath, config)
   if (kind === 'file') return Promise.resolve(createFileSource(id, rootPath, config))
+  if (kind === 'guide') return Promise.resolve(createGuideSource(id, rootPath, config))
   return Promise.resolve(createFolderSource(id, rootPath, config))
 }
 
@@ -102,7 +109,7 @@ function toRecord(row: Record<string, unknown>): SourceRecord {
   if (typeof id !== 'string' || typeof root_path !== 'string' || typeof config_json !== 'string') {
     throw new Error('Malformed sources row')
   }
-  if (kind !== 'git' && kind !== 'folder' && kind !== 'file') {
+  if (kind !== 'git' && kind !== 'folder' && kind !== 'file' && kind !== 'guide') {
     throw new Error(`Unknown source kind: ${String(kind)}`)
   }
   return {

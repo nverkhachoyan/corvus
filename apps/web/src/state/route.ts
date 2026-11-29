@@ -4,6 +4,20 @@ export type Route =
   | { view: 'chat'; threadId: string | null }
   | { view: 'sources' }
   | { view: 'review'; artifactId: string }
+  /** A guide in the Reader: its contents (`file` null) or one section, at cited lines. */
+  | { view: 'read'; guideId: string; file: string | null; lines: LineSpan | null }
+
+export type LineSpan = { start: number; end: number }
+
+const LINES_SEGMENT = /^L([1-9]\d*)(?:-([1-9]\d*))?$/
+
+function parseLines(segment: string): LineSpan | null {
+  const m = LINES_SEGMENT.exec(segment)
+  if (!m) return null
+  const start = Number(m[1])
+  const end = m[2] ? Number(m[2]) : start
+  return end >= start ? { start, end } : null
+}
 
 function decodeId(raw: string): string {
   try {
@@ -20,6 +34,18 @@ export function parseHash(hash: string): Route {
   }
   if (cleaned.startsWith('review/') && cleaned.length > 'review/'.length) {
     return { view: 'review', artifactId: decodeId(cleaned.slice('review/'.length)) }
+  }
+  if (cleaned.startsWith('read/')) {
+    // #/read/<guide>[/<section file>[/L<start>-<end>]]
+    const [guideId, file, lines] = cleaned.slice('read/'.length).split('/')
+    if (guideId) {
+      return {
+        view: 'read',
+        guideId: decodeId(guideId),
+        file: file ? decodeId(file) : null,
+        lines: file && lines ? parseLines(lines) : null,
+      }
+    }
   }
   if (cleaned === 'chat' || cleaned === '') {
     return { view: 'chat', threadId: null }
@@ -40,10 +66,23 @@ export function formatRoute(route: Route): string {
   if (route.view === 'review') {
     return `#/review/${encodeURIComponent(route.artifactId)}`
   }
+  if (route.view === 'read') {
+    const base = `#/read/${encodeURIComponent(route.guideId)}`
+    if (!route.file) return base
+    const lines = route.lines
+      ? `/L${route.lines.start}${route.lines.end !== route.lines.start ? `-${route.lines.end}` : ''}`
+      : ''
+    return `${base}/${encodeURIComponent(route.file)}${lines}`
+  }
   if (route.threadId) {
     return `#/chat/${encodeURIComponent(route.threadId)}`
   }
   return '#/chat'
+}
+
+/** The Library panel sits beside Chat and Review, not the Sources page or the Reader. */
+export function hasLibraryPanel(route: Route): boolean {
+  return route.view !== 'sources' && route.view !== 'read'
 }
 
 const DEFAULT_ROUTE: Route = { view: 'chat', threadId: null }

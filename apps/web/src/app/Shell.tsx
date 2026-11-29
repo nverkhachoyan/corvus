@@ -6,6 +6,7 @@ import { queryErrorMessage } from '../api/status.ts'
 import { ChatView } from '../features/chat/ChatView.tsx'
 import { LibraryPanel } from '../features/library/LibraryPanel.tsx'
 import { SidePanel } from '../features/library/SidePanel.tsx'
+import { ReaderView } from '../features/reader/ReaderView.tsx'
 import { ReviewView } from '../features/review/ReviewView.tsx'
 import { SourcesView } from '../features/sources/SourcesView.tsx'
 import { useResizableWidth } from '../lib/resize.ts'
@@ -25,7 +26,14 @@ import {
   RAIL_MIN_WIDTH,
   useLayoutStore,
 } from '../state/layout.ts'
-import { formatRoute, getRoute, leaveReview, navigate, useRoute } from '../state/route.ts'
+import {
+  formatRoute,
+  getRoute,
+  hasLibraryPanel,
+  leaveReview,
+  navigate,
+  useRoute,
+} from '../state/route.ts'
 import { PANEL_DRAWER_QUERY, RAIL_DRAWER_QUERY } from './breakpoints.ts'
 import { DialogHost } from './DialogHost.tsx'
 import { Rail, type RailState } from './Rail.tsx'
@@ -132,7 +140,7 @@ export function Shell() {
     [deleteArtifactMutation.mutateAsync],
   )
 
-  const panelAvailable = route.view !== 'sources'
+  const panelAvailable = hasLibraryPanel(route)
   const panelVisible = panelAvailable && panelOpen
   const panelDocked = panelVisible && !drawerMode
   const measuredWidth = (selector: string) =>
@@ -233,6 +241,8 @@ export function Shell() {
               <ChatView />
             ) : route.view === 'review' ? (
               <ReviewView artifactId={route.artifactId} />
+            ) : route.view === 'read' ? (
+              <ReaderView guideId={route.guideId} file={route.file} lines={route.lines} />
             ) : (
               <SourcesView />
             )}

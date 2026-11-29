@@ -9,6 +9,7 @@ import type {
   AttemptDto,
   CreateThreadRequest,
   FileDto,
+  GuideDto,
   IndexResultDto,
   ListDto,
   ListEntryDto,
@@ -40,6 +41,7 @@ import {
 } from '../chat/threads.ts'
 import { runChatTurn } from '../chat/turn.ts'
 import { addAttempt, deleteArtifact, getArtifact, listArtifacts } from '../generators/index.ts'
+import { readGuide } from '../guides.ts'
 import { indexSource } from '../index/indexer.ts'
 import { search } from '../index/search.ts'
 import { pickProvider } from '../providers/index.ts'
@@ -54,6 +56,7 @@ import {
   removeSource,
 } from '../registry.ts'
 import { isEnoent } from '../sources/files.ts'
+import { GUIDE_ROLES } from '../sources/guides.ts'
 import { parseRef } from '../sources/refs.ts'
 import type { Ref, Source, SourceConfig } from '../sources/types.ts'
 import { checkUpload, removeUpload, writeUpload } from '../sources/uploads.ts'
@@ -68,6 +71,8 @@ export type AppDependencies = {
   startWatcher: (id: string) => Promise<void>
   /** Where uploaded files are copied (`<data dir>/uploads`); without it, uploads are refused. */
   uploadsDir?: string
+  /** Where guides Corvus keeps live (ADR-0008); removing a guide deletes its folder. */
+  guidesDir?: string
   webDist?: string
   /** Running chat turns; pass one to cancel them on shutdown. */
   turns?: TurnRegistry
@@ -208,17 +213,28 @@ export function createApp(deps: AppDependencies): Hono {
       }
     }
 
+    let guideInfo: SourceDto['guide'] = null
+    if (record.kind === 'guide') {
+      try {
+        const guide = await readGuide(await loadSource(deps.db, record.id))
+        guideInfo = { title: guide.title, sections: guide.sections.length }
+      } catch {
+        guideInfo = null
+      }
+    }
+
     return {
       id: record.id,
       kind: record.kind,
       rootPath: record.rootPath,
-      roles: record.config.roles ?? [],
+      roles: record.kind === 'guide' ? GUIDE_ROLES : (record.config.roles ?? []),
       ignore: record.config.ignore ?? [],
       lastIndexedAt: record.lastIndexedAt,
       files,
       chunks,
       git: gitInfo,
       file: fileInfo,
+      guide: guideInfo,
       watching: deps.watchers.has(record.id),
     }
   }
@@ -280,7 +296,7 @@ export function createApp(deps: AppDependencies): Hono {
       .array(
         z.object({
           glob: z.string().min(1),
-          role: z.enum(['reference', 'work', 'progress']),
+          role: z.enum(['reference', 'work', 'progress', 'guide']),
         }),
       )
       .optional(),
@@ -427,8 +443,14 @@ export function createApp(deps: AppDependencies): Hono {
     if (record.kind === 'file' && !deps.uploadsDir) {
       return c.json({ error: 'Uploads are not available on this server' }, 503)
     }
+    if (record.kind === 'guide' && !deps.guidesDir) {
+      return c.json({ error: 'Guides are not available on this server' }, 503)
+    }
     try {
-      await deleteSource(deps.db, id, deps.uploadsDir ?? '')
+      await deleteSource(deps.db, id, {
+        uploadsDir: deps.uploadsDir ?? '',
+        guidesDir: deps.guidesDir ?? '',
+      })
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
     }
@@ -461,6 +483,20 @@ export function createApp(deps: AppDependencies): Hono {
   })
 
   // 4. GET /api/files?ref=
+  app.get('/api/guides/:id', async (c) => {
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'guide') {
+      return c.json({ error: `Unknown guide: ${id}` }, 404)
+    }
+    try {
+      const guide: GuideDto = await readGuide(await loadSource(deps.db, id))
+      return c.json(guide)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
+    }
+  })
+
   app.get('/api/files', async (c) => {
     const refQuery = c.req.query('ref')
     if (!refQuery) {

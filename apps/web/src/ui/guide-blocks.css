@@ -1,0 +1,221 @@
+@layer primitives {
+  /* Guide blocks (ADR-0008): checks, predictions, callouts, key ideas and explorer cards. */
+  .markdown {
+    counter-reset: guide-check;
+  }
+
+  /* Check yourself: a question, then the answer behind a disclosure. */
+  .markdown .guide-check {
+    counter-increment: guide-check;
+    margin: 14px 0;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
+
+  .markdown .guide-check::before {
+    content: "Check " counter(guide-check);
+    display: block;
+    margin-bottom: 6px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+
+  .markdown .guide-check > :last-child {
+    margin-bottom: 0;
+  }
+
+  .markdown .guide-answer {
+    margin-top: 10px;
+  }
+
+  .markdown .guide-answer-summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    color: var(--primary);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .markdown .guide-answer-summary {
+      min-height: 44px;
+    }
+  }
+
+  .markdown .guide-answer[open] .guide-answer-summary {
+    margin-bottom: 6px;
+    color: var(--ink-2);
+  }
+
+  /* Predict first: options as buttons; the picked one shows its feedback. */
+  .markdown .guide-predict {
+    min-width: 0;
+    margin: 16px 0;
+    padding: 12px 14px;
+    border: 1px solid var(--primary-line);
+    border-radius: var(--radius-md);
+    background: var(--primary-soft);
+  }
+
+  .markdown .guide-predict-kicker {
+    float: left;
+    width: 100%;
+    margin: 0 0 6px;
+    padding: 0;
+    color: var(--primary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .markdown .guide-option {
+    margin-top: 8px;
+  }
+
+  .markdown .guide-option-button {
+    display: block;
+    width: 100%;
+    min-height: 36px;
+    padding: 7px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    .markdown .guide-option-button:hover {
+      border-color: var(--primary);
+    }
+  }
+
+  @media (pointer: coarse) {
+    .markdown .guide-option-button {
+      min-height: 44px;
+    }
+  }
+
+  .markdown .guide-option-button:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+
+  .markdown .guide-option[data-state="right"] .guide-option-button {
+    border-color: var(--success);
+    background: var(--success-soft);
+  }
+
+  .markdown .guide-option[data-state="wrong"] .guide-option-button {
+    border-color: var(--danger-line);
+    background: var(--danger-soft);
+  }
+
+  .markdown .guide-option-feedback {
+    padding: 8px 12px 2px;
+    color: var(--ink-2);
+  }
+
+  .markdown .guide-option-verdict {
+    margin: 0 0 4px;
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .markdown .guide-option[data-state="right"] .guide-option-verdict {
+    color: var(--success);
+  }
+
+  /* Callouts: misconceptions, beyond the book, notes, tips and warnings. */
+  .markdown .guide-callout {
+    margin: 14px 0;
+    padding: 10px 14px;
+    border-left: 3px solid var(--line-strong);
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+    background: var(--surface-2);
+  }
+
+  .markdown .guide-callout > :last-child {
+    margin-bottom: 0;
+  }
+
+  .markdown .guide-callout[data-kind="misconception"] {
+    border-left-color: var(--danger);
+    background: var(--danger-soft);
+  }
+
+  .markdown .guide-callout[data-kind="warn"] {
+    border-left-color: var(--warning);
+    background: var(--warning-soft);
+  }
+
+  .markdown .guide-callout[data-kind="tip"] {
+    border-left-color: var(--success);
+    background: var(--success-soft);
+  }
+
+  .markdown .guide-callout[data-kind="beyond"] {
+    border-left-color: var(--primary);
+  }
+
+  .markdown .guide-callout-title {
+    margin: 0 0 4px;
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  /* Key ideas: the end-of-section recap. */
+  .markdown .guide-key-ideas {
+    margin: 18px 0;
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    background: var(--primary-soft);
+  }
+
+  .markdown .guide-key-ideas > :last-child {
+    margin-bottom: 0;
+  }
+
+  .markdown .guide-key-ideas-title {
+    margin: 0 0 4px;
+    font-weight: 600;
+  }
+
+  /* An explorer that only runs on the published site: a card that opens it there. */
+  .markdown .guide-interactive {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 14px 0;
+    padding: 10px 14px;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius-md);
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  @media (hover: hover) {
+    .markdown .guide-interactive:hover {
+      border-style: solid;
+      border-color: var(--primary);
+    }
+  }
+
+  .markdown .guide-interactive-kicker {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+
+  .markdown .guide-interactive-title {
+    font-weight: 600;
+  }
+
+  .markdown .guide-interactive-host {
+    color: var(--primary);
+    font-size: var(--text-sm);
+  }
+}

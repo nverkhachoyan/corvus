@@ -3,7 +3,7 @@ import type { ArtifactKind } from '@corvus/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { UNREACHABLE } from '../../api/client.ts'
 import { useDirectory, useFile } from '../../api/files.ts'
-import { queryErrorMessage } from '../../api/status.ts'
+import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { copyToClipboard } from '../../lib/clipboard.ts'
 import { languageFromPath } from '../../lib/highlight.ts'
 import { formatCanonicalRef, type LineRange } from '../../lib/refs.ts'
@@ -64,6 +64,15 @@ export function FilePanel({
       ? `${location.sourceId}:${location.path}`
       : `${location.sourceId}:`
     : null
+
+  const statusQuery = useStatus()
+  const sources = statusQuery.data?.sources
+  // Guides cite other sources (the book), so every source id can be a ref in a preview.
+  const sourceIds = useMemo(
+    () => [...new Set([location.sourceId, ...(sources ?? []).map((s) => s.id)])],
+    [location.sourceId, sources],
+  )
+  const isGuide = sources?.some((s) => s.id === location.sourceId && s.kind === 'guide') ?? false
 
   const fileQuery = useFile(location.isDir ? null : refString)
   const dirQuery = useDirectory(listRef)
@@ -246,6 +255,8 @@ export function FilePanel({
 
         {!loading && !error && !location.isDir && file && (
           <FileBody
+            sourceIds={sourceIds}
+            guideBlocks={isGuide}
             file={file}
             language={language}
             showPreview={showPreview}

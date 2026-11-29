@@ -6,6 +6,7 @@ import type {
   AttemptDto,
   CreateThreadRequest,
   FileDto,
+  GuideDto,
   IndexResultDto,
   ListDto,
   ProviderDto,
@@ -108,6 +109,10 @@ async function requestVoid(url: string, init?: RequestInit): Promise<void> {
 
 export function getStatus(signal?: AbortSignal): Promise<StatusDto> {
   return requestJson<StatusDto>('/api/status', { signal })
+}
+
+export function getGuide(id: string, signal?: AbortSignal): Promise<GuideDto> {
+  return requestJson<GuideDto>(`/api/guides/${encodeURIComponent(id)}`, { signal })
 }
 
 export function listProviders(signal?: AbortSignal): Promise<ProviderDto[]> {

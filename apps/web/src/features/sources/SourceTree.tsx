@@ -1,9 +1,11 @@
 import './source-tree.css'
 import type { ListEntryDto, SourceDto } from '@corvus/shared'
-import { ChevronRight, FileCode2, FileText, Folder, GitBranch } from 'lucide-react'
+import { BookOpen, ChevronRight, FileCode2, FileText, Folder, GitBranch } from 'lucide-react'
 import { type CSSProperties, type ReactNode, useMemo, useState } from 'react'
 import { useDirectory } from '../../api/files.ts'
 import { readStored, writeStored } from '../../lib/storage.ts'
+import { useLayoutStore } from '../../state/layout.ts'
+import { navigate, useRoute } from '../../state/route.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { isCodeFile } from '../files/DirListing.tsx'
@@ -82,7 +84,9 @@ export function SourceTree({
     body = (
       <ul className="source-tree">
         {sources.map((source) =>
-          source.kind === 'file' ? (
+          source.kind === 'guide' ? (
+            <GuideSourceNode key={source.id} source={source} />
+          ) : source.kind === 'file' ? (
             <FileSourceNode
               key={source.id}
               source={source}
@@ -105,6 +109,32 @@ export function SourceTree({
   }
 
   return body
+}
+
+/** A guide is a book, not a folder: its row opens the Reader at its contents (ADR-0008). */
+function GuideSourceNode({ source }: { source: SourceDto }) {
+  const route = useRoute()
+  const reading = route.view === 'read' && route.guideId === source.id
+  return (
+    <li className="source-node" data-kind="guide">
+      <button
+        type="button"
+        className="source-row source-row--guide"
+        data-active={reading ? 'true' : undefined}
+        aria-current={reading ? 'page' : undefined}
+        onClick={() => {
+          navigate({ view: 'read', guideId: source.id, file: null, lines: null })
+          useLayoutStore.getState().closeRail()
+        }}
+      >
+        <span className="tree-chevron-space" aria-hidden="true" />
+        <BookOpen size={14} aria-hidden="true" className="source-row-icon" />
+        <span className="sr-only">{sourceKindLabel(source)}: </span>
+        <span className="source-row-id source-row-title">{source.guide?.title ?? source.id}</span>
+        <SourceDetail source={source} />
+      </button>
+    </li>
+  )
 }
 
 /** An uploaded file is one file: its row opens it, with nothing to expand or watch. */

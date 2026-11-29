@@ -131,7 +131,11 @@ A file opens in the rail too, in place of the tree
     colour), its id, `main 40a0210` and `±N` uncommitted in the warning colour;
     a folder has a folder icon, its id and its file count; an uploaded file has
     a document icon, its id and its size, no watcher bead and nothing to
-    expand: the row opens the file. New kinds (a PDF) get their own icon and
+    expand: the row opens the file; a guide Corvus keeps
+    ([ADR-0008](adrs/0008-guides-corvus-keeps.md)) has an open-book icon in
+    the accent colour, its title (cut with an ellipsis before anything else
+    gives way) and `12 sections`, no watcher bead and nothing to expand: the
+    row opens the Reader (below) and is highlighted while you read it. New kinds (a PDF) get their own icon and
     line the same way. When the rail is narrow the secondary line drops whole
     pieces (the hash first, then the branch) rather than cutting one short. The
     row ends with the watcher bead, and its tooltip has the path and watcher
@@ -185,7 +189,8 @@ A file opens in the rail too, in place of the tree
   named in its tooltip only; no key chips in the chrome) and a toggle for the
   right panel (`⌘\`); the panel toggle shows a dot when a quiz or deck was
   saved while the Library was out of sight.
-- **Main pane:** Chat, Review or the Sources page.
+- **Main pane:** Chat, Review, the Reader or the Sources page. On the Reader
+  the top bar reads the guide's title, and the right panel is hidden.
 - **Right panel** (420px by default, resizable), beside Chat and Review only:
   the **Library**, under a one-line `Library 2` heading. Files open in the
   rail, not here. Whether the panel is open is remembered.
@@ -258,13 +263,57 @@ A file opens in the rail too, in place of the tree
    scrolled into view. Clicking a line number selects it; Shift+clicking selects a line range
    so Ask, Quiz, Cards and Copy target those exact lines. Clicking any parent
    folder in the breadcrumb opens the file browser there. Read-only.
+   In a Markdown preview, a link whose target is a ref (`[p. 259](sysprog:…)`)
+   is a ref chip with that label, and a link to a heading (`#where-did-my-terabyte-go`)
+   scrolls to it. A guide's section, in the Reader, also renders its blocks: a
+   **check** is a bordered box headed `Check 1`, `Check 2`… with its answer
+   behind a **Show answer** disclosure; **Predict first** is a soft-primary box
+   whose options are full-width buttons (44px on touch), and picking one shows
+   `Right.` or `Not quite.` with that option's feedback (another can be picked
+   after a wrong one); a **callout** is a left-ruled box with a bold title,
+   tinted by kind (misconception in the danger colour, tip in success, warn in
+   warning, beyond the book in the accent rule); **Key ideas** is a soft-primary
+   recap; an **explorer card** is a dashed box, "Interactive explorer", its
+   name, and "Opens on learn.nverk.me", opening the published page in a new tab.
+   Answers aren't saved yet.
    **File browser** (dialog, from Browse on the Sources page, a breadcrumb
    folder, any folder ref, or Expand on an open file): the folder on the left
    with filter-as-you-type, the picked file on the right with the same actions.
    Ask, Quiz and Cards close it and act; "Show in sidebar" moves the file
    back to the rail. Below 820px it fills the screen and shows one pane at a
    time, with a back button from the file to its folder.
-4. **Review** (`#/review/:id`), in the main pane with the panel beside it: a
+4. **Reader** (`#/read/:guide`, `#/read/:guide/:section`, optionally
+   `/L12-20`; [ADR-0008](adrs/0008-guides-corvus-keeps.md)): a guide read as a
+   book, in the main pane with no panel beside it. Type follows the site the
+   guide came from: the system font at 17px, 1.65 line height, a 72-character
+   measure, `##` headings with a hairline above.
+   - **Contents** (the guide's row in the rail): `Guide · book pp. 247–310`,
+     the title, the summary, a primary **Start reading** or **Continue:
+     <section>** button, a ghost "The book's chapter" button (opens the
+     citation sheet), then the sections as a numbered list, each with its page
+     range and draft or reviewed, a check mark once opened, and the last one
+     read numbered in the accent colour. A muted note says it's a rewrite kept
+     by Corvus and where its explorers run.
+   - **A section**: the guide's title (a link back to the contents), `Section
+     4 of 12 · book pp. 253–257`, the title, its question as a lead line, a
+     "You will be able to" box, ghost **Ask**, **Quiz** and **Cards** buttons
+     (Ask puts the section's ref in the composer), the text with the guide's
+     blocks, a Sources list (the book's pages with "Open the chapter", then
+     each outside source as a link with what it was used for), and previous
+     and next as two bordered cards (one column on a phone). Wider than about
+     1080px, an "On this page" list of the section's headings sits beside the
+     text, sticky. On a phone a bar at the foot holds previous, `4 / 12 ·
+     Contents` and next.
+   - A **book citation** opens a sheet over the page, from the right on a
+     laptop and from the bottom on a phone (85% of the height), titled "Cited
+     source", with the file viewer and an **Open in sidebar** button that moves
+     it to the rail. A link to another section opens it. A ref to a guide
+     section from anywhere (a chat answer, search, the palette) opens the
+     Reader at that section, scrolls the cited block to the middle and tints it
+     briefly.
+   - The browser remembers each guide's last section, the scroll position of
+     each section, and which were opened; a section reopens where you left it.
+5. **Review** (`#/review/:id`), in the main pane with the panel beside it: a
    focused study mode, built first for a phone held in one hand. Every screen
    has a slim header, a scrolling body and a footer that keeps the main action
    in one place, within thumb reach. No uppercase labels, banners or key hints
@@ -298,12 +347,12 @@ A file opens in the rail too, in place of the tree
    - A run in progress is kept in the browser, so a reload or a phone dropping
      the tab resumes it from the cover. Leaving returns to the chat or page you
      were on before opening it.
-5. **Command palette (`⌘K`) and keyboard shortcuts (`?`).** `⌘K` opens a quick
+6. **Command palette (`⌘K`) and keyboard shortcuts (`?`).** `⌘K` opens a quick
    switcher across chats, library items, actions, and live FTS5 trigram code
    search across all registered sources (snippets from Markdown files drop
    their markup and read in the sans face; shortcuts such as `Alt+N` show only
    where there is a keyboard). `?` opens the keyboard shortcut reference.
-6. **Generate dialog** (a Base UI dialog; a bottom sheet below 820px, with 44px
+7. **Generate dialog** (a Base UI dialog; a bottom sheet below 820px, with 44px
    choices and a full-width Generate at the bottom). With a mouse the topic box
    takes focus; on a touch screen the sheet does, so the keyboard stays down
    until you tap the box. Header with the kind's
@@ -318,7 +367,7 @@ A file opens in the rail too, in place of the tree
    message (`generateRequest`) and sends it; generation always goes through the
    agent, and there is no separate generate endpoint. Esc, the close button or
    a backdrop click closes it.
-7. **Sources** (`#/sources`), where sources are added, re-indexed and
+8. **Sources** (`#/sources`), where sources are added, re-indexed and
    removed (the rail only browses them). A table: id, kind,
    root path, branch and HEAD, file and chunk counts, last indexed, watcher,
    and actions (Browse, Re-index, Remove as icon buttons with tooltips); below

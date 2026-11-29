@@ -57,7 +57,7 @@ const STOPWORDS = new Set([
   'tell',
 ])
 
-const KNOWN_ROLES: readonly Role[] = ['reference', 'work', 'progress']
+const KNOWN_ROLES: readonly Role[] = ['reference', 'work', 'progress', 'guide']
 
 function quoteFtsTerm(term: string): string {
   return `"${term.replaceAll('"', '""')}"`

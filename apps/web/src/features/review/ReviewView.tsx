@@ -1,3 +1,4 @@
+import { useOpenRef } from '../reader/useOpenRef.ts'
 import './study-screens.css'
 import type { ArtifactDto } from '@corvus/shared'
 import { useCallback, useMemo } from 'react'
@@ -9,7 +10,6 @@ import { useDialogsStore } from '../../state/dialogs.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { leaveReview, navigate } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
-import { isDirRef } from '../files/FileBrowserDialog.tsx'
 import { DeckStudy } from './DeckStudy.tsx'
 import { QuizStudy } from './QuizStudy.tsx'
 import { BackButton, StudyScreen } from './StudyChrome.tsx'
@@ -36,22 +36,13 @@ export function ReviewView({ artifactId }: ReviewViewProps) {
   const deleteArtifactMutation = useDeleteArtifact()
 
   const activeRef = useLayoutStore((s) => s.fileRef)
-  const openRef = useLayoutStore((s) => s.openRef)
+  const onSelectRef = useOpenRef()
   const closeRail = useLayoutStore((s) => s.closeRail)
-  const openFileBrowser = useDialogsStore((s) => s.openFileBrowser)
   const openGenerate = useDialogsStore((s) => s.openGenerate)
 
   const providers = statusQuery.data?.providers ?? []
   const sources = statusQuery.data?.sources ?? []
   const sourceIds = useMemo(() => sources.map((s) => s.id), [sources])
-
-  const onSelectRef = useCallback(
-    (ref: string) => {
-      if (isDirRef(ref)) openFileBrowser(ref)
-      else openRef(ref)
-    },
-    [openFileBrowser, openRef],
-  )
 
   const onOpenThread = useCallback(
     (threadId: string) => {

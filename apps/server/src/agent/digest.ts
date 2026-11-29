@@ -46,7 +46,9 @@ export async function buildDigest(
       sections.push(
         source.kind === 'file'
           ? `## ${source.id} (uploaded file)\nA copy uploaded by the learner; it doesn't change. Search or read it.`
-          : `## ${source.id} (folder)\nNo history; use search or list to explore it.`,
+          : source.kind === 'guide'
+            ? `## ${source.id} (guide)\nA rewrite of book material that Corvus keeps (guide role). Its guide.yaml lists the sections in reading order.`
+            : `## ${source.id} (folder)\nNo history; use search or list to explore it.`,
       )
       continue
     }

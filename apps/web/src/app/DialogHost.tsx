@@ -1,17 +1,18 @@
 import { useArtifacts } from '../api/artifacts.ts'
 import { useStatus } from '../api/status.ts'
 import { useThreads } from '../api/threads.ts'
-import { FileBrowserDialog, isDirRef } from '../features/files/FileBrowserDialog.tsx'
+import { FileBrowserDialog } from '../features/files/FileBrowserDialog.tsx'
 import { GenerateDialog } from '../features/library/GenerateDialog.tsx'
 import { CommandPalette } from '../features/palette/CommandPalette.tsx'
 import { ShortcutsDialog } from '../features/palette/ShortcutsDialog.tsx'
+import { useOpenRef } from '../features/reader/useOpenRef.ts'
 import { AddSourceDialog } from '../features/sources/AddSourceDialog.tsx'
 import type { ThemePreference } from '../lib/theme.ts'
 import { resolveConfirm, useConfirmStore } from '../state/confirm.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { sendToChat } from '../state/draft.ts'
 import { useLayoutStore } from '../state/layout.ts'
-import { getRoute, navigate } from '../state/route.ts'
+import { getRoute, hasLibraryPanel, navigate } from '../state/route.ts'
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx'
 
 type DialogHostProps = {
@@ -28,7 +29,6 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
   const openGenerate = useDialogsStore((s) => s.openGenerate)
   const closeGenerate = useDialogsStore((s) => s.closeGenerate)
   const browseRef = useDialogsStore((s) => s.browseRef)
-  const openFileBrowser = useDialogsStore((s) => s.openFileBrowser)
   const closeFileBrowser = useDialogsStore((s) => s.closeFileBrowser)
   const addSourceOpen = useDialogsStore((s) => s.addSourceOpen)
   const setAddSourceOpen = useDialogsStore((s) => s.setAddSourceOpen)
@@ -43,13 +43,7 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
   const threads = threadsQuery.data ?? []
   const artifacts = artifactsQuery.data ?? []
 
-  function selectRef(ref: string): void {
-    if (isDirRef(ref)) {
-      openFileBrowser(ref)
-      return
-    }
-    useLayoutStore.getState().openRef(ref)
-  }
+  const selectRef = useOpenRef()
 
   return (
     <>
@@ -105,7 +99,7 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
           useLayoutStore.getState().closeRail()
         }}
         onTogglePanel={() => {
-          if (getRoute().view !== 'sources') {
+          if (hasLibraryPanel(getRoute())) {
             const layout = useLayoutStore.getState()
             layout.showPanel(!layout.panelOpen)
           }

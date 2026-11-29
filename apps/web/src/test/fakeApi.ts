@@ -6,6 +6,7 @@ import type {
   CreateThreadRequest,
   FileDto,
   FlashcardsPayload,
+  GuideDto,
   IndexResultDto,
   ListDto,
   MessageDto,
@@ -126,6 +127,7 @@ export function makeSource(overrides: Partial<SourceDto> = {}): SourceDto {
       changes: [{ path: 'ch6/load_buf.c', status: ' M' }],
     },
     file: null,
+    guide: null,
     watching: true,
     ...overrides,
   }
@@ -351,6 +353,7 @@ export type FakeApiOptions = {
   messagesByThread?: Record<string, MessageDto[]>
   artifacts?: ArtifactDto[]
   files?: Record<string, FileDto>
+  guides?: Record<string, GuideDto>
   directories?: Record<string, ListDto>
   searchHits?: SearchHitDto[]
   onPostTurn?: (
@@ -388,6 +391,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   )
   const artifacts = [...(options.artifacts ?? [])]
   const files = new Map<string, FileDto>(Object.entries(options.files ?? {}))
+  const guides = new Map<string, GuideDto>(Object.entries(options.guides ?? {}))
   const directories = new Map<string, ListDto>(Object.entries(options.directories ?? {}))
   const searchHits = [...(options.searchHits ?? [])]
   const calls: RecordedCall[] = []
@@ -460,6 +464,11 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     signal?: AbortSignal,
   ): Promise<Response> {
     const { pathname, searchParams } = url
+
+    if (method === 'GET' && pathname.startsWith('/api/guides/')) {
+      const guide = guides.get(decodeURIComponent(pathname.slice('/api/guides/'.length)))
+      return guide ? jsonResponse(guide) : jsonResponse({ error: 'Unknown guide' }, 404)
+    }
 
     if (method === 'GET' && pathname === '/api/status') {
       const dto: StatusDto = { sources: state.sources, providers: state.providers }

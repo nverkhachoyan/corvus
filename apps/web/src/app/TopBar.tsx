@@ -1,13 +1,14 @@
 import { Toggle } from '@base-ui/react/toggle'
 import { Menu, PanelLeft, PanelRight, Search, SquarePen } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useGuide } from '../api/guides.ts'
 import { useThreadDetail, useThreads } from '../api/threads.ts'
 import { ThreadMenu } from '../features/threads/ThreadMenu.tsx'
 import { ThreadSwitcher } from '../features/threads/ThreadSwitcher.tsx'
 import { useThreadActions } from '../features/threads/useThreadActions.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { registerLayoutFocusTarget, useLayoutStore } from '../state/layout.ts'
-import { formatRoute, navigate, useRoute } from '../state/route.ts'
+import { formatRoute, hasLibraryPanel, navigate, useRoute } from '../state/route.ts'
 import { Hint } from '../ui/Hint.tsx'
 
 type TopBarProps = {
@@ -17,6 +18,7 @@ type TopBarProps = {
 
 export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
   const route = useRoute()
+  const guideTitle = useGuide(route.view === 'read' ? route.guideId : null).data?.title
   const routeKey = formatRoute(route)
   const activeThreadId = route.view === 'chat' ? route.threadId : null
 
@@ -49,7 +51,7 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
   const activeThreadDetailTitle = detailQuery.data?.thread.title ?? null
   const chatTitle = activeThreadId ? (activeThreadDetailTitle ?? activeThreadListTitle ?? '') : null
 
-  const panelAvailable = route.view !== 'sources'
+  const panelAvailable = hasLibraryPanel(route)
   const panelVisible = panelAvailable && panelOpen
 
   function startTopBarRename(): void {
@@ -101,6 +103,8 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
         <nav className="breadcrumb" aria-label="Current location">
           {route.view === 'sources' ? (
             <span className="breadcrumb-root">Sources</span>
+          ) : route.view === 'read' ? (
+            <span className="breadcrumb-root breadcrumb-guide">{guideTitle ?? 'Guide'}</span>
           ) : route.view === 'review' ? (
             <span className="breadcrumb-root">Library</span>
           ) : renaming ? (

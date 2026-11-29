@@ -49,7 +49,7 @@ notes:linking-cheatsheet.md
 ```ts
 interface Source {
   readonly id: string
-  readonly kind: 'git' | 'folder'
+  readonly kind: 'git' | 'folder' | 'file' | 'guide'
   list(glob?: string): Promise<Entry[]>
   read(path: string, range?: LineRange): Promise<string>
   version(path: string): Promise<string> // git blob hash or sha256
@@ -67,13 +67,21 @@ interface Source {
   holding one file; it has no watcher. `sources/uploads.ts` is the only code
   that writes there: it creates the copy on upload and deletes the folder when
   the source is removed.
+- **Guide source:** a guide Corvus keeps
+  ([ADR-0008](adrs/0008-guides-corvus-keeps.md)), a rewrite of reference text
+  that cites it: flat Markdown sections, a `README.md` and `guide.yaml` at
+  `data/guides/<id>/`. Every file has the `guide` role and there is no
+  watcher. `sources/guides.ts` is the only code that writes there, a guide at a
+  time (staged, then renamed into place); `corvus guide add <id> <folder>`
+  checks every ref and section link before it writes.
 - **Path safety** is enforced once, in `sources/`: refs resolve inside the
   root, `..` is rejected, and symlinks that leave the root are not followed.
 - **Filtering:** `.gitignore`, plus per-source include/ignore globs and a
   per-file size limit stored with the source.
 - **Roles:** each source maps globs to a role (`reference`, `work`,
-  `progress`), so search can tell book text from your own code. They're stored
-  in SQLite; a manifest file inside the study repo is a parking-lot idea.
+  `progress`, `guide`), so search can tell book text from your own code
+  and from guides Corvus keeps. They're stored in SQLite (a guide's are fixed);
+  a manifest file inside the study repo is a parking-lot idea.
 
 ## Index
 
@@ -186,13 +194,15 @@ attempts    id, artifact_id, answers_json, score, created_at
 
 React 19 + Vite SPA in `apps/web`, built and served by `apps/server`, sharing
 API DTO types from `packages/shared`. Chat, Review (quizzes and flashcards),
-and Sources fill the main pane; a collapsible left rail shows each source as a
-file tree with its git status above a Chats section (the top bar's title also
-switches chats); a file, picked in the tree or cited, opens in the rail in place of
-the tree, and a right panel holds the **Library**. See [ui.md](ui.md),
-[ADR-0004](adrs/0004-web-app-structure.md),
-[ADR-0005](adrs/0005-sources-rail-thread-switcher.md) and
-[ADR-0007](adrs/0007-files-open-in-the-rail.md).
+the Reader (guides Corvus keeps, read as books) and Sources fill the main pane;
+a collapsible left rail shows each source as a file tree with its git status
+(a guide as one row that opens the Reader) above a Chats section (the top
+bar's title also switches chats); a file, picked in the tree or cited, opens in
+the rail in place of the tree, and a right panel holds the **Library**. See
+[ui.md](ui.md), [ADR-0004](adrs/0004-web-app-structure.md),
+[ADR-0005](adrs/0005-sources-rail-thread-switcher.md),
+[ADR-0007](adrs/0007-files-open-in-the-rail.md) and
+[ADR-0008](adrs/0008-guides-corvus-keeps.md).
 
 - **Folders (`apps/web/src/`):**
   - `app/` — `App.tsx` (providers only), `Shell.tsx`, `Rail.tsx`, `TopBar.tsx`,
@@ -200,11 +210,11 @@ the tree, and a right panel holds the **Library**. See [ui.md](ui.md),
     shortcut listener (`useShortcuts.ts`, `shortcuts.logic.ts`).
   - `api/` — `client.ts`, `sse.ts`, key factory (`keys.ts`), and TanStack Query
     hooks per resource (`status.ts`, `threads.ts`, `artifacts.ts`, `files.ts`,
-    `search.ts`, `sources.ts`).
+    `search.ts`, `sources.ts`, `guides.ts`).
   - `state/` — small zustand stores for UI state (`layout.ts`, `dialogs.ts`,
     `confirm.ts`, `draft.ts`) and an external store for hash routes (`route.ts`).
   - `features/` — one folder per domain (`chat/`, `threads/`, `files/`,
-    `library/`, `review/`, `sources/`, `palette/`), each holding its
+    `library/`, `review/`, `reader/`, `sources/`, `palette/`), each holding its
     components, hooks, co-located CSS, and pure `*.logic.ts` modules.
   - `ui/` — shared primitives (`Markdown`, `HighlightedCode`, `Hint`,
     `StateLine`, `ConfirmDialog`, `ThemeSwitch`).
@@ -223,7 +233,7 @@ the tree, and a right panel holds the **Library**. See [ui.md](ui.md),
   turn when switching threads. UI state lives in zustand stores (`layout`,
   `dialogs`, `confirm`, `draft`), persisting existing `corvus.*` localStorage
   keys directly; routing stays hash-based (`#/chat/:id`, `#/review/:id`,
-  `#/sources`) through `useSyncExternalStore`.
+  `#/read/:guide/:section`, `#/sources`) through `useSyncExternalStore`.
 - **Styles:** plain CSS co-located beside components in
   `@layer tokens, base, primitives, features;` (with
   `@media (prefers-reduced-motion: reduce)` unlayered). Each element's

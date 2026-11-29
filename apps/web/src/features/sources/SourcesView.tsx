@@ -1,5 +1,5 @@
 import './sources.css'
-import type { IndexResultDto } from '@corvus/shared'
+import type { IndexResultDto, SourceDto } from '@corvus/shared'
 import { FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useReindexSource, useRemoveSource } from '../../api/sources.ts'
@@ -42,10 +42,15 @@ export function SourcesView() {
     }
   }
 
-  async function handleRemove(sourceId: string): Promise<void> {
+  async function handleRemove(sourceId: string, kind: SourceDto['kind']): Promise<void> {
     const confirmed = await confirm({
       title: `Remove source "${sourceId}"?`,
-      description: 'Indexed chunks will be removed; files on disk are never modified.',
+      description:
+        kind === 'guide'
+          ? 'The guide Corvus keeps will be deleted, with its index.'
+          : kind === 'file'
+            ? "Corvus's copy of the uploaded file will be deleted, with its index."
+            : 'Indexed chunks will be removed; files on disk are never modified.',
       confirmLabel: 'Remove',
       destructive: true,
     })
@@ -150,6 +155,8 @@ export function SourcesView() {
                               <span className="text-muted">Copy of </span>
                               {source.file?.path ?? 'a missing file'}
                             </>
+                          ) : source.kind === 'guide' ? (
+                            <span className="text-muted">Kept by Corvus</span>
                           ) : (
                             source.rootPath
                           )}
@@ -185,9 +192,20 @@ export function SourcesView() {
                           <span className="cell-label">Indexed </span>
                           {formatRelativeTime(source.lastIndexedAt)}
                         </td>
-                        <td data-empty={source.kind === 'file' ? 'true' : undefined}>
-                          {source.kind === 'file' ? (
-                            <span className="text-muted" title="An uploaded copy never changes">
+                        <td
+                          data-empty={
+                            source.kind === 'file' || source.kind === 'guide' ? 'true' : undefined
+                          }
+                        >
+                          {source.kind === 'file' || source.kind === 'guide' ? (
+                            <span
+                              className="text-muted"
+                              title={
+                                source.kind === 'guide'
+                                  ? 'A guide changes only when Corvus writes it'
+                                  : 'An uploaded copy never changes'
+                              }
+                            >
                               —
                             </span>
                           ) : (
@@ -242,7 +260,7 @@ export function SourcesView() {
                                 className="btn btn--ghost btn--sm row-action btn--danger-hover"
                                 disabled={isBusy}
                                 aria-busy={busyAction === 'remove'}
-                                onClick={() => void handleRemove(source.id)}
+                                onClick={() => void handleRemove(source.id, source.kind)}
                                 aria-label={`Remove ${source.id}`}
                               >
                                 <Trash2 size={13} aria-hidden="true" />

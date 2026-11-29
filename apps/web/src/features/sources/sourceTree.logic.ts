@@ -78,6 +78,10 @@ export function sourceDetailParts(source: SourceDto): string[] {
     return head ? [branch, head] : [branch]
   }
   if (source.kind === 'file') return [source.file ? formatBytes(source.file.bytes) : 'uploaded']
+  if (source.kind === 'guide') {
+    const sections = source.guide?.sections ?? 0
+    return [sections === 1 ? '1 section' : `${sections} sections`]
+  }
   return [source.files === 1 ? '1 file' : `${source.files} files`]
 }
 
@@ -94,6 +98,7 @@ export function fileSourceRef(source: SourceDto): string | null {
 /** Spoken kind, so a screen reader hears what the icon shows. */
 export function sourceKindLabel(source: SourceDto): string {
   if (source.kind === 'git') return 'Git repository'
+  if (source.kind === 'guide') return 'Guide'
   return source.kind === 'file' ? 'Uploaded file' : 'Folder'
 }
 

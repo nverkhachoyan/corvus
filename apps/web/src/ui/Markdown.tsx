@@ -12,12 +12,15 @@ import {
   useRef,
   useState,
 } from 'react'
-import ReactMarkdown, { type Components } from 'react-markdown'
+import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown'
+import remarkDirective from 'remark-directive'
 import remarkGfm from 'remark-gfm'
 import { RefChip } from '../features/files/RefChip.tsx'
 import { copyToClipboard } from '../lib/clipboard.ts'
 import { highlightCode, languageLabel } from '../lib/highlight.ts'
 import { isParsedRef, splitRefs } from '../lib/refs.ts'
+import { GuideOption, GuidePredict } from './GuidePredict.tsx'
+import { headingSlug, remarkGuideBlocks, remarkLineAnchors } from './guideBlocks.logic.ts'
 import { HighlightedHtml } from './HighlightedCode.tsx'
 
 const InsidePreContext = createContext(false)
@@ -34,6 +37,31 @@ type MarkdownProps = {
    * Null keeps it an ordinary link that opens in a new tab.
    */
   resolveLinkRef?: (href: string) => string | null
+  /** Render a guide's blocks (checks, predictions, callouts…; ADR-0008). Only for guide files. */
+  guideBlocks?: boolean
+}
+
+/** The ref a link's href names, when it is one: `[p. 259](sysprog:book.md#L10-40)`. */
+function hrefRef(href: string, sourceIds: readonly string[]): string | null {
+  const segments = splitRefs(href.trim(), sourceIds)
+  const only = segments.length === 1 ? segments[0] : undefined
+  return only !== undefined && isParsedRef(only) ? only.ref : null
+}
+
+/** A heading's anchor, so in-page links (`#where-did-my-terabyte-go`) can find it. */
+function anchorFor(children: ReactNode): string | undefined {
+  const plain = extractPlainText(children)
+  return plain ? headingSlug(plain) : undefined
+}
+
+/** Scrolls to a heading in the same Markdown view; the app's own routes live in the hash. */
+function scrollToAnchor(from: HTMLElement, slug: string): void {
+  const target = from
+    .closest('.markdown')
+    ?.querySelector<HTMLElement>(`[data-anchor="${CSS.escape(slug)}"]`)
+  if (!target) return
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  target.scrollIntoView({ block: 'start', behavior: reducedMotion ? 'auto' : 'smooth' })
 }
 
 function renderTextWithRefs(
@@ -209,6 +237,9 @@ function CodeBlockAwareCode({
   )
 }
 
+const PLAIN_PLUGINS = [remarkGfm]
+const GUIDE_PLUGINS = [remarkGfm, remarkDirective, remarkLineAnchors, remarkGuideBlocks]
+
 export function Markdown({
   content,
   sourceIds,
@@ -216,6 +247,7 @@ export function Markdown({
   onSelectRef,
   className,
   resolveLinkRef,
+  guideBlocks = false,
 }: MarkdownProps) {
   const components = useMemo<Components>(() => {
     const wrap =
@@ -230,6 +262,40 @@ export function Markdown({
       }
 
     return {
+      h1: ({ children, node: _node, ...rest }) => (
+        <h1 {...rest} data-anchor={anchorFor(children)}>
+          {children}
+        </h1>
+      ),
+      h2: ({ children, node: _node, ...rest }) => (
+        <h2 {...rest} data-anchor={anchorFor(children)}>
+          {children}
+        </h2>
+      ),
+      h3: ({ children, node: _node, ...rest }) => (
+        <h3 {...rest} data-anchor={anchorFor(children)}>
+          {children}
+        </h3>
+      ),
+      h4: ({ children, node: _node, ...rest }) => (
+        <h4 {...rest} data-anchor={anchorFor(children)}>
+          {children}
+        </h4>
+      ),
+      div({ node, children, ...rest }) {
+        const block = node?.properties?.dataBlock
+        if (block === 'predict') return <GuidePredict>{children}</GuidePredict>
+        if (block === 'option') {
+          const index = Number(node?.properties?.dataIndex ?? 0)
+          const correct = node?.properties?.dataCorrect === true
+          return (
+            <GuideOption index={index} correct={correct}>
+              {children}
+            </GuideOption>
+          )
+        }
+        return <div {...rest}>{children}</div>
+      },
       pre({ children }) {
         return (
           <InsidePreContext.Provider value={true}>
@@ -262,7 +328,33 @@ export function Markdown({
           </div>
         )
       },
-      a({ href, children, ...rest }) {
+      a({ href, children, node: _node, ...rest }) {
+        const citedRef = href ? hrefRef(href, sourceIds) : null
+        if (citedRef) {
+          return (
+            <RefChip
+              refString={citedRef}
+              label={extractPlainText(children) ?? undefined}
+              active={activeRef === citedRef}
+              onSelect={onSelectRef}
+            />
+          )
+        }
+        if (href?.startsWith('#') && href.length > 1) {
+          const slug = decodeURIComponent(href.slice(1))
+          return (
+            <a
+              href={href}
+              {...rest}
+              onClick={(event) => {
+                event.preventDefault()
+                scrollToAnchor(event.currentTarget, slug)
+              }}
+            >
+              {transformChildren(children, sourceIds, activeRef, onSelectRef)}
+            </a>
+          )
+        }
         const linkRef = href && resolveLinkRef ? resolveLinkRef(href) : null
         if (linkRef) {
           return (
@@ -289,7 +381,11 @@ export function Markdown({
 
   return (
     <div className={className ? `markdown ${className}` : 'markdown'}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown
+        remarkPlugins={guideBlocks ? GUIDE_PLUGINS : PLAIN_PLUGINS}
+        components={components}
+        urlTransform={(url) => (hrefRef(url, sourceIds) ? url : defaultUrlTransform(url))}
+      >
         {content}
       </ReactMarkdown>
     </div>
