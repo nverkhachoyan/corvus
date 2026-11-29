@@ -162,3 +162,50 @@ export function shortRefLabel(ref: string): string {
     .split('-')
   return end && end !== start ? `${name}:${start}-${end}` : `${name}:${start}`
 }
+
+const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/
+const BARE_RANGE_RE = /(?<![\w/.:#-])#L([1-9]\d*)(?:-L?([1-9]\d*))?(?![\w-])/g
+
+/**
+ * Agents often cite a file once in full and then write only `#L43` or `#L27-47` for later lines.
+ * Expands each bare range to the most recent full ref before it, so it becomes a chip too.
+ * Text inside fenced code blocks is left alone, and a bare range with no ref before it stays.
+ */
+export function expandBareRanges(text: string, sourceIds: Iterable<string>): string {
+  if (!text.includes('#L')) return text
+  const ids = Array.from(sourceIds)
+  let base: string | null = null
+  let fence: string | null = null
+  const out: string[] = []
+
+  for (const line of text.split('\n')) {
+    const fenceMatch = FENCE_RE.exec(line)
+    if (fence !== null) {
+      if (fenceMatch?.[1]?.startsWith(fence)) fence = null
+      out.push(line)
+      continue
+    }
+    if (fenceMatch?.[1]) {
+      fence = fenceMatch[1]
+      out.push(line)
+      continue
+    }
+
+    let expanded = ''
+    for (const segment of splitRefs(line, ids)) {
+      if (isParsedRef(segment)) {
+        base = formatCanonicalRef(segment.sourceId, segment.path, null)
+        expanded += segment.ref
+        continue
+      }
+      const current: string | null = base
+      expanded += current
+        ? segment.replace(BARE_RANGE_RE, (match, start: string, end: string | undefined) =>
+            end !== undefined && Number(end) < Number(start) ? match : `${current}${match}`,
+          )
+        : segment
+    }
+    out.push(expanded)
+  }
+  return out.join('\n')
+}

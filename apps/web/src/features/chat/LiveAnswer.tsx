@@ -1,3 +1,4 @@
+import { expandBareRanges } from '../../lib/refs.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { ArtifactLinks } from './ArtifactLinks.tsx'
@@ -32,7 +33,7 @@ export function LiveAnswer({
 
         {liveText.length > 0 && (
           <Markdown
-            content={liveText}
+            content={expandBareRanges(liveText, sourceIds)}
             sourceIds={sourceIds}
             activeRef={activeRef}
             onSelectRef={onSelectRef}

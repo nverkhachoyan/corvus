@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shortRefLabel, splitRefs } from './refs.ts'
+import { expandBareRanges, shortRefLabel, splitRefs } from './refs.ts'
 
 describe('splitRefs', () => {
   const sources = ['sysprog', 'notes']
@@ -159,5 +159,38 @@ describe('shortRefLabel', () => {
     expect(shortRefLabel('notes:a/b.md#L4')).toBe('b.md:4')
     expect(shortRefLabel('notes:a/b.md#L4-4')).toBe('b.md:4')
     expect(shortRefLabel('notes:a/b.md')).toBe('b.md')
+  })
+})
+
+describe('expandBareRanges', () => {
+  const sources = ['sysprog']
+
+  it('expands a bare range to the last full ref before it', () => {
+    expect(
+      expandBareRanges(
+        'Defined at `sysprog:src/Callout.astro#L21`, again at `#L43` and #L27-47.',
+        sources,
+      ),
+    ).toBe(
+      'Defined at `sysprog:src/Callout.astro#L21`, again at `sysprog:src/Callout.astro#L43` and sysprog:src/Callout.astro#L27-47.',
+    )
+  })
+
+  it('follows the latest ref across lines', () => {
+    expect(expandBareRanges('sysprog:a.c#L1\n\nsysprog:b.c then (#L5-9)', sources)).toBe(
+      'sysprog:a.c#L1\n\nsysprog:b.c then (sysprog:b.c#L5-9)',
+    )
+  })
+
+  it('leaves bare ranges with no ref before them, in code fences, or inside words', () => {
+    expect(expandBareRanges('See #L4 first. sysprog:a.c', sources)).toBe(
+      'See #L4 first. sysprog:a.c',
+    )
+    expect(expandBareRanges('sysprog:a.c\n```\nx #L4\n```\n', sources)).toBe(
+      'sysprog:a.c\n```\nx #L4\n```\n',
+    )
+    expect(expandBareRanges('sysprog:a.c and https://x.dev/f#L4 or #L9-2', sources)).toBe(
+      'sysprog:a.c and https://x.dev/f#L4 or #L9-2',
+    )
   })
 })

@@ -1,6 +1,6 @@
 import type { MessageDto, ProviderDto } from '@corvus/shared'
 import { modelNameForId } from '../../lib/prefs.ts'
-import { isParsedRef, splitRefs } from '../../lib/refs.ts'
+import { expandBareRanges, isParsedRef, splitRefs } from '../../lib/refs.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
@@ -53,7 +53,8 @@ export function AssistantMessage({
 }) {
   const activeRef = useLayoutStore((s) => s.fileRef)
   const openGenerate = useDialogsStore((s) => s.openGenerate)
-  const citedRefs = extractCitedRefs(message.content, sourceIds)
+  const shown = expandBareRanges(message.content, sourceIds)
+  const citedRefs = extractCitedRefs(shown, sourceIds)
   const modelTag = formatAssistantTag(message.model, message.effort, message.fastMode, providers)
 
   return (
@@ -62,7 +63,7 @@ export function AssistantMessage({
         <ToolCalls events={message.events} live={false} />
         {message.content.length > 0 ? (
           <Markdown
-            content={message.content}
+            content={shown}
             sourceIds={sourceIds}
             activeRef={activeRef}
             onSelectRef={onSelectRef}

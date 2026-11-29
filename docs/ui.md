@@ -177,7 +177,8 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
    blocks with the language named in plain case, as written when Corvus doesn't know it, or no tag when there is none, and one-click Copy) with every `source:path#Lx-y`
    ref turned into a tinted mono chip (no icon; inline code is a plain soft
    fill, so the two never look alike) that previews the cited lines on hover and opens
-   them in the panel's File tab on click. Hovering an assistant message reveals
+   them in the panel's File tab on click. A bare `#L43` or `#L27-47` after a
+   full ref is read as that file's lines and gets a chip too. Hovering an assistant message reveals
    Copy, Quiz on cited refs, and Regenerate actions, followed by the name of
    the model that produced it (`Opus 5.5 · high`); on touch screens that row
    is always shown, muted. Tool calls show as one
