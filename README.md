@@ -5,8 +5,9 @@ live source. You keep studying in your own repo (editor, terminal, commits);
 Corvus indexes it, notices what changed, and gives you an agent to chat with
 about your work and to generate quizzes and flashcards from it.
 
-**Status:** v1 complete. See [the roadmap](docs/roadmap.md) for what was built
-and the [parking lot](docs/parking-lot.md) for what might come next.
+**Status:** v1 is complete; work since then is tracked as milestones in
+[the roadmap](docs/roadmap.md) (milestone 7, guides, is open). The
+[parking lot](docs/parking-lot.md) holds what might come next.
 
 ## Docs
 

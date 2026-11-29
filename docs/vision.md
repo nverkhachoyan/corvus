@@ -55,7 +55,9 @@ In scope:
   it isn't what v1 needs to prove.)
 - Podcasts and TTS (planned for after v1).
 - Accounts or multiple users. Access is over an SSH tunnel or Tailscale.
-- Writing to sources, or making code edits.
+- Writing to sources, or making code edits. (Corvus does keep its own copies
+  of uploaded files and its guides under its data directory; ADR-0006 and
+  ADR-0008. The learner's sources stay read-only.)
 - Cloning, pulling or webhooks for remote repos.
 - Embeddings or vector search. Lexical search plus tools comes first.
 - Background jobs, or generating content automatically on commit.
