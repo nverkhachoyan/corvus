@@ -1,0 +1,267 @@
+import type {
+  ArtifactKind,
+  ArtifactSummaryDto,
+  SearchHitDto,
+  SourceDto,
+  ThreadDto,
+} from '@corvus/shared'
+import { describeScope, formatScore } from '../../lib/artifacts.ts'
+import { shortRefLabel } from '../../lib/refs.ts'
+import type { ThemePreference } from '../../lib/theme.ts'
+import { formatShortAge } from '../../lib/time.ts'
+
+export type PaletteGroup = 'Code & notes' | 'Threads' | 'Library' | 'Actions'
+
+export type PaletteIconKind =
+  | 'code'
+  | 'thread'
+  | 'quiz'
+  | 'flashcards'
+  | 'new-chat'
+  | 'browse'
+  | 'sources'
+  | 'sidebar'
+  | 'panel'
+  | 'theme-light'
+  | 'theme-dark'
+  | 'theme-system'
+  | 'shortcuts'
+
+export type PaletteCommand =
+  | { readonly type: 'ref'; readonly ref: string }
+  | { readonly type: 'thread'; readonly threadId: string }
+  | { readonly type: 'artifact'; readonly artifactId: string }
+  | { readonly type: 'new-chat' }
+  | { readonly type: 'tool'; readonly kind: ArtifactKind }
+  | { readonly type: 'sources' }
+  | { readonly type: 'toggle-sidebar' }
+  | { readonly type: 'toggle-panel' }
+  | { readonly type: 'set-theme'; readonly theme: ThemePreference }
+  | { readonly type: 'shortcuts' }
+
+export type PaletteItemData = {
+  readonly id: string
+  readonly group: PaletteGroup
+  readonly title: string
+  readonly subtitle?: string
+  readonly snippet?: string
+  readonly meta?: string
+  readonly icon: PaletteIconKind
+  readonly command: PaletteCommand
+}
+
+export type PaletteGroupBucket = {
+  readonly label: PaletteGroup
+  readonly entries: readonly { readonly item: PaletteItemData; readonly index: number }[]
+}
+
+export type SnippetPart = {
+  readonly text: string
+  readonly highlight: boolean
+}
+
+export function matchesPaletteQuery(
+  needle: string,
+  ...fields: (string | null | undefined)[]
+): boolean {
+  if (!needle) return true
+  const hay = fields
+    .filter((f): f is string => Boolean(f))
+    .join(' ')
+    .toLowerCase()
+  return needle
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((tok) => hay.includes(tok))
+}
+
+export function splitSnippetParts(snippet: string): SnippetPart[] {
+  const cleaned = snippet.replace(/\s+/g, ' ').trim()
+  if (!cleaned.includes('«')) return [{ text: cleaned, highlight: false }]
+  return cleaned
+    .split(/(«[^»]+»)/g)
+    .filter((part) => part.length > 0)
+    .map((part) =>
+      part.startsWith('«') && part.endsWith('»')
+        ? { text: part.slice(1, -1), highlight: true }
+        : { text: part, highlight: false },
+    )
+}
+
+export function buildPaletteItems(params: {
+  query: string
+  searchHits: readonly SearchHitDto[]
+  threads: readonly ThreadDto[]
+  artifacts: readonly ArtifactSummaryDto[]
+  sources: readonly SourceDto[]
+  theme: ThemePreference
+}): PaletteItemData[] {
+  const { query, searchHits, threads, artifacts, sources, theme } = params
+  const needle = query.trim().toLowerCase()
+  const list: PaletteItemData[] = []
+
+  // 1. Live source hits (when searching)
+  for (const hit of searchHits) {
+    list.push({
+      id: `hit:${hit.ref}`,
+      group: 'Code & notes',
+      title: shortRefLabel(hit.ref),
+      snippet: hit.snippet,
+      meta: `${hit.sourceId} · ${hit.role}`,
+      icon: 'code',
+      command: { type: 'ref', ref: hit.ref },
+    })
+  }
+
+  // 2. Threads
+  const matchedThreads = threads
+    .filter((t) => matchesPaletteQuery(needle, t.title ?? 'Untitled'))
+    .slice(0, needle ? 8 : 5)
+  for (const thread of matchedThreads) {
+    list.push({
+      id: `thread:${thread.id}`,
+      group: 'Threads',
+      title: thread.title?.trim() || 'Untitled',
+      meta: formatShortAge(thread.updatedAt),
+      icon: 'thread',
+      command: { type: 'thread', threadId: thread.id },
+    })
+  }
+
+  // 3. Library artifacts
+  const matchedArtifacts = artifacts
+    .filter((a) => matchesPaletteQuery(needle, a.title, a.kind, describeScope(a.scope)))
+    .slice(0, needle ? 8 : 4)
+  for (const artifact of matchedArtifacts) {
+    const scoreText =
+      artifact.kind === 'quiz'
+        ? artifact.attemptCount > 0
+          ? formatScore(artifact.lastScore, artifact.itemCount)
+          : 'new'
+        : `${artifact.itemCount} cards`
+    list.push({
+      id: `artifact:${artifact.id}`,
+      group: 'Library',
+      title: artifact.title,
+      subtitle: describeScope(artifact.scope),
+      meta: scoreText,
+      icon: artifact.kind === 'quiz' ? 'quiz' : 'flashcards',
+      command: { type: 'artifact', artifactId: artifact.id },
+    })
+  }
+
+  // 4. Actions
+  const actions: PaletteItemData[] = [
+    {
+      id: 'act:new-chat',
+      group: 'Actions',
+      title: 'New chat',
+      subtitle: 'Start a fresh conversation',
+      meta: 'Alt+N',
+      icon: 'new-chat',
+      command: { type: 'new-chat' },
+    },
+    {
+      id: 'act:quiz',
+      group: 'Actions',
+      title: 'Generate quiz',
+      subtitle: 'Multiple-choice questions with citations',
+      icon: 'quiz',
+      command: { type: 'tool', kind: 'quiz' },
+    },
+    {
+      id: 'act:cards',
+      group: 'Actions',
+      title: 'Generate flashcards',
+      subtitle: 'Front/back recall deck with citations',
+      icon: 'flashcards',
+      command: { type: 'tool', kind: 'flashcards' },
+    },
+    ...sources.map<PaletteItemData>((source) => ({
+      id: `act:browse:${source.id}`,
+      group: 'Actions',
+      title: `Browse ${source.id} files`,
+      subtitle: source.rootPath,
+      meta: `${source.files} files`,
+      icon: 'browse',
+      command: { type: 'ref', ref: `${source.id}:` },
+    })),
+    {
+      id: 'act:sources',
+      group: 'Actions',
+      title: 'Manage sources',
+      subtitle: 'Add, remove, or re-index repositories',
+      icon: 'sources',
+      command: { type: 'sources' },
+    },
+    {
+      id: 'act:sidebar',
+      group: 'Actions',
+      title: 'Toggle sidebar',
+      meta: '⌘B',
+      icon: 'sidebar',
+      command: { type: 'toggle-sidebar' },
+    },
+    {
+      id: 'act:panel',
+      group: 'Actions',
+      title: 'Toggle Library & File panel',
+      meta: '⌘\\',
+      icon: 'panel',
+      command: { type: 'toggle-panel' },
+    },
+    {
+      id: 'act:theme-light',
+      group: 'Actions',
+      title: 'Theme: Light',
+      ...(theme === 'light' ? { meta: 'active' } : {}),
+      icon: 'theme-light',
+      command: { type: 'set-theme', theme: 'light' },
+    },
+    {
+      id: 'act:theme-dark',
+      group: 'Actions',
+      title: 'Theme: Dark',
+      ...(theme === 'dark' ? { meta: 'active' } : {}),
+      icon: 'theme-dark',
+      command: { type: 'set-theme', theme: 'dark' },
+    },
+    {
+      id: 'act:theme-system',
+      group: 'Actions',
+      title: 'Theme: System',
+      ...(theme === 'system' ? { meta: 'active' } : {}),
+      icon: 'theme-system',
+      command: { type: 'set-theme', theme: 'system' },
+    },
+    {
+      id: 'act:shortcuts',
+      group: 'Actions',
+      title: 'Keyboard shortcuts',
+      meta: '?',
+      icon: 'shortcuts',
+      command: { type: 'shortcuts' },
+    },
+  ]
+
+  for (const action of actions) {
+    if (matchesPaletteQuery(needle, action.title, action.subtitle)) {
+      list.push(action)
+    }
+  }
+
+  return list
+}
+
+export function groupPaletteItems(items: readonly PaletteItemData[]): PaletteGroupBucket[] {
+  const groups: {
+    label: PaletteGroup
+    entries: { item: PaletteItemData; index: number }[]
+  }[] = []
+  items.forEach((item, index) => {
+    const existing = groups.find((g) => g.label === item.group)
+    if (existing) existing.entries.push({ item, index })
+    else groups.push({ label: item.group, entries: [{ item, index }] })
+  })
+  return groups
+}

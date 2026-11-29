@@ -1,0 +1,148 @@
+import type { ArtifactSummaryDto, SearchHitDto, SourceDto, ThreadDto } from '@corvus/shared'
+import { describe, expect, it } from 'vitest'
+import {
+  buildPaletteItems,
+  groupPaletteItems,
+  matchesPaletteQuery,
+  splitSnippetParts,
+} from './paletteItems.logic.ts'
+
+function makeThread(i: number, title: string | null = `Thread ${i}`): ThreadDto {
+  return {
+    id: `t-${i}`,
+    title,
+    provider: 'claude',
+    model: 'default',
+    effort: 'default',
+    fastMode: false,
+    running: false,
+    createdAt: '2026-04-12T10:00:00.000Z',
+    updatedAt: '2026-04-12T10:00:00.000Z',
+  }
+}
+
+function makeArtifact(
+  i: number,
+  kind: 'quiz' | 'flashcards' = 'quiz',
+  overrides: Partial<ArtifactSummaryDto> = {},
+): ArtifactSummaryDto {
+  return {
+    id: `a-${i}`,
+    kind,
+    title: `Artifact ${i}`,
+    scope: { refs: ['repo:src/main.c'] },
+    threadId: null,
+    model: 'claude-opus-5-5',
+    itemCount: 5,
+    files: 1,
+    attemptCount: 0,
+    lastScore: null,
+    staleFiles: 0,
+    createdAt: '2026-04-12T10:00:00.000Z',
+    ...overrides,
+  }
+}
+
+const SOURCE: SourceDto = {
+  id: 'repo',
+  kind: 'git',
+  rootPath: '/tmp/repo',
+  roles: [],
+  ignore: [],
+  lastIndexedAt: '2026-04-12T10:00:00.000Z',
+  files: 12,
+  chunks: 40,
+  git: null,
+  watching: true,
+}
+
+describe('matchesPaletteQuery', () => {
+  it('matches all whitespace-separated tokens case-insensitively across fields', () => {
+    expect(matchesPaletteQuery('', 'anything')).toBe(true)
+    expect(matchesPaletteQuery('dark theme', 'Theme: Dark')).toBe(true)
+    expect(matchesPaletteQuery('quiz repo', 'Chapter 1', 'quiz', 'repo')).toBe(true)
+    expect(matchesPaletteQuery('missing', 'Theme: Dark')).toBe(false)
+  })
+})
+
+describe('splitSnippetParts', () => {
+  it('splits guillemet-wrapped match segments and normalizes whitespace', () => {
+    expect(splitSnippetParts('  hello   world  ')).toEqual([
+      { text: 'hello world', highlight: false },
+    ])
+    expect(splitSnippetParts('const «foo» = «bar»()')).toEqual([
+      { text: 'const ', highlight: false },
+      { text: 'foo', highlight: true },
+      { text: ' = ', highlight: false },
+      { text: 'bar', highlight: true },
+      { text: '()', highlight: false },
+    ])
+  })
+})
+
+describe('buildPaletteItems & groupPaletteItems', () => {
+  it('caps threads at 5 and artifacts at 4 when query is empty, and marks the active theme', () => {
+    const threads = Array.from({ length: 10 }, (_, i) => makeThread(i + 1))
+    const artifacts = Array.from({ length: 6 }, (_, i) => makeArtifact(i + 1))
+
+    const items = buildPaletteItems({
+      query: '',
+      searchHits: [],
+      threads,
+      artifacts,
+      sources: [SOURCE],
+      theme: 'dark',
+    })
+
+    const groups = groupPaletteItems(items)
+    expect(groups.map((g) => g.label)).toEqual(['Threads', 'Library', 'Actions'])
+    expect(groups[0]?.entries).toHaveLength(5)
+    expect(groups[1]?.entries).toHaveLength(4)
+
+    const darkTheme = items.find((i) => i.id === 'act:theme-dark')
+    const lightTheme = items.find((i) => i.id === 'act:theme-light')
+    expect(darkTheme?.meta).toBe('active')
+    expect(lightTheme?.meta).toBeUndefined()
+    expect(items.some((i) => i.id === 'act:browse:repo')).toBe(true)
+  })
+
+  it('orders Code & notes hits before Threads, Library, and Actions and expands limits when filtering', () => {
+    const threads = Array.from({ length: 10 }, (_, i) => makeThread(i + 1, `Memory ${i + 1}`))
+    const artifacts = Array.from({ length: 10 }, (_, i) =>
+      makeArtifact(i + 1, i === 0 ? 'flashcards' : 'quiz', {
+        title: `Memory deck ${i + 1}`,
+        attemptCount: i === 1 ? 1 : 0,
+        lastScore: i === 1 ? 0.8 : null,
+      }),
+    )
+    const hit: SearchHitDto = {
+      ref: 'repo:src/mem.c#L1-5',
+      sourceId: 'repo',
+      path: 'src/mem.c',
+      startLine: 1,
+      endLine: 5,
+      heading: null,
+      role: 'work',
+      snippet: 'allocate «memory»',
+      score: 1,
+    }
+
+    const items = buildPaletteItems({
+      query: 'memory',
+      searchHits: [hit],
+      threads,
+      artifacts,
+      sources: [SOURCE],
+      theme: 'system',
+    })
+
+    const groups = groupPaletteItems(items)
+    expect(groups.map((g) => g.label)).toEqual(['Code & notes', 'Threads', 'Library'])
+    expect(groups[0]?.entries[0]?.item.snippet).toBe('allocate «memory»')
+    expect(groups[1]?.entries).toHaveLength(8)
+    expect(groups[2]?.entries).toHaveLength(8)
+    expect(groups[2]?.entries[0]?.item.meta).toBe('5 cards')
+    expect(groups[2]?.entries[1]?.item.meta).toBe('4/5')
+    expect(groups[2]?.entries[2]?.item.meta).toBe('new')
+  })
+})

@@ -18,10 +18,14 @@ import {
 } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useSourceSearch } from '../../api/search.ts'
-import { describeScope, formatScore } from '../../lib/artifacts.ts'
-import { shortRefLabel } from '../../lib/refs.ts'
 import type { ThemePreference } from '../../lib/theme.ts'
-import { formatShortAge } from '../../lib/time.ts'
+import {
+  buildPaletteItems,
+  groupPaletteItems,
+  type PaletteCommand,
+  type PaletteIconKind,
+  splitSnippetParts,
+} from './paletteItems.logic.ts'
 
 type CommandPaletteProps = {
   open: boolean
@@ -42,44 +46,51 @@ type CommandPaletteProps = {
   onOpenShortcuts: () => void
 }
 
-type PaletteItem = {
-  id: string
-  group: 'Code & notes' | 'Threads' | 'Library' | 'Actions'
-  title: string
-  subtitle?: ReactNode
-  meta?: string
-  icon: ReactNode
-  onSelect: () => void
-}
-
-function matchesQuery(needle: string, ...fields: (string | null | undefined)[]): boolean {
-  if (!needle) return true
-  const hay = fields
-    .filter((f): f is string => Boolean(f))
-    .join(' ')
-    .toLowerCase()
-  return needle
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((tok) => hay.includes(tok))
+function renderPaletteIcon(kind: PaletteIconKind): ReactNode {
+  switch (kind) {
+    case 'code':
+      return <FileCode2 size={14} aria-hidden="true" />
+    case 'thread':
+      return <MessageSquare size={14} aria-hidden="true" />
+    case 'quiz':
+      return <ListChecks size={14} aria-hidden="true" />
+    case 'flashcards':
+      return <Layers size={14} aria-hidden="true" />
+    case 'new-chat':
+      return <SquarePen size={14} aria-hidden="true" />
+    case 'browse':
+      return <FolderOpen size={14} aria-hidden="true" />
+    case 'sources':
+      return <Database size={14} aria-hidden="true" />
+    case 'sidebar':
+      return <PanelLeft size={14} aria-hidden="true" />
+    case 'panel':
+      return <PanelRight size={14} aria-hidden="true" />
+    case 'theme-light':
+      return <Sun size={14} aria-hidden="true" />
+    case 'theme-dark':
+      return <Moon size={14} aria-hidden="true" />
+    case 'theme-system':
+      return <Monitor size={14} aria-hidden="true" />
+    case 'shortcuts':
+      return <Keyboard size={14} aria-hidden="true" />
+  }
 }
 
 function renderSnippet(snippet: string): ReactNode {
-  const cleaned = snippet.replace(/\s+/g, ' ').trim()
-  if (!cleaned.includes('«')) return cleaned
-  const parts = cleaned.split(/(«[^»]+»)/g)
+  const parts = splitSnippetParts(snippet)
+  if (parts.length === 1 && !parts[0]?.highlight) return parts[0]?.text ?? ''
   let offset = 0
   return parts.map((part) => {
     const key = `s@${offset}`
-    offset += part.length
-    if (part.startsWith('«') && part.endsWith('»')) {
-      return (
-        <mark key={key} className="palette-match">
-          {part.slice(1, -1)}
-        </mark>
-      )
-    }
-    return part
+    offset += part.text.length
+    return part.highlight ? (
+      <mark key={key} className="palette-match">
+        {part.text}
+      </mark>
+    ) : (
+      part.text
+    )
   })
 }
 
@@ -134,233 +145,11 @@ export function CommandPalette({
   const searchHits = searchEligible ? (searchQuery.data ?? []) : []
   const searching = searchEligible && (debouncedQuery !== trimmedQuery || searchQuery.isFetching)
 
-  const items = useMemo<PaletteItem[]>(() => {
-    const needle = query.trim().toLowerCase()
-    const list: PaletteItem[] = []
-
-    // 1. Live source hits (when searching)
-    for (const hit of searchHits) {
-      list.push({
-        id: `hit:${hit.ref}`,
-        group: 'Code & notes',
-        title: shortRefLabel(hit.ref),
-        subtitle: renderSnippet(hit.snippet),
-        meta: `${hit.sourceId} · ${hit.role}`,
-        icon: <FileCode2 size={14} aria-hidden="true" />,
-        onSelect: () => {
-          onSelectRef(hit.ref)
-          onClose()
-        },
-      })
-    }
-
-    // 2. Threads
-    const matchedThreads = threads
-      .filter((t) => matchesQuery(needle, t.title ?? 'Untitled'))
-      .slice(0, needle ? 8 : 5)
-    for (const thread of matchedThreads) {
-      list.push({
-        id: `thread:${thread.id}`,
-        group: 'Threads',
-        title: thread.title?.trim() || 'Untitled',
-        meta: formatShortAge(thread.updatedAt),
-        icon: <MessageSquare size={14} aria-hidden="true" />,
-        onSelect: () => {
-          onSelectThread(thread.id)
-          onClose()
-        },
-      })
-    }
-
-    // 3. Library artifacts
-    const matchedArtifacts = artifacts
-      .filter((a) => matchesQuery(needle, a.title, a.kind, describeScope(a.scope)))
-      .slice(0, needle ? 8 : 4)
-    for (const artifact of matchedArtifacts) {
-      const scoreText =
-        artifact.kind === 'quiz'
-          ? artifact.attemptCount > 0
-            ? formatScore(artifact.lastScore, artifact.itemCount)
-            : 'new'
-          : `${artifact.itemCount} cards`
-      list.push({
-        id: `artifact:${artifact.id}`,
-        group: 'Library',
-        title: artifact.title,
-        subtitle: describeScope(artifact.scope),
-        meta: scoreText,
-        icon:
-          artifact.kind === 'quiz' ? (
-            <ListChecks size={14} aria-hidden="true" />
-          ) : (
-            <Layers size={14} aria-hidden="true" />
-          ),
-        onSelect: () => {
-          onOpenArtifact(artifact.id)
-          onClose()
-        },
-      })
-    }
-
-    // 4. Actions
-    const actions: PaletteItem[] = [
-      {
-        id: 'act:new-chat',
-        group: 'Actions',
-        title: 'New chat',
-        subtitle: 'Start a fresh conversation',
-        meta: 'Alt+N',
-        icon: <SquarePen size={14} aria-hidden="true" />,
-        onSelect: () => {
-          onNewChat()
-          onClose()
-        },
-      },
-      {
-        id: 'act:quiz',
-        group: 'Actions',
-        title: 'Generate quiz',
-        subtitle: 'Multiple-choice questions with citations',
-        icon: <ListChecks size={14} aria-hidden="true" />,
-        onSelect: () => {
-          onClose()
-          onOpenTool('quiz')
-        },
-      },
-      {
-        id: 'act:cards',
-        group: 'Actions',
-        title: 'Generate flashcards',
-        subtitle: 'Front/back recall deck with citations',
-        icon: <Layers size={14} aria-hidden="true" />,
-        onSelect: () => {
-          onClose()
-          onOpenTool('flashcards')
-        },
-      },
-      ...sources.map<PaletteItem>((source) => ({
-        id: `act:browse:${source.id}`,
-        group: 'Actions',
-        title: `Browse ${source.id} files`,
-        subtitle: source.rootPath,
-        meta: `${source.files} files`,
-        icon: <FolderOpen size={14} aria-hidden="true" />,
-        onSelect: () => {
-          onSelectRef(`${source.id}:`)
-          onClose()
-        },
-      })),
-      {
-        id: 'act:sources',
-        group: 'Actions',
-        title: 'Manage sources',
-        subtitle: 'Add, remove, or re-index repositories',
-        icon: <Database size={14} aria-hidden="true" />,
-        onSelect: () => {
-          onOpenSources()
-          onClose()
-        },
-      },
-      {
-        id: 'act:sidebar',
-        group: 'Actions',
-        title: 'Toggle sidebar',
-        meta: '⌘B',
-        icon: <PanelLeft size={14} aria-hidden="true" />,
-        onSelect: () => {
-          onToggleSidebar()
-          onClose()
-        },
-      },
-      {
-        id: 'act:panel',
-        group: 'Actions',
-        title: 'Toggle Library & File panel',
-        meta: '⌘\\',
-        icon: <PanelRight size={14} aria-hidden="true" />,
-        onSelect: () => {
-          onTogglePanel()
-          onClose()
-        },
-      },
-      {
-        id: 'act:theme-light',
-        group: 'Actions',
-        title: 'Theme: Light',
-        meta: theme === 'light' ? 'active' : undefined,
-        icon: <Sun size={14} aria-hidden="true" />,
-        onSelect: () => {
-          onSetTheme('light')
-          onClose()
-        },
-      },
-      {
-        id: 'act:theme-dark',
-        group: 'Actions',
-        title: 'Theme: Dark',
-        meta: theme === 'dark' ? 'active' : undefined,
-        icon: <Moon size={14} aria-hidden="true" />,
-        onSelect: () => {
-          onSetTheme('dark')
-          onClose()
-        },
-      },
-      {
-        id: 'act:theme-system',
-        group: 'Actions',
-        title: 'Theme: System',
-        meta: theme === 'system' ? 'active' : undefined,
-        icon: <Monitor size={14} aria-hidden="true" />,
-        onSelect: () => {
-          onSetTheme('system')
-          onClose()
-        },
-      },
-      {
-        id: 'act:shortcuts',
-        group: 'Actions',
-        title: 'Keyboard shortcuts',
-        meta: '?',
-        icon: <Keyboard size={14} aria-hidden="true" />,
-        onSelect: () => {
-          onClose()
-          onOpenShortcuts()
-        },
-      },
-    ]
-
-    for (const action of actions) {
-      if (
-        matchesQuery(
-          needle,
-          action.title,
-          typeof action.subtitle === 'string' ? action.subtitle : undefined,
-        )
-      ) {
-        list.push(action)
-      }
-    }
-
-    return list
-  }, [
-    query,
-    searchHits,
-    threads,
-    artifacts,
-    sources,
-    theme,
-    onClose,
-    onNewChat,
-    onSelectThread,
-    onOpenArtifact,
-    onSelectRef,
-    onOpenTool,
-    onOpenSources,
-    onTogglePanel,
-    onToggleSidebar,
-    onSetTheme,
-    onOpenShortcuts,
-  ])
+  const items = useMemo(
+    () => buildPaletteItems({ query, searchHits, threads, artifacts, sources, theme }),
+    [query, searchHits, threads, artifacts, sources, theme],
+  )
+  const grouped = useMemo(() => groupPaletteItems(items), [items])
 
   const clampedIndex = items.length === 0 ? 0 : Math.min(activeIndex, items.length - 1)
 
@@ -368,6 +157,51 @@ export function CommandPalette({
     const activeEl = listRef.current?.querySelector<HTMLElement>(`[data-index="${clampedIndex}"]`)
     activeEl?.scrollIntoView({ block: 'nearest' })
   }, [clampedIndex])
+
+  function runCommand(command: PaletteCommand): void {
+    switch (command.type) {
+      case 'ref':
+        onSelectRef(command.ref)
+        onClose()
+        return
+      case 'thread':
+        onSelectThread(command.threadId)
+        onClose()
+        return
+      case 'artifact':
+        onOpenArtifact(command.artifactId)
+        onClose()
+        return
+      case 'new-chat':
+        onNewChat()
+        onClose()
+        return
+      case 'tool':
+        onClose()
+        onOpenTool(command.kind)
+        return
+      case 'sources':
+        onOpenSources()
+        onClose()
+        return
+      case 'toggle-sidebar':
+        onToggleSidebar()
+        onClose()
+        return
+      case 'toggle-panel':
+        onTogglePanel()
+        onClose()
+        return
+      case 'set-theme':
+        onSetTheme(command.theme)
+        onClose()
+        return
+      case 'shortcuts':
+        onClose()
+        onOpenShortcuts()
+        return
+    }
+  }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     if (event.key === 'ArrowDown') {
@@ -379,23 +213,9 @@ export function CommandPalette({
     } else if (event.key === 'Enter') {
       event.preventDefault()
       const chosen = items[clampedIndex]
-      if (chosen) chosen.onSelect()
+      if (chosen) runCommand(chosen.command)
     }
   }
-
-  // Group items preserving order.
-  const grouped = useMemo(() => {
-    const groups: {
-      label: PaletteItem['group']
-      entries: { item: PaletteItem; index: number }[]
-    }[] = []
-    items.forEach((item, index) => {
-      const existing = groups.find((g) => g.label === item.group)
-      if (existing) existing.entries.push({ item, index })
-      else groups.push({ label: item.group, entries: [{ item, index }] })
-    })
-    return groups
-  }, [items])
 
   return (
     <Dialog.Root
@@ -437,6 +257,7 @@ export function CommandPalette({
                   <div className="palette-group-label section-label">{group.label}</div>
                   {group.entries.map(({ item, index }) => {
                     const isActive = index === clampedIndex
+                    const subContent = item.snippet ? renderSnippet(item.snippet) : item.subtitle
                     return (
                       <button
                         key={item.id}
@@ -447,13 +268,13 @@ export function CommandPalette({
                         data-active={isActive ? 'true' : undefined}
                         className={isActive ? 'palette-item palette-item--active' : 'palette-item'}
                         onMouseEnter={() => setActiveIndex(index)}
-                        onClick={item.onSelect}
+                        onClick={() => runCommand(item.command)}
                       >
-                        <span className="palette-item-icon">{item.icon}</span>
+                        <span className="palette-item-icon">{renderPaletteIcon(item.icon)}</span>
                         <span className="palette-item-main">
                           <span className="palette-item-title">{item.title}</span>
-                          {item.subtitle && (
-                            <span className="palette-item-sub mono">{item.subtitle}</span>
+                          {subContent && (
+                            <span className="palette-item-sub mono">{subContent}</span>
                           )}
                         </span>
                         {item.meta && (

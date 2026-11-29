@@ -220,7 +220,7 @@ in the same commit that finishes it.
 - [x] **25** `refactor(web): FilePanel pieces`. `lineSelection.logic.ts`
       with tests, FileHeader (breadcrumbs and actions), FileBody, DirListing.
       Wrap and markdown-view preferences go through one small helper.
-- [ ] **26** `refactor(web): Sources form and palette items`.
+- [x] **26** `refactor(web): Sources form and palette items`.
       `AddSourceForm.tsx`, plus `paletteItems.logic.ts` with tests.
 
 ## Phase F: styles (snapshot diff must be empty for every commit)
