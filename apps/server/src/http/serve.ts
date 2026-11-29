@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
 import { defaultMcpLaunch, listProviders } from '../providers/index.ts'
 import { listSources, loadSource } from '../registry.ts'
+import { uploadsDirFor } from '../sources/uploads.ts'
 import type { Watcher } from '../watch/index.ts'
 import { watchSource } from '../watch/index.ts'
 import { createApp } from './app.ts'
@@ -40,7 +41,8 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     watchers.set(id, watcher)
   }
 
-  const sources = listSources(db)
+  // An uploaded file's copy never changes, so it needs no watcher (ADR-0006).
+  const sources = listSources(db).filter((s) => s.kind !== 'file')
   for (const s of sources) {
     try {
       await startWatcher(s.id)
@@ -67,6 +69,7 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     providers,
     watchers,
     startWatcher,
+    uploadsDir: uploadsDirFor(opts.dataDir),
     webDist,
   })
 

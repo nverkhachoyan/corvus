@@ -1,9 +1,14 @@
 import { statSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
 import type { Role, Source, SourceConfig } from './sources/index.ts'
-import { createFolderSource, createGitSource } from './sources/index.ts'
+import {
+  createFileSource,
+  createFolderSource,
+  createGitSource,
+  removeUpload,
+} from './sources/index.ts'
 
-export type SourceKind = 'git' | 'folder'
+export type SourceKind = 'git' | 'folder' | 'file'
 
 export type SourceRecord = {
   id: string
@@ -51,6 +56,19 @@ export function removeSource(db: DatabaseSync, id: string): boolean {
   return db.prepare('DELETE FROM sources WHERE id = ?').run(id).changes > 0
 }
 
+/** Unregisters a source; an uploaded file's copy goes with it (ADR-0006). */
+export async function deleteSource(
+  db: DatabaseSync,
+  id: string,
+  uploadsDir: string,
+): Promise<boolean> {
+  const record = getSource(db, id)
+  if (!record) return false
+  removeSource(db, id)
+  if (record.kind === 'file') await removeUpload(uploadsDir, record.rootPath)
+  return true
+}
+
 export function getSource(db: DatabaseSync, id: string): SourceRecord | null {
   const row = db.prepare('SELECT * FROM sources WHERE id = ?').get(id)
   return row ? toRecord(row) : null
@@ -74,9 +92,9 @@ function openSource(
   rootPath: string,
   config: SourceConfig,
 ): Promise<Source> {
-  return kind === 'git'
-    ? createGitSource(id, rootPath, config)
-    : Promise.resolve(createFolderSource(id, rootPath, config))
+  if (kind === 'git') return createGitSource(id, rootPath, config)
+  if (kind === 'file') return Promise.resolve(createFileSource(id, rootPath, config))
+  return Promise.resolve(createFolderSource(id, rootPath, config))
 }
 
 function toRecord(row: Record<string, unknown>): SourceRecord {
@@ -84,7 +102,7 @@ function toRecord(row: Record<string, unknown>): SourceRecord {
   if (typeof id !== 'string' || typeof root_path !== 'string' || typeof config_json !== 'string') {
     throw new Error('Malformed sources row')
   }
-  if (kind !== 'git' && kind !== 'folder') {
+  if (kind !== 'git' && kind !== 'folder' && kind !== 'file') {
     throw new Error(`Unknown source kind: ${String(kind)}`)
   }
   return {

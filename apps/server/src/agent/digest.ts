@@ -43,7 +43,11 @@ export async function buildDigest(
   for (const record of listSources(db)) {
     const source = await loadSource(record.id)
     if (!source.changesSince) {
-      sections.push(`## ${source.id} (folder)\nNo history; use search or list to explore it.`)
+      sections.push(
+        source.kind === 'file'
+          ? `## ${source.id} (uploaded file)\nA copy uploaded by the learner; it doesn't change. Search or read it.`
+          : `## ${source.id} (folder)\nNo history; use search or list to explore it.`,
+      )
       continue
     }
 

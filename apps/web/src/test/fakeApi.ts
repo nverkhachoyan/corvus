@@ -124,6 +124,7 @@ export function makeSource(overrides: Partial<SourceDto> = {}): SourceDto {
       uncommitted: 1,
       changes: [{ path: 'ch6/load_buf.c', status: ' M' }],
     },
+    file: null,
     watching: true,
     ...overrides,
   }

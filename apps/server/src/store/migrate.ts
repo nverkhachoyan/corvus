@@ -55,19 +55,41 @@ export function migrate(
     currentVersion = userVersionRow.user_version
   }
 
-  for (const m of migrationFiles) {
-    if (m.number <= currentVersion) {
-      continue
+  const pending = migrationFiles.filter((m) => m.number > currentVersion)
+  if (pending.length === 0) return
+
+  // A migration may rebuild a table (SQLite can't alter a CHECK), and with foreign keys on,
+  // dropping the old table would cascade into the rows that reference it. So they run with
+  // foreign keys off, as SQLite recommends, and are checked before each commit.
+  const foreignKeys = readPragmaNumber(db, 'foreign_keys') === 1
+  if (foreignKeys) db.exec('PRAGMA foreign_keys = OFF')
+  try {
+    for (const m of pending) {
+      const sql = readFileSync(new URL(m.filename, migrationsDir), 'utf-8')
+      db.exec('BEGIN')
+      try {
+        db.exec(sql)
+        const violation = db.prepare('PRAGMA foreign_key_check').get()
+        if (violation) {
+          throw new Error(`${m.filename} left a broken foreign key: ${JSON.stringify(violation)}`)
+        }
+        db.exec(`PRAGMA user_version = ${m.number}`)
+        db.exec('COMMIT')
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
     }
-    const sql = readFileSync(new URL(m.filename, migrationsDir), 'utf-8')
-    db.exec('BEGIN')
-    try {
-      db.exec(sql)
-      db.exec(`PRAGMA user_version = ${m.number}`)
-      db.exec('COMMIT')
-    } catch (error) {
-      db.exec('ROLLBACK')
-      throw error
-    }
+  } finally {
+    if (foreignKeys) db.exec('PRAGMA foreign_keys = ON')
   }
+}
+
+function readPragmaNumber(db: DatabaseSync, name: string): number | null {
+  const row = db.prepare(`PRAGMA ${name}`).get()
+  if (row && typeof row === 'object' && name in row) {
+    const value: unknown = Reflect.get(row, name)
+    if (typeof value === 'number') return value
+  }
+  return null
 }

@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -239,6 +240,63 @@ describe('HTTP API (app.ts)', () => {
         ],
       },
     ])
+    db.close()
+  })
+
+  it('uploads a Markdown file as a file source, serves it, and deletes its copy on remove', async () => {
+    const db = openMemoryDb()
+    const dataDir = await makeTempDir('corvus-uploads-')
+    const uploadsDir = join(dataDir, 'uploads')
+    const startedWatchers: string[] = []
+    const app = createApp({
+      db,
+      providers: [],
+      watchers: new Map(),
+      startWatcher: async (id) => {
+        startedWatchers.push(id)
+      },
+      uploadsDir,
+    })
+    const post = (body: unknown) =>
+      app.request('/api/sources/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+
+    const notMarkdown = await post({ id: 'pic', name: 'pic.png', text: 'x' })
+    expect(notMarkdown.status).toBe(400)
+    const sneaky = await post({ id: 'up', name: '../escape.md', text: '# hi' })
+    expect(sneaky.status).toBe(400)
+    expect(existsSync(join(dataDir, 'escape.md'))).toBe(false)
+
+    const res = await post({
+      id: 'ch6-notes',
+      name: 'ch6 notes.md',
+      text: '# Chapter 6\n\nIndirect blocks point to blocks of pointers.\n',
+    })
+    expect(res.status).toBe(201)
+    const dto = (await res.json()) as SourceDto
+    expect(dto.kind).toBe('file')
+    expect(dto.file).toEqual({ path: 'ch6 notes.md', bytes: 58 })
+    expect(dto.files).toBe(1)
+    expect(dto.watching).toBe(false)
+    expect(startedWatchers).toEqual([])
+    const copy = join(uploadsDir, 'ch6-notes', 'ch6 notes.md')
+    expect(await readFile(copy, 'utf8')).toMatch(/Indirect blocks/)
+
+    const duplicate = await post({ id: 'ch6-notes', name: 'other.md', text: '# x' })
+    expect(duplicate.status).toBe(400)
+
+    const fileRes = await app.request(
+      `/api/files?ref=${encodeURIComponent('ch6-notes:ch6 notes.md#L3-3')}`,
+    )
+    expect(fileRes.status).toBe(200)
+    expect(((await fileRes.json()) as FileDto).totalLines).toBe(3)
+
+    const del = await app.request('/api/sources/ch6-notes', { method: 'DELETE' })
+    expect(del.status).toBe(200)
+    expect(existsSync(join(uploadsDir, 'ch6-notes'))).toBe(false)
     db.close()
   })
 

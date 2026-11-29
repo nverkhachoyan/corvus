@@ -34,4 +34,3 @@ ideas at the bottom of the right section with one line on why they matter.
 - Select a line range by touch in the file viewer (Shift+click has no touch equivalent).
 - `corvus eval` cleans up or tags its threads, so eval runs don't crowd the thread list.
 - Reveal the open file in the source tree, and a filter over the tree, once sources grow.
-- Single-file source kinds (a Markdown file, later a PDF) with their own row in the source tree.

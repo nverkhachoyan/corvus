@@ -13,7 +13,9 @@ Instructions for coding agents and contributors. They apply to the whole repo.
 
 ## Rules
 
-- Sources are read-only. No code path may write inside a source root.
+- Sources are read-only. No code path may write inside a source root. The one
+  exception is `apps/server/src/sources/uploads.ts`, which creates and removes
+  Corvus's own copies of uploaded files under the data dir (ADR-0006).
 - Outside `apps/server/src/sources/`, address content by ref
   (`source:path#Lx-y`), never by absolute path.
 - Run git with `execFile` and argument arrays, never a shell string.

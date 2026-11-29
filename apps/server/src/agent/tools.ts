@@ -174,7 +174,9 @@ const sourcesTool = defineTool({
 
     lines.push('Sources:')
     for (const record of records) {
-      lines.push(`- ${record.id} (${record.kind})`)
+      lines.push(
+        `- ${record.id} (${record.kind === 'file' ? 'uploaded file, a copy that does not change' : record.kind})`,
+      )
       const roleRules = record.config.roles
       if (roleRules && roleRules.length > 0) {
         const formatted = roleRules.map((r) => `${r.glob}=${r.role}`).join(', ')

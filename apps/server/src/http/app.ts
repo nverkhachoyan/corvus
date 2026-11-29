@@ -24,6 +24,7 @@ import type {
   TurnRequest,
   TurnStreamEvent,
   UpdateThreadRequest,
+  UploadSourceRequest,
 } from '@corvus/shared'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
@@ -44,10 +45,18 @@ import { search } from '../index/search.ts'
 import { pickProvider } from '../providers/index.ts'
 import type { ChatProvider } from '../providers/types.ts'
 import type { SourceKind, SourceRecord } from '../registry.ts'
-import { addSource, getSource, listSources, loadSource, removeSource } from '../registry.ts'
+import {
+  addSource,
+  deleteSource,
+  getSource,
+  listSources,
+  loadSource,
+  removeSource,
+} from '../registry.ts'
 import { isEnoent } from '../sources/files.ts'
 import { parseRef } from '../sources/refs.ts'
 import type { Ref, Source, SourceConfig } from '../sources/types.ts'
+import { checkUpload, removeUpload, writeUpload } from '../sources/uploads.ts'
 import type { Watcher } from '../watch/index.ts'
 import type { TurnRegistry } from './turns.ts'
 import { createTurnRegistry } from './turns.ts'
@@ -57,6 +66,8 @@ export type AppDependencies = {
   providers: readonly ChatProvider[]
   watchers: Map<string, Watcher>
   startWatcher: (id: string) => Promise<void>
+  /** Where uploaded files are copied (`<data dir>/uploads`); without it, uploads are refused. */
+  uploadsDir?: string
   webDist?: string
   /** Running chat turns; pass one to cancel them on shutdown. */
   turns?: TurnRegistry
@@ -187,6 +198,16 @@ export function createApp(deps: AppDependencies): Hono {
       }
     }
 
+    let fileInfo: SourceDto['file'] = null
+    if (record.kind === 'file') {
+      try {
+        const [entry] = await (await loadSource(deps.db, record.id)).list()
+        fileInfo = entry ? { path: entry.path, bytes: entry.size } : null
+      } catch {
+        fileInfo = null
+      }
+    }
+
     return {
       id: record.id,
       kind: record.kind,
@@ -197,6 +218,7 @@ export function createApp(deps: AppDependencies): Hono {
       files,
       chunks,
       git: gitInfo,
+      file: fileInfo,
       watching: deps.watchers.has(record.id),
     }
   }
@@ -333,6 +355,64 @@ export function createApp(deps: AppDependencies): Hono {
     return c.json(sourceDto, 201)
   })
 
+  const UploadSourceSchema = z.object({
+    id: z.string().regex(SOURCE_ID_RE, 'Invalid source id'),
+    name: z.string().min(1, 'File name is required'),
+    text: z.string(),
+  })
+
+  // An uploaded Markdown file becomes a source of kind 'file' holding Corvus's copy (ADR-0006).
+  app.post('/api/sources/upload', async (c) => {
+    const uploadsDir = deps.uploadsDir
+    if (!uploadsDir) {
+      return c.json({ error: 'Uploads are not available on this server' }, 503)
+    }
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400)
+    }
+    const parseResult = UploadSourceSchema.safeParse(body)
+    if (!parseResult.success) {
+      return c.json({ error: parseResult.error.issues[0]?.message ?? 'Invalid request body' }, 400)
+    }
+    const reqData: UploadSourceRequest = parseResult.data
+    const check = checkUpload(reqData.name, reqData.text)
+    if (!check.ok) {
+      return c.json({ error: check.error }, 400)
+    }
+    if (getSource(deps.db, reqData.id)) {
+      return c.json({ error: `Source already exists: ${reqData.id}` }, 400)
+    }
+
+    let rootPath: string
+    try {
+      rootPath = await writeUpload(uploadsDir, reqData.id, check.name, reqData.text)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+
+    try {
+      const source = await addSource(deps.db, { id: reqData.id, kind: 'file', rootPath })
+      await indexSource(deps.db, source)
+    } catch (err) {
+      // Leave neither a half-registered source nor an orphaned copy behind.
+      removeSource(deps.db, reqData.id)
+      await removeUpload(uploadsDir, rootPath).catch(() => {})
+      return c.json(
+        { error: `Adding failed: ${err instanceof Error ? err.message : String(err)}` },
+        500,
+      )
+    }
+
+    const record = getSource(deps.db, reqData.id)
+    if (!record) {
+      return c.json({ error: 'Source registered but not found' }, 500)
+    }
+    return c.json(await buildSourceDto(record), 201)
+  })
+
   app.delete('/api/sources/:id', async (c) => {
     const id = c.req.param('id')
     const record = getSource(deps.db, id)
@@ -344,7 +424,14 @@ export function createApp(deps: AppDependencies): Hono {
       await watcher.close()
       deps.watchers.delete(id)
     }
-    removeSource(deps.db, id)
+    if (record.kind === 'file' && !deps.uploadsDir) {
+      return c.json({ error: 'Uploads are not available on this server' }, 503)
+    }
+    try {
+      await deleteSource(deps.db, id, deps.uploadsDir ?? '')
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
+    }
     return c.json({ ok: true })
   })
 

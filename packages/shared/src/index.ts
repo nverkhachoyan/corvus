@@ -33,7 +33,8 @@ export type TurnStreamEvent =
 
 export type SourceDto = {
   id: string
-  kind: 'git' | 'folder'
+  /** `file` is an uploaded file: Corvus keeps a copy, and `file` names it. */
+  kind: 'git' | 'folder' | 'file'
   rootPath: string
   roles: { glob: string; role: Role }[]
   ignore: string[]
@@ -50,6 +51,8 @@ export type SourceDto = {
      */
     changes: { path: string; status: string }[]
   } | null
+  /** The one file of a `file` source, as its ref path (`<id>:<path>`). */
+  file: { path: string; bytes: number } | null
   watching: boolean
 }
 
@@ -90,6 +93,14 @@ export type AddSourceRequest = {
   kind?: 'git' | 'folder'
   ignore?: string[]
   roles?: { glob: string; role: Role }[]
+}
+
+/** POST /api/sources/upload: one Markdown file (.md, .markdown, .mdx, at most 512 KB). */
+export type UploadSourceRequest = {
+  id: string
+  /** The file's name, without folders; the copy is stored and cited under it. */
+  name: string
+  text: string
 }
 
 export type IndexResultDto = {

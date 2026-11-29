@@ -12,3 +12,12 @@ export type {
   Source,
   SourceConfig,
 } from './types.ts'
+export {
+  checkUpload,
+  createFileSource,
+  MAX_UPLOAD_BYTES,
+  removeUpload,
+  UPLOAD_EXTENSIONS,
+  uploadsDirFor,
+  writeUpload,
+} from './uploads.ts'

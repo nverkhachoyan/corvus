@@ -27,7 +27,7 @@ No queue, no worker process, no separate packages until a second consumer exists
 
 | Module        | Owns                                                                  | Depends on                                |
 | ------------- | --------------------------------------------------------------------- | ----------------------------------------- |
-| `sources/`    | `Source` interface, git and folder implementations, refs, path safety | —                                         |
+| `sources/`    | `Source` interface, git, folder and file sources, refs, path safety   | —                                         |
 | `index/`      | chunking, FTS5 indexing, incremental re-index, search                 | `sources`, `store`                        |
 | `agent/`      | system prompt, workspace digest, tools, chat loop                     | `sources`, `index`, `store`, `generators` |
 | `generators/` | quiz and flashcard generation, schemas, provenance                    | `sources`, `index`, `store`               |
@@ -60,8 +60,13 @@ interface Source {
 - **Git source:** a working tree on disk. Files are read live; versions come
   from `git hash-object`/`git ls-files -s`; history from `git log`/`git diff`
   via `execFile` (never a shell string).
-- **Folder source:** a plain directory. Uploaded Markdown goes to
-  `data/uploads/`, which is registered as a folder source named `notes`.
+- **Folder source:** a plain directory.
+- **File source:** an uploaded Markdown file
+  ([ADR-0006](adrs/0006-uploaded-files-as-sources.md)). The server keeps a copy
+  at `data/uploads/<id>/<name>` and reads that folder like a folder source
+  holding one file; it has no watcher. `sources/uploads.ts` is the only code
+  that writes there: it creates the copy on upload and deletes the folder when
+  the source is removed.
 - **Path safety** is enforced once, in `sources/`: refs resolve inside the
   root, `..` is rejected, and symlinks that leave the root are not followed.
 - **Filtering:** `.gitignore`, plus per-source include/ignore globs and a

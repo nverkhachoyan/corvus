@@ -29,7 +29,7 @@ export type Changes = {
 
 export interface Source {
   readonly id: string
-  readonly kind: 'git' | 'folder'
+  readonly kind: 'git' | 'folder' | 'file'
   readonly root: string
   readonly config: SourceConfig
   list(): Promise<Entry[]>

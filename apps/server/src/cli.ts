@@ -16,9 +16,10 @@ import { runMcpStdio } from './mcp/server.ts'
 import { defaultMcpLaunch, listProviders, pickProvider } from './providers/index.ts'
 import type { ChatEvent, ChatProvider } from './providers/types.ts'
 import type { SourceKind } from './registry.ts'
-import { addSource, listSources, loadSource, removeSource } from './registry.ts'
+import { addSource, deleteSource, listSources, loadSource } from './registry.ts'
 import { parseRef } from './sources/refs.ts'
 import type { Ref, Role, SourceConfig } from './sources/types.ts'
+import { uploadsDirFor } from './sources/uploads.ts'
 import { openDb } from './store/db.ts'
 import type { Watcher } from './watch/index.ts'
 import { watchSource } from './watch/index.ts'
@@ -187,7 +188,8 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
         return 2
       }
       try {
-        const removed = removeSource(db, id)
+        const dataDir = io.dataDir ?? loadConfig().dataDir
+        const removed = await deleteSource(db, id, uploadsDirFor(dataDir))
         if (!removed) {
           io.err(`Unknown source: ${id}`)
           return 1

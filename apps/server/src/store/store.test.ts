@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -7,11 +7,11 @@ import { describe, expect, it } from 'vitest'
 import { migrate, openDb, openMemoryDb } from './index.ts'
 
 describe('store', () => {
-  it('fresh migrate sets user_version to 5', () => {
+  it('fresh migrate sets user_version to 6', () => {
     const db = new DatabaseSync(':memory:')
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(5)
+    expect(row.user_version).toBe(6)
     db.close()
   })
 
@@ -20,8 +20,45 @@ describe('store', () => {
     migrate(db)
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(5)
+    expect(row.user_version).toBe(6)
     db.close()
+  })
+
+  it('0006 accepts file sources and keeps existing sources and their chunks', () => {
+    const oldDir = mkdtempSync(join(tmpdir(), 'corvus-migrations-'))
+    try {
+      const realDir = new URL('./migrations/', import.meta.url)
+      for (const name of [
+        '0001-initial.sql',
+        '0002-thread-providers.sql',
+        '0003-models.sql',
+        '0004-effort-fast.sql',
+        '0005-artifact-threads.sql',
+      ]) {
+        copyFileSync(new URL(name, realDir), join(oldDir, name))
+      }
+      const db = new DatabaseSync(':memory:')
+      db.exec('PRAGMA foreign_keys = ON')
+      migrate(db, pathToFileURL(`${oldDir}/`))
+      db.prepare("INSERT INTO sources (id, kind, root_path) VALUES ('repo', 'git', '/r')").run()
+      db.prepare(
+        "INSERT INTO chunks (id, source_id, path, start_line, end_line, version, role, text) VALUES (1, 'repo', 'a.md', 1, 2, 'v', 'work', 'hello')",
+      ).run()
+
+      migrate(db)
+      const count = db.prepare('SELECT count(*) AS n FROM chunks').get() as { n: number }
+      expect(count.n).toBe(1)
+      db.prepare("INSERT INTO sources (id, kind, root_path) VALUES ('notes', 'file', '/u')").run()
+      const fk = db.prepare('PRAGMA foreign_keys').get() as { foreign_keys: number }
+      expect(fk.foreign_keys).toBe(1)
+      // The rebuilt table still cascades.
+      db.prepare("DELETE FROM sources WHERE id = 'repo'").run()
+      const after = db.prepare('SELECT count(*) AS n FROM chunks').get() as { n: number }
+      expect(after.n).toBe(0)
+      db.close()
+    } finally {
+      rmSync(oldDir, { recursive: true, force: true })
+    }
   })
 
   it('openDb on a temp dir creates corvus.db', () => {
@@ -32,7 +69,7 @@ describe('store', () => {
       expect(existsSync(dbPath)).toBe(true)
 
       const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-      expect(row.user_version).toBe(5)
+      expect(row.user_version).toBe(6)
 
       const journalMode = db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
       expect(journalMode.journal_mode.toLowerCase()).toBe('wal')

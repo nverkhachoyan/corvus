@@ -148,3 +148,18 @@ Done test passed 2026-11-28 against the study repo: the rail shows `sysprog` as 
 git source with its branch and HEAD, an edited file gets its `M` mark within the
 status poll, both sections share the rail on a laptop, and the phone drawer opens
 one at a time.
+
+## Milestone 6: Uploaded Markdown sources
+
+Decision in [ADR-0006](adrs/0006-uploaded-files-as-sources.md).
+
+**Done test:** from a phone over the tunnel, upload two Markdown files in the
+Add source dialog; each becomes a `file` source with its own row in the rail,
+opens in the file viewer, and a chat answer cites one of them. Removing one
+deletes its copy under `data/uploads/`.
+
+- [x] ADR-0006 and this milestone
+- [x] Server: `file` source kind, upload endpoint, copies under `data/uploads/`
+- [ ] Web: Upload files in the Add source dialog and on the Sources page
+- [ ] Web: `file` sources in the rail and the Sources table
+- [ ] Tests, `docs/ui.md` and `docs/design.md`; done test checked
