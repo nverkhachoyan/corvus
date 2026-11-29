@@ -1,3 +1,8 @@
+import '../styles/tokens.css'
+import '../styles/base.css'
+import '../styles/primitives.css'
+import '../styles/markdown.css'
+import '../styles/syntax.css'
 import '../styles.css'
 import { afterEach, beforeEach } from 'vitest'
 import { resetConfirmStore } from '../state/confirm.ts'

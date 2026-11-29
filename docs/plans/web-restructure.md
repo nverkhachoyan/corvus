@@ -225,7 +225,7 @@ in the same commit that finishes it.
 
 ## Phase F: styles (snapshot diff must be empty for every commit)
 
-- [ ] **27** `style(web): base sheets in cascade layers`.
+- [x] **27** `style(web): base sheets in cascade layers`.
       `styles/tokens.css` (both themes), `base.css`, `primitives.css` (btn,
       chips, beads, tooltips, menus), `markdown.css`, `syntax.css`. The rest of
       `styles.css` goes into the `features` layer for now. Audit every

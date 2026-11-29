@@ -1,0 +1,131 @@
+@layer primitives {
+  /* Syntax tokens inside inverse dark code blocks */
+  .code-block-pre .hljs-comment,
+  .code-block-pre .hljs-quote {
+    color: var(--syn-inv-comment);
+    font-style: italic;
+  }
+
+  .code-block-pre .hljs-keyword,
+  .code-block-pre .hljs-selector-tag,
+  .code-block-pre .hljs-subst {
+    color: var(--syn-inv-keyword);
+    font-weight: 500;
+  }
+
+  .code-block-pre .hljs-string,
+  .code-block-pre .hljs-doctag,
+  .code-block-pre .hljs-regexp {
+    color: var(--syn-inv-string);
+  }
+
+  .code-block-pre .hljs-number,
+  .code-block-pre .hljs-literal,
+  .code-block-pre .hljs-symbol,
+  .code-block-pre .hljs-bullet {
+    color: var(--syn-inv-number);
+  }
+
+  .code-block-pre .hljs-title,
+  .code-block-pre .hljs-section {
+    color: var(--syn-inv-func);
+    font-weight: 500;
+  }
+
+  .code-block-pre .hljs-type,
+  .code-block-pre .hljs-built_in,
+  .code-block-pre .hljs-title.class_ {
+    color: var(--syn-inv-type);
+    font-weight: 400;
+  }
+
+  .code-block-pre .hljs-title.function_ {
+    color: var(--syn-inv-func);
+    font-weight: 500;
+  }
+
+  .code-block-pre .hljs-meta,
+  .code-block-pre .hljs-selector-id {
+    color: var(--syn-inv-meta);
+  }
+
+  .code-block-pre .hljs-attr,
+  .code-block-pre .hljs-attribute,
+  .code-block-pre .hljs-variable,
+  .code-block-pre .hljs-params {
+    color: var(--syn-inv-attr);
+  }
+
+  .code-block-pre .hljs-addition {
+    color: var(--syn-inv-addition);
+  }
+
+  .code-block-pre .hljs-deletion {
+    color: var(--syn-inv-deletion);
+  }
+
+  /* Syntax highlighting tokens (highlight.js) */
+  .code-viewer .hljs-comment,
+  .code-viewer .hljs-quote {
+    color: var(--syn-comment);
+    font-style: italic;
+  }
+
+  .code-viewer .hljs-keyword,
+  .code-viewer .hljs-selector-tag,
+  .code-viewer .hljs-subst {
+    color: var(--syn-keyword);
+    font-weight: 500;
+  }
+
+  .code-viewer .hljs-string,
+  .code-viewer .hljs-doctag,
+  .code-viewer .hljs-regexp {
+    color: var(--syn-string);
+  }
+
+  .code-viewer .hljs-number,
+  .code-viewer .hljs-literal,
+  .code-viewer .hljs-symbol,
+  .code-viewer .hljs-bullet {
+    color: var(--syn-number);
+  }
+
+  .code-viewer .hljs-title,
+  .code-viewer .hljs-section {
+    color: var(--syn-func);
+    font-weight: 500;
+  }
+
+  .code-viewer .hljs-type,
+  .code-viewer .hljs-built_in,
+  .code-viewer .hljs-title.class_ {
+    color: var(--syn-type);
+    font-weight: 400;
+  }
+
+  .code-viewer .hljs-title.function_ {
+    color: var(--syn-func);
+    font-weight: 500;
+  }
+
+  .code-viewer .hljs-meta,
+  .code-viewer .hljs-selector-id {
+    color: var(--syn-meta);
+  }
+
+  .code-viewer .hljs-attr,
+  .code-viewer .hljs-attribute,
+  .code-viewer .hljs-variable,
+  .code-viewer .hljs-params {
+    color: var(--syn-attr);
+  }
+
+  .code-viewer .hljs-addition {
+    color: var(--syn-addition);
+  }
+
+  .code-viewer .hljs-deletion {
+    color: var(--syn-deletion);
+  }
+}
