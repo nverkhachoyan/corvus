@@ -236,7 +236,7 @@ in the same commit that finishes it.
       handles, drawers, backdrops)
 - [x] **29** chat (`features/chat/chat.css`: messages, tool calls, streaming,
       ref chips, ref preview)
-- [ ] **30** composer and model picker
+- [x] **30** composer and model picker
 - [ ] **31** side panel and library
 - [ ] **32** file view and file browser
 - [ ] **33** dialogs: generate, confirm, palette, shortcuts, chat menu
