@@ -285,8 +285,11 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
    removed (the rail only browses them). A table: id, kind,
    root path, branch and HEAD, file and chunk counts, last indexed, watcher,
    and actions (Browse, Re-index, Remove); below 820px each source is a card
-   with 40px action buttons, and the page heading is left to the top bar. "Add source" opens the add panel: a two-way switch, **Upload
-   files** (the default) or **Folder or repo**.
+   with 40px action buttons, and the page heading is left to the top bar. An
+   uploaded file shows as kind `uploaded`, "Copy of <name>" for its path, and
+   `—` for the watcher. The right panel is hidden here. "Add source" opens the
+   add panel: a two-way switch, **Upload files** (the default) or **Folder or
+   repo**.
    - **Upload files** ([ADR-0006](adrs/0006-uploaded-files-as-sources.md)):
      a dashed drop zone that is also the file picker (on a touch screen it only
      says "Choose Markdown files"); `.md`, `.markdown` or `.mdx`, up to 512 KB
@@ -299,8 +302,6 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
    - **Folder or repo:** the root path first, then the id, which follows the
      folder's name (slugged) until it is edited; kind, ignore globs and role
      globs sit under More options.
-   An uploaded file shows as kind `uploaded`, "Copy of <name>" for its path,
-   and `—` for the watcher. The right panel is hidden here.
 
 ## Not in the UI
 
