@@ -30,6 +30,7 @@ type SourceTreeProps = {
   activeRef: string | null
   onOpenFile: (ref: string) => void
   onManage: () => void
+  onAdd: () => void
 }
 
 /** The body of the rail's Sources section: one expandable file tree per source. */
@@ -41,6 +42,7 @@ export function SourceTree({
   activeRef,
   onOpenFile,
   onManage,
+  onAdd,
 }: SourceTreeProps) {
   const [expanded, setExpanded] = useState(() => parseExpanded(readStored(SOURCE_TREE_STORAGE_KEY)))
 
@@ -70,7 +72,7 @@ export function SourceTree({
     body = <StateLine className="rail-empty">Loading sources…</StateLine>
   } else if (sources.length === 0) {
     body = (
-      <button type="button" className="source-tree-note" onClick={onManage}>
+      <button type="button" className="source-tree-note" onClick={onAdd}>
         <span className="status-bead status-bead--warning" aria-hidden="true" />
         <span>Add a source</span>
       </button>

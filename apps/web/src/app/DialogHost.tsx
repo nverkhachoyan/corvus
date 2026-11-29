@@ -5,6 +5,7 @@ import { FileBrowserDialog, isDirRef } from '../features/files/FileBrowserDialog
 import { GenerateDialog } from '../features/library/GenerateDialog.tsx'
 import { CommandPalette } from '../features/palette/CommandPalette.tsx'
 import { ShortcutsDialog } from '../features/palette/ShortcutsDialog.tsx'
+import { AddSourceDialog } from '../features/sources/AddSourceDialog.tsx'
 import type { ThemePreference } from '../lib/theme.ts'
 import { resolveConfirm, useConfirmStore } from '../state/confirm.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
@@ -29,6 +30,8 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
   const browseRef = useDialogsStore((s) => s.browseRef)
   const openFileBrowser = useDialogsStore((s) => s.openFileBrowser)
   const closeFileBrowser = useDialogsStore((s) => s.closeFileBrowser)
+  const addSourceOpen = useDialogsStore((s) => s.addSourceOpen)
+  const setAddSourceOpen = useDialogsStore((s) => s.setAddSourceOpen)
 
   const confirmEntry = useConfirmStore((s) => s.queue[0] ?? null)
 
@@ -118,6 +121,12 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
         onToggleSidebar={() => useLayoutStore.getState().toggleRail()}
         onSetTheme={onSetTheme}
         onOpenShortcuts={() => setShortcutsOpen(true)}
+      />
+
+      <AddSourceDialog
+        open={addSourceOpen}
+        onAdded={() => setAddSourceOpen(false)}
+        onClose={() => setAddSourceOpen(false)}
       />
 
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />

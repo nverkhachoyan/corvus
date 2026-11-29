@@ -7,6 +7,7 @@ type DialogsState = {
   shortcutsOpen: boolean
   generateTool: GenerateTool | null
   browseRef: string | null
+  addSourceOpen: boolean
   setPaletteOpen: (open: boolean) => void
   togglePalette: () => void
   setShortcutsOpen: (open: boolean) => void
@@ -15,6 +16,7 @@ type DialogsState = {
   closeGenerate: () => void
   openFileBrowser: (ref: string) => void
   closeFileBrowser: () => void
+  setAddSourceOpen: (open: boolean) => void
 }
 
 const INITIAL_STATE = {
@@ -22,6 +24,7 @@ const INITIAL_STATE = {
   shortcutsOpen: false,
   generateTool: null as GenerateTool | null,
   browseRef: null as string | null,
+  addSourceOpen: false,
 }
 
 export const useDialogsStore = create<DialogsState>()((set) => ({
@@ -34,6 +37,7 @@ export const useDialogsStore = create<DialogsState>()((set) => ({
   closeGenerate: () => set({ generateTool: null }),
   openFileBrowser: (ref) => set({ browseRef: ref }),
   closeFileBrowser: () => set({ browseRef: null }),
+  setAddSourceOpen: (open) => set({ addSourceOpen: open }),
 }))
 
 export function resetDialogsStore(): void {

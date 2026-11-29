@@ -48,6 +48,7 @@ type RailSectionsProps = {
   activeThreadId: string | null
   onOpenFile: (ref: string) => void
   onManageSources: () => void
+  onAddSource: () => void
   onSelectThread: (threadId: string) => void
 }
 
@@ -62,6 +63,7 @@ export function RailSections({
   activeThreadId,
   onOpenFile,
   onManageSources,
+  onAddSource,
   onSelectThread,
 }: RailSectionsProps) {
   const [sections, setSections] = useState(() =>
@@ -210,6 +212,7 @@ export function RailSections({
           activeRef={activeFileRef}
           onOpenFile={onOpenFile}
           onManage={onManageSources}
+          onAdd={onAddSource}
         />
       </RailSectionFrame>
 

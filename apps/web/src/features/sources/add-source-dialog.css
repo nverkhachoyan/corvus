@@ -1,0 +1,53 @@
+@layer features {
+  .add-source-dialog {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 55;
+    width: min(480px, calc(100vw - 32px));
+    max-height: calc(100dvh - 48px);
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--shadow-pop);
+    outline: none;
+  }
+
+  /* Phone: a bottom sheet, with Add & index under the thumb. */
+  @media (max-width: 820px) {
+    .add-source-dialog {
+      top: auto;
+      bottom: 0;
+      left: 0;
+      transform: none;
+      width: 100%;
+      max-height: calc(100dvh - 32px);
+      border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+      border-bottom: none;
+    }
+
+    .add-source-dialog .source-form--dialog {
+      max-height: calc(100dvh - 32px);
+    }
+
+    .add-source-dialog .input {
+      min-height: 44px;
+      /* 16px keeps iOS from zooming into the field. */
+      font-size: var(--text-xl);
+    }
+
+    .add-source-dialog .source-form-actions {
+      padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    }
+
+    .add-source-dialog .source-form-actions .btn {
+      flex: 1;
+      height: 48px;
+      font-size: var(--text-lg);
+    }
+  }
+}

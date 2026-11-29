@@ -48,51 +48,6 @@
     }
   }
 
-  .source-form {
-    padding: 16px 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .form-grid {
-    display: grid;
-    grid-template-columns: minmax(140px, 1fr) minmax(240px, 2.5fr) minmax(130px, 1fr);
-    gap: 12px;
-  }
-
-  .form-grid--two {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .form-field {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .form-label {
-    font-size: var(--text-md);
-    font-weight: 500;
-    color: var(--ink);
-  }
-
-  .form-optional {
-    color: var(--ink-2);
-    font-weight: 400;
-  }
-
-  .form-help {
-    font-size: var(--text-sm);
-    color: var(--ink-2);
-  }
-
-  .source-form-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-  }
-
   .table-card {
     overflow: hidden;
   }
@@ -262,11 +217,6 @@
     .sources-view {
       padding-left: 14px;
       padding-right: 14px;
-    }
-
-    .form-grid,
-    .form-grid--two {
-      grid-template-columns: 1fr;
     }
   }
 }

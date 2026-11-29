@@ -1,4 +1,4 @@
-import { Bird, Keyboard, PanelLeftClose, X } from 'lucide-react'
+import { Bird, Keyboard, PanelLeftClose, Plus, X } from 'lucide-react'
 import type { HTMLAttributes } from 'react'
 import { UNREACHABLE } from '../api/client.ts'
 import { stripRefRange } from '../api/files.ts'
@@ -35,6 +35,7 @@ export function Rail({
   const closeRail = useLayoutStore((s) => s.closeRail)
   const setShortcutsOpen = useDialogsStore((s) => s.setShortcutsOpen)
   const openFileBrowser = useDialogsStore((s) => s.openFileBrowser)
+  const setAddSourceOpen = useDialogsStore((s) => s.setAddSourceOpen)
   const openRef = useLayoutStore((s) => s.openRef)
   const fileRef = useLayoutStore((s) => s.fileRef)
   const fileViewRef = useLayoutStore((s) => s.fileViewRef)
@@ -106,6 +107,15 @@ export function Rail({
         </div>
       </div>
 
+      <div className="rail-add">
+        <button type="button" className="rail-add-btn" onClick={() => setAddSourceOpen(true)}>
+          <span className="rail-add-icon" aria-hidden="true">
+            <Plus size={14} strokeWidth={2.25} />
+          </span>
+          <span>Add source</span>
+        </button>
+      </div>
+
       <RailSections
         exclusive={railDrawerMode}
         sources={sources}
@@ -115,6 +125,7 @@ export function Rail({
         activeFileRef={activeFileRef}
         activeThreadId={route.view === 'chat' ? route.threadId : null}
         onOpenFile={openFile}
+        onAddSource={() => setAddSourceOpen(true)}
         onManageSources={() => {
           navigate({ view: 'sources' })
           closeRail()

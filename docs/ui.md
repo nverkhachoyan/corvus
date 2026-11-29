@@ -91,8 +91,9 @@ produced or cites (right).
 The rail shows what Corvus reads, with the chats under it; the chat title
 also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
 
-- **Left rail (248px):** the "Corvus" wordmark and a Hide sidebar button, then
-  two sections, **Sources** and **Chats**, then the footer. Hidden (`⌘B`), the
+- **Left rail (248px):** the "Corvus" wordmark and a Hide sidebar button, an
+  **Add source** button, then two sections, **Sources** and **Chats**, then the
+  footer. Hidden (`⌘B`), the
   top bar takes over a Show sidebar button; whether it is hidden is remembered.
   - Each section has a heading that opens or closes it (a chevron and its
     name). Above 820px they open independently. With both open each takes its
@@ -106,6 +107,10 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
     opening one closes the other. Which are open and the split are remembered.
     Each open section scrolls on its own. A closed heading keeps its signal:
     Sources shows the total `±N`, Chats the pulsing dot while a chat answers.
+  - **Add source** is a full-width dashed slot (a plus in the accent colour)
+    that opens the Add source dialog, a bottom sheet below 820px: the same
+    form as the Sources page, titled "Add a source". Adding closes it and the
+    new source shows up in the tree.
   - **Sources** has a Manage sources button on its heading (opens the
     Sources page). Each source is a row that says what kind it is, by its icon
     and its secondary line: a git repository has a branch icon (in the accent
@@ -122,7 +127,8 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
     the rail drawer closes); on the Sources page, which has no panel, it opens
     in the file browser. The file shown in the panel is highlighted. Rows are
     28px, 44px on touch screens.
-  - With no sources the section is one `● Add a source` line; while the server
+  - With no sources the section is one `● Add a source` line (it opens the
+    dialog); while the server
     can't be reached, one `● Server offline` line.
   - **Chats** lists the chats newest first, the same list the title switcher
     shows (below): day groups, a filter, rename and delete. Picking one
@@ -277,8 +283,9 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
    removed (the rail only browses them). A table: id, kind,
    root path, branch and HEAD, file and chunk counts, last indexed, watcher,
    and actions (Browse, Re-index, Remove); below 820px each source is a card
-   with 40px action buttons, and the page heading is left to the top bar. "Add source" opens a small form: id, path, ignore globs,
-   role globs. The right panel is hidden here.
+   with 40px action buttons, and the page heading is left to the top bar. "Add source" opens a small form: the root path first, then
+   the id, which follows the folder's name (slugged) until it is edited; kind,
+   ignore globs and role globs sit under More options. The right panel is hidden here.
 
 ## Not in the UI
 

@@ -89,6 +89,65 @@
     flex-shrink: 0;
   }
 
+  /* Add source: a dashed slot above the Sources section, opening the Add source dialog. */
+  .rail-add {
+    flex-shrink: 0;
+    padding: 10px 10px 2px;
+  }
+
+  .rail-add-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 10px 0 6px;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--ink-2);
+    font-size: var(--text-md);
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease;
+  }
+
+  @media (hover: hover) {
+    .rail-add-btn:hover {
+      border-style: solid;
+      border-color: var(--primary-line);
+      background: var(--surface);
+      color: var(--ink);
+    }
+  }
+
+  @media (pointer: coarse) {
+    .rail-add-btn {
+      height: 44px;
+      font-size: var(--text-base);
+    }
+  }
+
+  .rail-add-btn:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+
+  .rail-add-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--radius-sm);
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+
   .wordmark {
     display: inline-flex;
     align-items: center;

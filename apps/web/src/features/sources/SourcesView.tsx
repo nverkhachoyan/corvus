@@ -80,6 +80,7 @@ export function SourcesView() {
 
         {formOpen && (
           <AddSourceForm
+            className="card"
             onAdded={(sourceId) => {
               setFormOpen(false)
               setNotice({ kind: 'info', text: `Added source "${sourceId}".` })
