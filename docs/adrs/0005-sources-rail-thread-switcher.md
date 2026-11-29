@@ -1,6 +1,8 @@
 # ADR-0005: Sources in the rail, threads in a switcher
 
-**Status:** Accepted
+**Status:** Accepted; partly superseded by
+[ADR-0007](0007-files-open-in-the-rail.md) (files open in the rail, not the
+right panel)
 
 **Date:** 2026-11-28
 
