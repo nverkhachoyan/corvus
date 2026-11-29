@@ -646,16 +646,22 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     if (method === 'POST' && attemptMatch) {
       const id = decodeURIComponent(attemptMatch[1] ?? '')
       const artifact = state.artifacts.find((a) => a.id === id)
-      if (artifact?.kind !== 'quiz') {
-        return jsonResponse({ error: `Quiz not found: ${id}` }, 404)
+      if (!artifact) {
+        return jsonResponse({ error: `Artifact not found: ${id}` }, 404)
       }
       const req = body as SubmitAttemptRequest
-      const questions = artifact.payload.questions
-      let correct = 0
-      for (let i = 0; i < questions.length; i++) {
-        if (req.answers[i] === questions[i]?.answer) correct++
+      let score: number
+      if (artifact.kind === 'quiz') {
+        const questions = artifact.payload.questions
+        let correct = 0
+        for (let i = 0; i < questions.length; i++) {
+          if (req.answers[i] === questions[i]?.answer) correct++
+        }
+        score = questions.length > 0 ? correct / questions.length : 0
+      } else {
+        const known = req.answers.filter((a) => a === 1).length
+        score = req.answers.length > 0 ? known / req.answers.length : 0
       }
-      const score = questions.length > 0 ? correct / questions.length : 0
       const attempt: AttemptDto = {
         id: nextAttemptSeq++,
         answers: req.answers,

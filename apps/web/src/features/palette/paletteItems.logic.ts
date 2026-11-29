@@ -160,7 +160,9 @@ export function buildPaletteItems(params: {
         ? artifact.attemptCount > 0
           ? formatScore(artifact.lastScore, artifact.itemCount)
           : 'new'
-        : `${artifact.itemCount} cards`
+        : artifact.attemptCount > 0
+          ? `knew ${formatScore(artifact.lastScore, artifact.itemCount)}`
+          : `${artifact.itemCount} cards`
     list.push({
       id: `artifact:${artifact.id}`,
       group: 'Library',

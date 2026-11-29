@@ -216,7 +216,8 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
    Below, one list of quizzes and decks, newest first. It is not grouped by the
    chat that made them; that link only shows in the Review header. Each row
    shows its kind's icon, title (two lines at most), item count, last quiz
-   score as right out of total (`6/8`, the form used everywhere) or "not taken", age, and "· sources changed" in the warning colour
+   score as right out of total (`6/8`, the form used everywhere) or "not taken"
+   (a deck: its card count, then `knew 7/15` once studied), age, and "· sources changed" in the warning colour
    when any cited source file has changed on disk since generation; hovering
    shows the scope. A row opens Review, and the one under review is
    highlighted. Delete sits on each row (shown on hover or focus) and asks
@@ -248,7 +249,8 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
    in one place, within thumb reach. No uppercase labels, banners or key hints
    in the flow; the shortcuts are listed under `?`.
    - **Cover:** kind and count, the title, and where you stand (last score, or
-     the question or card you stopped at), with Start, Resume or "Practice N
+     for a deck how many you knew last time, `Knew 7/15 · 19h ago`, or the
+     question or card you stopped at), with Start, Resume or "Practice N
      missed" in the footer. A changed or missing cited file shows one quiet
      notice with Regenerate. Below sit a Shuffle switch (answers for a quiz,
      cards for a deck; remembered per browser) and a collapsed **Details** row
@@ -267,7 +269,10 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
    - **Flashcards:** one card at a time. Tapping the card, Show answer or
      `Space` reveals the back under the front; **Again** or **Got it** (`1`,
      `2`) rates it and moves on, and `←`/`→` step through. The end of a pass
-     lists the cards to go over again, with "Review N again".
+     shows the score once, like a quiz (`7/15`, with "You knew every card"
+     only when you did), lists the cards to go over again, with "Review N
+     again". A full pass is saved as an attempt; a "Review N again" round is
+     practice and isn't.
    - A run in progress is kept in the browser, so a reload or a phone dropping
      the tab resumes it from the cover. Leaving returns to the chat or page you
      were on before opening it.

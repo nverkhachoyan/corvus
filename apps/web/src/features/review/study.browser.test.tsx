@@ -137,9 +137,14 @@ describe('Study flows', () => {
     await screen.getByRole('button', { name: 'Got it' }).click()
 
     // End of pass: 1/2, "To go over again" lists card 1, and "Review 1 again" button
-    await expect.element(screen.getByText('You knew 1 of 2')).toBeVisible()
+    await expect.element(screen.getByText('/2')).toBeVisible()
     await expect.element(screen.getByRole('heading', { name: 'To go over again' })).toBeVisible()
     await expect.element(screen.getByText('What does EINTR mean?')).toBeVisible()
     await expect.element(screen.getByRole('button', { name: 'Review 1 again' })).toBeVisible()
+
+    // The full pass is kept: the cover says how it went.
+    await expect.poll(() => api.artifacts[0]?.attempts[0]?.answers).toEqual([0, 1])
+    await screen.getByRole('button', { name: 'Done' }).click()
+    await expect.element(screen.getByText(/^Knew 1\/2 · /)).toBeVisible()
   })
 })

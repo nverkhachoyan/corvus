@@ -188,9 +188,7 @@ export function DeckResultsScreen({
           {known}
           <span className="study-score-of">/{total}</span>
         </p>
-        <p className="study-score-label">
-          {known === total ? 'You knew every card' : `You knew ${known} of ${total}`}
-        </p>
+        {known === total && <p className="study-score-label">You knew every card</p>}
       </div>
       {again.length > 0 && (
         <section className="study-review" aria-labelledby="study-again-title">

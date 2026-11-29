@@ -1,5 +1,6 @@
 import type { ArtifactDto, Flashcard } from '@corvus/shared'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSubmitAttempt } from '../../api/artifacts.ts'
 import {
   type CardRating,
   clearRun,
@@ -12,6 +13,7 @@ import {
   startDeckRun,
   writeShufflePref,
 } from '../../lib/study.ts'
+import { formatRelativeTime } from '../../lib/time.ts'
 import { DeckCardScreen, DeckResultsScreen } from './DeckScreens.tsx'
 import {
   ArtifactDetails,
@@ -70,6 +72,16 @@ export function DeckStudy({
     if (run && !run.done) saveRun(artifactId, run)
     else clearRun(artifactId)
   }, [artifactId, run])
+
+  // A finished pass through the whole deck is kept, so the cover and Library can say how it
+  // went; "Review N again" rounds are practice and are not.
+  const { mutate: submitAttempt } = useSubmitAttempt(artifactId)
+  const savedRun = useRef<DeckRun | null>(null)
+  useEffect(() => {
+    if (!run?.done || run.order.length !== cards.length || savedRun.current === run) return
+    savedRun.current = run
+    submitAttempt({ answers: deckAnswers(run) })
+  }, [run, cards.length, submitAttempt])
 
   const show = useCallback((next: 'intro' | 'run') => setView(next), [])
 
@@ -171,6 +183,7 @@ export function DeckStudy({
   }
 
   const staleFiles = artifact.staleFiles ?? artifact.provenance.filter((p) => p.stale).length
+  const lastAttempt = artifact.attempts[0] ?? null
   return (
     <StudyScreen
       label="Flashcards"
@@ -204,7 +217,13 @@ export function DeckStudy({
       <StudyIntro
         kicker={`Flashcards · ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}`}
         title={artifact.title}
-        meta={run ? `You stopped at card ${run.pos + 1} of ${run.order.length}` : null}
+        meta={
+          run
+            ? `You stopped at card ${run.pos + 1} of ${run.order.length}`
+            : lastAttempt
+              ? `Knew ${Math.round(lastAttempt.score * cards.length)}/${cards.length} · ${formatRelativeTime(lastAttempt.createdAt)}`
+              : null
+        }
         titleRef={setFocusTarget}
       >
         {staleFiles > 0 && (
@@ -231,4 +250,9 @@ export function DeckStudy({
       </StudyIntro>
     </StudyScreen>
   )
+}
+
+/** A pass as an attempt: 1 for a card you knew, 0 for one to go over again, null if skipped. */
+function deckAnswers(run: DeckRun): (number | null)[] {
+  return run.ratings.map((r) => (r === 'known' ? 1 : r === 'again' ? 0 : null))
 }
