@@ -10,6 +10,12 @@ import { resetDraftStore } from '../state/draft.ts'
 import { resetLayoutStore } from '../state/layout.ts'
 import { resetRouteState } from '../state/route.ts'
 
+// The app fills #root, which base.css sizes to the viewport. Tests render into a plain container,
+// so give it the same height or layouts that measure themselves (the rail) see an unbounded parent.
+const fill = document.createElement('style')
+fill.textContent = 'body > div { height: 100%; }'
+document.head.append(fill)
+
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
