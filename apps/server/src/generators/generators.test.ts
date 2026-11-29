@@ -169,4 +169,21 @@ describe('saveGenerated and the artifact store', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM attempts').get()).toEqual({ n: 0 })
     expect(db.prepare('SELECT COUNT(*) AS n FROM provenance').get()).toEqual({ n: 0 })
   })
+
+  it('scores a pass through a deck from known and again ratings', async () => {
+    const { db, load } = await setup()
+    const card = { front: 'f', back: 'b', citations: ['notes:inode.md#L3-L4'] }
+    const result = await saveGenerated(
+      db,
+      load,
+      { kind: 'flashcards', title: 'D', scope: {}, payload: { cards: [card, card, card, card] } },
+      { threadId: null, model: null },
+    )
+    if (!result.ok) throw new Error('save failed')
+
+    expect(addAttempt(db, result.id, [1, 0, 1, null]).score).toBe(0.5)
+    expect(() => addAttempt(db, result.id, [1])).toThrow(/Expected 4 ratings/)
+    expect(() => addAttempt(db, result.id, [2, 0, 0, 0])).toThrow(/must be 0 or 1/)
+    expect(listArtifacts(db)[0]).toMatchObject({ attemptCount: 1, lastScore: 0.5 })
+  })
 })

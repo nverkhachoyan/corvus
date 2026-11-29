@@ -243,9 +243,12 @@ export type ProvenanceDto = {
 
 export type AttemptDto = {
   id: number
-  /** Chosen choice index per question; null when skipped. */
+  /**
+   * Per item: the chosen choice for a quiz question, or 1 (knew it) / 0 (again) for a flashcard;
+   * null when skipped.
+   */
   answers: (number | null)[]
-  /** Fraction correct, 0–1. */
+  /** Fraction correct (or known), 0–1. */
   score: number
   createdAt: string
 }
@@ -281,4 +284,5 @@ export type ArtifactDto = Omit<ArtifactSummaryDto, 'kind'> &
     attempts: AttemptDto[]
   }
 
+/** A quiz attempt or a full pass through a deck; see `AttemptDto.answers`. */
 export type SubmitAttemptRequest = { answers: (number | null)[] }

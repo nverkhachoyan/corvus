@@ -171,7 +171,10 @@ function toAttempt(row: Record<string, unknown>): AttemptDto {
   }
 }
 
-/** Scores and stores a quiz attempt. `answers` must have one entry per question. */
+/**
+ * Scores and stores an attempt, one entry per item. For a quiz each entry is the chosen choice;
+ * for a flashcard deck it is 1 for a card you knew, 0 for one to go over again. Null skips it.
+ */
 export function addAttempt(
   db: DatabaseSync,
   artifactId: string,
@@ -179,20 +182,26 @@ export function addAttempt(
 ): AttemptDto {
   const artifact = getArtifact(db, artifactId)
   if (!artifact) throw new Error(`Artifact not found: ${artifactId}`)
-  if (artifact.kind !== 'quiz') throw new Error('Only quizzes take attempts')
-  const questions = artifact.payload.questions
-  if (answers.length !== questions.length) {
-    throw new Error(`Expected ${questions.length} answers, got ${answers.length}`)
+  const items = artifact.kind === 'quiz' ? artifact.payload.questions : artifact.payload.cards
+  const noun = artifact.kind === 'quiz' ? 'answers' : 'ratings'
+  if (answers.length !== items.length) {
+    throw new Error(`Expected ${items.length} ${noun}, got ${answers.length}`)
   }
   let correct = 0
   answers.forEach((answer, i) => {
-    const question = questions[i]
-    if (question && answer !== null && answer >= question.choices.length) {
+    if (answer === null) return
+    if (artifact.kind === 'flashcards') {
+      if (answer > 1) throw new Error(`Rating ${i + 1} must be 0 or 1`)
+      correct += answer
+      return
+    }
+    const question = artifact.payload.questions[i]
+    if (question && answer >= question.choices.length) {
       throw new Error(`Answer ${i + 1} is not a valid choice`)
     }
     if (question && answer === question.answer) correct += 1
   })
-  const score = questions.length === 0 ? 0 : correct / questions.length
+  const score = items.length === 0 ? 0 : correct / items.length
   const createdAt = new Date().toISOString()
   const result = db
     .prepare(
