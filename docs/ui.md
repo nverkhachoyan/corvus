@@ -270,7 +270,9 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
      were on before opening it.
 5. **Command palette (`⌘K`) and keyboard shortcuts (`?`).** `⌘K` opens a quick
    switcher across chats, library items, actions, and live FTS5 trigram code
-   search across all registered sources. `?` opens the keyboard shortcut reference.
+   search across all registered sources (snippets from Markdown files drop
+   their markup and read in the sans face; shortcuts such as `Alt+N` show only
+   where there is a keyboard). `?` opens the keyboard shortcut reference.
 6. **Generate dialog** (a Base UI dialog; a bottom sheet below 820px, with 44px
    choices and a full-width Generate at the bottom). With a mouse the topic box
    takes focus; on a touch screen the sheet does, so the keyboard stays down

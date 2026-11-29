@@ -170,6 +170,12 @@
     color: var(--ink-3);
   }
 
+  @media (pointer: coarse) {
+    .palette-item-shortcut {
+      display: none;
+    }
+  }
+
   .shortcuts-dialog {
     position: fixed;
     top: 50%;

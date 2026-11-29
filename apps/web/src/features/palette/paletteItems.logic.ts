@@ -45,7 +45,11 @@ export type PaletteItemData = {
   readonly title: string
   readonly subtitle?: string
   readonly snippet?: string
+  /** The snippet is prose from a Markdown file: shown in the sans face, its markup removed. */
+  readonly prose?: boolean
   readonly meta?: string
+  /** A keyboard shortcut, shown only where there is a keyboard. */
+  readonly shortcut?: string
   readonly icon: PaletteIconKind
   readonly command: PaletteCommand
 }
@@ -88,6 +92,22 @@ export function splitSnippetParts(snippet: string): SnippetPart[] {
     )
 }
 
+const MARKDOWN_PATH_RE = /\.(md|mdx|markdown)$/i
+
+/**
+ * A search snippet from a Markdown file without its markup: `#### The «Superblock»` reads
+ * `The «Superblock»`. The «» match markers are kept.
+ */
+export function plainMarkdownSnippet(snippet: string): string {
+  return snippet
+    .replace(/(^|\s|…)#{1,6}(?=\s)/g, '$1')
+    .replace(/(^|\s|…)(?:[-*+]|\d+\.|>)(?=\s)/g, '$1')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export function buildPaletteItems(params: {
   query: string
   searchHits: readonly SearchHitDto[]
@@ -102,11 +122,13 @@ export function buildPaletteItems(params: {
 
   // 1. Live source hits (when searching)
   for (const hit of searchHits) {
+    const prose = MARKDOWN_PATH_RE.test(hit.ref.replace(/#L.*$/, ''))
     list.push({
       id: `hit:${hit.ref}`,
       group: 'Code & notes',
       title: shortRefLabel(hit.ref),
-      snippet: hit.snippet,
+      snippet: prose ? plainMarkdownSnippet(hit.snippet) : hit.snippet,
+      prose,
       meta: `${hit.sourceId} · ${hit.role}`,
       icon: 'code',
       command: { type: 'ref', ref: hit.ref },
@@ -157,7 +179,7 @@ export function buildPaletteItems(params: {
       group: 'Actions',
       title: 'New chat',
       subtitle: 'Start a fresh chat',
-      meta: 'Alt+N',
+      shortcut: 'Alt+N',
       icon: 'new-chat',
       command: { type: 'new-chat' },
     },

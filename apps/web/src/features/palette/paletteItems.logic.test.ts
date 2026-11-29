@@ -4,6 +4,7 @@ import {
   buildPaletteItems,
   groupPaletteItems,
   matchesPaletteQuery,
+  plainMarkdownSnippet,
   splitSnippetParts,
 } from './paletteItems.logic.ts'
 
@@ -63,6 +64,17 @@ describe('matchesPaletteQuery', () => {
     expect(matchesPaletteQuery('dark theme', 'Theme: Dark')).toBe(true)
     expect(matchesPaletteQuery('quiz repo', 'Chapter 1', 'quiz', 'repo')).toBe(true)
     expect(matchesPaletteQuery('missing', 'Theme: Dark')).toBe(false)
+  })
+})
+
+describe('plainMarkdownSnippet', () => {
+  it('drops headings, emphasis, list marks and link targets but keeps match markers', () => {
+    expect(plainMarkdownSnippet('#### The «Superblock» A copy')).toBe('The «Superblock» A copy')
+    expect(plainMarkdownSnippet('…**«Superblock»** which group.** Using')).toBe(
+      '…«Superblock» which group. Using',
+    )
+    expect(plainMarkdownSnippet('…- A copy')).toBe('… A copy')
+    expect(plainMarkdownSnippet('- see [the «docs»](a.md) and `x`')).toBe('see the «docs» and x')
   })
 })
 

@@ -275,11 +275,24 @@ export function CommandPalette({
                         <span className="palette-item-main">
                           <span className="palette-item-title">{item.title}</span>
                           {subContent && (
-                            <span className="palette-item-sub mono">{subContent}</span>
+                            <span
+                              className={
+                                item.snippet && !item.prose
+                                  ? 'palette-item-sub mono'
+                                  : 'palette-item-sub'
+                              }
+                            >
+                              {subContent}
+                            </span>
                           )}
                         </span>
                         {item.meta && (
                           <span className="palette-item-meta tabular">{item.meta}</span>
+                        )}
+                        {item.shortcut && (
+                          <span className="palette-item-meta palette-item-shortcut">
+                            {item.shortcut}
+                          </span>
                         )}
                       </button>
                     )
