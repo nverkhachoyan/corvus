@@ -142,8 +142,8 @@ function FencedCodeBlock({ children }: { children: ReactNode }) {
 
   return (
     <div className="code-block">
-      <div className="code-block-head mono">
-        <span className="code-block-lang">{badge ?? 'CODE'}</span>
+      <div className="code-block-head">
+        {badge && <span className="code-block-lang">{badge}</span>}
         {lineCount > 5 && <span className="code-block-lines tabular">{lineCount} lines</span>}
         <button
           type="button"

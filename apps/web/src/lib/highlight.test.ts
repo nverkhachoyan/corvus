@@ -19,9 +19,10 @@ describe('highlight utilities', () => {
 
   it('produces short display labels for language badges', () => {
     expect(languageLabel('c')).toBe('C')
-    expect(languageLabel('sh')).toBe('SH')
-    expect(languageLabel('markdown')).toBe('MD')
-    expect(languageLabel('makefile')).toBe('MAKE')
+    expect(languageLabel('sh')).toBe('Shell')
+    expect(languageLabel('markdown')).toBe('Markdown')
+    expect(languageLabel('makefile')).toBe('Makefile')
+    expect(languageLabel('zig-ish')).toBe('zig-ish')
     expect(languageLabel(null)).toBeNull()
   })
 

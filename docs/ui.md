@@ -174,7 +174,7 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
 1. **Chat.** Messages in a single column (max ~760px). User messages sit on the
    right in a soft-primary bubble with hover Copy and Edit-in-composer actions.
    Assistant answers sit on the canvas, not in a card, and render Markdown (tables, lists, syntax-highlighted code
-   blocks with language tags and one-click Copy) with every `source:path#Lx-y`
+   blocks with the language named in plain case, as written when Corvus doesn't know it, or no tag when there is none, and one-click Copy) with every `source:path#Lx-y`
    ref turned into a tinted mono chip (no icon; inline code is a plain soft
    fill, so the two never look alike) that previews the cited lines on hover and opens
    them in the panel's File tab on click. Hovering an assistant message reveals

@@ -93,22 +93,22 @@ const LANGUAGE_ALIASES: Record<string, string> = {
 const DISPLAY_LABELS: Record<string, string> = {
   c: 'C',
   cpp: 'C++',
-  bash: 'SH',
-  markdown: 'MD',
-  makefile: 'MAKE',
-  typescript: 'TS',
-  javascript: 'JS',
-  python: 'PY',
-  rust: 'RUST',
-  go: 'GO',
+  bash: 'Shell',
+  markdown: 'Markdown',
+  makefile: 'Makefile',
+  typescript: 'TypeScript',
+  javascript: 'JavaScript',
+  python: 'Python',
+  rust: 'Rust',
+  go: 'Go',
   json: 'JSON',
   yaml: 'YAML',
   sql: 'SQL',
   css: 'CSS',
   xml: 'HTML',
-  diff: 'DIFF',
-  x86asm: 'ASM',
-  plaintext: 'TEXT',
+  diff: 'Diff',
+  x86asm: 'Assembly',
+  plaintext: 'Text',
 }
 
 export function normalizeLanguage(raw: string | null | undefined): string | null {
@@ -135,7 +135,7 @@ export function languageLabel(raw: string | null | undefined): string | null {
     return DISPLAY_LABELS[normalized]
   }
   const trimmed = raw.trim()
-  return trimmed.length > 0 ? trimmed.toUpperCase() : null
+  return trimmed.length > 0 ? trimmed : null
 }
 
 export function escapeHtml(text: string): string {

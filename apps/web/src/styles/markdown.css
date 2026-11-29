@@ -88,12 +88,11 @@
     background: rgba(255, 255, 255, 0.04);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     font-size: var(--text-xs);
-    letter-spacing: 0.05em;
     color: rgba(237, 240, 245, 0.65);
   }
 
   .code-block-lang {
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .code-block-lines {
