@@ -142,4 +142,9 @@ Plan in [plans/source-rail.md](plans/source-rail.md), decision in
 - [x] Server: uncommitted paths on `SourceDto.git`
 - [x] Web: source tree in the rail, each kind clearly marked
 - [x] Web: thread switcher in the top bar
-- [ ] Tests, `docs/ui.md` and `docs/design.md`; done test checked
+- [x] Tests, `docs/ui.md` and `docs/design.md`; done test checked
+
+Done test passed 2026-11-28 against the study repo: the rail shows `sysprog` as a
+git source with its branch and HEAD, an edited file gets its `M` mark within the
+status poll, both sections share the rail on a laptop, and the phone drawer opens
+one at a time.
