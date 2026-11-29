@@ -1,7 +1,8 @@
 # Design
 
-This is the v1 architecture. It covers only what the [v1 scope](vision.md#v1-scope)
-needs. Changing a decision recorded in an [ADR](adrs/) requires a new ADR.
+How Corvus is built today: v1 plus what came after it (more harness
+providers, uploaded files, guides). Scope lives in [vision.md](vision.md).
+Changing a decision recorded in an [ADR](adrs/) requires a new ADR.
 
 ## Shape
 
@@ -16,25 +17,34 @@ One Node process on the machine that holds the study repo. It binds to
                        │        generators          index (FTS5)      │
                        │            │                 │               │
                        │            └──────▶ store ◀──┘               │
-                       └───────── data/corvus.db, data/uploads/ ──────┘
+                       └── data/corvus.db, data/uploads/, data/guides/ ┘
                                      │
-                     agent CLIs via `corvus mcp`, or APIs via the AI SDK
+                       agent CLIs, reaching the tools via `corvus mcp`
 ```
 
 No queue, no worker process, no separate packages until a second consumer exists.
 
 ## Modules (`apps/server/src/`)
 
-| Module        | Owns                                                                | Depends on                                |
-| ------------- | ------------------------------------------------------------------- | ----------------------------------------- |
-| `sources/`    | `Source` interface, git, folder and file sources, refs, path safety | —                                         |
-| `index/`      | chunking, FTS5 indexing, incremental re-index, search               | `sources`, `store`                        |
-| `agent/`      | system prompt, workspace digest, tools, chat loop                   | `sources`, `index`, `store`, `generators` |
-| `generators/` | quiz and flashcard generation, schemas, provenance                  | `sources`, `index`, `store`               |
-| `store/`      | SQLite connection, migrations, queries                              | —                                         |
-| `http/`       | routes, SSE streaming, serving the web build                        | everything above                          |
+| Module        | Owns                                                                       |
+| ------------- | -------------------------------------------------------------------------- |
+| `sources/`    | `Source` interface, git, folder, file and guide sources, refs, path safety |
+| `store/`      | SQLite connection, migrations                                              |
+| `registry.ts` | registering, loading and removing sources                                  |
+| `index/`      | chunking, FTS5 indexing, incremental re-index, search                      |
+| `watch/`      | chokidar watchers that re-index changed paths                              |
+| `agent/`      | system prompt, workspace digest, tool definitions                          |
+| `generators/` | quiz and flashcard schemas, citation checks, provenance                    |
+| `providers/`  | harness adapters (Claude Code, Codex, Gemini, Grok), detection, models     |
+| `chat/`       | threads, titles, running a turn through a provider                         |
+| `mcp/`        | `corvus mcp`, the stdio MCP server over the tools                          |
+| `guides.ts`   | `corvus guide add`: checking and writing a guide (ADR-0008)                |
+| `evals/`      | `corvus eval`, the eval runner                                             |
+| `http/`       | routes, SSE streaming, serving the web build                               |
+| `cli.ts`      | the `corvus` command                                                       |
 
-Dependencies point one way. `sources` and `store` know nothing about the agent.
+Dependencies point one way: `sources` and `store` know nothing about the agent,
+and `http` and `cli.ts` sit on top of everything else.
 
 ## Sources and refs
 
@@ -69,7 +79,7 @@ interface Source {
   the source is removed.
 - **Guide source:** a guide Corvus keeps
   ([ADR-0008](adrs/0008-guides-corvus-keeps.md)), a rewrite of reference text
-  that cites it: flat Markdown sections, a `README.md` and `guide.yaml` at
+  that cites it: flat Markdown sections and a `guide.yaml` at
   `data/guides/<id>/`. Every file has the `guide` role and there is no
   watcher. `sources/guides.ts` is the only code that writes there, a guide at a
   time (staged, then renamed into place); `corvus guide add <id> <folder>`
@@ -101,16 +111,19 @@ A chat turn goes to a **provider**, which streams normalized events (text,
 tool call, tool result, done, error) back to the caller. See ADR-0003.
 
 - **Harness providers** spawn an installed agent CLI headless (Claude Code
-  first; Codex, Gemini and Grok also have adapters). The CLI connects to `corvus mcp` for tools, runs in a
-  scratch directory with built-in edit and shell tools disabled, and gets the
-  system prompt and workspace digest through its prompt flags.
-- **API providers** use the Vercel AI SDK (OpenRouter first). Corvus runs the
-  tool loop with the same tools.
+  first; Codex, Gemini and Grok also have adapters). The CLI connects to
+  `corvus mcp` for tools, runs in a scratch directory with built-in edit and
+  shell tools disabled, and gets the system prompt and workspace digest
+  through its prompt flags.
+- **API providers** (ADR-0003's second kind, through the Vercel AI SDK) are
+  not built; an OpenRouter provider is in the [parking lot](parking-lot.md).
 
 ```ts
 interface ChatProvider {
-  readonly id: string // 'claude-code', 'grok', 'openrouter', ...
-  detect(): Promise<{ available: boolean; detail: string }>
+  readonly id: string // 'claude-code', 'codex', 'gemini', 'grok'
+  readonly label: string
+  listModels(opts?: { probe?: boolean }): Promise<readonly ModelOption[]>
+  detect(): Promise<Detection>
   turn(input: {
     system: string
     messages: ChatMessage[]
@@ -120,8 +133,8 @@ interface ChatProvider {
 }
 ```
 
-**Tools** are defined once in `agent/tools.ts` and exposed both to the API tool
-loop and through the MCP server. All are read-only on sources; `save_*` tools
+**Tools** are defined once in `agent/tools.ts` and served through the MCP
+server (and, later, to an API provider's tool loop). All are read-only on sources; `save_*` tools
 write only to Corvus's store.
 
 | Tool                                      | Returns                                              |
@@ -131,7 +144,7 @@ write only to Corvus's store.
 | `read(ref)`                               | live file text, line-numbered, capped in size        |
 | `list(ref)`                               | directory entries                                    |
 | `recent_changes(source?, since?)`         | commits (message + file stats) and uncommitted files |
-| `save_quiz`, `save_flashcards` (M3)       | validates and stores an artifact with provenance     |
+| `save_quiz`, `save_flashcards`            | validates and stores an artifact with provenance     |
 
 **MCP server:** `corvus mcp` serves the tools over stdio. On start it runs a
 catch-up index and watches all sources, so a CLI session always sees current
@@ -143,9 +156,8 @@ the newest progress notes (files with the `progress` role). It goes into the
 system prompt and stays small: messages and stats, no diffs.
 
 **Continuity:** threads and messages are stored by Corvus. A provider's own
-session id is kept on the thread as a resume hint only. Past messages are
-indexed as a built-in `chats` source so the agent can search earlier
-discussions.
+session id is kept on the thread as a resume hint only. Past chats are not
+searchable by the agent yet (a parking-lot idea).
 
 ## Generators
 
@@ -172,7 +184,8 @@ scope ─▶ gather context ─▶ structured output (zod) ─▶ validate ─�
   file it cites, as `source.version()` reports it at save time. The artifacts API compares
   these with the live versions and reports stale files; regeneration comes
   later.
-- Generation runs inside the request and streams progress; no job queue in v1.
+- Generation runs inside the chat turn and streams progress; there is no job
+  queue.
 
 ## Data model
 
@@ -183,8 +196,10 @@ Plain SQL with numbered migrations in `store/migrations/`. Built-in
 sources     id, kind, root_path, config_json, last_indexed_at
 chunks      id, source_id, path, start_line, end_line, version, role, text
 chunks_fts  FTS5(text, path) over chunks, tokenize = trigram
-threads     id, title, created_at, last_seen_sha
-messages    id, thread_id, role, content, tool_calls_json, created_at
+threads     id, title, created_at, last_seen_sha, last_seen_json, provider,
+            provider_session, model, effort, fast_mode
+messages    id, thread_id, role, content, tool_calls_json, events_json, model,
+            effort, fast_mode, created_at
 artifacts   id, kind, title, scope_json, payload_json, model, created_at, thread_id
 provenance  artifact_id, source_id, path, version
 attempts    id, artifact_id, answers_json, score, created_at
@@ -247,7 +262,7 @@ the rail in place of the tree, and a right panel holds the **Library**. See
 
 ## Configuration
 
-Environment variables, read once in `config.ts`: `CORVUS_DATA_DIR`
-(default `./data`), `CORVUS_PORT`, `CORVUS_PROVIDER` (default: first
-available), and API keys only for API providers (e.g. `OPENROUTER_API_KEY`). Sources are registered through the
-CLI or API and stored in SQLite.
+Environment variables, read once in `config.ts`: `CORVUS_DATA_DIR` (default
+`./data`) and `CORVUS_PORT` (default 4321). The provider is picked per chat in
+the UI (or with `--provider` on the CLI), defaulting to the first one
+installed. Sources are registered through the CLI or API and stored in SQLite.
