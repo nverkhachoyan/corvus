@@ -209,3 +209,8 @@ export function expandBareRanges(text: string, sourceIds: Iterable<string>): str
   }
   return out.join('\n')
 }
+
+/** A file's name with its folder, e.g. `chapter06/README.md`, for lists of cited files. */
+export function pathWithFolder(path: string): string {
+  return path.split('/').filter(Boolean).slice(-2).join('/')
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { expandBareRanges, shortRefLabel, splitRefs } from './refs.ts'
+import { expandBareRanges, pathWithFolder, shortRefLabel, splitRefs } from './refs.ts'
 
 describe('splitRefs', () => {
   const sources = ['sysprog', 'notes']
@@ -192,5 +192,12 @@ describe('expandBareRanges', () => {
     expect(expandBareRanges('sysprog:a.c and https://x.dev/f#L4 or #L9-2', sources)).toBe(
       'sysprog:a.c and https://x.dev/f#L4 or #L9-2',
     )
+  })
+})
+
+describe('pathWithFolder', () => {
+  it('keeps the file name and its folder', () => {
+    expect(pathWithFolder('exercises/chapter06/README.md')).toBe('chapter06/README.md')
+    expect(pathWithFolder('README.md')).toBe('README.md')
   })
 })

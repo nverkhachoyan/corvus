@@ -4,6 +4,7 @@ import { Switch } from '@base-ui/react/switch'
 import type { ArtifactDto, ProvenanceDto } from '@corvus/shared'
 import { AlertTriangle, ArrowLeft, ChevronDown, X } from 'lucide-react'
 import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef } from 'react'
+import { pathWithFolder } from '../../lib/refs.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
 import { RefChip } from '../files/RefChip.tsx'
 
@@ -210,6 +211,7 @@ function SourceChip({
     <span className="study-source">
       <RefChip
         refString={ref}
+        label={pathWithFolder(entry.path)}
         active={refProps.activeRef === ref}
         onSelect={refProps.onSelectRef}
         title={

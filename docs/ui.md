@@ -254,7 +254,8 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
      missed" in the footer. A changed or missing cited file shows one quiet
      notice with Regenerate. Below sit a Shuffle switch (answers for a quiz,
      cards for a deck; remembered per browser) and a collapsed **Details** row
-     with what it covers, the cited files and their saved short versions
+     with what it covers, the cited files (named with their folder,
+     `chapter06/README.md`) and their saved short versions
      (`changed` or `missing` against the live tree), age, the model by name
      (`Opus 5.5`) and a link to its chat, past attempts, which open as a results review, and Delete.
    - **Quiz:** one question at a time under a close button, a progress bar and
