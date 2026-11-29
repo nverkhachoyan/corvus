@@ -1,5 +1,5 @@
 @layer features {
-  /* Side panel: Library and File tabs beside the main view */
+  /* Side panel: the Library beside the main view */
   .side-panel {
     position: relative;
     width: clamp(320px, var(--panel-width, 420px), calc(100vw - var(--rail-space, 248px) - 360px));
@@ -10,161 +10,6 @@
     background: var(--surface);
     border-left: 1px solid var(--line);
     container-type: inline-size;
-  }
-
-  .side-panel-tabs-root {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .side-panel-tabs {
-    height: 41px;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 0 8px 0 10px;
-    background: var(--surface-2);
-    border-bottom: 1px solid var(--line);
-  }
-
-  .side-panel-expand {
-    margin-left: auto;
-    margin-right: -6px;
-  }
-
-  .side-tabs {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-  }
-
-  .side-tab {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    min-width: 0;
-    padding: 0 10px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--ink-2);
-    font-size: var(--text-md);
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  @media (hover: hover) {
-    .side-tab:hover {
-      color: var(--ink);
-      background: var(--surface-3);
-    }
-  }
-
-  .side-tab--active {
-    background: var(--surface);
-    border-color: var(--line);
-    color: var(--ink);
-  }
-
-  @media (hover: hover) {
-    .side-tab--active:hover {
-      background: var(--surface);
-      border-color: var(--line);
-      color: var(--ink);
-    }
-  }
-
-  .side-tab-count {
-    font-size: var(--text-xs);
-    color: var(--ink-3);
-  }
-
-  .side-tab-dot,
-  .toggle-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: var(--radius-pill);
-    background: var(--primary-fill);
-  }
-
-  .toggle-dot {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-  }
-
-  .side-tab--file {
-    padding: 0 2px 0 0;
-    cursor: default;
-  }
-
-  .side-tab-file-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    height: 100%;
-    padding: 0 4px 0 10px;
-    border: none;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .side-tab-file-btn:focus-visible {
-    outline-offset: -2px;
-  }
-
-  .side-tab-file-name {
-    font-size: var(--text-sm);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-  }
-
-  .side-tab-close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    border: none;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--ink-2);
-    cursor: pointer;
-  }
-
-  .side-tab-close:focus-visible {
-    outline-offset: -2px;
-  }
-
-  @media (hover: hover) {
-    .side-tab-close:hover {
-      background: var(--surface-3);
-      color: var(--ink);
-    }
-  }
-
-  .side-panel-body {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .side-panel-body[hidden] {
-    display: none;
   }
 
   @media (max-width: 1100px) {
@@ -186,19 +31,58 @@
     }
   }
 
-  @media (pointer: coarse) {
-    .side-tab-close {
-      width: 32px;
-      height: 32px;
-    }
+  .side-panel-head {
+    height: 41px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 8px 0 14px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--line);
+  }
 
-    .side-panel-tabs {
+  @media (pointer: coarse) {
+    .side-panel-head {
       height: 52px;
     }
+  }
 
-    .side-tab {
-      height: 40px;
-    }
+  .side-panel-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--ink);
+    font-size: var(--text-md);
+    font-weight: 500;
+  }
+
+  .side-panel-count {
+    font-size: var(--text-xs);
+    color: var(--ink-3);
+  }
+
+  .side-panel-dot,
+  .toggle-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-pill);
+    background: var(--primary-fill);
+  }
+
+  .toggle-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+  }
+
+  .side-panel-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
 
   /* Library tab */

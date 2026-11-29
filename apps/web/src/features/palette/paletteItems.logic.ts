@@ -229,7 +229,7 @@ export function buildPaletteItems(params: {
     {
       id: 'act:panel',
       group: 'Actions',
-      title: 'Toggle Library & File panel',
+      title: 'Toggle Library',
       meta: '⌘\\',
       icon: 'panel',
       command: { type: 'toggle-panel' },

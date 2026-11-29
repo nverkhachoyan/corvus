@@ -49,7 +49,7 @@ describe('Source tree in the rail', () => {
     return api
   }
 
-  it('tells source kinds apart, marks changes and opens files in the panel', async () => {
+  it('tells source kinds apart, marks changes and opens files in the rail', async () => {
     await page.viewport(1440, 900)
     install()
     const screen = await render(<App />)
@@ -70,8 +70,11 @@ describe('Source tree in the rail', () => {
     const file = screen.getByRole('button', { name: /load_buf\.c/ })
     await expect.poll(() => file.element().textContent).toMatch(/\(modified\)/)
     await file.click()
-    await expect.element(screen.getByRole('tab', { name: /load_buf\.c/ })).toBeVisible()
-    await expect.element(file).toHaveAttribute('aria-current', 'true')
+    await expect.element(screen.getByRole('region', { name: 'Open file' })).toBeVisible()
+    // The file shows in the rail, in place of the tree
+    expect(document.getElementById('app-left-rail')?.dataset.mode).toBe('file')
+    await screen.getByRole('button', { name: 'Back to sources' }).click()
+    await expect.element(file).toBeVisible()
 
     // Expanded folders are remembered per browser.
     expect(JSON.parse(localStorage.getItem('corvus.sourceTree') ?? '[]')).toEqual([
@@ -80,7 +83,7 @@ describe('Source tree in the rail', () => {
     ])
   })
 
-  it('on a phone, opening a file closes the rail drawer and shows the file', async () => {
+  it('on a phone, a file opens in the drawer and closing the drawer closes it', async () => {
     await page.viewport(390, 844)
     install()
     const screen = await render(<App />)
@@ -90,7 +93,25 @@ describe('Source tree in the rail', () => {
     await screen.getByRole('button', { name: /^ch6/ }).click()
     await screen.getByRole('button', { name: /load_buf\.c/ }).click()
 
-    await expect.element(screen.getByRole('tab', { name: /load_buf\.c/ })).toBeVisible()
-    expect(document.getElementById('app-left-rail')?.dataset.rail).toBe('drawer-closed')
+    const openFile = screen.getByRole('region', { name: 'Open file' })
+    await expect.element(openFile).toBeVisible()
+    const rail = document.getElementById('app-left-rail')
+    expect(rail?.dataset.rail).toBe('drawer-open')
+    expect(rail?.dataset.mode).toBe('file')
+
+    // Back shows the tree in the same drawer
+    await screen.getByRole('button', { name: 'Back to sources' }).click()
+    await expect.element(openFile).not.toBeInTheDocument()
+    expect(rail?.dataset.rail).toBe('drawer-open')
+
+    // Closing the drawer with a file open also closes the file
+    await screen.getByRole('button', { name: /load_buf\.c/ }).click()
+    await expect.element(openFile).toBeVisible()
+    await screen
+      .getByRole('complementary', { name: 'Navigation' })
+      .getByRole('button', { name: 'Close navigation' })
+      .click()
+    expect(rail?.dataset.rail).toBe('drawer-closed')
+    expect(rail?.dataset.mode).toBe('tree')
   })
 })

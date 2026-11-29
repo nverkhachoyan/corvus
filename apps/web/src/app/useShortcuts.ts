@@ -26,7 +26,6 @@ export function useShortcuts(): void {
           panelDrawerMode: isPanelDrawerViewport(),
           railDrawerMode: isRailDrawerViewport(),
           railOpen: layout.railOpen,
-          panelTab: layout.panelTab,
           fileOpen: layout.fileRef !== null,
         })
         if (action === 'close-panel-drawer') layout.showPanel(false, true)

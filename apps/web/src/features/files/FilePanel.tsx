@@ -27,7 +27,7 @@ type FilePanelProps = {
   onGenerate: (kind: ArtifactKind, ref: string) => void
   /** Drops a ref-focused question starter into the Chat composer. */
   onAskRef: (ref: string) => void
-  /** Navigates to another file or directory ref inside the File panel. */
+  /** Navigates to another file or directory ref inside the file viewer. */
   onSelectRef: (ref: string) => void
   /** The ref the actions target (the file, its cited range, or the selected lines). */
   onEffectiveRefChange?: (ref: string) => void

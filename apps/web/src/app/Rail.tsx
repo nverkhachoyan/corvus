@@ -1,26 +1,37 @@
-import { Bird, Keyboard, PanelLeftClose, Plus, X } from 'lucide-react'
+import { ArrowLeft, Bird, Keyboard, Maximize2, PanelLeftClose, Plus, X } from 'lucide-react'
 import type { HTMLAttributes } from 'react'
 import { UNREACHABLE } from '../api/client.ts'
 import { stripRefRange } from '../api/files.ts'
 import { queryErrorMessage, useStatus } from '../api/status.ts'
+import { isDirRef } from '../features/files/FileBrowserDialog.tsx'
+import { FilePanel } from '../features/files/FilePanel.tsx'
 import type { ThemePreference } from '../lib/theme.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
+import { sendToChat } from '../state/draft.ts'
 import { registerLayoutFocusTarget, useLayoutStore } from '../state/layout.ts'
-import { getRoute, navigate, useRoute } from '../state/route.ts'
+import { navigate, useRoute } from '../state/route.ts'
 import { Hint } from '../ui/Hint.tsx'
 import { ThemeSwitch } from '../ui/ThemeSwitch.tsx'
 import { RailSections } from './RailSections.tsx'
 
+export type RailState = 'open' | 'collapsed' | 'drawer-open' | 'drawer-closed'
+
 type RailProps = {
   railDrawerMode: boolean
+  railState: RailState
   theme: ThemePreference
   onSetTheme: (theme: ThemePreference) => void
   resizeHandleProps: HTMLAttributes<HTMLHRElement>
   resizing: boolean
 }
 
+/**
+ * The left rail: sources and chats, and the file a source tree row or a cited ref opened, shown
+ * in place of the tree beside the sources it comes from (ADR-0007).
+ */
 export function Rail({
   railDrawerMode,
+  railState,
   theme,
   onSetTheme,
   resizeHandleProps,
@@ -29,14 +40,16 @@ export function Rail({
   const route = useRoute()
   const statusQuery = useStatus()
 
-  const railOpen = useLayoutStore((s) => s.railOpen)
   const railCollapsed = useLayoutStore((s) => s.railCollapsed)
   const collapseRail = useLayoutStore((s) => s.collapseRail)
   const closeRail = useLayoutStore((s) => s.closeRail)
   const setShortcutsOpen = useDialogsStore((s) => s.setShortcutsOpen)
   const openFileBrowser = useDialogsStore((s) => s.openFileBrowser)
   const setAddSourceOpen = useDialogsStore((s) => s.setAddSourceOpen)
+  const openGenerate = useDialogsStore((s) => s.openGenerate)
   const openRef = useLayoutStore((s) => s.openRef)
+  const closeFile = useLayoutStore((s) => s.closeFile)
+  const setFileViewRef = useLayoutStore((s) => s.setFileViewRef)
   const fileRef = useLayoutStore((s) => s.fileRef)
   const fileViewRef = useLayoutStore((s) => s.fileViewRef)
 
@@ -46,32 +59,22 @@ export function Rail({
     : null
   const shownFile = fileViewRef ?? fileRef
   const activeFileRef = shownFile ? stripRefRange(shownFile) : null
+  // A docked rail hidden by the learner still shows a cited file; closing it hides the rail again.
+  const treeAvailable = railDrawerMode || !railCollapsed
 
-  function openFile(ref: string): void {
-    // The Sources page has no panel, so a file opens in the file browser there.
-    if (getRoute().view === 'sources') {
-      openFileBrowser(ref)
-      closeRail()
-      return
-    }
-    openRef(ref)
+  function selectRef(ref: string): void {
+    if (isDirRef(ref)) openFileBrowser(ref)
+    else openRef(ref)
   }
-
-  const railState = railDrawerMode
-    ? railOpen
-      ? 'drawer-open'
-      : 'drawer-closed'
-    : railCollapsed
-      ? 'collapsed'
-      : 'open'
 
   return (
     <aside
       id="app-left-rail"
       className="left-rail"
       data-rail={railState}
+      data-mode={fileRef !== null ? 'file' : 'tree'}
       aria-label="Navigation"
-      inert={railDrawerMode ? !railOpen : railCollapsed}
+      inert={railState === 'drawer-closed' || railState === 'collapsed'}
     >
       <div className="rail-brand">
         <span className="wordmark">
@@ -107,53 +110,108 @@ export function Rail({
         </div>
       </div>
 
-      <div className="rail-add">
-        <button type="button" className="rail-add-btn" onClick={() => setAddSourceOpen(true)}>
-          <span className="rail-add-icon" aria-hidden="true">
-            <Plus size={14} strokeWidth={2.25} />
-          </span>
-          <span>Add source</span>
-        </button>
-      </div>
+      {fileRef !== null && (
+        <section className="rail-file" aria-label="Open file">
+          <div className="rail-file-bar">
+            {treeAvailable ? (
+              <Hint label="Back to sources (Esc)" side="bottom" align="start">
+                <button
+                  type="button"
+                  className="rail-file-back"
+                  aria-label="Back to sources"
+                  onClick={closeFile}
+                >
+                  <ArrowLeft size={15} aria-hidden="true" />
+                  <span>Sources</span>
+                </button>
+              </Hint>
+            ) : (
+              <Hint label="Close file (Esc)" side="bottom" align="start">
+                <button
+                  type="button"
+                  className="rail-file-back"
+                  aria-label="Close file"
+                  onClick={closeFile}
+                >
+                  <X size={15} aria-hidden="true" />
+                  <span>Close</span>
+                </button>
+              </Hint>
+            )}
+            <Hint label="Expand" side="bottom" align="end">
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon"
+                aria-label="Expand file"
+                onClick={() => openFileBrowser(fileViewRef ?? fileRef)}
+              >
+                <Maximize2 size={15} aria-hidden="true" />
+              </button>
+            </Hint>
+          </div>
+          <FilePanel
+            refString={fileRef}
+            onGenerate={(kind, ref) => openGenerate(kind, ref)}
+            onAskRef={(ref) => {
+              sendToChat(`Explain \`${ref}\`: `, { send: false })
+              closeRail()
+            }}
+            onSelectRef={selectRef}
+            onEffectiveRefChange={setFileViewRef}
+          />
+        </section>
+      )}
 
-      <RailSections
-        exclusive={railDrawerMode}
-        sources={sources}
-        sourcesLoading={statusQuery.isPending}
-        offline={statusError === UNREACHABLE}
-        sourcesError={statusError}
-        activeFileRef={activeFileRef}
-        activeThreadId={route.view === 'chat' ? route.threadId : null}
-        newChatActive={route.view === 'chat' && route.threadId === null}
-        onOpenFile={openFile}
-        onAddSource={() => setAddSourceOpen(true)}
-        onManageSources={() => {
-          navigate({ view: 'sources' })
-          closeRail()
-        }}
-        onSelectThread={(threadId) => {
-          navigate({ view: 'chat', threadId })
-          closeRail()
-        }}
-        onNewChat={() => {
-          navigate({ view: 'chat', threadId: null })
-          closeRail()
-        }}
-      />
+      {/* Kept mounted while a file is open, so the tree keeps its scroll and open folders. */}
+      <div className="rail-tree" hidden={fileRef !== null}>
+        <div className="rail-add">
+          <button type="button" className="rail-add-btn" onClick={() => setAddSourceOpen(true)}>
+            <span className="rail-add-icon" aria-hidden="true">
+              <Plus size={14} strokeWidth={2.25} />
+            </span>
+            <span>Add source</span>
+          </button>
+        </div>
 
-      <div className="rail-footer">
-        <div className="rail-footer-row">
-          <ThemeSwitch value={theme} onChange={onSetTheme} />
-          <Hint label="Keyboard shortcuts (?)" side="top" align="end">
-            <button
-              type="button"
-              className="btn btn--ghost btn--icon rail-shortcuts-btn"
-              aria-label="Keyboard shortcuts"
-              onClick={() => setShortcutsOpen(true)}
-            >
-              <Keyboard size={14} aria-hidden="true" />
-            </button>
-          </Hint>
+        <RailSections
+          exclusive={railDrawerMode}
+          sources={sources}
+          sourcesLoading={statusQuery.isPending}
+          offline={statusError === UNREACHABLE}
+          sourcesError={statusError}
+          activeFileRef={activeFileRef}
+          activeThreadId={route.view === 'chat' ? route.threadId : null}
+          newChatActive={route.view === 'chat' && route.threadId === null}
+          onOpenFile={openRef}
+          onAddSource={() => setAddSourceOpen(true)}
+          onManageSources={() => {
+            navigate({ view: 'sources' })
+            closeRail()
+          }}
+          onSelectThread={(threadId) => {
+            navigate({ view: 'chat', threadId })
+            closeRail()
+          }}
+          onNewChat={() => {
+            navigate({ view: 'chat', threadId: null })
+            closeRail()
+          }}
+        />
+
+        <div className="rail-footer">
+          <div className="rail-footer-row">
+            <ThemeSwitch value={theme} onChange={onSetTheme} />
+            <Hint label="Keyboard shortcuts (?)" side="top" align="end">
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon rail-shortcuts-btn"
+                aria-label="Keyboard shortcuts"
+                onClick={() => setShortcutsOpen(true)}
+              >
+                <Keyboard size={14} aria-hidden="true" />
+              </button>
+            </Hint>
+          </div>
         </div>
       </div>
       <Hint label="Drag to resize · Double-click to reset" side="right">

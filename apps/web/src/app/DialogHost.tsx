@@ -51,14 +51,6 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
     useLayoutStore.getState().openRef(ref)
   }
 
-  function dockRef(ref: string): void {
-    if (getRoute().view === 'sources') {
-      useLayoutStore.getState().preserveFileOnNextRoute()
-      navigate({ view: 'chat', threadId: null })
-    }
-    selectRef(ref)
-  }
-
   return (
     <>
       {browseRef !== null && (
@@ -76,7 +68,7 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
           }}
           onDock={(ref) => {
             closeFileBrowser()
-            dockRef(ref)
+            selectRef(ref)
           }}
         />
       )}
@@ -106,7 +98,7 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
           useLayoutStore.getState().closeRail()
         }}
         onOpenArtifact={(artifactId) => navigate({ view: 'review', artifactId })}
-        onSelectRef={dockRef}
+        onSelectRef={selectRef}
         onOpenTool={(kind) => openGenerate(kind)}
         onOpenSources={() => {
           navigate({ view: 'sources' })

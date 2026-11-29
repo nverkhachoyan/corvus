@@ -41,7 +41,7 @@ describe('Shell layout, shortcuts and Esc', () => {
     expect(localStorage.getItem('corvus.rail')).toBe('open')
 
     // Toggle panel with Ctrl+\
-    const panelToggle = remounted.getByRole('button', { name: 'Library and file panel' })
+    const panelToggle = remounted.getByRole('button', { name: 'Library panel' })
     await expect.element(panelToggle).toHaveAttribute('aria-pressed', 'true')
     await userEvent.keyboard('{Control>}\\{/Control}')
     await expect.element(panelToggle).toHaveAttribute('aria-pressed', 'false')
@@ -55,7 +55,7 @@ describe('Shell layout, shortcuts and Esc', () => {
     restoreApi = api.install()
 
     const screen = await render(<App />)
-    const panelToggle = screen.getByRole('button', { name: 'Library and file panel' })
+    const panelToggle = screen.getByRole('button', { name: 'Library panel' })
 
     // Closed by default at 1000px
     await expect.element(panelToggle).toHaveAttribute('aria-pressed', 'false')
@@ -150,32 +150,34 @@ describe('Shell layout, shortcuts and Esc', () => {
     const screen = await render(<App />)
 
     const refChip = screen.getByRole('button', { name: 'Open sysprog:src/io.c#L3-5' })
+    const openFile = screen.getByRole('region', { name: 'Open file' })
     await refChip.click()
-    await expect.element(screen.getByRole('tab', { name: /io\.c/ })).toBeVisible()
+    await expect.element(openFile).toBeVisible()
 
     // Open shortcuts dialog with ?
     await userEvent.keyboard('?')
     await expect.element(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
 
-    // First Esc closes only the dialog; file tab stays open
+    // First Esc closes only the dialog; the file stays open in the rail
     await userEvent.keyboard('{Escape}')
     await expect
       .element(screen.getByRole('dialog', { name: 'Keyboard shortcuts' }))
       .not.toBeInTheDocument()
-    await expect.element(screen.getByRole('tab', { name: /io\.c/ })).toBeVisible()
+    await expect.element(openFile).toBeVisible()
 
     // Second Esc closes the open file
     await userEvent.keyboard('{Escape}')
-    await expect.element(screen.getByRole('tab', { name: /io\.c/ })).not.toBeInTheDocument()
+    await expect.element(openFile).not.toBeInTheDocument()
 
-    // 2. 1000px (panel drawer): open file (opens drawer), open palette -> Esc closes palette, next Esc closes panel drawer
+    // 2. 1000px (panel drawer): open the Library drawer, open palette -> Esc closes palette, next Esc closes panel drawer
     await page.viewport(1000, 800)
-    const panelToggle = screen.getByRole('button', { name: 'Library and file panel' })
+    const panelToggle = screen.getByRole('button', { name: 'Library panel' })
     await expect.element(panelToggle).toHaveAttribute('aria-pressed', 'false')
 
-    await refChip.click()
+    await panelToggle.click()
     await expect.element(panelToggle).toHaveAttribute('aria-pressed', 'true')
-    await expect.element(screen.getByRole('tab', { name: /io\.c/ })).toBeVisible()
+    // Start from inside the drawer, so focus doesn't return to the toggle and open its tooltip.
+    await screen.getByRole('heading', { name: /Library/ }).click()
 
     await userEvent.keyboard('{Control>}k{/Control}')
     await expect
@@ -214,7 +216,7 @@ describe('Shell layout, shortcuts and Esc', () => {
     await expect.element(menuBtn).toHaveAttribute('aria-expanded', 'false')
   })
 
-  it('opens the File tab on ref click and closes it when switching chats', async () => {
+  it('opens a cited file in the rail, keeps it across chats, and goes back to the tree', async () => {
     await page.viewport(1440, 900)
     const file = makeFile()
     const api = createFakeApi({
@@ -248,17 +250,56 @@ describe('Shell layout, shortcuts and Esc', () => {
     const screen = await render(<App />)
     await screen.getByRole('button', { name: 'Open sysprog:src/io.c#L3-5' }).click()
 
-    const fileTab = screen.getByRole('tab', { name: /io\.c/ })
-    await expect.element(fileTab).toBeVisible()
-    await expect.element(fileTab).toHaveAttribute('aria-selected', 'true')
+    const openFile = screen.getByRole('region', { name: 'Open file' })
+    await expect.element(openFile).toBeVisible()
     await expect.element(screen.getByText('read_all')).toBeVisible()
+    expect(document.getElementById('app-left-rail')?.dataset.mode).toBe('file')
+    // The Library stays beside the chat; the file no longer takes its place.
+    await expect.element(screen.getByRole('complementary', { name: 'Library' })).toBeVisible()
 
-    // Switch to the second chat -> File tab closes and Library tab is active
-    await screen.getByRole('button', { name: /^Second chat/ }).click()
+    // Switching chats keeps the file open in the rail
+    window.location.hash = '#/chat/t2'
     await expect.element(screen.getByText('Another chat message.')).toBeVisible()
-    await expect.element(screen.getByRole('tab', { name: /io\.c/ })).not.toBeInTheDocument()
-    await expect
-      .element(screen.getByRole('tab', { name: /Library/ }))
-      .toHaveAttribute('aria-selected', 'true')
+    await expect.element(openFile).toBeVisible()
+
+    // Back returns the rail to the source tree and chats
+    await screen.getByRole('button', { name: 'Back to sources' }).click()
+    await expect.element(openFile).not.toBeInTheDocument()
+    await expect.element(screen.getByRole('button', { name: /^First chat/ })).toBeVisible()
+    expect(document.getElementById('app-left-rail')?.dataset.mode).toBe('tree')
+  })
+
+  it('shows a cited file in a hidden rail, and closing the file hides the rail again', async () => {
+    await page.viewport(1440, 900)
+    localStorage.setItem('corvus.rail', 'collapsed')
+    const api = createFakeApi({
+      threads: [makeThread({ id: 't1', title: 'With ref' })],
+      messagesByThread: {
+        t1: [
+          makeMessage({
+            id: 1,
+            threadId: 't1',
+            role: 'assistant',
+            content: 'See `sysprog:src/io.c#L3-5`.',
+          }),
+        ],
+      },
+      files: { 'sysprog:src/io.c': makeFile() },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/chat/t1'
+
+    const screen = await render(<App />)
+    const rail = document.getElementById('app-left-rail')
+    expect(rail?.dataset.rail).toBe('collapsed')
+
+    await screen.getByRole('button', { name: 'Open sysprog:src/io.c#L3-5' }).click()
+    await expect.element(screen.getByRole('region', { name: 'Open file' })).toBeVisible()
+    expect(rail?.dataset.rail).toBe('open')
+
+    await screen.getByRole('button', { name: 'Close file' }).click()
+    await expect.element(screen.getByRole('button', { name: 'Show sidebar' })).toBeVisible()
+    expect(rail?.dataset.rail).toBe('collapsed')
+    expect(localStorage.getItem('corvus.rail')).toBe('collapsed')
   })
 })

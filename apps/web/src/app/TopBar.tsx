@@ -26,6 +26,8 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
 
   const railOpen = useLayoutStore((s) => s.railOpen)
   const railCollapsed = useLayoutStore((s) => s.railCollapsed)
+  // A hidden rail still opens to show a cited file; the button returns when it hides again.
+  const fileOpen = useLayoutStore((s) => s.fileRef !== null)
   const openRail = useLayoutStore((s) => s.openRail)
   const closeRail = useLayoutStore((s) => s.closeRail)
   const collapseRail = useLayoutStore((s) => s.collapseRail)
@@ -78,7 +80,8 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
             <Menu size={16} aria-hidden="true" />
           </button>
         ) : (
-          railCollapsed && (
+          railCollapsed &&
+          !fileOpen && (
             <Hint label="Show sidebar" side="bottom" align="start">
               <button
                 ref={(el) => registerLayoutFocusTarget('railToggle', el)}
@@ -157,7 +160,7 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
           </button>
         </Hint>
         {panelAvailable && (
-          <Hint label={panelVisible ? 'Hide panel' : 'Show Library'} side="bottom" align="end">
+          <Hint label={panelVisible ? 'Hide Library' : 'Show Library'} side="bottom" align="end">
             <Toggle
               ref={(el) => registerLayoutFocusTarget('panelToggle', el)}
               pressed={panelVisible}
@@ -165,7 +168,7 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
               className={
                 panelVisible ? 'btn btn--ghost btn--icon btn--toggled' : 'btn btn--ghost btn--icon'
               }
-              aria-label="Library and file panel"
+              aria-label="Library panel"
             >
               <PanelRight size={16} aria-hidden="true" />
               {unseenArtifacts && !panelVisible && (

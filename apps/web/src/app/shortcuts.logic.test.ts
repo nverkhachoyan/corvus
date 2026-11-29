@@ -7,7 +7,6 @@ const BASE: EscapeState = {
   panelDrawerMode: false,
   railDrawerMode: false,
   railOpen: false,
-  panelTab: 'library',
   fileOpen: false,
 }
 
@@ -21,7 +20,6 @@ describe('escapeAction', () => {
         panelDrawerMode: true,
         railDrawerMode: true,
         railOpen: true,
-        panelTab: 'file',
         fileOpen: true,
       }),
     ).toBe('none')
@@ -35,7 +33,6 @@ describe('escapeAction', () => {
         panelDrawerMode: true,
         railDrawerMode: true,
         railOpen: true,
-        panelTab: 'file',
         fileOpen: true,
       }),
     ).toBe('close-panel-drawer')
@@ -48,32 +45,18 @@ describe('escapeAction', () => {
         railDrawerMode: true,
         railOpen: true,
         panelVisible: true,
-        panelTab: 'file',
         fileOpen: true,
       }),
     ).toBe('close-rail-drawer')
   })
 
-  it('closes the open file when docked on the File tab', () => {
-    expect(
-      escapeAction({
-        ...BASE,
-        panelVisible: true,
-        panelTab: 'file',
-        fileOpen: true,
-      }),
-    ).toBe('close-file')
+  it('closes a file open in the docked rail, with or without the Library open', () => {
+    expect(escapeAction({ ...BASE, fileOpen: true })).toBe('close-file')
+    expect(escapeAction({ ...BASE, panelVisible: true, fileOpen: true })).toBe('close-file')
   })
 
-  it('does nothing when docked on the Library tab or when nothing is open', () => {
-    expect(
-      escapeAction({
-        ...BASE,
-        panelVisible: true,
-        panelTab: 'library',
-        fileOpen: true,
-      }),
-    ).toBe('none')
+  it('does nothing when nothing is open', () => {
     expect(escapeAction(BASE)).toBe('none')
+    expect(escapeAction({ ...BASE, panelVisible: true })).toBe('none')
   })
 })

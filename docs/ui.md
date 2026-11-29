@@ -72,12 +72,12 @@ lighter for legible text, and filled buttons use `--primary-fill`.
 
 ## Layout
 
-Three columns: what you have (left), what you are doing (centre), and what it
-produced or cites (right).
+Three columns: what Corvus reads (left), what you are doing (centre), and what
+it produced (right).
 
 ```
 ┌ rail 248 ─────────────┬ main ─────────────────────────┬ panel ─────────────────┐
-│ ◆ Corvus           [◧]│ title ▾ ⋯         [✎] [⌕] [▣] │ [Library 2] [main.c ×] │
+│ ◆ Corvus           [◧]│ title ▾ ⋯         [✎] [⌕] [▣] │ Library 2              │
 │ ▾ Sources          [⚙]│                               │ [+ Quiz] [+ Flashcards]│
 │ ▾ ⑂ sysprog main… ±1 ●│  chat or Review               │ ────────────────────── │
 │   ▾ ch6             • │                               │ ☑ Ch.6 (v2)            │
@@ -92,6 +92,18 @@ produced or cites (right).
 
 The rail shows what Corvus reads, with the chats under it; the chat title
 also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
+A file opens in the rail too, in place of the tree
+([ADR-0007](adrs/0007-files-open-in-the-rail.md)):
+
+```
+┌ rail 520 ─────────────────────┬ main ─────────────────┬ panel ─────────────┐
+│ ◆ Corvus                   [◧]│ title ▾ ⋯   [✎][⌕][▣] │ Library 2          │
+│ ← Sources                  [⤢]│                       │ [+ Quiz] [+ Cards] │
+│ sysprog / ch6 / load_buf.c  … │  chat or Review       │ ────────────────── │
+│ L40–72 · 33 lines cited       │                       │ ☑ Ch.6 (v2)        │
+│ 40  static int load_buf(…)    │                       │                    │
+└───────────────────────────────┴───────────────────────┴────────────────────┘
+```
 
 - **Left rail (248px):** the "Corvus" wordmark and a Hide sidebar button, an
   **Add source** button, then two sections, **Sources** and **Chats**, then the
@@ -129,10 +141,22 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
     remembered per browser. In a git source, uncommitted files are named in
     the warning colour with a letter (`M`, `A`, `D`, `R`, `U` for untracked;
     spoken in words), and folders that contain changes get a small dot. A file
-    opens in the panel's File tab (the panel takes the screen below 820px and
-    the rail drawer closes); on the Sources page, which has no panel, it opens
-    in the file browser. The file shown in the panel is highlighted. Rows are
+    opens in the rail, in place of the tree (below), on every page. Rows are
     28px, 44px on touch screens.
+  - **An open file** replaces the Add source button, both sections and the
+    footer (they stay mounted, so the tree keeps its open folders and scroll).
+    A bar holds **← Sources**, which goes back to the tree (Esc too), and
+    Expand, which opens the file browser; under it, the file viewer (File,
+    below). The rail then takes its own width, 520px by default, resizable
+    (drag, double-click to reset) and remembered, always leaving the main view
+    360px and a docked Library 320px. Source rows, ref chips, quiz citations,
+    search results and the file browser's "Show in sidebar" all open files
+    here. With the rail hidden, a cited file still opens it, the bar's first
+    button reads **× Close**, and closing the file hides the rail again;
+    hiding the rail (`⌘B`) closes the file. On a laptop the file stays open
+    across chats and views. On a phone it fills the rail drawer; Back shows
+    the tree in the same drawer, and closing the drawer (or any change of
+    view) closes the file.
   - With no sources the section is one `● Add a source` line (it opens the
     dialog); while the server
     can't be reached, one `● Server offline` line.
@@ -162,17 +186,14 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
   right panel (`⌘\`); the panel toggle shows a dot when a quiz or deck was
   saved while the Library was out of sight.
 - **Main pane:** Chat, Review or the Sources page.
-- **Right panel** (`clamp(380px, 40%, 640px)`), beside Chat and Review only:
-  - a **Library** tab, always there, with its count;
-  - a **File** tab, named after the file, when a ref is open. It has a close
-    button, and Esc closes it. An **Expand** button opens the file in the file
-    browser (below).
-  - The file belongs to the view that opened it: changing chat or view closes
-    it. Whether the panel is open is remembered.
+- **Right panel** (420px by default, resizable), beside Chat and Review only:
+  the **Library**, under a one-line `Library 2` heading. Files open in the
+  rail, not here. Whether the panel is open is remembered.
 - **Below 1100px** the panel becomes a drawer over the main pane with a
-  backdrop: closed by default, opened by the toggle or a ref, closed by the
-  backdrop or Esc. **Below 820px** the rail is a drawer too (☰ in the top
-  bar, closed again by any change of view), the panel takes the whole screen.
+  backdrop: closed by default, opened by the toggle, closed by the backdrop,
+  its close button or Esc. **Below 820px** the rail is a drawer too (☰ in the
+  top bar, closed again by any change of view), the panel takes the whole
+  screen, and so does a file open in the rail.
 
 ## Views
 
@@ -182,7 +203,7 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
    blocks with the language named in plain case, as written when Corvus doesn't know it, or no tag when there is none, and one-click Copy) with every `source:path#Lx-y`
    ref turned into a tinted mono chip (no icon; inline code is a plain soft
    fill, so the two never look alike) that previews the cited lines on hover and opens
-   them in the panel's File tab on click. A bare `#L43` or `#L27-47` after a
+   them in the rail on click. A bare `#L43` or `#L27-47` after a
    full ref is read as that file's lines and gets a chip too. Hovering an assistant message reveals
    Copy, Quiz on cited refs, and Regenerate actions, followed by the name of
    the model that produced it (`Opus 5.5 · high`); on touch screens that row
@@ -205,10 +226,10 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
    model, effort and fast are saved per thread. The text area takes focus
    again when a turn ends. When a turn saves a quiz or deck, the answer shows
    a link row to it (kind icon, title, "Take quiz" or "Study"), and it appears
-   at the top of the Library tab straight away.
+   at the top of the Library straight away.
    A new thread is titled from its first message (cut on a word boundary with
    `…`); if that first turn saves a quiz or deck, the thread takes its title.
-2. **Library** (panel tab). At the top, one row of plain buttons, one per
+2. **Library** (right panel). At the top, one row of plain buttons, one per
    kind Corvus can make: **+ Quiz** and **+ Flashcards**. Each opens the
    Generate dialog (below). New kinds get a button only when Corvus can make
    them (audio, slides and mind maps are non-goals). There is no kind filter;
@@ -223,7 +244,7 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
    highlighted. Delete sits on each row (shown on hover or focus) and asks
    first; touch screens have no delete in the list, only in Review's Details.
    The empty state is one sentence.
-3. **File** (panel tab). One header row: clickable path breadcrumbs (dropping
+3. **File** (in the rail, see above). One header row: clickable path breadcrumbs (dropping
    whole leading folders when space is short, never cutting one mid-word) and
    five icon buttons, **Ask**, **Quiz**, **Cards**, **Wrap** and **Copy**
    (labels in tooltips). Wrap soft-wraps long lines under the text column; it
@@ -238,10 +259,10 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
    so Ask, Quiz, Cards and Copy target those exact lines. Clicking any parent
    folder in the breadcrumb opens the file browser there. Read-only.
    **File browser** (dialog, from Browse on the Sources page, a breadcrumb
-   folder, any folder ref, or Expand on the File tab): the folder on the left
+   folder, any folder ref, or Expand on an open file): the folder on the left
    with filter-as-you-type, the picked file on the right with the same actions.
-   Ask, Quiz and Cards close it and act; "Show in side panel" moves the file
-   back to the File tab. Below 820px it fills the screen and shows one pane at a
+   Ask, Quiz and Cards close it and act; "Show in sidebar" moves the file
+   back to the rail. Below 820px it fills the screen and shows one pane at a
    time, with a back button from the file to its folder.
 4. **Review** (`#/review/:id`), in the main pane with the panel beside it: a
    focused study mode, built first for a phone held in one hand. Every screen

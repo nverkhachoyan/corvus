@@ -11,7 +11,7 @@ type FileBrowserDialogProps = {
   onClose: () => void
   onGenerate: (kind: ArtifactKind, ref: string) => void
   onAskRef: (ref: string) => void
-  /** Moves the open file back into the side panel. */
+  /** Moves the open file back into the sidebar, beside the source tree. */
   onDock: (ref: string) => void
 }
 
@@ -89,11 +89,11 @@ export function FileBrowserDialog({
             </Dialog.Title>
             <div className="browse-dialog-tools">
               {fileRef !== null && (
-                <Hint label="Show in side panel" side="bottom">
+                <Hint label="Show in sidebar" side="bottom">
                   <button
                     type="button"
                     className="btn btn--ghost btn--icon browse-dialog-dock"
-                    aria-label="Show in side panel"
+                    aria-label="Show in sidebar"
                     onClick={() => onDock(fileRef)}
                   >
                     <PanelRightOpen size={16} aria-hidden="true" />

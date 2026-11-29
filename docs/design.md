@@ -188,9 +188,11 @@ React 19 + Vite SPA in `apps/web`, built and served by `apps/server`, sharing
 API DTO types from `packages/shared`. Chat, Review (quizzes and flashcards),
 and Sources fill the main pane; a collapsible left rail shows each source as a
 file tree with its git status above a Chats section (the top bar's title also
-switches chats), and a right panel holds the **Library** and the cited lines of an open
-ref. See [ui.md](ui.md), [ADR-0004](adrs/0004-web-app-structure.md) and
-[ADR-0005](adrs/0005-sources-rail-thread-switcher.md).
+switches chats); a file, picked in the tree or cited, opens in the rail in place of
+the tree, and a right panel holds the **Library**. See [ui.md](ui.md),
+[ADR-0004](adrs/0004-web-app-structure.md),
+[ADR-0005](adrs/0005-sources-rail-thread-switcher.md) and
+[ADR-0007](adrs/0007-files-open-in-the-rail.md).
 
 - **Folders (`apps/web/src/`):**
   - `app/` — `App.tsx` (providers only), `Shell.tsx`, `Rail.tsx`, `TopBar.tsx`,

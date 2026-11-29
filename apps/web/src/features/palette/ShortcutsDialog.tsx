@@ -17,7 +17,7 @@ const SECTIONS: {
     items: [
       { keys: ['⌘', 'K'], label: 'Command palette & code search' },
       { keys: ['⌘', 'B'], label: 'Toggle sidebar' },
-      { keys: ['⌘', '\\'], label: 'Toggle Library & File panel' },
+      { keys: ['⌘', '\\'], label: 'Toggle Library' },
       { keys: ['Alt', 'N'], label: 'New chat' },
       { keys: ['Esc'], label: 'Close open file or drawer' },
       { keys: ['?'], label: 'Show keyboard shortcuts' },
