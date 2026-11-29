@@ -10,6 +10,9 @@ Instructions for coding agents and contributors. They apply to the whole repo.
   default work. Ideas that come up along the way and nobody asked for go to
   `docs/parking-lot.md` instead of being built.
 - Changing a decision in `docs/adrs/` requires a new ADR.
+- A large milestone's working plan may live in `docs/plans/` while it is open.
+  Delete it once the milestone is done; its ADR and the roadmap are the
+  history.
 
 ## Rules
 

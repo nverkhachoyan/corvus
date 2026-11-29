@@ -62,10 +62,9 @@ rendered Markdown view in the file viewer, and files opening in the rail
 
 ### Milestone 5: Sources in the rail ✅
 
-Plan in [plans/source-rail.md](plans/source-rail.md), decision in
-[ADR-0005](adrs/0005-sources-rail-thread-switcher.md). Source trees with git
-change marks in the rail, a chat switcher in the top bar, and collapsible
-Sources and Chats rail sections.
+Decision in [ADR-0005](adrs/0005-sources-rail-thread-switcher.md). Source
+trees with git change marks in the rail, a chat switcher in the top bar, and
+collapsible Sources and Chats rail sections.
 
 Done test passed 2026-11-28 against the study repo: the rail shows `sysprog` as a
 git source with its branch and HEAD, an edited file gets its `M` mark within the
@@ -74,10 +73,9 @@ one at a time.
 
 ### Milestone 4: Web restructure ✅
 
-Plan in [plans/web-restructure.md](plans/web-restructure.md), decisions in
-[ADR-0004](adrs/0004-web-app-structure.md). Feature folders, TanStack Query,
-zustand stores, `*.logic.ts` splits, co-located CSS in cascade layers, and
-Vitest browser tests (phases A–G).
+Decisions in [ADR-0004](adrs/0004-web-app-structure.md). Feature folders,
+TanStack Query, zustand stores, `*.logic.ts` splits, co-located CSS in cascade
+layers, and Vitest browser tests.
 
 Done test passed 2026-11-28 against a database copy on 4322/5174: click list
 verified at 1440, 1000, and 390px in light and dark; `App.tsx` is 20 lines;

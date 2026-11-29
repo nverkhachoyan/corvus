@@ -18,8 +18,8 @@ about your work and to generate quizzes and flashcards from it.
 - [UI](docs/ui.md): web UI direction, tokens, layout and conventions, with
   one spec per view in [docs/ui/](docs/ui/).
 - [ADRs](docs/adrs/): decisions that should not be re-argued casually.
-- [Plans](docs/plans/): working plans for milestones (finished ones kept for
-  history).
+- Plans: a large milestone's working plan sits in `docs/plans/` while it is
+  open and is deleted once done; the ADRs and the roadmap keep the history.
 - [Research](docs/research/): dated notes on how other projects solve a
   problem, behind some ADRs.
 - [Evals](evals/): real questions that define "works well".
@@ -30,7 +30,7 @@ about your work and to generate quizzes and flashcards from it.
 apps/server      Node process: sources, index, agent, generators, HTTP
 apps/web        React + Vite web UI
 packages/shared API contract shared by server and web
-docs/           vision, design, UI, roadmap, ADRs, plans, research
+docs/           vision, design, UI, roadmap, ADRs, research
 evals/          question sets used to judge retrieval and answers
 scripts/        one-off scripts (such as importing a learn/ chapter as a guide)
 data/           runtime state (gitignored): corvus.db, uploads, guides
