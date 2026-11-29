@@ -154,7 +154,8 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
   deletes it. On Review the bar reads `Library` and on Sources `Sources`, and
   a Chats icon button opens the same switcher; the study screen shows the
   title, and below 820px Review hides the top bar altogether. On the right, a
-  New chat button, a search icon button that opens the command palette (`⌘K`,
+  New chat button (left out of a phone's chat, where the title needs the room
+  and the switcher and rail both start a chat), a search icon button that opens the command palette (`⌘K`,
   named in its tooltip only; no key chips in the chrome) and a toggle for the
   right panel (`⌘\`); the panel toggle shows a dot when a quiz or deck was
   saved while the Library was out of sight.

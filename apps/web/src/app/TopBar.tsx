@@ -136,7 +136,7 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
         <Hint label="New chat" side="bottom" align="end">
           <button
             type="button"
-            className="btn btn--ghost btn--icon"
+            className="btn btn--ghost btn--icon top-bar-new-chat"
             aria-label="New chat"
             onClick={() => {
               navigate({ view: 'chat', threadId: null })

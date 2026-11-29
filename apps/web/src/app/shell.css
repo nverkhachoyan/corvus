@@ -423,6 +423,11 @@
     .top-bar {
       padding: 0 10px;
     }
+
+    /* On a phone's chat the title needs the room; the chat switcher and the rail both start one. */
+    .app-shell[data-view="chat"] .top-bar-new-chat {
+      display: none;
+    }
   }
 
   @media (pointer: coarse) {
