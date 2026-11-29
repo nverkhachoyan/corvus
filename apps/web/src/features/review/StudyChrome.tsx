@@ -1,3 +1,4 @@
+import './study-chrome.css'
 import { Collapsible } from '@base-ui/react/collapsible'
 import { Switch } from '@base-ui/react/switch'
 import type { ArtifactDto, ProvenanceDto } from '@corvus/shared'

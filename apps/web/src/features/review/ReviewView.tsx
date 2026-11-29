@@ -1,3 +1,4 @@
+import './study-screens.css'
 import type { ArtifactDto } from '@corvus/shared'
 import { useCallback, useMemo } from 'react'
 import { useArtifact, useDeleteArtifact } from '../../api/artifacts.ts'
