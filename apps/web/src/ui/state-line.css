@@ -1,0 +1,31 @@
+@layer primitives {
+  /* Loading, empty and error states: one quiet line, never a box (StateLine). */
+  .state-line {
+    margin: 0;
+    font-size: var(--text-md);
+    line-height: 1.5;
+    color: var(--ink-2);
+  }
+
+  .state-line--error {
+    color: var(--danger);
+  }
+
+  .state-line-retry {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    font-weight: 500;
+    color: var(--primary);
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    /* A taller hit area without moving the text. */
+    .state-line-retry {
+      padding: 12px 6px;
+      margin: -12px -6px;
+    }
+  }
+}

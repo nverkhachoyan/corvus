@@ -1,3 +1,4 @@
+import './state-line.css'
 import type { ReactNode } from 'react'
 
 type StateLineProps = {

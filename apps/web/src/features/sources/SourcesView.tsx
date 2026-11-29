@@ -1,3 +1,4 @@
+import './sources.css'
 import type { IndexResultDto } from '@corvus/shared'
 import { FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
