@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
@@ -21,13 +22,20 @@ import {
   parseSections,
   parseSplit,
   type RailSection,
+  type SectionHeights,
   SPLIT_DEFAULT,
+  sectionHeights,
   toggleSection,
   visibleSections,
 } from './railSections.logic.ts'
 
 export const RAIL_SECTIONS_STORAGE_KEY = 'corvus.railSections'
 export const RAIL_SPLIT_STORAGE_KEY = 'corvus.railSplit'
+
+/** The 1px line between two open sections: the split handle or Chats' top border. */
+const DIVIDER_PX = 1
+
+type RailMeasure = SectionHeights & { total: number }
 
 type RailSectionsProps = {
   /** The phone's rail drawer: one section at a time. */
@@ -72,6 +80,38 @@ export function RailSections({
 
   const visible = visibleSections(sections, exclusive)
   const both = visible.sources && visible.chats
+
+  // With both open, each section takes its content's height until the two no longer fit, so a
+  // short source list doesn't push Chats to the foot of the rail.
+  const [measure, setMeasure] = useState<RailMeasure | null>(null)
+  useLayoutEffect(() => {
+    const body = bodyRef.current
+    if (!both || !body) {
+      setMeasure(null)
+      return
+    }
+    const update = () => {
+      const next = measureRail(body)
+      setMeasure((current) =>
+        current &&
+        next &&
+        current.total === next.total &&
+        current.sources === next.sources &&
+        current.chats === next.chats
+          ? current
+          : next,
+      )
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(body)
+    for (const el of body.querySelectorAll('.rail-section-head, .rail-section-content')) {
+      observer.observe(el)
+    }
+    return () => observer.disconnect()
+  }, [both])
+  const heights = both && measure ? sectionHeights(split, measure.total, measure) : null
+  const fitsNaturally = both && measure !== null && heights === null
 
   function toggle(section: RailSection): void {
     setSections((current) => {
@@ -131,12 +171,14 @@ export function RailSections({
       className="rail-body"
       style={style}
       data-split={both ? 'true' : undefined}
+      data-fit={fitsNaturally ? 'natural' : undefined}
       data-resizing={dragging ? 'true' : undefined}
     >
       <RailSectionFrame
         id="sources"
         title="Sources"
         open={visible.sources}
+        height={heights?.sources}
         onToggle={() => toggle('sources')}
         summary={
           totalChanges > 0 &&
@@ -171,7 +213,7 @@ export function RailSections({
         />
       </RailSectionFrame>
 
-      {both && (
+      {both && !fitsNaturally && (
         <hr
           aria-label="Resize Sources and Chats"
           aria-orientation="horizontal"
@@ -191,6 +233,7 @@ export function RailSections({
         id="chats"
         title="Chats"
         open={visible.chats}
+        height={heights?.chats}
         onToggle={() => toggle('chats')}
         summary={
           anyRunning &&
@@ -220,6 +263,7 @@ function RailSectionFrame({
   id,
   title,
   open,
+  height,
   onToggle,
   summary,
   action,
@@ -228,6 +272,8 @@ function RailSectionFrame({
   id: RailSection
   title: string
   open: boolean
+  /** A fixed height in pixels while both sections are open and don't fit. */
+  height?: number | undefined
   onToggle: () => void
   summary?: ReactNode
   action?: ReactNode
@@ -235,7 +281,12 @@ function RailSectionFrame({
 }) {
   const bodyId = `rail-section-${id}`
   return (
-    <section className="rail-section" data-section={id} data-open={open ? 'true' : undefined}>
+    <section
+      className="rail-section"
+      data-section={id}
+      data-open={open ? 'true' : undefined}
+      style={height === undefined ? undefined : { flex: `0 0 ${height}px` }}
+    >
       <div className="rail-section-head">
         <button
           type="button"
@@ -252,9 +303,38 @@ function RailSectionFrame({
       </div>
       {open && (
         <div id={bodyId} className="rail-section-body">
-          {children}
+          <div className="rail-section-content">{children}</div>
         </div>
       )}
     </section>
+  )
+}
+
+/** The space two open sections share, and the height each would take at its content's size. */
+function measureRail(body: HTMLElement): RailMeasure | null {
+  const style = getComputedStyle(body)
+  const total =
+    body.clientHeight -
+    Number.parseFloat(style.paddingTop) -
+    Number.parseFloat(style.paddingBottom) -
+    DIVIDER_PX
+  const sources = naturalHeight(body, 'sources')
+  const chats = naturalHeight(body, 'chats')
+  if (sources === null || chats === null) return null
+  return { total: Math.floor(total), sources, chats }
+}
+
+function naturalHeight(body: HTMLElement, id: RailSection): number | null {
+  const section = body.querySelector(`[data-section="${id}"]`)
+  const head = section?.querySelector('.rail-section-head')
+  const sectionBody = section?.querySelector('.rail-section-body')
+  const content = section?.querySelector('.rail-section-content')
+  if (!head || !sectionBody || !content) return null
+  const padding = getComputedStyle(sectionBody)
+  return Math.ceil(
+    head.getBoundingClientRect().height +
+      content.getBoundingClientRect().height +
+      Number.parseFloat(padding.paddingTop) +
+      Number.parseFloat(padding.paddingBottom),
   )
 }

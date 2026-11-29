@@ -71,3 +71,24 @@ export function parseSplit(raw: string | null): number {
   const value = raw === null ? Number.NaN : Number.parseFloat(raw)
   return Number.isFinite(value) && value > 0 && value < 1 ? value : SPLIT_DEFAULT
 }
+
+export type SectionHeights = { sources: number; chats: number }
+
+/**
+ * Pixel heights for two open sections, or null when both fit at their natural height (then
+ * Chats sits right under Sources). When they don't fit, a section shorter than its share of the
+ * split keeps its natural height and the other takes the rest; otherwise the split decides.
+ */
+export function sectionHeights(
+  split: number,
+  totalPx: number,
+  natural: SectionHeights,
+): SectionHeights | null {
+  if (natural.sources + natural.chats <= totalPx) return null
+  const share = Math.round(clampSplit(split, totalPx) * totalPx)
+  if (natural.sources <= share)
+    return { sources: natural.sources, chats: totalPx - natural.sources }
+  if (natural.chats <= totalPx - share)
+    return { sources: totalPx - natural.chats, chats: natural.chats }
+  return { sources: share, chats: totalPx - share }
+}

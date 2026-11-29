@@ -5,6 +5,7 @@ import {
   parseSections,
   parseSplit,
   SPLIT_DEFAULT,
+  sectionHeights,
   toggleSection,
   visibleSections,
 } from './railSections.logic.ts'
@@ -60,5 +61,29 @@ describe('split', () => {
     expect(parseSplit('0.3')).toBe(0.3)
     expect(parseSplit('2')).toBe(SPLIT_DEFAULT)
     expect(parseSplit('x')).toBe(SPLIT_DEFAULT)
+  })
+})
+
+describe('section heights', () => {
+  it('leaves both sections at their natural height when they fit', () => {
+    expect(sectionHeights(0.6, 800, { sources: 80, chats: 400 })).toBeNull()
+  })
+
+  it('gives a short section its natural height and the other the rest', () => {
+    expect(sectionHeights(0.6, 800, { sources: 80, chats: 1200 })).toEqual({
+      sources: 80,
+      chats: 720,
+    })
+    expect(sectionHeights(0.6, 800, { sources: 1200, chats: 100 })).toEqual({
+      sources: 700,
+      chats: 100,
+    })
+  })
+
+  it('splits by the ratio when both overflow their share', () => {
+    expect(sectionHeights(0.6, 800, { sources: 900, chats: 900 })).toEqual({
+      sources: 480,
+      chats: 320,
+    })
   })
 })

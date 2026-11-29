@@ -39,6 +39,15 @@
     flex: calc(1 - var(--rail-split)) 1 0;
   }
 
+  /* Both fit at their content's height: Chats sits right under Sources. */
+  .rail-body[data-fit="natural"] .rail-section[data-open] {
+    flex: none;
+  }
+
+  .rail-body[data-fit="natural"] .rail-section[data-section="chats"] {
+    border-top: 1px solid var(--line);
+  }
+
   .rail-section-head {
     flex-shrink: 0;
     display: flex;

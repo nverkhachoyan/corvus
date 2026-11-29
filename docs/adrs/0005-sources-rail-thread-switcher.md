@@ -26,7 +26,8 @@ design rules reserve for popovers.
   count and per-file change marks; folder: file count), and future kinds
   follow the same rule.
 - The rail has two collapsible sections, Sources and Chats. Above 820px they
-  open independently and share the height with a draggable split; in the
+  open independently, each at its content's height until they no longer
+  fit, then sharing the height with a draggable split; in the
   phone's rail drawer only one is open at a time. The learner picks what to
   look at; Sources comes first.
 - The chat title in the top bar is also a switcher (a popover, a bottom sheet

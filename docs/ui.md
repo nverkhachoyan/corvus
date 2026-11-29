@@ -95,11 +95,14 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
   two sections, **Sources** and **Chats**, then the footer. Hidden (`⌘B`), the
   top bar takes over a Show sidebar button; whether it is hidden is remembered.
   - Each section has a heading that opens or closes it (a chevron and its
-    name). Above 820px they open independently: with both open they share the
-    height, Sources taking 60% by default, and a hairline handle between them
-    moves the split (drag, arrow keys, double-click or Home to reset); with one
-    open it takes the whole height and a closed Chats heading sits at the foot
-    of the rail. In the phone's rail drawer only one is open at a time, and
+    name). Above 820px they open independently. With both open each takes its
+    content's height, so Chats sits right under a short source list; once they
+    no longer fit, a section shorter than its share keeps its height and the
+    other scrolls in the rest, and when both overflow they split the height,
+    Sources taking 60% by default, with a hairline handle between them that
+    moves the split (drag, arrow keys, double-click or Home to reset). With
+    one open it takes the whole height and a closed Chats heading sits at the
+    foot of the rail. In the phone's rail drawer only one is open at a time, and
     opening one closes the other. Which are open and the split are remembered.
     Each open section scrolls on its own. A closed heading keeps its signal:
     Sources shows the total `±N`, Chats the pulsing dot while a chat answers.
