@@ -3,13 +3,13 @@ import type { HTMLAttributes } from 'react'
 import { UNREACHABLE } from '../api/client.ts'
 import { stripRefRange } from '../api/files.ts'
 import { queryErrorMessage, useStatus } from '../api/status.ts'
-import { SourceTree } from '../features/sources/SourceTree.tsx'
 import type { ThemePreference } from '../lib/theme.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { registerLayoutFocusTarget, useLayoutStore } from '../state/layout.ts'
-import { getRoute, navigate } from '../state/route.ts'
+import { getRoute, navigate, useRoute } from '../state/route.ts'
 import { Hint } from '../ui/Hint.tsx'
 import { ThemeSwitch } from '../ui/ThemeSwitch.tsx'
+import { RailSections } from './RailSections.tsx'
 
 type RailProps = {
   railDrawerMode: boolean
@@ -26,6 +26,7 @@ export function Rail({
   resizeHandleProps,
   resizing,
 }: RailProps) {
+  const route = useRoute()
   const statusQuery = useStatus()
 
   const railOpen = useLayoutStore((s) => s.railOpen)
@@ -105,20 +106,24 @@ export function Rail({
         </div>
       </div>
 
-      <div className="rail-body">
-        <SourceTree
-          sources={sources}
-          loading={statusQuery.isPending}
-          offline={statusError === UNREACHABLE}
-          error={statusError}
-          activeRef={activeFileRef}
-          onOpenFile={openFile}
-          onManage={() => {
-            navigate({ view: 'sources' })
-            closeRail()
-          }}
-        />
-      </div>
+      <RailSections
+        exclusive={railDrawerMode}
+        sources={sources}
+        sourcesLoading={statusQuery.isPending}
+        offline={statusError === UNREACHABLE}
+        sourcesError={statusError}
+        activeFileRef={activeFileRef}
+        activeThreadId={route.view === 'chat' ? route.threadId : null}
+        onOpenFile={openFile}
+        onManageSources={() => {
+          navigate({ view: 'sources' })
+          closeRail()
+        }}
+        onSelectThread={(threadId) => {
+          navigate({ view: 'chat', threadId })
+          closeRail()
+        }}
+      />
 
       <div className="rail-footer">
         <div className="rail-footer-row">

@@ -225,14 +225,16 @@ describe('Chat streaming', () => {
     await expect.element(screen.getByText('Part 1…')).toBeVisible()
 
     // Leave for another chat
-    await screen.getByRole('button', { name: /switch chat/ }).click()
     await screen.getByRole('button', { name: /^Other chat/ }).click()
     await expect.element(screen.getByText('Idle chat.')).toBeVisible()
 
     // Come back to the running chat -> attaches via GET /api/threads/t1/turn
     // The switcher shows that the chat left behind is still answering.
     await screen.getByRole('button', { name: /switch chat \(a chat is answering\)/ }).click()
-    await screen.getByRole('button', { name: /^Running chat/ }).click()
+    await page
+      .getByRole('dialog', { name: 'Chats' })
+      .getByRole('button', { name: /^Running chat/ })
+      .click()
     await expect.element(screen.getByText('Keep running')).toBeVisible()
     expect(attachCalls).toBe(1)
 

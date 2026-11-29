@@ -13,8 +13,9 @@ reads (the sources and their files), and threads move behind the chat title.
 
 ## Fixed decisions
 
-- **Rail:** the wordmark, then **Sources**: one tree per source, then the
-  footer (theme switch, shortcuts). No thread list.
+- **Rail:** the wordmark, then **Sources**: one tree per source, then
+  **Chats** (see the follow-up below), then the footer (theme switch,
+  shortcuts).
 - **Source rows say what kind they are.** Each kind has its own icon and its
   own secondary line:
   - git repo: a branch icon, `id`, then `main 40a0210 ±3`. Files and folders
@@ -56,6 +57,13 @@ reads (the sources and their files), and threads move behind the chat title.
 - [x] Browser tests for the tree and the switcher; existing shell tests updated
 - [ ] `docs/ui.md` and `docs/design.md` updated; done test checked
 
+## Follow-up: rail sections (approved 2026-11-28)
+
+- [x] Sources and Chats as collapsible rail sections: independent with a
+      draggable split above 820px, one at a time in the phone drawer; open
+      state and split remembered; closed headings keep `±N` and the
+      answering dot. The title switcher stays.
+
 ## Done test
 
 At 1440, 1000 and 390px, in light and dark:
@@ -69,4 +77,6 @@ At 1440, 1000 and 390px, in light and dark:
 4. The chat title opens the switcher; picking a thread, renaming, deleting and
    New chat work; on a phone it is a bottom sheet reachable with a thumb.
 5. A chat answering in the background shows a dot on the switcher.
-6. `pnpm check` passes.
+6. Both rail sections open on a laptop with a working split; on a phone only
+   one opens at a time.
+7. `pnpm check` passes.

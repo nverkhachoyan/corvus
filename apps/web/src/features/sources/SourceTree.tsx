@@ -1,6 +1,6 @@
 import './source-tree.css'
 import type { ListEntryDto, SourceDto } from '@corvus/shared'
-import { ChevronRight, FileCode2, FileText, Folder, GitBranch, Settings2 } from 'lucide-react'
+import { ChevronRight, FileCode2, FileText, Folder, GitBranch } from 'lucide-react'
 import { type CSSProperties, type ReactNode, useMemo, useState } from 'react'
 import { useDirectory } from '../../api/files.ts'
 import { readStored, writeStored } from '../../lib/storage.ts'
@@ -32,7 +32,7 @@ type SourceTreeProps = {
   onManage: () => void
 }
 
-/** The rail's Sources section: one expandable file tree per source. */
+/** The body of the rail's Sources section: one expandable file tree per source. */
 export function SourceTree({
   sources,
   loading,
@@ -92,26 +92,7 @@ export function SourceTree({
     )
   }
 
-  return (
-    <section className="source-section" aria-labelledby="source-section-label">
-      <div className="source-section-head">
-        <h2 id="source-section-label" className="section-label source-section-label">
-          Sources
-        </h2>
-        <Hint label="Manage sources" side="bottom" align="end">
-          <button
-            type="button"
-            className="btn btn--ghost btn--icon source-section-btn"
-            aria-label="Manage sources"
-            onClick={onManage}
-          >
-            <Settings2 size={14} aria-hidden="true" />
-          </button>
-        </Hint>
-      </div>
-      {body}
-    </section>
-  )
+  return body
 }
 
 function SourceNode({

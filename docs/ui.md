@@ -76,22 +76,34 @@ produced or cites (right).
 ```
 ┌ rail 248 ─────────────┬ main ─────────────────────────┬ panel ─────────────────┐
 │ ◆ Corvus           [◧]│ title ▾ ⋯         [✎] [⌕] [▣] │ [Library 2] [main.c ×] │
-│ Sources            [⚙]│                               │ [+ Quiz] [+ Flashcards]│
+│ ▾ Sources          [⚙]│                               │ [+ Quiz] [+ Flashcards]│
 │ ▾ ⑂ sysprog main… ±1 ●│  chat or Review               │ ────────────────────── │
-│   ▸ ch5               │                               │ ☑ Ch.6 (v2)            │
-│   ▾ ch6             • │                               │   8 questions · 13%    │
-│     ▤ load_buf.c    M │  [composer]                   │ ▤ Ch.6 notes · 15 cards│
+│   ▾ ch6             • │                               │ ☑ Ch.6 (v2)            │
+│     ▤ load_buf.c    M │                               │   8 questions · 13%    │
+│ ───────────────────── │                               │ ▤ Ch.6 notes · 15 cards│
+│ ▾ Chats               │                               │                        │
+│   Today               │                               │                        │
+│    Quiz me on ch.6  ● │  [composer]                   │                        │
 │ ◐ ☀ ☾             [⌨] │                               │                        │
 └───────────────────────┴───────────────────────────────┴────────────────────────┘
 ```
 
-The rail shows what Corvus reads; chats sit behind the title
-([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
+The rail shows what Corvus reads, with the chats under it; the chat title
+also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
 
 - **Left rail (248px):** the "Corvus" wordmark and a Hide sidebar button, then
-  **Sources**, then the footer. Hidden (`⌘B`), the top bar takes over a Show
-  sidebar button; whether it is hidden is remembered.
-  - **Sources** has a section label and a Manage sources button (opens the
+  two sections, **Sources** and **Chats**, then the footer. Hidden (`⌘B`), the
+  top bar takes over a Show sidebar button; whether it is hidden is remembered.
+  - Each section has a heading that opens or closes it (a chevron and its
+    name). Above 820px they open independently: with both open they share the
+    height, Sources taking 60% by default, and a hairline handle between them
+    moves the split (drag, arrow keys, double-click or Home to reset); with one
+    open it takes the whole height and a closed Chats heading sits at the foot
+    of the rail. In the phone's rail drawer only one is open at a time, and
+    opening one closes the other. Which are open and the split are remembered.
+    Each open section scrolls on its own. A closed heading keeps its signal:
+    Sources shows the total `±N`, Chats the pulsing dot while a chat answers.
+  - **Sources** has a Manage sources button on its heading (opens the
     Sources page). Each source is a row that says what kind it is, by its icon
     and its secondary line: a git repository has a branch icon (in the accent
     colour), its id, `main 40a0210` and `±N` uncommitted in the warning colour;
@@ -109,6 +121,9 @@ The rail shows what Corvus reads; chats sit behind the title
     28px, 44px on touch screens.
   - With no sources the section is one `● Add a source` line; while the server
     can't be reached, one `● Server offline` line.
+  - **Chats** lists the chats newest first, the same list the title switcher
+    shows (below): day groups, a filter, rename and delete. Picking one
+    closes the rail drawer on a phone.
   - The footer holds the theme switch (System, Light, Dark) and, on screens
     with a keyboard, a keyboard shortcuts button (`?`).
 - **Top bar (48px):** on Chat, the title is the **chat switcher**: the chat's

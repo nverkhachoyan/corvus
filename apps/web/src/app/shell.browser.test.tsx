@@ -118,8 +118,11 @@ describe('Shell layout, shortcuts and Esc', () => {
     expect(window.location.hash).toBe('#/sources')
 
     // Chats are a bottom sheet from the top bar
-    await screen.getByRole('button', { name: 'Chats' }).click()
-    await screen.getByRole('button', { name: /^Chapter 6 review/ }).click()
+    await screen.getByRole('button', { name: 'Switch chat' }).click()
+    await page
+      .getByRole('dialog', { name: 'Chats' })
+      .getByRole('button', { name: /^Chapter 6 review/ })
+      .click()
     expect(window.location.hash).toBe('#/chat/t1')
   })
 
@@ -251,7 +254,6 @@ describe('Shell layout, shortcuts and Esc', () => {
     await expect.element(screen.getByText('read_all')).toBeVisible()
 
     // Switch to the second chat -> File tab closes and Library tab is active
-    await screen.getByRole('button', { name: /switch chat/ }).click()
     await screen.getByRole('button', { name: /^Second chat/ }).click()
     await expect.element(screen.getByText('Another chat message.')).toBeVisible()
     await expect.element(screen.getByRole('tab', { name: /io\.c/ })).not.toBeInTheDocument()

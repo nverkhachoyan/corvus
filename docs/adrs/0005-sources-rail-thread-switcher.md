@@ -25,9 +25,13 @@ design rules reserve for popovers.
   has its own icon and secondary line (git: branch, short HEAD, uncommitted
   count and per-file change marks; folder: file count), and future kinds
   follow the same rule.
-- Threads move into a switcher opened from the chat title in the top bar (a
-  popover, a bottom sheet below 820px). New chat moves to the top bar. Threads
-  stay; they are just no longer the main focus.
+- The rail has two collapsible sections, Sources and Chats. Above 820px they
+  open independently and share the height with a draggable split; in the
+  phone's rail drawer only one is open at a time. The learner picks what to
+  look at; Sources comes first.
+- The chat title in the top bar is also a switcher (a popover, a bottom sheet
+  below 820px), so chats are one tap away on a phone and with the rail
+  hidden. New chat moves to the top bar.
 - The Sources page stays as the place to add, re-index and remove sources.
 - `SourceDto.git` carries the uncommitted paths so the tree can mark them.
 
@@ -36,8 +40,10 @@ tab"); ADR-0004's structure and conventions are unchanged.
 
 ## Consequences
 
-- Recent threads are no longer visible at a glance; reaching one takes a click
-  on the title or `⌘K`.
+- Chats appear in two places, the rail section and the title switcher. They
+  serve different moments: browsing beside the files, and a quick jump.
+- Two scroll areas share the rail on wide screens; the phone avoids that by
+  showing one section at a time.
 - The tree takes over most of the file browser dialog's browsing role; the
   dialog stays for the Sources page, folder refs and Expand.
 - With many or large sources the rail may need a filter or "reveal open file";

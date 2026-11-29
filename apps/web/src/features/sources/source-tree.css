@@ -1,31 +1,4 @@
 @layer features {
-  .source-section {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .source-section-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 0 2px 8px;
-  }
-
-  .source-section-btn {
-    width: 26px;
-    height: 26px;
-    padding: 0;
-    color: var(--ink-3);
-  }
-
-  @media (pointer: coarse) {
-    .source-section-btn {
-      width: 40px;
-      height: 40px;
-    }
-  }
-
   .source-tree,
   .tree-list {
     list-style: none;

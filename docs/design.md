@@ -182,8 +182,8 @@ attempts    id, artifact_id, answers_json, score, created_at
 React 19 + Vite SPA in `apps/web`, built and served by `apps/server`, sharing
 API DTO types from `packages/shared`. Chat, Review (quizzes and flashcards),
 and Sources fill the main pane; a collapsible left rail shows each source as a
-file tree with its git status, chats are behind a switcher on the top bar's
-title, and a right panel holds the **Library** and the cited lines of an open
+file tree with its git status above a Chats section (the top bar's title also
+switches chats), and a right panel holds the **Library** and the cited lines of an open
 ref. See [ui.md](ui.md), [ADR-0004](adrs/0004-web-app-structure.md) and
 [ADR-0005](adrs/0005-sources-rail-thread-switcher.md).
 

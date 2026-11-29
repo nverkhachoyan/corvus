@@ -59,7 +59,7 @@ export function ThreadSwitcher({ activeThreadId, title }: ThreadSwitcherProps) {
     )
   const triggerClass =
     title !== undefined ? 'switcher-trigger' : 'btn btn--ghost btn--icon switcher-icon-trigger'
-  const triggerLabel = `${title !== undefined ? `${title}, switch chat` : 'Chats'}${
+  const triggerLabel = `${title !== undefined ? `${title}, switch chat` : 'Switch chat'}${
     elsewhereRunning ? ' (a chat is answering)' : ''
   }`
 
