@@ -1,18 +1,14 @@
-import { isRailDrawerViewport } from '../../app/breakpoints.ts'
 import { readStored, writeStored } from '../../lib/storage.ts'
 
 const WRAP_STORAGE_KEY = 'corvus.fileWrap'
 const MARKDOWN_VIEW_STORAGE_KEY = 'corvus.markdownView'
 
 /**
- * Soft-wrap long lines? Remembered once toggled; until then on for phones, where panning
- * sideways loses the line numbers and your place, and off on wider screens.
+ * Soft-wrap long lines? On until toggled, then remembered: panning sideways loses the line
+ * numbers and your place, and the rail's file view is narrow.
  */
 export function readWrapPref(): boolean {
-  const stored = readStored(WRAP_STORAGE_KEY)
-  if (stored === 'on') return true
-  if (stored === 'off') return false
-  return isRailDrawerViewport()
+  return readStored(WRAP_STORAGE_KEY) !== 'off'
 }
 
 export function writeWrapPref(wrap: boolean): void {

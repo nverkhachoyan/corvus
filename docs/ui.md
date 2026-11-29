@@ -248,8 +248,8 @@ A file opens in the rail too, in place of the tree
    whole leading folders when space is short, never cutting one mid-word) and
    five icon buttons, **Ask**, **Quiz**, **Cards**, **Wrap** and **Copy**
    (labels in tooltips). Wrap soft-wraps long lines under the text column; it
-   starts on below 820px (panning sideways on a phone loses the line numbers
-   and your place) and off above, and is remembered once toggled (ASCII
+   starts on everywhere (panning sideways loses the line numbers and your
+   place, and the rail is narrow) and is remembered once toggled (ASCII
    diagrams and tables need it off). A second, quiet line
    appears only when there is a range: `L6–10 · 5 lines cited` or `… selected`,
    with "Back to cited lines" and a clear button for a selection. Expand keeps
