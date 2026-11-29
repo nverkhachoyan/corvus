@@ -1,44 +1,38 @@
-import { Radio } from '@base-ui/react/radio'
-import { RadioGroup } from '@base-ui/react/radio-group'
-import type { ArtifactDto, AttemptDto, QuizQuestion } from '@corvus/shared'
-import { Check, X } from 'lucide-react'
-import { type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { ArtifactDto, QuizQuestion } from '@corvus/shared'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useSubmitAttempt } from '../../api/artifacts.ts'
 import { formatScore } from '../../lib/artifacts.ts'
 import {
   clearRun,
-  isRunComplete,
   loadRun,
   missedQuestionIndices,
   parseQuizRun,
-  plainSummary,
-  type QuizRun,
   readShufflePref,
   saveRun,
-  scoreAnswers,
-  splitLead,
-  startQuizRun,
   writeShufflePref,
 } from '../../lib/study.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
-import { Markdown } from '../../ui/Markdown.tsx'
+import { QuestionScreen } from './QuestionScreen.tsx'
+import {
+  answersToSubmitOnAdvance,
+  choiceKeyIndex,
+  createInitialQuizSession,
+  quizSessionReducer,
+  type SaveState,
+} from './quizRun.logic.ts'
+import { ResultsScreen } from './ResultsScreen.tsx'
 import {
   ArtifactDetails,
   BackButton,
-  Citations,
   enterIsHandled,
   isStudyKey,
   OptionSwitch,
   type RefProps,
-  ReviewRow,
   StaleNotice,
   StudyIntro,
-  StudyProgress,
   StudyScreen,
   useScreenFocus,
 } from './StudyChrome.tsx'
-
-const NO_SOURCES: readonly string[] = []
 
 type QuizStudyProps = RefProps & {
   artifact: ArtifactDto
@@ -51,36 +45,8 @@ type QuizStudyProps = RefProps & {
   onDelete: () => void
 }
 
-/** A finished set of answers to show: a run just completed, or a past attempt. */
-type Graded = {
-  order: number[]
-  answers: (number | null)[]
-  practice: boolean
-  /** Set when showing a stored attempt rather than the run just finished. */
-  attempt: AttemptDto | null
-}
-
-type View = { name: 'intro' } | { name: 'run' } | { name: 'results'; graded: Graded }
-
-type SaveState =
-  | { status: 'idle' | 'saving' | 'saved' }
-  | { status: 'error'; message: string; answers: (number | null)[] }
-
-/** `1`–`9` or `a`–`i` as a 0-based choice position. */
-function choiceKeyIndex(key: string): number | null {
-  if (/^[1-9]$/.test(key)) return Number(key) - 1
-  const lower = key.toLowerCase()
-  if (/^[a-i]$/.test(lower)) return lower.charCodeAt(0) - 97
-  return null
-}
-
 function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
-function withAnswer(run: QuizRun, choice: number | null): QuizRun {
-  const qi = run.order[run.pos]
-  return { ...run, answers: run.answers.map((a, i) => (i === qi ? choice : a)) }
 }
 
 export function QuizStudy({
@@ -98,10 +64,10 @@ export function QuizStudy({
   const artifactId = artifact.id
   const attempts = artifact.attempts
   const submitAttemptMutation = useSubmitAttempt(artifactId)
-  const [run, setRun] = useState<QuizRun | null>(() =>
-    loadRun(artifactId, (value) => parseQuizRun(value, questions)),
+  const [session, dispatch] = useReducer(quizSessionReducer, undefined, () =>
+    createInitialQuizSession(loadRun(artifactId, (value) => parseQuizRun(value, questions))),
   )
-  const [view, setView] = useState<View>({ name: 'intro' })
+  const { run, view } = session
   const [shuffle, setShuffle] = useState(() => readShufflePref('quiz'))
   const [save, setSave] = useState<SaveState>({ status: 'idle' })
 
@@ -123,16 +89,13 @@ export function QuizStudy({
   /** Bumped per run, so a save that settles late can't report into a newer run. */
   const runSeqRef = useRef(0)
 
-  const show = useCallback((next: View) => setView(next), [])
-
   const start = useCallback(
     (subset?: number[]) => {
       runSeqRef.current += 1
-      setRun(startQuizRun(questions, subset ? { subset, shuffle } : { shuffle }))
+      dispatch({ type: 'start', questions, shuffle, ...(subset ? { subset } : {}) })
       setSave({ status: 'idle' })
-      show({ name: 'run' })
     },
-    [questions, shuffle, show],
+    [questions, shuffle],
   )
 
   const submit = useCallback(
@@ -154,35 +117,17 @@ export function QuizStudy({
     [submitAttemptMutation.mutateAsync],
   )
 
-  const select = useCallback((choice: number) => {
-    setRun((r) => (r && !r.checked ? withAnswer(r, choice) : r))
-  }, [])
-
-  const check = useCallback(() => {
-    setRun((r) => {
-      if (!r || r.checked) return r
-      const qi = r.order[r.pos]
-      return qi !== undefined && r.answers[qi] !== null ? { ...r, checked: true } : r
-    })
-  }, [])
-
-  const dontKnow = useCallback(() => {
-    setRun((r) => (r && !r.checked ? { ...withAnswer(r, null), checked: true } : r))
-  }, [])
+  const select = useCallback((choice: number) => dispatch({ type: 'select', choice }), [])
+  const check = useCallback(() => dispatch({ type: 'check' }), [])
+  const dontKnow = useCallback(() => dispatch({ type: 'dont_know' }), [])
+  const resume = useCallback(() => dispatch({ type: 'resume' }), [])
+  const close = useCallback(() => dispatch({ type: 'close' }), [])
 
   const advance = useCallback(() => {
-    if (!run?.checked) return
-    if (isRunComplete(run)) {
-      setRun(null)
-      show({
-        name: 'results',
-        graded: { order: run.order, answers: run.answers, practice: run.practice, attempt: null },
-      })
-      if (!run.practice) void submit(run.answers)
-      return
-    }
-    setRun({ ...run, pos: run.pos + 1, checked: false })
-  }, [run, show, submit])
+    const answers = answersToSubmitOnAdvance(run)
+    dispatch({ type: 'advance' })
+    if (answers) void submit(answers)
+  }, [run, submit])
 
   const checkedNow = view.name === 'run' && run !== null && run.checked
 
@@ -231,13 +176,13 @@ export function QuizStudy({
         }
       } else if (view.name === 'intro' && event.key === 'Enter' && !enterIsHandled(event.target)) {
         event.preventDefault()
-        if (run) show({ name: 'run' })
+        if (run) resume()
         else start()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [view.name, run, select, check, advance, show, start])
+  }, [view.name, run, select, check, advance, resume, start])
 
   const lastAttempt = attempts[0] ?? null
   const lastMissed = useMemo(
@@ -258,7 +203,7 @@ export function QuizStudy({
         onCheck={check}
         onDontKnow={dontKnow}
         onAdvance={advance}
-        onClose={() => show({ name: 'intro' })}
+        onClose={close}
         {...refProps}
       />
     )
@@ -275,7 +220,7 @@ export function QuizStudy({
         setFocusTarget={setFocusTarget}
         onRetrySave={(answers) => void submit(answers)}
         onRetake={(missed) => start(missed)}
-        onDone={() => show({ name: 'intro' })}
+        onDone={close}
         {...refProps}
       />
     )
@@ -307,11 +252,7 @@ export function QuizStudy({
             >
               Start over
             </button>
-            <button
-              type="button"
-              className="study-btn study-btn--primary"
-              onClick={() => show({ name: 'run' })}
-            >
+            <button type="button" className="study-btn study-btn--primary" onClick={resume}>
               Resume
             </button>
           </>
@@ -370,15 +311,7 @@ export function QuizStudy({
                     type="button"
                     className="study-attempt"
                     onClick={() =>
-                      show({
-                        name: 'results',
-                        graded: {
-                          order: questions.map((_, i) => i),
-                          answers: attempt.answers,
-                          practice: false,
-                          attempt,
-                        },
-                      })
+                      dispatch({ type: 'show_attempt', questionCount: questions.length, attempt })
                     }
                   >
                     <span className="tabular">{formatScore(attempt.score, questions.length)}</span>
@@ -393,365 +326,5 @@ export function QuizStudy({
         </ArtifactDetails>
       </StudyIntro>
     </StudyScreen>
-  )
-}
-
-function QuestionScreen({
-  run,
-  questions,
-  bodyRef,
-  feedbackRef,
-  setFocusTarget,
-  onSelect,
-  onCheck,
-  onDontKnow,
-  onAdvance,
-  onClose,
-  sourceIds,
-  activeRef,
-  onSelectRef,
-}: RefProps & {
-  run: QuizRun
-  questions: QuizQuestion[]
-  bodyRef: RefObject<HTMLDivElement | null>
-  feedbackRef: RefObject<HTMLDivElement | null>
-  setFocusTarget: (el: HTMLElement | null) => void
-  onSelect: (choice: number) => void
-  onCheck: () => void
-  onDontKnow: () => void
-  onAdvance: () => void
-  onClose: () => void
-}) {
-  const promptId = useId()
-  const qi = run.order[run.pos]
-  const q = qi !== undefined ? questions[qi] : undefined
-  if (qi === undefined || !q) return null
-  const order = run.choiceOrders[qi] ?? q.choices.map((_, i) => i)
-  const chosen = run.answers[qi] ?? null
-  const verdict = !run.checked
-    ? null
-    : chosen === null
-      ? 'skipped'
-      : chosen === q.answer
-        ? 'right'
-        : 'wrong'
-  const answerText = q.choices[q.answer] ?? ''
-  const last = isRunComplete(run)
-
-  return (
-    <StudyScreen
-      label="Quiz"
-      bodyRef={bodyRef}
-      head={
-        <StudyProgress
-          done={run.pos + (run.checked ? 1 : 0)}
-          current={run.pos + 1}
-          total={run.order.length}
-          noun="Question"
-          onClose={onClose}
-        />
-      }
-      foot={
-        <>
-          {!run.checked && (
-            <button type="button" className="study-btn study-btn--quiet" onClick={onDontKnow}>
-              I don't know
-            </button>
-          )}
-          <button
-            type="button"
-            className="study-btn study-btn--primary"
-            disabled={!run.checked && chosen === null}
-            onClick={run.checked ? onAdvance : onCheck}
-          >
-            {run.checked ? (last ? 'See results' : 'Continue') : 'Check'}
-          </button>
-        </>
-      }
-    >
-      <p className="sr-only" aria-live="polite">
-        {verdict === 'right'
-          ? 'Correct.'
-          : verdict
-            ? `${verdict === 'wrong' ? 'Incorrect' : 'Skipped'}. The answer is: ${plainSummary(answerText)}`
-            : ''}
-      </p>
-      <div key={qi} className="study-question">
-        <div id={promptId} className="study-prompt" tabIndex={-1} ref={setFocusTarget}>
-          <Markdown
-            content={q.prompt}
-            sourceIds={sourceIds}
-            activeRef={activeRef}
-            onSelectRef={onSelectRef}
-          />
-        </div>
-        <RadioGroup
-          className="study-choices"
-          aria-labelledby={promptId}
-          value={chosen}
-          disabled={run.checked}
-          onValueChange={(next) => {
-            if (typeof next === 'number') onSelect(next)
-          }}
-        >
-          {order.map((ci) => {
-            const choice = q.choices[ci]
-            if (choice === undefined) return null
-            const state = !run.checked
-              ? null
-              : ci === q.answer
-                ? 'right'
-                : ci === chosen
-                  ? 'wrong'
-                  : 'dim'
-            return (
-              <Radio.Root
-                key={ci}
-                value={ci}
-                className={state ? `study-choice study-choice--${state}` : 'study-choice'}
-              >
-                <span className="study-choice-key" aria-hidden="true">
-                  {state === 'right' ? (
-                    <Check size={13} strokeWidth={3} />
-                  ) : state === 'wrong' ? (
-                    <X size={13} strokeWidth={3} />
-                  ) : null}
-                </span>
-                <Markdown
-                  className="markdown--inline study-choice-text"
-                  content={choice}
-                  sourceIds={NO_SOURCES}
-                  activeRef={null}
-                  onSelectRef={onSelectRef}
-                />
-                {/* After Check the ✓ and ✗ are icons only; say what they mean. */}
-                {state === 'right' && (
-                  <span className="sr-only">
-                    {ci === chosen ? ', your answer, correct' : ', correct answer'}
-                  </span>
-                )}
-                {state === 'wrong' && <span className="sr-only">, your answer, incorrect</span>}
-              </Radio.Root>
-            )
-          })}
-        </RadioGroup>
-        {verdict && (
-          <div className="study-feedback" ref={feedbackRef}>
-            <p className={`study-verdict study-verdict--${verdict}`}>
-              {verdict === 'right' && <Check size={18} strokeWidth={2.5} aria-hidden="true" />}
-              {verdict === 'wrong' && <X size={18} strokeWidth={2.5} aria-hidden="true" />}
-              <span>
-                {verdict === 'right'
-                  ? 'Correct'
-                  : verdict === 'wrong'
-                    ? 'Not quite'
-                    : "Here's the answer"}
-              </span>
-            </p>
-            <div className="study-explanation">
-              <Markdown
-                content={q.explanation}
-                sourceIds={sourceIds}
-                activeRef={activeRef}
-                onSelectRef={onSelectRef}
-              />
-            </div>
-            <Citations
-              refs={q.citations}
-              shownIn={q.explanation}
-              activeRef={activeRef}
-              onSelectRef={onSelectRef}
-            />
-          </div>
-        )}
-      </div>
-    </StudyScreen>
-  )
-}
-
-function ResultsScreen({
-  graded,
-  questions,
-  save,
-  bodyRef,
-  setFocusTarget,
-  onRetrySave,
-  onRetake,
-  onDone,
-  sourceIds,
-  activeRef,
-  onSelectRef,
-}: RefProps & {
-  graded: Graded
-  questions: QuizQuestion[]
-  save: SaveState
-  bodyRef: RefObject<HTMLDivElement | null>
-  setFocusTarget: (el: HTMLElement | null) => void
-  onRetrySave: (answers: (number | null)[]) => void
-  onRetake: (missed: number[]) => void
-  onDone: () => void
-}) {
-  const { correct, total, missed } = scoreAnswers(questions, graded.order, graded.answers)
-  const note = graded.attempt
-    ? `Attempt from ${formatRelativeTime(graded.attempt.createdAt)}`
-    : graded.practice
-      ? 'Practice round, not saved'
-      : null
-
-  return (
-    <StudyScreen
-      label="Quiz results"
-      bodyRef={bodyRef}
-      head={
-        graded.attempt ? (
-          <BackButton onBack={onDone} />
-        ) : (
-          <StudyProgress
-            done={total}
-            current={total}
-            total={total}
-            noun="Question"
-            onClose={onDone}
-          />
-        )
-      }
-      foot={
-        missed.length > 0 ? (
-          <>
-            <button type="button" className="study-btn study-btn--secondary" onClick={onDone}>
-              Done
-            </button>
-            <button
-              type="button"
-              className="study-btn study-btn--primary"
-              onClick={() => onRetake(missed)}
-            >
-              Retake {missed.length} missed
-            </button>
-          </>
-        ) : (
-          <button type="button" className="study-btn study-btn--primary" onClick={onDone}>
-            Done
-          </button>
-        )
-      }
-    >
-      <div className="study-score" tabIndex={-1} ref={setFocusTarget}>
-        <p className="study-score-value tabular">
-          {correct}
-          <span className="study-score-of">/{total}</span>
-        </p>
-        {correct === total && <p className="study-score-label">All correct</p>}
-        {note && <p className="study-score-note">{note}</p>}
-        {save.status === 'error' && (
-          <p className="study-score-error" role="alert">
-            Couldn't save this attempt ({save.message}).{' '}
-            <button type="button" className="link-button" onClick={() => onRetrySave(save.answers)}>
-              Try again
-            </button>
-          </p>
-        )}
-      </div>
-      <section className="study-review" aria-labelledby="study-review-title">
-        <h2 id="study-review-title" className="study-section-title">
-          Review
-        </h2>
-        <ol className="study-review-list">
-          {graded.order.map((qi) => {
-            const q = questions[qi]
-            if (!q) return null
-            return (
-              <ReviewItem
-                key={qi}
-                question={q}
-                chosen={graded.answers[qi] ?? null}
-                sourceIds={sourceIds}
-                activeRef={activeRef}
-                onSelectRef={onSelectRef}
-              />
-            )
-          })}
-        </ol>
-      </section>
-    </StudyScreen>
-  )
-}
-
-function ReviewItem({
-  question,
-  chosen,
-  sourceIds,
-  activeRef,
-  onSelectRef,
-}: RefProps & { question: QuizQuestion; chosen: number | null }) {
-  const right = chosen === question.answer
-  const chosenText = chosen !== null ? question.choices[chosen] : undefined
-  const answerText = question.choices[question.answer] ?? ''
-  const { lead, rest } = splitLead(question.prompt)
-  return (
-    <ReviewRow
-      summary={lead}
-      mark={
-        <span className={right ? 'study-mark study-mark--right' : 'study-mark study-mark--wrong'}>
-          {right ? (
-            <Check size={13} strokeWidth={3} aria-hidden="true" />
-          ) : (
-            <X size={13} strokeWidth={3} aria-hidden="true" />
-          )}
-          <span className="sr-only">
-            {right ? 'Correct' : chosen === null ? 'Skipped' : 'Incorrect'}:{' '}
-          </span>
-        </span>
-      }
-    >
-      {rest && (
-        <Markdown
-          content={rest}
-          sourceIds={NO_SOURCES}
-          activeRef={null}
-          onSelectRef={onSelectRef}
-        />
-      )}
-      {!right && (
-        <div className="study-answer study-answer--wrong">
-          <span className="study-answer-label">
-            {chosenText === undefined ? 'Skipped' : 'Your answer'}
-          </span>
-          {chosenText !== undefined && (
-            <Markdown
-              className="markdown--inline"
-              content={chosenText}
-              sourceIds={NO_SOURCES}
-              activeRef={null}
-              onSelectRef={onSelectRef}
-            />
-          )}
-        </div>
-      )}
-      <div className="study-answer study-answer--right">
-        <span className="study-answer-label">{right ? 'Your answer' : 'Answer'}</span>
-        <Markdown
-          className="markdown--inline"
-          content={answerText}
-          sourceIds={NO_SOURCES}
-          activeRef={null}
-          onSelectRef={onSelectRef}
-        />
-      </div>
-      <div className="study-explanation">
-        <Markdown
-          content={question.explanation}
-          sourceIds={sourceIds}
-          activeRef={activeRef}
-          onSelectRef={onSelectRef}
-        />
-      </div>
-      <Citations
-        refs={question.citations}
-        shownIn={question.explanation}
-        activeRef={activeRef}
-        onSelectRef={onSelectRef}
-      />
-    </ReviewRow>
   )
 }

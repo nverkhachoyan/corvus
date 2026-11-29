@@ -1,0 +1,147 @@
+import type { AttemptDto, QuizQuestion } from '@corvus/shared'
+import { isRunComplete, type QuizRun, startQuizRun } from '../../lib/study.ts'
+
+/** A finished set of answers to show: a run just completed, or a past attempt. */
+export type Graded = {
+  order: number[]
+  answers: (number | null)[]
+  practice: boolean
+  /** Set when showing a stored attempt rather than the run just finished. */
+  attempt: AttemptDto | null
+}
+
+export type QuizView = { name: 'intro' } | { name: 'run' } | { name: 'results'; graded: Graded }
+
+export type SaveState =
+  | { status: 'idle' | 'saving' | 'saved' }
+  | { status: 'error'; message: string; answers: (number | null)[] }
+
+export type QuizSessionState = {
+  readonly run: QuizRun | null
+  readonly view: QuizView
+}
+
+export type QuizSessionAction =
+  | {
+      readonly type: 'start'
+      readonly questions: readonly QuizQuestion[]
+      readonly shuffle: boolean
+      readonly subset?: readonly number[]
+      readonly rng?: () => number
+    }
+  | { readonly type: 'resume' }
+  | { readonly type: 'select'; readonly choice: number }
+  | { readonly type: 'check' }
+  | { readonly type: 'dont_know' }
+  | { readonly type: 'advance' }
+  | {
+      readonly type: 'show_attempt'
+      readonly questionCount: number
+      readonly attempt: AttemptDto
+    }
+  | { readonly type: 'close' }
+
+/** `1`–`9` or `a`–`i` as a 0-based choice position. */
+export function choiceKeyIndex(key: string): number | null {
+  if (/^[1-9]$/.test(key)) return Number(key) - 1
+  const lower = key.toLowerCase()
+  if (/^[a-i]$/.test(lower)) return lower.charCodeAt(0) - 97
+  return null
+}
+
+function withAnswer(run: QuizRun, choice: number | null): QuizRun {
+  const qi = run.order[run.pos]
+  return { ...run, answers: run.answers.map((a, i) => (i === qi ? choice : a)) }
+}
+
+export function createInitialQuizSession(savedRun: QuizRun | null): QuizSessionState {
+  return { run: savedRun, view: { name: 'intro' } }
+}
+
+export function quizSessionReducer(
+  state: QuizSessionState,
+  action: QuizSessionAction,
+): QuizSessionState {
+  switch (action.type) {
+    case 'start': {
+      const options = {
+        shuffle: action.shuffle,
+        ...(action.subset ? { subset: action.subset } : {}),
+        ...(action.rng ? { rng: action.rng } : {}),
+      }
+      return {
+        run: startQuizRun(action.questions, options),
+        view: { name: 'run' },
+      }
+    }
+
+    case 'resume':
+      return state.run ? { ...state, view: { name: 'run' } } : state
+
+    case 'select': {
+      const { run } = state
+      if (!run || run.checked) return state
+      return { ...state, run: withAnswer(run, action.choice) }
+    }
+
+    case 'check': {
+      const { run } = state
+      if (!run || run.checked) return state
+      const qi = run.order[run.pos]
+      if (qi === undefined || run.answers[qi] === null) return state
+      return { ...state, run: { ...run, checked: true } }
+    }
+
+    case 'dont_know': {
+      const { run } = state
+      if (!run || run.checked) return state
+      return { ...state, run: { ...withAnswer(run, null), checked: true } }
+    }
+
+    case 'advance': {
+      const { run } = state
+      if (!run?.checked) return state
+      if (isRunComplete(run)) {
+        return {
+          run: null,
+          view: {
+            name: 'results',
+            graded: {
+              order: run.order,
+              answers: run.answers,
+              practice: run.practice,
+              attempt: null,
+            },
+          },
+        }
+      }
+      return {
+        ...state,
+        run: { ...run, pos: run.pos + 1, checked: false },
+      }
+    }
+
+    case 'show_attempt':
+      return {
+        ...state,
+        view: {
+          name: 'results',
+          graded: {
+            order: Array.from({ length: action.questionCount }, (_, i) => i),
+            answers: action.attempt.answers,
+            practice: false,
+            attempt: action.attempt,
+          },
+        },
+      }
+
+    case 'close':
+      return { ...state, view: { name: 'intro' } }
+  }
+}
+
+/** Returns the answers to submit if advancing this run finishes a non-practice round. */
+export function answersToSubmitOnAdvance(run: QuizRun | null): (number | null)[] | null {
+  if (!run?.checked || !isRunComplete(run) || run.practice) return null
+  return run.answers
+}

@@ -214,7 +214,7 @@ in the same commit that finishes it.
       MessageActions. `useStickToBottom` handles the initial jump, following
       within 180px, and a smooth scroll on send. `ChatView` ends up under
       ~200 lines.
-- [ ] **24** `refactor(web): quiz run reducer and screens`.
+- [x] **24** `refactor(web): quiz run reducer and screens`.
       `quizRun.logic.ts` with tests. QuestionScreen, ResultsScreen and
       ReviewItem in their own files. The same for DeckStudy if it helps.
 - [ ] **25** `refactor(web): FilePanel pieces`. `lineSelection.logic.ts`

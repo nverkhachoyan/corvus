@@ -1,8 +1,6 @@
 import type { ArtifactDto, Flashcard } from '@corvus/shared'
-import { Check, RotateCcw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import {
-  againCards,
   type CardRating,
   clearRun,
   type DeckRun,
@@ -11,28 +9,22 @@ import {
   rateCurrentCard,
   readShufflePref,
   saveRun,
-  splitLead,
   startDeckRun,
   writeShufflePref,
 } from '../../lib/study.ts'
-import { Markdown } from '../../ui/Markdown.tsx'
+import { DeckCardScreen, DeckResultsScreen } from './DeckScreens.tsx'
 import {
   ArtifactDetails,
   BackButton,
-  Citations,
   enterIsHandled,
   isStudyKey,
   OptionSwitch,
   type RefProps,
-  ReviewRow,
   StaleNotice,
   StudyIntro,
-  StudyProgress,
   StudyScreen,
   useScreenFocus,
 } from './StudyChrome.tsx'
-
-const NO_SOURCES: readonly string[] = []
 
 type DeckStudyProps = RefProps & {
   artifact: ArtifactDto
@@ -148,191 +140,33 @@ export function DeckStudy({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [view, run, show, start, reveal, rate, step])
 
+  const refProps = { sourceIds, activeRef, onSelectRef }
+
   if (view === 'run' && run) {
-    const total = run.order.length
     if (run.done) {
-      const again = againCards(run)
-      const known = run.order.filter((ci) => run.ratings[ci] === 'known').length
       return (
-        <StudyScreen
-          label="Flashcards"
+        <DeckResultsScreen
+          run={run}
+          cards={cards}
           bodyRef={bodyRef}
-          head={
-            <StudyProgress done={total} current={total} total={total} noun="Card" onClose={leave} />
-          }
-          foot={
-            again.length > 0 ? (
-              <>
-                <button type="button" className="study-btn study-btn--secondary" onClick={leave}>
-                  Done
-                </button>
-                <button
-                  type="button"
-                  className="study-btn study-btn--primary"
-                  onClick={() => start(again)}
-                >
-                  Review {again.length} again
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="study-btn study-btn--secondary"
-                  onClick={() => start()}
-                >
-                  Start over
-                </button>
-                <button type="button" className="study-btn study-btn--primary" onClick={leave}>
-                  Done
-                </button>
-              </>
-            )
-          }
-        >
-          <div className="study-score" tabIndex={-1} ref={setFocusTarget}>
-            <p className="study-score-value tabular">
-              {known}
-              <span className="study-score-of">/{total}</span>
-            </p>
-            <p className="study-score-label">
-              {known === total ? 'You knew every card' : `You knew ${known} of ${total}`}
-            </p>
-          </div>
-          {again.length > 0 && (
-            <section className="study-review" aria-labelledby="study-again-title">
-              <h2 id="study-again-title" className="study-section-title">
-                To go over again
-              </h2>
-              <ol className="study-review-list">
-                {again.map((ci) => {
-                  const card = cards[ci]
-                  if (!card) return null
-                  const { lead, rest } = splitLead(card.front)
-                  return (
-                    <ReviewRow key={ci} summary={lead}>
-                      {rest && (
-                        <Markdown
-                          content={rest}
-                          sourceIds={NO_SOURCES}
-                          activeRef={null}
-                          onSelectRef={onSelectRef}
-                        />
-                      )}
-                      <Markdown
-                        content={card.back}
-                        sourceIds={sourceIds}
-                        activeRef={activeRef}
-                        onSelectRef={onSelectRef}
-                      />
-                      <Citations
-                        refs={card.citations}
-                        shownIn={card.back}
-                        activeRef={activeRef}
-                        onSelectRef={onSelectRef}
-                      />
-                    </ReviewRow>
-                  )
-                })}
-              </ol>
-            </section>
-          )}
-        </StudyScreen>
+          setFocusTarget={setFocusTarget}
+          onStart={start}
+          onLeave={leave}
+          {...refProps}
+        />
       )
     }
-
-    const ci = run.order[run.pos]
-    const card = ci !== undefined ? cards[ci] : undefined
-    if (ci === undefined || !card) return null
     return (
-      <StudyScreen
-        label="Flashcards"
+      <DeckCardScreen
+        run={run}
+        cards={cards}
         bodyRef={bodyRef}
-        head={
-          <StudyProgress
-            done={run.pos}
-            current={run.pos + 1}
-            total={total}
-            noun="Card"
-            onClose={leave}
-          />
-        }
-        foot={
-          run.revealed ? (
-            <>
-              <button
-                type="button"
-                className="study-btn study-btn--secondary study-btn--rate"
-                onClick={() => rate('again')}
-              >
-                <RotateCcw size={16} aria-hidden="true" className="study-rate-icon--again" />
-                <span>Again</span>
-              </button>
-              <button
-                type="button"
-                className="study-btn study-btn--secondary study-btn--rate"
-                onClick={() => rate('known')}
-              >
-                <Check
-                  size={17}
-                  strokeWidth={2.5}
-                  aria-hidden="true"
-                  className="study-rate-icon--known"
-                />
-                <span>Got it</span>
-              </button>
-            </>
-          ) : (
-            <button type="button" className="study-btn study-btn--primary" onClick={reveal}>
-              Show answer
-            </button>
-          )
-        }
-      >
-        <p className="sr-only" aria-live="polite">
-          {run.revealed ? 'Answer shown.' : ''}
-        </p>
-        <div key={ci} className={run.revealed ? 'study-card study-card--revealed' : 'study-card'}>
-          {!run.revealed && (
-            <button
-              type="button"
-              className="study-card-reveal"
-              tabIndex={-1}
-              // A tap target over the whole card; the footer's Show answer is the one AT hears.
-              aria-hidden="true"
-              onClick={reveal}
-            />
-          )}
-          <div
-            className="study-card-front"
-            tabIndex={-1}
-            ref={run.revealed ? undefined : setFocusTarget}
-          >
-            <Markdown
-              content={card.front}
-              sourceIds={sourceIds}
-              activeRef={activeRef}
-              onSelectRef={onSelectRef}
-            />
-          </div>
-          {run.revealed && (
-            <div className="study-card-back" tabIndex={-1} ref={setFocusTarget}>
-              <Markdown
-                content={card.back}
-                sourceIds={sourceIds}
-                activeRef={activeRef}
-                onSelectRef={onSelectRef}
-              />
-              <Citations
-                refs={card.citations}
-                shownIn={card.back}
-                activeRef={activeRef}
-                onSelectRef={onSelectRef}
-              />
-            </div>
-          )}
-        </div>
-      </StudyScreen>
+        setFocusTarget={setFocusTarget}
+        onReveal={reveal}
+        onRate={rate}
+        onLeave={leave}
+        {...refProps}
+      />
     )
   }
 
