@@ -307,16 +307,6 @@
     flex-shrink: 0;
   }
 
-  .breadcrumb-title {
-    font-weight: 600;
-    color: var(--ink);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    flex-shrink: 1;
-    min-width: 0;
-  }
-
   .breadcrumb {
     display: flex;
     align-items: center;

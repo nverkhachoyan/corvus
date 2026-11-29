@@ -1,13 +1,13 @@
 import { Toggle } from '@base-ui/react/toggle'
-import type { ThreadDto } from '@corvus/shared'
 import { Menu, PanelLeft, PanelRight, Search, SquarePen } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useDeleteThread, useRenameThread, useThreadDetail, useThreads } from '../api/threads.ts'
+import { useThreadDetail, useThreads } from '../api/threads.ts'
 import { ThreadMenu } from '../features/threads/ThreadMenu.tsx'
-import { confirm } from '../state/confirm.ts'
+import { ThreadSwitcher } from '../features/threads/ThreadSwitcher.tsx'
+import { useThreadActions } from '../features/threads/useThreadActions.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { registerLayoutFocusTarget, useLayoutStore } from '../state/layout.ts'
-import { formatRoute, getRoute, navigate, useRoute } from '../state/route.ts'
+import { formatRoute, navigate, useRoute } from '../state/route.ts'
 import { Hint } from '../ui/Hint.tsx'
 
 type TopBarProps = {
@@ -22,8 +22,7 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
 
   const threadsQuery = useThreads()
   const detailQuery = useThreadDetail(activeThreadId)
-  const renameThreadMutation = useRenameThread()
-  const deleteThreadMutation = useDeleteThread()
+  const { renameThread, deleteThread } = useThreadActions()
 
   const railOpen = useLayoutStore((s) => s.railOpen)
   const railCollapsed = useLayoutStore((s) => s.railCollapsed)
@@ -60,31 +59,7 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
     setRenaming(false)
     const next = renameValue.trim()
     if (!activeThreadId || !next || next === chatTitle) return
-    try {
-      await renameThreadMutation.mutateAsync({ id: activeThreadId, title: next })
-    } catch {
-      // onError already refetches the thread list.
-    }
-  }
-
-  async function handleDeleteThread(thread: ThreadDto): Promise<void> {
-    const confirmed = await confirm({
-      title: `Delete "${thread.title?.trim() || 'Untitled'}"?`,
-      description:
-        'This permanently deletes the conversation and its messages. Generated quizzes and decks stay in your library.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    })
-    if (!confirmed) return
-    try {
-      await deleteThreadMutation.mutateAsync(thread.id)
-      const current = getRoute()
-      if (current.view === 'chat' && current.threadId === thread.id) {
-        navigate({ view: 'chat', threadId: null })
-      }
-    } catch {
-      // onError already refetches the thread list.
-    }
+    await renameThread(activeThreadId, next)
   }
 
   return (
@@ -104,34 +79,19 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
           </button>
         ) : (
           railCollapsed && (
-            <>
-              <Hint label="Show sidebar" side="bottom" align="start">
-                <button
-                  ref={(el) => registerLayoutFocusTarget('railToggle', el)}
-                  type="button"
-                  className="btn btn--ghost btn--icon"
-                  aria-label="Show sidebar"
-                  aria-expanded={false}
-                  aria-controls="app-left-rail"
-                  onClick={() => collapseRail(false, true)}
-                >
-                  <PanelLeft size={16} aria-hidden="true" />
-                </button>
-              </Hint>
-              <Hint label="New chat" side="bottom">
-                <button
-                  type="button"
-                  className="btn btn--ghost btn--icon"
-                  aria-label="New chat"
-                  onClick={() => {
-                    navigate({ view: 'chat', threadId: null })
-                    closeRail()
-                  }}
-                >
-                  <SquarePen size={16} aria-hidden="true" />
-                </button>
-              </Hint>
-            </>
+            <Hint label="Show sidebar" side="bottom" align="start">
+              <button
+                ref={(el) => registerLayoutFocusTarget('railToggle', el)}
+                type="button"
+                className="btn btn--ghost btn--icon"
+                aria-label="Show sidebar"
+                aria-expanded={false}
+                aria-controls="app-left-rail"
+                onClick={() => collapseRail(false, true)}
+              >
+                <PanelLeft size={16} aria-hidden="true" />
+              </button>
+            </Hint>
           )
         )}
 
@@ -160,20 +120,32 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
               }}
             />
           ) : (
-            <span className="breadcrumb-title" title={chatTitle ?? undefined}>
-              {chatTitle ?? 'New chat'}
-            </span>
+            <ThreadSwitcher activeThreadId={activeThreadId} title={chatTitle ?? 'New chat'} />
           )}
         </nav>
         {activeThread && !renaming && (
           <ThreadMenu
             onRename={startTopBarRename}
-            onDelete={() => void handleDeleteThread(activeThread)}
+            onDelete={() => void deleteThread(activeThread)}
           />
         )}
       </div>
 
       <div className="top-bar-right">
+        {route.view !== 'chat' && <ThreadSwitcher activeThreadId={null} />}
+        <Hint label="New chat" side="bottom" align="end">
+          <button
+            type="button"
+            className="btn btn--ghost btn--icon"
+            aria-label="New chat"
+            onClick={() => {
+              navigate({ view: 'chat', threadId: null })
+              closeRail()
+            }}
+          >
+            <SquarePen size={16} aria-hidden="true" />
+          </button>
+        </Hint>
         <Hint label="Search chats, library and code (⌘K)" side="bottom" align="end">
           <button
             type="button"

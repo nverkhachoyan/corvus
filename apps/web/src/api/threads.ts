@@ -40,6 +40,10 @@ export function setThreadRunning(
   queryClient.setQueryData<ThreadDetailDto>(queryKeys.thread(threadId), (prev) =>
     prev ? { ...prev, thread: { ...prev.thread, running } } : prev,
   )
+  // The list too, so the switcher's dot shows a chat left running (and polling starts).
+  queryClient.setQueryData<ThreadDto[]>(queryKeys.threads, (prev) =>
+    prev?.map((t) => (t.id === threadId ? { ...t, running } : t)),
+  )
 }
 
 export function upsertThreadMessage(

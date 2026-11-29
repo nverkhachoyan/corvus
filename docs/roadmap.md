@@ -141,5 +141,5 @@ Plan in [plans/source-rail.md](plans/source-rail.md), decision in
 - [x] Plan, ADR-0005 and this milestone
 - [x] Server: uncommitted paths on `SourceDto.git`
 - [x] Web: source tree in the rail, each kind clearly marked
-- [ ] Web: thread switcher in the top bar
+- [x] Web: thread switcher in the top bar
 - [ ] Tests, `docs/ui.md` and `docs/design.md`; done test checked

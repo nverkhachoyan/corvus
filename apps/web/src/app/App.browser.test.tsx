@@ -22,8 +22,9 @@ describe('App smoke', () => {
     const screen = await render(<App />)
 
     await expect.element(screen.getByText('Corvus')).toBeVisible()
-    await expect.element(screen.getByText('Buffered I/O notes')).toBeVisible()
     await expect.element(screen.getByText('Where am I?')).toBeVisible()
+    await screen.getByRole('button', { name: 'New chat, switch chat' }).click()
+    await expect.element(screen.getByRole('button', { name: /^Buffered I\/O notes/ })).toBeVisible()
     expect(api.calls.some((c) => c.pathname === '/api/status')).toBe(true)
     expect(api.calls.some((c) => c.pathname === '/api/threads')).toBe(true)
     expect(api.calls.some((c) => c.pathname === '/api/artifacts')).toBe(true)

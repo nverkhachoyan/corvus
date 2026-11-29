@@ -1,17 +1,13 @@
-import type { ThreadDto } from '@corvus/shared'
-import { Bird, Keyboard, PanelLeftClose, SquarePen, X } from 'lucide-react'
+import { Bird, Keyboard, PanelLeftClose, X } from 'lucide-react'
 import type { HTMLAttributes } from 'react'
 import { UNREACHABLE } from '../api/client.ts'
 import { stripRefRange } from '../api/files.ts'
 import { queryErrorMessage, useStatus } from '../api/status.ts'
-import { useDeleteThread, useRenameThread, useThreads } from '../api/threads.ts'
 import { SourceTree } from '../features/sources/SourceTree.tsx'
-import { ThreadList } from '../features/threads/ThreadList.tsx'
 import type { ThemePreference } from '../lib/theme.ts'
-import { confirm } from '../state/confirm.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { registerLayoutFocusTarget, useLayoutStore } from '../state/layout.ts'
-import { getRoute, navigate, useRoute } from '../state/route.ts'
+import { getRoute, navigate } from '../state/route.ts'
 import { Hint } from '../ui/Hint.tsx'
 import { ThemeSwitch } from '../ui/ThemeSwitch.tsx'
 
@@ -30,11 +26,7 @@ export function Rail({
   resizeHandleProps,
   resizing,
 }: RailProps) {
-  const route = useRoute()
   const statusQuery = useStatus()
-  const threadsQuery = useThreads()
-  const renameThreadMutation = useRenameThread()
-  const deleteThreadMutation = useDeleteThread()
 
   const railOpen = useLayoutStore((s) => s.railOpen)
   const railCollapsed = useLayoutStore((s) => s.railCollapsed)
@@ -50,11 +42,6 @@ export function Rail({
   const statusError = statusQuery.error
     ? queryErrorMessage(statusQuery.error, 'Unable to reach Corvus server')
     : null
-  const threads = threadsQuery.data ?? []
-  const threadsError = threadsQuery.error
-    ? queryErrorMessage(threadsQuery.error, "Couldn't load chats.")
-    : null
-  const activeThreadId = route.view === 'chat' ? route.threadId : null
   const shownFile = fileViewRef ?? fileRef
   const activeFileRef = shownFile ? stripRefRange(shownFile) : null
 
@@ -66,30 +53,6 @@ export function Rail({
       return
     }
     openRef(ref)
-  }
-
-  async function handleRenameThread(threadId: string, title: string): Promise<void> {
-    await renameThreadMutation.mutateAsync({ id: threadId, title })
-  }
-
-  async function handleDeleteThread(thread: ThreadDto): Promise<void> {
-    const confirmed = await confirm({
-      title: `Delete "${thread.title?.trim() || 'Untitled'}"?`,
-      description:
-        'This permanently deletes the conversation and its messages. Generated quizzes and decks stay in your library.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    })
-    if (!confirmed) return
-    try {
-      await deleteThreadMutation.mutateAsync(thread.id)
-      const current = getRoute()
-      if (current.view === 'chat' && current.threadId === thread.id) {
-        navigate({ view: 'chat', threadId: null })
-      }
-    } catch {
-      // onError already refetches the thread list.
-    }
   }
 
   const railState = railDrawerMode
@@ -116,19 +79,6 @@ export function Rail({
           <span>Corvus</span>
         </span>
         <div className="rail-brand-actions">
-          <Hint label="New chat" side="bottom">
-            <button
-              type="button"
-              className="btn btn--ghost btn--icon"
-              aria-label="New chat"
-              onClick={() => {
-                navigate({ view: 'chat', threadId: null })
-                closeRail()
-              }}
-            >
-              <SquarePen size={16} aria-hidden="true" />
-            </button>
-          </Hint>
           {railDrawerMode ? (
             <button
               ref={(el) => registerLayoutFocusTarget('railClose', el)}
@@ -168,20 +118,6 @@ export function Rail({
             closeRail()
           }}
         />
-        <nav className="rail-threads" aria-label="Chats">
-          <ThreadList
-            threads={threads}
-            activeThreadId={activeThreadId}
-            loading={threadsQuery.isPending}
-            error={threadsError}
-            onSelectThread={(threadId) => {
-              navigate({ view: 'chat', threadId })
-              closeRail()
-            }}
-            onRenameThread={handleRenameThread}
-            onDeleteThread={(thread) => void handleDeleteThread(thread)}
-          />
-        </nav>
       </div>
 
       <div className="rail-footer">

@@ -52,7 +52,7 @@ reads (the sources and their files), and threads move behind the chat title.
 - [x] Server: uncommitted paths on `SourceDto.git`, with tests
 - [x] Web: source tree in the rail (`features/sources/SourceTree.tsx`,
       `sourceTree.logic.ts` with unit tests); git status lines leave the footer
-- [ ] Web: thread switcher in the top bar; thread list leaves the rail
+- [x] Web: thread switcher in the top bar; thread list leaves the rail
 - [ ] Browser tests for the tree and the switcher; existing shell tests updated
 - [ ] `docs/ui.md` and `docs/design.md` updated; done test checked
 
