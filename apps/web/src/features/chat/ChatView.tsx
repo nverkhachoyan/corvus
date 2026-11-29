@@ -1,3 +1,4 @@
+import './chat.css'
 import type { MessageDto } from '@corvus/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'

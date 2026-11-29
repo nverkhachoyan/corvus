@@ -234,7 +234,7 @@ in the same commit that finishes it.
       specificity.
 - [x] **28** shell (`app/shell.css`: rail, top bar, workspace, resize
       handles, drawers, backdrops)
-- [ ] **29** chat (`features/chat/chat.css`: messages, tool calls, streaming,
+- [x] **29** chat (`features/chat/chat.css`: messages, tool calls, streaming,
       ref chips, ref preview)
 - [ ] **30** composer and model picker
 - [ ] **31** side panel and library
