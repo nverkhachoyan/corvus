@@ -147,14 +147,14 @@ export function ChatView() {
 
   return (
     <section className="chat-view" aria-label="Chat">
-      {!isEmpty && <h1 className="sr-only">{threadTitle ?? 'Conversation'}</h1>}
+      {!isEmpty && <h1 className="sr-only">{threadTitle ?? 'Chat'}</h1>}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {turnAnnouncement(turn.state)}
       </div>
 
       <div className="chat-scroll" ref={scrollContainerRef}>
         <div className="chat-column">
-          {loading && <StateLine className="chat-state">Loading conversation…</StateLine>}
+          {loading && <StateLine className="chat-state">Loading chat…</StateLine>}
           {loadError && (
             <StateLine className="chat-state" error onRetry={() => void detailQuery.refetch()}>
               {loadError}

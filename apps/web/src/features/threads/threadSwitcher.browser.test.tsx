@@ -48,7 +48,7 @@ describe('Thread switcher', () => {
     await screen.getByRole('button', { name: 'Second chat, switch chat' }).click()
     await switcher.getByRole('button', { name: /^First chat/ }).hover()
     await switcher.getByRole('button', { name: 'Rename First chat' }).click()
-    const input = switcher.getByRole('textbox', { name: 'Rename conversation' })
+    const input = switcher.getByRole('textbox', { name: 'Rename chat' })
     await input.fill('Renamed chat')
     await userEvent.keyboard('{Enter}')
     await expect

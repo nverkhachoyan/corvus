@@ -50,6 +50,8 @@ lighter for legible text, and filled buttons use `--primary-fill`.
   are small sentence-case sans text in `--ink-3` (`.section-label`). No key
   chips in the chrome: shortcuts live in tooltips and the `?` sheet. Details
   that aren't needed to act sit behind a toggle or a hover, not in a strip.
+- **Words:** the UI says _chat_, never _thread_ or _conversation_ (those
+  stay in code and the API).
 - **Touch:** under `(pointer: coarse)` every control is at least 40–44px
   (ref chips inline in prose keep their line height and get a taller invisible
   hit area), and nothing needs hover. Hover fills apply only under
@@ -267,7 +269,7 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
      the tab resumes it from the cover. Leaving returns to the chat or page you
      were on before opening it.
 5. **Command palette (`⌘K`) and keyboard shortcuts (`?`).** `⌘K` opens a quick
-   switcher across threads, library items, actions, and live FTS5 trigram code
+   switcher across chats, library items, actions, and live FTS5 trigram code
    search across all registered sources. `?` opens the keyboard shortcut reference.
 6. **Generate dialog** (a Base UI dialog; a bottom sheet below 820px, with 44px
    choices and a full-width Generate at the bottom). With a mouse the topic box

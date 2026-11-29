@@ -10,7 +10,7 @@ import { shortRefLabel } from '../../lib/refs.ts'
 import type { ThemePreference } from '../../lib/theme.ts'
 import { formatShortAge } from '../../lib/time.ts'
 
-export type PaletteGroup = 'Code & notes' | 'Threads' | 'Library' | 'Actions'
+export type PaletteGroup = 'Code & notes' | 'Chats' | 'Library' | 'Actions'
 
 export type PaletteIconKind =
   | 'code'
@@ -120,7 +120,7 @@ export function buildPaletteItems(params: {
   for (const thread of matchedThreads) {
     list.push({
       id: `thread:${thread.id}`,
-      group: 'Threads',
+      group: 'Chats',
       title: thread.title?.trim() || 'Untitled',
       meta: formatShortAge(thread.updatedAt),
       icon: 'thread',
@@ -156,7 +156,7 @@ export function buildPaletteItems(params: {
       id: 'act:new-chat',
       group: 'Actions',
       title: 'New chat',
-      subtitle: 'Start a fresh conversation',
+      subtitle: 'Start a fresh chat',
       meta: 'Alt+N',
       icon: 'new-chat',
       command: { type: 'new-chat' },

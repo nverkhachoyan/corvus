@@ -173,11 +173,11 @@ describe('Chat streaming', () => {
     await expect.element(screen.getByText('Start a brand new thread')).toBeVisible()
     await expect.element(screen.getByText('Thinking…')).toBeVisible()
 
-    // URL changed to the created thread and never showed Loading conversation…
+    // URL changed to the created thread and never showed Loading chat…
     const created = api.threads[0]
     expect(created).toBeDefined()
     expect(window.location.hash).toBe(`#/chat/${created?.id}`)
-    expect(document.body.textContent).not.toContain('Loading conversation…')
+    expect(document.body.textContent).not.toContain('Loading chat…')
     expect(
       api.calls.some((c) => c.method === 'GET' && c.pathname === `/api/threads/${created?.id}`),
     ).toBe(false)

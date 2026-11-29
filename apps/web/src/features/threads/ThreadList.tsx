@@ -115,8 +115,8 @@ export function ThreadList({
           <input
             type="text"
             className="thread-filter-input"
-            placeholder="Filter threads…"
-            aria-label="Filter threads"
+            placeholder="Filter chats…"
+            aria-label="Filter chats"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />
@@ -136,7 +136,7 @@ export function ThreadList({
       {leading}
 
       {groups.length === 0 ? (
-        <p className="rail-empty">No matching threads.</p>
+        <p className="rail-empty">No matching chats.</p>
       ) : (
         <div className="thread-groups">
           {groups.map((group) => {
@@ -160,7 +160,7 @@ export function ThreadList({
                               ref={editInputRef}
                               type="text"
                               className="thread-edit-input"
-                              aria-label="Rename conversation"
+                              aria-label="Rename chat"
                               value={editValue}
                               maxLength={200}
                               onChange={(e) => setEditValue(e.target.value)}

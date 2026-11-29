@@ -96,7 +96,7 @@ describe('buildPaletteItems & groupPaletteItems', () => {
     })
 
     const groups = groupPaletteItems(items)
-    expect(groups.map((g) => g.label)).toEqual(['Threads', 'Library', 'Actions'])
+    expect(groups.map((g) => g.label)).toEqual(['Chats', 'Library', 'Actions'])
     expect(groups[0]?.entries).toHaveLength(5)
     expect(groups[1]?.entries).toHaveLength(4)
 
@@ -138,7 +138,7 @@ describe('buildPaletteItems & groupPaletteItems', () => {
     })
 
     const groups = groupPaletteItems(items)
-    expect(groups.map((g) => g.label)).toEqual(['Code & notes', 'Threads', 'Library'])
+    expect(groups.map((g) => g.label)).toEqual(['Code & notes', 'Chats', 'Library'])
     expect(groups[0]?.entries[0]?.item.snippet).toBe('allocate «memory»')
     expect(groups[1]?.entries).toHaveLength(8)
     expect(groups[2]?.entries).toHaveLength(8)

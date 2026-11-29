@@ -20,7 +20,7 @@ export function useThreadActions() {
     const confirmed = await confirm({
       title: `Delete "${thread.title?.trim() || 'Untitled'}"?`,
       description:
-        'This permanently deletes the conversation and its messages. Generated quizzes and decks stay in your library.',
+        'This permanently deletes the chat and its messages. Generated quizzes and decks stay in your library.',
       confirmLabel: 'Delete',
       destructive: true,
     })

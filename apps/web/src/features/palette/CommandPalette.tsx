@@ -236,7 +236,7 @@ export function CommandPalette({
               type="text"
               className="palette-input"
               placeholder="Search chats, library, code, or commands…"
-              aria-label="Search threads, library, code, and commands"
+              aria-label="Search chats, library, code, and commands"
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value)
@@ -250,7 +250,7 @@ export function CommandPalette({
           <div className="palette-body" ref={listRef} role="listbox" aria-label="Results">
             {grouped.length === 0 ? (
               <div className="palette-empty">
-                {searching ? 'Searching sources…' : 'No matching threads, files, or commands.'}
+                {searching ? 'Searching sources…' : 'No matching chats, files, or commands.'}
               </div>
             ) : (
               grouped.map((group) => (
