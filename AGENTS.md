@@ -46,3 +46,5 @@ pnpm dev
 - Small Conventional Commits (`feat(index): ...`, `docs: ...`).
 - Tick roadmap agenda items in the same commit that finishes them.
 - No AI attribution lines in commit messages.
+- Once a branch is fast-forwarded or merged into `main`, delete it (locally and
+  on the remote, if pushed) unless it is still needed for something else.
