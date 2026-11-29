@@ -1,9 +1,13 @@
 # Plan: restructure `apps/web`
 
+> **Done** (Milestone 4, 2026-11-28). Kept for history; the decisions live in
+> [ADR-0004](../adrs/0004-web-app-structure.md) and the current structure in
+> [design.md](../design.md#web). The [click list](#click-list-pick-what-the-commit-touched)
+> is still a useful manual regression pass.
+
 Working plan for the web restructure the author approved on 2026-11-28.
 Background and the reasons behind each choice:
-[research/web-architecture.md](../research/web-architecture.md). Tick each box
-in the same commit that finishes it.
+[research/web-architecture.md](../research/web-architecture.md).
 
 ## Fixed decisions
 
@@ -39,20 +43,20 @@ in the same commit that finishes it.
 
 ## Rules for every commit
 
-- [ ] Work on `main` in the main checkout. One concern per commit, using
-      Conventional Commits. No AI attribution lines. Don't push.
-- [ ] Behavior and visuals stay the same, unless this plan says otherwise.
-- [ ] `pnpm check` passes and `pnpm --filter @corvus/web build` passes.
-- [ ] Commits that touch CSS or move markup: the style snapshot diff is empty
-      (see below).
-- [ ] Update `docs/ui.md` and `docs/design.md` wherever they name a file or
-      structure that moved.
-- [ ] Tick this plan's box, and the roadmap item once its phase is finished.
-- [ ] Tell the author what to click (see the click list).
-- [ ] Bugs and ideas go in the summary or `docs/parking-lot.md`, never into a
-      refactor commit.
-- [ ] Never `git stash` in this checkout. Do file moves in one scripted step,
-      so the author's 5173 dev server is broken for a moment at most.
+- Work on `main` in the main checkout. One concern per commit, using
+  Conventional Commits. No AI attribution lines. Don't push.
+- Behavior and visuals stay the same, unless this plan says otherwise.
+- `pnpm check` passes and `pnpm --filter @corvus/web build` passes.
+- Commits that touch CSS or move markup: the style snapshot diff is empty
+  (see below).
+- Update `docs/ui.md` and `docs/design.md` wherever they name a file or
+  structure that moved.
+- Tick this plan's box, and the roadmap item once its phase is finished.
+- Tell the author what to click (see the click list).
+- Bugs and ideas go in the summary or `docs/parking-lot.md`, never into a
+  refactor commit.
+- Never `git stash` in this checkout. Do file moves in one scripted step,
+  so the author's 5173 dev server is broken for a moment at most.
 
 ## Verification harness (scratchpad, not committed)
 

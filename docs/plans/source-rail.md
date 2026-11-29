@@ -1,8 +1,11 @@
 # Plan: sources in the rail, threads in a switcher
 
-Working plan for the layout change the author approved on 2026-11-28. The
-decision is recorded in [ADR-0005](../adrs/0005-sources-rail-thread-switcher.md).
-Tick each box in the same commit that finishes it.
+> **Done** (Milestone 5, 2026-11-28). Kept for history; the decision lives in
+> [ADR-0005](../adrs/0005-sources-rail-thread-switcher.md) and the current
+> layout in [ui.md](../ui.md#layout). Files no longer open in the right panel
+> ([ADR-0007](../adrs/0007-files-open-in-the-rail.md)).
+
+Working plan for the layout change the author approved on 2026-11-28.
 
 ## Why
 
@@ -55,7 +58,7 @@ reads (the sources and their files), and threads move behind the chat title.
       `sourceTree.logic.ts` with unit tests); git status lines leave the footer
 - [x] Web: thread switcher in the top bar; thread list leaves the rail
 - [x] Browser tests for the tree and the switcher; existing shell tests updated
-- [ ] `docs/ui.md` and `docs/design.md` updated; done test checked
+- [x] `docs/ui.md` and `docs/design.md` updated; done test checked
 
 ## Follow-up: rail sections (approved 2026-11-28)
 
