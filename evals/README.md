@@ -1,8 +1,8 @@
 # Evals
 
 Real questions that define "works well". Each set targets one source repo and
-lists what a good answer must cite. They are run by hand in milestone 1 (search
-only) and by a script from milestone 2.
+lists what a good answer must cite. Milestone 1 ran the search side by hand;
+since milestone 2, `corvus eval` asks the agent each question.
 
 ## Format
 
@@ -19,6 +19,18 @@ questions:
 `cites` paths are relative to the source root and may use globs. Questions
 should be ones the author would actually ask; replace any that stop being true
 as the study repo moves on.
+
+## Running
+
+```sh
+pnpm corvus eval evals/sysprog.yaml [--provider <id>] [--only <id>]... \
+  [--out <report.md>] [--keep-threads]
+```
+
+Each question runs in a new chat. It passes when the answer cites at least one
+of its `cites` paths and, if `tool` is set, used that tool; a question with no
+`cites` is left for a human to judge. Each chat is deleted once judged (the
+report keeps the answer) unless `--keep-threads` is given.
 
 ## Sets
 
