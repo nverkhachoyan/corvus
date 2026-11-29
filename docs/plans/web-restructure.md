@@ -209,7 +209,7 @@ in the same commit that finishes it.
 - [x] **22** `refactor(web): model selection out of ChatView`
       (`useModelSelection`: provider, model, effort, fast mode, clamping,
       saved preferences).
-- [ ] **23** `refactor(web): message components and scroll hook`.
+- [x] **23** `refactor(web): message components and scroll hook`.
       UserMessage, AssistantMessage, LiveAnswer, ChatEmpty, ArtifactLinks,
       MessageActions. `useStickToBottom` handles the initial jump, following
       within 180px, and a smooth scroll on send. `ChatView` ends up under

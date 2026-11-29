@@ -1,120 +1,34 @@
-import type { ChatEvent, ProviderDto } from '@corvus/shared'
-import { Check, Copy, Layers, ListChecks, Pencil, RotateCw } from 'lucide-react'
+import type { MessageDto } from '@corvus/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { useThreadDetail, useThreads } from '../../api/threads.ts'
-import { savedArtifacts } from '../../lib/artifacts.ts'
-import { copyToClipboard } from '../../lib/clipboard.ts'
-import { modelNameForId } from '../../lib/prefs.ts'
-import { isParsedRef, splitRefs } from '../../lib/refs.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { useDraftStore } from '../../state/draft.ts'
 import { useLayoutStore } from '../../state/layout.ts'
-import { navigate, useRoute } from '../../state/route.ts'
-import { Hint } from '../../ui/Hint.tsx'
-import { Markdown } from '../../ui/Markdown.tsx'
+import { useRoute } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { isDirRef } from '../files/FileBrowserDialog.tsx'
+import { AssistantMessage } from './AssistantMessage.tsx'
+import { ChatEmpty } from './ChatEmpty.tsx'
 import { Composer } from './Composer.tsx'
-import { ToolCalls } from './ToolCalls.tsx'
+import { LiveAnswer } from './LiveAnswer.tsx'
 import {
   hasLiveTurnDraft,
   isTurnStreaming,
   turnAnnouncement,
   turnEvents,
-  turnTerminal,
   turnText,
 } from './turn.logic.ts'
+import { UserMessage } from './UserMessage.tsx'
 import { useModelSelection } from './useModelSelection.ts'
+import { useStickToBottom } from './useStickToBottom.ts'
 import { useTurn } from './useTurn.ts'
 
-const SUGGESTED_PROMPTS = [
-  'Where am I?',
-  'What did I do this week?',
-  'Review my latest code',
-  "Quiz me on this week's work",
-] as const
-
-function ArtifactLinks({
-  events,
-  onOpen,
-}: {
-  events: readonly ChatEvent[]
-  onOpen: (artifactId: string) => void
-}) {
-  const saved = savedArtifacts(events)
-  if (saved.length === 0) return null
-  return (
-    <div className="artifact-links">
-      {saved.map((a) => {
-        const Icon = a.kind === 'quiz' ? ListChecks : Layers
-        return (
-          <button key={a.id} type="button" className="artifact-link" onClick={() => onOpen(a.id)}>
-            <Icon size={16} aria-hidden="true" className="artifact-link-icon" />
-            <span className="artifact-link-title">{a.title ?? 'Untitled'}</span>
-            <span className="artifact-link-open">{a.kind === 'quiz' ? 'Take quiz' : 'Study'}</span>
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
-function formatAssistantTag(
-  model: string | null | undefined,
-  effort: string | null | undefined,
-  fastMode: boolean | undefined,
-  providers: readonly ProviderDto[],
-): string | null {
-  const parts: string[] = []
-  if (model) parts.push(modelNameForId(model, providers))
-  if (effort && effort !== 'default') parts.push(effort)
-  if (fastMode) parts.push('fast')
-  return parts.length > 0 ? parts.join(' · ') : null
-}
-
-function extractCitedRefs(content: string, sourceIds: readonly string[]): string[] {
-  if (sourceIds.length === 0 || content.length === 0) return []
-  const seen = new Set<string>()
-  const refs: string[] = []
-  for (const seg of splitRefs(content, sourceIds)) {
-    if (isParsedRef(seg) && !seen.has(seg.ref)) {
-      seen.add(seg.ref)
-      refs.push(seg.ref)
-    }
+function previousUserPrompt(messages: readonly MessageDto[], index: number): string | null {
+  for (let i = index - 1; i >= 0; i -= 1) {
+    if (messages[i]?.role === 'user') return messages[i]?.content ?? null
   }
-  return refs
-}
-
-function CopyActionButton({ text, label = 'Copy message' }: { text: string; label?: string }) {
-  const [copied, setCopied] = useState(false)
-  const timerRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-    }
-  }, [])
-
-  async function handleClick(): Promise<void> {
-    if (!(await copyToClipboard(text))) return
-    setCopied(true)
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-    timerRef.current = window.setTimeout(() => setCopied(false), 1500)
-  }
-
-  return (
-    <Hint label={copied ? 'Copied' : label} side="top">
-      <button
-        type="button"
-        className="msg-action-btn"
-        aria-label={copied ? 'Copied' : label}
-        onClick={() => void handleClick()}
-      >
-        {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
-      </button>
-    </Hint>
-  )
+  return null
 }
 
 export function ChatView() {
@@ -126,15 +40,12 @@ export function ChatView() {
   const sources = statusQuery.data?.sources ?? []
   const providers = statusQuery.data?.providers ?? []
   const sourceIds = useMemo(() => sources.map((s) => s.id), [sources])
-  const statusLoaded = statusQuery.isFetched
   const statusError = statusQuery.error
     ? queryErrorMessage(statusQuery.error, 'Unable to reach Corvus server')
     : null
 
-  const activeRef = useLayoutStore((s) => s.fileRef)
   const openRef = useLayoutStore((s) => s.openRef)
   const openFileBrowser = useDialogsStore((s) => s.openFileBrowser)
-  const openGenerate = useDialogsStore((s) => s.openGenerate)
   const draft = useDraftStore((s) => s.draft)
   const consumeDraft = useDraftStore((s) => s.consume)
 
@@ -146,15 +57,11 @@ export function ChatView() {
     [openFileBrowser, openRef],
   )
 
-  const onOpenArtifact = useCallback((artifactId: string) => {
-    navigate({ view: 'review', artifactId })
-  }, [])
-
   const detailQuery = useThreadDetail(threadId)
+  const detail = detailQuery.data
   const listedThread = threadId ? threadsQuery.data?.find((t) => t.id === threadId) : undefined
   const threadTitle = threadId
-    ? (detailQuery.data?.thread.title ??
-      (listedThread ? listedThread.title?.trim() || 'Untitled' : ''))
+    ? (detail?.thread.title ?? (listedThread ? listedThread.title?.trim() || 'Untitled' : ''))
     : null
   const loading = threadId !== null && detailQuery.isPending
   const loadError =
@@ -163,75 +70,52 @@ export function ChatView() {
       : null
 
   const [composerDraft, setComposerDraft] = useState<{ id: number; text: string } | null>(null)
+  const scrollOnSendRef = useRef<() => void>(() => {})
 
-  const messagesEndRef = useRef<HTMLDivElement | null>(null)
-  const scrollContainerRef = useRef<HTMLDivElement | null>(null)
-  const pendingInitialScrollRef = useRef(false)
-
-  const scrollToBottomIfNear = useCallback((force: boolean) => {
-    const container = scrollContainerRef.current
-    if (!container) return
-    const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight
-    if (force || distanceFromBottom < 180) {
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      messagesEndRef.current?.scrollIntoView({
-        behavior: force && !reducedMotion ? 'smooth' : 'auto',
-      })
-    }
-  }, [])
-
-  const turn = useTurn(threadId, {
-    onSendStart: () => requestAnimationFrame(() => scrollToBottomIfNear(true)),
-  })
-  const detail = detailQuery.data
+  const turn = useTurn(threadId, { onSendStart: () => scrollOnSendRef.current() })
   const modelSelection = useModelSelection({
     providers,
     threadId,
     thread: detail?.thread,
     isStreamingFor: turn.isStreamingFor,
   })
+
   const messages = threadId === null ? turn.pendingMessages : (detail?.messages ?? [])
   const streaming = isTurnStreaming(turn.state)
   const liveText = turnText(turn.state)
-  const liveEvents = turnEvents(turn.state)
-  const terminal = turnTerminal(turn.state)
+
+  const { scrollContainerRef, endRef, scrollOnSend } = useStickToBottom({
+    threadId,
+    loadedThreadId: detail?.thread.id ?? null,
+    messageCount: messages.length,
+    streaming,
+    liveText,
+    liveEventCount: turnEvents(turn.state).length,
+    isStreamingFor: turn.isStreamingFor,
+  })
+  scrollOnSendRef.current = scrollOnSend
 
   const attachRef = useRef(turn.attach)
   attachRef.current = turn.attach
-
   useEffect(() => {
-    if (turn.isStreamingFor(threadId) || threadId === null) return
-    pendingInitialScrollRef.current = true
-  }, [threadId, turn.isStreamingFor])
-
-  // Initial scroll and running-turn attach from query data.
-  useEffect(() => {
-    if (threadId === null || !detail || detail.thread.id !== threadId) return
-    if (detail.messages.length > 0 && pendingInitialScrollRef.current) {
-      pendingInitialScrollRef.current = false
-      messagesEndRef.current?.scrollIntoView({ behavior: 'auto' })
-    }
-    if (detail.thread.running && !turn.isBusy()) {
+    if (
+      threadId !== null &&
+      detail?.thread.id === threadId &&
+      detail.thread.running &&
+      !turn.isBusy()
+    ) {
       attachRef.current(threadId)
     }
   }, [threadId, detail, turn.isBusy])
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll after streamed text/tools/messages commit
-  useEffect(() => {
-    if (streaming || liveText.length > 0 || messages.length > 0) {
-      scrollToBottomIfNear(false)
-    }
-  }, [streaming, liveText, liveEvents.length, messages.length, scrollToBottomIfNear])
-
   const handleSend = useCallback(
-    (text: string) => {
-      return turn.send(text, {
+    (text: string) =>
+      turn.send(text, {
         provider: modelSelection.activeProvider?.id ?? null,
         model: modelSelection.model,
         effort: modelSelection.effort,
         fastMode: modelSelection.fastMode,
-      })
-    },
+      }),
     [
       modelSelection.activeProvider?.id,
       modelSelection.model,
@@ -240,6 +124,10 @@ export function ChatView() {
       turn.send,
     ],
   )
+
+  const handleEditPrompt = useCallback((text: string) => {
+    setComposerDraft({ id: Date.now(), text })
+  }, [])
 
   // Take each draft once the thread has loaded: send it, or put it in the composer.
   const consumedDraftIdRef = useRef<number | null>(null)
@@ -252,202 +140,65 @@ export function ChatView() {
   }, [draft, loading, handleSend, consumeDraft, turn.isBusy])
 
   const hasLiveDraft = hasLiveTurnDraft(turn.state)
-
   const canChat = providers.some((p) => p.available)
-  const noSources = statusLoaded && statusError === null && sourceIds.length === 0
+  const noSources = statusQuery.isFetched && statusError === null && sourceIds.length === 0
   const isEmpty = !loading && !loadError && messages.length === 0 && !hasLiveDraft
-
-  const liveAnnouncement = turnAnnouncement(turn.state)
 
   return (
     <section className="chat-view" aria-label="Chat">
       {!isEmpty && <h1 className="sr-only">{threadTitle ?? 'Conversation'}</h1>}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
-        {liveAnnouncement}
+        {turnAnnouncement(turn.state)}
       </div>
 
       <div className="chat-scroll" ref={scrollContainerRef}>
         <div className="chat-column">
           {loading && <StateLine className="chat-state">Loading conversation…</StateLine>}
-
           {loadError && (
             <StateLine className="chat-state" error onRetry={() => void detailQuery.refetch()}>
               {loadError}
             </StateLine>
           )}
-
           {isEmpty && (
-            <div className="chat-empty">
-              <h1 className="chat-empty-heading">Ask about your repo, notes, or latest work.</h1>
-              {noSources && (
-                <p className="chat-empty-note">
-                  No sources yet. <a href="#/sources">Add one</a> so Corvus has something to read.
-                </p>
-              )}
-              {canChat && !noSources && (
-                <ul className="prompt-list" aria-label="Suggested prompts">
-                  {SUGGESTED_PROMPTS.map((text) => (
-                    <li key={text}>
-                      <button
-                        type="button"
-                        className="prompt-chip"
-                        disabled={streaming}
-                        onClick={() => void handleSend(text)}
-                      >
-                        {text}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <ChatEmpty
+              canChat={canChat}
+              noSources={noSources}
+              streaming={streaming}
+              onSelectPrompt={(text) => void handleSend(text)}
+            />
           )}
-
-          {messages.map((message, index) => {
-            if (message.role === 'user') {
-              return (
-                <div key={message.id} className="message-row message-row--user">
-                  <div className="message-user-wrap">
-                    <div className="message-bubble message-bubble--user">{message.content}</div>
-                    <div className="message-actions message-actions--user">
-                      <CopyActionButton text={message.content} label="Copy prompt" />
-                      <Hint label="Edit in composer" side="top">
-                        <button
-                          type="button"
-                          className="msg-action-btn"
-                          aria-label="Edit prompt in composer"
-                          disabled={streaming}
-                          onClick={() =>
-                            setComposerDraft({ id: Date.now(), text: message.content })
-                          }
-                        >
-                          <Pencil size={12} aria-hidden="true" />
-                        </button>
-                      </Hint>
-                    </div>
-                  </div>
-                </div>
-              )
-            }
-
-            const prevUserPrompt = (() => {
-              for (let i = index - 1; i >= 0; i -= 1) {
-                const m = messages[i]
-                if (m?.role === 'user') return m.content
-              }
-              return null
-            })()
-            const citedRefs = extractCitedRefs(message.content, sourceIds)
-            const modelTag = formatAssistantTag(
-              message.model,
-              message.effort,
-              message.fastMode,
-              providers,
-            )
-
-            return (
-              <article key={message.id} className="message-row message-row--assistant">
-                <div className="message-card">
-                  <ToolCalls events={message.events} live={false} />
-                  {message.content.length > 0 ? (
-                    <Markdown
-                      content={message.content}
-                      sourceIds={sourceIds}
-                      activeRef={activeRef}
-                      onSelectRef={onSelectRef}
-                    />
-                  ) : (
-                    <p className="text-muted">No text in this answer.</p>
-                  )}
-                  <ArtifactLinks events={message.events} onOpen={onOpenArtifact} />
-                  <div className="message-footer">
-                    <div className="message-actions">
-                      {message.content.length > 0 && (
-                        <CopyActionButton text={message.content} label="Copy response" />
-                      )}
-                      {citedRefs.length > 0 && (
-                        <Hint label="Quiz on cited refs" side="top">
-                          <button
-                            type="button"
-                            className="msg-action-btn msg-action-btn--labeled"
-                            aria-label="Quiz on cited refs"
-                            onClick={() => openGenerate('quiz', citedRefs.slice(0, 6).join(', '))}
-                          >
-                            <ListChecks size={12} aria-hidden="true" />
-                            <span>Quiz</span>
-                          </button>
-                        </Hint>
-                      )}
-                      {prevUserPrompt && (
-                        <Hint label="Regenerate response" side="top">
-                          <button
-                            type="button"
-                            className="msg-action-btn"
-                            aria-label="Regenerate response"
-                            disabled={streaming}
-                            onClick={() => void handleSend(prevUserPrompt)}
-                          >
-                            <RotateCw size={12} aria-hidden="true" />
-                          </button>
-                        </Hint>
-                      )}
-                      {modelTag && <span className="message-model-tag">{modelTag}</span>}
-                    </div>
-                  </div>
-                </div>
-              </article>
-            )
-          })}
-
+          {messages.map((message, index) =>
+            message.role === 'user' ? (
+              <UserMessage
+                key={message.id}
+                message={message}
+                streaming={streaming}
+                onEdit={handleEditPrompt}
+              />
+            ) : (
+              <AssistantMessage
+                key={message.id}
+                message={message}
+                prevUserPrompt={previousUserPrompt(messages, index)}
+                sourceIds={sourceIds}
+                providers={providers}
+                streaming={streaming}
+                onSelectRef={onSelectRef}
+                onRegenerate={(prompt) => void handleSend(prompt)}
+              />
+            ),
+          )}
           {hasLiveDraft && (
-            <article className="message-row message-row--assistant">
-              <div className="message-card message-card--live">
-                <ToolCalls events={liveEvents} live={streaming} />
-
-                {liveText.length > 0 && (
-                  <Markdown
-                    content={liveText}
-                    sourceIds={sourceIds}
-                    activeRef={activeRef}
-                    onSelectRef={onSelectRef}
-                  />
-                )}
-
-                <ArtifactLinks events={liveEvents} onOpen={onOpenArtifact} />
-
-                {streaming && liveText.length === 0 && (
-                  <div className="streaming-indicator">
-                    <span className="streaming-dot" aria-hidden="true" />
-                    <span>Thinking…</span>
-                  </div>
-                )}
-
-                {terminal !== null && (
-                  <div
-                    className={
-                      terminal.status === 'failed'
-                        ? 'turn-status turn-status--failed'
-                        : 'turn-status turn-status--interrupted'
-                    }
-                    role={terminal.status === 'failed' ? 'alert' : 'status'}
-                  >
-                    {terminal.status === 'failed'
-                      ? `Failed${terminal.error ? `: ${terminal.error}` : ''}`
-                      : 'Stopped'}
-                  </div>
-                )}
-              </div>
-            </article>
+            <LiveAnswer turnState={turn.state} sourceIds={sourceIds} onSelectRef={onSelectRef} />
           )}
-
-          <div ref={messagesEndRef} />
+          <div ref={endRef} />
         </div>
       </div>
 
       <Composer
         streaming={streaming}
         providers={providers}
-        statusLoaded={statusLoaded}
+        statusLoaded={statusQuery.isFetched}
         statusError={statusError}
         selectedProviderId={modelSelection.providerId}
         selectedModel={modelSelection.model}
