@@ -182,6 +182,7 @@ describe('HTTP API (app.ts)', () => {
       branch: 'feature-status',
       head: headSha,
       uncommitted: 0,
+      changes: [],
     })
 
     const folderDto = status.sources.find((s) => s.id === 'folder-src')
@@ -191,6 +192,16 @@ describe('HTTP API (app.ts)', () => {
     expect(folderDto?.chunks).toBeGreaterThan(0)
     expect(folderDto?.watching).toBe(false)
     expect(folderDto?.git).toBeNull()
+
+    await writeFile(join(gitDir, 'hello.c'), 'int main() { return 1; }\n')
+    await mkdir(join(gitDir, 'ch6'))
+    await writeFile(join(gitDir, 'ch6', 'new.c'), 'int x;\n')
+    const dirty = (await (await app.request('/api/status')).json()) as StatusDto
+    const dirtyGit = dirty.sources.find((s) => s.id === 'git-src')?.git
+    expect(dirtyGit?.uncommitted).toBe(2)
+    expect(dirtyGit?.changes).toHaveLength(2)
+    expect(dirtyGit?.changes).toContainEqual({ path: 'ch6/', status: '??' })
+    expect(dirtyGit?.changes).toContainEqual({ path: 'hello.c', status: ' M' })
 
     db.close()
   })

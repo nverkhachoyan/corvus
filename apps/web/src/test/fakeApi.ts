@@ -118,7 +118,12 @@ export function makeSource(overrides: Partial<SourceDto> = {}): SourceDto {
     lastIndexedAt: '2026-11-28T10:00:00.000Z',
     files: 42,
     chunks: 210,
-    git: { branch: 'main', head: '40a0210', uncommitted: 1 },
+    git: {
+      branch: 'main',
+      head: '40a0210',
+      uncommitted: 1,
+      changes: [{ path: 'ch6/load_buf.c', status: ' M' }],
+    },
     watching: true,
     ...overrides,
   }
@@ -475,7 +480,10 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         rootPath: req.path,
         ignore: req.ignore ?? [],
         roles: req.roles ?? [],
-        git: req.kind === 'git' ? { branch: 'main', head: '0000000', uncommitted: 0 } : null,
+        git:
+          req.kind === 'git'
+            ? { branch: 'main', head: '0000000', uncommitted: 0, changes: [] }
+            : null,
       })
       state.sources.push(created)
       return jsonResponse(created, 201)

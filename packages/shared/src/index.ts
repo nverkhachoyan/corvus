@@ -44,6 +44,11 @@ export type SourceDto = {
     branch: string | null
     head: string | null
     uncommitted: number
+    /**
+     * Uncommitted paths with their two-letter porcelain status (` M`, `??`, `A `…), at
+     * most 500. An untracked folder is one entry ending in `/`.
+     */
+    changes: { path: string; status: string }[]
   } | null
   watching: boolean
 }

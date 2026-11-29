@@ -151,6 +151,9 @@ export function createApp(deps: AppDependencies): Hono {
     return results
   }
 
+  /** Most uncommitted paths a source DTO lists; `uncommitted` still counts them all. */
+  const SOURCE_CHANGES_LIMIT = 500
+
   async function buildSourceDto(record: SourceRecord): Promise<SourceDto> {
     const filesRow = deps.db
       .prepare('SELECT COUNT(DISTINCT path) AS count FROM chunks WHERE source_id = ?')
@@ -172,12 +175,14 @@ export function createApp(deps: AppDependencies): Hono {
           branch: branch ?? null,
           head: changes?.head ?? null,
           uncommitted: changes ? changes.uncommitted.length : 0,
+          changes: changes ? changes.uncommitted.slice(0, SOURCE_CHANGES_LIMIT) : [],
         }
       } catch {
         gitInfo = {
           branch: null,
           head: null,
           uncommitted: 0,
+          changes: [],
         }
       }
     }
