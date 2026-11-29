@@ -124,6 +124,7 @@ export function Rail({
         sourcesError={statusError}
         activeFileRef={activeFileRef}
         activeThreadId={route.view === 'chat' ? route.threadId : null}
+        newChatActive={route.view === 'chat' && route.threadId === null}
         onOpenFile={openFile}
         onAddSource={() => setAddSourceOpen(true)}
         onManageSources={() => {
@@ -132,6 +133,10 @@ export function Rail({
         }}
         onSelectThread={(threadId) => {
           navigate({ view: 'chat', threadId })
+          closeRail()
+        }}
+        onNewChat={() => {
+          navigate({ view: 'chat', threadId: null })
           closeRail()
         }}
       />

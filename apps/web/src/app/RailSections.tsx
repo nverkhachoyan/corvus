@@ -1,6 +1,6 @@
 import './rail-sections.css'
 import type { SourceDto } from '@corvus/shared'
-import { ChevronRight, Settings2 } from 'lucide-react'
+import { ChevronRight, Settings2, SquarePen } from 'lucide-react'
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -46,10 +46,13 @@ type RailSectionsProps = {
   sourcesError: string | null
   activeFileRef: string | null
   activeThreadId: string | null
+  /** The chat view is showing a new, unsaved chat. */
+  newChatActive: boolean
   onOpenFile: (ref: string) => void
   onManageSources: () => void
   onAddSource: () => void
   onSelectThread: (threadId: string) => void
+  onNewChat: () => void
 }
 
 /** The rail's Sources and Chats sections, opened independently, split by a drag handle. */
@@ -61,10 +64,12 @@ export function RailSections({
   sourcesError,
   activeFileRef,
   activeThreadId,
+  newChatActive,
   onOpenFile,
   onManageSources,
   onAddSource,
   onSelectThread,
+  onNewChat,
 }: RailSectionsProps) {
   const [sections, setSections] = useState(() =>
     parseSections(readStored(RAIL_SECTIONS_STORAGE_KEY)),
@@ -256,6 +261,17 @@ export function RailSections({
           onSelectThread={onSelectThread}
           onRenameThread={renameThread}
           onDeleteThread={(thread) => void deleteThread(thread)}
+          leading={
+            <button
+              type="button"
+              className="rail-new-chat"
+              aria-current={newChatActive ? 'page' : undefined}
+              onClick={onNewChat}
+            >
+              <SquarePen size={14} aria-hidden="true" />
+              <span>New chat</span>
+            </button>
+          }
         />
       </RailSectionFrame>
     </div>

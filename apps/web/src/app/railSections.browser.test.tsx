@@ -38,6 +38,22 @@ describe('Rail sections', () => {
     })
   })
 
+  it('starts a new chat from the Chats section', async () => {
+    await page.viewport(1440, 900)
+    install()
+    window.location.hash = '#/chat/t1'
+    const screen = await render(<App />)
+    const rail = screen.getByRole('complementary', { name: 'Navigation' })
+    const thread = rail.getByRole('button', { name: /^Chapter 6 review/ })
+    await expect.element(thread).toHaveAttribute('aria-current', 'page')
+
+    const newChat = rail.getByRole('button', { name: 'New chat' })
+    await expect.element(newChat).not.toHaveAttribute('aria-current')
+    await newChat.click()
+    await expect.element(newChat).toHaveAttribute('aria-current', 'page')
+    await expect.element(thread).not.toHaveAttribute('aria-current')
+  })
+
   it('lifts Chats up under a short source list', async () => {
     await page.viewport(1440, 900)
     install()

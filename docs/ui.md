@@ -133,8 +133,10 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
     dialog); while the server
     can't be reached, one `● Server offline` line.
   - **Chats** lists the chats newest first, the same list the title switcher
-    shows (below): day groups, a filter, rename and delete. Picking one
-    closes the rail drawer on a phone.
+    shows (below): day groups, a filter, rename and delete. Between the
+    filter and the newest chat sits a **New chat** row (a pen icon,
+    highlighted like the open chat while a new, unsaved chat is showing).
+    Picking a chat, or New chat, closes the rail drawer on a phone.
   - The footer holds the theme switch (System, Light, Dark) and, on screens
     with a keyboard, a keyboard shortcuts button (`?`).
 - **Top bar (48px):** on Chat, the title is the **chat switcher**: the chat's

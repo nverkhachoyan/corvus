@@ -166,4 +166,50 @@
       background: var(--primary);
     }
   }
+
+  .rail-new-chat {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--text-md);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    .rail-new-chat:hover {
+      background: var(--surface-3);
+    }
+  }
+
+  @media (pointer: coarse) {
+    .rail-new-chat {
+      min-height: 44px;
+      padding: 8px 10px;
+      font-size: var(--text-lg);
+    }
+  }
+
+  .rail-new-chat svg {
+    flex-shrink: 0;
+    color: var(--ink-2);
+  }
+
+  .rail-new-chat[aria-current="page"] {
+    background: var(--primary-soft);
+    border-color: var(--primary-line);
+    color: var(--primary);
+    font-weight: 500;
+  }
+
+  .rail-new-chat[aria-current="page"] svg {
+    color: var(--primary);
+  }
 }
