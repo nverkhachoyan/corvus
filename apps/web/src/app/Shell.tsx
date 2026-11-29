@@ -1,3 +1,4 @@
+import './shell.css'
 import type { ArtifactSummaryDto } from '@corvus/shared'
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import { useArtifacts, useDeleteArtifact } from '../api/artifacts.ts'

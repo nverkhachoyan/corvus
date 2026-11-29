@@ -232,7 +232,7 @@ in the same commit that finishes it.
       `(pointer: coarse)` and hover rule that sized a primitive from a feature;
       under layers, a feature rule now beats a primitive rule whatever its
       specificity.
-- [ ] **28** shell (`app/shell.css`: rail, top bar, workspace, resize
+- [x] **28** shell (`app/shell.css`: rail, top bar, workspace, resize
       handles, drawers, backdrops)
 - [ ] **29** chat (`features/chat/chat.css`: messages, tool calls, streaming,
       ref chips, ref preview)
