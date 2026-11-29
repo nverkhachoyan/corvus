@@ -14,6 +14,10 @@ ideas at the bottom of the right section with one line on why they matter.
 - **Podcasts:** a two-host script, then Gemini multi-speaker TTS, joined with
   ffmpeg. Needs a job queue because it takes minutes.
 - **PDF sources.**
+- **Bots:** named presets (instructions, source scope, model, suggested
+  prompts) that a chat starts from, so picking a bot sets how the agent
+  behaves; later perhaps memory carried across a bot's threads. Wait until
+  threads have been used in the source-rail layout.
 
 ## Maybe later
 
@@ -29,3 +33,5 @@ ideas at the bottom of the right section with one line on why they matter.
 - Swipe left / right to rate a flashcard, so a phone needs no button reach at all.
 - Select a line range by touch in the file viewer (Shift+click has no touch equivalent).
 - `corvus eval` cleans up or tags its threads, so eval runs don't crowd the thread list.
+- Reveal the open file in the source tree, and a filter over the tree, once sources grow.
+- Single-file source kinds (a Markdown file, later a PDF) with their own row in the source tree.

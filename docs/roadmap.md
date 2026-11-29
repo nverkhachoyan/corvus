@@ -129,3 +129,17 @@ verified at 1440, 1000, and 390px in light and dark; `App.tsx` is 20 lines;
 zero computed-style diffs across all 88 snapshots; Vitest unit and Playwright
 browser tests cover shell layout/focus/Esc, chat streaming, study flows, and
 file line selection.
+
+## Milestone 5: Sources in the rail
+
+Plan in [plans/source-rail.md](plans/source-rail.md), decision in
+[ADR-0005](adrs/0005-sources-rail-thread-switcher.md).
+
+**Done test:** the done test in `docs/plans/source-rail.md` passes at 1440,
+1000 and 390px in light and dark against the real study repo.
+
+- [x] Plan, ADR-0005 and this milestone
+- [ ] Server: uncommitted paths on `SourceDto.git`
+- [ ] Web: source tree in the rail, each kind clearly marked
+- [ ] Web: thread switcher in the top bar
+- [ ] Tests, `docs/ui.md` and `docs/design.md`; done test checked
