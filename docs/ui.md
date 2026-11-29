@@ -11,7 +11,7 @@ context, so only its look and a few patterns carried over. No code was copied.
 ## Tokens
 
 Two themes share one set of variables: light (below) and dark, which redefines
-every token in `styles.css`. The theme follows the system setting unless the
+every token in `styles/tokens.css`. The theme follows the system setting unless the
 rail footer's switch picks Light or Dark; that choice is kept in localStorage
 and applied in `index.html` before first paint. Components never hard-code a
 color; soft fills and borders have their own tokens (`--primary-line`,

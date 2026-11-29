@@ -75,16 +75,19 @@ export function Rail({
     }
   }
 
+  const railState = railDrawerMode
+    ? railOpen
+      ? 'drawer-open'
+      : 'drawer-closed'
+    : railCollapsed
+      ? 'collapsed'
+      : 'open'
+
   return (
     <aside
       id="app-left-rail"
-      className={[
-        'left-rail',
-        railOpen ? 'left-rail--open' : '',
-        railCollapsed ? 'left-rail--collapsed' : '',
-      ]
-        .filter(Boolean)
-        .join(' ')}
+      className="left-rail"
+      data-rail={railState}
       aria-label="Navigation"
       inert={railDrawerMode ? !railOpen : railCollapsed}
     >
@@ -177,11 +180,8 @@ export function Rail({
         <hr
           aria-label="Resize sidebar"
           {...resizeHandleProps}
-          className={
-            resizing
-              ? 'resize-handle resize-handle--right resize-handle--active rail-resize-handle'
-              : 'resize-handle resize-handle--right rail-resize-handle'
-          }
+          className="resize-handle resize-handle--right rail-resize-handle"
+          data-active={resizing ? 'true' : undefined}
         />
       </Hint>
     </aside>

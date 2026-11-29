@@ -59,11 +59,8 @@ export function SidePanel({
           <hr
             aria-label="Resize panel"
             {...resizeHandleProps}
-            className={
-              resizing
-                ? 'resize-handle resize-handle--left resize-handle--active'
-                : 'resize-handle resize-handle--left'
-            }
+            className="resize-handle resize-handle--left"
+            data-active={resizing ? 'true' : undefined}
           />
         </Hint>
       )}

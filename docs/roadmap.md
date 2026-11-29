@@ -120,5 +120,5 @@ selection.
 - [x] Phase C: server data on TanStack Query
 - [x] Phase D: UI state in zustand stores and split shell
 - [x] Phase E: large components and `*.logic.ts` splits
-- [ ] Phase F: co-located feature CSS in cascade layers; remove `styles.css`
+- [x] Phase F: co-located feature CSS in cascade layers; remove `styles.css`
 - [ ] Phase G: update `docs/design.md` and `docs/ui.md` and verify done test

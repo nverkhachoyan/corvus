@@ -179,15 +179,21 @@ export function Shell() {
     '--panel-width': `${panelResize.width}px`,
   } as CSSProperties
 
+  const railState = railDrawerMode
+    ? railOpen
+      ? 'drawer-open'
+      : 'drawer-closed'
+    : railCollapsed
+      ? 'collapsed'
+      : 'open'
+
   return (
     <div
-      className={[
-        'app-shell',
-        railResize.dragging || panelResize.dragging ? 'app-shell--resizing' : '',
-        route.view === 'review' ? 'app-shell--review' : '',
-      ]
-        .filter(Boolean)
-        .join(' ')}
+      className="app-shell"
+      data-view={route.view}
+      data-rail={railState}
+      data-panel={panelOpen ? 'open' : 'closed'}
+      data-resizing={railResize.dragging || panelResize.dragging ? 'true' : undefined}
       style={shellStyle}
     >
       {railOpen && railDrawerMode && (

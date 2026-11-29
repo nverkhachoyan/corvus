@@ -242,7 +242,7 @@ in the same commit that finishes it.
 - [x] **33** dialogs: generate, confirm, palette, shortcuts, chat menu
 - [x] **34** sources and the state line
 - [x] **35** study (cover, question, results, flashcard, landscape)
-- [ ] **36** `style(web): states as data attributes; remove styles.css`
+- [x] **36** `style(web): states as data attributes; remove styles.css`
       (`data-rail="collapsed|drawer-open"`, `data-panel`, `data-view`). Update
       ui.md's token note.
 

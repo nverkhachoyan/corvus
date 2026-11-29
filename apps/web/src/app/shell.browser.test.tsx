@@ -21,21 +21,19 @@ describe('Shell layout, shortcuts and Esc', () => {
     const rail = document.getElementById('app-left-rail')
     expect(rail).not.toBeNull()
     await expect.element(screen.getByRole('button', { name: 'Hide sidebar' })).toBeVisible()
-    expect(rail?.classList.contains('left-rail--collapsed')).toBe(false)
+    expect(rail?.dataset.rail).toBe('open')
 
     // Hide rail with Ctrl+B
     await userEvent.keyboard('{Control>}b{/Control}')
     await expect.element(screen.getByRole('button', { name: 'Show sidebar' })).toBeVisible()
-    expect(rail?.classList.contains('left-rail--collapsed')).toBe(true)
+    expect(rail?.dataset.rail).toBe('collapsed')
     expect(localStorage.getItem('corvus.rail')).toBe('collapsed')
 
     // Remount and confirm collapsed state persists
     await screen.unmount()
     const remounted = await render(<App />)
     await expect.element(remounted.getByRole('button', { name: 'Show sidebar' })).toBeVisible()
-    expect(
-      document.getElementById('app-left-rail')?.classList.contains('left-rail--collapsed'),
-    ).toBe(true)
+    expect(document.getElementById('app-left-rail')?.dataset.rail).toBe('collapsed')
 
     // Show rail again with Ctrl+B
     await userEvent.keyboard('{Control>}b{/Control}')

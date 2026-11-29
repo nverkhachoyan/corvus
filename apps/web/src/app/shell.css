@@ -22,12 +22,12 @@
 
   /* After .left-rail so it wins; below 820px the rail is a drawer and ignores it. */
   @media (min-width: 821px) {
-    .left-rail--collapsed {
+    .left-rail[data-rail="collapsed"] {
       display: none;
     }
   }
 
-  .app-shell--resizing * {
+  .app-shell[data-resizing] * {
     transition: none;
   }
 
@@ -65,7 +65,7 @@
   }
 
   .resize-handle:focus-visible::after,
-  .resize-handle--active::after {
+  .resize-handle[data-active]::after {
     background: var(--primary);
   }
 
@@ -139,7 +139,7 @@
         visibility 0s linear 150ms;
     }
 
-    .left-rail--open {
+    .left-rail[data-rail="drawer-open"] {
       transform: translateX(0);
       visibility: visible;
       transition:
@@ -426,7 +426,7 @@
 
   /* On a phone, Review has its own header; the app's top bar would only repeat it. */
   @media (max-width: 820px) {
-    .app-shell--review .top-bar {
+    .app-shell[data-view="review"] .top-bar {
       display: none;
     }
   }

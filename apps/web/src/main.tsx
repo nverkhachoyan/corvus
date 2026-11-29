@@ -8,7 +8,6 @@ import './styles/base.css'
 import './styles/primitives.css'
 import './styles/markdown.css'
 import './styles/syntax.css'
-import './styles.css'
 
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
