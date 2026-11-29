@@ -17,6 +17,10 @@ about your work and to generate quizzes and flashcards from it.
 - [Parking lot](docs/parking-lot.md): ideas nobody has asked to build yet.
 - [UI](docs/ui.md): web UI direction and conventions.
 - [ADRs](docs/adrs/): decisions that should not be re-argued casually.
+- [Plans](docs/plans/): working plans for milestones (finished ones kept for
+  history).
+- [Research](docs/research/): dated notes on how other projects solve a
+  problem, behind some ADRs.
 - [Evals](evals/): real questions that define "works well".
 
 ## Layout
@@ -25,9 +29,10 @@ about your work and to generate quizzes and flashcards from it.
 apps/server      Node process: sources, index, agent, generators, HTTP
 apps/web        React + Vite web UI
 packages/shared API contract shared by server and web
-docs/           vision, design, roadmap, ADRs
+docs/           vision, design, UI, roadmap, ADRs, plans, research
 evals/          question sets used to judge retrieval and answers
-data/           runtime state (gitignored): corvus.db, uploads
+scripts/        one-off scripts (such as importing a learn/ chapter as a guide)
+data/           runtime state (gitignored): corvus.db, uploads, guides
 ```
 
 ## Commands
