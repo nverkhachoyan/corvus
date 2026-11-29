@@ -32,5 +32,4 @@ ideas at the bottom of the right section with one line on why they matter.
 - `corvus quiz` / `corvus cards` in the terminal to take artifacts without the web UI.
 - Swipe left / right to rate a flashcard, so a phone needs no button reach at all.
 - Select a line range by touch in the file viewer (Shift+click has no touch equivalent).
-- `corvus eval` cleans up or tags its threads, so eval runs don't crowd the thread list.
 - Reveal the open file in the source tree, and a filter over the tree, once sources grow.

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { matchesGlob } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { parse } from 'yaml'
-import { createThread } from '../chat/threads.ts'
+import { createThread, deleteThread } from '../chat/threads.ts'
 import { runChatTurn } from '../chat/turn.ts'
 import type { ChatEvent, ChatProvider } from '../providers/index.ts'
 
@@ -16,7 +16,8 @@ export type EvalResult = {
   toolsUsed: string[]
   missing: string[]
   durationMs: number
-  threadId: string
+  /** The chat the question ran in, or null once it has been deleted. */
+  threadId: string | null
   answer: string
   error?: string
 }
@@ -95,7 +96,12 @@ export async function runEvalSet(
   db: DatabaseSync,
   provider: ChatProvider,
   set: EvalSet,
-  opts: { only?: string[]; onResult?: (r: EvalResult) => void } = {},
+  opts: {
+    only?: string[]
+    /** Keep each question's chat; by default it is deleted once judged (the report has the answer). */
+    keepThreads?: boolean
+    onResult?: (r: EvalResult) => void
+  } = {},
 ): Promise<EvalResult[]> {
   const results: EvalResult[] = []
   for (const question of set.questions) {
@@ -128,6 +134,10 @@ export async function runEvalSet(
         answer: '',
         error: err instanceof Error ? err.message : String(err),
       }
+    }
+    if (!opts.keepThreads) {
+      deleteThread(db, thread.id)
+      result = { ...result, threadId: null }
     }
     results.push(result)
     opts.onResult?.(result)

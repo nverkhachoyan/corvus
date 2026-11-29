@@ -2,8 +2,11 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { listThreads } from '../chat/threads.ts'
 import type { ChatEvent } from '../providers/index.ts'
-import { citedPaths, judge, loadEvalSet } from './run.ts'
+import type { ChatProvider, Detection } from '../providers/types.ts'
+import { openMemoryDb } from '../store/index.ts'
+import { citedPaths, judge, loadEvalSet, runEvalSet } from './run.ts'
 
 describe('citedPaths', () => {
   it('extracts paths from refs in prose, code spans and lists', () => {
@@ -58,5 +61,36 @@ describe('loadEvalSet', () => {
     const set = loadEvalSet(new URL('../../../../evals/sysprog.yaml', import.meta.url).pathname)
     expect(set.source).toBe('sysprog')
     expect(set.questions.length).toBeGreaterThan(5)
+  })
+})
+
+/** Answers every question with one cited line. */
+const answeringProvider: ChatProvider = {
+  id: 'fake',
+  label: 'Fake',
+  async listModels() {
+    return [{ id: 'default', label: 'Default' }]
+  },
+  async detect(): Promise<Detection> {
+    return { available: true, detail: 'fake' }
+  },
+  async *turn(): AsyncIterable<ChatEvent> {
+    yield { type: 'text', text: 'See `sysprog:a.md#L1`.' }
+    yield { type: 'done', status: 'completed' }
+  },
+}
+
+describe('runEvalSet', () => {
+  const set = { source: 'sysprog', questions: [{ id: 'q1', q: 'Where?', cites: ['a.md'] }] }
+
+  it("deletes each question's chat once judged, unless asked to keep them", async () => {
+    const db = openMemoryDb()
+    const [result] = await runEvalSet(db, answeringProvider, set)
+    expect(result).toMatchObject({ verdict: 'pass', threadId: null })
+    expect(listThreads(db)).toEqual([])
+
+    const [kept] = await runEvalSet(db, answeringProvider, set, { keepThreads: true })
+    expect(kept?.threadId).toEqual(expect.any(String))
+    expect(listThreads(db).map((t) => t.title)).toEqual(['eval: q1'])
   })
 })

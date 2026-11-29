@@ -48,7 +48,7 @@ Commands:
   chat [--provider <id>] [--model <id>] [--effort <level>] [--fast] [--thread <id>]
   threads [--limit <n>]
   providers
-  eval <set.yaml> [--provider <id>] [--only <id>]... [--out <report.md>]
+  eval <set.yaml> [--provider <id>] [--only <id>]... [--out <report.md>] [--keep-threads]
   mcp
   serve [--port <n>] [--host <h>] [--no-web]
   help`
@@ -971,7 +971,7 @@ async function runProviders(args: string[], io: CliIo): Promise<number> {
 
 async function runEval(args: string[], db: DatabaseSync, io: CliIo): Promise<number> {
   let parsed: {
-    values: { provider?: string; only?: string[]; out?: string }
+    values: { provider?: string; only?: string[]; out?: string; 'keep-threads'?: boolean }
     positionals: string[]
   }
   try {
@@ -981,6 +981,7 @@ async function runEval(args: string[], db: DatabaseSync, io: CliIo): Promise<num
         provider: { type: 'string' },
         only: { type: 'string', multiple: true },
         out: { type: 'string' },
+        'keep-threads': { type: 'boolean' },
       },
       allowPositionals: true,
     })
@@ -998,6 +999,7 @@ async function runEval(args: string[], db: DatabaseSync, io: CliIo): Promise<num
     const provider = await resolveProvider(io, parsed.values.provider)
     const results = await runEvalSet(db, provider, set, {
       ...(parsed.values.only ? { only: parsed.values.only } : {}),
+      keepThreads: parsed.values['keep-threads'] === true,
       onResult: (r) =>
         io.out(
           `${r.id}: ${r.verdict} (${(r.durationMs / 1000).toFixed(0)}s)${r.missing.length ? ` missing ${r.missing.join('; ')}` : ''}${r.error ? ` error: ${r.error}` : ''}`,
