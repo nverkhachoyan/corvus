@@ -105,7 +105,7 @@ Built since v1 without a milestone: Codex, Gemini and Grok harness providers
 with a provider picker, stale-provenance flags on artifacts, shuffled and
 missed-only retakes, and a rendered Markdown view in the file viewer.
 
-## Milestone 4: Web restructure
+## Milestone 4: Web restructure ✅
 
 Plan in [plans/web-restructure.md](plans/web-restructure.md), decisions in
 [ADR-0004](adrs/0004-web-app-structure.md).
@@ -121,4 +121,11 @@ selection.
 - [x] Phase D: UI state in zustand stores and split shell
 - [x] Phase E: large components and `*.logic.ts` splits
 - [x] Phase F: co-located feature CSS in cascade layers; remove `styles.css`
-- [ ] Phase G: update `docs/design.md` and `docs/ui.md` and verify done test
+- [x] Phase G: update `docs/design.md` and `docs/ui.md` and verify done test
+
+Done test passed 2026-11-28 against a database copy on 4322/5174: click list
+verified at 1440, 1000, and 390px in light and dark; `App.tsx` is 20 lines;
+`styles.css` is removed with every co-located stylesheet under 500 lines and
+zero computed-style diffs across all 88 snapshots; Vitest unit and Playwright
+browser tests cover shell layout/focus/Esc, chat streaming, study flows, and
+file line selection.

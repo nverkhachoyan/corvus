@@ -177,16 +177,54 @@ provenance  artifact_id, source_id, path, version
 attempts    id, artifact_id, answers_json, score, created_at
 ```
 
-## Web (milestone 2)
+## Web
 
-React + Vite, built and served by the server. Chat and Review (take a quiz,
-flip cards) fill the main pane, with a right panel holding the **Library**
-(artifacts) and the cited lines of an open ref; the rail switches between
-threads and sources, and a Sources page adds and removes them. See
-[ui.md](ui.md).
+React 19 + Vite SPA in `apps/web`, built and served by `apps/server`, sharing
+API DTO types from `packages/shared`. Chat, Review (quizzes and flashcards),
+and Sources fill the main pane; a collapsible left rail lists threads and
+source git status, and a right panel holds the **Library** and the cited lines
+of an open ref. See [ui.md](ui.md) and [ADR-0004](adrs/0004-web-app-structure.md).
 
-A `packages/shared` workspace for zod schemas and API types is created when the
-web app first needs them.
+- **Folders (`apps/web/src/`):**
+  - `app/` — `App.tsx` (providers only), `Shell.tsx`, `Rail.tsx`, `TopBar.tsx`,
+    `DialogHost.tsx`, `queryClient.ts`, `breakpoints.ts`, and the single global
+    shortcut listener (`useShortcuts.ts`, `shortcuts.logic.ts`).
+  - `api/` — `client.ts`, `sse.ts`, key factory (`keys.ts`), and TanStack Query
+    hooks per resource (`status.ts`, `threads.ts`, `artifacts.ts`, `files.ts`,
+    `search.ts`, `sources.ts`).
+  - `state/` — small zustand stores for UI state (`layout.ts`, `dialogs.ts`,
+    `confirm.ts`, `draft.ts`) and an external store for hash routes (`route.ts`).
+  - `features/` — one folder per domain (`chat/`, `threads/`, `files/`,
+    `library/`, `review/`, `sources/`, `palette/`), each holding its
+    components, hooks, co-located CSS, and pure `*.logic.ts` modules.
+  - `ui/` — shared primitives (`Markdown`, `HighlightedCode`, `Hint`,
+    `StateLine`, `ConfirmDialog`, `ThemeSwitch`).
+  - `styles/` — layered base sheets (`tokens.css`, `base.css`,
+    `primitives.css`, `markdown.css`, `syntax.css`).
+  - `lib/` — pure utilities (`refs.ts`, `study.ts`, `prefs.ts`, `highlight.ts`,
+    `mdx.ts`, `time.ts`, `artifacts.ts`, `resize.ts`, `storage.ts`, `theme.ts`,
+    `clipboard.ts`).
+  - `test/` — browser test setup and typed fake `fetch` router (`fakeApi.ts`).
+- **Data and state:** server data flows through TanStack Query 5
+  (`networkMode: 'always'`, `retry: false`, `refetchOnWindowFocus: false`
+  except status and threads; polling pauses in hidden tabs). Streaming chat
+  turns use a pure reducer over `TurnStreamEvent` (`features/chat/turn.logic.ts`)
+  wrapped in `useTurn.ts`, writing completed messages into the thread detail
+  cache (`staleTime: Infinity`) and detaching without cancelling the server
+  turn when switching threads. UI state lives in zustand stores (`layout`,
+  `dialogs`, `confirm`, `draft`), persisting existing `corvus.*` localStorage
+  keys directly; routing stays hash-based (`#/chat/:id`, `#/review/:id`,
+  `#/sources`) through `useSyncExternalStore`.
+- **Styles:** plain CSS co-located beside components in
+  `@layer tokens, base, primitives, features;` (with
+  `@media (prefers-reduced-motion: reduce)` unlayered). Each element's
+  breakpoint, `(pointer: coarse)`, and `(hover: hover)` rules sit beside its
+  base rule; shell states use `data-*` attributes (`data-rail`, `data-panel`,
+  `data-view`, `data-resizing`, `data-active`).
+- **Tests:** two Vitest projects (`apps/web/vitest.config.ts`): `unit` in Node
+  (`*.test.ts`, including pure `*.logic.test.ts` suites) and `browser` in
+  Playwright Chromium (`*.browser.test.tsx`, covering shell layout/focus/Esc,
+  chat streaming, study flows, and file line selection against `test/fakeApi.ts`).
 
 ## Configuration
 

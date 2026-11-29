@@ -71,7 +71,7 @@ in the same commit that finishes it.
       a file and a selected range; panel drawer open (1000); rail drawer open
       (390); file browser; generate dialog; command palette; shortcuts; Sources;
       quiz cover, question after Check, and results; deck card revealed.
-- [ ] Take the baseline before commit 7 and again before phase F. Compare
+- [x] Take the baseline before commit 7 and again before phase F. Compare
       after each relevant commit with `diff -r` and expect no output. Re-take
       the baseline only on purpose, and say so.
 
@@ -252,7 +252,7 @@ file over ~600 lines.
 
 ## Phase G
 
-- [ ] **37** `docs: web structure in design.md and ui.md; milestone done`.
+- [x] **37** `docs: web structure in design.md and ui.md; milestone done`.
       Rewrite the design.md "Web" section (folders, data and state, styles,
       tests). Run the done test by hand and record it in the roadmap.
 
