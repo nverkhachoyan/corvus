@@ -7,11 +7,11 @@ import { describe, expect, it } from 'vitest'
 import { migrate, openDb, openMemoryDb } from './index.ts'
 
 describe('store', () => {
-  it('fresh migrate sets user_version to 6', () => {
+  it('fresh migrate sets user_version to 7', () => {
     const db = new DatabaseSync(':memory:')
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(6)
+    expect(row.user_version).toBe(7)
     db.close()
   })
 
@@ -20,7 +20,7 @@ describe('store', () => {
     migrate(db)
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(6)
+    expect(row.user_version).toBe(7)
     db.close()
   })
 
@@ -61,6 +61,68 @@ describe('store', () => {
     }
   })
 
+  it('0007 retitles chats still named after a first message that saved a deck', () => {
+    const oldDir = mkdtempSync(join(tmpdir(), 'corvus-migrations-'))
+    try {
+      const realDir = new URL('./migrations/', import.meta.url)
+      for (let n = 1; n <= 6; n++) {
+        const name = [
+          '0001-initial.sql',
+          '0002-thread-providers.sql',
+          '0003-models.sql',
+          '0004-effort-fast.sql',
+          '0005-artifact-threads.sql',
+          '0006-file-sources.sql',
+        ][n - 1]
+        if (name) copyFileSync(new URL(name, realDir), join(oldDir, name))
+      }
+      const db = new DatabaseSync(':memory:')
+      migrate(db, pathToFileURL(`${oldDir}/`))
+      const ask = 'Make a flashcard deck on sysprog:exercises/chapter06/README.md.'
+      const thread = db.prepare('INSERT INTO threads (id, title, created_at) VALUES (?, ?, ?)')
+      const message = db.prepare(
+        "INSERT INTO messages (thread_id, role, content, created_at) VALUES (?, 'user', ?, ?)",
+      )
+      const artifact = db.prepare(
+        "INSERT INTO artifacts (id, kind, title, scope_json, payload_json, model, created_at, thread_id) VALUES (?, 'flashcards', ?, '{}', '{}', 'm', ?, ?)",
+      )
+      // Still auto-titled, deck saved in the first turn: retitled (and cut like any title).
+      thread.run('e', 'Make a flashcard deck on…', 't0')
+      message.run('e', ask, '2026-11-28T06:00:00Z')
+      artifact.run('d4', 'Short deck', '2026-11-28T06:01:00Z', 'e')
+      // An older title cut at 60 characters with no ellipsis.
+      thread.run('a', ask.slice(0, 60), 't0')
+      message.run('a', ask, '2026-11-28T06:00:00Z')
+      artifact.run(
+        'd1',
+        'Chapter 6 notes: indirect blocks, disks, volumes, extents, superblocks',
+        '2026-11-28T06:01:00Z',
+        'a',
+      )
+      // Renamed by hand: left alone.
+      thread.run('b', 'My deck chat', 't0')
+      message.run('b', ask, '2026-11-28T06:00:00Z')
+      artifact.run('d2', 'Deck two', '2026-11-28T06:01:00Z', 'b')
+      // The deck came from a later turn: left alone.
+      thread.run('c', 'Hello', 't0')
+      message.run('c', 'Hello', '2026-11-28T06:00:00Z')
+      message.run('c', ask, '2026-11-28T06:02:00Z')
+      artifact.run('d3', 'Deck three', '2026-11-28T06:03:00Z', 'c')
+
+      migrate(db)
+      const titles = db.prepare('SELECT id, title FROM threads ORDER BY id').all()
+      expect(titles).toEqual([
+        { id: 'a', title: 'Chapter 6 notes: indirect blocks, disks, volumes, extents…' },
+        { id: 'b', title: 'My deck chat' },
+        { id: 'c', title: 'Hello' },
+        { id: 'e', title: 'Short deck' },
+      ])
+      db.close()
+    } finally {
+      rmSync(oldDir, { recursive: true, force: true })
+    }
+  })
+
   it('openDb on a temp dir creates corvus.db', () => {
     const tempDir = mkdtempSync(join(tmpdir(), 'corvus-test-'))
     try {
@@ -69,7 +131,7 @@ describe('store', () => {
       expect(existsSync(dbPath)).toBe(true)
 
       const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-      expect(row.user_version).toBe(6)
+      expect(row.user_version).toBe(7)
 
       const journalMode = db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
       expect(journalMode.journal_mode.toLowerCase()).toBe('wal')

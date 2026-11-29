@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
+import { titleFromText } from '../chat/title.ts'
 
 interface MigrationFile {
   number: number
@@ -57,6 +58,11 @@ export function migrate(
 
   const pending = migrationFiles.filter((m) => m.number > currentVersion)
   if (pending.length === 0) return
+
+  // Data fixes in SQL can title chats exactly as the app does.
+  db.function('title_from_text', { deterministic: true }, (text) =>
+    typeof text === 'string' ? titleFromText(text) : null,
+  )
 
   // A migration may rebuild a table (SQLite can't alter a CHECK), and with foreign keys on,
   // dropping the old table would cascade into the rows that reference it. So they run with

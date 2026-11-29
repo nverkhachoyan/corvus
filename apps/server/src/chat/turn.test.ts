@@ -8,7 +8,8 @@ import type { ChatEvent, ChatProvider, Detection, TurnInput } from '../providers
 import { addSource, loadSource } from '../registry.ts'
 import { openMemoryDb } from '../store/index.ts'
 import { addMessage, createThread, getMessages, getThread, updateThread } from './threads.ts'
-import { runChatTurn, savedArtifactTitle, titleFromText } from './turn.ts'
+import { titleFromText } from './title.ts'
+import { runChatTurn, savedArtifactTitle } from './turn.ts'
 
 class FakeChatProvider implements ChatProvider {
   readonly id = 'fake-provider'

@@ -6,6 +6,7 @@ import { setArtifactModel } from '../generators/index.ts'
 import type { ChatEvent, ChatHistoryMessage, ChatProvider } from '../providers/types.ts'
 import type { Message } from './threads.ts'
 import { addMessage, getMessages, getThread, updateThread } from './threads.ts'
+import { titleFromText } from './title.ts'
 
 export type TurnCallbacks = {
   onEvent?: (e: ChatEvent) => unknown
@@ -22,17 +23,6 @@ export function isSessionNotFoundError(error: string | undefined): boolean {
     lower.includes('no conversation') ||
     lower.includes('does not exist')
   )
-}
-
-const TITLE_MAX = 60
-
-/** A thread title from its first message: one line, cut on a word boundary with an ellipsis. */
-export function titleFromText(text: string): string {
-  const line = text.replace(/\s+/g, ' ').trim()
-  if (line.length <= TITLE_MAX) return line
-  const head = line.slice(0, TITLE_MAX - 1)
-  const space = head.lastIndexOf(' ')
-  return `${(space > TITLE_MAX / 2 ? head.slice(0, space) : head).replace(/[\s,.;:]+$/, '')}…`
 }
 
 /** The title of the first quiz or deck a turn saved, if any. */
