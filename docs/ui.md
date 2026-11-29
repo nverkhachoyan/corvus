@@ -66,7 +66,7 @@ lighter for legible text, and filled buttons use `--primary-fill`.
   state never shows beside an error. When the server can't be reached, every
   view says the same thing, "Can't reach the Corvus server." (the browser's
   "Failed to fetch" / "Load failed" and the dev proxy's 502 are never shown),
-  and the rail footer's git lines become one `● Server offline` line.
+  and the rail's source tree becomes one `● Server offline` line.
 
 ## Layout
 
@@ -74,41 +74,60 @@ Three columns: what you have (left), what you are doing (centre), and what it
 produced or cites (right).
 
 ```
-┌ rail 248 ─────────┬ main ───────────────────┬ panel ─────────────────┐
-│ ◆ Corvus       [✎]│ title ⋯        [⌕] [▣]  │ [Library 2] [main.c ×] │
-│ [filter chats…]   │                         │ [+ Quiz] [+ Flashcards]│
-│ Today             │  chat or Review         │ ────────────────────── │
-│  Quiz me on…    ● │                         │ ☑ Ch.6 (v2)            │
-│  What did I do…   │                         │   8 questions · 13%    │
-│ ● sysprog main ±1 │  [composer]             │ ▤ Ch.6 notes · 15 cards│
-│ ◐ ☀ ☾         [⌨] │                         │                        │
-└───────────────────┴─────────────────────────┴────────────────────────┘
+┌ rail 248 ─────────────┬ main ─────────────────────────┬ panel ─────────────────┐
+│ ◆ Corvus           [◧]│ title ▾ ⋯         [✎] [⌕] [▣] │ [Library 2] [main.c ×] │
+│ Sources            [⚙]│                               │ [+ Quiz] [+ Flashcards]│
+│ ▾ ⑂ sysprog main… ±1 ●│  chat or Review               │ ────────────────────── │
+│   ▸ ch5               │                               │ ☑ Ch.6 (v2)            │
+│   ▾ ch6             • │                               │   8 questions · 13%    │
+│     ▤ load_buf.c    M │  [composer]                   │ ▤ Ch.6 notes · 15 cards│
+│ ◐ ☀ ☾             [⌨] │                               │                        │
+└───────────────────────┴───────────────────────────────┴────────────────────────┘
 ```
 
-- **Left rail (248px):** the "Corvus" wordmark, a New chat icon button and a
-  Hide sidebar button, then the chats. Hidden (`⌘B`), the top bar takes over a
-  Show sidebar button and New chat; whether it is hidden is remembered. Sources have one home, the Sources page; the rail has no
-  Sources tab.
-  - **Chats** are listed newest first, grouped by day (Today, Yesterday,
-    Previous 7 days, Older), with a quick title filter input when there are
-    several threads. Each row is one line: title and a short age (`5m`, `3h`),
-    or a pulsing dot while it answers, with hover/focus actions to rename
-    inline or delete (with confirmation). On touch screens rows are 44px tall
-    and have no row actions; the chat's `⋯` menu in the top bar does both. A turn keeps running on the server
-    when you leave its chat; the dot shows where.
-  - The footer holds one status line per source (`● sysprog main 40a0210
-    ±1`; its tooltip has the path and watcher state, and it opens the Sources
-    page; `● Server offline` instead while the server can't be reached), then the theme switch (System, Light, Dark) and, on screens with a
-    keyboard, a keyboard shortcuts button (`?`).
-- **Top bar (48px):** the current chat's title (blank until it is known; or
-  `New chat`, or `Sources`),
-  with a `⋯` menu beside an open chat's title (Rename, inline in the bar, and
-  Delete). On Review it reads `Library`; the study screen shows the title, and
-  below 820px Review hides the top bar altogether. On the right, a search icon
-  button that opens the command palette (`⌘K`, named in its tooltip only; no
-  key chips in the chrome) and a toggle for the right panel (`⌘\`); the
-  panel toggle shows a dot when a quiz or deck was saved while the Library was
-  out of sight.
+The rail shows what Corvus reads; chats sit behind the title
+([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
+
+- **Left rail (248px):** the "Corvus" wordmark and a Hide sidebar button, then
+  **Sources**, then the footer. Hidden (`⌘B`), the top bar takes over a Show
+  sidebar button; whether it is hidden is remembered.
+  - **Sources** has a section label and a Manage sources button (opens the
+    Sources page). Each source is a row that says what kind it is, by its icon
+    and its secondary line: a git repository has a branch icon (in the accent
+    colour), its id, `main 40a0210` and `±N` uncommitted in the warning colour;
+    a folder has a folder icon, its id and its file count. New kinds (a single
+    Markdown file, a PDF) get their own icon and line the same way. The row
+    ends with the watcher bead, and its tooltip has the path and watcher state.
+  - A row expands into the source's file tree. Folders expand in place
+    (loaded as they open, refetched when the source's files change) and are
+    remembered per browser. In a git source, uncommitted files are named in
+    the warning colour with a letter (`M`, `A`, `D`, `R`, `U` for untracked;
+    spoken in words), and folders that contain changes get a small dot. A file
+    opens in the panel's File tab (the panel takes the screen below 820px and
+    the rail drawer closes); on the Sources page, which has no panel, it opens
+    in the file browser. The file shown in the panel is highlighted. Rows are
+    28px, 44px on touch screens.
+  - With no sources the section is one `● Add a source` line; while the server
+    can't be reached, one `● Server offline` line.
+  - The footer holds the theme switch (System, Light, Dark) and, on screens
+    with a keyboard, a keyboard shortcuts button (`?`).
+- **Top bar (48px):** on Chat, the title is the **chat switcher**: the chat's
+  title (or `New chat`) and a chevron. It opens a popover (a bottom sheet
+  below 820px) with a Chats heading, a New chat button, and the chats newest
+  first, grouped by day (Today, Yesterday, Previous 7 days, Older), with a
+  title filter when there are several. Each row is one line: title and a short
+  age (`5m`, `3h`), or a pulsing dot while it answers, with hover/focus
+  actions to rename inline or delete (with confirmation); on touch screens
+  rows are 44px and have no row actions. A turn keeps running on the server
+  when you leave its chat: the switcher itself then carries the pulsing dot.
+  A `⋯` menu beside an open chat's title renames it (inline in the bar) or
+  deletes it. On Review the bar reads `Library` and on Sources `Sources`, and
+  a Chats icon button opens the same switcher; the study screen shows the
+  title, and below 820px Review hides the top bar altogether. On the right, a
+  New chat button, a search icon button that opens the command palette (`⌘K`,
+  named in its tooltip only; no key chips in the chrome) and a toggle for the
+  right panel (`⌘\`); the panel toggle shows a dot when a quiz or deck was
+  saved while the Library was out of sight.
 - **Main pane:** Chat, Review or the Sources page.
 - **Right panel** (`clamp(380px, 40%, 640px)`), beside Chat and Review only:
   - a **Library** tab, always there, with its count;
@@ -236,7 +255,8 @@ produced or cites (right).
    message (`generateRequest`) and sends it; generation always goes through the
    agent, and there is no separate generate endpoint. Esc, the close button or
    a backdrop click closes it.
-7. **Sources** (`#/sources`), the one place for sources. A table: id, kind,
+7. **Sources** (`#/sources`), where sources are added, re-indexed and
+   removed (the rail only browses them). A table: id, kind,
    root path, branch and HEAD, file and chunk counts, last indexed, watcher,
    and actions (Browse, Re-index, Remove); below 820px each source is a card
    with 40px action buttons, and the page heading is left to the top bar. "Add source" opens a small form: id, path, ignore globs,

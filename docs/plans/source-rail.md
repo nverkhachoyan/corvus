@@ -30,9 +30,9 @@ reads (the sources and their files), and threads move behind the chat title.
   shown there is highlighted in the tree. On the Sources page, which has no
   panel, a file opens in the file browser dialog. Expanded folders are kept per
   browser. Rows are 28px, 44px under `(pointer: coarse)`.
-- **Source header actions:** "Sources" section label with an Add button (opens
-  the Sources page add form) and a Manage link to the Sources page. The
-  Sources page stays for adding, re-indexing and removing.
+- **Source header actions:** a "Sources" section label and a Manage sources
+  button that opens the Sources page, which stays for adding, re-indexing and
+  removing. With no sources the section is one "Add a source" line.
 - **Server:** `SourceDto.git` gains `changes: { path, status }[]` (uncommitted
   paths from `changesSince`, capped at 500), so the tree can mark them. The
   10-second status poll keeps it fresh.
@@ -53,7 +53,7 @@ reads (the sources and their files), and threads move behind the chat title.
 - [x] Web: source tree in the rail (`features/sources/SourceTree.tsx`,
       `sourceTree.logic.ts` with unit tests); git status lines leave the footer
 - [x] Web: thread switcher in the top bar; thread list leaves the rail
-- [ ] Browser tests for the tree and the switcher; existing shell tests updated
+- [x] Browser tests for the tree and the switcher; existing shell tests updated
 - [ ] `docs/ui.md` and `docs/design.md` updated; done test checked
 
 ## Done test
