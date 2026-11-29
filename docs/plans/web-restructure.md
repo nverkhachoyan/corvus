@@ -239,7 +239,7 @@ in the same commit that finishes it.
 - [x] **30** composer and model picker
 - [x] **31** side panel and library
 - [x] **32** file view and file browser
-- [ ] **33** dialogs: generate, confirm, palette, shortcuts, chat menu
+- [x] **33** dialogs: generate, confirm, palette, shortcuts, chat menu
 - [ ] **34** sources and the state line
 - [ ] **35** study (cover, question, results, flashcard, landscape)
 - [ ] **36** `style(web): states as data attributes; remove styles.css`

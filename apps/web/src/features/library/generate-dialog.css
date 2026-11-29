@@ -1,0 +1,192 @@
+@layer features {
+  /* Generate dialog (Base UI Dialog) */
+
+  .gen-dialog {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 55;
+    width: min(640px, calc(100vw - 32px));
+    max-height: calc(100vh - 48px);
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--shadow-pop);
+    outline: none;
+  }
+
+  .gen-dialog-form {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 50px);
+  }
+
+  .gen-dialog-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 14px 12px 18px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .gen-dialog-title {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .gen-dialog-close {
+    margin-left: auto;
+  }
+
+  .gen-dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 18px;
+    overflow-y: auto;
+  }
+
+  .gen-dialog-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px 28px;
+  }
+
+  .choice-field {
+    margin: 0;
+    padding: 0;
+    border: none;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .choice-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-self: flex-start;
+    gap: 6px;
+  }
+
+  .choice {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    background: transparent;
+    font-size: var(--text-md);
+    color: var(--ink-2);
+    cursor: pointer;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease;
+  }
+
+  @media (hover: hover) {
+    .choice:hover {
+      background: var(--surface-2);
+      border-color: var(--line-strong);
+      color: var(--ink);
+    }
+  }
+
+  .choice:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  .choice[data-checked],
+  .choice--on {
+    background: var(--primary-soft);
+    border-color: var(--primary-line);
+    color: var(--primary);
+    font-weight: 500;
+  }
+
+  @media (hover: hover) {
+    .choice--on:hover {
+      background: var(--primary-soft);
+      border-color: var(--primary-line);
+      color: var(--primary);
+      font-weight: 500;
+    }
+  }
+
+  .gen-dialog-topic {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .gen-dialog-textarea {
+    resize: vertical;
+    min-height: 116px;
+  }
+
+  .gen-dialog-foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 14px 12px 18px;
+    border-top: 1px solid var(--line);
+    background: var(--surface-2);
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  }
+
+  .gen-dialog-foot {
+    justify-content: flex-end;
+  }
+
+  /* Phone: a bottom sheet, with the choices and Generate under the thumb. */
+  @media (max-width: 820px) {
+    .gen-dialog {
+      top: auto;
+      bottom: 0;
+      left: 0;
+      transform: none;
+      width: 100%;
+      max-height: calc(100dvh - 32px);
+      border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+      border-bottom: none;
+    }
+
+    .gen-dialog-form {
+      max-height: calc(100dvh - 32px);
+    }
+
+    .gen-dialog-body {
+      gap: 20px;
+    }
+
+    .choice {
+      min-height: 44px;
+      padding: 0 16px;
+      font-size: var(--text-lg);
+    }
+
+    .gen-dialog-textarea {
+      min-height: 88px;
+    }
+
+    .gen-dialog-foot {
+      border-radius: 0;
+      padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    }
+
+    .gen-dialog-foot .btn {
+      flex: 1;
+      height: 48px;
+      font-size: var(--text-lg);
+    }
+  }
+}

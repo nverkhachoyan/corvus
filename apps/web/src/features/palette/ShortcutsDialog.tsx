@@ -1,3 +1,5 @@
+import './palette.css'
+import '../library/generate-dialog.css'
 import { Dialog } from '@base-ui/react/dialog'
 import { X } from 'lucide-react'
 
