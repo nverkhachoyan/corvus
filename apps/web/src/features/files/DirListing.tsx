@@ -11,7 +11,7 @@ function formatBytes(size?: number): string {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function isCodeFile(path: string): boolean {
+export function isCodeFile(path: string): boolean {
   const lang = languageFromPath(path)
   return lang !== null && lang !== 'markdown' && lang !== 'plaintext'
 }

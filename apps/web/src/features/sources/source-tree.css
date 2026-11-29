@@ -1,0 +1,193 @@
+@layer features {
+  .source-section {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .source-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0 2px 8px;
+  }
+
+  .source-section-btn {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    color: var(--ink-3);
+  }
+
+  @media (pointer: coarse) {
+    .source-section-btn {
+      width: 40px;
+      height: 40px;
+    }
+  }
+
+  .source-tree,
+  .tree-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .source-tree {
+    gap: 4px;
+  }
+
+  .source-row,
+  .tree-row,
+  .source-tree-note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 28px;
+    padding: 4px 6px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink);
+    font-size: var(--text-md);
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    .source-row:hover,
+    .tree-row:hover,
+    .source-tree-note:hover {
+      background: var(--surface-3);
+    }
+  }
+
+  @media (pointer: coarse) {
+    .source-row,
+    .tree-row,
+    .source-tree-note {
+      min-height: 44px;
+      font-size: var(--text-lg);
+    }
+  }
+
+  .tree-chevron {
+    flex-shrink: 0;
+    color: var(--ink-3);
+    transition: transform 120ms ease;
+  }
+
+  [aria-expanded="true"] > .tree-chevron {
+    transform: rotate(90deg);
+  }
+
+  .source-row-icon {
+    flex-shrink: 0;
+    color: var(--ink-2);
+  }
+
+  .source-node[data-kind="git"] .source-row-icon {
+    color: var(--primary);
+  }
+
+  .source-row-id {
+    flex-shrink: 0;
+    font-weight: 500;
+  }
+
+  .source-row-detail {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+  }
+
+  .source-row-changes {
+    flex-shrink: 0;
+    font-size: var(--text-sm);
+    color: var(--warning);
+  }
+
+  .source-row .status-bead {
+    flex-shrink: 0;
+    margin-right: 2px;
+  }
+
+  /* Folder and file rows: one step of indent per level, under the parent's name. */
+  .tree-row {
+    padding-left: calc(6px + var(--depth, 1) * 14px);
+  }
+
+  .tree-row-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: var(--text-sm);
+  }
+
+  @media (pointer: coarse) {
+    .tree-row-name {
+      font-size: var(--text-md);
+    }
+  }
+
+  .tree-file-icon {
+    flex-shrink: 0;
+    color: var(--ink-3);
+  }
+
+  .tree-row[data-changed="true"] .tree-row-name {
+    color: var(--warning);
+  }
+
+  .tree-row[data-active="true"] {
+    background: var(--primary-soft);
+    border-color: var(--primary-line);
+  }
+
+  .tree-row[data-active="true"] .tree-row-name {
+    color: var(--primary);
+    font-weight: 500;
+  }
+
+  @media (hover: hover) {
+    .tree-row[data-active="true"]:hover {
+      background: var(--primary-soft);
+    }
+  }
+
+  .tree-change {
+    flex-shrink: 0;
+    width: 12px;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-align: center;
+    color: var(--warning);
+  }
+
+  .tree-dir-dot {
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    margin-right: 3px;
+    border-radius: var(--radius-pill);
+    background: var(--warning);
+  }
+
+  .tree-state {
+    padding: 4px 6px 4px calc(6px + var(--depth, 1) * 14px + 18px);
+  }
+
+  .tree-state .state-line {
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+}

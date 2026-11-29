@@ -2,9 +2,10 @@ import type { ThreadDto } from '@corvus/shared'
 import { Bird, Keyboard, PanelLeftClose, SquarePen, X } from 'lucide-react'
 import type { HTMLAttributes } from 'react'
 import { UNREACHABLE } from '../api/client.ts'
+import { stripRefRange } from '../api/files.ts'
 import { queryErrorMessage, useStatus } from '../api/status.ts'
 import { useDeleteThread, useRenameThread, useThreads } from '../api/threads.ts'
-import { GitStatusLines } from '../features/sources/GitStatusLines.tsx'
+import { SourceTree } from '../features/sources/SourceTree.tsx'
 import { ThreadList } from '../features/threads/ThreadList.tsx'
 import type { ThemePreference } from '../lib/theme.ts'
 import { confirm } from '../state/confirm.ts'
@@ -40,6 +41,10 @@ export function Rail({
   const collapseRail = useLayoutStore((s) => s.collapseRail)
   const closeRail = useLayoutStore((s) => s.closeRail)
   const setShortcutsOpen = useDialogsStore((s) => s.setShortcutsOpen)
+  const openFileBrowser = useDialogsStore((s) => s.openFileBrowser)
+  const openRef = useLayoutStore((s) => s.openRef)
+  const fileRef = useLayoutStore((s) => s.fileRef)
+  const fileViewRef = useLayoutStore((s) => s.fileViewRef)
 
   const sources = statusQuery.data?.sources ?? []
   const statusError = statusQuery.error
@@ -50,6 +55,18 @@ export function Rail({
     ? queryErrorMessage(threadsQuery.error, "Couldn't load chats.")
     : null
   const activeThreadId = route.view === 'chat' ? route.threadId : null
+  const shownFile = fileViewRef ?? fileRef
+  const activeFileRef = shownFile ? stripRefRange(shownFile) : null
+
+  function openFile(ref: string): void {
+    // The Sources page has no panel, so a file opens in the file browser there.
+    if (getRoute().view === 'sources') {
+      openFileBrowser(ref)
+      closeRail()
+      return
+    }
+    openRef(ref)
+  }
 
   async function handleRenameThread(threadId: string, title: string): Promise<void> {
     await renameThreadMutation.mutateAsync({ id: threadId, title })
@@ -138,30 +155,36 @@ export function Rail({
         </div>
       </div>
 
-      <nav className="rail-threads" aria-label="Chats">
-        <ThreadList
-          threads={threads}
-          activeThreadId={activeThreadId}
-          loading={threadsQuery.isPending}
-          error={threadsError}
-          onSelectThread={(threadId) => {
-            navigate({ view: 'chat', threadId })
-            closeRail()
-          }}
-          onRenameThread={handleRenameThread}
-          onDeleteThread={(thread) => void handleDeleteThread(thread)}
-        />
-      </nav>
-
-      <div className="rail-footer">
-        <GitStatusLines
+      <div className="rail-body">
+        <SourceTree
           sources={sources}
+          loading={statusQuery.isPending}
           offline={statusError === UNREACHABLE}
-          onSelect={() => {
+          error={statusError}
+          activeRef={activeFileRef}
+          onOpenFile={openFile}
+          onManage={() => {
             navigate({ view: 'sources' })
             closeRail()
           }}
         />
+        <nav className="rail-threads" aria-label="Chats">
+          <ThreadList
+            threads={threads}
+            activeThreadId={activeThreadId}
+            loading={threadsQuery.isPending}
+            error={threadsError}
+            onSelectThread={(threadId) => {
+              navigate({ view: 'chat', threadId })
+              closeRail()
+            }}
+            onRenameThread={handleRenameThread}
+            onDeleteThread={(thread) => void handleDeleteThread(thread)}
+          />
+        </nav>
+      </div>
+
+      <div className="rail-footer">
         <div className="rail-footer-row">
           <ThemeSwitch value={theme} onChange={onSetTheme} />
           <Hint label="Keyboard shortcuts (?)" side="top" align="end">

@@ -117,10 +117,13 @@
     display: none;
   }
 
-  .rail-threads {
+  .rail-body {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
     padding: 10px 10px 12px;
   }
 
@@ -215,54 +218,6 @@
     gap: 2px;
   }
 
-  .rail-status-list {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .rail-status {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    width: 100%;
-    padding: 5px 6px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    font-size: var(--text-sm);
-    color: var(--ink);
-    text-align: left;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  @media (hover: hover) {
-    .rail-status:hover {
-      background: var(--surface-3);
-    }
-  }
-
-  .rail-status-id {
-    font-weight: 500;
-  }
-
-  .rail-status-git {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: var(--ink-2);
-  }
-
-  .rail-status-changes {
-    color: var(--ink-3);
-  }
-
-  .rail-status-changes--dirty {
-    color: var(--warning);
-  }
-
   .theme-switch {
     display: inline-flex;
     margin: 0;
@@ -307,12 +262,6 @@
   .rail-empty {
     margin: 6px 8px;
     font-size: var(--text-sm);
-  }
-
-  @media (pointer: coarse) {
-    .rail-status {
-      min-height: 40px;
-    }
   }
 
   @media (pointer: coarse) {

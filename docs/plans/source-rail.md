@@ -50,7 +50,7 @@ reads (the sources and their files), and threads move behind the chat title.
 
 - [x] Docs: this plan, ADR-0005, Milestone 5 in the roadmap, parking lot
 - [x] Server: uncommitted paths on `SourceDto.git`, with tests
-- [ ] Web: source tree in the rail (`features/sources/SourceTree.tsx`,
+- [x] Web: source tree in the rail (`features/sources/SourceTree.tsx`,
       `sourceTree.logic.ts` with unit tests); git status lines leave the footer
 - [ ] Web: thread switcher in the top bar; thread list leaves the rail
 - [ ] Browser tests for the tree and the switcher; existing shell tests updated
