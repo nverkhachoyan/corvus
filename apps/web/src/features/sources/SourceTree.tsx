@@ -14,7 +14,7 @@ import {
   fileSourceRef,
   nodeKey,
   parseExpanded,
-  sourceDetail,
+  sourceDetailParts,
   sourceKindLabel,
   toggleExpanded,
 } from './sourceTree.logic.ts'
@@ -136,10 +136,23 @@ function FileSourceNode({
           <FileText size={14} aria-hidden="true" className="source-row-icon" />
           <span className="sr-only">{sourceKindLabel(source)}: </span>
           <span className="mono source-row-id">{source.id}</span>
-          <span className="mono source-row-detail tabular">{sourceDetail(source)}</span>
+          <SourceDetail source={source} />
         </button>
       </Hint>
     </li>
+  )
+}
+
+/** The secondary text; a piece that doesn't fit wraps onto a hidden second line, whole. */
+function SourceDetail({ source }: { source: SourceDto }) {
+  return (
+    <span className="mono source-row-detail tabular">
+      {sourceDetailParts(source).map((part) => (
+        <span key={part} className="source-row-detail-part">
+          {part}{' '}
+        </span>
+      ))}
+    </span>
   )
 }
 
@@ -179,7 +192,7 @@ function SourceNode({
           <KindIcon size={14} aria-hidden="true" className="source-row-icon" />
           <span className="sr-only">{sourceKindLabel(source)}: </span>
           <span className="mono source-row-id">{source.id}</span>
-          <span className="mono source-row-detail tabular">{sourceDetail(source)}</span>
+          <SourceDetail source={source} />
           {uncommitted > 0 && (
             <span className="mono source-row-changes">
               ±{uncommitted}

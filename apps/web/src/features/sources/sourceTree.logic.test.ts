@@ -5,6 +5,7 @@ import {
   changeMarks,
   parseExpanded,
   sourceDetail,
+  sourceDetailParts,
   toggleExpanded,
 } from './sourceTree.logic.ts'
 
@@ -42,6 +43,15 @@ describe('changeMarks', () => {
     const marks = changeMarks([])
     expect(marks.file('a.c')).toBeNull()
     expect(marks.dir('a')).toBe(false)
+  })
+})
+
+describe('sourceDetailParts', () => {
+  it('splits the detail into pieces the rail can drop whole', () => {
+    expect(sourceDetailParts(makeSource())).toEqual(['main', '40a0210'])
+    expect(sourceDetailParts(makeSource({ kind: 'folder', git: null, files: 3 }))).toEqual([
+      '3 files',
+    ])
   })
 })
 

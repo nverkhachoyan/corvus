@@ -65,16 +65,25 @@ export function changeMarks(changes: readonly { path: string; status: string }[]
   }
 }
 
-/** What a source row shows beside its id, which differs per kind. */
-export function sourceDetail(source: SourceDto): string {
+/**
+ * What a source row shows beside its id, which differs per kind, in whole pieces: `main` and
+ * `40a0210` for git, the size for an uploaded file, the file count for a folder. The rail drops
+ * pieces that don't fit rather than cutting one short.
+ */
+export function sourceDetailParts(source: SourceDto): string[] {
   if (source.kind === 'git') {
-    if (!source.git) return 'git'
+    if (!source.git) return ['git']
     const branch = source.git.branch ?? 'detached'
     const head = source.git.head?.slice(0, 7)
-    return head ? `${branch} ${head}` : branch
+    return head ? [branch, head] : [branch]
   }
-  if (source.kind === 'file') return source.file ? formatBytes(source.file.bytes) : 'uploaded'
-  return source.files === 1 ? '1 file' : `${source.files} files`
+  if (source.kind === 'file') return [source.file ? formatBytes(source.file.bytes) : 'uploaded']
+  return [source.files === 1 ? '1 file' : `${source.files} files`]
+}
+
+/** The secondary text as one string, e.g. `main 40a0210`. */
+export function sourceDetail(source: SourceDto): string {
+  return sourceDetailParts(source).join(' ')
 }
 
 /** The ref an uploaded file opens at, or null for other kinds (and a copy gone missing). */

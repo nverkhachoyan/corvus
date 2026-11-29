@@ -120,8 +120,10 @@ also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
     a folder has a folder icon, its id and its file count; an uploaded file has
     a document icon, its id and its size, no watcher bead and nothing to
     expand: the row opens the file. New kinds (a PDF) get their own icon and
-    line the same way. The row
-    ends with the watcher bead, and its tooltip has the path and watcher state.
+    line the same way. When the rail is narrow the secondary line drops whole
+    pieces (the hash first, then the branch) rather than cutting one short. The
+    row ends with the watcher bead, and its tooltip has the path and watcher
+    state.
   - A row expands into the source's file tree. Folders expand in place
     (loaded as they open, refetched when the source's files change) and are
     remembered per browser. In a git source, uncommitted files are named in

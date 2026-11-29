@@ -97,10 +97,25 @@
   .source-row-detail {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    height: 1lh;
     overflow: hidden;
-    text-overflow: ellipsis;
     font-size: var(--text-sm);
     color: var(--ink-2);
+  }
+
+  /* A 1px first item (a zero-width one never starts a new line), so even the first piece can
+     wrap away when it doesn't fit. */
+  .source-row-detail::before {
+    content: "";
+    width: 1px;
+    height: 1lh;
+  }
+
+  /* Each piece ends in a space, so it reads (and is named) "main 40a0210". */
+  .source-row-detail-part {
+    white-space: pre;
   }
 
   .source-row-changes {
