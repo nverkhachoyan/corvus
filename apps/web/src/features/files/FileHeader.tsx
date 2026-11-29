@@ -1,0 +1,225 @@
+import type { ArtifactKind } from '@corvus/shared'
+import {
+  BookOpen,
+  Check,
+  Copy,
+  FileCode2,
+  Layers,
+  ListChecks,
+  MessageSquarePlus,
+  WrapText,
+  X,
+} from 'lucide-react'
+import type { LineRange } from '../../lib/refs.ts'
+import { Hint } from '../../ui/Hint.tsx'
+import { formatLineRangeLabel, lineRangeCount } from './lineSelection.logic.ts'
+
+export type BreadcrumbItem = {
+  label: string
+  ref: string
+  isLeaf: boolean
+}
+
+export function FileHeader({
+  breadcrumbs,
+  isDir,
+  hasFile,
+  effectiveRef,
+  isMarkdown,
+  showPreview,
+  wrap,
+  copyState,
+  shownRange,
+  hasSelection,
+  hasCitedRange,
+  onSelectRef,
+  onAskRef,
+  onGenerate,
+  onToggleMarkdownPreview,
+  onToggleWrap,
+  onCopyRef,
+  onBackToCited,
+  onClearSelection,
+}: {
+  breadcrumbs: readonly BreadcrumbItem[]
+  isDir: boolean
+  hasFile: boolean
+  effectiveRef: string
+  isMarkdown: boolean
+  showPreview: boolean
+  wrap: boolean
+  copyState: 'idle' | 'copied' | 'failed'
+  shownRange: LineRange | null
+  hasSelection: boolean
+  hasCitedRange: boolean
+  onSelectRef: (ref: string) => void
+  onAskRef: (ref: string) => void
+  onGenerate: (kind: ArtifactKind, ref: string) => void
+  onToggleMarkdownPreview: () => void
+  onToggleWrap: () => void
+  onCopyRef: () => void
+  onBackToCited: () => void
+  onClearSelection: () => void
+}) {
+  const shownLineCount = shownRange ? lineRangeCount(shownRange) : 0
+  const shownRangeLabel = shownRange ? formatLineRangeLabel(shownRange) : null
+
+  return (
+    <header className="file-panel-header">
+      <div className="file-panel-crumb-row">
+        {/* Drawn in reverse with row-reverse, so a long path loses its leading folders, not the file name. */}
+        <nav
+          className="file-breadcrumb mono"
+          aria-label="File path"
+          title={breadcrumbs.map((b) => b.label).join(' / ')}
+        >
+          {breadcrumbs
+            .map((item, idx) => (
+              <span
+                key={item.ref}
+                className={
+                  item.isLeaf
+                    ? 'file-breadcrumb-part file-breadcrumb-part--leaf'
+                    : 'file-breadcrumb-part'
+                }
+              >
+                {idx > 0 && (
+                  <span className="file-breadcrumb-sep" aria-hidden="true">
+                    /
+                  </span>
+                )}
+                {item.isLeaf ? (
+                  <span className="file-breadcrumb-leaf">{item.label}</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="file-breadcrumb-btn"
+                    onClick={() => onSelectRef(item.ref)}
+                    title={`Browse ${item.ref}`}
+                  >
+                    {item.label}
+                  </button>
+                )}
+              </span>
+            ))
+            .reverse()}
+        </nav>
+
+        {!isDir && (
+          <div className="file-panel-actions">
+            <Hint label="Ask about these lines in chat" side="bottom">
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon"
+                aria-label="Ask about these lines in chat"
+                onClick={() => onAskRef(effectiveRef)}
+              >
+                <MessageSquarePlus size={15} aria-hidden="true" />
+              </button>
+            </Hint>
+            <Hint label="Make a quiz on these lines" side="bottom">
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon"
+                aria-label="Make a quiz on these lines"
+                onClick={() => onGenerate('quiz', effectiveRef)}
+              >
+                <ListChecks size={15} aria-hidden="true" />
+              </button>
+            </Hint>
+            <Hint label="Make flashcards on these lines" side="bottom">
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon"
+                aria-label="Make flashcards on these lines"
+                onClick={() => onGenerate('flashcards', effectiveRef)}
+              >
+                <Layers size={15} aria-hidden="true" />
+              </button>
+            </Hint>
+            {isMarkdown && (
+              <Hint label={showPreview ? 'Show Markdown source' : 'Show preview'} side="bottom">
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--icon"
+                  aria-label={showPreview ? 'Show Markdown source' : 'Show preview'}
+                  onClick={onToggleMarkdownPreview}
+                >
+                  {showPreview ? (
+                    <FileCode2 size={15} aria-hidden="true" />
+                  ) : (
+                    <BookOpen size={15} aria-hidden="true" />
+                  )}
+                </button>
+              </Hint>
+            )}
+            {!showPreview && (
+              <Hint label={wrap ? "Don't wrap long lines" : 'Wrap long lines'} side="bottom">
+                <button
+                  type="button"
+                  className={
+                    wrap ? 'btn btn--ghost btn--icon btn--toggled' : 'btn btn--ghost btn--icon'
+                  }
+                  aria-label="Wrap long lines"
+                  aria-pressed={wrap}
+                  onClick={onToggleWrap}
+                >
+                  <WrapText size={15} aria-hidden="true" />
+                </button>
+              </Hint>
+            )}
+            <Hint
+              label={copyState === 'copied' ? 'Copied' : `Copy ${effectiveRef}`}
+              side="bottom"
+              align="end"
+            >
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon"
+                onClick={onCopyRef}
+                aria-label={
+                  copyState === 'copied'
+                    ? 'Ref copied'
+                    : copyState === 'failed'
+                      ? 'Copy failed'
+                      : 'Copy ref'
+                }
+              >
+                {copyState === 'copied' ? (
+                  <Check size={15} aria-hidden="true" />
+                ) : (
+                  <Copy size={15} aria-hidden="true" />
+                )}
+              </button>
+            </Hint>
+          </div>
+        )}
+      </div>
+
+      {!isDir && hasFile && shownRange && (
+        <div className="file-panel-range">
+          <span className="mono tabular">{shownRangeLabel}</span>
+          <span className="file-panel-range-count tabular">
+            {shownLineCount} {shownLineCount === 1 ? 'line' : 'lines'}
+            {hasSelection ? ' selected' : ' cited'}
+          </span>
+          {hasSelection && hasCitedRange && (
+            <button type="button" className="link-button" onClick={onBackToCited}>
+              Back to cited lines
+            </button>
+          )}
+          {hasSelection && (
+            <button
+              type="button"
+              className="btn btn--ghost btn--icon file-panel-range-clear"
+              aria-label="Clear line selection"
+              onClick={onClearSelection}
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+    </header>
+  )
+}

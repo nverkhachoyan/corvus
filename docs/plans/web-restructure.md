@@ -217,7 +217,7 @@ in the same commit that finishes it.
 - [x] **24** `refactor(web): quiz run reducer and screens`.
       `quizRun.logic.ts` with tests. QuestionScreen, ResultsScreen and
       ReviewItem in their own files. The same for DeckStudy if it helps.
-- [ ] **25** `refactor(web): FilePanel pieces`. `lineSelection.logic.ts`
+- [x] **25** `refactor(web): FilePanel pieces`. `lineSelection.logic.ts`
       with tests, FileHeader (breadcrumbs and actions), FileBody, DirListing.
       Wrap and markdown-view preferences go through one small helper.
 - [ ] **26** `refactor(web): Sources form and palette items`.
