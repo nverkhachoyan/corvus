@@ -89,7 +89,7 @@ names an explorer the catalog doesn't have.
 - [x] Web: explorer kit, the `explorer` block, lazy loading and error
       boundary in the Reader
 - [x] Web: chapter 6's 17 explorers ported, with logic tests
-- [ ] Import chapter 6 again with `explorer` blocks
+- [x] Import chapter 6 again with `explorer` blocks
 - [x] `docs/design.md`, `docs/ui.md`
 - [ ] Done test checked
 

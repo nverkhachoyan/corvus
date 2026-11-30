@@ -9,7 +9,8 @@
  * Book citations (<BookRef p="259" />) become links to the transcription's lines for that
  * printed page, found from its `<!-- source: … book-page: N -->` markers. Outside sources
  * (<ExtRef>) become links, <Term> bold text, and <Check>, <Predict>, <Callout> and <KeyIdeas>
- * Markdown directive blocks. Interactive explorers become link cards to the published site.
+ * Markdown directive blocks. Interactive explorers become `explorer` blocks for the ones Corvus
+ * has (ADR-0012) and link cards to the published site for any others.
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -205,6 +206,30 @@ function dedent(lines) {
   return lines.map((l) => l.slice(Math.min(n, /^ */.exec(l)[0].length)))
 }
 
+/**
+ * learn/ components that Corvus has as explorers (ADR-0012): their catalog name and which of
+ * their props become which parameters. Others stay link cards to the site.
+ */
+const EXPLORERS = {
+  DiskGeometry3D: { name: 'disk-geometry', params: { focus: 'focus', initialMode: 'highlight' } },
+  SurfaceMap: { name: 'surface-map' },
+  SeqVsRandom: { name: 'seq-vs-random' },
+  IoLayers: { name: 'io-layers' },
+  PartitionPlanner: { name: 'partition-planner' },
+  FsPartitionLayout: { name: 'fs-group-layout' },
+  FsInodePointers: { name: 'inode-pointers' },
+  FsLocalitySim: { name: 'fs-locality' },
+  FsBlockTradeoff: { name: 'block-size-tradeoff' },
+  KfsCreate: { name: 'kernel-create' },
+  VfsDispatch: { name: 'vfs-dispatch' },
+  StatExplorer: { name: 'stat-fields' },
+  ModeDecoder: { name: 'mode-decoder' },
+  ModeWalkthrough: { name: 'mode-walkthrough' },
+  StatxMask: { name: 'statx-mask' },
+  SplStatWalk: { name: 'spl-stat-walk' },
+  StatfsHybrid: { name: 'statfs-hybrid' },
+}
+
 const escapeLabel = (s) => s.replace(/([[\]])/g, '\\$1')
 
 const WORDS = {
@@ -290,6 +315,15 @@ function renderLeaf(node, ctx) {
     lines.push('::::')
     return { lines, depth: 2 }
   }
+  const explorer = EXPLORERS[node.name]
+  if (explorer) {
+    const attrs = [`name=${explorer.name}`]
+    for (const [from, to] of Object.entries(explorer.params ?? {})) {
+      if (typeof node.attrs[from] === 'string') attrs.push(`${to}=${node.attrs[from]}`)
+    }
+    return { lines: [`::explorer{${attrs.join(' ')}}`], depth: 0 }
+  }
+  problems.push(`no Corvus explorer for ${node.name}; linked to the site instead`)
   const href = `${SITE}/${chapter}/${ctx.slug}/`
   return {
     lines: [`::interactive[${prettyName(node.name)}]{href="${href}"}`],
