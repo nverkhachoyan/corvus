@@ -1,48 +1,62 @@
 import { describe, expect, it } from 'vitest'
-import {
-  formatRoute,
-  getReturnFromReview,
-  getRoute,
-  leaveReview,
-  navigate,
-  parseHash,
-  resetRouteState,
-} from './route.ts'
+import { formatRoute, parseLines, routeFromMatch } from './route.ts'
 
-describe('route parsing and formatting', () => {
-  it('parses chat, review, sources and empty hashes', () => {
-    expect(parseHash('')).toEqual({ view: 'chat', threadId: null })
-    expect(parseHash('#/chat')).toEqual({ view: 'chat', threadId: null })
-    expect(parseHash('#/chat/abc-123')).toEqual({ view: 'chat', threadId: 'abc-123' })
-    expect(parseHash('#/chat/a%20b/')).toEqual({ view: 'chat', threadId: 'a b' })
-    expect(parseHash('#/review/q-1')).toEqual({ view: 'review', artifactId: 'q-1' })
-    expect(parseHash('#/sources')).toEqual({ view: 'sources' })
-    expect(parseHash('#/unknown')).toEqual({ view: 'chat', threadId: null })
+describe('routeFromMatch', () => {
+  it('maps chat, review and sources matches', () => {
+    expect(routeFromMatch('/chat/{-$threadId}', {})).toEqual({ view: 'chat', threadId: null })
+    expect(routeFromMatch('/chat/{-$threadId}', { threadId: 'a b' })).toEqual({
+      view: 'chat',
+      threadId: 'a b',
+    })
+    expect(routeFromMatch('/review/$artifactId', { artifactId: 'q-1' })).toEqual({
+      view: 'review',
+      artifactId: 'q-1',
+    })
+    expect(routeFromMatch('/sources', {})).toEqual({ view: 'sources' })
   })
 
-  it('formats routes back into hash strings', () => {
-    expect(formatRoute({ view: 'chat', threadId: null })).toBe('#/chat')
-    expect(formatRoute({ view: 'chat', threadId: 't1' })).toBe('#/chat/t1')
-    expect(formatRoute({ view: 'review', artifactId: 'q1' })).toBe('#/review/q1')
-    expect(formatRoute({ view: 'sources' })).toBe('#/sources')
+  it('treats the redirecting index and fallback routes as a new chat', () => {
+    expect(routeFromMatch('/', {})).toEqual({ view: 'chat', threadId: null })
+    expect(routeFromMatch('/$', { _splat: 'library' })).toEqual({ view: 'chat', threadId: null })
+    expect(routeFromMatch('__root__', {})).toEqual({ view: 'chat', threadId: null })
   })
 
-  it('parses and formats Reader routes: contents, a section, and cited lines', () => {
-    expect(parseHash('#/read/ch06-guide')).toEqual({
+  it('maps Reader matches: contents, a section, and cited lines', () => {
+    const id = '/read/$guideId/{-$file}/{-$lines}'
+    expect(routeFromMatch(id, { guideId: 'ch06-guide' })).toEqual({
       view: 'read',
       guideId: 'ch06-guide',
       file: null,
       lines: null,
     })
-    expect(parseHash('#/read/ch06-guide/04-groups.md/L12-20')).toEqual({
+    expect(routeFromMatch(id, { guideId: 'g', file: '04-groups.md', lines: 'L12-20' })).toEqual({
       view: 'read',
-      guideId: 'ch06-guide',
+      guideId: 'g',
       file: '04-groups.md',
       lines: { start: 12, end: 20 },
     })
-    expect(parseHash('#/read/g/a.md/L9')).toMatchObject({ lines: { start: 9, end: 9 } })
-    expect(parseHash('#/read/g/a.md/L9-3')).toMatchObject({ lines: null })
-    expect(parseHash('#/read/g/a.md/nonsense')).toMatchObject({ file: 'a.md', lines: null })
+    expect(routeFromMatch(id, { guideId: 'g', file: 'a.md', lines: 'nonsense' })).toMatchObject({
+      file: 'a.md',
+      lines: null,
+    })
+  })
+})
+
+describe('parseLines', () => {
+  it('reads a line or a span and rejects reversed spans', () => {
+    expect(parseLines('L9')).toEqual({ start: 9, end: 9 })
+    expect(parseLines('L3-8')).toEqual({ start: 3, end: 8 })
+    expect(parseLines('L9-3')).toBeNull()
+    expect(parseLines('L0')).toBeNull()
+  })
+})
+
+describe('formatRoute', () => {
+  it('formats hrefs for every view', () => {
+    expect(formatRoute({ view: 'chat', threadId: null })).toBe('#/chat')
+    expect(formatRoute({ view: 'chat', threadId: 't1' })).toBe('#/chat/t1')
+    expect(formatRoute({ view: 'review', artifactId: 'q1' })).toBe('#/review/q1')
+    expect(formatRoute({ view: 'sources' })).toBe('#/sources')
     expect(formatRoute({ view: 'read', guideId: 'g', file: null, lines: null })).toBe('#/read/g')
     expect(
       formatRoute({ view: 'read', guideId: 'g', file: 'a.md', lines: { start: 3, end: 3 } }),
@@ -50,20 +64,5 @@ describe('route parsing and formatting', () => {
     expect(
       formatRoute({ view: 'read', guideId: 'g', file: 'a.md', lines: { start: 3, end: 8 } }),
     ).toBe('#/read/g/a.md/L3-8')
-  })
-
-  it('remembers where Review should return to', () => {
-    resetRouteState()
-    navigate({ view: 'chat', threadId: 't42' })
-    navigate({ view: 'review', artifactId: 'q9' })
-    expect(getRoute()).toEqual({ view: 'review', artifactId: 'q9' })
-    expect(getReturnFromReview()).toEqual({ view: 'chat', threadId: 't42' })
-
-    // Moving to another review item preserves the pre-review chat destination.
-    navigate({ view: 'review', artifactId: 'd3' })
-    expect(getReturnFromReview()).toEqual({ view: 'chat', threadId: 't42' })
-
-    leaveReview()
-    expect(getRoute()).toEqual({ view: 'chat', threadId: 't42' })
   })
 })

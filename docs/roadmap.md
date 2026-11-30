@@ -55,8 +55,9 @@ those lines; make a quiz on one guide section; open an explorer from its card.
 
 After v1: Codex, Gemini and Grok harness providers with a provider picker,
 stale-provenance flags on artifacts, shuffled and missed-only retakes, a
-rendered Markdown view in the file viewer, and files opening in the rail
-([ADR-0007](adrs/0007-files-open-in-the-rail.md)).
+rendered Markdown view in the file viewer, files opening in the rail
+([ADR-0007](adrs/0007-files-open-in-the-rail.md)), and TanStack Router for the
+web app's routes ([ADR-0009](adrs/0009-tanstack-router.md)).
 
 ## Done
 

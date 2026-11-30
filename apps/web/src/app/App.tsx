@@ -1,19 +1,23 @@
 import { Tooltip } from '@base-ui/react/tooltip'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { useState } from 'react'
+import { RouterProvider } from '@tanstack/react-router'
+import { useLayoutEffect, useState } from 'react'
 import { useLayoutStore } from '../state/layout.ts'
+import { bindRouter } from '../state/route.ts'
 import { createQueryClient } from './queryClient.ts'
-import { Shell } from './Shell.tsx'
+import { createAppRouter } from './router.tsx'
 
 export function App() {
   const [queryClient] = useState(() => {
     useLayoutStore.getState().hydrate()
     return createQueryClient()
   })
+  const [router] = useState(() => createAppRouter())
+  useLayoutEffect(() => bindRouter(router), [router])
   return (
     <QueryClientProvider client={queryClient}>
       <Tooltip.Provider delay={350} closeDelay={0}>
-        <Shell />
+        <RouterProvider router={router} />
       </Tooltip.Provider>
     </QueryClientProvider>
   )

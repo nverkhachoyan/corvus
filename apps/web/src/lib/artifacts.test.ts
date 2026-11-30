@@ -1,6 +1,5 @@
 import type { ChatEvent } from '@corvus/shared'
 import { describe, expect, it } from 'vitest'
-import { formatRoute, parseHash } from '../state/route.ts'
 import {
   describeScope,
   formatScore,
@@ -38,15 +37,6 @@ describe('artifact formatting', () => {
     expect(generatePrompt('flashcards', 'sysprog:a.c#L1-9')).toBe(
       'Make a flashcard deck on sysprog:a.c#L1-9.',
     )
-  })
-})
-
-describe('review routes', () => {
-  it('round-trips review routes; the old library route opens a new chat', () => {
-    expect(parseHash('#/library')).toEqual({ view: 'chat', threadId: null })
-    expect(parseHash(`#/review/${ID}`)).toEqual({ view: 'review', artifactId: ID })
-    expect(formatRoute({ view: 'review', artifactId: ID })).toBe(`#/review/${ID}`)
-    expect(parseHash('#/review/')).toEqual({ view: 'chat', threadId: null })
   })
 })
 

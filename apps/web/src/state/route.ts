@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from 'react'
+import { useRouterState } from '@tanstack/react-router'
+import type { AppRouter } from '../app/router.tsx'
 
 export type Route =
   | { view: 'chat'; threadId: string | null }
@@ -9,9 +10,15 @@ export type Route =
 
 export type LineSpan = { start: number; end: number }
 
+const DEFAULT_ROUTE: Route = { view: 'chat', threadId: null }
+
 const LINES_SEGMENT = /^L([1-9]\d*)(?:-([1-9]\d*))?$/
 
-function parseLines(segment: string): LineSpan | null {
+function formatLines(lines: LineSpan): string {
+  return `L${lines.start}${lines.end !== lines.start ? `-${lines.end}` : ''}`
+}
+
+export function parseLines(segment: string): LineSpan | null {
   const m = LINES_SEGMENT.exec(segment)
   if (!m) return null
   const start = Number(m[1])
@@ -19,44 +26,26 @@ function parseLines(segment: string): LineSpan | null {
   return end >= start ? { start, end } : null
 }
 
-function decodeId(raw: string): string {
-  try {
-    return decodeURIComponent(raw)
-  } catch {
-    return raw
+/** The view a matched route shows. Params arrive decoded from the router. */
+export function routeFromMatch(
+  routeId: string,
+  params: Readonly<Record<string, string | undefined>>,
+): Route {
+  if (routeId === '/sources') return { view: 'sources' }
+  if (routeId === '/review/$artifactId' && params.artifactId) {
+    return { view: 'review', artifactId: params.artifactId }
   }
-}
-
-export function parseHash(hash: string): Route {
-  const cleaned = hash.replace(/^#\/?/, '').replace(/\/+$/, '')
-  if (cleaned === 'sources') {
-    return { view: 'sources' }
-  }
-  if (cleaned.startsWith('review/') && cleaned.length > 'review/'.length) {
-    return { view: 'review', artifactId: decodeId(cleaned.slice('review/'.length)) }
-  }
-  if (cleaned.startsWith('read/')) {
-    // #/read/<guide>[/<section file>[/L<start>-<end>]]
-    const [guideId, file, lines] = cleaned.slice('read/'.length).split('/')
-    if (guideId) {
-      return {
-        view: 'read',
-        guideId: decodeId(guideId),
-        file: file ? decodeId(file) : null,
-        lines: file && lines ? parseLines(lines) : null,
-      }
+  if (routeId === '/read/$guideId/{-$file}/{-$lines}' && params.guideId) {
+    const file = params.file ?? null
+    return {
+      view: 'read',
+      guideId: params.guideId,
+      file,
+      lines: file && params.lines ? parseLines(params.lines) : null,
     }
   }
-  if (cleaned === 'chat' || cleaned === '') {
-    return { view: 'chat', threadId: null }
-  }
-  if (cleaned.startsWith('chat/')) {
-    const rawId = cleaned.slice('chat/'.length)
-    if (rawId.length > 0) {
-      return { view: 'chat', threadId: decodeId(rawId) }
-    }
-  }
-  return { view: 'chat', threadId: null }
+  if (routeId === '/chat/{-$threadId}') return { view: 'chat', threadId: params.threadId ?? null }
+  return DEFAULT_ROUTE
 }
 
 export function formatRoute(route: Route): string {
@@ -69,9 +58,7 @@ export function formatRoute(route: Route): string {
   if (route.view === 'read') {
     const base = `#/read/${encodeURIComponent(route.guideId)}`
     if (!route.file) return base
-    const lines = route.lines
-      ? `/L${route.lines.start}${route.lines.end !== route.lines.start ? `-${route.lines.end}` : ''}`
-      : ''
+    const lines = route.lines ? `/${formatLines(route.lines)}` : ''
     return `${base}/${encodeURIComponent(route.file)}${lines}`
   }
   if (route.threadId) {
@@ -85,90 +72,88 @@ export function hasLibraryPanel(route: Route): boolean {
   return route.view !== 'sources' && route.view !== 'read'
 }
 
-const DEFAULT_ROUTE: Route = { view: 'chat', threadId: null }
-
-let currentHash: string | null = null
-let currentRoute: Route = DEFAULT_ROUTE
+let router: AppRouter | null = null
+let unsubscribe: (() => void) | null = null
 let lastOutsideReview: Route = DEFAULT_ROUTE
-const listeners = new Set<() => void>()
-let listening = false
 
-function notify(): void {
-  for (const listener of listeners) {
-    listener()
+type RouterState = AppRouter['state']
+
+function routeFromState(state: RouterState): Route {
+  const leaf = state.matches.at(-1)
+  return leaf ? routeFromMatch(leaf.routeId, leaf.params) : DEFAULT_ROUTE
+}
+
+function rememberOutsideReview(state: RouterState): void {
+  if (state.matches.length === 0) return
+  const current = routeFromState(state)
+  if (current.view !== 'review') lastOutsideReview = current
+}
+
+/**
+ * Lets stores, shortcuts and handlers outside React read and change the route. Returns the
+ * unbind, for use as an effect cleanup.
+ */
+export function bindRouter(next: AppRouter): () => void {
+  resetRouteState()
+  router = next
+  rememberOutsideReview(next.state)
+  unsubscribe = next.subscribe('onResolved', () => rememberOutsideReview(next.state))
+  return () => {
+    if (router === next) resetRouteState()
   }
-}
-
-function syncFromWindow(): Route {
-  if (typeof window === 'undefined') return currentRoute
-  const hash = window.location.hash
-  if (hash !== currentHash) {
-    currentHash = hash
-    currentRoute = parseHash(hash)
-    if (currentRoute.view !== 'review') {
-      lastOutsideReview = currentRoute
-    }
-  }
-  return currentRoute
-}
-
-function handleHashChange(): void {
-  const prev = currentRoute
-  const next = syncFromWindow()
-  if (next !== prev) notify()
-}
-
-function ensureHashListener(): void {
-  if (listening || typeof window === 'undefined') return
-  listening = true
-  window.addEventListener('hashchange', handleHashChange)
 }
 
 export function getRoute(): Route {
-  return syncFromWindow()
+  return router ? routeFromState(router.state) : DEFAULT_ROUTE
 }
 
 export function getReturnFromReview(): Route {
-  syncFromWindow()
   return lastOutsideReview
 }
 
-export function navigate(next: Route, options?: { replace?: boolean }): void {
-  const nextHash = formatRoute(next)
-  currentHash = nextHash
-  currentRoute = next
-  if (next.view !== 'review') {
-    lastOutsideReview = next
+export function navigate(next: Route, options?: { replace?: boolean }): Promise<void> {
+  if (!router) return Promise.resolve()
+  const replace = options?.replace
+  switch (next.view) {
+    case 'chat':
+      return router.navigate({
+        to: '/chat/{-$threadId}',
+        params: { threadId: next.threadId ?? undefined },
+        replace,
+      })
+    case 'sources':
+      return router.navigate({ to: '/sources', replace })
+    case 'review':
+      return router.navigate({
+        to: '/review/$artifactId',
+        params: { artifactId: next.artifactId },
+        replace,
+      })
+    case 'read':
+      return router.navigate({
+        to: '/read/$guideId/{-$file}/{-$lines}',
+        params: {
+          guideId: next.guideId,
+          file: next.file ?? undefined,
+          lines: next.file && next.lines ? formatLines(next.lines) : undefined,
+        },
+        replace,
+      })
   }
-  if (typeof window !== 'undefined') {
-    if (options?.replace) {
-      window.history.replaceState(null, '', nextHash)
-    } else if (window.location.hash !== nextHash) {
-      window.location.hash = nextHash
-    }
-  }
-  notify()
 }
 
-export function leaveReview(): void {
-  navigate(getReturnFromReview())
-}
-
-export function subscribeRoute(listener: () => void): () => void {
-  ensureHashListener()
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
+export function leaveReview(): Promise<void> {
+  return navigate(getReturnFromReview())
 }
 
 export function useRoute(): Route {
-  return useSyncExternalStore(subscribeRoute, getRoute, () => DEFAULT_ROUTE)
+  return useRouterState({ select: routeFromState, structuralSharing: true })
 }
 
-/** Resets in-memory route tracking between browser tests. */
+/** Unbinds the router between browser tests. */
 export function resetRouteState(): void {
-  currentHash = null
-  currentRoute = DEFAULT_ROUTE
+  unsubscribe?.()
+  unsubscribe = null
+  router = null
   lastOutsideReview = DEFAULT_ROUTE
 }

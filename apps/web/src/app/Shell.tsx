@@ -1,14 +1,11 @@
 import './shell.css'
 import type { ArtifactSummaryDto } from '@corvus/shared'
+import { Outlet } from '@tanstack/react-router'
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import { useArtifacts, useDeleteArtifact } from '../api/artifacts.ts'
 import { queryErrorMessage } from '../api/status.ts'
-import { ChatView } from '../features/chat/ChatView.tsx'
 import { LibraryPanel } from '../features/library/LibraryPanel.tsx'
 import { SidePanel } from '../features/library/SidePanel.tsx'
-import { ReaderView } from '../features/reader/ReaderView.tsx'
-import { ReviewView } from '../features/review/ReviewView.tsx'
-import { SourcesView } from '../features/sources/SourcesView.tsx'
 import { useResizableWidth } from '../lib/resize.ts'
 import { useMediaQuery } from '../lib/storage.ts'
 import { useTheme } from '../lib/theme.ts'
@@ -237,15 +234,7 @@ export function Shell() {
 
         <div className="workspace">
           <main className="main-pane">
-            {route.view === 'chat' ? (
-              <ChatView />
-            ) : route.view === 'review' ? (
-              <ReviewView artifactId={route.artifactId} />
-            ) : route.view === 'read' ? (
-              <ReaderView guideId={route.guideId} file={route.file} lines={route.lines} />
-            ) : (
-              <SourcesView />
-            )}
+            <Outlet />
           </main>
 
           {panelVisible && drawerMode && (

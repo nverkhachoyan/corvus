@@ -216,18 +216,20 @@ bar's title also switches chats); a file, picked in the tree or cited, opens in
 the rail in place of the tree, and a right panel holds the **Library**. See
 [ui.md](ui.md), [ADR-0004](adrs/0004-web-app-structure.md),
 [ADR-0005](adrs/0005-sources-rail-thread-switcher.md),
-[ADR-0007](adrs/0007-files-open-in-the-rail.md) and
-[ADR-0008](adrs/0008-guides-corvus-keeps.md).
+[ADR-0007](adrs/0007-files-open-in-the-rail.md),
+[ADR-0008](adrs/0008-guides-corvus-keeps.md) and
+[ADR-0009](adrs/0009-tanstack-router.md).
 
 - **Folders (`apps/web/src/`):**
-  - `app/` — `App.tsx` (providers only), `Shell.tsx`, `Rail.tsx`, `TopBar.tsx`,
+  - `app/` — `App.tsx` (providers only), `router.tsx` (the TanStack Router
+    route tree), `Shell.tsx` (the root route's layout), `Rail.tsx`, `TopBar.tsx`,
     `DialogHost.tsx`, `queryClient.ts`, `breakpoints.ts`, and the single global
     shortcut listener (`useShortcuts.ts`, `shortcuts.logic.ts`).
   - `api/` — `client.ts`, `sse.ts`, key factory (`keys.ts`), and TanStack Query
     hooks per resource (`status.ts`, `threads.ts`, `artifacts.ts`, `files.ts`,
     `search.ts`, `sources.ts`, `guides.ts`).
   - `state/` — small zustand stores for UI state (`layout.ts`, `dialogs.ts`,
-    `confirm.ts`, `draft.ts`) and an external store for hash routes (`route.ts`).
+    `confirm.ts`, `draft.ts`) and `route.ts`, the typed adapter over the router.
   - `features/` — one folder per domain (`chat/`, `threads/`, `files/`,
     `library/`, `review/`, `reader/`, `sources/`, `palette/`), each holding its
     components, hooks, co-located CSS, and pure `*.logic.ts` modules.
@@ -247,8 +249,9 @@ the rail in place of the tree, and a right panel holds the **Library**. See
   cache (`staleTime: Infinity`) and detaching without cancelling the server
   turn when switching threads. UI state lives in zustand stores (`layout`,
   `dialogs`, `confirm`, `draft`), persisting existing `corvus.*` localStorage
-  keys directly; routing stays hash-based (`#/chat/:id`, `#/review/:id`,
-  `#/read/:guide/:section`, `#/sources`) through `useSyncExternalStore`.
+  keys directly; routing is TanStack Router with hash history (`#/chat/:id`,
+  `#/review/:id`, `#/read/:guide/:section`, `#/sources`), read and changed
+  through `state/route.ts` ([ADR-0009](adrs/0009-tanstack-router.md)).
 - **Styles:** plain CSS co-located beside components in
   `@layer tokens, base, primitives, features;` (with
   `@media (prefers-reduced-motion: reduce)` unlayered). Each element's
