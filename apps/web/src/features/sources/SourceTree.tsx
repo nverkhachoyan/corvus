@@ -92,8 +92,6 @@ export function SourceTree({
               open={expanded.has(nodeKey(source.id, ''))}
               onToggle={toggle}
             />
-          ) : source.kind === 'guide' ? (
-            <GuideSourceNode key={source.id} source={source} />
           ) : source.kind === 'file' ? (
             <FileSourceNode
               key={source.id}
@@ -191,32 +189,6 @@ function BookSourceNode({
           })}
         </ul>
       )}
-    </li>
-  )
-}
-
-/** A guide is a book, not a folder: its row opens the Reader at its contents (ADR-0008). */
-function GuideSourceNode({ source }: { source: SourceDto }) {
-  const route = useRoute()
-  const reading = route.view === 'read' && route.guideId === source.id
-  return (
-    <li className="source-node" data-kind="guide">
-      <button
-        type="button"
-        className="source-row source-row--guide"
-        data-active={reading ? 'true' : undefined}
-        aria-current={reading ? 'page' : undefined}
-        onClick={() => {
-          navigate({ view: 'read', guideId: source.id, file: null, lines: null })
-          useLayoutStore.getState().closeRail()
-        }}
-      >
-        <span className="tree-chevron-space" aria-hidden="true" />
-        <BookOpen size={14} aria-hidden="true" className="source-row-icon" />
-        <span className="sr-only">{sourceKindLabel(source)}: </span>
-        <span className="source-row-id source-row-title">{source.guide?.title ?? source.id}</span>
-        <SourceDetail source={source} />
-      </button>
     </li>
   )
 }

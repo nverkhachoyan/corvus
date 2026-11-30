@@ -4,7 +4,7 @@ import type { ExplorerProps } from './kit/types.ts'
 
 type Explorer = ComponentType<ExplorerProps>
 
-/** A component loaded the first time a guide shows it, so the Reader loads only what it needs. */
+/** A component loaded the first time an aside shows it, so the Reader loads only what it needs. */
 const load = (importer: () => Promise<Explorer>): LazyExoticComponent<Explorer> =>
   lazy(async () => ({ default: await importer() }))
 

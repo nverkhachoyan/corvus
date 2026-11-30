@@ -9,7 +9,6 @@ import type {
   CreateNotebookRequest,
   CreateThreadRequest,
   FileDto,
-  GuideDto,
   IndexResultDto,
   ListDto,
   NotebookDto,
@@ -166,10 +165,6 @@ export function getAsides(
 export function bookFigureUrl(notebookId: string, bookId: string, path: string): string {
   const encoded = path.split('/').map(encodeURIComponent).join('/')
   return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/${encoded}`)
-}
-
-export function getGuide(id: string, signal?: AbortSignal): Promise<GuideDto> {
-  return requestJson<GuideDto>(`/api/guides/${encodeURIComponent(id)}`, { signal })
 }
 
 export function listProviders(signal?: AbortSignal): Promise<ProviderDto[]> {

@@ -26,28 +26,15 @@ describe('routeFromMatch', () => {
     expect(routeFromMatch('__root__', {})).toEqual({ view: 'chat', threadId: null })
   })
 
-  it('maps Reader matches: contents, a section, and cited lines', () => {
+  it('maps a Reader match without a chapter to the first chapter', () => {
     const id = '/n/$notebookId/read/$bookId/{-$chapter}/{-$section}/{-$at}'
-    expect(routeFromMatch(id, { bookId: 'ch06-guide' })).toEqual({
-      view: 'read',
-      guideId: 'ch06-guide',
-      file: null,
-      lines: null,
+    expect(routeFromMatch(id, { bookId: 'b' })).toEqual({
+      view: 'book',
+      bookId: 'b',
+      chapter: null,
+      section: null,
+      at: null,
     })
-    expect(routeFromMatch(id, { bookId: 'g', chapter: '04-groups.md', section: 'L12-20' })).toEqual(
-      {
-        view: 'read',
-        guideId: 'g',
-        file: '04-groups.md',
-        lines: { start: 12, end: 20 },
-      },
-    )
-    expect(routeFromMatch(id, { bookId: 'g', chapter: 'a.md', section: 'nonsense' })).toMatchObject(
-      {
-        file: 'a.md',
-        lines: null,
-      },
-    )
   })
 })
 
@@ -66,15 +53,6 @@ describe('formatRoute', () => {
     expect(formatRoute({ view: 'chat', threadId: 't1' }, 'nb')).toBe('#/n/nb/chat/t1')
     expect(formatRoute({ view: 'review', artifactId: 'q1' }, 'nb')).toBe('#/n/nb/review/q1')
     expect(formatRoute({ view: 'sources' }, 'nb')).toBe('#/n/nb/sources')
-    expect(formatRoute({ view: 'read', guideId: 'g', file: null, lines: null }, 'nb')).toBe(
-      '#/n/nb/read/g',
-    )
-    expect(
-      formatRoute({ view: 'read', guideId: 'g', file: 'a.md', lines: { start: 3, end: 3 } }, 'nb'),
-    ).toBe('#/n/nb/read/g/a.md/L3')
-    expect(
-      formatRoute({ view: 'read', guideId: 'g', file: 'a.md', lines: { start: 3, end: 8 } }, 'nb'),
-    ).toBe('#/n/nb/read/g/a.md/L3-8')
   })
 })
 
@@ -98,15 +76,6 @@ describe('the Reader route on a book', () => {
     expect(
       routeFromMatch(read, { bookId: 'b', chapter: 'ch06', section: 'disks', at: 'nope' }),
     ).toMatchObject({ at: null })
-  })
-
-  it('still reads a guide until guides go', () => {
-    expect(routeFromMatch(read, { bookId: 'g', chapter: '01-a.md', section: 'L2' })).toEqual({
-      view: 'read',
-      guideId: 'g',
-      file: '01-a.md',
-      lines: { start: 2, end: 2 },
-    })
   })
 
   it('formats book hrefs', () => {

@@ -1,21 +1,4 @@
-import type { LineSpan } from '../../state/route.ts'
-import { headingSlug } from '../../ui/guideBlocks.logic.ts'
-
-/** Where a ref lands in the Reader, when it names a guide: its contents, or a section's lines. */
-export type GuideTarget = { guideId: string; file: string | null; lines: LineSpan | null }
-
-const REF = /^([a-z0-9][a-z0-9-]*):([^#]*)(?:#L([1-9]\d*)(?:-L?([1-9]\d*))?)?$/
-
-export function guideTarget(ref: string, guideIds: ReadonlySet<string>): GuideTarget | null {
-  const m = REF.exec(ref.trim())
-  if (!m) return null
-  const [, guideId, path, start, end] = m
-  if (!guideId || !guideIds.has(guideId)) return null
-  const file = path?.endsWith('.md') ? path : null
-  const lines =
-    file && start ? { start: Number(start), end: end ? Number(end) : Number(start) } : null
-  return { guideId, file, lines: lines && lines.end >= lines.start ? lines : null }
-}
+import { headingSlug } from '../../ui/markdown.logic.ts'
 
 /** `p. 253` or `pp. 253–257`. */
 export function pagesLabel(pages: string): string {
@@ -56,8 +39,8 @@ export function sectionHeadings(markdown: string): SectionHeading[] {
   return headings
 }
 
-/** What the browser remembers of a reader's place in one guide. */
-export type GuideProgress = {
+/** What the browser remembers of a reader's place in one chapter of a book. */
+export type ReadingProgress = {
   lastFile: string | null
   /** Sections opened at least once, in the order first opened. */
   opened: string[]
@@ -65,13 +48,13 @@ export type GuideProgress = {
   scroll: Record<string, number>
 }
 
-export const EMPTY_PROGRESS: GuideProgress = { lastFile: null, opened: [], scroll: {} }
+export const EMPTY_PROGRESS: ReadingProgress = { lastFile: null, opened: [], scroll: {} }
 
-export function progressKey(guideId: string): string {
-  return `corvus.reader.${guideId}`
+export function progressKey(progressId: string): string {
+  return `corvus.reader.${progressId}`
 }
 
-export function parseProgress(raw: string | null): GuideProgress {
+export function parseProgress(raw: string | null): ReadingProgress {
   if (!raw) return EMPTY_PROGRESS
   let value: unknown
   try {
@@ -94,7 +77,7 @@ export function parseProgress(raw: string | null): GuideProgress {
   return { lastFile, opened, scroll }
 }
 
-export function withVisit(progress: GuideProgress, file: string): GuideProgress {
+export function withVisit(progress: ReadingProgress, file: string): ReadingProgress {
   return {
     ...progress,
     lastFile: file,
@@ -102,7 +85,7 @@ export function withVisit(progress: GuideProgress, file: string): GuideProgress 
   }
 }
 
-export function withScroll(progress: GuideProgress, file: string, y: number): GuideProgress {
+export function withScroll(progress: ReadingProgress, file: string, y: number): ReadingProgress {
   return { ...progress, scroll: { ...progress.scroll, [file]: Math.max(0, Math.round(y)) } }
 }
 

@@ -1,14 +1,14 @@
 import { readStored, writeStored } from '../../lib/storage.ts'
-import { type GuideProgress, parseProgress, progressKey } from './reader.logic.ts'
+import { parseProgress, progressKey, type ReadingProgress } from './reader.logic.ts'
 
-/** The reader's place in a guide, as this browser remembers it. */
-export function loadProgress(guideId: string): GuideProgress {
-  return parseProgress(readStored(progressKey(guideId)))
+/** The reader's place in a chapter (`bookProgressId`), as this browser remembers it. */
+export function loadProgress(progressId: string): ReadingProgress {
+  return parseProgress(readStored(progressKey(progressId)))
 }
 
 export function saveProgress(
-  guideId: string,
-  update: (progress: GuideProgress) => GuideProgress,
+  progressId: string,
+  update: (progress: ReadingProgress) => ReadingProgress,
 ): void {
-  writeStored(progressKey(guideId), JSON.stringify(update(loadProgress(guideId))))
+  writeStored(progressKey(progressId), JSON.stringify(update(loadProgress(progressId))))
 }

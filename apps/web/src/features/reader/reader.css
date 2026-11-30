@@ -1,5 +1,5 @@
 @layer features {
-  /* The Reader (ADR-0008): a guide read as a book. Type follows the learn/ site it came from:
+  /* The Reader (ADR-0013): a book read section by section. Type follows the learn/ site it came from:
      the system font at 17px, 1.65 line height, a 72-character measure. */
   .reader {
     flex: 1;

@@ -9,7 +9,6 @@ import type {
   CreateThreadRequest,
   FileDto,
   FlashcardsPayload,
-  GuideDto,
   IndexResultDto,
   ListDto,
   MessageDto,
@@ -132,7 +131,6 @@ export function makeSource(overrides: Partial<SourceDto> = {}): SourceDto {
       changes: [{ path: 'ch6/load_buf.c', status: ' M' }],
     },
     file: null,
-    guide: null,
     book: null,
     watching: true,
     ...overrides,
@@ -378,7 +376,6 @@ export type FakeApiOptions = {
   messagesByThread?: Record<string, MessageDto[]>
   artifacts?: ArtifactDto[]
   files?: Record<string, FileDto>
-  guides?: Record<string, GuideDto>
   books?: Record<string, BookDto>
   /** Asides by book id; the fake ignores `?chapter=`. */
   asides?: Record<string, AsideDto[]>
@@ -421,7 +418,6 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   )
   const artifacts = [...(options.artifacts ?? [])]
   const files = new Map<string, FileDto>(Object.entries(options.files ?? {}))
-  const guides = new Map<string, GuideDto>(Object.entries(options.guides ?? {}))
   const books = new Map<string, BookDto>(Object.entries(options.books ?? {}))
   const asides = new Map<string, AsideDto[]>(Object.entries(options.asides ?? {}))
   const directories = new Map<string, ListDto>(Object.entries(options.directories ?? {}))
@@ -552,11 +548,6 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       if (rest.includes('/')) return new Response(new Uint8Array([0x89]), { status: 200 })
       const book = books.get(rest)
       return book ? jsonResponse(book) : jsonResponse({ error: 'Unknown book' }, 404)
-    }
-
-    if (method === 'GET' && pathname.startsWith('/api/guides/')) {
-      const guide = guides.get(decodeURIComponent(pathname.slice('/api/guides/'.length)))
-      return guide ? jsonResponse(guide) : jsonResponse({ error: 'Unknown guide' }, 404)
     }
 
     if (method === 'GET' && pathname === '/api/status') {

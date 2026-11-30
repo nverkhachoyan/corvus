@@ -138,7 +138,7 @@ ingest comes after.
 - [x] Port chapter 6: the 18 explorer placements as asides, and the callouts
       that update the book as `update` asides
 - [x] `--replace` reuses block ids and marks asides stale
-- [ ] Remove the guide kind, the guide blocks, `data/guides/ch06-guide` and
+- [x] Remove the guide kind, the guide blocks, `data/guides/ch06-guide` and
       the import script; drop the `guide` role from search, tools and the
       prompt
 - [ ] `docs/design.md`, `docs/ui.md`

@@ -1,5 +1,5 @@
 @layer features {
-  /* An explorer in a guide (ADR-0012). The explorers' stylesheets came from the learn/ site and
+  /* An explorer in an aside (ADR-0012, ADR-0013). The explorers' stylesheets came from the learn/ site and
      use its token names; these map them onto Corvus's tokens, so both themes follow the app. */
   .explorer-host {
     --border: var(--line);

@@ -86,7 +86,7 @@ const HIGHLIGHTS: readonly HighlightMode[] = [
   'block',
 ]
 
-/** The catalog's `disk-geometry`: `focus` and `highlight` from the guide's block. */
+/** The catalog's `disk-geometry`: `focus` and `highlight` from its preset. */
 export function DiskGeometryExplorer({ params }: ExplorerProps) {
   return (
     <DiskGeometry

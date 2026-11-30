@@ -3,11 +3,8 @@
  * `import type`, so nothing here exists at runtime.
  */
 
-/**
- * What a file is to the learner. `guide` is a guide Corvus keeps: a rewrite of reference
- * text, citable but never the final word on what the book says (ADR-0008).
- */
-export type Role = 'reference' | 'work' | 'progress' | 'guide'
+/** What a file is to the learner. A book's files are reference (ADR-0013). */
+export type Role = 'reference' | 'work' | 'progress'
 
 /** Streamed chat events (same shape the providers emit). */
 export type ChatEvent =
@@ -57,11 +54,10 @@ export type UpdateNotebookRequest = { name: string }
 export type SourceDto = {
   id: string
   /**
-   * `file` is an uploaded file: Corvus keeps a copy, and `file` names it. `guide` is a guide
-   * Corvus keeps, a folder of Markdown sections (ADR-0008). `book` is a book Corvus keeps: a
-   * transcription split into sections, never rewritten (ADR-0013).
+   * `file` is an uploaded file: Corvus keeps a copy, and `file` names it. `book` is a book
+   * Corvus keeps: a transcription split into sections, never rewritten (ADR-0013).
    */
-  kind: 'git' | 'folder' | 'file' | 'guide' | 'book'
+  kind: 'git' | 'folder' | 'file' | 'book'
   rootPath: string
   roles: { glob: string; role: Role }[]
   ignore: string[]
@@ -80,47 +76,9 @@ export type SourceDto = {
   } | null
   /** The one file of a `file` source, as its ref path (`<id>:<path>`). */
   file: { path: string; bytes: number } | null
-  /** A `guide` source's title and section count, from its `guide.yaml`. */
-  guide: { title: string; sections: number } | null
   /** A `book` source's title and chapters, from its `book.yaml`. */
   book: { title: string; chapters: { id: string; title: string }[] } | null
   watching: boolean
-}
-
-/** An outside source a guide section drew on (a man page, kernel docs, a paper…). */
-export type GuideOutsideSourceDto = {
-  id: string
-  /** Short name used in citations, e.g. `ext4 docs §2.1`. */
-  short: string
-  title: string
-  url: string
-  by: string | null
-  usedFor: string | null
-}
-
-export type GuideSectionDto = {
-  /** The section's Markdown file in the guide, e.g. `04-filesystem-structure.md`. */
-  file: string
-  title: string
-  description: string | null
-  /** Printed book pages it covers, e.g. `253–257`. */
-  pages: string | null
-  /** `reviewed` once the learner has read and approved it. */
-  status: 'draft' | 'reviewed'
-  objectives: string[]
-  sources: GuideOutsideSourceDto[]
-}
-
-/** GET /api/guides/:id: a guide Corvus keeps (ADR-0008), from its `guide.yaml`. */
-export type GuideDto = {
-  id: string
-  title: string
-  summary: string | null
-  /** The book text it rewrites, as a ref, with the printed pages it covers. */
-  book: { ref: string; pages: string | null } | null
-  /** Where the guide came from, e.g. an import from a companion site that runs its explorers. */
-  origin: { kind: string; site: string | null } | null
-  sections: GuideSectionDto[]
 }
 
 export type BookSectionDto = {

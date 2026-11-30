@@ -295,7 +295,7 @@ describe('addBook', () => {
       addBook(db, { id: 'sysprog-book', notebookId: 'default', folder, chapter: '06', booksDir }),
     ).rejects.toThrow(/already has ch06 \(use --replace/)
 
-    await deleteSource(db, 'sysprog-book', { uploadsDir: '', guidesDir: '', booksDir })
+    await deleteSource(db, 'sysprog-book', { uploadsDir: '', booksDir })
     expect(existsSync(root)).toBe(false)
   })
 

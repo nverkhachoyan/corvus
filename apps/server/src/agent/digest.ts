@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { readBook } from '../books.ts'
 import { listSources } from '../registry.ts'
 import type { Changes, Source } from '../sources/index.ts'
 import { roleFor } from '../sources/index.ts'
@@ -47,8 +48,8 @@ export async function buildDigest(
       sections.push(
         source.kind === 'file'
           ? `## ${source.id} (uploaded file)\nA copy uploaded by the learner; it doesn't change. Search or read it.`
-          : source.kind === 'guide'
-            ? `## ${source.id} (guide)\nA rewrite of book material that Corvus keeps (guide role). Its guide.yaml lists the sections in reading order.`
+          : source.kind === 'book'
+            ? await bookDigest(source)
             : `## ${source.id} (folder)\nNo history; use search or list to explore it.`,
       )
       continue
@@ -140,5 +141,18 @@ async function tail(source: Source, path: string, count: number): Promise<string
     return lines.slice(-count).join('\n')
   } catch (err) {
     return `(could not read: ${err instanceof Error ? err.message : String(err)})`
+  }
+}
+
+/** A book's digest section: its title and chapters, from its book.yaml (ADR-0013). */
+async function bookDigest(source: Source): Promise<string> {
+  try {
+    const book = await readBook(source)
+    const chapters = book.chapters
+      .map((c) => `- ${c.id}: ${c.title} (${c.sections.length} sections, ${c.id}/NN-<slug>.md)`)
+      .join('\n')
+    return `## ${source.id} (book)\n${book.title}, ${book.author}: the book itself, split into sections (reference role). Its book.yaml lists the chapters and sections.\n${chapters}`
+  } catch {
+    return `## ${source.id} (book)\nA book Corvus keeps; its book.yaml lists the chapters.`
   }
 }

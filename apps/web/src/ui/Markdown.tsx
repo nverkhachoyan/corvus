@@ -13,22 +13,14 @@ import {
   useState,
 } from 'react'
 import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown'
-import remarkDirective from 'remark-directive'
 import remarkGfm from 'remark-gfm'
-import { ExplorerMount } from '../features/explorers/ExplorerMount.tsx'
 import { RefChip } from '../features/files/RefChip.tsx'
 import { remarkBook } from '../features/reader/book.logic.ts'
 import { copyToClipboard } from '../lib/clipboard.ts'
 import { highlightCode, languageLabel } from '../lib/highlight.ts'
 import { isParsedRef, splitRefs } from '../lib/refs.ts'
-import { GuideOption, GuidePredict } from './GuidePredict.tsx'
-import {
-  explorerBlockParams,
-  headingSlug,
-  remarkGuideBlocks,
-  remarkLineAnchors,
-} from './guideBlocks.logic.ts'
 import { HighlightedHtml } from './HighlightedCode.tsx'
+import { headingSlug, remarkLineAnchors } from './markdown.logic.ts'
 
 const InsidePreContext = createContext(false)
 
@@ -44,8 +36,6 @@ type MarkdownProps = {
    * Null keeps it an ordinary link that opens in a new tab.
    */
   resolveLinkRef?: (href: string) => string | null
-  /** Render a guide's blocks (checks, predictions, callouts…; ADR-0008). Only for guide files. */
-  guideBlocks?: boolean
   /** Render a book section (ADR-0013): markers hidden, page numbers, figures, anchors. */
   book?: BookOptions
 }
@@ -260,7 +250,6 @@ function CodeBlockAwareCode({
 }
 
 const PLAIN_PLUGINS = [remarkGfm]
-const GUIDE_PLUGINS = [remarkGfm, remarkDirective, remarkLineAnchors, remarkGuideBlocks]
 
 export function Markdown({
   content,
@@ -269,7 +258,6 @@ export function Markdown({
   onSelectRef,
   className,
   resolveLinkRef,
-  guideBlocks = false,
   book,
 }: MarkdownProps) {
   const skipBlock = book?.skipBlock ?? null
@@ -279,10 +267,8 @@ export function Markdown({
     () =>
       isBook
         ? [remarkGfm, remarkLineAnchors, () => remarkBook({ skipBlock, asideBlocks })]
-        : guideBlocks
-          ? GUIDE_PLUGINS
-          : PLAIN_PLUGINS,
-    [isBook, guideBlocks, skipBlock, asideBlocks],
+        : PLAIN_PLUGINS,
+    [isBook, skipBlock, asideBlocks],
   )
   const components = useMemo<Components>(() => {
     const wrap =
@@ -320,29 +306,6 @@ export function Markdown({
       div({ node, children, ...rest }) {
         const asides = node?.properties?.dataAsides
         if (typeof asides === 'string' && book) return book.renderAsides(asides)
-        const block = node?.properties?.dataBlock
-        if (block === 'predict') return <GuidePredict>{children}</GuidePredict>
-        if (block === 'explorer') {
-          const name = node?.properties?.dataName
-          const line = node?.properties?.dataLine
-          return (
-            <ExplorerMount
-              name={typeof name === 'string' ? name : ''}
-              line={typeof line === 'number' ? line : undefined}
-              preset={explorerBlockParams(node?.properties?.dataParams)}
-              title={Children.count(children) > 0 ? children : null}
-            />
-          )
-        }
-        if (block === 'option') {
-          const index = Number(node?.properties?.dataIndex ?? 0)
-          const correct = node?.properties?.dataCorrect === true
-          return (
-            <GuideOption index={index} correct={correct}>
-              {children}
-            </GuideOption>
-          )
-        }
         return <div {...rest}>{children}</div>
       },
       pre({ children }) {

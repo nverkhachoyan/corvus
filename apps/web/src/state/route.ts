@@ -5,11 +5,9 @@ export type Route =
   | { view: 'chat'; threadId: string | null }
   | { view: 'sources' }
   | { view: 'review'; artifactId: string }
-  /** A guide in the Reader: its contents (`file` null) or one section, at cited lines. */
-  | { view: 'read'; guideId: string; file: string | null; lines: LineSpan | null }
   /**
-   * A book in the Reader (ADR-0013): a chapter's contents (`section` null) or one section by
-   * its slug, at a block or cited lines.
+   * A book in the Reader (ADR-0013): a chapter's contents (`section` null; no chapter opens the
+   * first) or one section by its slug, at a block or cited lines.
    */
   | {
       view: 'book'
@@ -28,7 +26,6 @@ const DEFAULT_ROUTE: Route = { view: 'chat', threadId: null }
 
 const LINES_SEGMENT = /^L([1-9]\d*)(?:-([1-9]\d*))?$/
 const BLOCK_SEGMENT = /^b[0-9a-f]{6,}$/
-const CHAPTER_SEGMENT = /^ch\d+$/
 
 export function parseBookAt(segment: string): BookAt | null {
   if (BLOCK_SEGMENT.test(segment)) return { block: segment }
@@ -64,7 +61,7 @@ export function routeFromMatch(
     return { view: 'review', artifactId: params.artifactId }
   }
   if (routeId === `${NB}/read/$bookId/{-$chapter}/{-$section}/{-$at}` && params.bookId) {
-    return readRoute(params.bookId, params.chapter, params.section, params.at)
+    return bookRoute(params.bookId, params.chapter, params.section, params.at)
   }
   if (routeId === `${NB}/chat/{-$threadId}`) {
     return { view: 'chat', threadId: params.threadId ?? null }
@@ -72,28 +69,20 @@ export function routeFromMatch(
   return DEFAULT_ROUTE
 }
 
-/**
- * A book and a guide share the Reader's URL until guides go (ADR-0013): a book's second segment
- * is a chapter (`ch06`), a guide's is a section file (`01-groups.md`).
- */
-export function readRoute(
-  id: string,
-  second: string | undefined,
-  third: string | undefined,
-  fourth: string | undefined,
+/** The Reader's route from its URL segments: a book, a chapter, a section slug and an anchor. */
+export function bookRoute(
+  bookId: string,
+  chapter: string | undefined,
+  section: string | undefined,
+  at: string | undefined,
 ): Route {
-  if (second && CHAPTER_SEGMENT.test(second)) {
-    const section = third ?? null
-    return {
-      view: 'book',
-      bookId: id,
-      chapter: second,
-      section,
-      at: section && fourth ? parseBookAt(fourth) : null,
-    }
+  return {
+    view: 'book',
+    bookId,
+    chapter: chapter ?? null,
+    section: (chapter && section) || null,
+    at: chapter && section && at ? parseBookAt(at) : null,
   }
-  const file = second ?? null
-  return { view: 'read', guideId: id, file, lines: file && third ? parseLines(third) : null }
 }
 
 /** The href of a view in a notebook. */
@@ -104,12 +93,6 @@ export function formatRoute(route: Route, notebookId: string): string {
   }
   if (route.view === 'review') {
     return `${base}/review/${encodeURIComponent(route.artifactId)}`
-  }
-  if (route.view === 'read') {
-    const guide = `${base}/read/${encodeURIComponent(route.guideId)}`
-    if (!route.file) return guide
-    const lines = route.lines ? `/${formatLines(route.lines)}` : ''
-    return `${guide}/${encodeURIComponent(route.file)}${lines}`
   }
   if (route.view === 'book') {
     let href = `${base}/read/${encodeURIComponent(route.bookId)}`
@@ -127,7 +110,7 @@ export function formatRoute(route: Route, notebookId: string): string {
 
 /** The Library panel sits beside Chat and Review, not the Sources page or the Reader. */
 export function hasLibraryPanel(route: Route): boolean {
-  return route.view !== 'sources' && route.view !== 'read' && route.view !== 'book'
+  return route.view !== 'sources' && route.view !== 'book'
 }
 
 let router: AppRouter | null = null
@@ -206,17 +189,6 @@ export function navigate(next: Route, options?: { replace?: boolean }): Promise<
       return router.navigate({
         to: '/n/$notebookId/review/$artifactId',
         params: { notebookId, artifactId: next.artifactId },
-        replace,
-      })
-    case 'read':
-      return router.navigate({
-        to: '/n/$notebookId/read/$bookId/{-$chapter}/{-$section}/{-$at}',
-        params: {
-          notebookId,
-          bookId: next.guideId,
-          chapter: next.file ?? undefined,
-          section: next.file && next.lines ? formatLines(next.lines) : undefined,
-        },
         replace,
       })
     case 'book':

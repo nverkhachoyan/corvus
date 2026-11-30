@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { seekComparison } from './partitionPlanner.logic.ts'
 
-// The numbers the guide's "Things to try" quote for the partition planner.
+// The numbers chapter 6's explorer notes quote for the partition planner.
 describe('seekComparison', () => {
   it('gives partition 3 (slices 14–25) 5.14 ms against 8.96 ms for the whole disk', () => {
     const seek = seekComparison(14, 25)

@@ -6,7 +6,6 @@ import { navigate, useNotebookId } from '../../state/route.ts'
 import type { BookOptions } from '../../ui/Markdown.tsx'
 import { AsideList } from './Aside.tsx'
 import { anchorSection, bookTarget, figurePath, sectionSlug } from './book.logic.ts'
-import { guideTarget } from './reader.logic.ts'
 
 /** An `#anchor` in another section, scrolled to once that section has rendered. */
 let pendingAnchor: string | null = null
@@ -20,7 +19,7 @@ export function takePendingAnchor(): string | null {
 
 /**
  * What the Markdown of one book file needs: the source ids its refs may name, where a clicked
- * ref goes (a book or guide in the Reader, anything else in the citation sheet), and how its
+ * ref goes (a book in the Reader, anything else in the citation sheet), and how its
  * figures and `#anchor` links resolve.
  */
 export function useBookMarkdown(
@@ -37,23 +36,18 @@ export function useBookMarkdown(
     () => [...new Set([book.id, ...(sources ?? []).map((s) => s.id)])],
     [book.id, sources],
   )
-  const kindIds = useCallback(
-    (kind: string) => new Set((sources ?? []).filter((s) => s.kind === kind).map((s) => s.id)),
-    [sources],
+  const bookIds = useMemo(
+    () => new Set([book.id, ...(sources ?? []).filter((s) => s.kind === 'book').map((s) => s.id)]),
+    [book.id, sources],
   )
 
   const onSelectRef = useCallback(
     (ref: string) => {
-      const toBook = bookTarget(ref, new Set([book.id, ...kindIds('book')]))
-      if (toBook) {
-        void navigate({ view: 'book', ...toBook })
-        return
-      }
-      const toGuide = guideTarget(ref, kindIds('guide'))
-      if (toGuide) void navigate({ view: 'read', ...toGuide })
+      const toBook = bookTarget(ref, bookIds)
+      if (toBook) void navigate({ view: 'book', ...toBook })
       else onCite(ref)
     },
-    [book.id, kindIds, onCite],
+    [bookIds, onCite],
   )
 
   // Each block's asides; one whose block is gone shows at the top of its section.

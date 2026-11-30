@@ -12,7 +12,6 @@ import { runChatTurn } from './chat/turn.ts'
 import { loadConfig } from './config.ts'
 import { formatReport, loadEvalSet, runEvalSet } from './evals/run.ts'
 import { formatLines } from './format.ts'
-import { addGuide } from './guides.ts'
 import { runServe } from './http/serve.ts'
 import { indexSource } from './index/indexer.ts'
 import { search } from './index/search.ts'
@@ -36,7 +35,6 @@ import {
   loadSource,
 } from './registry.ts'
 import { booksDirFor } from './sources/books.ts'
-import { guidesDirFor } from './sources/guides.ts'
 import { parseRef, resolveBlock } from './sources/refs.ts'
 import type { Ref, Role, SourceConfig } from './sources/types.ts'
 import { uploadsDirFor } from './sources/uploads.ts'
@@ -63,7 +61,6 @@ Commands:
   source add <id> <path> [--kind git|folder] [--ignore <glob>]... [--role <glob>=<role>]...
   source list
   source remove <id>
-  guide add <id> <folder> [--replace]
   book add <id> <folder> --chapter <NN> [--title <t>] [--author <a>] [--replace]
   aside add <book> <file.yaml>
   aside list <book> [--chapter <chNN>]
@@ -233,8 +230,8 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
           }
           const glob = ruleStr.slice(0, eqIdx)
           const role = ruleStr.slice(eqIdx + 1)
-          if (role !== 'reference' && role !== 'work' && role !== 'progress' && role !== 'guide') {
-            io.err(`Invalid role: ${role}. Roles must be reference|work|progress|guide`)
+          if (role !== 'reference' && role !== 'work' && role !== 'progress') {
+            io.err(`Invalid role: ${role}. Roles must be reference|work|progress`)
             return 2
           }
           roles.push({ glob, role })
@@ -294,7 +291,6 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
         const dataDir = io.dataDir ?? loadConfig().dataDir
         const removed = await deleteSource(db, id, {
           uploadsDir: uploadsDirFor(dataDir),
-          guidesDir: guidesDirFor(dataDir),
           booksDir: booksDirFor(dataDir),
         })
         if (!removed) {
@@ -420,52 +416,6 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
     return 0
   }
 
-  if (command === 'guide') {
-    const guideUsage = 'Usage: corvus guide add <id> <folder> [--replace]'
-    if (argv[1] !== 'add') {
-      io.err(guideUsage)
-      return 2
-    }
-    let parsed: ReturnType<
-      typeof parseArgs<{ options: { replace: { type: 'boolean' } }; allowPositionals: true }>
-    >
-    try {
-      parsed = parseArgs({
-        args: argv.slice(2),
-        options: { replace: { type: 'boolean' } },
-        allowPositionals: true,
-      })
-    } catch (err) {
-      io.err(err instanceof Error ? err.message : String(err))
-      return 2
-    }
-    const [id, folder] = parsed.positionals
-    if (parsed.positionals.length !== 2 || !id || !folder) {
-      io.err(guideUsage)
-      return 2
-    }
-    const notebookId = notebook()
-    if (!notebookId) return 1
-    try {
-      const dataDir = io.dataDir ?? loadConfig().dataDir
-      const result = await addGuide(db, {
-        id,
-        notebookId,
-        folder: resolve(folder),
-        guidesDir: guidesDirFor(dataDir),
-        replace: parsed.values.replace === true,
-      })
-      io.out(
-        `${result.replaced ? 'Replaced' : 'Added'} guide ${result.id}: ${result.files} files, ` +
-          `${result.refs} refs checked, ${result.index.chunks} chunks indexed (${result.root})`,
-      )
-    } catch (err) {
-      io.err(err instanceof Error ? err.message : String(err))
-      return 1
-    }
-    return 0
-  }
-
   if (command === 'index') {
     let parsed: ReturnType<typeof parseArgs<{ allowPositionals: true }>>
     try {
@@ -552,8 +502,8 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
     if (parsed.values.role) {
       roles = []
       for (const r of parsed.values.role) {
-        if (r !== 'reference' && r !== 'work' && r !== 'progress' && r !== 'guide') {
-          io.err(`Invalid role: ${r}. Roles must be reference|work|progress|guide`)
+        if (r !== 'reference' && r !== 'work' && r !== 'progress') {
+          io.err(`Invalid role: ${r}. Roles must be reference|work|progress`)
           return 2
         }
         roles.push(r)
@@ -1198,7 +1148,6 @@ async function runNotebook(args: string[], db: DatabaseSync, io: CliIo): Promise
       const dataDir = io.dataDir ?? loadConfig().dataDir
       const removed = await deleteNotebook(db, id, {
         uploadsDir: uploadsDirFor(dataDir),
-        guidesDir: guidesDirFor(dataDir),
         booksDir: booksDirFor(dataDir),
       })
       if (!removed) {

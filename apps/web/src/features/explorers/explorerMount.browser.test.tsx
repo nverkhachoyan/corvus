@@ -1,29 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
-import { Markdown } from '../../ui/Markdown.tsx'
+import { ExplorerMount } from './ExplorerMount.tsx'
 
-const SECTION = [
-  'Before the explorer.',
-  '',
-  '::explorer{name=vfs-dispatch}',
-  '',
-  '::explorer{name=not-in-the-catalog}',
-  '',
-  'After the explorers.',
-].join('\n')
-
-describe('Explorer blocks in a guide', () => {
+describe('ExplorerMount', () => {
   it('loads a catalog explorer in place and names one the catalog lacks', async () => {
     await page.viewport(390, 844)
     const screen = await render(
-      <Markdown
-        content={SECTION}
-        sourceIds={[]}
-        activeRef={null}
-        onSelectRef={() => {}}
-        guideBlocks
-      />,
+      <div>
+        <p>Before the explorer.</p>
+        <ExplorerMount name="vfs-dispatch" preset={{}} />
+        <ExplorerMount name="not-in-the-catalog" preset={{}} />
+        <p>After the explorers.</p>
+      </div>,
     )
 
     const explorer = screen.getByRole('region', { name: 'VFS dispatch' })

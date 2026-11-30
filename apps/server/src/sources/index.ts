@@ -12,15 +12,6 @@ export {
 } from './books.ts'
 export { createFolderSource } from './folder.ts'
 export { createGitSource } from './git.ts'
-export {
-  checkGuideFiles,
-  createGuideSource,
-  GUIDE_ROLES,
-  type GuideFile,
-  guidesDirFor,
-  removeGuide,
-  writeGuide,
-} from './guides.ts'
 export { resolveInside, roleFor } from './paths.ts'
 export { blockRange, formatRef, parseRef, resolveBlock } from './refs.ts'
 export type {

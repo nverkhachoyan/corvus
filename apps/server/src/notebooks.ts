@@ -78,7 +78,7 @@ export function renameNotebook(db: DatabaseSync, id: string, name: string): Note
 
 /**
  * Deletes a notebook with its chats and library. Its sources are unregistered first, so
- * Corvus's own copies of uploads and guides go too; the learner's repos are never touched.
+ * Corvus's own copies of uploads and books go too; the learner's repos are never touched.
  * Returns the ids of the removed sources, so the caller can stop their watchers.
  */
 export async function deleteNotebook(

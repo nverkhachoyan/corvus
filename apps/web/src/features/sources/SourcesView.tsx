@@ -46,8 +46,8 @@ export function SourcesView() {
     const confirmed = await confirm({
       title: `Remove source "${sourceId}"?`,
       description:
-        kind === 'guide'
-          ? 'The guide Corvus keeps will be deleted, with its index.'
+        kind === 'book'
+          ? 'The book Corvus keeps will be deleted, with its index and its asides.'
           : kind === 'file'
             ? "Corvus's copy of the uploaded file will be deleted, with its index."
             : 'Indexed chunks will be removed; files on disk are never modified.',
@@ -155,7 +155,7 @@ export function SourcesView() {
                               <span className="text-muted">Copy of </span>
                               {source.file?.path ?? 'a missing file'}
                             </>
-                          ) : source.kind === 'guide' ? (
+                          ) : source.kind === 'book' ? (
                             <span className="text-muted">Kept by Corvus</span>
                           ) : (
                             source.rootPath
@@ -194,15 +194,15 @@ export function SourcesView() {
                         </td>
                         <td
                           data-empty={
-                            source.kind === 'file' || source.kind === 'guide' ? 'true' : undefined
+                            source.kind === 'file' || source.kind === 'book' ? 'true' : undefined
                           }
                         >
-                          {source.kind === 'file' || source.kind === 'guide' ? (
+                          {source.kind === 'file' || source.kind === 'book' ? (
                             <span
                               className="text-muted"
                               title={
-                                source.kind === 'guide'
-                                  ? 'A guide changes only when Corvus writes it'
+                                source.kind === 'book'
+                                  ? 'A book changes only when Corvus writes it'
                                   : 'An uploaded copy never changes'
                               }
                             >

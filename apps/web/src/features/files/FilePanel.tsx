@@ -67,12 +67,11 @@ export function FilePanel({
 
   const statusQuery = useStatus()
   const sources = statusQuery.data?.sources
-  // Guides cite other sources (the book), so every source id can be a ref in a preview.
+  // A file may cite other sources, so every source id can be a ref in a preview.
   const sourceIds = useMemo(
     () => [...new Set([location.sourceId, ...(sources ?? []).map((s) => s.id)])],
     [location.sourceId, sources],
   )
-  const isGuide = sources?.some((s) => s.id === location.sourceId && s.kind === 'guide') ?? false
 
   const fileQuery = useFile(location.isDir ? null : refString)
   const dirQuery = useDirectory(listRef)
@@ -256,7 +255,6 @@ export function FilePanel({
         {!loading && !error && !location.isDir && file && (
           <FileBody
             sourceIds={sourceIds}
-            guideBlocks={isGuide}
             file={file}
             language={language}
             showPreview={showPreview}

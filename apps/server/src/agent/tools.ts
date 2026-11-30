@@ -160,7 +160,9 @@ function parseListRef(input: string): { sourceId: string; dirPath: string } {
 
 function sourceKindLabel(kind: string): string {
   if (kind === 'file') return 'uploaded file, a copy that does not change'
-  if (kind === 'guide') return 'guide Corvus keeps, every file in the guide role'
+  if (kind === 'book') {
+    return 'book Corvus keeps: a transcription split into sections, all reference; block refs end #b<id>'
+  }
   return kind
 }
 
@@ -178,7 +180,6 @@ const sourcesTool = defineTool({
       '  reference = the book and other original texts',
       "  work = the learner's code and notes (default when no glob matches)",
       '  progress = workbenches/checkpoints',
-      '  guide = guides Corvus keeps: rewrites of reference text that cite it',
       '',
     ]
 
@@ -208,7 +209,7 @@ const searchTool = defineTool({
     'Full-text search across indexed study sources. Returns ranked chunks with refs ' +
     '("source:path#Lstart-end"), role, heading, and highlighted snippets. ' +
     'Use key terms or exact code identifiers (3+ chars) rather than full questions. ' +
-    'Filter with roles: ["reference"] for the book, ["guide"] for guides Corvus keeps, ' +
+    'Filter with roles: ["reference"] for the book, ' +
     '["work"] for learner code/notes, or ["progress"] for workbenches/checkpoints. ' +
     'Follow up with read(ref) to inspect full context.',
   input: {
@@ -217,9 +218,9 @@ const searchTool = defineTool({
       .min(1)
       .describe('Key terms or identifiers to search for (avoid full questions).'),
     roles: z
-      .array(z.enum(['reference', 'work', 'progress', 'guide']))
+      .array(z.enum(['reference', 'work', 'progress']))
       .optional()
-      .describe('Optional role filter: reference, work, progress, guide.'),
+      .describe('Optional role filter: reference, work, progress.'),
     sources: z
       .array(z.string().min(1))
       .optional()

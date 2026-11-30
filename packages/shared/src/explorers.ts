@@ -1,12 +1,11 @@
 /**
- * The explorers a guide can place (ADR-0012): interactive pieces that run in the Reader. This is
- * plain data, so the server can check a guide's `explorer` blocks and guide generation can see
- * what exists; the web app maps each name to its component.
- *
- *   ::explorer[Optional title]{name=disk-geometry focus=timing highlight=block}
+ * The explorers Corvus can mount (ADR-0012): interactive pieces that run in the Reader, placed by
+ * asides on a book's passages (ADR-0013). This is plain data, so the server can check an aside's
+ * explorer and preset and an agent writing asides can see what exists; the web app maps each name
+ * to its component.
  */
 
-/** A parameter a guide may set: one of a fixed set of values. */
+/** A parameter a preset may set: one of a fixed set of values. */
 export type ExplorerParam = {
   values: readonly string[]
   default: string
@@ -15,7 +14,7 @@ export type ExplorerParam = {
 
 export type ExplorerSpec = {
   title: string
-  /** What the learner does with it and what it shows, for a guide writer choosing one. */
+  /** What the learner does with it and what it shows, for someone choosing one for an aside. */
   summary: string
   topics: readonly string[]
   params: Readonly<Record<string, ExplorerParam>>
@@ -209,7 +208,7 @@ export function checkExplorerPreset(
   return errors
 }
 
-/** Every parameter of an explorer, from a block's attributes or the default. */
+/** Every parameter of an explorer, from a preset or the default. */
 export function explorerParams(
   name: ExplorerName,
   attributes: Readonly<Record<string, string | null | undefined>>,

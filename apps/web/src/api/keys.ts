@@ -13,7 +13,6 @@ export const queryKeys = {
   file: (baseRef: string) => ['file', baseRef] as const,
   directory: (ref: string) => ['directory', ref] as const,
   search: (notebookId: string, query: string) => ['search', notebookId, query] as const,
-  guide: (id: string) => ['guides', id] as const,
   book: (notebookId: string, id: string) => ['books', notebookId, id] as const,
   asides: (notebookId: string, bookId: string, chapter: string) =>
     ['asides', notebookId, bookId, chapter] as const,

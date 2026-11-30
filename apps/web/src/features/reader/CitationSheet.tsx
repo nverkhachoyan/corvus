@@ -8,7 +8,7 @@ import { FilePanel } from '../files/FilePanel.tsx'
 
 /**
  * A cited source opened from the Reader, like a footnote: a sheet over the page (from the
- * bottom on a phone, the side on a laptop), so the reader keeps their place in the guide.
+ * bottom on a phone, the side on a laptop), so the reader keeps their place in the book.
  */
 export function CitationSheet({
   refString,

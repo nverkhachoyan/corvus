@@ -199,7 +199,7 @@ describe('addAsides and listAsides', () => {
       'bk',
       parseAsideFile(`- block: ${find('Tracks').id}\n  title: T\n  body: B\n`),
     )
-    await deleteSource(db, 'bk', { uploadsDir: '', guidesDir: '', booksDir })
+    await deleteSource(db, 'bk', { uploadsDir: '', booksDir })
     expect(db.prepare('SELECT count(*) AS n FROM asides').get()).toEqual({ n: 0 })
   })
 })

@@ -151,7 +151,6 @@ function install() {
         git: null,
         files: 3,
         watching: false,
-        guide: null,
         book: { title: BOOK.title, chapters: [{ id: 'ch06', title: 'Chapter 6: Filesystems' }] },
       }),
     ],

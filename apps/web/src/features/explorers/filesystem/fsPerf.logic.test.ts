@@ -7,7 +7,7 @@ import {
   WORKLOADS,
 } from './fsPerf.logic.ts'
 
-// The numbers the guide's "Things to try" quote for the Performance section's explorers.
+// The numbers chapter 6's explorer notes quote for the Performance section's explorers.
 describe('simulateDirectoryRead', () => {
   it('moves the arm 306 tracks with one inode table and 41 with block groups', () => {
     const single = simulateDirectoryRead('single-table', false, 'hdd')

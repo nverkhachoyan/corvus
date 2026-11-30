@@ -1,4 +1,4 @@
-export type Role = 'reference' | 'work' | 'progress' | 'guide'
+export type Role = 'reference' | 'work' | 'progress'
 
 export type LineRange = { start: number; end: number } // 1-based, inclusive
 
@@ -30,7 +30,7 @@ export type Changes = {
 
 export interface Source {
   readonly id: string
-  readonly kind: 'git' | 'folder' | 'file' | 'guide' | 'book'
+  readonly kind: 'git' | 'folder' | 'file' | 'book'
   readonly root: string
   readonly config: SourceConfig
   list(): Promise<Entry[]>

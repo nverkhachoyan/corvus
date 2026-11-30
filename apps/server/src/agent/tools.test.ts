@@ -132,7 +132,7 @@ describe('agent tools', () => {
     try {
       const out = await getTool('sources').run(ctx, {})
       expect(out).toContain('reference = the book and other original texts')
-      expect(out).toContain('guide = guides Corvus keeps')
+      expect(out).not.toContain('guide')
       expect(out).toContain("work = the learner's code and notes")
       expect(out).toContain('progress = workbenches/checkpoints')
       expect(out).toContain('sysprog (git)')

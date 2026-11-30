@@ -2,7 +2,6 @@ import { Toggle } from '@base-ui/react/toggle'
 import { Menu, PanelLeft, PanelRight, Search, SquarePen } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useBook } from '../api/books.ts'
-import { useGuide } from '../api/guides.ts'
 import { useThreadDetail, useThreads } from '../api/threads.ts'
 import { ThreadMenu } from '../features/threads/ThreadMenu.tsx'
 import { ThreadSwitcher } from '../features/threads/ThreadSwitcher.tsx'
@@ -19,7 +18,6 @@ type TopBarProps = {
 
 export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
   const route = useRoute()
-  const guideTitle = useGuide(route.view === 'read' ? route.guideId : null).data?.title
   const bookTitle = useBook(route.view === 'book' ? route.bookId : null).data?.title
   const notebookId = useNotebookId()
   const routeKey = formatRoute(route, notebookId)
@@ -106,10 +104,8 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
         <nav className="breadcrumb" aria-label="Current location">
           {route.view === 'sources' ? (
             <span className="breadcrumb-root">Sources</span>
-          ) : route.view === 'read' ? (
-            <span className="breadcrumb-root breadcrumb-guide">{guideTitle ?? 'Guide'}</span>
           ) : route.view === 'book' ? (
-            <span className="breadcrumb-root breadcrumb-guide">{bookTitle ?? 'Book'}</span>
+            <span className="breadcrumb-root breadcrumb-book">{bookTitle ?? 'Book'}</span>
           ) : route.view === 'review' ? (
             <span className="breadcrumb-root">Library</span>
           ) : renaming ? (

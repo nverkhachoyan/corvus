@@ -73,7 +73,7 @@
     font-weight: 500;
   }
 
-  /* A guide shows its title, which gives way before the row's other pieces do. */
+  /* A book shows its title, which gives way before the row's other pieces do. */
   .source-row-title {
     flex-shrink: 1;
     min-width: 0;
@@ -82,7 +82,6 @@
     white-space: nowrap;
   }
 
-  .source-node[data-kind="guide"] .source-row-icon,
   .source-node[data-kind="book"] .source-row-icon {
     color: var(--primary);
   }

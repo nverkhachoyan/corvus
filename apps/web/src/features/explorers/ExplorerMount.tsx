@@ -26,9 +26,8 @@ class ExplorerBoundary extends Component<{ children: ReactNode }, { failed: bool
 
 /**
  * An explorer from the catalog (ADR-0012), loaded on demand, starting from `preset`: the
- * passage's values as its parameters (ADR-0013). The controls still move. An aside mounts one;
- * until guides go, a guide's `::explorer` block does too. `title` is a label above it; `line`
- * is the guide block's source line, for the Reader's scroll to cited lines.
+ * passage's values as its parameters (ADR-0013). The controls still move. An aside mounts one.
+ * `title` is a label above it; `line` a source line, for the Reader's scroll to cited lines.
  */
 export function ExplorerMount({
   name,

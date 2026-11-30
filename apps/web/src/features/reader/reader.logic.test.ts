@@ -2,36 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   anchorLine,
   EMPTY_PROGRESS,
-  guideTarget,
   pagesLabel,
   parseProgress,
   sectionHeadings,
   withScroll,
   withVisit,
 } from './reader.logic.ts'
-
-describe('guideTarget', () => {
-  const guides = new Set(['ch06-guide'])
-
-  it('sends a guide section ref to the Reader at its lines, and a guide root to its contents', () => {
-    expect(guideTarget('ch06-guide:04-groups.md#L12-20', guides)).toEqual({
-      guideId: 'ch06-guide',
-      file: '04-groups.md',
-      lines: { start: 12, end: 20 },
-    })
-    expect(guideTarget('ch06-guide:04-groups.md', guides)).toMatchObject({ lines: null })
-    expect(guideTarget('ch06-guide:', guides)).toEqual({
-      guideId: 'ch06-guide',
-      file: null,
-      lines: null,
-    })
-  })
-
-  it('leaves refs to other sources, and nonsense, alone', () => {
-    expect(guideTarget('sysprog:chapters/06.md#L1-5', guides)).toBeNull()
-    expect(guideTarget('not a ref', guides)).toBeNull()
-  })
-})
 
 describe('pagesLabel', () => {
   it('says p. for one page and pp. for more', () => {

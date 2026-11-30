@@ -1,6 +1,6 @@
 /**
  * Books Corvus keeps (ADR-0013): a chapter transcription split into sections, under
- * `<data dir>/books/<id>/`. Besides uploads.ts (and guides.ts until guides go), this is the one
+ * `<data dir>/books/<id>/`. Besides uploads.ts, this is the one
  * module allowed to write inside a source root, and only there. A book is written whole: into a
  * temporary folder first, then renamed into place, so a failed or interrupted write never leaves
  * half a book behind.

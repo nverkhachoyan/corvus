@@ -131,7 +131,7 @@ describe('notebooks', () => {
   it("deletes a notebook with its chats, library and sources, and only Corvus's copies", async () => {
     const { db, os } = await twoNotebooks()
     const uploadsDir = await tempDir('corvus-nb-uploads-')
-    const guidesDir = await tempDir('corvus-nb-guides-')
+    const booksDir = await tempDir('corvus-nb-books-')
     const upload = await writeUpload(uploadsDir, 'os-upload', 'up.md', '# Up\n')
     await addSource(db, { notebookId: os.id, id: 'os-upload', kind: 'file', rootPath: upload })
     const theirs = getSource(db, 'os-notes')?.rootPath ?? ''
@@ -153,8 +153,7 @@ describe('notebooks', () => {
     expect(
       await deleteNotebook(db, os.id, {
         uploadsDir,
-        guidesDir,
-        booksDir: join(guidesDir, '..', 'books'),
+        booksDir,
       }),
     ).toEqual(['os-notes', 'os-upload'])
     expect(getNotebook(db, os.id)).toBeNull()
@@ -169,8 +168,7 @@ describe('notebooks', () => {
     expect(
       await deleteNotebook(db, os.id, {
         uploadsDir,
-        guidesDir,
-        booksDir: join(guidesDir, '..', 'books'),
+        booksDir,
       }),
     ).toBeNull()
   })

@@ -51,15 +51,6 @@ describe('the app router', () => {
     expect(getNotebookId()).toBe('default')
     expect(getRoute()).toEqual({ view: 'chat', threadId: 'a b' })
 
-    const read = await routerAt('/read/ch06-guide/04-groups.md/L12-20')
-    expect(read.state.location.pathname).toBe('/n/default/read/ch06-guide/04-groups.md/L12-20')
-    expect(getRoute()).toEqual({
-      view: 'read',
-      guideId: 'ch06-guide',
-      file: '04-groups.md',
-      lines: { start: 12, end: 20 },
-    })
-
     expect((await routerAt('/review/q1')).state.location.pathname).toBe('/n/default/review/q1')
     expect((await routerAt('/sources')).state.location.pathname).toBe('/n/default/sources')
   })
@@ -70,7 +61,15 @@ describe('the app router', () => {
       { view: 'chat', threadId: 'x/y z' },
       { view: 'sources' },
       { view: 'review', artifactId: 'q1' },
-      { view: 'read', guideId: 'g', file: 'dir/a.md', lines: { start: 3, end: 8 } },
+      {
+        view: 'book',
+        bookId: 'b',
+        chapter: 'ch06',
+        section: 'disks',
+        at: { lines: { start: 3, end: 8 } },
+      },
+      { view: 'book', bookId: 'b', chapter: 'ch06', section: 'disks', at: { block: 'b7f3a2c' } },
+      { view: 'book', bookId: 'b', chapter: 'ch06', section: null, at: null },
     ] as const
     for (const route of routes) {
       await navigate(route)

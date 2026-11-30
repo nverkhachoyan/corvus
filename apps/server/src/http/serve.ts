@@ -6,7 +6,6 @@ import { serve } from '@hono/node-server'
 import { defaultMcpLaunch, listProviders } from '../providers/index.ts'
 import { listAllSources, loadSource } from '../registry.ts'
 import { booksDirFor } from '../sources/books.ts'
-import { guidesDirFor } from '../sources/guides.ts'
 import { uploadsDirFor } from '../sources/uploads.ts'
 import type { Watcher } from '../watch/index.ts'
 import { watchSource } from '../watch/index.ts'
@@ -43,11 +42,9 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     watchers.set(id, watcher)
   }
 
-  // Corvus's own copies (uploads, guides, books) change only when Corvus writes them, so they need no
+  // Corvus's own copies (uploads, books) change only when Corvus writes them, so they need no
   // watcher (ADR-0006, ADR-0008).
-  const sources = listAllSources(db).filter(
-    (s) => s.kind !== 'file' && s.kind !== 'guide' && s.kind !== 'book',
-  )
+  const sources = listAllSources(db).filter((s) => s.kind !== 'file' && s.kind !== 'book')
   for (const s of sources) {
     try {
       await startWatcher(s.id)
@@ -75,7 +72,6 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     watchers,
     startWatcher,
     uploadsDir: uploadsDirFor(opts.dataDir),
-    guidesDir: guidesDirFor(opts.dataDir),
     booksDir: booksDirFor(opts.dataDir),
     webDist,
   })

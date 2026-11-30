@@ -45,7 +45,6 @@ export function resolveRelativeLink(
 export function FileBody({
   file,
   sourceIds,
-  guideBlocks,
   language,
   showPreview,
   wrap,
@@ -58,10 +57,8 @@ export function FileBody({
   onLineClick,
 }: {
   file: FileDto
-  /** Source ids a preview may cite; refs to other sources (a guide's book) become chips too. */
+  /** Source ids a preview may cite; refs to other sources become chips too. */
   sourceIds: readonly string[]
-  /** Render guide blocks: the file is part of a guide (ADR-0008). */
-  guideBlocks: boolean
   language: string | null
   showPreview: boolean
   wrap: boolean
@@ -106,7 +103,6 @@ export function FileBody({
             activeRef={activeRef}
             onSelectRef={onSelectRef}
             resolveLinkRef={resolveLinkRef}
-            guideBlocks={guideBlocks}
           />
         )}
       </section>
