@@ -85,7 +85,7 @@ Filesystem". Every one of chapter 6's 18 explorers loads in light and dark at
 names an explorer the catalog doesn't have.
 
 - [x] ADR-0012 and this milestone
-- [ ] Shared explorer catalog; `corvus guide add` checks `explorer` blocks
+- [x] Shared explorer catalog; `corvus guide add` checks `explorer` blocks
 - [ ] Web: explorer kit, the `explorer` block, lazy loading and error
       boundary in the Reader
 - [ ] Web: chapter 6's 17 explorers ported, with logic tests

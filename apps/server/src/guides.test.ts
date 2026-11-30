@@ -3,7 +3,14 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { addGuide, guideLinks, parseGuideMeta, readGuide } from './guides.ts'
+import {
+  addGuide,
+  checkGuideExplorers,
+  explorerBlocks,
+  guideLinks,
+  parseGuideMeta,
+  readGuide,
+} from './guides.ts'
 import { search } from './index/index.ts'
 import { addSource, deleteSource, getSource, loadSource } from './registry.ts'
 import { openMemoryDb } from './store/index.ts'
@@ -58,6 +65,48 @@ describe('guideLinks', () => {
       refs: ['book:ch06.md#L3-4'],
       relative: ['02-two.md'],
     })
+  })
+})
+
+describe('explorerBlocks', () => {
+  it('reads explorer blocks with plain and quoted attributes, skipping fenced code', () => {
+    const text = [
+      '::explorer{name=surface-map}',
+      '',
+      '::explorer[The disk]{name="disk-geometry" focus=timing highlight=\'block\'}',
+      '```md',
+      '::explorer{name=not-real}',
+      '```',
+      'Text with ::explorer{name=inline} is not a block.',
+    ].join('\n')
+    expect(explorerBlocks(text)).toEqual([
+      { line: 1, attributes: { name: 'surface-map' } },
+      { line: 3, attributes: { name: 'disk-geometry', focus: 'timing', highlight: 'block' } },
+    ])
+  })
+})
+
+describe('checkGuideExplorers', () => {
+  it('names each block the catalog does not allow, with its file and line', () => {
+    const files = [
+      { name: 'guide.yaml', text: '::explorer{name=nope}' },
+      {
+        name: '01-a.md',
+        text: [
+          '::explorer{name=vfs-dispatch}',
+          '::explorer{name=nope}',
+          '::explorer{name=disk-geometry focus=sideways}',
+          '::explorer{name=vfs-dispatch mode=fast}',
+          '::explorer',
+        ].join('\n'),
+      },
+    ]
+    expect(checkGuideExplorers(files)).toEqual([
+      '01-a.md:2: no explorer is named nope',
+      '01-a.md:3: disk-geometry: focus must be one of all, geometry, timing',
+      '01-a.md:4: vfs-dispatch has no parameter mode',
+      '01-a.md:5: an explorer block needs a name, e.g. {name=disk-geometry}',
+    ])
   })
 })
 
@@ -131,12 +180,12 @@ describe('addGuide', () => {
     expect(existsSync(join(guidesDir, 'ch06-guide'))).toBe(false)
   })
 
-  it('writes nothing when a ref, a link between sections or a listed section does not resolve', async () => {
+  it('writes nothing when a ref, a link, a listed section or an explorer does not resolve', async () => {
     const { db, prepared, guidesDir } = await setup()
     await writeFile(join(prepared, 'guide.yaml'), META.replace('01-groups.md', '07-absent.md'))
     await writeFile(
       join(prepared, '01-groups.md'),
-      '# Groups\n\n[p. 999](book:ch06.md#L40-50) and [missing](02-missing.md) and [gone](book:nope.md).\n',
+      '# Groups\n\n[p. 999](book:ch06.md#L40-50) and [missing](02-missing.md) and [gone](book:nope.md).\n\n::explorer{name=nope}\n',
     )
     const error = await addGuide(db, {
       notebookId: 'default',
@@ -148,6 +197,7 @@ describe('addGuide', () => {
     expect(error).toMatch(/book:ch06\.md#L40-50: line range ends past the end of the file/)
     expect(error).toMatch(/book:nope\.md/)
     expect(error).toMatch(/section 07-absent\.md isn't in the guide/)
+    expect(error).toMatch(/01-groups\.md:5: no explorer is named nope/)
     expect(getSource(db, 'ch06-guide')).toBeNull()
     expect(existsSync(join(guidesDir, 'ch06-guide'))).toBe(false)
   })

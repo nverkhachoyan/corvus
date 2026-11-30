@@ -1,12 +1,14 @@
 /**
  * Adding a guide Corvus keeps (ADR-0008) from a prepared folder of Markdown sections. Nothing is
- * written unless every source ref the guide cites resolves and every link between its own
- * sections names one of its files. The same checks will gate guides Corvus writes itself.
+ * written unless every source ref the guide cites resolves, every link between its own sections
+ * names one of its files and every explorer it places is in the catalog (ADR-0012). The same
+ * checks will gate guides Corvus writes itself.
  */
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { GuideDto } from '@corvus/shared'
+import { checkExplorerBlock } from '@corvus/shared/explorers'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
 import { checkCitations } from './generators/citations.ts'
@@ -151,6 +153,50 @@ export function guideLinks(
   return { refs, relative }
 }
 
+/** An `explorer` leaf directive on a line of its own: `::explorer[Title]{name=… key=value}`. */
+const EXPLORER_BLOCK = /^ {0,3}::explorer(?:\[[^\]\n]*\])?(?:\{([^}\n]*)\})?\s*$/
+/** One `key=value` attribute; values may be quoted. `#id` and `.class` shorthands aren't used. */
+const ATTRIBUTE = /([A-Za-z_][\w-]*)=(?:"([^"]*)"|'([^']*)'|([^\s"'}]+))/g
+
+/** The attributes of each `explorer` block in a section, skipping fenced code. */
+export function explorerBlocks(
+  text: string,
+): { line: number; attributes: Record<string, string> }[] {
+  const blocks: { line: number; attributes: Record<string, string> }[] = []
+  let fence: string | null = null
+  text.split('\n').forEach((line, i) => {
+    const run = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+    if (run) {
+      if (fence === null) fence = run
+      else if (run[0] === fence[0] && run.length >= fence.length) fence = null
+      return
+    }
+    if (fence !== null) return
+    const match = EXPLORER_BLOCK.exec(line)
+    if (!match) return
+    const attributes: Record<string, string> = {}
+    for (const a of (match[1] ?? '').matchAll(ATTRIBUTE)) {
+      if (a[1]) attributes[a[1]] = a[2] ?? a[3] ?? a[4] ?? ''
+    }
+    blocks.push({ line: i + 1, attributes })
+  })
+  return blocks
+}
+
+/** Problems with the explorers a guide places (ADR-0012); empty when the catalog has them all. */
+export function checkGuideExplorers(files: readonly GuideFile[]): string[] {
+  const errors: string[] = []
+  for (const file of files) {
+    if (!file.name.endsWith('.md')) continue
+    for (const block of explorerBlocks(file.text)) {
+      for (const problem of checkExplorerBlock(block.attributes)) {
+        errors.push(`${file.name}:${block.line}: ${problem}`)
+      }
+    }
+  }
+  return errors
+}
+
 export async function readGuideFolder(folder: string): Promise<GuideFile[]> {
   const files: GuideFile[] = []
   for (const name of (await readdir(folder)).sort()) {
@@ -216,7 +262,7 @@ export async function addGuide(
   const fileErrors = checkGuideFiles(files)
   const metaErrors = checkGuideMeta(files)
   const links = await checkGuideLinks(db, input.notebookId, files)
-  const errors = [...fileErrors, ...metaErrors, ...links.errors]
+  const errors = [...fileErrors, ...metaErrors, ...checkGuideExplorers(files), ...links.errors]
   if (errors.length > 0) throw new Error(errors.join('\n'))
 
   const root = await writeGuide(input.guidesDir, input.id, files, { replace: input.replace })
