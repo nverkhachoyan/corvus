@@ -16,9 +16,15 @@ describe('registry', () => {
     const db = openMemoryDb()
     const root = tempFolder()
     const config = { ignore: ['drafts/**'], roles: [{ glob: '*.md', role: 'progress' as const }] }
-    await addSource(db, { id: 'notes', kind: 'folder', rootPath: root, config })
+    await addSource(db, {
+      notebookId: 'default',
+      id: 'notes',
+      kind: 'folder',
+      rootPath: root,
+      config,
+    })
 
-    expect(listSources(db).map((s) => s.id)).toEqual(['notes'])
+    expect(listSources(db, 'default').map((s) => s.id)).toEqual(['notes'])
     expect(getSource(db, 'notes')?.config).toEqual(config)
 
     const source = await loadSource(db, 'notes')
@@ -31,14 +37,16 @@ describe('registry', () => {
   it('rejects bad ids, duplicates, and non-repo git roots', async () => {
     const db = openMemoryDb()
     const root = tempFolder()
-    await expect(addSource(db, { id: 'Bad Id', kind: 'folder', rootPath: root })).rejects.toThrow(
-      /Source id/,
-    )
-    await addSource(db, { id: 'notes', kind: 'folder', rootPath: root })
-    await expect(addSource(db, { id: 'notes', kind: 'folder', rootPath: root })).rejects.toThrow(
-      /already exists/,
-    )
-    await expect(addSource(db, { id: 'repo', kind: 'git', rootPath: root })).rejects.toThrow()
+    await expect(
+      addSource(db, { notebookId: 'default', id: 'Bad Id', kind: 'folder', rootPath: root }),
+    ).rejects.toThrow(/Source id/)
+    await addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: root })
+    await expect(
+      addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: root }),
+    ).rejects.toThrow(/already exists/)
+    await expect(
+      addSource(db, { notebookId: 'default', id: 'repo', kind: 'git', rootPath: root }),
+    ).rejects.toThrow()
     expect(getSource(db, 'repo')).toBeNull()
   })
 

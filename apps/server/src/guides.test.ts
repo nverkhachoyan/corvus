@@ -43,7 +43,7 @@ async function setup() {
   await mkdir(bookDir)
   await writeFile(join(bookDir, 'ch06.md'), BOOK.join('\n'))
   const db = openMemoryDb()
-  await addSource(db, { id: 'book', kind: 'folder', rootPath: bookDir })
+  await addSource(db, { notebookId: 'default', id: 'book', kind: 'folder', rootPath: bookDir })
   const prepared = join(base, 'prepared')
   await mkdir(prepared)
   return { db, base, prepared, guidesDir: join(base, 'data', 'guides') }
@@ -70,7 +70,12 @@ describe('addGuide', () => {
       '# Groups\n\nEach group keeps its own inode table [p. 259](book:ch06.md#L3).\n',
     )
 
-    const result = await addGuide(db, { id: 'ch06-guide', folder: prepared, guidesDir })
+    const result = await addGuide(db, {
+      notebookId: 'default',
+      id: 'ch06-guide',
+      folder: prepared,
+      guidesDir,
+    })
     expect(result).toMatchObject({ files: 2, refs: 1, replaced: false })
     expect(getSource(db, 'ch06-guide')?.kind).toBe('guide')
     expect(await readGuide(await loadSource(db, 'ch06-guide'))).toEqual({
@@ -105,11 +110,12 @@ describe('addGuide', () => {
     const hits = search(db, 'inode table', { roles: ['guide'] })
     expect(hits.map((h) => h.ref)).toContain('ch06-guide:01-groups.md#L1-3')
 
-    await expect(addGuide(db, { id: 'ch06-guide', folder: prepared, guidesDir })).rejects.toThrow(
-      /--replace/,
-    )
+    await expect(
+      addGuide(db, { notebookId: 'default', id: 'ch06-guide', folder: prepared, guidesDir }),
+    ).rejects.toThrow(/--replace/)
     await writeFile(join(prepared, '01-groups.md'), '# Groups\n\nRewritten about superblocks.\n')
     const again = await addGuide(db, {
+      notebookId: 'default',
       id: 'ch06-guide',
       folder: prepared,
       guidesDir,
@@ -132,9 +138,12 @@ describe('addGuide', () => {
       join(prepared, '01-groups.md'),
       '# Groups\n\n[p. 999](book:ch06.md#L40-50) and [missing](02-missing.md) and [gone](book:nope.md).\n',
     )
-    const error = await addGuide(db, { id: 'ch06-guide', folder: prepared, guidesDir }).catch(
-      (err: unknown) => (err instanceof Error ? err.message : String(err)),
-    )
+    const error = await addGuide(db, {
+      notebookId: 'default',
+      id: 'ch06-guide',
+      folder: prepared,
+      guidesDir,
+    }).catch((err: unknown) => (err instanceof Error ? err.message : String(err)))
     expect(error).toMatch(/02-missing\.md, which isn't in the guide/)
     expect(error).toMatch(/book:ch06\.md#L40-50: line range ends past the end of the file/)
     expect(error).toMatch(/book:nope\.md/)
@@ -148,7 +157,13 @@ describe('addGuide', () => {
     await writeFile(join(prepared, '01.md'), '# One\n')
     await writeFile(join(prepared, 'guide.yaml'), META.replace('01-groups.md', '01.md'))
     await expect(
-      addGuide(db, { id: 'book', folder: prepared, guidesDir, replace: true }),
+      addGuide(db, {
+        notebookId: 'default',
+        id: 'book',
+        folder: prepared,
+        guidesDir,
+        replace: true,
+      }),
     ).rejects.toThrow(/isn't a guide/)
   })
 })
@@ -177,8 +192,8 @@ describe('parseGuideMeta', () => {
   it('a guide without guide.yaml is refused', async () => {
     const { db, prepared, guidesDir } = await setup()
     await writeFile(join(prepared, '01.md'), '# One\n')
-    await expect(addGuide(db, { id: 'g', folder: prepared, guidesDir })).rejects.toThrow(
-      /needs a guide\.yaml/,
-    )
+    await expect(
+      addGuide(db, { notebookId: 'default', id: 'g', folder: prepared, guidesDir }),
+    ).rejects.toThrow(/needs a guide\.yaml/)
   })
 })

@@ -5,6 +5,7 @@ import { parse } from 'yaml'
 import { createThread, deleteThread } from '../chat/threads.ts'
 import { runChatTurn } from '../chat/turn.ts'
 import type { ChatEvent, ChatProvider } from '../providers/index.ts'
+import { getSource } from '../registry.ts'
 
 export type EvalQuestion = { id: string; q: string; cites: string[]; tool?: string; note?: string }
 export type EvalSet = { source: string; questions: EvalQuestion[] }
@@ -97,16 +98,25 @@ export async function runEvalSet(
   provider: ChatProvider,
   set: EvalSet,
   opts: {
+    /** Where to ask when the set's source isn't registered; otherwise the source's notebook. */
+    notebookId?: string
     only?: string[]
     /** Keep each question's chat; by default it is deleted once judged (the report has the answer). */
     keepThreads?: boolean
     onResult?: (r: EvalResult) => void
   } = {},
 ): Promise<EvalResult[]> {
+  // Questions are asked in the notebook that holds the set's source (ADR-0010).
+  const notebookId = getSource(db, set.source)?.notebookId ?? opts.notebookId
+  if (!notebookId) throw new Error(`Unknown source: ${set.source}`)
   const results: EvalResult[] = []
   for (const question of set.questions) {
     if (opts.only && !opts.only.includes(question.id)) continue
-    const thread = createThread(db, { title: `eval: ${question.id}`, provider: provider.id })
+    const thread = createThread(db, {
+      notebookId,
+      title: `eval: ${question.id}`,
+      provider: provider.id,
+    })
     const started = Date.now()
     let result: EvalResult
     try {

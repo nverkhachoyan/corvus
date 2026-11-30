@@ -18,6 +18,7 @@ export type NewArtifact = ArtifactContent & {
   title: string
   scope: ArtifactScope
   model: string | null
+  notebookId: string
   threadId: string | null
   provenance: ProvenanceDto[]
 }
@@ -70,8 +71,9 @@ export function saveArtifact(db: DatabaseSync, input: NewArtifact): string {
   db.exec('BEGIN')
   try {
     db.prepare(
-      `INSERT INTO artifacts (id, kind, title, scope_json, payload_json, model, created_at, thread_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO artifacts
+         (id, kind, title, scope_json, payload_json, model, created_at, thread_id, notebook_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       input.kind,
@@ -81,6 +83,7 @@ export function saveArtifact(db: DatabaseSync, input: NewArtifact): string {
       input.model ?? UNKNOWN_MODEL,
       createdAt,
       input.threadId,
+      input.notebookId,
     )
     const insert = db.prepare(
       'INSERT INTO provenance (artifact_id, source_id, path, version) VALUES (?, ?, ?, ?)',
@@ -117,6 +120,7 @@ function toSummary(row: Record<string, unknown>): {
       scope: scopeSchema.parse(JSON.parse(str(row, 'scope_json'))),
       itemCount: itemCount(content),
       model: str(row, 'model'),
+      notebookId: str(row, 'notebook_id'),
       threadId: strOrNull(row, 'thread_id'),
       createdAt: str(row, 'created_at'),
       files: num(row, 'files'),
@@ -126,11 +130,11 @@ function toSummary(row: Record<string, unknown>): {
   }
 }
 
-/** All artifacts, newest first. */
-export function listArtifacts(db: DatabaseSync): ArtifactSummaryDto[] {
+/** One notebook's artifacts, newest first. */
+export function listArtifacts(db: DatabaseSync, notebookId: string): ArtifactSummaryDto[] {
   return db
-    .prepare(`${SUMMARY_SQL} ORDER BY a.created_at DESC, a.rowid DESC`)
-    .all()
+    .prepare(`${SUMMARY_SQL} WHERE a.notebook_id = ? ORDER BY a.created_at DESC, a.rowid DESC`)
+    .all(notebookId)
     .map((row) => {
       const { summary, content } = toSummary(row)
       return { ...summary, kind: content.kind }

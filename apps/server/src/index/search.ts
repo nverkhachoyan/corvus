@@ -15,6 +15,8 @@ export type SearchHit = {
 }
 
 export type SearchOptions = {
+  /** Only this notebook's sources (ADR-0010). */
+  notebookId?: string
   sourceIds?: string[]
   roles?: Role[]
   limit?: number
@@ -168,6 +170,10 @@ export function search(db: DatabaseSync, query: string, opts?: SearchOptions): S
   const conditions: string[] = ['chunks_fts MATCH ?']
   const filterParams: SQLInputValue[] = []
 
+  if (opts?.notebookId !== undefined) {
+    conditions.push('c.source_id IN (SELECT id FROM sources WHERE notebook_id = ?)')
+    filterParams.push(opts.notebookId)
+  }
   if (sourceIds !== undefined) {
     conditions.push(`c.source_id IN (${sourceIds.map(() => '?').join(', ')})`)
     filterParams.push(...sourceIds)

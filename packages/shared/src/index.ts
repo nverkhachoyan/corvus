@@ -35,6 +35,25 @@ export type TurnStreamEvent =
   | { type: 'assistant_message'; message: MessageDto }
   | { type: 'error'; error: string }
 
+/** A named workspace with its own sources, chats and library (ADR-0010). */
+export type NotebookDto = {
+  id: string
+  name: string
+  createdAt: string
+  sources: number
+  chats: number
+  /** Quizzes and decks. */
+  artifacts: number
+  /** Newest message, chat, quiz or deck in it; createdAt when it has none. */
+  updatedAt: string
+}
+
+/** POST /api/notebooks. Without an id, one is made from the name. */
+export type CreateNotebookRequest = { name: string; id?: string }
+
+/** PATCH /api/notebooks/:id */
+export type UpdateNotebookRequest = { name: string }
+
 export type SourceDto = {
   id: string
   /**
@@ -184,6 +203,7 @@ export type SearchHitDto = {
 
 export type ThreadDto = {
   id: string
+  notebookId: string
   title: string | null
   provider: string | null
   /** The model option chosen for this thread; null means `default`. */
@@ -307,6 +327,7 @@ export type ArtifactSummaryDto = {
   itemCount: number
   /** The model that generated it as the provider reported it, or `unknown`. */
   model: string
+  notebookId: string
   /** The chat thread that generated it, if it still exists. */
   threadId: string | null
   createdAt: string

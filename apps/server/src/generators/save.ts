@@ -4,7 +4,8 @@ import type { Source } from '../sources/index.ts'
 import { saveArtifact } from './artifacts.ts'
 import { checkCitations } from './citations.ts'
 
-export type ArtifactOrigin = { threadId: string | null; model: string | null }
+/** Who is generating: the notebook it lands in, the chat thread and the requested model. */
+export type ArtifactOrigin = { notebookId: string; threadId: string | null; model: string | null }
 
 export type SaveResult =
   | { ok: true; id: string; provenance: ProvenanceDto[] }
@@ -54,6 +55,7 @@ export async function saveGenerated(
     title: input.title.trim(),
     scope: input.scope,
     model: origin.model,
+    notebookId: origin.notebookId,
     threadId: origin.threadId,
     provenance: check.provenance,
   })

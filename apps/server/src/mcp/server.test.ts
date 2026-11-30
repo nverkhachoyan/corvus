@@ -51,10 +51,15 @@ describe('mcp server (InMemoryTransport)', () => {
       '# Paging\n\nVirtual addresses translate through page_table_walk.\n',
     )
 
-    const source = await addSource(db, { id: 'notes', kind: 'folder', rootPath: folderDir })
+    const source = await addSource(db, {
+      notebookId: 'default',
+      id: 'notes',
+      kind: 'folder',
+      rootPath: folderDir,
+    })
     await indexSource(db, source)
 
-    const server = createMcpServer(createToolContext(db))
+    const server = createMcpServer(createToolContext(db, 'default'))
     const client = new Client({ name: 'corvus-test-client', version: '0.1.0' })
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
 
@@ -107,10 +112,11 @@ describe('mcp server (InMemoryTransport)', () => {
     const db = openMemoryDb()
     const folderDir = await makeTempDir('corvus-mcp-err-')
     await writeFile(join(folderDir, 'a.md'), '# A\n')
-    await addSource(db, { id: 'notes', kind: 'folder', rootPath: folderDir })
+    await addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: folderDir })
 
     const server = createMcpServer({
       db,
+      notebookId: 'default',
       origin: { threadId: null, model: null },
       async loadSource() {
         throw new Error('boom from loadSource')
@@ -137,10 +143,12 @@ describe('mcp server (InMemoryTransport)', () => {
     const db = openMemoryDb()
     const folderDir = await makeTempDir('corvus-mcp-save-')
     await writeFile(join(folderDir, 'fs.md'), '# Inodes\n\nNames live in directories.\n')
-    await addSource(db, { id: 'notes', kind: 'folder', rootPath: folderDir })
-    const thread = createThread(db)
+    await addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: folderDir })
+    const thread = createThread(db, { notebookId: 'default' })
 
-    const server = createMcpServer(createToolContext(db, { threadId: thread.id, model: 'haiku' }))
+    const server = createMcpServer(
+      createToolContext(db, 'default', { threadId: thread.id, model: 'haiku' }),
+    )
     const client = new Client({ name: 'corvus-test-client', version: '0.1.0' })
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
     await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
@@ -163,7 +171,7 @@ describe('mcp server (InMemoryTransport)', () => {
       const bad = await client.callTool({ name: 'save_quiz', arguments: quiz('notes:fs.md#L3-9') })
       expect(bad.isError).toBe(true)
       expect(firstText(bad)).toMatch(/Not saved.*\n- notes:fs\.md#L3-9: line range ends past/s)
-      expect(listArtifacts(db)).toEqual([])
+      expect(listArtifacts(db, 'default')).toEqual([])
 
       const invalid = await client.callTool({
         name: 'save_quiz',
@@ -199,7 +207,12 @@ describe('mcp stdio end-to-end', () => {
     // Register source without indexing — runMcpStdio must catch up before serving.
     const db = openDb(dataDir)
     try {
-      await addSource(db, { id: 'study', kind: 'folder', rootPath: sourceDir })
+      await addSource(db, {
+        notebookId: 'default',
+        id: 'study',
+        kind: 'folder',
+        rootPath: sourceDir,
+      })
     } finally {
       db.close()
     }

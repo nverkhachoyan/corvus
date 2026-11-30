@@ -102,10 +102,11 @@ export async function runChatTurn(
   const userMessage = addMessage(db, threadId, { role: 'user', content: userText })
   await opts?.onUserMessage?.(userMessage)
 
-  // Build the digest with buildDigest(db, loadSource, { lastSeen: thread.lastSeen })
-  // and the system prompt with buildSystemPrompt
-  const toolCtx = createToolContext(db)
-  const digest = await buildDigest(db, toolCtx.loadSource, { lastSeen: thread.lastSeen })
+  // The digest covers the thread's notebook only (ADR-0010).
+  const toolCtx = createToolContext(db, thread.notebookId)
+  const digest = await buildDigest(db, thread.notebookId, toolCtx.loadSource, {
+    lastSeen: thread.lastSeen,
+  })
   const system = buildSystemPrompt(digest.text)
 
   const resumeId = thread.providerSession ?? undefined
@@ -116,7 +117,10 @@ export async function runChatTurn(
   const modelOption = (await provider.listModels()).find(
     (m) => m.id === (selectedModel ?? 'default'),
   )
-  const mcpEnv: Record<string, string> = { CORVUS_THREAD_ID: threadId }
+  const mcpEnv: Record<string, string> = {
+    CORVUS_THREAD_ID: threadId,
+    CORVUS_NOTEBOOK_ID: thread.notebookId,
+  }
   const modelGuess = modelOption?.resolved ?? selectedModel
   if (modelGuess && modelGuess !== 'default') mcpEnv.CORVUS_MODEL = modelGuess
 

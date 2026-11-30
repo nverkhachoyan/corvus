@@ -14,10 +14,24 @@ import { runServe } from './http/serve.ts'
 import { indexSource } from './index/indexer.ts'
 import { search } from './index/search.ts'
 import { runMcpStdio } from './mcp/server.ts'
+import {
+  createNotebook,
+  deleteNotebook,
+  getNotebook,
+  listNotebooks,
+  renameNotebook,
+} from './notebooks.ts'
 import { defaultMcpLaunch, listProviders, pickProvider } from './providers/index.ts'
 import type { ChatEvent, ChatProvider } from './providers/types.ts'
 import type { SourceKind } from './registry.ts'
-import { addSource, deleteSource, listSources, loadSource } from './registry.ts'
+import {
+  addSource,
+  deleteSource,
+  getSource,
+  listAllSources,
+  listSources,
+  loadSource,
+} from './registry.ts'
 import { guidesDirFor } from './sources/guides.ts'
 import { parseRef } from './sources/refs.ts'
 import type { Ref, Role, SourceConfig } from './sources/types.ts'
@@ -35,9 +49,13 @@ export type CliIo = {
   providers?: ChatProvider[]
 }
 
-const USAGE = `Usage: corvus <command> [options]
+const USAGE = `Usage: corvus <command> [options] [--notebook <id>]
 
 Commands:
+  notebook list
+  notebook add <name...> [--id <id>]
+  notebook rename <id> <name...>
+  notebook remove <id> --yes
   source add <id> <path> [--kind git|folder] [--ignore <glob>]... [--role <glob>=<role>]...
   source list
   source remove <id>
@@ -54,9 +72,75 @@ Commands:
   eval <set.yaml> [--provider <id>] [--only <id>]... [--out <report.md>] [--keep-threads]
   mcp
   serve [--port <n>] [--host <h>] [--no-web]
-  help`
+  help
 
-export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promise<number> {
+Commands that list, add, search or chat work in one notebook: --notebook <id>, else
+CORVUS_NOTEBOOK, else the only notebook there is.`
+
+/** Removes `--notebook <id>` (or `--notebook=<id>`) from anywhere in argv. */
+export function takeNotebookFlag(argv: readonly string[]): {
+  args: string[]
+  notebook: string | undefined
+} {
+  const args: string[] = []
+  let notebook: string | undefined
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i] ?? ''
+    if (arg === '--notebook') {
+      const value = argv[i + 1]
+      if (value === undefined || value.startsWith('--')) {
+        throw new Error('--notebook needs a notebook id')
+      }
+      notebook = value
+      i += 1
+    } else if (arg.startsWith('--notebook=')) {
+      notebook = arg.slice('--notebook='.length)
+    } else {
+      args.push(arg)
+    }
+  }
+  return { args, notebook }
+}
+
+/**
+ * The notebook a command works in (ADR-0010): the first id given, else the only notebook.
+ * Throws with the notebooks to choose from when that's ambiguous.
+ */
+export function resolveNotebook(db: DatabaseSync, ...candidates: (string | undefined)[]): string {
+  const given = candidates.find((c) => c !== undefined && c !== '')
+  if (given !== undefined) {
+    if (!getNotebook(db, given)) throw new Error(`Unknown notebook: ${given}`)
+    return given
+  }
+  const notebooks = listNotebooks(db)
+  const only = notebooks.length === 1 ? notebooks[0] : undefined
+  if (only) return only.id
+  if (notebooks.length === 0) {
+    throw new Error('No notebooks yet; create one with `corvus notebook add <name>`')
+  }
+  const names = notebooks.map((n) => `  ${n.id}  ${n.name}`).join('\n')
+  throw new Error(`Choose a notebook with --notebook <id> or CORVUS_NOTEBOOK:\n${names}`)
+}
+
+export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Promise<number> {
+  let argv: string[]
+  let notebookFlag: string | undefined
+  try {
+    ;({ args: argv, notebook: notebookFlag } = takeNotebookFlag(rawArgv))
+  } catch (err) {
+    io.err(err instanceof Error ? err.message : String(err))
+    return 2
+  }
+  /** The command's notebook, or null after printing why there isn't one. */
+  const notebook = (...preferred: (string | undefined)[]): string | null => {
+    try {
+      return resolveNotebook(db, notebookFlag, ...preferred, process.env.CORVUS_NOTEBOOK)
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return null
+    }
+  }
+
   if (argv.length === 0) {
     io.err(USAGE)
     return 2
@@ -67,6 +151,10 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
   if (command === 'help' || command === '--help' || command === '-h') {
     io.out(USAGE)
     return 0
+  }
+
+  if (command === 'notebook') {
+    return runNotebook(argv.slice(1), db, io)
   }
 
   if (command === 'source') {
@@ -153,8 +241,10 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
         config.roles = roles
       }
 
+      const notebookId = notebook()
+      if (!notebookId) return 1
       try {
-        await addSource(db, { id, kind, rootPath, config })
+        await addSource(db, { id, notebookId, kind, rootPath, config })
       } catch (err) {
         io.err(err instanceof Error ? err.message : String(err))
         return 1
@@ -167,8 +257,10 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
         io.err('Usage: corvus source list')
         return 2
       }
+      const notebookId = notebook()
+      if (!notebookId) return 1
       try {
-        const sources = listSources(db)
+        const sources = listSources(db, notebookId)
         for (const s of sources) {
           const lastIndexed = s.lastIndexedAt ?? 'never'
           io.out(`${s.id}  ${s.kind}  ${s.rootPath}  last indexed: ${lastIndexed}`)
@@ -235,10 +327,13 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       io.err(guideUsage)
       return 2
     }
+    const notebookId = notebook()
+    if (!notebookId) return 1
     try {
       const dataDir = io.dataDir ?? loadConfig().dataDir
       const result = await addGuide(db, {
         id,
+        notebookId,
         folder: resolve(folder),
         guidesDir: guidesDirFor(dataDir),
         replace: parsed.values.replace === true,
@@ -286,7 +381,7 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
           `${source.id}: +${stats.added} ~${stats.updated} -${stats.removed} =${stats.unchanged} (${stats.chunks} chunks) in ${ms}ms`,
         )
       } else {
-        const sources = listSources(db)
+        const sources = listAllSources(db)
         for (const record of sources) {
           const source = await loadSource(db, record.id)
           const start = performance.now()
@@ -357,8 +452,11 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       }
     }
 
+    const notebookId = notebook()
+    if (!notebookId) return 1
     try {
       const hits = search(db, query, {
+        notebookId,
         sourceIds: parsed.values.source,
         roles,
         limit,
@@ -636,7 +734,10 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
         updateThread(db, threadId, updates)
       }
     } else {
+      const notebookId = notebook()
+      if (!notebookId) return 1
       const newThread = createThread(db, {
+        notebookId,
         provider: provider.id,
         model: savedModel,
         effort: savedEffort,
@@ -820,7 +921,10 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
         updateThread(db, threadId, updates)
       }
     } else {
+      const notebookId = notebook()
+      if (!notebookId) return 1
       const newThread = createThread(db, {
+        notebookId,
         provider: provider.id,
         model: savedModel,
         effort: savedEffort,
@@ -868,8 +972,10 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       }
     }
 
+    const notebookId = notebook()
+    if (!notebookId) return 1
     try {
-      const threads = listThreads(db, limit)
+      const threads = listThreads(db, notebookId, limit)
       for (const t of threads) {
         const providerStr = t.provider ?? 'none'
         const titleStr = t.title ?? '(untitled)'
@@ -887,7 +993,7 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
   }
 
   if (command === 'eval') {
-    return runEval(argv.slice(1), db, io)
+    return runEval(argv.slice(1), db, io, notebookFlag)
   }
 
   if (command === 'mcp') {
@@ -895,13 +1001,16 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
       io.err('Usage: corvus mcp')
       return 2
     }
+    // Set per turn by Corvus's chat turn: the thread's notebook scopes the tools (ADR-0010).
+    const notebookId = notebook(process.env.CORVUS_NOTEBOOK_ID)
+    if (!notebookId) return 1
     try {
       // Set per turn by Corvus's harness providers so saved artifacts know where they came from.
       const origin = {
         threadId: process.env.CORVUS_THREAD_ID || null,
         model: process.env.CORVUS_MODEL || null,
       }
-      await runMcpStdio(db, { signal: io.signal, origin })
+      await runMcpStdio(db, { notebookId, signal: io.signal, origin })
     } catch (err) {
       io.err(err instanceof Error ? err.message : String(err))
       return 1
@@ -917,12 +1026,84 @@ export async function runCli(argv: string[], db: DatabaseSync, io: CliIo): Promi
   return 2
 }
 
+async function runNotebook(args: string[], db: DatabaseSync, io: CliIo): Promise<number> {
+  const [sub, ...rest] = args
+  try {
+    if (sub === 'list' && rest.length === 0) {
+      for (const n of listNotebooks(db)) io.out(`${n.id}  ${n.name}`)
+      return 0
+    }
+    if (sub === 'add') {
+      const { values, positionals } = parseArgs({
+        args: rest,
+        options: { id: { type: 'string' } },
+        allowPositionals: true,
+      })
+      if (positionals.length === 0) {
+        io.err('Usage: corvus notebook add <name...> [--id <id>]')
+        return 2
+      }
+      const created = createNotebook(db, { name: positionals.join(' '), id: values.id })
+      io.out(`Added notebook ${created.id}: ${created.name}`)
+      return 0
+    }
+    if (sub === 'rename') {
+      const [id, ...name] = rest
+      if (!id || name.length === 0) {
+        io.err('Usage: corvus notebook rename <id> <name...>')
+        return 2
+      }
+      if (!renameNotebook(db, id, name.join(' '))) {
+        io.err(`Unknown notebook: ${id}`)
+        return 1
+      }
+      return 0
+    }
+    if (sub === 'remove') {
+      const { values, positionals } = parseArgs({
+        args: rest,
+        options: { yes: { type: 'boolean' } },
+        allowPositionals: true,
+      })
+      const [id] = positionals
+      if (!id || positionals.length !== 1) {
+        io.err('Usage: corvus notebook remove <id> --yes')
+        return 2
+      }
+      if (values.yes !== true) {
+        io.err(
+          `Removing ${id} deletes its chats, quizzes and decks and unregisters its sources ` +
+            '(repos and folders stay on disk). Run again with --yes to do it.',
+        )
+        return 1
+      }
+      const dataDir = io.dataDir ?? loadConfig().dataDir
+      const removed = await deleteNotebook(db, id, {
+        uploadsDir: uploadsDirFor(dataDir),
+        guidesDir: guidesDirFor(dataDir),
+      })
+      if (!removed) {
+        io.err(`Unknown notebook: ${id}`)
+        return 1
+      }
+      return 0
+    }
+  } catch (err) {
+    io.err(err instanceof Error ? err.message : String(err))
+    return 1
+  }
+  io.err(
+    'Usage: corvus notebook list | add <name...> [--id <id>] | rename <id> <name...> | remove <id> --yes',
+  )
+  return 2
+}
+
 async function runWatch(args: string[], db: DatabaseSync, io: CliIo): Promise<number> {
   if (args.length > 1) {
     io.err(USAGE)
     return 2
   }
-  const ids = args[0] ? [args[0]] : listSources(db).map((s) => s.id)
+  const ids = args[0] ? [args[0]] : listAllSources(db).map((s) => s.id)
   if (ids.length === 0) {
     io.err('No sources registered; add one with `corvus source add`')
     return 1
@@ -1018,7 +1199,12 @@ async function runProviders(args: string[], io: CliIo): Promise<number> {
   return 0
 }
 
-async function runEval(args: string[], db: DatabaseSync, io: CliIo): Promise<number> {
+async function runEval(
+  args: string[],
+  db: DatabaseSync,
+  io: CliIo,
+  notebookFlag: string | undefined,
+): Promise<number> {
   let parsed: {
     values: { provider?: string; only?: string[]; out?: string; 'keep-threads'?: boolean }
     positionals: string[]
@@ -1046,7 +1232,11 @@ async function runEval(args: string[], db: DatabaseSync, io: CliIo): Promise<num
   try {
     const set = loadEvalSet(setPath)
     const provider = await resolveProvider(io, parsed.values.provider)
+    const notebookId = getSource(db, set.source)
+      ? undefined
+      : resolveNotebook(db, notebookFlag, process.env.CORVUS_NOTEBOOK)
     const results = await runEvalSet(db, provider, set, {
+      ...(notebookId ? { notebookId } : {}),
       ...(parsed.values.only ? { only: parsed.values.only } : {}),
       keepThreads: parsed.values['keep-threads'] === true,
       onResult: (r) =>

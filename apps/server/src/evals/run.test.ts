@@ -85,12 +85,15 @@ describe('runEvalSet', () => {
 
   it("deletes each question's chat once judged, unless asked to keep them", async () => {
     const db = openMemoryDb()
-    const [result] = await runEvalSet(db, answeringProvider, set)
+    const [result] = await runEvalSet(db, answeringProvider, set, { notebookId: 'default' })
     expect(result).toMatchObject({ verdict: 'pass', threadId: null })
-    expect(listThreads(db)).toEqual([])
+    expect(listThreads(db, 'default')).toEqual([])
 
-    const [kept] = await runEvalSet(db, answeringProvider, set, { keepThreads: true })
+    const [kept] = await runEvalSet(db, answeringProvider, set, {
+      notebookId: 'default',
+      keepThreads: true,
+    })
     expect(kept?.threadId).toEqual(expect.any(String))
-    expect(listThreads(db).map((t) => t.title)).toEqual(['eval: q1'])
+    expect(listThreads(db, 'default').map((t) => t.title)).toEqual(['eval: q1'])
   })
 })

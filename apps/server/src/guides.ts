@@ -167,9 +167,12 @@ export async function readGuideFolder(folder: string): Promise<GuideFile[]> {
 /** Problems with a guide's links, one per line; empty when every link resolves. */
 export async function checkGuideLinks(
   db: DatabaseSync,
+  notebookId: string,
   files: readonly GuideFile[],
 ): Promise<{ errors: string[]; refs: number }> {
-  const sourceIds = new Set(listSources(db).map((s) => s.id))
+  // A guide cites the material of its own notebook (ADR-0010).
+  const sources = listSources(db, notebookId)
+  const sourceIds = new Set(sources.map((s) => s.id))
   const names = new Set(files.map((f) => f.name))
   const errors: string[] = []
   const refs = new Set<string>()
@@ -183,7 +186,9 @@ export async function checkGuideLinks(
       }
     }
   }
-  const check = await checkCitations([...refs], (id) => loadSource(db, id))
+  const check = await checkCitations([...refs], (id) =>
+    sourceIds.has(id) ? loadSource(db, id) : Promise.reject(new Error(`Unknown source: ${id}`)),
+  )
   errors.push(...check.errors)
   return { errors, refs: refs.size }
 }
@@ -194,9 +199,12 @@ export async function checkGuideLinks(
  */
 export async function addGuide(
   db: DatabaseSync,
-  input: { id: string; folder: string; guidesDir: string; replace?: boolean },
+  input: { id: string; notebookId: string; folder: string; guidesDir: string; replace?: boolean },
 ): Promise<AddGuideResult> {
   const existing = getSource(db, input.id)
+  if (existing && existing.notebookId !== input.notebookId) {
+    throw new Error(`Source id ${input.id} is already used in notebook ${existing.notebookId}`)
+  }
   if (existing && existing.kind !== 'guide') {
     throw new Error(`Source ${input.id} exists and isn't a guide`)
   }
@@ -207,14 +215,19 @@ export async function addGuide(
   const files = await readGuideFolder(input.folder)
   const fileErrors = checkGuideFiles(files)
   const metaErrors = checkGuideMeta(files)
-  const links = await checkGuideLinks(db, files)
+  const links = await checkGuideLinks(db, input.notebookId, files)
   const errors = [...fileErrors, ...metaErrors, ...links.errors]
   if (errors.length > 0) throw new Error(errors.join('\n'))
 
   const root = await writeGuide(input.guidesDir, input.id, files, { replace: input.replace })
   const source = existing
     ? await loadSource(db, input.id)
-    : await addSource(db, { id: input.id, kind: 'guide', rootPath: root })
+    : await addSource(db, {
+        id: input.id,
+        notebookId: input.notebookId,
+        kind: 'guide',
+        rootPath: root,
+      })
   const index = await indexSource(db, source)
   return {
     id: input.id,

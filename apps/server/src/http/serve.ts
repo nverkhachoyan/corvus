@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
 import { defaultMcpLaunch, listProviders } from '../providers/index.ts'
-import { listSources, loadSource } from '../registry.ts'
+import { listAllSources, loadSource } from '../registry.ts'
 import { guidesDirFor } from '../sources/guides.ts'
 import { uploadsDirFor } from '../sources/uploads.ts'
 import type { Watcher } from '../watch/index.ts'
@@ -44,7 +44,7 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
 
   // Corvus's own copies (uploads, guides) change only when Corvus writes them, so they need no
   // watcher (ADR-0006, ADR-0008).
-  const sources = listSources(db).filter((s) => s.kind !== 'file' && s.kind !== 'guide')
+  const sources = listAllSources(db).filter((s) => s.kind !== 'file' && s.kind !== 'guide')
   for (const s of sources) {
     try {
       await startWatcher(s.id)

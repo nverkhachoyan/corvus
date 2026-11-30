@@ -15,7 +15,7 @@ import {
 describe('chat/threads', () => {
   it('creates and retrieves a thread with defaults', () => {
     const db = openMemoryDb()
-    const thread = createThread(db)
+    const thread = createThread(db, { notebookId: 'default' })
     expect(thread.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
     expect(thread.title).toBeNull()
     expect(thread.provider).toBeNull()
@@ -35,6 +35,7 @@ describe('chat/threads', () => {
   it('creates a thread with title and provider, and updates them', () => {
     const db = openMemoryDb()
     const thread = createThread(db, {
+      notebookId: 'default',
       title: 'First Chat',
       provider: 'claude-code',
       model: 'sonnet',
@@ -73,18 +74,18 @@ describe('chat/threads', () => {
 
   it('lists threads newest first and respects limit', async () => {
     const db = openMemoryDb()
-    const t1 = createThread(db, { title: 'T1' })
+    const t1 = createThread(db, { notebookId: 'default', title: 'T1' })
     // Ensure distinct timestamps
     await new Promise((r) => setTimeout(r, 10))
-    const t2 = createThread(db, { title: 'T2' })
+    const t2 = createThread(db, { notebookId: 'default', title: 'T2' })
     await new Promise((r) => setTimeout(r, 10))
-    const t3 = createThread(db, { title: 'T3' })
+    const t3 = createThread(db, { notebookId: 'default', title: 'T3' })
 
-    const all = listThreads(db)
+    const all = listThreads(db, 'default')
     expect(all).toHaveLength(3)
     expect(all.map((t) => t.id)).toEqual([t3.id, t2.id, t1.id])
 
-    const limited = listThreads(db, 2)
+    const limited = listThreads(db, 'default', 2)
     expect(limited).toHaveLength(2)
     expect(limited.map((t) => t.id)).toEqual([t3.id, t2.id])
     db.close()
@@ -92,7 +93,7 @@ describe('chat/threads', () => {
 
   it('adds and retrieves messages with events', () => {
     const db = openMemoryDb()
-    const thread = createThread(db)
+    const thread = createThread(db, { notebookId: 'default' })
 
     const userMsg = addMessage(db, thread.id, { role: 'user', content: 'Hello' })
     expect(userMsg.id).toBeGreaterThan(0)
@@ -129,7 +130,7 @@ describe('chat/threads', () => {
 
   it('deletes a thread and cascades messages', () => {
     const db = openMemoryDb()
-    const thread = createThread(db)
+    const thread = createThread(db, { notebookId: 'default' })
     addMessage(db, thread.id, { role: 'user', content: 'test message' })
 
     expect(deleteThread(db, thread.id)).toBe(true)
@@ -147,6 +148,7 @@ describe('chat/threads', () => {
     expect(() =>
       toThread({
         id: 't-1',
+        notebook_id: 'default',
         title: 42,
         created_at: '2026-01-01',
         last_seen_json: '{}',
@@ -155,6 +157,7 @@ describe('chat/threads', () => {
     expect(() =>
       toThread({
         id: 't-1',
+        notebook_id: 'default',
         title: 'Title',
         model: 123,
         created_at: '2026-01-01',
@@ -164,6 +167,7 @@ describe('chat/threads', () => {
     expect(() =>
       toThread({
         id: 't-1',
+        notebook_id: 'default',
         title: 'Title',
         created_at: '2026-01-01',
         last_seen_json: 'not json',
@@ -172,6 +176,7 @@ describe('chat/threads', () => {
     expect(() =>
       toThread({
         id: 't-1',
+        notebook_id: 'default',
         title: 'Title',
         created_at: '2026-01-01',
         last_seen_json: '{"k": 123}',

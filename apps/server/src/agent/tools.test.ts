@@ -91,11 +91,13 @@ async function setupWorkspace() {
   await writeFile(join(gitDir, 'exercises', 'ch05', 'wip.c'), 'int wip(void) { return 0; }\n')
 
   const folderSource = await addSource(db, {
+    notebookId: 'default',
     id: 'notes',
     kind: 'folder',
     rootPath: folderDir,
   })
   const gitSource = await addSource(db, {
+    notebookId: 'default',
     id: 'sysprog',
     kind: 'git',
     rootPath: gitDir,
@@ -110,7 +112,7 @@ async function setupWorkspace() {
   await indexSource(db, folderSource)
   await indexSource(db, gitSource)
 
-  return { db, ctx: createToolContext(db), folderDir, gitDir, firstSha }
+  return { db, ctx: createToolContext(db, 'default'), folderDir, gitDir, firstSha }
 }
 
 describe('agent tools', () => {
@@ -234,6 +236,7 @@ describe('agent tools', () => {
       const smallLimitDir = await makeTempDir('corvus-tools-small-')
       await writeFile(join(smallLimitDir, 'huge.txt'), 'a'.repeat(200))
       await addSource(db, {
+        notebookId: 'default',
         id: 'tiny',
         kind: 'folder',
         rootPath: smallLimitDir,
@@ -331,8 +334,13 @@ describe('agent tools', () => {
     const folderDir = await makeTempDir('corvus-tools-folder-only-')
     await writeFile(join(folderDir, 'a.md'), '# Only Folder\n')
     try {
-      await addSource(db, { id: 'onlyfolder', kind: 'folder', rootPath: folderDir })
-      const out = await getTool('recent_changes').run(createToolContext(db), {})
+      await addSource(db, {
+        notebookId: 'default',
+        id: 'onlyfolder',
+        kind: 'folder',
+        rootPath: folderDir,
+      })
+      const out = await getTool('recent_changes').run(createToolContext(db, 'default'), {})
       expect(out).toContain('No git sources registered')
     } finally {
       db.close()

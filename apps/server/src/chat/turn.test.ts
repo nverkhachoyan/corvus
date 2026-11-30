@@ -43,7 +43,7 @@ describe('chat/turn', () => {
     const db = openMemoryDb()
     const tempDir = mkdtempSync(join(tmpdir(), 'corvus-turn-artifact-'))
     try {
-      await addSource(db, { id: 'notes', kind: 'folder', rootPath: tempDir })
+      await addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: tempDir })
       writeFileSync(join(tempDir, 'a.md'), '# A\n')
       const provider = new FakeChatProvider()
       let savedId = ''
@@ -60,6 +60,7 @@ describe('chat/turn', () => {
             payload: { cards: [{ front: 'f', back: 'b', citations: ['notes:a.md#L1'] }] },
           },
           {
+            notebookId: input.mcpEnv?.CORVUS_NOTEBOOK_ID ?? 'missing',
             threadId: input.mcpEnv?.CORVUS_THREAD_ID ?? null,
             model: input.mcpEnv?.CORVUS_MODEL ?? null,
           },
@@ -68,11 +69,12 @@ describe('chat/turn', () => {
         yield { type: 'done', status: 'completed' }
       })
 
-      const thread = createThread(db)
+      const thread = createThread(db, { notebookId: 'default' })
       await runChatTurn(db, provider, thread.id, 'cards please', { model: 'sonnet' })
 
       expect(provider.calls[0]?.mcpEnv).toEqual({
         CORVUS_THREAD_ID: thread.id,
+        CORVUS_NOTEBOOK_ID: 'default',
         CORVUS_MODEL: 'claude-sonnet-5-5',
       })
       expect(getArtifact(db, savedId)).toMatchObject({
@@ -89,14 +91,14 @@ describe('chat/turn', () => {
     const db = openMemoryDb()
     const tempDir = mkdtempSync(join(tmpdir(), 'corvus-turn-digest-'))
     try {
-      await addSource(db, { id: 'notes', kind: 'folder', rootPath: tempDir })
+      await addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: tempDir })
       const provider = new FakeChatProvider()
       provider.scriptedResponses.push(async function* () {
         yield { type: 'text', text: 'Hello!' }
         yield { type: 'done', status: 'completed' }
       })
 
-      const thread = createThread(db)
+      const thread = createThread(db, { notebookId: 'default' })
       await runChatTurn(db, provider, thread.id, 'Hi there')
 
       expect(provider.calls).toHaveLength(1)
@@ -118,7 +120,7 @@ describe('chat/turn', () => {
       yield { type: 'done', status: 'completed' }
     })
 
-    const thread = createThread(db)
+    const thread = createThread(db, { notebookId: 'default' })
     addMessage(db, thread.id, { role: 'user', content: 'prior user message' })
     addMessage(db, thread.id, { role: 'assistant', content: 'prior reply' })
 
@@ -153,7 +155,7 @@ describe('chat/turn', () => {
       yield { type: 'done', status: 'completed' }
     })
 
-    const thread = createThread(db)
+    const thread = createThread(db, { notebookId: 'default' })
     await runChatTurn(db, provider, thread.id, 'Question 1')
 
     const updatedThread = getThread(db, thread.id)
@@ -193,7 +195,7 @@ describe('chat/turn', () => {
       yield { type: 'done', status: 'completed' }
     })
 
-    const thread = createThread(db)
+    const thread = createThread(db, { notebookId: 'default' })
     const result = await runChatTurn(db, provider, thread.id, 'Search something')
 
     expect(result.status).toBe('completed')
@@ -215,7 +217,7 @@ describe('chat/turn', () => {
     const db = openMemoryDb()
     const provider = new FakeChatProvider()
 
-    const thread = createThread(db)
+    const thread = createThread(db, { notebookId: 'default' })
     updateThread(db, thread.id, { lastSeen: { initial: 'sha0' } })
 
     // Failed turn
@@ -252,7 +254,7 @@ describe('chat/turn', () => {
     const db = openMemoryDb()
     const provider = new FakeChatProvider()
 
-    const thread = createThread(db)
+    const thread = createThread(db, { notebookId: 'default' })
     updateThread(db, thread.id, { providerSession: 'stale-session-id' })
     addMessage(db, thread.id, { role: 'user', content: 'older msg' })
     addMessage(db, thread.id, { role: 'assistant', content: 'older reply' })
@@ -309,7 +311,7 @@ describe('chat/turn', () => {
       yield { type: 'done', status: 'failed', error: 'Network crashed' }
     })
 
-    const thread = createThread(db)
+    const thread = createThread(db, { notebookId: 'default' })
     const result = await runChatTurn(db, provider, thread.id, 'Will fail')
 
     expect(result.status).toBe('failed')
@@ -330,7 +332,7 @@ describe('chat/turn', () => {
       yield { type: 'done', status: 'completed' }
     })
 
-    const thread = createThread(db)
+    const thread = createThread(db, { notebookId: 'default' })
     expect(thread.title).toBeNull()
 
     const longMessage = 'A'.repeat(80)
@@ -364,7 +366,7 @@ describe('chat/turn', () => {
       yield { type: 'tool_result', id: 't1', output: 'saved', isError: false }
       yield { type: 'done', status: 'completed' }
     })
-    const thread = createThread(db)
+    const thread = createThread(db, { notebookId: 'default' })
     await runChatTurn(
       db,
       provider,
@@ -392,7 +394,7 @@ describe('chat/turn', () => {
       yield { type: 'done', status: 'completed' }
     })
 
-    const thread = createThread(db)
+    const thread = createThread(db, { notebookId: 'default' })
     let userMsgContent: string | undefined
     let asstMsgContent: string | undefined
 
@@ -418,7 +420,7 @@ describe('chat/turn', () => {
       yield { type: 'done', status: 'completed' }
     })
 
-    const thread = createThread(db)
+    const thread = createThread(db, { notebookId: 'default' })
     expect(thread.provider).toBeNull()
 
     await runChatTurn(db, provider, thread.id, 'Hello')
@@ -434,7 +436,7 @@ describe('chat/turn', () => {
     provider.scriptedResponses.push(async function* () {
       yield { type: 'done', status: 'completed' }
     })
-    const t1 = createThread(db)
+    const t1 = createThread(db, { notebookId: 'default' })
     await runChatTurn(db, provider, t1.id, 'Msg 1', { model: 'sonnet' })
     expect(provider.calls[0]?.model).toBe('sonnet')
 
@@ -442,7 +444,7 @@ describe('chat/turn', () => {
     provider.scriptedResponses.push(async function* () {
       yield { type: 'done', status: 'completed' }
     })
-    const t2 = createThread(db, { model: 'haiku' })
+    const t2 = createThread(db, { notebookId: 'default', model: 'haiku' })
     await runChatTurn(db, provider, t2.id, 'Msg 2')
     expect(provider.calls[1]?.model).toBe('haiku')
 
@@ -465,7 +467,7 @@ describe('chat/turn', () => {
       yield { type: 'text', text: 'Reply 1' }
       yield { type: 'done', status: 'completed' }
     })
-    const t1 = createThread(db)
+    const t1 = createThread(db, { notebookId: 'default' })
     await runChatTurn(db, provider, t1.id, 'Msg 1', { effort: 'high', fastMode: true })
     expect(provider.calls[0]?.effort).toBe('high')
     expect(provider.calls[0]?.fastMode).toBe(true)
@@ -478,7 +480,7 @@ describe('chat/turn', () => {
       yield { type: 'text', text: 'Reply 2' }
       yield { type: 'done', status: 'completed' }
     })
-    const t2 = createThread(db, { effort: 'low', fastMode: false })
+    const t2 = createThread(db, { notebookId: 'default', effort: 'low', fastMode: false })
     await runChatTurn(db, provider, t2.id, 'Msg 2')
     expect(provider.calls[1]?.effort).toBe('low')
     expect(provider.calls[1]?.fastMode).toBe(false)
@@ -508,7 +510,7 @@ describe('chat/turn', () => {
       yield { type: 'done', status: 'completed' }
     })
 
-    const thread = createThread(db)
+    const thread = createThread(db, { notebookId: 'default' })
     const forwardedEvents: ChatEvent[] = []
     const result = await runChatTurn(db, provider, thread.id, 'Who are you?', {
       onEvent: (e) => forwardedEvents.push(e),

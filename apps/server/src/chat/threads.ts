@@ -4,6 +4,7 @@ import type { ChatEvent } from '../providers/types.ts'
 
 export type Thread = {
   id: string
+  notebookId: string
   title: string | null
   provider: string | null
   model: string | null
@@ -111,6 +112,7 @@ function parseEvents(json: string): ChatEvent[] {
 export function toThread(row: Record<string, unknown>): Thread {
   const {
     id,
+    notebook_id,
     title,
     provider,
     model,
@@ -122,6 +124,7 @@ export function toThread(row: Record<string, unknown>): Thread {
   } = row
   if (
     typeof id !== 'string' ||
+    typeof notebook_id !== 'string' ||
     typeof created_at !== 'string' ||
     typeof last_seen_json !== 'string'
   ) {
@@ -151,6 +154,7 @@ export function toThread(row: Record<string, unknown>): Thread {
   }
   return {
     id,
+    notebookId: notebook_id,
     title: typeof title === 'string' ? title : null,
     provider: typeof provider === 'string' ? provider : null,
     model: typeof model === 'string' ? model : null,
@@ -203,7 +207,8 @@ export function toMessage(row: Record<string, unknown>): Message {
 
 export function createThread(
   db: DatabaseSync,
-  input?: {
+  input: {
+    notebookId: string
     title?: string | null
     provider?: string | null
     model?: string | null
@@ -213,16 +218,18 @@ export function createThread(
 ): Thread {
   const id = randomUUID()
   const createdAt = new Date().toISOString()
-  const title = input?.title ?? null
-  const provider = input?.provider ?? null
-  const model = input?.model ?? null
-  const effort = input?.effort ?? null
-  const fastMode = input?.fastMode ?? false
+  const { notebookId } = input
+  const title = input.title ?? null
+  const provider = input.provider ?? null
+  const model = input.model ?? null
+  const effort = input.effort ?? null
+  const fastMode = input.fastMode ?? false
   db.prepare(
-    'INSERT INTO threads (id, title, provider, model, effort, fast_mode, provider_session, last_seen_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  ).run(id, title, provider, model, effort, fastMode ? 1 : 0, null, '{}', createdAt)
+    'INSERT INTO threads (id, notebook_id, title, provider, model, effort, fast_mode, provider_session, last_seen_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run(id, notebookId, title, provider, model, effort, fastMode ? 1 : 0, null, '{}', createdAt)
   return {
     id,
+    notebookId,
     title,
     provider,
     model,
@@ -240,13 +247,12 @@ export function getThread(db: DatabaseSync, id: string): Thread | null {
   return toThread(row)
 }
 
-export function listThreads(db: DatabaseSync, limit?: number): Thread[] {
-  let rows: unknown[]
-  if (limit !== undefined) {
-    rows = db.prepare('SELECT * FROM threads ORDER BY created_at DESC LIMIT ?').all(limit)
-  } else {
-    rows = db.prepare('SELECT * FROM threads ORDER BY created_at DESC').all()
-  }
+export function listThreads(db: DatabaseSync, notebookId: string, limit?: number): Thread[] {
+  const sql = 'SELECT * FROM threads WHERE notebook_id = ? ORDER BY created_at DESC'
+  const rows: unknown[] =
+    limit !== undefined
+      ? db.prepare(`${sql} LIMIT ?`).all(notebookId, limit)
+      : db.prepare(sql).all(notebookId)
   const result: Thread[] = []
   for (const row of rows) {
     if (!isRow(row)) throw new Error('Malformed thread row')

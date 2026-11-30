@@ -29,6 +29,7 @@ const HISTORY_SCAN = 50
  */
 export async function buildDigest(
   db: DatabaseSync,
+  notebookId: string,
   loadSource: (id: string) => Promise<Source>,
   opts: DigestOptions = {},
 ): Promise<Digest> {
@@ -40,7 +41,7 @@ export async function buildDigest(
   const sections: string[] = []
   const heads: Record<string, string> = {}
 
-  for (const record of listSources(db)) {
+  for (const record of listSources(db, notebookId)) {
     const source = await loadSource(record.id)
     if (!source.changesSince) {
       sections.push(

@@ -43,12 +43,15 @@ describe('buildDigest', () => {
 
     const db = openMemoryDb()
     await addSource(db, {
+      notebookId: 'default',
       id: 'study',
       kind: 'git',
       rootPath: dir,
       config: { roles: [{ glob: '**/WORKBENCH.md', role: 'progress' }] },
     })
-    const digest = await buildDigest(db, (id) => loadSource(db, id), { progressTailLines: 2 })
+    const digest = await buildDigest(db, 'default', (id) => loadSource(db, id), {
+      progressTailLines: 2,
+    })
 
     expect(digest.text).toContain('## study (git, HEAD ')
     expect(digest.text).toContain('start chapter 6 (WORKBENCH.md, main.c)')
@@ -67,12 +70,13 @@ describe('buildDigest', () => {
 
     const db = openMemoryDb()
     await addSource(db, {
+      notebookId: 'default',
       id: 'study',
       kind: 'git',
       rootPath: dir,
       config: { roles: [{ glob: '**/WORKBENCH.md', role: 'progress' }] },
     })
-    const digest = await buildDigest(db, (id) => loadSource(db, id))
+    const digest = await buildDigest(db, 'default', (id) => loadSource(db, id))
     expect(digest.text).toContain('### Latest additions to study:WORKBENCH.md\nnew checkpoint')
     expect(digest.text).not.toContain('\nfirst checkpoint')
   })
@@ -88,22 +92,22 @@ describe('buildDigest', () => {
     await git(dir, 'commit', '-q', '-m', 'second')
 
     const db = openMemoryDb()
-    await addSource(db, { id: 'study', kind: 'git', rootPath: dir })
+    await addSource(db, { notebookId: 'default', id: 'study', kind: 'git', rootPath: dir })
     const load = (id: string) => loadSource(db, id)
 
-    const fresh = await buildDigest(db, load, { lastSeen: { study: first } })
+    const fresh = await buildDigest(db, 'default', load, { lastSeen: { study: first } })
     expect(fresh.text).toContain('Commits since the last chat:')
     expect(fresh.text).toContain('second')
     expect(fresh.text).not.toContain('first')
 
-    const none = await buildDigest(db, load, { lastSeen: fresh.heads })
+    const none = await buildDigest(db, 'default', load, { lastSeen: fresh.heads })
     expect(none.text).toContain('No new commits since the last chat.')
     expect(none.text).toContain('Working tree is clean.')
   })
 
   it('handles no sources', async () => {
     const db = openMemoryDb()
-    const digest = await buildDigest(db, (id) => loadSource(db, id), {
+    const digest = await buildDigest(db, 'default', (id) => loadSource(db, id), {
       now: new Date(2026, 10, 27, 9),
     })
     expect(digest.text).toBe('Today is Friday 2026-11-27. No sources are registered yet.')

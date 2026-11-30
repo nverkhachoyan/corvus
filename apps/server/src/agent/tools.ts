@@ -11,9 +11,12 @@ import { formatRef, parseRef } from '../sources/index.ts'
 
 export type ToolContext = {
   db: DatabaseSync
+  /** The notebook the tools see; other notebooks' sources are unknown to them (ADR-0010). */
+  notebookId: string
+  /** Opens one of the notebook's sources; any other id fails as unknown. */
   loadSource: (id: string) => Promise<Source>
-  /** Who is generating: the chat thread and requested model, when Corvus started the session. */
-  origin: ArtifactOrigin
+  /** The chat thread and requested model, when Corvus started the session. */
+  origin: { threadId: string | null; model: string | null }
 }
 
 export type CorvusTool<S extends z.ZodRawShape = z.ZodRawShape> = {
@@ -36,16 +39,21 @@ const SOURCE_ID_RE = /^[a-z0-9][a-z0-9-]*$/
 
 export function createToolContext(
   db: DatabaseSync,
-  origin: ArtifactOrigin = { threadId: null, model: null },
+  notebookId: string,
+  origin: ToolContext['origin'] = { threadId: null, model: null },
 ): ToolContext {
   const cache = new Map<string, Promise<Source>>()
   return {
     db,
+    notebookId,
     origin,
     loadSource(id: string): Promise<Source> {
       const existing = cache.get(id)
       if (existing) {
         return existing
+      }
+      if (getSource(db, id)?.notebookId !== notebookId) {
+        return Promise.reject(new Error(`Unknown source: ${id}`))
       }
       const loading = loadSource(db, id).catch((err: unknown) => {
         cache.delete(id)
@@ -164,7 +172,7 @@ const sourcesTool = defineTool({
     'Content is addressed by ref: "source:relative/path#Lstart-end" (or "source:" to list a source root).',
   input: {},
   async run(ctx) {
-    const records = listSources(ctx.db)
+    const records = listSources(ctx.db, ctx.notebookId)
     const lines: string[] = [
       'Roles:',
       '  reference = the book and other original texts',
@@ -229,6 +237,7 @@ const searchTool = defineTool({
   async run(ctx, args) {
     const limit = Math.min(args.limit ?? DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT)
     const hits = search(ctx.db, args.query, {
+      notebookId: ctx.notebookId,
       roles: args.roles,
       sourceIds: args.sources,
       limit,
@@ -483,7 +492,7 @@ const recentChangesTool = defineTool({
 
     if (args.source !== undefined) {
       const record = getSource(ctx.db, args.source)
-      if (!record) {
+      if (record?.notebookId !== ctx.notebookId) {
         return `Unknown source: ${args.source}. Use the sources tool to see registered sources.`
       }
       if (record.kind !== 'git') {
@@ -497,7 +506,7 @@ const recentChangesTool = defineTool({
       return `[${source.id}]\n${formatChanges(changes)}`
     }
 
-    const gitRecords = listSources(ctx.db).filter((s) => s.kind === 'git')
+    const gitRecords = listSources(ctx.db, ctx.notebookId).filter((s) => s.kind === 'git')
     if (gitRecords.length === 0) {
       return 'No git sources registered. (Folder sources do not track git history.)'
     }
@@ -521,7 +530,7 @@ function originFor(ctx: ToolContext): ArtifactOrigin {
     ctx.origin.threadId !== null && getThread(ctx.db, ctx.origin.threadId)
       ? ctx.origin.threadId
       : null
-  return { threadId, model: ctx.origin.model }
+  return { notebookId: ctx.notebookId, threadId, model: ctx.origin.model }
 }
 
 function plural(n: number, word: string): string {

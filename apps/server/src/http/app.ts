@@ -7,6 +7,7 @@ import type {
   ArtifactDto,
   ArtifactSummaryDto,
   AttemptDto,
+  CreateNotebookRequest,
   CreateThreadRequest,
   FileDto,
   GuideDto,
@@ -14,6 +15,7 @@ import type {
   ListDto,
   ListEntryDto,
   MessageDto,
+  NotebookDto,
   ProvenanceDto,
   ProviderDto,
   Role,
@@ -24,6 +26,7 @@ import type {
   ThreadDto,
   TurnRequest,
   TurnStreamEvent,
+  UpdateNotebookRequest,
   UpdateThreadRequest,
   UploadSourceRequest,
 } from '@corvus/shared'
@@ -31,7 +34,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
-import type { Message } from '../chat/threads.ts'
+import type { Message, Thread } from '../chat/threads.ts'
 import {
   createThread,
   deleteThread,
@@ -44,11 +47,20 @@ import { addAttempt, deleteArtifact, getArtifact, listArtifacts } from '../gener
 import { readGuide } from '../guides.ts'
 import { indexSource } from '../index/indexer.ts'
 import { search } from '../index/search.ts'
+import type { Notebook } from '../notebooks.ts'
+import {
+  createNotebook,
+  deleteNotebook,
+  getNotebook,
+  listNotebooks,
+  renameNotebook,
+} from '../notebooks.ts'
 import { pickProvider } from '../providers/index.ts'
 import type { ChatProvider } from '../providers/types.ts'
 import type { SourceKind, SourceRecord } from '../registry.ts'
 import {
   addSource,
+  assertNewSourceId,
   deleteSource,
   getSource,
   listSources,
@@ -130,8 +142,56 @@ function toMessageDto(m: Message): MessageDto {
   }
 }
 
+function toThreadDto(thread: Thread, updatedAt: string, running: boolean): ThreadDto {
+  return {
+    id: thread.id,
+    notebookId: thread.notebookId,
+    title: thread.title,
+    provider: thread.provider,
+    model: thread.model,
+    effort: thread.effort,
+    fastMode: thread.fastMode,
+    createdAt: thread.createdAt,
+    updatedAt,
+    running,
+  }
+}
+
 export function createApp(deps: AppDependencies): Hono {
   const app = new Hono()
+
+  /** The `:notebookId` of a nested route, or null when there is no such notebook. */
+  function routeNotebook(c: Context): Notebook | null {
+    return getNotebook(deps.db, c.req.param('notebookId') ?? '')
+  }
+
+  function unknownNotebook(c: Context) {
+    return c.json({ error: `Notebook not found: ${c.req.param('notebookId') ?? ''}` }, 404)
+  }
+
+  function buildNotebookDto(notebook: Notebook): NotebookDto {
+    const count = (sql: string) => readCount(deps.db.prepare(sql).get(notebook.id))
+    const latest = deps.db
+      .prepare(
+        `SELECT MAX(at) AS at FROM (
+           SELECT MAX(m.created_at) AS at FROM messages m
+             JOIN threads t ON t.id = m.thread_id WHERE t.notebook_id = ?1
+           UNION ALL SELECT MAX(created_at) FROM threads WHERE notebook_id = ?1
+           UNION ALL SELECT MAX(created_at) FROM artifacts WHERE notebook_id = ?1
+         )`,
+      )
+      .get(notebook.id)
+    const at = latest && typeof latest.at === 'string' ? latest.at : null
+    return {
+      id: notebook.id,
+      name: notebook.name,
+      createdAt: notebook.createdAt,
+      sources: count('SELECT COUNT(*) AS count FROM sources WHERE notebook_id = ?'),
+      chats: count('SELECT COUNT(*) AS count FROM threads WHERE notebook_id = ?'),
+      artifacts: count('SELECT COUNT(*) AS count FROM artifacts WHERE notebook_id = ?'),
+      updatedAt: at ?? notebook.createdAt,
+    }
+  }
 
   let cachedProviders: ProviderDto[] | null = null
   let cacheExpiresAt = 0
@@ -262,9 +322,96 @@ export function createApp(deps: AppDependencies): Hono {
     })
   }
 
-  // 1. GET /api/status
-  app.get('/api/status', async (c) => {
-    const sources = listSources(deps.db)
+  // 0. Notebooks (ADR-0010)
+  app.get('/api/notebooks', (c) => {
+    const notebooks = listNotebooks(deps.db).map(buildNotebookDto)
+    notebooks.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    return c.json(notebooks)
+  })
+
+  const CreateNotebookSchema = z.object({
+    name: z.string().trim().min(1, 'A notebook needs a name').max(80, 'Name is too long'),
+    id: z.string().regex(SOURCE_ID_RE, 'Invalid notebook id').optional(),
+  })
+
+  app.post('/api/notebooks', async (c) => {
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400)
+    }
+    const parsed = CreateNotebookSchema.safeParse(body)
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request body' }, 400)
+    }
+    const reqData: CreateNotebookRequest = parsed.data
+    try {
+      return c.json(buildNotebookDto(createNotebook(deps.db, reqData)), 201)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+  })
+
+  const UpdateNotebookSchema = z.object({
+    name: z.string().trim().min(1, 'A notebook needs a name').max(80, 'Name is too long'),
+  })
+
+  app.patch('/api/notebooks/:notebookId', async (c) => {
+    if (!routeNotebook(c)) return unknownNotebook(c)
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400)
+    }
+    const parsed = UpdateNotebookSchema.safeParse(body)
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request body' }, 400)
+    }
+    const reqData: UpdateNotebookRequest = parsed.data
+    const renamed = renameNotebook(deps.db, c.req.param('notebookId'), reqData.name)
+    return renamed ? c.json(buildNotebookDto(renamed)) : unknownNotebook(c)
+  })
+
+  app.delete('/api/notebooks/:notebookId', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const sources = listSources(deps.db, notebook.id)
+    if (sources.some((s) => s.kind === 'file') && !deps.uploadsDir) {
+      return c.json({ error: 'Uploads are not available on this server' }, 503)
+    }
+    if (sources.some((s) => s.kind === 'guide') && !deps.guidesDir) {
+      return c.json({ error: 'Guides are not available on this server' }, 503)
+    }
+    for (const thread of deps.db
+      .prepare('SELECT id FROM threads WHERE notebook_id = ?')
+      .all(notebook.id)) {
+      turns.cancel(String(thread.id))
+    }
+    for (const source of sources) {
+      const watcher = deps.watchers.get(source.id)
+      if (watcher) {
+        await watcher.close()
+        deps.watchers.delete(source.id)
+      }
+    }
+    try {
+      await deleteNotebook(deps.db, notebook.id, {
+        uploadsDir: deps.uploadsDir ?? '',
+        guidesDir: deps.guidesDir ?? '',
+      })
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
+    }
+    return c.json({ ok: true })
+  })
+
+  // 1. GET /api/notebooks/:notebookId/status
+  app.get('/api/notebooks/:notebookId/status', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const sources = listSources(deps.db, notebook.id)
     const sourceDtos = await Promise.all(sources.map((s) => buildSourceDto(s)))
     const providers = await getDetectedProviders()
     const status: StatusDto = {
@@ -281,8 +428,10 @@ export function createApp(deps: AppDependencies): Hono {
   })
 
   // 3. Sources: GET, POST, DELETE, POST /:id/index
-  app.get('/api/sources', async (c) => {
-    const sources = listSources(deps.db)
+  app.get('/api/notebooks/:notebookId/sources', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const sources = listSources(deps.db, notebook.id)
     const sourceDtos = await Promise.all(sources.map((s) => buildSourceDto(s)))
     return c.json(sourceDtos)
   })
@@ -302,7 +451,9 @@ export function createApp(deps: AppDependencies): Hono {
       .optional(),
   })
 
-  app.post('/api/sources', async (c) => {
+  app.post('/api/notebooks/:notebookId/sources', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
     let body: unknown
     try {
       body = await c.req.json()
@@ -340,7 +491,13 @@ export function createApp(deps: AppDependencies): Hono {
 
     let source: Source
     try {
-      source = await addSource(deps.db, { id: reqData.id, kind, rootPath, config })
+      source = await addSource(deps.db, {
+        id: reqData.id,
+        notebookId: notebook.id,
+        kind,
+        rootPath,
+        config,
+      })
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
     }
@@ -378,7 +535,9 @@ export function createApp(deps: AppDependencies): Hono {
   })
 
   // An uploaded Markdown file becomes a source of kind 'file' holding Corvus's copy (ADR-0006).
-  app.post('/api/sources/upload', async (c) => {
+  app.post('/api/notebooks/:notebookId/sources/upload', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
     const uploadsDir = deps.uploadsDir
     if (!uploadsDir) {
       return c.json({ error: 'Uploads are not available on this server' }, 503)
@@ -398,8 +557,10 @@ export function createApp(deps: AppDependencies): Hono {
     if (!check.ok) {
       return c.json({ error: check.error }, 400)
     }
-    if (getSource(deps.db, reqData.id)) {
-      return c.json({ error: `Source already exists: ${reqData.id}` }, 400)
+    try {
+      assertNewSourceId(deps.db, reqData.id, notebook.id)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
     }
 
     let rootPath: string
@@ -410,7 +571,12 @@ export function createApp(deps: AppDependencies): Hono {
     }
 
     try {
-      const source = await addSource(deps.db, { id: reqData.id, kind: 'file', rootPath })
+      const source = await addSource(deps.db, {
+        id: reqData.id,
+        notebookId: notebook.id,
+        kind: 'file',
+        rootPath,
+      })
       await indexSource(deps.db, source)
     } catch (err) {
       // Leave neither a half-registered source nor an orphaned copy behind.
@@ -637,7 +803,9 @@ export function createApp(deps: AppDependencies): Hono {
   })
 
   // 6. GET /api/search?q=&role=&source=&limit=
-  app.get('/api/search', (c) => {
+  app.get('/api/notebooks/:notebookId/search', (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
     const q = c.req.query('q') ?? ''
 
     const roleParams = c.req.queries('role')
@@ -665,6 +833,7 @@ export function createApp(deps: AppDependencies): Hono {
     }
 
     const hits = search(deps.db, q, {
+      notebookId: notebook.id,
       sourceIds,
       roles,
       limit,
@@ -684,7 +853,9 @@ export function createApp(deps: AppDependencies): Hono {
   })
 
   // 7. Threads: GET, POST, GET :id, DELETE :id
-  app.get('/api/threads', (c) => {
+  app.get('/api/notebooks/:notebookId/threads', (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
     const limitStr = c.req.query('limit')
     let limit: number | undefined
     if (limitStr !== undefined) {
@@ -697,6 +868,7 @@ export function createApp(deps: AppDependencies): Hono {
     const sql = `
       SELECT
         t.id,
+        t.notebook_id,
         t.title,
         t.provider,
         t.model,
@@ -706,15 +878,20 @@ export function createApp(deps: AppDependencies): Hono {
         COALESCE(MAX(m.created_at), t.created_at) AS updated_at
       FROM threads t
       LEFT JOIN messages m ON m.thread_id = t.id
+      WHERE t.notebook_id = ?
       GROUP BY t.id
       ORDER BY updated_at DESC
       ${limit !== undefined ? 'LIMIT ?' : ''}
     `
-    const rows = limit !== undefined ? deps.db.prepare(sql).all(limit) : deps.db.prepare(sql).all()
+    const rows =
+      limit !== undefined
+        ? deps.db.prepare(sql).all(notebook.id, limit)
+        : deps.db.prepare(sql).all(notebook.id)
     const threads: ThreadDto[] = rows.map((row) => {
       const r = row as Record<string, unknown>
       return {
         id: String(r.id),
+        notebookId: String(r.notebook_id),
         title: r.title !== null && r.title !== undefined ? String(r.title) : null,
         provider: r.provider !== null && r.provider !== undefined ? String(r.provider) : null,
         model: r.model !== null && r.model !== undefined ? String(r.model) : null,
@@ -735,7 +912,9 @@ export function createApp(deps: AppDependencies): Hono {
     fastMode: z.boolean().optional(),
   })
 
-  app.post('/api/threads', async (c) => {
+  app.post('/api/notebooks/:notebookId/threads', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
     let body: unknown = {}
     try {
       const text = await c.req.text()
@@ -802,23 +981,13 @@ export function createApp(deps: AppDependencies): Hono {
     const savedEffort = reqData.effort === 'default' ? null : (reqData.effort ?? null)
     const savedFastMode = reqData.fastMode ?? false
     const thread = createThread(deps.db, {
+      notebookId: notebook.id,
       provider: reqData.provider,
       model: savedModel,
       effort: savedEffort,
       fastMode: savedFastMode,
     })
-    const threadDto: ThreadDto = {
-      id: thread.id,
-      title: thread.title,
-      provider: thread.provider,
-      model: thread.model,
-      effort: thread.effort,
-      fastMode: thread.fastMode,
-      createdAt: thread.createdAt,
-      updatedAt: thread.createdAt,
-      running: false,
-    }
-    return c.json(threadDto, 201)
+    return c.json(toThreadDto(thread, thread.createdAt, false), 201)
   })
 
   app.get('/api/threads/:id', (c) => {
@@ -831,17 +1000,7 @@ export function createApp(deps: AppDependencies): Hono {
     const messageDtos = messages.map(toMessageDto)
     const lastMsg = messageDtos[messageDtos.length - 1]
     const updatedAt = lastMsg ? lastMsg.createdAt : thread.createdAt
-    const threadDto: ThreadDto = {
-      id: thread.id,
-      title: thread.title,
-      provider: thread.provider,
-      model: thread.model,
-      effort: thread.effort,
-      fastMode: thread.fastMode,
-      createdAt: thread.createdAt,
-      updatedAt,
-      running: turns.isActive(thread.id),
-    }
+    const threadDto = toThreadDto(thread, updatedAt, turns.isActive(thread.id))
     const detail: ThreadDetailDto = {
       thread: threadDto,
       messages: messageDtos,
@@ -876,18 +1035,13 @@ export function createApp(deps: AppDependencies): Hono {
     }
     const messages = getMessages(deps.db, id)
     const lastMsg = messages[messages.length - 1]
-    const threadDto: ThreadDto = {
-      id: updated.id,
-      title: updated.title,
-      provider: updated.provider,
-      model: updated.model,
-      effort: updated.effort,
-      fastMode: updated.fastMode,
-      createdAt: updated.createdAt,
-      updatedAt: lastMsg ? lastMsg.createdAt : updated.createdAt,
-      running: turns.isActive(updated.id),
-    }
-    return c.json(threadDto)
+    return c.json(
+      toThreadDto(
+        updated,
+        lastMsg ? lastMsg.createdAt : updated.createdAt,
+        turns.isActive(updated.id),
+      ),
+    )
   })
 
   app.delete('/api/threads/:id', (c) => {
@@ -1092,13 +1246,18 @@ export function createApp(deps: AppDependencies): Hono {
   }
 
   // 9. Artifacts (quizzes and flashcards). They are created by the agent's save_* tools.
-  app.get('/api/artifacts', async (c) => {
-    const artifacts = listArtifacts(deps.db)
+  app.get('/api/notebooks/:notebookId/artifacts', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const artifacts = listArtifacts(deps.db, notebook.id)
     if (artifacts.length === 0) return c.json(artifacts)
 
     const rawProvRows = deps.db
-      .prepare('SELECT artifact_id, source_id, path, version FROM provenance')
-      .all()
+      .prepare(
+        `SELECT p.artifact_id, p.source_id, p.path, p.version FROM provenance p
+         JOIN artifacts a ON a.id = p.artifact_id WHERE a.notebook_id = ?`,
+      )
+      .all(notebook.id)
     const provRows: { artifactId: string; sourceId: string; path: string; version: string }[] = []
     for (const row of rawProvRows) {
       if (

@@ -31,7 +31,7 @@ async function setup() {
   tempDirs.push(dir)
   await writeFile(join(dir, 'inode.md'), '# Inodes\n\nAn inode stores metadata.\nNot the name.\n')
   await writeFile(join(dir, 'stat.c'), 'int main(void) {\n  return 0;\n}\n')
-  await addSource(db, { id: 'notes', kind: 'folder', rootPath: dir })
+  await addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: dir })
   const load = (id: string) => loadSource(db, id)
   return { db, dir, load }
 }
@@ -87,7 +87,7 @@ describe('quiz question schema', () => {
 describe('saveGenerated and the artifact store', () => {
   it('stores a quiz with normalized citations, provenance and origin', async () => {
     const { db, load } = await setup()
-    const thread = createThread(db)
+    const thread = createThread(db, { notebookId: 'default' })
     const result = await saveGenerated(
       db,
       load,
@@ -97,7 +97,7 @@ describe('saveGenerated and the artifact store', () => {
         scope: { refs: ['notes:inode.md'] },
         payload: { questions: [question(), question({ citations: ['notes:stat.c#L2'] })] },
       },
-      { threadId: thread.id, model: 'haiku' },
+      { notebookId: 'default', threadId: thread.id, model: 'haiku' },
     )
     if (!result.ok) throw new Error(result.errors.join('\n'))
 
@@ -110,7 +110,7 @@ describe('saveGenerated and the artifact store', () => {
     if (artifact?.kind !== 'quiz') throw new Error('expected quiz')
     expect(artifact.payload.questions[0]?.citations).toEqual(['notes:inode.md#L3-4'])
 
-    const [summary] = listArtifacts(db)
+    const [summary] = listArtifacts(db, 'default')
     expect(summary).toMatchObject({ id: result.id, itemCount: 2, files: 2, attemptCount: 0 })
     expect(summary?.lastScore).toBeNull()
 
@@ -132,10 +132,10 @@ describe('saveGenerated and the artifact store', () => {
         scope: {},
         payload: { cards: [{ front: 'f', back: 'b', citations: ['notes:inode.md#L90'] }] },
       },
-      { threadId: null, model: null },
+      { notebookId: 'default', threadId: null, model: null },
     )
     expect(result.ok).toBe(false)
-    expect(listArtifacts(db)).toEqual([])
+    expect(listArtifacts(db, 'default')).toEqual([])
   })
 
   it('scores quiz attempts and refuses bad ones', async () => {
@@ -149,7 +149,7 @@ describe('saveGenerated and the artifact store', () => {
         scope: {},
         payload: { questions: [question(), question({ answer: 0 })] },
       },
-      { threadId: null, model: null },
+      { notebookId: 'default', threadId: null, model: null },
     )
     if (!result.ok) throw new Error('save failed')
     expect(getArtifact(db, result.id)?.model).toBe('unknown')
@@ -163,7 +163,7 @@ describe('saveGenerated and the artifact store', () => {
 
     const artifact = getArtifact(db, result.id)
     expect(artifact?.attempts.map((a) => a.score)).toEqual([1, 0.5])
-    expect(listArtifacts(db)[0]).toMatchObject({ attemptCount: 2, lastScore: 1 })
+    expect(listArtifacts(db, 'default')[0]).toMatchObject({ attemptCount: 2, lastScore: 1 })
 
     expect(deleteArtifact(db, result.id)).toBe(true)
     expect(db.prepare('SELECT COUNT(*) AS n FROM attempts').get()).toEqual({ n: 0 })
@@ -177,13 +177,13 @@ describe('saveGenerated and the artifact store', () => {
       db,
       load,
       { kind: 'flashcards', title: 'D', scope: {}, payload: { cards: [card, card, card, card] } },
-      { threadId: null, model: null },
+      { notebookId: 'default', threadId: null, model: null },
     )
     if (!result.ok) throw new Error('save failed')
 
     expect(addAttempt(db, result.id, [1, 0, 1, null]).score).toBe(0.5)
     expect(() => addAttempt(db, result.id, [1])).toThrow(/Expected 4 ratings/)
     expect(() => addAttempt(db, result.id, [2, 0, 0, 0])).toThrow(/must be 0 or 1/)
-    expect(listArtifacts(db)[0]).toMatchObject({ attemptCount: 1, lastScore: 0.5 })
+    expect(listArtifacts(db, 'default')[0]).toMatchObject({ attemptCount: 1, lastScore: 0.5 })
   })
 })

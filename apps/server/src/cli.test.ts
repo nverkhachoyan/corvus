@@ -412,7 +412,7 @@ describe('ask', () => {
 
   it('uses an existing thread when --thread is passed', async () => {
     const db = openMemoryDb()
-    const thread = createThread(db, { title: 'Existing Thread' })
+    const thread = createThread(db, { notebookId: 'default', title: 'Existing Thread' })
     const provider = new FakeCliProvider()
     provider.responses.push(async function* () {
       yield { type: 'text', text: 'reply\n' }
@@ -556,9 +556,9 @@ describe('ask', () => {
 describe('threads', () => {
   it('lists threads newest first with correct formatting and respects --limit', async () => {
     const db = openMemoryDb()
-    const t1 = createThread(db, { title: 'Thread 1', provider: 'p1' })
+    const t1 = createThread(db, { notebookId: 'default', title: 'Thread 1', provider: 'p1' })
     await new Promise((r) => setTimeout(r, 10))
-    const t2 = createThread(db, { title: 'Thread 2', provider: 'p2' })
+    const t2 = createThread(db, { notebookId: 'default', title: 'Thread 2', provider: 'p2' })
 
     const { io, out, err } = createIo()
     const code = await runCli(['threads'], db, io)
@@ -654,5 +654,46 @@ describe('providers and eval', () => {
     expect(out[1]).toMatch(/^bad: fail .*missing a citation of b\.md/)
     const report = await readFile(reportPath, 'utf8')
     expect(report).toContain('**1 of 2** graded questions passed')
+  })
+
+  it('manages notebooks and picks the notebook a command works in', async () => {
+    const db = openMemoryDb()
+    const run = async (...argv: string[]) => {
+      const { io, out, err } = createIo()
+      const code = await runCli(argv, db, io)
+      return { code, out, err }
+    }
+
+    // With one notebook, it's used without asking.
+    expect((await run('threads')).code).toBe(0)
+
+    expect(await run('notebook', 'add', 'Operating', 'systems')).toMatchObject({
+      code: 0,
+      out: ['Added notebook operating-systems: Operating systems'],
+    })
+    expect((await run('notebook', 'list')).out).toEqual([
+      'default  My notebook',
+      'operating-systems  Operating systems',
+    ])
+
+    const ambiguous = await run('threads')
+    expect(ambiguous.code).toBe(1)
+    expect(ambiguous.err[0]).toContain('Choose a notebook with --notebook')
+
+    createThread(db, { notebookId: 'operating-systems', title: 'Scheduling' })
+    const scoped = await run('threads', '--notebook', 'operating-systems')
+    expect(scoped.code).toBe(0)
+    expect(scoped.out[0]).toContain('Scheduling')
+    expect((await run('--notebook=default', 'threads')).out).toEqual([])
+    expect((await run('threads', '--notebook', 'nope')).err).toEqual(['Unknown notebook: nope'])
+
+    expect((await run('notebook', 'rename', 'default', 'Systems')).code).toBe(0)
+    expect((await run('notebook', 'remove', 'operating-systems')).code).toBe(1)
+    const dataDir = await makeTempDir('corvus-cli-nb-')
+    const { io } = createIo()
+    expect(
+      await runCli(['notebook', 'remove', 'operating-systems', '--yes'], db, { ...io, dataDir }),
+    ).toBe(0)
+    expect((await run('notebook', 'list')).out).toEqual(['default  Systems'])
   })
 })

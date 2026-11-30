@@ -12,6 +12,7 @@ import type {
   FileDto,
   IndexResultDto,
   ListDto,
+  NotebookDto,
   ProviderDto,
   SearchHitDto,
   SourceDto,
@@ -123,8 +124,14 @@ describe('HTTP API (app.ts)', () => {
     const folderDir = await makeTempDir('corvus-test-folder-')
     await writeFile(join(folderDir, 'notes.md'), '# Notes\nSome content\n')
 
-    const gitSource = await addSource(db, { id: 'git-src', kind: 'git', rootPath: gitDir })
+    const gitSource = await addSource(db, {
+      notebookId: 'default',
+      id: 'git-src',
+      kind: 'git',
+      rootPath: gitDir,
+    })
     const folderSource = await addSource(db, {
+      notebookId: 'default',
       id: 'folder-src',
       kind: 'folder',
       rootPath: folderDir,
@@ -145,7 +152,7 @@ describe('HTTP API (app.ts)', () => {
       startWatcher: async () => {},
     })
 
-    const res = await app.request('/api/status')
+    const res = await app.request('/api/notebooks/default/status')
     expect(res.status).toBe(200)
     const status = (await res.json()) as StatusDto
 
@@ -197,7 +204,7 @@ describe('HTTP API (app.ts)', () => {
     await writeFile(join(gitDir, 'hello.c'), 'int main() { return 1; }\n')
     await mkdir(join(gitDir, 'ch6'))
     await writeFile(join(gitDir, 'ch6', 'new.c'), 'int x;\n')
-    const dirty = (await (await app.request('/api/status')).json()) as StatusDto
+    const dirty = (await (await app.request('/api/notebooks/default/status')).json()) as StatusDto
     const dirtyGit = dirty.sources.find((s) => s.id === 'git-src')?.git
     expect(dirtyGit?.uncommitted).toBe(2)
     expect(dirtyGit?.changes).toHaveLength(2)
@@ -258,7 +265,7 @@ describe('HTTP API (app.ts)', () => {
       uploadsDir,
     })
     const post = (body: unknown) =>
-      app.request('/api/sources/upload', {
+      app.request('/api/notebooks/default/sources/upload', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -326,7 +333,7 @@ describe('HTTP API (app.ts)', () => {
     })
 
     // Validation error: invalid id
-    const badRes = await app.request('/api/sources', {
+    const badRes = await app.request('/api/notebooks/default/sources', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: 'INVALID_ID!', path: tempDir }),
@@ -334,7 +341,7 @@ describe('HTTP API (app.ts)', () => {
     expect(badRes.status).toBe(400)
 
     // Validation error: path does not exist
-    const noPathRes = await app.request('/api/sources', {
+    const noPathRes = await app.request('/api/notebooks/default/sources', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: 'valid-id', path: '/non/existent/path/xyz' }),
@@ -342,7 +349,7 @@ describe('HTTP API (app.ts)', () => {
     expect(noPathRes.status).toBe(400)
 
     const post = (body: unknown) =>
-      app.request('/api/sources', {
+      app.request('/api/notebooks/default/sources', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -368,7 +375,7 @@ describe('HTTP API (app.ts)', () => {
     expect((await app.request('/api/sources/a-file/index', { method: 'POST' })).status).toBe(404)
 
     // Successful add
-    const addRes = await app.request('/api/sources', {
+    const addRes = await app.request('/api/notebooks/default/sources', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: 'my-src', path: tempDir, kind: 'folder' }),
@@ -405,7 +412,12 @@ describe('HTTP API (app.ts)', () => {
     const tempDir = await makeTempDir('corvus-files-')
     await writeFile(join(tempDir, 'sample.txt'), 'line1\nline2\nline3\nline4\nline5\n')
 
-    await addSource(db, { id: 'test-src', kind: 'folder', rootPath: tempDir })
+    await addSource(db, {
+      notebookId: 'default',
+      id: 'test-src',
+      kind: 'folder',
+      rootPath: tempDir,
+    })
     const app = createApp({
       db,
       providers: [],
@@ -460,7 +472,7 @@ describe('HTTP API (app.ts)', () => {
     await writeFile(join(tempDir, 'root.txt'), 'root file\n')
     await writeFile(join(tempDir, 'sub', 'nested.txt'), 'nested file\n')
 
-    await addSource(db, { id: 'src', kind: 'folder', rootPath: tempDir })
+    await addSource(db, { notebookId: 'default', id: 'src', kind: 'folder', rootPath: tempDir })
     const app = createApp({
       db,
       providers: [],
@@ -501,7 +513,12 @@ describe('HTTP API (app.ts)', () => {
       '# Search Testing\nThis is a unique keyword zebra999.\n',
     )
 
-    const src = await addSource(db, { id: 'search-src', kind: 'folder', rootPath: tempDir })
+    const src = await addSource(db, {
+      notebookId: 'default',
+      id: 'search-src',
+      kind: 'folder',
+      rootPath: tempDir,
+    })
     await indexSource(db, src)
 
     const app = createApp({
@@ -511,7 +528,7 @@ describe('HTTP API (app.ts)', () => {
       startWatcher: async () => {},
     })
 
-    const res = await app.request('/api/search?q=zebra999')
+    const res = await app.request('/api/notebooks/default/search?q=zebra999')
     expect(res.status).toBe(200)
     const hits = (await res.json()) as SearchHitDto[]
     expect(hits.length).toBeGreaterThan(0)
@@ -520,7 +537,7 @@ describe('HTTP API (app.ts)', () => {
     expect(hits[0]?.snippet).toContain('zebra999')
 
     // Invalid role
-    const badRole = await app.request('/api/search?q=test&role=invalid_role')
+    const badRole = await app.request('/api/notebooks/default/search?q=test&role=invalid_role')
     expect(badRole.status).toBe(400)
 
     db.close()
@@ -537,7 +554,7 @@ describe('HTTP API (app.ts)', () => {
     })
 
     // Create thread
-    const createRes = await app.request('/api/threads', {
+    const createRes = await app.request('/api/notebooks/default/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ provider: 'fake-provider', model: 'sonnet' }),
@@ -564,7 +581,7 @@ describe('HTTP API (app.ts)', () => {
     expect(detail.messages[0]?.model).toBeNull()
 
     // List threads
-    const listRes = await app.request('/api/threads')
+    const listRes = await app.request('/api/notebooks/default/threads')
     expect(listRes.status).toBe(200)
     const threads = (await listRes.json()) as ThreadDto[]
     expect(threads).toHaveLength(1)
@@ -594,7 +611,7 @@ describe('HTTP API (app.ts)', () => {
     })
 
     // Invalid model
-    const badRes = await app.request('/api/threads', {
+    const badRes = await app.request('/api/notebooks/default/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ provider: 'fake-provider', model: 'invalid-model' }),
@@ -602,7 +619,7 @@ describe('HTTP API (app.ts)', () => {
     expect(badRes.status).toBe(400)
 
     // Default model maps to null
-    const defaultRes = await app.request('/api/threads', {
+    const defaultRes = await app.request('/api/notebooks/default/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -619,7 +636,7 @@ describe('HTTP API (app.ts)', () => {
     expect(defaultDto.fastMode).toBe(true)
 
     // Invalid effort for model
-    const badEffortRes = await app.request('/api/threads', {
+    const badEffortRes = await app.request('/api/notebooks/default/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ provider: 'fake-provider', model: 'sonnet', effort: 'max' }),
@@ -629,7 +646,7 @@ describe('HTTP API (app.ts)', () => {
     expect(badEffortBody.error).toContain("Invalid effort 'max' for model 'sonnet'")
 
     // Fast mode on model that does not support it
-    const badFastRes = await app.request('/api/threads', {
+    const badFastRes = await app.request('/api/notebooks/default/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ provider: 'fake-provider', model: 'sonnet', fastMode: true }),
@@ -640,7 +657,7 @@ describe('HTTP API (app.ts)', () => {
 
     // Fast mode when provider is blocked
     provider.fastModeBlockedReason = 'Fast mode needs a first-party Anthropic account'
-    const blockedFastRes = await app.request('/api/threads', {
+    const blockedFastRes = await app.request('/api/notebooks/default/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ provider: 'fake-provider', model: 'default', fastMode: true }),
@@ -667,7 +684,7 @@ describe('HTTP API (app.ts)', () => {
       yield { type: 'done', status: 'completed' }
     })
 
-    const thread = createThread(db, { provider: 'fake-provider' })
+    const thread = createThread(db, { notebookId: 'default', provider: 'fake-provider' })
     const app = createApp({
       db,
       providers: [provider],
@@ -735,7 +752,7 @@ describe('HTTP API (app.ts)', () => {
       yield { type: 'done', status: 'completed' }
     })
 
-    const thread = createThread(db, { provider: 'fake-provider' })
+    const thread = createThread(db, { notebookId: 'default', provider: 'fake-provider' })
     const app = createApp({
       db,
       providers: [provider],
@@ -796,7 +813,7 @@ describe('HTTP API (app.ts)', () => {
       yield { type: 'done', status: 'completed' }
     })
 
-    const thread = createThread(db, { provider: 'fake-provider' })
+    const thread = createThread(db, { notebookId: 'default', provider: 'fake-provider' })
     const app = createApp({
       db,
       providers: [provider],
@@ -859,7 +876,7 @@ describe('HTTP API (app.ts)', () => {
       yield { type: 'done', status: 'completed' }
     })
 
-    const thread = createThread(db, { provider: 'fake-provider' })
+    const thread = createThread(db, { notebookId: 'default', provider: 'fake-provider' })
     const app = createApp({
       db,
       providers: [provider],
@@ -904,7 +921,7 @@ describe('HTTP API (app.ts)', () => {
       yield { type: 'done', status: 'failed', error: 'Provider blew up' }
     })
 
-    const thread = createThread(db, { provider: 'fake-provider' })
+    const thread = createThread(db, { notebookId: 'default', provider: 'fake-provider' })
     const app = createApp({
       db,
       providers: [provider],
@@ -1017,7 +1034,7 @@ describe('HTTP API (app.ts)', () => {
     expect(boundUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
 
     // Test hitting the real HTTP server
-    const res = await fetch(`${boundUrl}/api/status`)
+    const res = await fetch(`${boundUrl}/api/notebooks/default/status`)
     expect(res.status).toBe(200)
     const json = (await res.json()) as StatusDto
     expect(json.sources).toEqual([])
@@ -1027,7 +1044,7 @@ describe('HTTP API (app.ts)', () => {
     await servePromise
 
     // Verify it is closed
-    await expect(fetch(`${boundUrl}/api/status`)).rejects.toThrow()
+    await expect(fetch(`${boundUrl}/api/notebooks/default/status`)).rejects.toThrow()
     db.close()
   })
 
@@ -1035,7 +1052,7 @@ describe('HTTP API (app.ts)', () => {
     const db = openMemoryDb()
     const folderDir = await makeTempDir('corvus-test-artifacts-')
     await writeFile(join(folderDir, 'fs.md'), '# Inodes\n\nNames live in directories.\n')
-    await addSource(db, { id: 'notes', kind: 'folder', rootPath: folderDir })
+    await addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: folderDir })
     const saved = await saveGenerated(
       db,
       (id) => loadSource(db, id),
@@ -1055,7 +1072,7 @@ describe('HTTP API (app.ts)', () => {
           ],
         },
       },
-      { threadId: null, model: 'haiku' },
+      { notebookId: 'default', threadId: null, model: 'haiku' },
     )
     if (!saved.ok) throw new Error(saved.errors.join('\n'))
     const app = createApp({
@@ -1065,7 +1082,9 @@ describe('HTTP API (app.ts)', () => {
       startWatcher: async () => {},
     })
 
-    const list = (await (await app.request('/api/artifacts')).json()) as ArtifactSummaryDto[]
+    const list = (await (
+      await app.request('/api/notebooks/default/artifacts')
+    ).json()) as ArtifactSummaryDto[]
     expect(list).toHaveLength(1)
     expect(list[0]).toMatchObject({ id: saved.id, kind: 'quiz', itemCount: 1, files: 1 })
 
@@ -1121,7 +1140,7 @@ describe('HTTP API (app.ts)', () => {
       watchers: new Map(),
       startWatcher: async () => {},
     })
-    const thread = createThread(db)
+    const thread = createThread(db, { notebookId: 'default' })
     const turn = (text: string) =>
       app.request(`/api/threads/${thread.id}/turn`, {
         method: 'POST',
@@ -1183,7 +1202,7 @@ describe('HTTP API (app.ts)', () => {
       startWatcher: async () => {},
     })
 
-    const thread = createThread(db, { title: 'Original title' })
+    const thread = createThread(db, { notebookId: 'default', title: 'Original title' })
     const res = await app.request(`/api/threads/${thread.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -1214,7 +1233,7 @@ describe('HTTP API (app.ts)', () => {
     const dir = await makeTempDir('corvus-test-stale-')
     const filePath = join(dir, 'notes.md')
     await writeFile(filePath, '# Chapter 6\n\nInodes and extents.\n')
-    await addSource(db, { id: 'study', kind: 'folder', rootPath: dir })
+    await addSource(db, { notebookId: 'default', id: 'study', kind: 'folder', rootPath: dir })
 
     const saved = await saveGenerated(
       db,
@@ -1235,7 +1254,7 @@ describe('HTTP API (app.ts)', () => {
           ],
         },
       },
-      { threadId: null, model: 'fake' },
+      { notebookId: 'default', threadId: null, model: 'fake' },
     )
     if (!saved.ok) throw new Error(saved.errors.join('\n'))
 
@@ -1246,7 +1265,9 @@ describe('HTTP API (app.ts)', () => {
       startWatcher: async () => {},
     })
 
-    const freshList = (await (await app.request('/api/artifacts')).json()) as ArtifactSummaryDto[]
+    const freshList = (await (
+      await app.request('/api/notebooks/default/artifacts')
+    ).json()) as ArtifactSummaryDto[]
     expect(freshList[0]?.staleFiles).toBe(0)
     const freshDetail = (await (
       await app.request(`/api/artifacts/${saved.id}`)
@@ -1257,7 +1278,9 @@ describe('HTTP API (app.ts)', () => {
 
     // Modify the cited file on disk: staleness should flip immediately.
     await writeFile(filePath, '# Chapter 6\n\nInodes, indirect blocks, and extents.\n')
-    const staleList = (await (await app.request('/api/artifacts')).json()) as ArtifactSummaryDto[]
+    const staleList = (await (
+      await app.request('/api/notebooks/default/artifacts')
+    ).json()) as ArtifactSummaryDto[]
     expect(staleList[0]?.staleFiles).toBe(1)
     const staleDetail = (await (
       await app.request(`/api/artifacts/${saved.id}`)
@@ -1346,7 +1369,7 @@ describe('HTTP API (app.ts)', () => {
     expect(unavailableFastModeCalls).toBe(0)
 
     // Unknown provider rejected on POST /api/threads.
-    const unknownRes = await app.request('/api/threads', {
+    const unknownRes = await app.request('/api/notebooks/default/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ provider: 'nonexistent' }),
@@ -1354,7 +1377,7 @@ describe('HTTP API (app.ts)', () => {
     expect(unknownRes.status).toBe(400)
 
     // Create thread on provider A with fastMode + sonnet.
-    const createRes = await app.request('/api/threads', {
+    const createRes = await app.request('/api/notebooks/default/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ provider: 'fake-provider', model: 'default', fastMode: true }),
@@ -1401,6 +1424,75 @@ describe('HTTP API (app.ts)', () => {
     expect(updatedThread?.providerSession).toBe('sess-from-grok')
     expect(updatedThread?.model).toBe('grok-4.7')
     expect(updatedThread?.fastMode).toBe(false)
+
+    db.close()
+  })
+
+  it('lists, creates, renames and deletes notebooks, and scopes nested lists to one', async () => {
+    const db = openMemoryDb()
+    const folderDir = await makeTempDir('corvus-test-nb-')
+    await writeFile(join(folderDir, 'a.md'), '# A\nAbout inodes.\n')
+    const app = createApp({
+      db,
+      providers: [new FakeChatProvider()],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+    const json = (body: unknown) => ({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+
+    const created = await app.request('/api/notebooks', json({ name: 'Operating systems' }))
+    expect(created.status).toBe(201)
+    expect(await created.json()).toMatchObject({ id: 'operating-systems', sources: 0, chats: 0 })
+    expect((await app.request('/api/notebooks', json({ name: ' ' }))).status).toBe(400)
+
+    const nb = '/api/notebooks/operating-systems'
+    expect(
+      (await app.request(`${nb}/sources`, json({ id: 'os-notes', path: folderDir }))).status,
+    ).toBe(201)
+    const dup = await app.request(
+      '/api/notebooks/default/sources',
+      json({ id: 'os-notes', path: folderDir }),
+    )
+    expect(dup.status).toBe(400)
+    expect(await dup.json()).toEqual({
+      error: 'Source id os-notes is already used in notebook operating-systems',
+    })
+    expect((await app.request(`${nb}/threads`, json({}))).status).toBe(201)
+
+    const list = (await (await app.request('/api/notebooks')).json()) as NotebookDto[]
+    expect(list.map((n) => [n.id, n.sources, n.chats])).toEqual([
+      ['operating-systems', 1, 1],
+      ['default', 0, 0],
+    ])
+
+    const defaultStatus = (await (
+      await app.request('/api/notebooks/default/status')
+    ).json()) as StatusDto
+    expect(defaultStatus.sources).toEqual([])
+    const hits = (await (await app.request(`${nb}/search?q=inodes`)).json()) as SearchHitDto[]
+    expect(hits.map((h) => h.sourceId)).toEqual(['os-notes'])
+    expect(await (await app.request('/api/notebooks/default/search?q=inodes')).json()).toEqual([])
+    expect(await (await app.request('/api/notebooks/default/threads')).json()).toEqual([])
+
+    expect((await app.request('/api/notebooks/nope/threads')).status).toBe(404)
+    expect((await app.request('/api/notebooks/nope/status')).status).toBe(404)
+
+    const renamed = await app.request(nb, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'OS' }),
+    })
+    expect(await renamed.json()).toMatchObject({ id: 'operating-systems', name: 'OS' })
+
+    expect((await app.request(nb, { method: 'DELETE' })).status).toBe(200)
+    expect((await app.request(nb, { method: 'DELETE' })).status).toBe(404)
+    const after = (await (await app.request('/api/notebooks')).json()) as NotebookDto[]
+    expect(after.map((n) => n.id)).toEqual(['default'])
+    expect(existsSync(join(folderDir, 'a.md'))).toBe(true)
 
     db.close()
   })

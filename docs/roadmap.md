@@ -64,9 +64,9 @@ library hold only what was made there. Deleting it leaves "My notebook"
 untouched.
 
 - [x] ADR-0010 and this milestone
-- [ ] Server: notebooks table and migration, notebook-scoped sources, threads,
+- [x] Server: notebooks table and migration, notebook-scoped sources, threads,
       artifacts, search, tools and digest, `/api/notebooks`
-- [ ] CLI: `--notebook` and `corvus notebook`
+- [x] CLI: `--notebook` and `corvus notebook`
 - [ ] Web: home page, `#/n/:notebookId/` routes, legacy redirects
 - [ ] Tests, `docs/ui/home.md`, `docs/ui.md` and `docs/design.md`
 - [ ] Done test checked

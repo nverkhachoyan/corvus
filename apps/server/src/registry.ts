@@ -17,6 +17,7 @@ export type OwnedDirs = { uploadsDir: string; guidesDir: string }
 
 export type SourceRecord = {
   id: string
+  notebookId: string
   kind: SourceKind
   rootPath: string
   config: SourceConfig
@@ -29,14 +30,18 @@ const ROLES: readonly Role[] = ['reference', 'work', 'progress', 'guide']
 /** Registers a source. Validates it by opening it, so a bad path or non-repo fails here. */
 export async function addSource(
   db: DatabaseSync,
-  input: { id: string; kind: SourceKind; rootPath: string; config?: SourceConfig },
+  input: {
+    id: string
+    notebookId: string
+    kind: SourceKind
+    rootPath: string
+    config?: SourceConfig
+  },
 ): Promise<Source> {
   if (!ID_PATTERN.test(input.id)) {
     throw new Error(`Source id must match ${ID_PATTERN}: ${input.id}`)
   }
-  if (getSource(db, input.id)) {
-    throw new Error(`Source already exists: ${input.id}`)
-  }
+  assertNewSourceId(db, input.id, input.notebookId)
   const config = input.config ?? {}
   let isDir = false
   try {
@@ -48,13 +53,21 @@ export async function addSource(
     throw new Error(`Not a directory: ${input.rootPath}`)
   }
   const source = await openSource(input.id, input.kind, input.rootPath, config)
-  db.prepare('INSERT INTO sources (id, kind, root_path, config_json) VALUES (?, ?, ?, ?)').run(
-    source.id,
-    source.kind,
-    source.root,
-    JSON.stringify(config),
-  )
+  db.prepare(
+    'INSERT INTO sources (id, notebook_id, kind, root_path, config_json) VALUES (?, ?, ?, ?, ?)',
+  ).run(source.id, input.notebookId, source.kind, source.root, JSON.stringify(config))
   return source
+}
+
+/**
+ * Source ids are global, so a ref names one file in any notebook (ADR-0010). Throws when the id
+ * is taken, naming the notebook that has it if it's another one.
+ */
+export function assertNewSourceId(db: DatabaseSync, id: string, notebookId: string): void {
+  const existing = getSource(db, id)
+  if (!existing) return
+  if (existing.notebookId === notebookId) throw new Error(`Source already exists: ${id}`)
+  throw new Error(`Source id ${id} is already used in notebook ${existing.notebookId}`)
 }
 
 export function removeSource(db: DatabaseSync, id: string): boolean {
@@ -80,7 +93,16 @@ export function getSource(db: DatabaseSync, id: string): SourceRecord | null {
   return row ? toRecord(row) : null
 }
 
-export function listSources(db: DatabaseSync): SourceRecord[] {
+/** One notebook's sources. */
+export function listSources(db: DatabaseSync, notebookId: string): SourceRecord[] {
+  return db
+    .prepare('SELECT * FROM sources WHERE notebook_id = ? ORDER BY id')
+    .all(notebookId)
+    .map(toRecord)
+}
+
+/** Every notebook's sources, for work that isn't scoped to one (watchers, indexing). */
+export function listAllSources(db: DatabaseSync): SourceRecord[] {
   return db.prepare('SELECT * FROM sources ORDER BY id').all().map(toRecord)
 }
 
@@ -105,8 +127,13 @@ function openSource(
 }
 
 function toRecord(row: Record<string, unknown>): SourceRecord {
-  const { id, kind, root_path, config_json, last_indexed_at } = row
-  if (typeof id !== 'string' || typeof root_path !== 'string' || typeof config_json !== 'string') {
+  const { id, notebook_id, kind, root_path, config_json, last_indexed_at } = row
+  if (
+    typeof id !== 'string' ||
+    typeof notebook_id !== 'string' ||
+    typeof root_path !== 'string' ||
+    typeof config_json !== 'string'
+  ) {
     throw new Error('Malformed sources row')
   }
   if (kind !== 'git' && kind !== 'folder' && kind !== 'file' && kind !== 'guide') {
@@ -114,6 +141,7 @@ function toRecord(row: Record<string, unknown>): SourceRecord {
   }
   return {
     id,
+    notebookId: notebook_id,
     kind,
     rootPath: root_path,
     config: parseConfig(config_json),

@@ -4,14 +4,15 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { ToolContext } from '../agent/tools.ts'
 import { corvusTools, createToolContext } from '../agent/tools.ts'
-import type { ArtifactOrigin } from '../generators/index.ts'
 import { listSources } from '../registry.ts'
 import type { Watcher } from '../watch/index.ts'
 import { watchSource } from '../watch/index.ts'
 
 export type RunMcpStdioOptions = {
+  /** The notebook whose sources the tools see (ADR-0010). */
+  notebookId: string
   signal?: AbortSignal
-  origin?: ArtifactOrigin
+  origin?: ToolContext['origin']
   stdin?: Readable
   stdout?: Writable
 }
@@ -53,8 +54,8 @@ export function createMcpServer(ctx: ToolContext): McpServer {
   return server
 }
 
-export async function runMcpStdio(db: DatabaseSync, opts?: RunMcpStdioOptions): Promise<void> {
-  const ctx = createToolContext(db, opts?.origin)
+export async function runMcpStdio(db: DatabaseSync, opts: RunMcpStdioOptions): Promise<void> {
+  const ctx = createToolContext(db, opts.notebookId, opts.origin)
   const watchers: Watcher[] = []
   const server = createMcpServer(ctx)
   const stdin = opts?.stdin ?? process.stdin
@@ -91,7 +92,7 @@ export async function runMcpStdio(db: DatabaseSync, opts?: RunMcpStdioOptions): 
 
   try {
     // watchSource runs a catch-up indexSource before resolving and keeps the index live.
-    for (const record of listSources(db)) {
+    for (const record of listSources(db, opts.notebookId)) {
       try {
         const source = await ctx.loadSource(record.id)
         const watcher = await watchSource(db, source, {
