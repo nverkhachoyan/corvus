@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { Caption, Frame, Hint } from '../kit/Frame.tsx'
 import { at } from '../kit/lookup.ts'
 import { Segmented } from '../kit/Segmented.tsx'
+import type { ExplorerProps } from '../kit/types.ts'
 import {
   BLOCK_SIZES,
   type BlockSize,
+  blockTradeoffStart,
   computeBlockTradeoff,
   fmtPct,
   fmtSize,
@@ -17,11 +19,13 @@ import './fs-perf.css'
  * Interactive block-size trade-off explorer for Section 6.5 (Performance
  * Considerations). Shows how changing the filesystem block size trades
  * internal fragmentation (wasted tail space in the last block) against the
- * total number of blocks the filesystem must allocate and track.
+ * total number of blocks the filesystem must allocate and track. It starts at the block size and
+ * workload its parameters name, e.g. a passage's 4 KiB blocks and 100 KB files.
  */
-export function BlockTradeoff() {
-  const [blockSize, setBlockSize] = useState<BlockSize>(4096)
-  const [workloadId, setWorkloadId] = useState<WorkloadPreset['id']>('small')
+export function BlockTradeoff({ params }: ExplorerProps) {
+  const start = blockTradeoffStart(params)
+  const [blockSize, setBlockSize] = useState<BlockSize>(start.blockSize)
+  const [workloadId, setWorkloadId] = useState<WorkloadPreset['id']>(start.workloadId)
 
   const workload = WORKLOADS.find((w) => w.id === workloadId) ?? at(WORKLOADS, 1)
   const stats = computeBlockTradeoff(workload, blockSize)

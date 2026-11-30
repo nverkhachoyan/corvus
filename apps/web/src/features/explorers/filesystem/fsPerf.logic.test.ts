@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { at } from '../kit/lookup.ts'
-import { computeBlockTradeoff, simulateDirectoryRead, WORKLOADS } from './fsPerf.logic.ts'
+import {
+  blockTradeoffStart,
+  computeBlockTradeoff,
+  simulateDirectoryRead,
+  WORKLOADS,
+} from './fsPerf.logic.ts'
 
 // The numbers the guide's "Things to try" quote for the Performance section's explorers.
 describe('simulateDirectoryRead', () => {
@@ -23,5 +28,22 @@ describe('computeBlockTradeoff', () => {
   it('wastes 63.4% of 4 KiB blocks on tiny files and 12.7% on source files', () => {
     expect(computeBlockTradeoff(at(WORKLOADS, 0), 4096).wastePct.toFixed(1)).toBe('63.4')
     expect(computeBlockTradeoff(at(WORKLOADS, 1), 4096).wastePct.toFixed(1)).toBe('12.7')
+  })
+})
+
+describe('blockTradeoffStart', () => {
+  it('starts at the preset block size and workload', () => {
+    expect(blockTradeoffStart({ blockSize: '1024', workload: 'medium' })).toEqual({
+      blockSize: 1024,
+      workloadId: 'medium',
+    })
+  })
+
+  it('falls back to 4 KiB and small files', () => {
+    expect(blockTradeoffStart({})).toEqual({ blockSize: 4096, workloadId: 'small' })
+    expect(blockTradeoffStart({ blockSize: '3000', workload: 'huge' })).toEqual({
+      blockSize: 4096,
+      workloadId: 'small',
+    })
   })
 })

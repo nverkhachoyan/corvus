@@ -223,6 +223,16 @@ export const WORKLOADS: WorkloadPreset[] = [
   },
 ]
 
+/** The block size and workload the explorer starts at, from its catalog parameters. */
+export function blockTradeoffStart(params: Readonly<Record<string, string>>): {
+  blockSize: BlockSize
+  workloadId: WorkloadPreset['id']
+} {
+  const blockSize = BLOCK_SIZES.find((b) => String(b) === params.blockSize) ?? 4096
+  const workload = WORKLOADS.find((w) => w.id === params.workload)
+  return { blockSize, workloadId: workload?.id ?? 'small' }
+}
+
 export interface BlockTradeoffStats {
   actualBytes: number
   allocatedBytes: number

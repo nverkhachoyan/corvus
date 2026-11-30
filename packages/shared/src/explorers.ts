@@ -97,7 +97,19 @@ export const EXPLORERS = {
     summary:
       'Filesystem block size against workloads from tiny files to large media: internal fragmentation in the last block against the number of blocks to allocate and track.',
     topics: ['filesystem performance', 'block size', 'internal fragmentation'],
-    params: NO_PARAMS,
+    params: {
+      blockSize: {
+        values: ['1024', '2048', '4096', '8192'],
+        default: '4096',
+        description: 'The block size it starts at, in bytes.',
+      },
+      workload: {
+        values: ['tiny', 'small', 'medium', 'large'],
+        default: 'small',
+        description:
+          'The files it starts with: tiny configs (~1.5 KiB), small sources (~14 KiB), medium documents (~98 KiB) or large media (~10 MiB).',
+      },
+    },
   },
   'kernel-create': {
     title: 'Creating a file in the kernel',
