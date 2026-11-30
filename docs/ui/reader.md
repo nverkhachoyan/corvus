@@ -16,8 +16,8 @@ the summary, a primary **Start reading** or **Continue: <section>** button, a
 ghost "The book's chapter" button (opens the citation sheet), then the
 sections as a numbered list, each with its page range and draft or reviewed,
 a check mark once opened, and the last one read numbered in the accent
-colour. A muted note says it's a rewrite kept by Corvus and where its
-explorers run.
+colour. A muted note says it's a rewrite kept by Corvus and where it was
+first published.
 
 ## A section
 
@@ -33,6 +33,19 @@ column on a phone).
 Wider than about 1080px, an "On this page" list of the section's headings sits
 beside the text, sticky. On a phone a bar at the foot holds previous,
 `4 / 12 · Contents` and next.
+
+## Explorers
+
+An `explorer` block ([ADR-0012](../adrs/0012-explorers-in-the-reader.md))
+runs in place, inside the text measure: a bordered box on the surface colour
+with its controls (labelled choices of pressed buttons, Back and Next for
+walkthroughs, sliders, plain checkboxes), its diagram, a caption on a soft
+fill that says what it shows now (tinted when the news is good or bad) and a
+muted note on where its numbers come from. It loads when the section does,
+with a "Loading the explorer…" line first; if it fails, one danger line
+replaces it and the section still reads. Explorers lay out by their own
+width (container queries), so a rail or panel beside the Reader stacks them
+like a phone does; controls are 40px tall on touch. Their state isn't saved.
 
 ## Citations
 

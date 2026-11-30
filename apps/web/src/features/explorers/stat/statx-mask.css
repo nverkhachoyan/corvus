@@ -1,0 +1,173 @@
+@layer features {
+  .statx {
+    line-height: 1.45;
+    display: grid;
+    grid-template-columns: minmax(0, 16.5rem) minmax(0, 1fr);
+    grid-template-areas:
+      "controls results"
+      "caption caption"
+      "measured measured"
+      "note note";
+    gap: 1rem 1.4rem;
+  }
+
+  @container (max-width: 560px) {
+    .statx {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas:
+        "controls"
+        "results"
+        "caption"
+        "measured"
+        "note";
+    }
+  }
+
+  .statx-controls,
+  .statx-results {
+    min-width: 0;
+  }
+
+  .statx-controls {
+    grid-area: controls;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .statx-results {
+    grid-area: results;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .statx-bits {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.15rem 0.6rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .statx-bits label {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }
+
+  .statx-hex {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .statx-hex span {
+    color: var(--text-muted);
+  }
+
+  .statx-hex b {
+    font-family: var(--font-mono);
+    font-weight: 650;
+  }
+
+  .statx-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.28rem;
+  }
+
+  .statx-rows li {
+    display: grid;
+    grid-template-columns: 6.2rem minmax(0, 1fr) auto;
+    gap: 0.35rem 0.6rem;
+    align-items: baseline;
+    padding: 0.2rem 0.45rem;
+    border-radius: 6px;
+    background: var(--surface-2);
+  }
+
+  @container (max-width: 560px) {
+    .statx-rows li {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+  }
+
+  .statx-rows li.both {
+    background: var(--success-soft);
+  }
+
+  .statx-rows li.missing {
+    background: var(--danger-soft);
+  }
+
+  .statx-rows li.extra {
+    background: var(--warning-soft);
+  }
+
+  .statx-rows code {
+    font-size: 0.75rem;
+  }
+
+  .statx-rows .field {
+    color: var(--text-muted);
+    font-size: 0.78rem;
+  }
+
+  @container (max-width: 560px) {
+    .statx-rows .field {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .statx-rows .state {
+    font-size: 0.72rem;
+    font-weight: 650;
+    text-align: right;
+  }
+
+  .statx-rows li.both .state {
+    color: var(--ok);
+  }
+
+  .statx-rows li.missing .state {
+    color: var(--danger);
+  }
+
+  .statx-rows li.extra .state {
+    color: var(--warn);
+  }
+
+  .statx-rows li.absent .state {
+    color: var(--text-muted);
+  }
+
+  .statx-always {
+    margin: 0;
+    font-size: 0.82rem;
+  }
+
+  .statx-measured {
+    grid-area: measured;
+    margin: 0;
+    font-size: 0.85rem;
+  }
+
+  .statx-caption {
+    grid-area: caption;
+  }
+
+  .statx-caption .xk-caption,
+  .statx-note .xk-hint {
+    margin: 0;
+  }
+
+  .statx-note {
+    grid-area: note;
+  }
+}

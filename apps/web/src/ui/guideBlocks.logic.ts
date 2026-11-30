@@ -4,6 +4,7 @@
  * card) or a `data-block` element the Markdown component renders (predict and its options).
  *
  *   ::::check            :::callout[Title]{kind=misconception}     ::interactive[Name]{href="…"}
+ *                                                                  ::explorer[Title]{name=… key=value}
  *   Question?            Text.
  *   :::answer            :::                                      :::key-ideas
  *   Answer.                                                       - …
@@ -88,6 +89,28 @@ function transformBlock(node: MdNode, index: number): MdNode[] {
   if (node.type === 'textDirective') return directiveText(node)
 
   if (node.type === 'leafDirective') {
+    if (node.name === 'explorer') {
+      const { name, ...params } = attrs
+      const values: Record<string, string> = {}
+      for (const [key, value] of Object.entries(params)) {
+        if (typeof value === 'string') values[key] = value
+      }
+      return [
+        {
+          type: 'paragraph',
+          data: {
+            hName: 'div',
+            hProperties: {
+              dataBlock: 'explorer',
+              dataName: name ?? '',
+              dataParams: JSON.stringify(values),
+              ...lineOf(node),
+            },
+          },
+          children: node.children ?? [],
+        },
+      ]
+    }
     const href = attrs.href
     if (node.name === 'interactive' && href && /^https?:\/\//.test(href)) {
       let host = href
@@ -170,6 +193,23 @@ function transformBlock(node: MdNode, index: number): MdNode[] {
       node.children = rest
       return [node]
   }
+}
+
+/** An `explorer` block's parameters, as the plugin wrote them; anything else reads as none. */
+export function explorerBlockParams(json: unknown): Record<string, string> {
+  if (typeof json !== 'string') return {}
+  let value: unknown
+  try {
+    value = JSON.parse(json)
+  } catch {
+    return {}
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
+  const params: Record<string, string> = {}
+  for (const [key, v] of Object.entries(value)) {
+    if (typeof v === 'string') params[key] = v
+  }
+  return params
 }
 
 /** Joins neighbouring text nodes, so a ref split by a reverted directive reads as one again. */

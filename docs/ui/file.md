@@ -46,8 +46,10 @@ A guide's section, in the [Reader](reader.md), also renders its blocks:
   (misconception in the danger colour, tip in success, warn in warning,
   beyond the book in the accent rule);
 - **Key ideas** is a soft-primary recap;
-- an **explorer card** is a dashed box, "Interactive explorer", its name, and
-  "Opens on learn.nverk.me", opening the published page in a new tab.
+- an **explorer** runs in place, as in [the Reader](reader.md#explorers); an
+  `interactive` block for an explorer outside the catalog is a dashed card,
+  "Interactive explorer", its name and "Opens on <host>", opening that page in
+  a new tab.
 
 Answers aren't saved yet.
 

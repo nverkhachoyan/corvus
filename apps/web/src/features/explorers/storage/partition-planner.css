@@ -1,0 +1,291 @@
+@layer features {
+  .pp {
+    --pp-record: var(--hl-block);
+    --pp-fs: var(--hl-sector);
+    --pp-swap: var(--hl-track);
+    --pp-raw: var(--hl-cylinder);
+  }
+
+  .pp-top {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-bottom: 0.7rem;
+  }
+
+  .pp-axis {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    margin-bottom: 0.2rem;
+  }
+
+  .pp-bar {
+    display: grid;
+    grid-template-rows: 3rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    /* one tick per block */
+    background:
+      repeating-linear-gradient(
+        to right,
+        transparent 0,
+        transparent calc(100% / 40 - 1px),
+        var(--border) calc(100% / 40 - 1px),
+        var(--border) calc(100% / 40)
+      ),
+      var(--surface-2);
+  }
+
+  .pp-seg {
+    grid-row: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-right: 2px solid var(--surface);
+    cursor: pointer;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: manipulation;
+  }
+
+  @media (hover: hover) {
+    .pp-seg:hover {
+      filter: brightness(1.08);
+    }
+  }
+
+  .pp-seg-text {
+    font-size: 0.74rem;
+    font-weight: 700;
+    white-space: nowrap;
+    color: var(--text);
+    pointer-events: none;
+  }
+
+  .pp-seg-text small {
+    font-weight: 400;
+  }
+
+  .pp-seg.record {
+    background: color-mix(in srgb, var(--pp-record) 70%, var(--surface));
+  }
+
+  .pp-seg.fs {
+    background: color-mix(in srgb, var(--pp-fs) 45%, var(--surface));
+  }
+
+  .pp-seg.swap {
+    background: color-mix(in srgb, var(--pp-swap) 45%, var(--surface));
+  }
+
+  .pp-seg.raw {
+    background: color-mix(in srgb, var(--pp-raw) 45%, var(--surface));
+  }
+
+  .pp-seg.backup {
+    background: repeating-linear-gradient(
+      45deg,
+      color-mix(in srgb, var(--pp-record) 70%, var(--surface)) 0,
+      color-mix(in srgb, var(--pp-record) 70%, var(--surface)) 4px,
+      color-mix(in srgb, var(--pp-record) 40%, var(--surface)) 4px,
+      color-mix(in srgb, var(--pp-record) 40%, var(--surface)) 8px
+    );
+  }
+
+  .pp-seg.free {
+    background: repeating-linear-gradient(
+      135deg,
+      transparent 0,
+      transparent 5px,
+      color-mix(in srgb, var(--text-muted) 18%, transparent) 5px,
+      color-mix(in srgb, var(--text-muted) 18%, transparent) 7px
+    );
+  }
+
+  .pp-seg.selected {
+    box-shadow: inset 0 0 0 3px var(--accent);
+  }
+
+  .pp-bad {
+    grid-row: 1;
+    z-index: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 0.1rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--danger);
+    pointer-events: none;
+  }
+
+  .pp-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.9rem;
+    list-style: none;
+    margin: 0.45rem 0 0.8rem;
+    padding: 0;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .pp-legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin: 0;
+  }
+
+  .pp-legend i {
+    display: inline-block;
+    width: 0.8rem;
+    height: 0.8rem;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+  }
+
+  .pp-legend i.record {
+    background: color-mix(in srgb, var(--pp-record) 70%, var(--surface));
+  }
+
+  .pp-legend i.fs {
+    background: color-mix(in srgb, var(--pp-fs) 45%, var(--surface));
+  }
+
+  .pp-legend i.swap {
+    background: color-mix(in srgb, var(--pp-swap) 45%, var(--surface));
+  }
+
+  .pp-legend i.raw {
+    background: color-mix(in srgb, var(--pp-raw) 45%, var(--surface));
+  }
+
+  .pp-legend i.free {
+    background: var(--surface-2);
+  }
+
+  .pp-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.9rem;
+  }
+
+  @container (max-width: 560px) {
+    .pp-body {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .pp-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.7rem 0.8rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    min-width: 0;
+  }
+
+  .pp-panel-title {
+    margin: 0;
+    font-weight: 700;
+  }
+
+  .pp-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.8rem;
+    align-items: flex-end;
+  }
+
+  .pp-trade {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.05rem;
+    margin: 0;
+    padding: 0.45rem 0.55rem;
+    border-radius: 7px;
+    background: var(--surface-2);
+    font-size: 0.78rem;
+  }
+
+  .pp-trade dt {
+    color: var(--text-muted);
+  }
+
+  .pp-trade dd {
+    margin: 0 0 0.25rem;
+  }
+
+  .pp-opts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.9rem;
+    margin: 0;
+    padding: 0.3rem 0.55rem 0.45rem;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+  }
+
+  .pp-opts legend {
+    padding: 0 0.25rem;
+    font-size: 0.78rem;
+  }
+
+  .pp-result {
+    color: var(--text);
+  }
+
+  .pp-note {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+
+  .pp-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .pp-bar-label {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+  }
+
+  .pp-bar-track {
+    height: 0.7rem;
+    border-radius: 4px;
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+
+  .pp-bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.3s;
+  }
+
+  .pp-bar-fill.inside {
+    background: var(--accent);
+  }
+
+  .pp-bar-fill.whole {
+    background: var(--text-muted);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pp-bar-fill {
+      transition: none;
+    }
+  }
+}

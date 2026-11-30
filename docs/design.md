@@ -84,7 +84,18 @@ interface Source {
   `data/guides/<id>/`. Every file has the `guide` role and there is no
   watcher. `sources/guides.ts` is the only code that writes there, a guide at a
   time (staged, then renamed into place); `corvus guide add <id> <folder>`
-  checks every ref and section link before it writes.
+  checks every ref, section link and explorer block before it writes.
+- **Explorers** ([ADR-0012](adrs/0012-explorers-in-the-reader.md)) are the
+  interactive pieces a guide places with `::explorer{name=… key=value}`. The
+  catalog, `@corvus/shared/explorers` (`packages/shared/src/explorers.ts`),
+  names each one with what it teaches, its topics and the parameters a guide
+  may set; it is plain data, so the server checks blocks against it and guide
+  generation can read it. The web app maps each name to a lazily loaded
+  component in `features/explorers/` (grouped by topic: `disk/`, `storage/`,
+  `filesystem/`, `kernel/`, `stat/`, `mode/`), built on a small kit
+  (`kit/`: `Frame`, `Caption`, `Hint`, `Segmented`, `StepButtons`,
+  `RangeField`, `InlineCode`, lookup helpers). A new explorer is a component
+  plus a catalog entry; the type checker requires one for every name.
 - **Path safety** is enforced once, in `sources/`: refs resolve inside the
   root, `..` is rejected, and symlinks that leave the root are not followed.
 - **Filtering:** `.gitignore`, plus per-source include/ignore globs and a
@@ -253,7 +264,7 @@ the rail in place of the tree, and a right panel holds the **Library**. See
   - `state/` — small zustand stores for UI state (`layout.ts`, `dialogs.ts`,
     `confirm.ts`, `draft.ts`) and `route.ts`, the typed adapter over the router.
   - `features/` — one folder per domain (`home/`, `chat/`, `threads/`, `files/`,
-    `library/`, `review/`, `reader/`, `sources/`, `palette/`), each holding its
+    `library/`, `review/`, `reader/`, `explorers/`, `sources/`, `palette/`), each holding its
     components, hooks, co-located CSS, and pure `*.logic.ts` modules.
   - `ui/` — shared primitives (`Markdown`, `HighlightedCode`, `Hint`,
     `StateLine`, `ConfirmDialog`, `ThemeSwitch`).

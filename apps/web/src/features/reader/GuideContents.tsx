@@ -86,7 +86,7 @@ export function GuideContents({
             {site && (
               <>
                 {' '}
-                Its interactive explorers run on{' '}
+                It was first published on{' '}
                 <a href={site} target="_blank" rel="noreferrer">
                   {new URL(site).host}
                 </a>

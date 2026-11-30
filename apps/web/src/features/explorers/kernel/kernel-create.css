@@ -1,0 +1,170 @@
+@layer features {
+  .kfs-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.7rem 1rem;
+    align-items: flex-end;
+    margin-bottom: 0.8rem;
+  }
+
+  .kfs-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.7rem;
+  }
+
+  @container (max-width: 560px) {
+    .kfs-cols {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .kfs-col {
+    min-width: 0;
+    padding: 0.6rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+  }
+
+  .kfs-col.gone {
+    background: color-mix(in srgb, var(--warn) 12%, var(--surface));
+  }
+
+  .kfs-col h3 {
+    margin: 0 0 0.45rem;
+    font-size: 0.92rem;
+    border: none;
+    padding: 0;
+  }
+
+  .kfs-col h4 {
+    margin: 0.65rem 0 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 650;
+    color: var(--text-muted);
+  }
+
+  .kfs-bits {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .kfs-bit {
+    width: 1.85rem;
+    min-height: 1.85rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-muted);
+  }
+
+  .kfs-bit.used {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--text);
+    font-weight: 700;
+  }
+
+  .kfs-bit.hot {
+    box-shadow: 0 0 0 2px var(--warn);
+  }
+
+  .kfs-bit.stale {
+    background: color-mix(in srgb, var(--warn) 22%, var(--surface));
+    border-color: var(--warn);
+    color: var(--text);
+  }
+
+  .kfs-bit.filled {
+    background: color-mix(in srgb, var(--ok) 22%, var(--surface));
+    border-color: var(--ok);
+    color: var(--text);
+  }
+
+  .kfs-names {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .kfs-names li {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    padding: 0.12rem 0.4rem;
+    border-radius: 6px;
+    border: 1px solid transparent;
+  }
+
+  .kfs-names li.hot {
+    border-color: var(--warn);
+    background: color-mix(in srgb, var(--warn) 16%, var(--surface));
+  }
+
+  .kfs-inode {
+    margin: 0;
+    padding: 0.4rem 0.5rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1.45;
+  }
+
+  .kfs-inode.hot {
+    border-color: var(--warn);
+  }
+
+  .kfs-field.hot {
+    display: inline-block;
+    border-radius: 4px;
+    box-shadow: 0 0 0 2px var(--warn);
+    padding: 0 0.15rem;
+  }
+
+  .kfs-empty {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+  }
+
+  .kfs-col.gone .kfs-empty {
+    color: var(--text);
+  }
+
+  .kfs-buf {
+    margin: 0;
+    font-size: 0.8rem;
+  }
+
+  .kfs-buf.hot {
+    border-radius: 6px;
+    box-shadow: 0 0 0 2px var(--warn);
+    padding: 0.1rem 0.3rem;
+  }
+
+  .kfs-legend {
+    margin: 0.55rem 0 0;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kfs-col {
+      transition: none;
+    }
+  }
+}

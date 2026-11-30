@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  explorerBlockParams,
   headingSlug,
   type MdNode,
   remarkGuideBlocks,
@@ -104,6 +105,23 @@ describe('remarkGuideBlocks', () => {
     expect(bad?.data?.hName).toBeUndefined()
   })
 
+  it('makes an explorer block a placeholder with its name and parameters', () => {
+    const [block] = run([
+      {
+        type: 'leafDirective',
+        name: 'explorer',
+        attributes: { name: 'disk-geometry', focus: 'timing' },
+        children: [],
+      },
+    ])
+    expect(block?.data?.hName).toBe('div')
+    expect(block?.data?.hProperties).toMatchObject({
+      dataBlock: 'explorer',
+      dataName: 'disk-geometry',
+      dataParams: '{"focus":"timing"}',
+    })
+  })
+
   it('turns inline directives back into text, so refs and times survive', () => {
     const [p] = run([
       paragraph(
@@ -146,5 +164,14 @@ describe('headingSlug', () => {
     expect(headingSlug('Where did my terabyte go?')).toBe('where-did-my-terabyte-go')
     expect(headingSlug('The `stat` structure')).toBe('the-stat-structure')
     expect(headingSlug('ext2/3/4 layout')).toBe('ext234-layout')
+  })
+})
+
+describe('explorerBlockParams', () => {
+  it('reads the parameters back and ignores anything that is not a string map', () => {
+    expect(explorerBlockParams('{"focus":"timing","n":3}')).toEqual({ focus: 'timing' })
+    expect(explorerBlockParams('not json')).toEqual({})
+    expect(explorerBlockParams('[1]')).toEqual({})
+    expect(explorerBlockParams(undefined)).toEqual({})
   })
 })

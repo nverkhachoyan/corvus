@@ -15,12 +15,18 @@ import {
 import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown'
 import remarkDirective from 'remark-directive'
 import remarkGfm from 'remark-gfm'
+import { GuideExplorer } from '../features/explorers/GuideExplorer.tsx'
 import { RefChip } from '../features/files/RefChip.tsx'
 import { copyToClipboard } from '../lib/clipboard.ts'
 import { highlightCode, languageLabel } from '../lib/highlight.ts'
 import { isParsedRef, splitRefs } from '../lib/refs.ts'
 import { GuideOption, GuidePredict } from './GuidePredict.tsx'
-import { headingSlug, remarkGuideBlocks, remarkLineAnchors } from './guideBlocks.logic.ts'
+import {
+  explorerBlockParams,
+  headingSlug,
+  remarkGuideBlocks,
+  remarkLineAnchors,
+} from './guideBlocks.logic.ts'
 import { HighlightedHtml } from './HighlightedCode.tsx'
 
 const InsidePreContext = createContext(false)
@@ -285,6 +291,18 @@ export function Markdown({
       div({ node, children, ...rest }) {
         const block = node?.properties?.dataBlock
         if (block === 'predict') return <GuidePredict>{children}</GuidePredict>
+        if (block === 'explorer') {
+          const name = node?.properties?.dataName
+          const line = node?.properties?.dataLine
+          return (
+            <GuideExplorer
+              name={typeof name === 'string' ? name : ''}
+              line={typeof line === 'number' ? line : undefined}
+              attributes={explorerBlockParams(node?.properties?.dataParams)}
+              title={Children.count(children) > 0 ? children : null}
+            />
+          )
+        }
         if (block === 'option') {
           const index = Number(node?.properties?.dataIndex ?? 0)
           const correct = node?.properties?.dataCorrect === true

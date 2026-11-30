@@ -86,11 +86,11 @@ names an explorer the catalog doesn't have.
 
 - [x] ADR-0012 and this milestone
 - [x] Shared explorer catalog; `corvus guide add` checks `explorer` blocks
-- [ ] Web: explorer kit, the `explorer` block, lazy loading and error
+- [x] Web: explorer kit, the `explorer` block, lazy loading and error
       boundary in the Reader
-- [ ] Web: chapter 6's 17 explorers ported, with logic tests
+- [x] Web: chapter 6's 17 explorers ported, with logic tests
 - [ ] Import chapter 6 again with `explorer` blocks
-- [ ] `docs/design.md`, `docs/ui.md`
+- [x] `docs/design.md`, `docs/ui.md`
 - [ ] Done test checked
 
 ## Built without a milestone
