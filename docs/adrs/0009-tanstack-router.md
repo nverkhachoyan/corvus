@@ -1,6 +1,6 @@
 # ADR-0009: TanStack Router for the web app's routes
 
-**Status:** Accepted
+**Status:** Accepted; the code-based route tree superseded by [ADR-0011](0011-file-based-routes.md)
 
 **Date:** 2026-11-29
 
