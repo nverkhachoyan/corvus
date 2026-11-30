@@ -81,9 +81,20 @@ export const EXPLORERS = {
   'inode-pointers': {
     title: 'Inode block pointers',
     summary:
-      "An inode's 15 block pointers on a toy 1 KiB filesystem: pick a file and a block and follow direct, single, double and triple indirect pointers, counting the reads; compare ext4 extents in the same 60 bytes.",
+      "An inode's 15 block pointers: pick a block size, an address size, a file and a block, and follow direct, single, double and triple indirect pointers, counting the reads; compare ext4 extents in the same 60 bytes.",
     topics: ['inodes', 'indirect blocks', 'extents', 'ext2', 'ext4'],
-    params: NO_PARAMS,
+    params: {
+      blockSize: {
+        values: ['1024', '2048', '4096'],
+        default: '1024',
+        description: 'The block size it starts at, in bytes (the book uses 4096).',
+      },
+      pointerSize: {
+        values: ['4', '8'],
+        default: '4',
+        description: 'The size of a block address it starts at, in bytes (the book uses 4).',
+      },
+    },
   },
   'fs-locality': {
     title: 'Filesystem locality',

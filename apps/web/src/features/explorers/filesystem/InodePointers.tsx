@@ -2,63 +2,88 @@ import { useState } from 'react'
 import { Caption, Frame, Hint } from '../kit/Frame.tsx'
 import { at, must } from '../kit/lookup.ts'
 import { Segmented } from '../kit/Segmented.tsx'
+import type { ExplorerProps } from '../kit/types.ts'
 import {
+  blockLabel,
   DIRECT_COUNT,
-  DOUBLE_LIMIT,
-  SINGLE_LIMIT,
-  TOY_BLOCK_BYTES,
-  TOY_FILES,
-  TOY_PTRS_PER_BLOCK,
+  INODE_BLOCK_SIZES,
+  inodeGeometry,
+  inodePointersStart,
+  POINTER_SIZES,
+  sizeLabel,
   type ToyPresetFile,
+  toyFiles,
   tracePointerPath,
 } from './fsLayout.logic.ts'
 import './fs-layout.css'
 
 /**
- * Interactive explorer for the inode's 15-pointer block map (Section 6.4,
- * counterpart to Figure 6-7) using four fixed preset files on a TOY 1 KiB
- * filesystem (256 pointers per indirect block), plus a comparison toggle
- * showing how ext4 reuses the same 60-byte i_block array for extents.
- *
- * Strictly avoids taking arbitrary file sizes or block sizes (Ex. 1-2).
+ * Interactive explorer for the inode's 15-pointer block map (Section 6.4, counterpart to
+ * Figure 6-7): four fixed files, each reaching one more tier, plus a comparison toggle showing
+ * how ext4 reuses the same 60-byte i_block array for extents. It opens on a toy 1 KiB
+ * filesystem with 4-byte addresses, or at the block and pointer size its parameters name (the
+ * book's 4096 and 4); both can be changed. Files can't be given an arbitrary size, so the
+ * chapter's Exercises 1-2 still have to be worked out.
  */
-export function InodePointers() {
+export function InodePointers({ params }: ExplorerProps) {
+  const [geometry, setGeometry] = useState(() => inodePointersStart(params))
+  const files = toyFiles(geometry)
   const [fileId, setFileId] = useState<ToyPresetFile['id']>('notes')
-  const file = TOY_FILES.find((f) => f.id === fileId) ?? at(TOY_FILES, 1)
-  const [targetBlock, setTargetBlock] = useState<number>(
-    at(file.targets, file.targets.length - 1).block,
-  )
+  const file = files.find((f) => f.id === fileId) ?? at(files, 1)
+  const [targetIndex, setTargetIndex] = useState<number>(file.targets.length - 1)
+  const target = file.targets[targetIndex] ?? at(file.targets, file.targets.length - 1)
   const [showExtents, setShowExtents] = useState(false)
+  const block = blockLabel(geometry.blockBytes)
 
   const selectFile = (next: ToyPresetFile) => {
     setFileId(next.id)
-    setTargetBlock(at(next.targets, next.targets.length - 1).block)
+    setTargetIndex(next.targets.length - 1)
   }
 
-  const trace = tracePointerPath(targetBlock)
+  const trace = tracePointerPath(target.block, geometry)
 
   const slotUsed = (slot: number): boolean => {
     if (slot < DIRECT_COUNT) return slot < file.blocks
     if (slot === 12) return file.blocks > DIRECT_COUNT
-    if (slot === 13) return file.blocks > SINGLE_LIMIT
-    return file.blocks > DOUBLE_LIMIT
+    if (slot === 13) return file.blocks > geometry.singleLimit
+    return file.blocks > geometry.doubleLimit
   }
 
   const summary = showExtents
-    ? `Ext4 extent comparison for toy 1 KiB file ${file.name} (${file.sizeLabel}, ${file.blocks.toLocaleString()} blocks): ${file.ext4Note}`
-    : `Toy 1 KiB inode pointer trace for ${file.name} (${file.sizeLabel}) reading logical block ${targetBlock.toLocaleString()}: uses i_block[${trace.inodeSlot}] (${trace.tier}), ${trace.pointerBlockReads} indirect pointer block reads and ${trace.totalBlockReadsAfterInode} total block reads after the inode.`
+    ? `Ext4 extent comparison for ${file.name} on ${block} blocks (${file.sizeLabel}, ${file.blocks.toLocaleString()} blocks): ${file.ext4Note}`
+    : `Inode pointer trace on ${block} blocks with ${geometry.ptrBytes}-byte addresses for ${file.name} (${file.sizeLabel}) reading logical block ${target.block.toLocaleString()}: uses i_block[${trace.inodeSlot}] (${trace.tier}), ${trace.pointerBlockReads} indirect pointer block reads and ${trace.totalBlockReadsAfterInode} total block reads after the inode.`
+  const p = geometry.perBlock
+  const eyebrow = `Inside the inode: i_block[0..14] — ${geometry.blockBytes}-byte blocks (${p.toLocaleString()} ${geometry.ptrBytes}-byte addresses per indirect block)`
+  const tiers =
+    `With ${block} blocks and ${geometry.ptrBytes}-byte addresses (${p.toLocaleString()} per indirect block): ` +
+    `direct covers blocks 0–11 (${sizeLabel(DIRECT_COUNT * geometry.blockBytes)}), ` +
+    `single-indirect covers 12–${(geometry.singleLimit - 1).toLocaleString()} (+${sizeLabel(p * geometry.blockBytes)}), ` +
+    `double-indirect covers ${geometry.singleLimit.toLocaleString()}–${(geometry.doubleLimit - 1).toLocaleString()} (+${sizeLabel(p * p * geometry.blockBytes)}), ` +
+    `and triple-indirect adds ${sizeLabel(p ** 3 * geometry.blockBytes)} more. Real ext4 defaults to 4 KiB blocks and extent trees.`
 
   return (
     <Frame className="fsl" label={summary}>
       <div className="fsl-head">
         <Segmented
-          label="Toy file on a 1 KiB filesystem"
-          options={TOY_FILES.map((f) => ({ value: f.id, label: `${f.name} (${f.sizeLabel})` }))}
+          label="Block size"
+          options={INODE_BLOCK_SIZES.map((b) => ({ value: b, label: blockLabel(b) }))}
+          value={geometry.blockBytes}
+          onChange={(b) => setGeometry(inodeGeometry(b, geometry.ptrBytes))}
+        />
+        <Segmented
+          label="Block address size"
+          options={POINTER_SIZES.map((b) => ({ value: b, label: `${b} bytes` }))}
+          value={geometry.ptrBytes}
+          onChange={(b) => setGeometry(inodeGeometry(geometry.blockBytes, b))}
+        />
+        <Segmented
+          label={`File on a ${block} filesystem`}
+          options={files.map((f) => ({ value: f.id, label: `${f.name} (${f.sizeLabel})` }))}
           value={file.id}
           onChange={(fileId) =>
             selectFile(
               must(
-                TOY_FILES.find((f) => f.id === fileId),
+                files.find((f) => f.id === fileId),
                 'file',
               ),
             )
@@ -76,10 +101,7 @@ export function InodePointers() {
 
       {!showExtents ? (
         <>
-          <p className="fsl-eyebrow">
-            Inside the inode: i_block[0..14] (15 × 4-byte pointers = 60 bytes) — toy{' '}
-            {TOY_BLOCK_BYTES}-byte blocks ({TOY_PTRS_PER_BLOCK} pointers/block)
-          </p>
+          <p className="fsl-eyebrow">{eyebrow}</p>
           <ol className="fsi-slots" aria-label="15 block pointer slots in inode.i_block">
             {Array.from({ length: 15 }, (_, slot) => {
               const used = slotUsed(slot)
@@ -101,9 +123,9 @@ export function InodePointers() {
 
           <Segmented
             label={`Logical block of ${file.name} to trace`}
-            options={file.targets.map((target) => ({ value: target.block, label: target.label }))}
-            value={targetBlock}
-            onChange={setTargetBlock}
+            options={file.targets.map((t, i) => ({ value: i, label: t.label }))}
+            value={Math.min(targetIndex, file.targets.length - 1)}
+            onChange={setTargetIndex}
             className="fsi-targets"
           />
 
@@ -170,7 +192,7 @@ export function InodePointers() {
             })}
           </div>
           <Caption>
-            {file.name} ({file.blocks.toLocaleString()} contiguous 1 KiB blocks): {file.ext4Note}{' '}
+            {file.name} ({file.blocks.toLocaleString()} contiguous {block} blocks): {file.ext4Note}{' '}
             Any block of the file is found with <strong>0 extra metadata block reads</strong> once
             the inode is in memory. (A badly fragmented file with more than 4 extents grows an
             extent tree outside the inode.)
@@ -178,12 +200,7 @@ export function InodePointers() {
         </>
       )}
 
-      <Hint>
-        Toy 1 KiB-block example (256 four-byte addresses per indirect block): direct covers blocks
-        0–11 (12 KiB), single-indirect covers 12–267 (+256 KiB), double-indirect covers 268–65,803
-        (+64 MiB), and triple-indirect covers up to 16,843,019 (~16 GiB). Real ext4 defaults to 4
-        KiB blocks and extent trees.
-      </Hint>
+      <Hint>{tiers}</Hint>
     </Frame>
   )
 }

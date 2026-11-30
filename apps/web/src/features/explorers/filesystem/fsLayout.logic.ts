@@ -246,17 +246,51 @@ export function toyBitmapSlice(
 }
 
 /* ==========================================================================
- * Part 2: Toy 1 KiB-block inode pointer tree (fixed preset files only)
+ * Part 2: The inode's 15-pointer block map, at a chosen block and pointer size
  * ========================================================================== */
 
-export const TOY_BLOCK_BYTES = 1024
-export const TOY_PTR_BYTES = 4
-export const TOY_PTRS_PER_BLOCK = TOY_BLOCK_BYTES / TOY_PTR_BYTES // 256
+export const INODE_BLOCK_SIZES = [1024, 2048, 4096] as const
+export const POINTER_SIZES = [4, 8] as const
+export type InodeBlockSize = (typeof INODE_BLOCK_SIZES)[number]
+export type PointerSize = (typeof POINTER_SIZES)[number]
 
 export const DIRECT_COUNT = 12 // blocks 0..11
-export const SINGLE_LIMIT = DIRECT_COUNT + TOY_PTRS_PER_BLOCK // 268 (blocks 12..267)
-export const DOUBLE_LIMIT = SINGLE_LIMIT + TOY_PTRS_PER_BLOCK * TOY_PTRS_PER_BLOCK // 65,804 (blocks 268..65,803)
-export const TRIPLE_LIMIT = DOUBLE_LIMIT + TOY_PTRS_PER_BLOCK ** 3 // 16,843,020
+
+/** A filesystem's block map: how many addresses an indirect block holds and where tiers end. */
+export interface InodeGeometry {
+  blockBytes: InodeBlockSize
+  ptrBytes: PointerSize
+  /** Addresses per indirect block. */
+  perBlock: number
+  /** First logical block past each tier. */
+  singleLimit: number
+  doubleLimit: number
+  tripleLimit: number
+}
+
+export function inodeGeometry(blockBytes: InodeBlockSize, ptrBytes: PointerSize): InodeGeometry {
+  const p = blockBytes / ptrBytes
+  const singleLimit = DIRECT_COUNT + p
+  const doubleLimit = singleLimit + p * p
+  return {
+    blockBytes,
+    ptrBytes,
+    perBlock: p,
+    singleLimit,
+    doubleLimit,
+    tripleLimit: doubleLimit + p ** 3,
+  }
+}
+
+/** The toy 1 KiB filesystem with 4-byte addresses the explorer opens on by default. */
+export const TOY_GEOMETRY = inodeGeometry(1024, 4)
+
+/** The block and pointer size it starts at, from its catalog parameters. */
+export function inodePointersStart(params: Readonly<Record<string, string>>): InodeGeometry {
+  const block = INODE_BLOCK_SIZES.find((b) => String(b) === params.blockSize) ?? 1024
+  const ptr = POINTER_SIZES.find((b) => String(b) === params.pointerSize) ?? 4
+  return inodeGeometry(block, ptr)
+}
 
 export type PointerTier = 'direct' | 'single' | 'double' | 'triple'
 
@@ -268,78 +302,132 @@ export interface ToyPresetFile {
   maxTier: PointerTier
   /** Valid sample logical block indices the reader can trace for this file. */
   targets: { block: number; label: string }[]
-  /** Description of how many contiguous 1 KiB extents ext4 needs (max 32,768 blocks/extent). */
+  /** How many contiguous extents ext4 needs (at most 32,768 blocks each). */
   ext4Extents: number
   ext4Note: string
 }
 
+/** `1 KiB`, `4 KiB`. */
+export function blockLabel(bytes: number): string {
+  return `${bytes / 1024} KiB`
+}
+
+/** A size in the largest binary unit that keeps it at or above 1, e.g. `300 KiB`, `4.1 GiB`. */
+export function sizeLabel(bytes: number): string {
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit++
+  }
+  const text = Number.isInteger(value) ? String(value) : value.toFixed(1)
+  return `${text} ${units[unit]}`
+}
+
+const EXTENT_BLOCKS = 32_768
+const INLINE_EXTENTS = 4
+
+function ext4Note(blocks: number, replaces: string): { ext4Extents: number; ext4Note: string } {
+  const extents = Math.ceil(blocks / EXTENT_BLOCKS)
+  if (extents === 1) {
+    return {
+      ext4Extents: 1,
+      ext4Note: `1 extent in inode.i_block (ee_len = ${blocks.toLocaleString()})${replaces}`,
+    }
+  }
+  const last = blocks - (extents - 1) * EXTENT_BLOCKS
+  if (extents <= INLINE_EXTENTS) {
+    const lens = [...Array(extents - 1).fill('32,768'), last.toLocaleString()].join(' + ')
+    return {
+      ext4Extents: extents,
+      ext4Note: `${extents} contiguous extents (${lens} blocks) — all ${extents} still fit in the 4 inline slots of inode.i_block (0 extra metadata blocks).`,
+    }
+  }
+  return {
+    ext4Extents: extents,
+    ext4Note: `${extents.toLocaleString()} extents of up to 32,768 blocks — more than the 4 inline slots, so ext4 grows a small extent tree: the inode points to one index block that holds them.`,
+  }
+}
+
 /**
- * Four fixed preset files on a TOY 1 KiB-block ext2 filesystem (256 pointers
- * per indirect block). Deliberately NOT 4096-byte blocks and deliberately NOT
- * arbitrary user-entered sizes (preserves Chapter 6 Exercises 1-2).
+ * Four fixed files, each reaching one more tier: sized in blocks from the tier limits, so every
+ * tier shows at any block size. There is no file size to type in, so the chapter's exercises
+ * still have to be worked out by hand.
  */
-export const TOY_FILES: ToyPresetFile[] = [
-  {
-    id: 'hello',
-    name: 'hello.c',
-    sizeLabel: '6 KiB',
-    blocks: 6,
-    maxTier: 'direct',
-    targets: [
-      { block: 0, label: 'Block 0 (first)' },
-      { block: 5, label: 'Block 5 (last)' },
-    ],
-    ext4Extents: 1,
-    ext4Note: '1 extent in inode.i_block (ee_len = 6) — 0 extra metadata blocks.',
-  },
-  {
-    id: 'notes',
-    name: 'notes.txt',
-    sizeLabel: '20 KiB',
-    blocks: 20,
-    maxTier: 'single',
-    targets: [
-      { block: 0, label: 'Block 0 (first)' },
-      { block: 11, label: 'Block 11 (last direct)' },
-      { block: 12, label: 'Block 12 (first indirect)' },
-      { block: 19, label: 'Block 19 (last)' },
-    ],
-    ext4Extents: 1,
-    ext4Note: '1 extent in inode.i_block (ee_len = 20) — replaces the single-indirect block.',
-  },
-  {
-    id: 'image',
-    name: 'image.ppm',
-    sizeLabel: '300 KiB',
-    blocks: 300,
-    maxTier: 'double',
-    targets: [
-      { block: 0, label: 'Block 0 (first)' },
-      { block: 12, label: 'Block 12 (single-indirect)' },
-      { block: 268, label: 'Block 268 (first double-indirect)' },
-      { block: 299, label: 'Block 299 (last)' },
-    ],
-    ext4Extents: 1,
-    ext4Note:
-      '1 extent in inode.i_block (ee_len = 300) — replaces single- and double-indirect blocks.',
-  },
-  {
-    id: 'backup',
-    name: 'backup.tar',
-    sizeLabel: '70 MiB',
-    blocks: 71_680,
-    maxTier: 'triple',
-    targets: [
-      { block: 0, label: 'Block 0 (first)' },
-      { block: 268, label: 'Block 268 (double-indirect)' },
-      { block: 65_804, label: 'Block 65,804 (first triple-indirect)' },
-      { block: 71_679, label: 'Block 71,679 (last)' },
-    ],
-    ext4Extents: 3,
-    ext4Note:
-      '3 contiguous extents (32,768 + 32,768 + 6,144 blocks) — all 3 still fit in the 4 inline slots of inode.i_block (0 extra metadata blocks).',
-  },
-]
+export function toyFiles(g: InodeGeometry): ToyPresetFile[] {
+  const file = (
+    id: ToyPresetFile['id'],
+    name: string,
+    blocks: number,
+    maxTier: PointerTier,
+    targets: { block: number; label: string }[],
+    replaces: string,
+  ): ToyPresetFile => ({
+    id,
+    name,
+    sizeLabel: sizeLabel(blocks * g.blockBytes),
+    blocks,
+    maxTier,
+    targets,
+    ...ext4Note(blocks, replaces),
+  })
+  const image = g.singleLimit + 32
+  const backup = g.doubleLimit + 5876
+  const n = (b: number) => b.toLocaleString()
+  return [
+    file(
+      'hello',
+      'hello.c',
+      6,
+      'direct',
+      [
+        { block: 0, label: 'Block 0 (first)' },
+        { block: 5, label: 'Block 5 (last)' },
+      ],
+      ' — 0 extra metadata blocks.',
+    ),
+    file(
+      'notes',
+      'notes.txt',
+      20,
+      'single',
+      [
+        { block: 0, label: 'Block 0 (first)' },
+        { block: 11, label: 'Block 11 (last direct)' },
+        { block: 12, label: 'Block 12 (first indirect)' },
+        { block: 19, label: 'Block 19 (last)' },
+      ],
+      ' — replaces the single-indirect block.',
+    ),
+    file(
+      'image',
+      'image.ppm',
+      image,
+      'double',
+      [
+        { block: 0, label: 'Block 0 (first)' },
+        { block: 12, label: 'Block 12 (single-indirect)' },
+        { block: g.singleLimit, label: `Block ${n(g.singleLimit)} (first double-indirect)` },
+        { block: image - 1, label: `Block ${n(image - 1)} (last)` },
+      ],
+      ' — replaces single- and double-indirect blocks.',
+    ),
+    file(
+      'backup',
+      'backup.tar',
+      backup,
+      'triple',
+      [
+        { block: 0, label: 'Block 0 (first)' },
+        { block: g.singleLimit, label: `Block ${n(g.singleLimit)} (double-indirect)` },
+        { block: g.doubleLimit, label: `Block ${n(g.doubleLimit)} (first triple-indirect)` },
+        { block: backup - 1, label: `Block ${n(backup - 1)} (last)` },
+      ],
+      ' — replaces all three indirect trees.',
+    ),
+  ]
+}
 
 export interface TraceHop {
   kind: 'inode' | 'triple' | 'double' | 'single' | 'data'
@@ -357,8 +445,31 @@ export interface PointerTrace {
   hops: TraceHop[]
 }
 
-export function tracePointerPath(logicalBlock: number): PointerTrace {
-  const P = TOY_PTRS_PER_BLOCK // 256
+const ORDINALS = ['1st', '2nd', '3rd', '4th']
+
+/** The reads that find one logical block of a file through the inode's pointers. */
+export function tracePointerPath(
+  logicalBlock: number,
+  g: InodeGeometry = TOY_GEOMETRY,
+): PointerTrace {
+  const P = g.perBlock
+  const size = blockLabel(g.blockBytes)
+  const inode = (slot: string, detail: string): TraceHop => ({
+    kind: 'inode',
+    title: 'Inode i_block[]',
+    slotText: slot,
+    detail,
+  })
+  const data = (reads: number): TraceHop => ({
+    kind: 'data',
+    title: `File block #${logicalBlock.toLocaleString()}`,
+    slotText: `${size} data block`,
+    detail:
+      reads === 1
+        ? 'Read directly — 0 indirect pointer blocks needed.'
+        : `${ORDINALS[reads - 1]} disk read: fetches the file data itself.`,
+  })
+  const entry = (i: number) => `entry [${i.toLocaleString()}] of ${P.toLocaleString()}`
 
   if (logicalBlock < DIRECT_COUNT) {
     return {
@@ -368,24 +479,13 @@ export function tracePointerPath(logicalBlock: number): PointerTrace {
       pointerBlockReads: 0,
       totalBlockReadsAfterInode: 1,
       hops: [
-        {
-          kind: 'inode',
-          title: 'Inode i_block[]',
-          slotText: `i_block[${logicalBlock}]`,
-          detail: 'Direct pointer inside the inode (already in memory).',
-        },
-        {
-          kind: 'data',
-          title: `File block #${logicalBlock.toLocaleString()}`,
-          slotText: '1 KiB data block',
-          detail: 'Read directly — 0 indirect pointer blocks needed.',
-        },
+        inode(`i_block[${logicalBlock}]`, 'Direct pointer inside the inode (already in memory).'),
+        data(1),
       ],
     }
   }
 
-  if (logicalBlock < SINGLE_LIMIT) {
-    const sIdx = logicalBlock - DIRECT_COUNT
+  if (logicalBlock < g.singleLimit) {
     return {
       logicalBlock,
       tier: 'single',
@@ -393,32 +493,23 @@ export function tracePointerPath(logicalBlock: number): PointerTrace {
       pointerBlockReads: 1,
       totalBlockReadsAfterInode: 2,
       hops: [
-        {
-          kind: 'inode',
-          title: 'Inode i_block[]',
-          slotText: 'i_block[12] (single-indirect)',
-          detail: 'Points to one 1 KiB block holding 256 block addresses.',
-        },
+        inode(
+          'i_block[12] (single-indirect)',
+          `Points to one ${size} block holding ${P.toLocaleString()} block addresses.`,
+        ),
         {
           kind: 'single',
           title: 'Single-indirect block',
-          slotText: `entry [${sIdx}] of 256`,
+          slotText: entry(logicalBlock - DIRECT_COUNT),
           detail: "1st disk read (if not cached): yields the data block's disk address.",
         },
-        {
-          kind: 'data',
-          title: `File block #${logicalBlock.toLocaleString()}`,
-          slotText: '1 KiB data block',
-          detail: '2nd disk read: fetches the file data itself.',
-        },
+        data(2),
       ],
     }
   }
 
-  if (logicalBlock < DOUBLE_LIMIT) {
-    const rem = logicalBlock - SINGLE_LIMIT
-    const dIdx = Math.floor(rem / P)
-    const sIdx = rem % P
+  if (logicalBlock < g.doubleLimit) {
+    const rem = logicalBlock - g.singleLimit
     return {
       logicalBlock,
       tier: 'double',
@@ -426,39 +517,29 @@ export function tracePointerPath(logicalBlock: number): PointerTrace {
       pointerBlockReads: 2,
       totalBlockReadsAfterInode: 3,
       hops: [
-        {
-          kind: 'inode',
-          title: 'Inode i_block[]',
-          slotText: 'i_block[13] (double-indirect)',
-          detail: 'Points to a 1 KiB block of 256 addresses of single-indirect blocks.',
-        },
+        inode(
+          'i_block[13] (double-indirect)',
+          `Points to a ${size} block of ${P.toLocaleString()} addresses of single-indirect blocks.`,
+        ),
         {
           kind: 'double',
           title: 'Double-indirect block',
-          slotText: `entry [${dIdx}] of 256`,
+          slotText: entry(Math.floor(rem / P)),
           detail: '1st disk read: finds which single-indirect block covers this range.',
         },
         {
           kind: 'single',
           title: 'Single-indirect block',
-          slotText: `entry [${sIdx}] of 256`,
+          slotText: entry(rem % P),
           detail: "2nd disk read: finds the data block's disk address.",
         },
-        {
-          kind: 'data',
-          title: `File block #${logicalBlock.toLocaleString()}`,
-          slotText: '1 KiB data block',
-          detail: '3rd disk read: fetches the file data itself.',
-        },
+        data(3),
       ],
     }
   }
 
-  const rem = logicalBlock - DOUBLE_LIMIT
-  const tIdx = Math.floor(rem / (P * P))
+  const rem = logicalBlock - g.doubleLimit
   const rem2 = rem % (P * P)
-  const dIdx = Math.floor(rem2 / P)
-  const sIdx = rem2 % P
   return {
     logicalBlock,
     tier: 'triple',
@@ -466,36 +547,29 @@ export function tracePointerPath(logicalBlock: number): PointerTrace {
     pointerBlockReads: 3,
     totalBlockReadsAfterInode: 4,
     hops: [
-      {
-        kind: 'inode',
-        title: 'Inode i_block[]',
-        slotText: 'i_block[14] (triple-indirect)',
-        detail: 'Points to a 1 KiB block of 256 addresses of double-indirect blocks.',
-      },
+      inode(
+        'i_block[14] (triple-indirect)',
+        `Points to a ${size} block of ${P.toLocaleString()} addresses of double-indirect blocks.`,
+      ),
       {
         kind: 'triple',
         title: 'Triple-indirect block',
-        slotText: `entry [${tIdx}] of 256`,
+        slotText: entry(Math.floor(rem / (P * P))),
         detail: '1st disk read: selects the double-indirect block.',
       },
       {
         kind: 'double',
         title: 'Double-indirect block',
-        slotText: `entry [${dIdx}] of 256`,
+        slotText: entry(Math.floor(rem2 / P)),
         detail: '2nd disk read: selects the single-indirect block.',
       },
       {
         kind: 'single',
         title: 'Single-indirect block',
-        slotText: `entry [${sIdx}] of 256`,
+        slotText: entry(rem2 % P),
         detail: "3rd disk read: yields the data block's disk address.",
       },
-      {
-        kind: 'data',
-        title: `File block #${logicalBlock.toLocaleString()}`,
-        slotText: '1 KiB data block',
-        detail: '4th disk read: fetches the file data itself.',
-      },
+      data(4),
     ],
   }
 }

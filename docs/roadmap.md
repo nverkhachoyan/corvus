@@ -132,7 +132,7 @@ ingest comes after.
 - [x] Slice 1: the `asides` table, `corvus aside add|list|remove`, asides
       under their block in the Reader, and one disk-geometry aside with a
       preset
-- [ ] Explorer presets: catalog parameters for the values passages give
+- [x] Explorer presets: catalog parameters for the values passages give
       (`block-size-tradeoff` block size first); `InodePointers` and others
       take one where an aside needs it
 - [ ] Port chapter 6: the 18 explorer placements as asides, and the callouts
