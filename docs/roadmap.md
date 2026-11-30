@@ -71,6 +71,28 @@ untouched.
 - [x] Tests, `docs/ui/home.md`, `docs/ui.md` and `docs/design.md`
 - [ ] Done test checked
 
+### Milestone 9: Explorers in the Reader
+
+Decision in [ADR-0012](adrs/0012-explorers-in-the-reader.md). Chapter 6's
+explorers run inside the Reader, from a catalog any guide can place.
+
+**Done test:** on a phone over the tunnel, in Corvus: open "Disk Geometry" in
+the Reader and use the 3D disk explorer by touch without leaving the page; in
+"Filesystem Structure", switch the partition layout to sparse superblocks and
+see the groups with backups; step the VFS dispatch on "The Virtual
+Filesystem". Every one of chapter 6's 18 explorers loads in light and dark at
+390px without horizontal scroll, and `corvus guide add` refuses a guide that
+names an explorer the catalog doesn't have.
+
+- [x] ADR-0012 and this milestone
+- [ ] Shared explorer catalog; `corvus guide add` checks `explorer` blocks
+- [ ] Web: explorer kit, the `explorer` block, lazy loading and error
+      boundary in the Reader
+- [ ] Web: chapter 6's 17 explorers ported, with logic tests
+- [ ] Import chapter 6 again with `explorer` blocks
+- [ ] `docs/design.md`, `docs/ui.md`
+- [ ] Done test checked
+
 ## Built without a milestone
 
 After v1: Codex, Gemini and Grok harness providers with a provider picker,
