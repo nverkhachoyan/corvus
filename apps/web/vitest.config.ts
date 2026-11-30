@@ -22,6 +22,9 @@ export default defineConfig({
         ],
         test: {
           name: 'browser',
+          // One file at a time: files share one page, and a click in one steals keyboard focus
+          // from another's Esc and shortcut tests.
+          fileParallelism: false,
           include: ['src/**/*.browser.test.tsx'],
           setupFiles: ['src/test/browserSetup.ts'],
           browser: {
