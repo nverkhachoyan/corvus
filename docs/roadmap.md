@@ -95,7 +95,7 @@ names an explorer the catalog doesn't have.
 
 ### Milestone 10: Books and asides
 
-Decision in [ADR-0013](adrs/0013-books-and-asides.md) (Proposed). Working
+Decision in [ADR-0013](adrs/0013-books-and-asides.md). Working
 plan in [plans/m10-books-and-asides.md](plans/m10-books-and-asides.md).
 Chapter 6 of the book is read as the book, split into sections but not
 rewritten. Corvus's additions (explanations, newer sources, explorers) hang
@@ -122,7 +122,7 @@ ingest comes after.
    reading copy without its markers joins back to it.
 9. No guide is left: no `guide` kind, no `data/guides/`.
 
-- [ ] ADR-0013 accepted (ADR-0008 superseded, ADR-0012 amended) and this
+- [x] ADR-0013 accepted (ADR-0008 superseded, ADR-0012 amended) and this
       milestone
 - [x] Slice 1: `corvus book add` for chapter 6 (split, markers, round-trip
       check); the `book` kind and its migration; `/api/books/:id`
@@ -141,7 +141,7 @@ ingest comes after.
 - [x] Remove the guide kind, the guide blocks, `data/guides/ch06-guide` and
       the import script; drop the `guide` role from search, tools and the
       prompt
-- [ ] `docs/design.md`, `docs/ui.md`
+- [x] `docs/design.md`, `docs/ui.md`
 - [ ] Done test checked
 
 ## Built without a milestone

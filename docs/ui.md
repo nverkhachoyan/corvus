@@ -137,11 +137,14 @@ A file opens in the rail too, in place of the tree
     colour), its id, `main 40a0210` and `±N` uncommitted in the warning colour;
     a folder has a folder icon, its id and its file count; an uploaded file has
     a document icon, its id and its size, no watcher bead and nothing to
-    expand: the row opens the file; a guide Corvus keeps
-    ([ADR-0008](adrs/0008-guides-corvus-keeps.md)) has an open-book icon in
-    the accent colour, its title (cut with an ellipsis before anything else
-    gives way) and `12 sections`, no watcher bead and nothing to expand: the
-    row opens the [Reader](ui/reader.md) and is highlighted while you read it. New kinds (a PDF) get their own icon and
+    expand: the row opens the file; a book Corvus keeps
+    ([ADR-0013](adrs/0013-books-and-asides.md)) has an open-book icon in the
+    accent colour and its title (cut with an ellipsis before anything else
+    gives way), no watcher bead, and a chevron: it expands to its chapters,
+    one indented row each with the chapter's number and title. A chapter row
+    opens its contents page in the [Reader](ui/reader.md) (closing the drawer
+    on a phone) and is highlighted while you read it; a collapsed book you're
+    reading shows a small accent dot. New kinds (a PDF) get their own icon and
     line the same way. When the rail is narrow the secondary line drops whole
     pieces (the hash first, then the branch) rather than cutting one short. The
     row ends with the watcher bead, and its tooltip has the path and watcher
@@ -195,7 +198,7 @@ A file opens in the rail too, in place of the tree
   right panel (`⌘\`); the panel toggle shows a dot when a quiz or deck was
   saved while the Library was out of sight.
 - **Main pane:** Chat, Review, the Reader or the Sources page. On the Reader
-  the top bar reads the guide's title, and the right panel is hidden.
+  the top bar reads the book's title, and the right panel is hidden.
 - **Right panel** (420px by default, resizable), beside Chat and Review only:
   the [Library](ui/library.md), under a one-line `Library 2` heading. Files open in the
   rail, not here. Whether the panel is open is remembered.

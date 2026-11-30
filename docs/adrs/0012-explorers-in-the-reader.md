@@ -1,6 +1,6 @@
 # ADR-0012: Explorers run in the Reader
 
-**Status:** Accepted
+**Status:** Accepted; the `::explorer` directive superseded by [ADR-0013](0013-books-and-asides.md), where asides mount explorers
 
 **Date:** 2026-11-29
 

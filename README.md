@@ -6,7 +6,7 @@ Corvus indexes it, notices what changed, and gives you an agent to chat with
 about your work and to generate quizzes and flashcards from it.
 
 **Status:** v1 is complete; work since then is tracked as milestones in
-[the roadmap](docs/roadmap.md) (milestone 7, guides, is open). The
+[the roadmap](docs/roadmap.md) (milestone 10, books and asides, is open). The
 [parking lot](docs/parking-lot.md) holds what might come next.
 
 ## Docs
@@ -32,8 +32,7 @@ apps/web        React + Vite web UI
 packages/shared API contract shared by server and web
 docs/           vision, design, UI, roadmap, ADRs, research
 evals/          question sets used to judge retrieval and answers
-scripts/        one-off scripts (such as importing a learn/ chapter as a guide)
-data/           runtime state (gitignored): corvus.db, uploads, guides
+data/           runtime state (gitignored): corvus.db, uploads, books
 ```
 
 ## Commands

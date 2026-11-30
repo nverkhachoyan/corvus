@@ -25,9 +25,9 @@ ideas at the bottom of the right section with one line on why they matter.
 
 ## Maybe later
 
-- Explorers that take their data from the guide (the filesystems a VFS walk
-  visits, the files a stat explorer shows), so a generated guide can point one
-  at its own examples instead of chapter 6's.
+- Explorers that take their data from the aside (the filesystems a VFS walk
+  visits, the files a stat explorer shows), so an aside on another chapter can
+  point one at its own examples instead of chapter 6's.
 
 - OpenRouter API provider through the AI SDK.
 - Past chats indexed as a searchable `chats` source.

@@ -1,6 +1,6 @@
 # ADR-0013: Books replace guides; Corvus's additions are asides
 
-**Status:** Proposed
+**Status:** Accepted
 
 **Date:** 2026-11-29
 

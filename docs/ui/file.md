@@ -29,29 +29,12 @@ those exact lines. Read-only.
 narrow) and is remembered once toggled (ASCII diagrams and tables need it
 off).
 
-## Markdown preview and guide blocks
+## Markdown preview
 
 In a Markdown preview, a link whose target is a ref (`[p. 259](sysprog:…)`)
 is a ref chip with that label, and a link to a heading
-(`#where-did-my-terabyte-go`) scrolls to it.
-
-A guide's section, in the [Reader](reader.md), also renders its blocks:
-
-- a **check** is a bordered box headed `Check 1`, `Check 2`… with its answer
-  behind a **Show answer** disclosure;
-- **Predict first** is a soft-primary box whose options are full-width buttons
-  (44px on touch), and picking one shows `Right.` or `Not quite.` with that
-  option's feedback (another can be picked after a wrong one);
-- a **callout** is a left-ruled box with a bold title, tinted by kind
-  (misconception in the danger colour, tip in success, warn in warning,
-  beyond the book in the accent rule);
-- **Key ideas** is a soft-primary recap;
-- an **explorer** runs in place, as in [the Reader](reader.md#explorers); an
-  `interactive` block for an explorer outside the catalog is a dashed card,
-  "Interactive explorer", its name and "Opens on <host>", opening that page in
-  a new tab.
-
-Answers aren't saved yet.
+(`#where-did-my-terabyte-go`) scrolls to it. A book's files show their block
+markers in the raw view; the [Reader](reader.md) is where a book is read.
 
 ## File browser
 

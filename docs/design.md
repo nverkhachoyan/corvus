@@ -1,7 +1,7 @@
 # Design
 
 How Corvus is built today: v1 plus what came after it (more harness
-providers, uploaded files, guides). Scope lives in [vision.md](vision.md).
+providers, uploaded files, books and asides). Scope lives in [vision.md](vision.md).
 Changing a decision recorded in an [ADR](adrs/) requires a new ADR.
 
 ## Shape
@@ -17,7 +17,7 @@ One Node process on the machine that holds the study repo. It binds to
                        │        generators          index (FTS5)      │
                        │            │                 │               │
                        │            └──────▶ store ◀──┘               │
-                       └── data/corvus.db, data/uploads/, data/guides/ ┘
+                       └── data/corvus.db, data/uploads/, data/books/  ┘
                                      │
                        agent CLIs, reaching the tools via `corvus mcp`
 ```
@@ -28,7 +28,7 @@ No queue, no worker process, no separate packages until a second consumer exists
 
 | Module         | Owns                                                                       |
 | -------------- | -------------------------------------------------------------------------- |
-| `sources/`     | `Source` interface, git, folder, file and guide sources, refs, path safety |
+| `sources/`     | `Source` interface, git, folder, file and book sources, refs, path safety  |
 | `store/`       | SQLite connection, migrations                                              |
 | `notebooks.ts` | notebooks: create, rename, delete with everything in them (ADR-0010)       |
 | `registry.ts`  | registering, loading and removing sources                                  |
@@ -39,7 +39,8 @@ No queue, no worker process, no separate packages until a second consumer exists
 | `providers/`   | harness adapters (Claude Code, Codex, Gemini, Grok), detection, models     |
 | `chat/`        | threads, titles, running a turn through a provider                         |
 | `mcp/`         | `corvus mcp`, the stdio MCP server over the tools                          |
-| `guides.ts`    | `corvus guide add`: checking and writing a guide (ADR-0008)                |
+| `books.ts`     | `corvus book add`: splitting a chapter into a book, keeping ids (ADR-0013) |
+| `asides.ts`    | `corvus aside add\|list\|remove`: checking, storing, staleness (ADR-0013)  |
 | `evals/`       | `corvus eval`, the eval runner                                             |
 | `http/`        | routes, SSE streaming, serving the web build                               |
 | `cli.ts`       | the `corvus` command                                                       |
@@ -52,15 +53,16 @@ and `http` and `cli.ts` sit on top of everything else.
 Everything outside `sources/` addresses content by **ref**, never by absolute path:
 
 ```text
-<sourceId>:<relative/path>[#L<start>-<end>]
+<sourceId>:<relative/path>[#L<start>-<end> | #b<block id>]
 sysprog:exercises/chapter05/last-buffered/last.c#L40-72
 notes:linking-cheatsheet.md
+sysprog-book:ch06/01-disks-and-disk-partitions.md#bf279af
 ```
 
 ```ts
 interface Source {
   readonly id: string
-  readonly kind: 'git' | 'folder' | 'file' | 'guide'
+  readonly kind: 'git' | 'folder' | 'file' | 'book'
   list(glob?: string): Promise<Entry[]>
   read(path: string, range?: LineRange): Promise<string>
   version(path: string): Promise<string> // git blob hash or sha256
@@ -78,31 +80,63 @@ interface Source {
   holding one file; it has no watcher. `sources/uploads.ts` is the only code
   that writes there: it creates the copy on upload and deletes the folder when
   the source is removed.
-- **Guide source:** a guide Corvus keeps
-  ([ADR-0008](adrs/0008-guides-corvus-keeps.md)), a rewrite of reference text
-  that cites it: flat Markdown sections and a `guide.yaml` at
-  `data/guides/<id>/`. Every file has the `guide` role and there is no
-  watcher. `sources/guides.ts` is the only code that writes there, a guide at a
-  time (staged, then renamed into place); `corvus guide add <id> <folder>`
-  checks every ref, section link and explorer block before it writes.
+- **Book source:** a book Corvus keeps
+  ([ADR-0013](adrs/0013-books-and-asides.md)) at `data/books/<id>/`:
+  `book.yaml` (title, author, origin, each chapter's sections with their
+  printed pages, heading block ids and anchors), `original/` (byte copies of
+  the transcription's chapter files, with their sha256), `chNN/` (the reading
+  copy) and `assets/chNN/` (the figures). `corvus book add <id> <folder>
+  --chapter NN` splits a chapter of a transcription folder at its `##`
+  headings (`00-front.md` holds the title, contents and opening paragraphs;
+  each section is `NN-<slug>.md`) and writes a marker line,
+  `<!-- b:7f3a2c -->`, above every top-level block. Without the markers the
+  files join back to the original byte for byte, which is checked before
+  anything is written, along with unique ids and figures that resolve.
+  A block's id is `b` plus six hex digits of a hash of its chapter, text and
+  occurrence, lengthened on a collision; `--replace` lines up each section's
+  old and new blocks by text hash (LCS) and keeps the ids of unchanged blocks
+  and of a block changed alone between two unchanged ones, so asides stay on
+  their passages. Adding another chapter writes the rest of the book back
+  unchanged. Every `.md` under `chNN/` is `reference`; `book.yaml` and
+  `original/` aren't indexed; there is no watcher. `sources/books.ts` is the
+  only code that writes there, a whole book at a time (staged, then renamed
+  into place). A ref ending `#b<id>` names a block: tools, the file viewer and
+  citation checks resolve it to the lines it holds now.
+- **Asides** ([ADR-0013](adrs/0013-books-and-asides.md)) are Corvus's
+  additions to a book, rows in the `asides` table, never files in the book.
+  Each hangs from one block with a scope (paragraph, section or chapter), a
+  kind (`explain`, or `update`: newer than the book), a title, a short
+  Markdown note, its book citations stored with each block's text hash (its
+  own block first), outside sources by URL, an optional explorer mount (a
+  catalog name, a preset and one sentence), and when and by whom it was
+  written. `corvus aside add <book> <file.yaml>` adds a batch at the
+  learner's request, checking every entry before writing any: the block
+  exists (and heads a section or chapter for those scopes), every ref
+  resolves, and the explorer and preset pass `checkExplorerPreset`. On read,
+  an aside is **stale** when a block it cites has a new hash or is gone; one
+  whose own block is gone shows at the top of the section it was written in.
+  The files they're added from are kept in the study repo, per book
+  (`corvus-asides/<book>/chNN.yaml`). Removing a book removes its asides.
 - **Explorers** ([ADR-0012](adrs/0012-explorers-in-the-reader.md)) are the
-  interactive pieces a guide places with `::explorer{name=… key=value}`. The
-  catalog, `@corvus/shared/explorers` (`packages/shared/src/explorers.ts`),
-  names each one with what it teaches, its topics and the parameters a guide
-  may set; it is plain data, so the server checks blocks against it and guide
-  generation can read it. The web app maps each name to a lazily loaded
-  component in `features/explorers/` (grouped by topic: `disk/`, `storage/`,
+  interactive pieces an aside mounts. The catalog, `@corvus/shared/explorers`
+  (`packages/shared/src/explorers.ts`), names each one with what it teaches,
+  its topics and the parameters a preset may set (a fixed set of values and a
+  default each); it is plain data, so the server checks aside mounts against
+  it. The web app maps each name to a lazily loaded component in
+  `features/explorers/` (grouped by topic: `disk/`, `storage/`,
   `filesystem/`, `kernel/`, `stat/`, `mode/`), built on a small kit
   (`kit/`: `Frame`, `Caption`, `Hint`, `Segmented`, `StepButtons`,
-  `RangeField`, `InlineCode`, lookup helpers). A new explorer is a component
-  plus a catalog entry; the type checker requires one for every name.
+  `RangeField`, `InlineCode`, lookup helpers), and mounts it with
+  `ExplorerMount`, which starts it from the preset and keeps a failure or an
+  unknown name to one line. A new explorer is a component plus a catalog
+  entry; the type checker requires one for every name.
 - **Path safety** is enforced once, in `sources/`: refs resolve inside the
   root, `..` is rejected, and symlinks that leave the root are not followed.
 - **Filtering:** `.gitignore`, plus per-source include/ignore globs and a
   per-file size limit stored with the source.
 - **Roles:** each source maps globs to a role (`reference`, `work`,
-  `progress`, `guide`), so search can tell book text from your own code
-  and from guides Corvus keeps. They're stored in SQLite (a guide's are fixed);
+  `progress`), so search can tell book text from your own code. They're
+  stored in SQLite (a book's are fixed);
   a manifest file inside the study repo is a parking-lot idea.
 
 ## Index
@@ -230,6 +264,8 @@ artifacts   id, notebook_id, kind, title, scope_json, payload_json, model, creat
             thread_id
 provenance  artifact_id, source_id, path, version
 attempts    id, artifact_id, answers_json, score, created_at
+asides      id, notebook_id, book_id, block_id, scope, kind, title, body, cites_json,
+            outside_json, explorer_json, created_at, created_by
 ```
 
 ## Web
@@ -237,18 +273,18 @@ attempts    id, artifact_id, answers_json, score, created_at
 React 19 + Vite SPA in `apps/web`, built and served by `apps/server`, sharing
 API DTO types from `packages/shared`. It opens on the home page, a list of
 notebooks; inside a notebook, Chat, Review (quizzes and flashcards),
-the Reader (guides Corvus keeps, read as books) and Sources fill the main pane;
+the Reader (a book Corvus keeps, a section at a time, with Corvus's asides) and Sources fill the main pane;
 a collapsible left rail shows each source as a file tree with its git status
-(a guide as one row that opens the Reader) above a Chats section (the top
+(a book as a row that expands to its chapters, each opening the Reader) above a Chats section (the top
 bar's title also switches chats); a file, picked in the tree or cited, opens in
 the rail in place of the tree, and a right panel holds the **Library**. See
 [ui.md](ui.md), [ADR-0004](adrs/0004-web-app-structure.md),
 [ADR-0005](adrs/0005-sources-rail-thread-switcher.md),
 [ADR-0007](adrs/0007-files-open-in-the-rail.md),
-[ADR-0008](adrs/0008-guides-corvus-keeps.md),
 [ADR-0009](adrs/0009-tanstack-router.md),
-[ADR-0010](adrs/0010-notebooks.md) and
-[ADR-0011](adrs/0011-file-based-routes.md).
+[ADR-0010](adrs/0010-notebooks.md),
+[ADR-0011](adrs/0011-file-based-routes.md) and
+[ADR-0013](adrs/0013-books-and-asides.md).
 
 - **Folders (`apps/web/src/`):**
   - `routes/` — one file per route, from which `@tanstack/router-plugin`
@@ -260,9 +296,9 @@ the rail in place of the tree, and a right panel holds the **Library**. See
     shortcut listener (`useShortcuts.ts`, `shortcuts.logic.ts`).
   - `api/` — `client.ts`, `sse.ts`, key factory (`keys.ts`), and TanStack Query
     hooks per resource (`notebooks.ts`, `status.ts`, `threads.ts`, `artifacts.ts`, `files.ts`,
-    `search.ts`, `sources.ts`, `guides.ts`).
+    `search.ts`, `sources.ts`, `books.ts`).
   - `state/` — small zustand stores for UI state (`layout.ts`, `dialogs.ts`,
-    `confirm.ts`, `draft.ts`) and `route.ts`, the typed adapter over the router.
+    `confirm.ts`, `draft.ts`, `asides.ts`) and `route.ts`, the typed adapter over the router.
   - `features/` — one folder per domain (`home/`, `chat/`, `threads/`, `files/`,
     `library/`, `review/`, `reader/`, `explorers/`, `sources/`, `palette/`), each holding its
     components, hooks, co-located CSS, and pure `*.logic.ts` modules.
@@ -284,7 +320,8 @@ the rail in place of the tree, and a right panel holds the **Library**. See
   `dialogs`, `confirm`, `draft`), persisting existing `corvus.*` localStorage
   keys directly; routing is TanStack Router with hash history: `#/` is the
   home page, and a notebook's views are `#/n/:id/chat/:thread`,
-  `#/n/:id/review/:artifact`, `#/n/:id/read/:guide/:section` and
+  `#/n/:id/review/:artifact`, `#/n/:id/read/:book/:chapter/:section[/:block or
+  /Lx-y]` and
   `#/n/:id/sources`. Links from before notebooks redirect into `default`.
   Views read and change the route through `state/route.ts`
   ([ADR-0009](adrs/0009-tanstack-router.md)), and notebook-wide query keys

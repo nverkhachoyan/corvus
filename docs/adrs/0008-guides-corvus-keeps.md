@@ -1,6 +1,6 @@
 # ADR-0008: Guides Corvus keeps
 
-**Status:** Accepted; explorer cards partly superseded by [ADR-0012](0012-explorers-in-the-reader.md)
+**Status:** Superseded by [ADR-0013](0013-books-and-asides.md) (explorer cards earlier by [ADR-0012](0012-explorers-in-the-reader.md))
 
 **Date:** 2026-11-29
 
