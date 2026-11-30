@@ -51,6 +51,26 @@ those lines; make a quiz on one guide section; open an explorer from its card.
       indexing `learn/`
 - [ ] Done test checked
 
+### Milestone 8: Notebooks
+
+Decision in [ADR-0010](adrs/0010-notebooks.md); working plan in
+[plans/m8-notebooks.md](plans/m8-notebooks.md).
+
+**Done test:** on a phone over the tunnel, Corvus opens on the home page, which
+lists "My notebook" with everything from before; an old `#/chat/:id` link
+still opens that chat. Create a second notebook, add a source to it, and ask a
+question: the answer cites only that notebook's source, and its chats and
+library hold only what was made there. Deleting it leaves "My notebook"
+untouched.
+
+- [x] ADR-0010 and this milestone
+- [ ] Server: notebooks table and migration, notebook-scoped sources, threads,
+      artifacts, search, tools and digest, `/api/notebooks`
+- [ ] CLI: `--notebook` and `corvus notebook`
+- [ ] Web: home page, `#/n/:notebookId/` routes, legacy redirects
+- [ ] Tests, `docs/ui/home.md`, `docs/ui.md` and `docs/design.md`
+- [ ] Done test checked
+
 ## Built without a milestone
 
 After v1: Codex, Gemini and Grok harness providers with a provider picker,
