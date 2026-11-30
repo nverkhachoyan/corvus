@@ -8,12 +8,10 @@ import { ShortcutsDialog } from '../features/palette/ShortcutsDialog.tsx'
 import { useOpenRef } from '../features/reader/useOpenRef.ts'
 import { AddSourceDialog } from '../features/sources/AddSourceDialog.tsx'
 import type { ThemePreference } from '../lib/theme.ts'
-import { resolveConfirm, useConfirmStore } from '../state/confirm.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { sendToChat } from '../state/draft.ts'
 import { useLayoutStore } from '../state/layout.ts'
 import { getRoute, hasLibraryPanel, navigate } from '../state/route.ts'
-import { ConfirmDialog } from '../ui/ConfirmDialog.tsx'
 
 type DialogHostProps = {
   theme: ThemePreference
@@ -32,8 +30,6 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
   const closeFileBrowser = useDialogsStore((s) => s.closeFileBrowser)
   const addSourceOpen = useDialogsStore((s) => s.addSourceOpen)
   const setAddSourceOpen = useDialogsStore((s) => s.setAddSourceOpen)
-
-  const confirmEntry = useConfirmStore((s) => s.queue[0] ?? null)
 
   const statusQuery = useStatus()
   const threadsQuery = useThreads()
@@ -116,16 +112,6 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
       />
 
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-
-      <ConfirmDialog
-        open={confirmEntry !== null}
-        title={confirmEntry?.options.title ?? ''}
-        description={confirmEntry?.options.description ?? ''}
-        confirmLabel={confirmEntry?.options.confirmLabel}
-        destructive={confirmEntry?.options.destructive}
-        onConfirm={() => resolveConfirm(true)}
-        onCancel={() => resolveConfirm(false)}
-      />
     </>
   )
 }

@@ -4,11 +4,13 @@ import type {
   ArtifactDto,
   ArtifactSummaryDto,
   AttemptDto,
+  CreateNotebookRequest,
   CreateThreadRequest,
   FileDto,
   GuideDto,
   IndexResultDto,
   ListDto,
+  NotebookDto,
   ProviderDto,
   Role,
   SearchHitDto,
@@ -19,6 +21,7 @@ import type {
   ThreadDto,
   TurnRequest,
   TurnStreamEvent,
+  UpdateNotebookRequest,
   UpdateThreadRequest,
   UploadSourceRequest,
 } from '@corvus/shared'
@@ -107,8 +110,35 @@ async function requestVoid(url: string, init?: RequestInit): Promise<void> {
   }
 }
 
-export function getStatus(signal?: AbortSignal): Promise<StatusDto> {
-  return requestJson<StatusDto>('/api/status', { signal })
+/** The base of a notebook's nested routes (ADR-0010). */
+function inNotebook(notebookId: string, path: string): string {
+  return `/api/notebooks/${encodeURIComponent(notebookId)}${path}`
+}
+
+export function listNotebooks(signal?: AbortSignal): Promise<NotebookDto[]> {
+  return requestJson<NotebookDto[]>('/api/notebooks', { signal })
+}
+
+export function createNotebook(body: CreateNotebookRequest): Promise<NotebookDto> {
+  return requestJson<NotebookDto>('/api/notebooks', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function updateNotebook(id: string, body: UpdateNotebookRequest): Promise<NotebookDto> {
+  return requestJson<NotebookDto>(`/api/notebooks/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
+export function deleteNotebook(id: string): Promise<void> {
+  return requestVoid(`/api/notebooks/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function getStatus(notebookId: string, signal?: AbortSignal): Promise<StatusDto> {
+  return requestJson<StatusDto>(inNotebook(notebookId, '/status'), { signal })
 }
 
 export function getGuide(id: string, signal?: AbortSignal): Promise<GuideDto> {
@@ -119,19 +149,19 @@ export function listProviders(signal?: AbortSignal): Promise<ProviderDto[]> {
   return requestJson<ProviderDto[]>('/api/providers', { signal })
 }
 
-export function listSources(signal?: AbortSignal): Promise<SourceDto[]> {
-  return requestJson<SourceDto[]>('/api/sources', { signal })
+export function listSources(notebookId: string, signal?: AbortSignal): Promise<SourceDto[]> {
+  return requestJson<SourceDto[]>(inNotebook(notebookId, '/sources'), { signal })
 }
 
-export function addSource(body: AddSourceRequest): Promise<SourceDto> {
-  return requestJson<SourceDto>('/api/sources', {
+export function addSource(notebookId: string, body: AddSourceRequest): Promise<SourceDto> {
+  return requestJson<SourceDto>(inNotebook(notebookId, '/sources'), {
     method: 'POST',
     body: JSON.stringify(body),
   })
 }
 
-export function uploadSource(body: UploadSourceRequest): Promise<SourceDto> {
-  return requestJson<SourceDto>('/api/sources/upload', {
+export function uploadSource(notebookId: string, body: UploadSourceRequest): Promise<SourceDto> {
+  return requestJson<SourceDto>(inNotebook(notebookId, '/sources/upload'), {
     method: 'POST',
     body: JSON.stringify(body),
   })
@@ -160,6 +190,7 @@ export function listDirectory(ref: string, signal?: AbortSignal): Promise<ListDt
 }
 
 export function searchSources(
+  notebookId: string,
   params: {
     query: string
     roles?: Role[]
@@ -182,15 +213,20 @@ export function searchSources(
   if (params.limit !== undefined) {
     qs.set('limit', String(params.limit))
   }
-  return requestJson<SearchHitDto[]>(`/api/search?${qs.toString()}`, { signal })
+  return requestJson<SearchHitDto[]>(inNotebook(notebookId, `/search?${qs.toString()}`), {
+    signal,
+  })
 }
 
-export function listThreads(signal?: AbortSignal): Promise<ThreadDto[]> {
-  return requestJson<ThreadDto[]>('/api/threads', { signal })
+export function listThreads(notebookId: string, signal?: AbortSignal): Promise<ThreadDto[]> {
+  return requestJson<ThreadDto[]>(inNotebook(notebookId, '/threads'), { signal })
 }
 
-export function createThread(body: CreateThreadRequest = {}): Promise<ThreadDto> {
-  return requestJson<ThreadDto>('/api/threads', {
+export function createThread(
+  notebookId: string,
+  body: CreateThreadRequest = {},
+): Promise<ThreadDto> {
+  return requestJson<ThreadDto>(inNotebook(notebookId, '/threads'), {
     method: 'POST',
     body: JSON.stringify(body),
   })
@@ -213,8 +249,11 @@ export function deleteThread(id: string): Promise<void> {
   })
 }
 
-export function listArtifacts(signal?: AbortSignal): Promise<ArtifactSummaryDto[]> {
-  return requestJson<ArtifactSummaryDto[]>('/api/artifacts', { signal })
+export function listArtifacts(
+  notebookId: string,
+  signal?: AbortSignal,
+): Promise<ArtifactSummaryDto[]> {
+  return requestJson<ArtifactSummaryDto[]>(inNotebook(notebookId, '/artifacts'), { signal })
 }
 
 export function getArtifact(id: string, signal?: AbortSignal): Promise<ArtifactDto> {

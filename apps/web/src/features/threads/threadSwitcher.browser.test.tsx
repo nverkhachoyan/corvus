@@ -41,7 +41,7 @@ describe('Thread switcher', () => {
 
     await switcher.getByRole('button', { name: /^Second chat/ }).click()
     await expect.element(screen.getByText('Second body.')).toBeVisible()
-    expect(window.location.hash).toBe('#/chat/t2')
+    expect(window.location.hash).toBe('#/n/default/chat/t2')
     expect(document.querySelector('.switcher-popup')).toBeNull()
 
     // Rename a chat from the list.
@@ -57,7 +57,7 @@ describe('Thread switcher', () => {
 
     // New chat from the popover.
     await switcher.getByRole('button', { name: 'New chat' }).click()
-    await expect.poll(() => window.location.hash).toMatch(/^#\/chat\/?$|^$/)
+    await expect.poll(() => window.location.hash).toBe('#/n/default/chat')
   })
 
   it('is a bottom sheet on a phone', async () => {

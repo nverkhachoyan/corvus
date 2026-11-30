@@ -76,12 +76,13 @@ lighter for legible text, and filled buttons use `--primary-fill`.
 
 ## Layout
 
-Three columns: what Corvus reads (left), what you are doing (centre), and what
-it produced (right).
+Corvus opens on the [home page](ui/home.md), a list of notebooks. Inside a
+notebook (`#/n/:id/…`) the layout has three columns: what Corvus reads (left),
+what you are doing (centre), and what it produced (right).
 
 ```
 ┌ rail 248 ─────────────┬ main ─────────────────────────┬ panel ─────────────────┐
-│ ◆ Corvus           [◧]│ title ▾ ⋯         [✎] [⌕] [▣] │ Library 2              │
+│ ◆ My notebook ⇅    [◧]│ title ▾ ⋯         [✎] [⌕] [▣] │ Library 2              │
 │ ▾ Sources          [⚙]│                               │ [+ Quiz] [+ Flashcards]│
 │ ▾ ⑂ sysprog main… ±1 ●│  chat or Review               │ ────────────────────── │
 │   ▾ ch6             • │                               │ ☑ Ch.6 (v2)            │
@@ -101,7 +102,7 @@ A file opens in the rail too, in place of the tree
 
 ```
 ┌ rail 520 ─────────────────────┬ main ─────────────────┬ panel ─────────────┐
-│ ◆ Corvus                   [◧]│ title ▾ ⋯   [✎][⌕][▣] │ Library 2          │
+│ ◆ My notebook ⇅            [◧]│ title ▾ ⋯   [✎][⌕][▣] │ Library 2          │
 │ ← Sources                  [⤢]│                       │ [+ Quiz] [+ Cards] │
 │ sysprog / ch6 / load_buf.c  … │  chat or Review       │ ────────────────── │
 │ L40–72 · 33 lines cited       │                       │ ☑ Ch.6 (v2)        │
@@ -109,7 +110,8 @@ A file opens in the rail too, in place of the tree
 └───────────────────────────────┴───────────────────────┴────────────────────┘
 ```
 
-- **Left rail (248px):** the "Corvus" wordmark and a Hide sidebar button, an
+- **Left rail (248px):** the open notebook's name, which leads back to the
+  [home page](ui/home.md), and a Hide sidebar button, an
   **Add source** button, then two sections, **Sources** and **Chats**, then the
   footer. Hidden (`⌘B`), the
   top bar takes over a Show sidebar button; whether it is hidden is remembered.
@@ -207,6 +209,7 @@ A file opens in the rail too, in place of the tree
 
 Each view has its own spec under [`ui/`](ui/):
 
+- [Home page](ui/home.md), the notebook list Corvus opens on
 - [Chat](ui/chat.md)
 - [Library](ui/library.md)
 - [File viewer and file browser](ui/file.md)
@@ -218,6 +221,6 @@ Each view has its own spec under [`ui/`](ui/):
 
 ## Not in the UI
 
-Notebooks, accounts, avatars, notifications, settings pages, sampling knobs
+Accounts, avatars, notifications, settings pages, sampling knobs
 (temperature and the like), embeddings or throughput stats, podcasts,
 pagination, and persistent FSRS spaced repetition.

@@ -8,7 +8,7 @@ import { ThreadSwitcher } from '../features/threads/ThreadSwitcher.tsx'
 import { useThreadActions } from '../features/threads/useThreadActions.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { registerLayoutFocusTarget, useLayoutStore } from '../state/layout.ts'
-import { formatRoute, hasLibraryPanel, navigate, useRoute } from '../state/route.ts'
+import { formatRoute, hasLibraryPanel, navigate, useNotebookId, useRoute } from '../state/route.ts'
 import { Hint } from '../ui/Hint.tsx'
 
 type TopBarProps = {
@@ -19,7 +19,8 @@ type TopBarProps = {
 export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
   const route = useRoute()
   const guideTitle = useGuide(route.view === 'read' ? route.guideId : null).data?.title
-  const routeKey = formatRoute(route)
+  const notebookId = useNotebookId()
+  const routeKey = formatRoute(route, notebookId)
   const activeThreadId = route.view === 'chat' ? route.threadId : null
 
   const threadsQuery = useThreads()

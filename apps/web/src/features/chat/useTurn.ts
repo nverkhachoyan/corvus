@@ -12,7 +12,7 @@ import {
 import { queryKeys } from '../../api/keys.ts'
 import { seedThreadDetail, setThreadRunning, upsertThreadMessage } from '../../api/threads.ts'
 import { savedArtifacts } from '../../lib/artifacts.ts'
-import { navigate } from '../../state/route.ts'
+import { navigate, useNotebookId } from '../../state/route.ts'
 import { IDLE_TURN_STATE, turnEvents, turnReducer } from './turn.logic.ts'
 
 export type TurnSendOptions = {
@@ -35,6 +35,7 @@ export function useTurn(
   },
 ) {
   const queryClient = useQueryClient()
+  const notebookId = useNotebookId()
   const [state, dispatch] = useReducer(turnReducer, IDLE_TURN_STATE)
   const [pendingMessages, setPendingMessages] = useState<MessageDto[]>([])
 
@@ -78,7 +79,7 @@ export function useTurn(
   const liveSavedCount = savedArtifacts(turnEvents(state)).length
   useEffect(() => {
     if (liveSavedCount > 0) {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.artifacts })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.artifactLists })
     }
   }, [liveSavedCount, queryClient])
 
@@ -139,9 +140,9 @@ export function useTurn(
             void queryClient.invalidateQueries({ queryKey: queryKeys.thread(finishedThreadId) })
           }
         }
-        void queryClient.invalidateQueries({ queryKey: queryKeys.threads })
-        void queryClient.invalidateQueries({ queryKey: queryKeys.status })
-        void queryClient.invalidateQueries({ queryKey: queryKeys.artifacts })
+        void queryClient.invalidateQueries({ queryKey: queryKeys.threadLists })
+        void queryClient.invalidateQueries({ queryKey: queryKeys.statuses })
+        void queryClient.invalidateQueries({ queryKey: queryKeys.artifactLists })
       }
     },
     [queryClient],
@@ -211,6 +212,7 @@ export function useTurn(
         async (onEvent, signal) => {
           if (activeThreadId === null) {
             const created = await createThread(
+              notebookId,
               sendOptions.provider
                 ? {
                     provider: sendOptions.provider,
@@ -232,7 +234,7 @@ export function useTurn(
               { ...optimisticUserMessage, threadId: created.id },
             ])
             setPendingMessages([])
-            queryClient.setQueryData<ThreadDto[]>(queryKeys.threads, (prev) => [
+            queryClient.setQueryData<ThreadDto[]>(queryKeys.threads(notebookId), (prev) => [
               created,
               ...(prev ?? []).filter((t) => t.id !== created.id),
             ])
@@ -254,7 +256,7 @@ export function useTurn(
         optimisticId,
       )
     },
-    [threadId, consumeTurn, queryClient],
+    [threadId, notebookId, consumeTurn, queryClient],
   )
 
   const stop = useCallback(() => {

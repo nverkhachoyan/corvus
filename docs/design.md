@@ -26,22 +26,23 @@ No queue, no worker process, no separate packages until a second consumer exists
 
 ## Modules (`apps/server/src/`)
 
-| Module        | Owns                                                                       |
-| ------------- | -------------------------------------------------------------------------- |
-| `sources/`    | `Source` interface, git, folder, file and guide sources, refs, path safety |
-| `store/`      | SQLite connection, migrations                                              |
-| `registry.ts` | registering, loading and removing sources                                  |
-| `index/`      | chunking, FTS5 indexing, incremental re-index, search                      |
-| `watch/`      | chokidar watchers that re-index changed paths                              |
-| `agent/`      | system prompt, workspace digest, tool definitions                          |
-| `generators/` | quiz and flashcard schemas, citation checks, provenance                    |
-| `providers/`  | harness adapters (Claude Code, Codex, Gemini, Grok), detection, models     |
-| `chat/`       | threads, titles, running a turn through a provider                         |
-| `mcp/`        | `corvus mcp`, the stdio MCP server over the tools                          |
-| `guides.ts`   | `corvus guide add`: checking and writing a guide (ADR-0008)                |
-| `evals/`      | `corvus eval`, the eval runner                                             |
-| `http/`       | routes, SSE streaming, serving the web build                               |
-| `cli.ts`      | the `corvus` command                                                       |
+| Module         | Owns                                                                       |
+| -------------- | -------------------------------------------------------------------------- |
+| `sources/`     | `Source` interface, git, folder, file and guide sources, refs, path safety |
+| `store/`       | SQLite connection, migrations                                              |
+| `notebooks.ts` | notebooks: create, rename, delete with everything in them (ADR-0010)       |
+| `registry.ts`  | registering, loading and removing sources                                  |
+| `index/`       | chunking, FTS5 indexing, incremental re-index, search                      |
+| `watch/`       | chokidar watchers that re-index changed paths                              |
+| `agent/`       | system prompt, workspace digest, tool definitions                          |
+| `generators/`  | quiz and flashcard schemas, citation checks, provenance                    |
+| `providers/`   | harness adapters (Claude Code, Codex, Gemini, Grok), detection, models     |
+| `chat/`        | threads, titles, running a turn through a provider                         |
+| `mcp/`         | `corvus mcp`, the stdio MCP server over the tools                          |
+| `guides.ts`    | `corvus guide add`: checking and writing a guide (ADR-0008)                |
+| `evals/`       | `corvus eval`, the eval runner                                             |
+| `http/`        | routes, SSE streaming, serving the web build                               |
+| `cli.ts`       | the `corvus` command                                                       |
 
 Dependencies point one way: `sources` and `store` know nothing about the agent,
 and `http` and `cli.ts` sit on top of everything else.
@@ -187,20 +188,35 @@ scope ─▶ gather context ─▶ structured output (zod) ─▶ validate ─�
 - Generation runs inside the chat turn and streams progress; there is no job
   queue.
 
+## Notebooks
+
+A notebook is a named workspace with its own sources, chats and library
+([ADR-0010](adrs/0010-notebooks.md)). Source ids stay global, so a ref names
+one file whichever notebook holds it. A chat's tools, digest and search see
+only its notebook: `createToolContext(db, notebookId)` refuses other
+notebooks' sources, and the chat turn passes `CORVUS_NOTEBOOK_ID` to
+`corvus mcp`. Notebook-wide API routes sit under `/api/notebooks/:id/`
+(status, sources, upload, threads, artifacts, search); routes that name one
+item by id stay global. The CLI takes `--notebook`, then `CORVUS_NOTEBOOK`,
+then the only notebook. The 0010 migration put everything from before into
+`default` ("My notebook").
+
 ## Data model
 
 Plain SQL with numbered migrations in `store/migrations/`. Built-in
 `node:sqlite`, so there are no native dependencies (see ADR-0002).
 
 ```text
-sources     id, kind, root_path, config_json, last_indexed_at
+notebooks   id, name, created_at
+sources     id, notebook_id, kind, root_path, config_json, last_indexed_at
 chunks      id, source_id, path, start_line, end_line, version, role, text
 chunks_fts  FTS5(text, path) over chunks, tokenize = trigram
-threads     id, title, created_at, last_seen_sha, last_seen_json, provider,
+threads     id, notebook_id, title, created_at, last_seen_sha, last_seen_json, provider,
             provider_session, model, effort, fast_mode
 messages    id, thread_id, role, content, tool_calls_json, events_json, model,
             effort, fast_mode, created_at
-artifacts   id, kind, title, scope_json, payload_json, model, created_at, thread_id
+artifacts   id, notebook_id, kind, title, scope_json, payload_json, model, created_at,
+            thread_id
 provenance  artifact_id, source_id, path, version
 attempts    id, artifact_id, answers_json, score, created_at
 ```
@@ -208,7 +224,8 @@ attempts    id, artifact_id, answers_json, score, created_at
 ## Web
 
 React 19 + Vite SPA in `apps/web`, built and served by `apps/server`, sharing
-API DTO types from `packages/shared`. Chat, Review (quizzes and flashcards),
+API DTO types from `packages/shared`. It opens on the home page, a list of
+notebooks; inside a notebook, Chat, Review (quizzes and flashcards),
 the Reader (guides Corvus keeps, read as books) and Sources fill the main pane;
 a collapsible left rail shows each source as a file tree with its git status
 (a guide as one row that opens the Reader) above a Chats section (the top
@@ -217,20 +234,21 @@ the rail in place of the tree, and a right panel holds the **Library**. See
 [ui.md](ui.md), [ADR-0004](adrs/0004-web-app-structure.md),
 [ADR-0005](adrs/0005-sources-rail-thread-switcher.md),
 [ADR-0007](adrs/0007-files-open-in-the-rail.md),
-[ADR-0008](adrs/0008-guides-corvus-keeps.md) and
-[ADR-0009](adrs/0009-tanstack-router.md).
+[ADR-0008](adrs/0008-guides-corvus-keeps.md),
+[ADR-0009](adrs/0009-tanstack-router.md) and
+[ADR-0010](adrs/0010-notebooks.md).
 
 - **Folders (`apps/web/src/`):**
   - `app/` — `App.tsx` (providers only), `router.tsx` (the TanStack Router
-    route tree), `Shell.tsx` (the root route's layout), `Rail.tsx`, `TopBar.tsx`,
-    `DialogHost.tsx`, `queryClient.ts`, `breakpoints.ts`, and the single global
+    route tree), `NotebookShell.tsx` and `Shell.tsx` (a notebook's layout),
+    `Rail.tsx`, `TopBar.tsx`, `DialogHost.tsx`, `ConfirmHost.tsx`, `queryClient.ts`, `breakpoints.ts`, and the single global
     shortcut listener (`useShortcuts.ts`, `shortcuts.logic.ts`).
   - `api/` — `client.ts`, `sse.ts`, key factory (`keys.ts`), and TanStack Query
-    hooks per resource (`status.ts`, `threads.ts`, `artifacts.ts`, `files.ts`,
+    hooks per resource (`notebooks.ts`, `status.ts`, `threads.ts`, `artifacts.ts`, `files.ts`,
     `search.ts`, `sources.ts`, `guides.ts`).
   - `state/` — small zustand stores for UI state (`layout.ts`, `dialogs.ts`,
     `confirm.ts`, `draft.ts`) and `route.ts`, the typed adapter over the router.
-  - `features/` — one folder per domain (`chat/`, `threads/`, `files/`,
+  - `features/` — one folder per domain (`home/`, `chat/`, `threads/`, `files/`,
     `library/`, `review/`, `reader/`, `sources/`, `palette/`), each holding its
     components, hooks, co-located CSS, and pure `*.logic.ts` modules.
   - `ui/` — shared primitives (`Markdown`, `HighlightedCode`, `Hint`,
@@ -249,9 +267,13 @@ the rail in place of the tree, and a right panel holds the **Library**. See
   cache (`staleTime: Infinity`) and detaching without cancelling the server
   turn when switching threads. UI state lives in zustand stores (`layout`,
   `dialogs`, `confirm`, `draft`), persisting existing `corvus.*` localStorage
-  keys directly; routing is TanStack Router with hash history (`#/chat/:id`,
-  `#/review/:id`, `#/read/:guide/:section`, `#/sources`), read and changed
-  through `state/route.ts` ([ADR-0009](adrs/0009-tanstack-router.md)).
+  keys directly; routing is TanStack Router with hash history: `#/` is the
+  home page, and a notebook's views are `#/n/:id/chat/:thread`,
+  `#/n/:id/review/:artifact`, `#/n/:id/read/:guide/:section` and
+  `#/n/:id/sources`. Links from before notebooks redirect into `default`.
+  Views read and change the route through `state/route.ts`
+  ([ADR-0009](adrs/0009-tanstack-router.md)), and notebook-wide query keys
+  carry the notebook id.
 - **Styles:** plain CSS co-located beside components in
   `@layer tokens, base, primitives, features;` (with
   `@media (prefers-reduced-motion: reduce)` unlayered). Each element's

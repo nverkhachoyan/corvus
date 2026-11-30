@@ -21,11 +21,11 @@ describe('App smoke', () => {
 
     const screen = await render(<App />)
 
-    await expect.element(screen.getByText('Corvus')).toBeVisible()
+    await expect.element(screen.getByText('My notebook')).toBeVisible()
     await expect.element(screen.getByText('Where am I?')).toBeVisible()
     await expect.element(screen.getByRole('button', { name: /^Buffered I\/O notes/ })).toBeVisible()
-    expect(api.calls.some((c) => c.pathname === '/api/status')).toBe(true)
-    expect(api.calls.some((c) => c.pathname === '/api/threads')).toBe(true)
-    expect(api.calls.some((c) => c.pathname === '/api/artifacts')).toBe(true)
+    expect(api.calls.some((c) => c.pathname === '/api/notebooks/default/status')).toBe(true)
+    expect(api.calls.some((c) => c.pathname === '/api/notebooks/default/threads')).toBe(true)
+    expect(api.calls.some((c) => c.pathname === '/api/notebooks/default/artifacts')).toBe(true)
   })
 })

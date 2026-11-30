@@ -243,6 +243,38 @@
     color: var(--ink);
   }
 
+  /* The rail's wordmark is the open notebook's name and leads back home. */
+  .rail-home {
+    min-width: 0;
+    padding: 4px 6px 4px 0;
+    border-radius: var(--radius-sm);
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .rail-home:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    .rail-home:hover .rail-home-chevron {
+      color: var(--ink);
+    }
+  }
+
+  .rail-notebook-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .rail-home-chevron {
+    flex-shrink: 0;
+    color: var(--ink-3);
+  }
+
   .wordmark-mark {
     display: inline-flex;
     align-items: center;

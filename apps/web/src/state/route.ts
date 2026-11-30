@@ -26,16 +26,18 @@ export function parseLines(segment: string): LineSpan | null {
   return end >= start ? { start, end } : null
 }
 
-/** The view a matched route shows. Params arrive decoded from the router. */
+const NB = '/n/$notebookId'
+
+/** The view a matched route inside a notebook shows. Params arrive decoded from the router. */
 export function routeFromMatch(
   routeId: string,
   params: Readonly<Record<string, string | undefined>>,
 ): Route {
-  if (routeId === '/sources') return { view: 'sources' }
-  if (routeId === '/review/$artifactId' && params.artifactId) {
+  if (routeId === `${NB}/sources`) return { view: 'sources' }
+  if (routeId === `${NB}/review/$artifactId` && params.artifactId) {
     return { view: 'review', artifactId: params.artifactId }
   }
-  if (routeId === '/read/$guideId/{-$file}/{-$lines}' && params.guideId) {
+  if (routeId === `${NB}/read/$guideId/{-$file}/{-$lines}` && params.guideId) {
     const file = params.file ?? null
     return {
       view: 'read',
@@ -44,27 +46,31 @@ export function routeFromMatch(
       lines: file && params.lines ? parseLines(params.lines) : null,
     }
   }
-  if (routeId === '/chat/{-$threadId}') return { view: 'chat', threadId: params.threadId ?? null }
+  if (routeId === `${NB}/chat/{-$threadId}`) {
+    return { view: 'chat', threadId: params.threadId ?? null }
+  }
   return DEFAULT_ROUTE
 }
 
-export function formatRoute(route: Route): string {
+/** The href of a view in a notebook. */
+export function formatRoute(route: Route, notebookId: string): string {
+  const base = `#/n/${encodeURIComponent(notebookId)}`
   if (route.view === 'sources') {
-    return '#/sources'
+    return `${base}/sources`
   }
   if (route.view === 'review') {
-    return `#/review/${encodeURIComponent(route.artifactId)}`
+    return `${base}/review/${encodeURIComponent(route.artifactId)}`
   }
   if (route.view === 'read') {
-    const base = `#/read/${encodeURIComponent(route.guideId)}`
-    if (!route.file) return base
+    const guide = `${base}/read/${encodeURIComponent(route.guideId)}`
+    if (!route.file) return guide
     const lines = route.lines ? `/${formatLines(route.lines)}` : ''
-    return `${base}/${encodeURIComponent(route.file)}${lines}`
+    return `${guide}/${encodeURIComponent(route.file)}${lines}`
   }
   if (route.threadId) {
-    return `#/chat/${encodeURIComponent(route.threadId)}`
+    return `${base}/chat/${encodeURIComponent(route.threadId)}`
   }
-  return '#/chat'
+  return `${base}/chat`
 }
 
 /** The Library panel sits beside Chat and Review, not the Sources page or the Reader. */
@@ -74,19 +80,30 @@ export function hasLibraryPanel(route: Route): boolean {
 
 let router: AppRouter | null = null
 let unsubscribe: (() => void) | null = null
-let lastOutsideReview: Route = DEFAULT_ROUTE
+/** Where leaving Review goes back to, in the notebook it was seen in. */
+let lastOutsideReview: { notebookId: string; route: Route } | null = null
 
 type RouterState = AppRouter['state']
 
+function leafOf(state: RouterState) {
+  return state.matches.at(-1)
+}
+
 function routeFromState(state: RouterState): Route {
-  const leaf = state.matches.at(-1)
+  const leaf = leafOf(state)
   return leaf ? routeFromMatch(leaf.routeId, leaf.params) : DEFAULT_ROUTE
 }
 
+function notebookFromState(state: RouterState): string | null {
+  const leaf = leafOf(state)
+  return leaf && 'notebookId' in leaf.params ? leaf.params.notebookId : null
+}
+
 function rememberOutsideReview(state: RouterState): void {
-  if (state.matches.length === 0) return
-  const current = routeFromState(state)
-  if (current.view !== 'review') lastOutsideReview = current
+  const notebookId = notebookFromState(state)
+  if (notebookId === null) return
+  const route = routeFromState(state)
+  if (route.view !== 'review') lastOutsideReview = { notebookId, route }
 }
 
 /**
@@ -107,32 +124,43 @@ export function getRoute(): Route {
   return router ? routeFromState(router.state) : DEFAULT_ROUTE
 }
 
-export function getReturnFromReview(): Route {
-  return lastOutsideReview
+/** The open notebook, or null on the home page. */
+export function getNotebookId(): string | null {
+  return router ? notebookFromState(router.state) : null
 }
 
+export function getReturnFromReview(): Route {
+  const notebookId = getNotebookId()
+  return lastOutsideReview && lastOutsideReview.notebookId === notebookId
+    ? lastOutsideReview.route
+    : DEFAULT_ROUTE
+}
+
+/** Opens a view in the current notebook; does nothing outside one. */
 export function navigate(next: Route, options?: { replace?: boolean }): Promise<void> {
-  if (!router) return Promise.resolve()
+  const notebookId = getNotebookId()
+  if (!router || notebookId === null) return Promise.resolve()
   const replace = options?.replace
   switch (next.view) {
     case 'chat':
       return router.navigate({
-        to: '/chat/{-$threadId}',
-        params: { threadId: next.threadId ?? undefined },
+        to: '/n/$notebookId/chat/{-$threadId}',
+        params: { notebookId, threadId: next.threadId ?? undefined },
         replace,
       })
     case 'sources':
-      return router.navigate({ to: '/sources', replace })
+      return router.navigate({ to: '/n/$notebookId/sources', params: { notebookId }, replace })
     case 'review':
       return router.navigate({
-        to: '/review/$artifactId',
-        params: { artifactId: next.artifactId },
+        to: '/n/$notebookId/review/$artifactId',
+        params: { notebookId, artifactId: next.artifactId },
         replace,
       })
     case 'read':
       return router.navigate({
-        to: '/read/$guideId/{-$file}/{-$lines}',
+        to: '/n/$notebookId/read/$guideId/{-$file}/{-$lines}',
         params: {
+          notebookId,
           guideId: next.guideId,
           file: next.file ?? undefined,
           lines: next.file && next.lines ? formatLines(next.lines) : undefined,
@@ -140,6 +168,16 @@ export function navigate(next: Route, options?: { replace?: boolean }): Promise<
         replace,
       })
   }
+}
+
+/** Opens a notebook at a new chat. */
+export function openNotebook(notebookId: string): Promise<void> {
+  if (!router) return Promise.resolve()
+  return router.navigate({ to: '/n/$notebookId/chat/{-$threadId}', params: { notebookId } })
+}
+
+export function goHome(): Promise<void> {
+  return router ? router.navigate({ to: '/' }) : Promise.resolve()
 }
 
 export function leaveReview(): Promise<void> {
@@ -150,10 +188,15 @@ export function useRoute(): Route {
   return useRouterState({ select: routeFromState, structuralSharing: true })
 }
 
+/** The open notebook's id; empty on the home page, where nothing notebook-wide is fetched. */
+export function useNotebookId(): string {
+  return useRouterState({ select: (state) => notebookFromState(state) ?? '' })
+}
+
 /** Unbinds the router between browser tests. */
 export function resetRouteState(): void {
   unsubscribe?.()
   unsubscribe = null
   router = null
-  lastOutsideReview = DEFAULT_ROUTE
+  lastOutsideReview = null
 }

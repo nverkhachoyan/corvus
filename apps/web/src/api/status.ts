@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useNotebookId } from '../state/route.ts'
 import { getStatus } from './client.ts'
 import { queryKeys } from './keys.ts'
 
@@ -9,9 +10,10 @@ export function queryErrorMessage(err: unknown, fallback: string): string {
 }
 
 export function useStatus() {
+  const notebookId = useNotebookId()
   return useQuery({
-    queryKey: queryKeys.status,
-    queryFn: ({ signal }) => getStatus(signal),
+    queryKey: queryKeys.status(notebookId),
+    queryFn: ({ signal }) => getStatus(notebookId, signal),
     refetchInterval: STATUS_POLL_MS,
     refetchOnWindowFocus: true,
   })

@@ -1,11 +1,17 @@
+// Notebook-wide lists carry the notebook id; items fetched by their global id don't (ADR-0010).
+// The prefix keys (`statuses`, `threadLists`, `artifactLists`) match every notebook's entry.
 export const queryKeys = {
-  status: ['status'] as const,
-  threads: ['threads'] as const,
+  notebooks: ['notebooks'] as const,
+  statuses: ['status'] as const,
+  status: (notebookId: string) => ['status', notebookId] as const,
+  threadLists: ['threads', 'list'] as const,
+  threads: (notebookId: string) => ['threads', 'list', notebookId] as const,
   thread: (id: string) => ['threads', id] as const,
-  artifacts: ['artifacts'] as const,
+  artifactLists: ['artifacts', 'list'] as const,
+  artifacts: (notebookId: string) => ['artifacts', 'list', notebookId] as const,
   artifact: (id: string) => ['artifacts', id] as const,
   file: (baseRef: string) => ['file', baseRef] as const,
   directory: (ref: string) => ['directory', ref] as const,
-  search: (query: string) => ['search', query] as const,
+  search: (notebookId: string, query: string) => ['search', notebookId, query] as const,
   guide: (id: string) => ['guides', id] as const,
 } as const

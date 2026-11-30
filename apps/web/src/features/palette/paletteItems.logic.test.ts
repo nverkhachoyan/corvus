@@ -11,6 +11,7 @@ import {
 function makeThread(i: number, title: string | null = `Thread ${i}`): ThreadDto {
   return {
     id: `t-${i}`,
+    notebookId: 'default',
     title,
     provider: 'claude',
     model: 'default',
@@ -32,6 +33,7 @@ function makeArtifact(
     kind,
     title: `Artifact ${i}`,
     scope: { refs: ['repo:src/main.c'] },
+    notebookId: 'default',
     threadId: null,
     model: 'claude-opus-5-5',
     itemCount: 5,

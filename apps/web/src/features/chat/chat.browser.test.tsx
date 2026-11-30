@@ -176,7 +176,7 @@ describe('Chat streaming', () => {
     // URL changed to the created thread and never showed Loading chat…
     const created = api.threads[0]
     expect(created).toBeDefined()
-    expect(window.location.hash).toBe(`#/chat/${created?.id}`)
+    expect(window.location.hash).toBe(`#/n/default/chat/${created?.id}`)
     expect(document.body.textContent).not.toContain('Loading chat…')
     expect(
       api.calls.some((c) => c.method === 'GET' && c.pathname === `/api/threads/${created?.id}`),

@@ -3,6 +3,7 @@ import type {
   ArtifactDto,
   ArtifactSummaryDto,
   AttemptDto,
+  CreateNotebookRequest,
   CreateThreadRequest,
   FileDto,
   FlashcardsPayload,
@@ -10,6 +11,7 @@ import type {
   IndexResultDto,
   ListDto,
   MessageDto,
+  NotebookDto,
   ProviderDto,
   QuizPayload,
   SearchHitDto,
@@ -20,6 +22,7 @@ import type {
   ThreadDto,
   TurnRequest,
   TurnStreamEvent,
+  UpdateNotebookRequest,
   UpdateThreadRequest,
   UploadSourceRequest,
 } from '@corvus/shared'
@@ -166,9 +169,23 @@ export function makeProvider(overrides: Partial<ProviderDto> = {}): ProviderDto 
   }
 }
 
+export function makeNotebook(overrides: Partial<NotebookDto> = {}): NotebookDto {
+  return {
+    id: 'default',
+    name: 'My notebook',
+    createdAt: '2026-11-20T09:00:00.000Z',
+    sources: 1,
+    chats: 0,
+    artifacts: 0,
+    updatedAt: '2026-11-28T09:05:00.000Z',
+    ...overrides,
+  }
+}
+
 export function makeThread(overrides: Partial<ThreadDto> = {}): ThreadDto {
   return {
     id: 't1',
+    notebookId: 'default',
     title: 'Chapter 6 review',
     provider: 'claude-code',
     model: null,
@@ -224,6 +241,7 @@ export function makeQuizArtifact(
     scope: { refs: ['sysprog:src/io.c'] },
     itemCount: payload.questions.length,
     model: 'claude-opus-5-5',
+    notebookId: 'default',
     threadId: 't1',
     createdAt: '2026-11-28T09:10:00.000Z',
     files: 1,
@@ -270,6 +288,7 @@ export function makeFlashcardsArtifact(
     scope: { refs: ['sysprog:src/io.c'] },
     itemCount: payload.cards.length,
     model: 'claude-opus-5-5',
+    notebookId: 'default',
     threadId: 't1',
     createdAt: '2026-11-28T09:15:00.000Z',
     files: 1,
@@ -322,6 +341,7 @@ function toArtifactSummary(a: ArtifactDto): ArtifactSummaryDto {
     scope: a.scope,
     itemCount: a.itemCount,
     model: a.model,
+    notebookId: a.notebookId,
     threadId: a.threadId,
     createdAt: a.createdAt,
     files: a.files,
@@ -347,6 +367,8 @@ function parseFileRef(ref: string): {
 }
 
 export type FakeApiOptions = {
+  /** Defaults to one `default` notebook; every notebook serves the same sources and chats. */
+  notebooks?: NotebookDto[]
   sources?: SourceDto[]
   providers?: ProviderDto[]
   threads?: ThreadDto[]
@@ -366,6 +388,7 @@ export type FakeApiOptions = {
 }
 
 export type FakeApi = {
+  notebooks: NotebookDto[]
   sources: SourceDto[]
   providers: ProviderDto[]
   threads: ThreadDto[]
@@ -383,6 +406,7 @@ export type FakeApi = {
 }
 
 export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
+  const notebooks = [...(options.notebooks ?? [makeNotebook()])]
   const sources = [...(options.sources ?? [makeSource()])]
   const providers = [...(options.providers ?? [makeProvider()])]
   const threads = [...(options.threads ?? [])]
@@ -401,6 +425,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   let originalFetch: typeof globalThis.fetch | null = null
 
   const api: FakeApi = {
+    notebooks,
     sources,
     providers,
     threads,
@@ -463,7 +488,55 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     body: unknown,
     signal?: AbortSignal,
   ): Promise<Response> {
-    const { pathname, searchParams } = url
+    const { searchParams } = url
+    let pathname = url.pathname
+
+    if (pathname === '/api/notebooks' && method === 'GET') {
+      return jsonResponse([...state.notebooks])
+    }
+    if (pathname === '/api/notebooks' && method === 'POST') {
+      const req = (body ?? {}) as CreateNotebookRequest
+      const base = req.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+      let id = base || 'notebook'
+      for (let n = 2; state.notebooks.some((nb) => nb.id === id); n += 1) id = `${base}-${n}`
+      const now = new Date().toISOString()
+      const created = makeNotebook({
+        id,
+        name: req.name.trim(),
+        createdAt: now,
+        updatedAt: now,
+        sources: 0,
+      })
+      state.notebooks.unshift(created)
+      return jsonResponse(created, 201)
+    }
+    const notebookMatch = /^\/api\/notebooks\/([^/]+)(\/.*)?$/.exec(pathname)
+    let nestedNotebook: string | null = null
+    if (notebookMatch) {
+      const id = decodeURIComponent(notebookMatch[1] ?? '')
+      const index = state.notebooks.findIndex((nb) => nb.id === id)
+      if (index < 0) return jsonResponse({ error: `Notebook not found: ${id}` }, 404)
+      const rest = notebookMatch[2]
+      if (rest === undefined) {
+        if (method === 'PATCH') {
+          const req = (body ?? {}) as UpdateNotebookRequest
+          const renamed = { ...(state.notebooks[index] ?? makeNotebook()), name: req.name.trim() }
+          state.notebooks[index] = renamed
+          return jsonResponse(renamed)
+        }
+        if (method === 'DELETE') {
+          state.notebooks.splice(index, 1)
+          return jsonResponse({ ok: true })
+        }
+      } else {
+        // Nested routes serve the one set of fake data, whichever notebook asks.
+        nestedNotebook = id
+        pathname = `/api${rest}`
+      }
+    }
 
     if (method === 'GET' && pathname.startsWith('/api/guides/')) {
       const guide = guides.get(decodeURIComponent(pathname.slice('/api/guides/'.length)))
@@ -578,6 +651,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       const now = new Date().toISOString()
       const thread: ThreadDto = {
         id,
+        notebookId: nestedNotebook ?? 'default',
         title: null,
         provider: req.provider ?? state.providers.find((p) => p.available)?.id ?? null,
         model: req.model ?? null,

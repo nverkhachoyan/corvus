@@ -3,7 +3,7 @@
 Part of the [UI direction](../ui.md), which holds the tokens, the layout
 and the conventions every view follows.
 
-`#/read/:guide`, `#/read/:guide/:section`, optionally `/L12-20`
+`#/n/:id/read/:guide`, `#/n/:id/read/:guide/:section`, optionally `/L12-20`
 ([ADR-0008](../adrs/0008-guides-corvus-keeps.md)): a guide read as a book, in
 the main pane with no panel beside it. The top bar reads the guide's title.
 Type follows the site the guide came from: the system font at 17px, 1.65 line

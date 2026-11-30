@@ -1,0 +1,147 @@
+@layer features {
+  /* Home: the notebook list (ADR-0010) */
+  .home {
+    height: 100%;
+    overflow-y: auto;
+    background: var(--bg);
+  }
+
+  .home-bar {
+    height: var(--topbar-height);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-2);
+  }
+
+  .home-main {
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 28px 16px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .home-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .home-title {
+    margin: 0;
+    font-size: var(--text-2xl);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
+  .home-new {
+    gap: 6px;
+  }
+
+  .home-create {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px;
+  }
+
+  .home-create-label {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--ink-2);
+  }
+
+  .home-create-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .home-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .home-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-right: 8px;
+  }
+
+  .home-row + .home-row {
+    border-top: 1px solid var(--line);
+  }
+
+  .home-link {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 12px 8px 12px 16px;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .home-link:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+
+  @media (hover: hover) {
+    .home-link:hover .home-name {
+      color: var(--primary);
+    }
+  }
+
+  .home-name {
+    font-size: var(--text-lg);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .home-meta {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 10px;
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .home-meta-time {
+    color: var(--ink-3);
+  }
+
+  .home-rename {
+    flex: 1;
+    min-width: 0;
+    margin: 10px 8px 10px 12px;
+    font-size: var(--text-lg);
+  }
+
+  .home-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  @media (pointer: coarse) {
+    .home-actions .btn--icon {
+      width: 44px;
+      height: 44px;
+    }
+  }
+}

@@ -1,7 +1,18 @@
-import { ArrowLeft, Bird, Keyboard, Maximize2, PanelLeftClose, Plus, X } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import {
+  ArrowLeft,
+  Bird,
+  ChevronsUpDown,
+  Keyboard,
+  Maximize2,
+  PanelLeftClose,
+  Plus,
+  X,
+} from 'lucide-react'
 import type { HTMLAttributes } from 'react'
 import { UNREACHABLE } from '../api/client.ts'
 import { stripRefRange } from '../api/files.ts'
+import { useNotebook } from '../api/notebooks.ts'
 import { queryErrorMessage, useStatus } from '../api/status.ts'
 import { isDirRef } from '../features/files/FileBrowserDialog.tsx'
 import { FilePanel } from '../features/files/FilePanel.tsx'
@@ -9,7 +20,7 @@ import type { ThemePreference } from '../lib/theme.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { sendToChat } from '../state/draft.ts'
 import { registerLayoutFocusTarget, useLayoutStore } from '../state/layout.ts'
-import { navigate, useRoute } from '../state/route.ts'
+import { navigate, useNotebookId, useRoute } from '../state/route.ts'
 import { Hint } from '../ui/Hint.tsx'
 import { ThemeSwitch } from '../ui/ThemeSwitch.tsx'
 import { RailSections } from './RailSections.tsx'
@@ -38,6 +49,8 @@ export function Rail({
   resizing,
 }: RailProps) {
   const route = useRoute()
+  const notebookId = useNotebookId()
+  const notebookName = useNotebook(notebookId)?.name ?? notebookId
   const statusQuery = useStatus()
 
   const railCollapsed = useLayoutStore((s) => s.railCollapsed)
@@ -77,12 +90,19 @@ export function Rail({
       inert={railState === 'drawer-closed' || railState === 'collapsed'}
     >
       <div className="rail-brand">
-        <span className="wordmark">
-          <span className="wordmark-mark" aria-hidden="true">
-            <Bird size={14} strokeWidth={2.25} />
-          </span>
-          <span>Corvus</span>
-        </span>
+        <Hint label="All notebooks" side="bottom" align="start">
+          <Link
+            to="/"
+            className="wordmark rail-home"
+            aria-label={`All notebooks (in ${notebookName})`}
+          >
+            <span className="wordmark-mark" aria-hidden="true">
+              <Bird size={14} strokeWidth={2.25} />
+            </span>
+            <span className="rail-notebook-name">{notebookName}</span>
+            <ChevronsUpDown size={14} className="rail-home-chevron" aria-hidden="true" />
+          </Link>
+        </Hint>
         <div className="rail-brand-actions">
           {railDrawerMode ? (
             <button

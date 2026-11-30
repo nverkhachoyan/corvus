@@ -115,7 +115,7 @@ describe('Shell layout, shortcuts and Esc', () => {
     await expect.element(menuBtn).toHaveAttribute('aria-expanded', 'true')
     await screen.getByRole('button', { name: 'Manage sources' }).click()
     await expect.element(menuBtn).toHaveAttribute('aria-expanded', 'false')
-    expect(window.location.hash).toBe('#/sources')
+    expect(window.location.hash).toBe('#/n/default/sources')
 
     // Chats are a bottom sheet from the top bar
     await screen.getByRole('button', { name: 'Switch chat' }).click()
@@ -123,7 +123,7 @@ describe('Shell layout, shortcuts and Esc', () => {
       .getByRole('dialog', { name: 'Chats' })
       .getByRole('button', { name: /^Chapter 6 review/ })
       .click()
-    expect(window.location.hash).toBe('#/chat/t1')
+    expect(window.location.hash).toBe('#/n/default/chat/t1')
   })
 
   it('respects Esc order: dialog first, then panel drawer or rail drawer, then open file', async () => {

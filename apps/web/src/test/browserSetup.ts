@@ -19,7 +19,8 @@ document.head.append(fill)
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
-  window.location.hash = ''
+  // Tests start inside the default notebook; home page tests navigate to `#/` themselves.
+  window.location.hash = '#/n/default/chat'
   resetRouteState()
   resetLayoutStore()
   resetDialogsStore()

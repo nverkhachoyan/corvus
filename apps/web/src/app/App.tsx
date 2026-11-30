@@ -4,6 +4,7 @@ import { RouterProvider } from '@tanstack/react-router'
 import { useLayoutEffect, useState } from 'react'
 import { useLayoutStore } from '../state/layout.ts'
 import { bindRouter } from '../state/route.ts'
+import { ConfirmHost } from './ConfirmHost.tsx'
 import { createQueryClient } from './queryClient.ts'
 import { createAppRouter } from './router.tsx'
 
@@ -18,6 +19,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <Tooltip.Provider delay={350} closeDelay={0}>
         <RouterProvider router={router} />
+        <ConfirmHost />
       </Tooltip.Provider>
     </QueryClientProvider>
   )

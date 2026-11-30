@@ -5,7 +5,7 @@ import { useFile } from '../../api/files.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { sendToChat } from '../../state/draft.ts'
-import { formatRoute, type LineSpan, navigate } from '../../state/route.ts'
+import { formatRoute, type LineSpan, navigate, useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { resolveRelativeLink } from '../files/FileBody.tsx'
@@ -109,9 +109,13 @@ export function GuideSection({
     [guide.id, file],
   )
 
-  const contentsHref = formatRoute({ view: 'read', guideId: guide.id, file: null, lines: null })
+  const notebookId = useNotebookId()
+  const contentsHref = formatRoute(
+    { view: 'read', guideId: guide.id, file: null, lines: null },
+    notebookId,
+  )
   const sectionHref = (f: string) =>
-    formatRoute({ view: 'read', guideId: guide.id, file: f, lines: null })
+    formatRoute({ view: 'read', guideId: guide.id, file: f, lines: null }, notebookId)
 
   function scrollToHeading(slug: string): void {
     scrollRef.current

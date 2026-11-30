@@ -3,7 +3,7 @@
 Part of the [UI direction](../ui.md), which holds the tokens, the layout
 and the conventions every view follows.
 
-`#/review/:id`, in the main pane with the panel beside it: a focused study
+`#/n/:id/review/:artifact`, in the main pane with the panel beside it: a focused study
 mode, built first for a phone held in one hand. Every screen has a slim
 header, a scrolling body and a footer that keeps the main action in one
 place, within thumb reach. No uppercase labels, banners or key hints in the

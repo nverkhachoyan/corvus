@@ -3,7 +3,7 @@
 Part of the [UI direction](../ui.md), which holds the tokens, the layout
 and the conventions every view follows.
 
-`#/sources` is where sources are added, re-indexed and removed; the rail only
+`#/n/:id/sources` is where a notebook's sources are added, re-indexed and removed; the rail only
 browses them. The right panel is hidden here.
 
 ## Table

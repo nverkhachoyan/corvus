@@ -1,12 +1,9 @@
 import type { GuideDto } from '@corvus/shared'
 import { BookOpen, Check } from 'lucide-react'
 import { useMemo } from 'react'
-import { formatRoute } from '../../state/route.ts'
+import { formatRoute, useNotebookId } from '../../state/route.ts'
 import { loadProgress } from './progress.ts'
 import { pagesLabel } from './reader.logic.ts'
-
-const sectionHref = (guideId: string, file: string) =>
-  formatRoute({ view: 'read', guideId, file, lines: null })
 
 /** A guide's cover: what it covers, where you left off, and its sections in reading order. */
 export function GuideContents({
@@ -16,6 +13,9 @@ export function GuideContents({
   guide: GuideDto
   onOpenBook: (ref: string) => void
 }) {
+  const notebookId = useNotebookId()
+  const sectionHref = (guideId: string, file: string) =>
+    formatRoute({ view: 'read', guideId, file, lines: null }, notebookId)
   const progress = useMemo(() => loadProgress(guide.id), [guide.id])
   const resume = guide.sections.find((s) => s.file === progress.lastFile) ?? null
   const first = guide.sections[0]

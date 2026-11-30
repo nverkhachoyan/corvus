@@ -120,7 +120,7 @@ describe('Rail sections', () => {
 
     // Picking a chat closes the drawer.
     await screen.getByRole('button', { name: /^Chapter 6 review/ }).click()
-    expect(window.location.hash).toBe('#/chat/t1')
+    expect(window.location.hash).toBe('#/n/default/chat/t1')
     expect(document.getElementById('app-left-rail')?.dataset.rail).toBe('drawer-closed')
   })
 })

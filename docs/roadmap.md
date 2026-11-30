@@ -67,8 +67,8 @@ untouched.
 - [x] Server: notebooks table and migration, notebook-scoped sources, threads,
       artifacts, search, tools and digest, `/api/notebooks`
 - [x] CLI: `--notebook` and `corvus notebook`
-- [ ] Web: home page, `#/n/:notebookId/` routes, legacy redirects
-- [ ] Tests, `docs/ui/home.md`, `docs/ui.md` and `docs/design.md`
+- [x] Web: home page, `#/n/:notebookId/` routes, legacy redirects
+- [x] Tests, `docs/ui/home.md`, `docs/ui.md` and `docs/design.md`
 - [ ] Done test checked
 
 ## Built without a milestone

@@ -29,6 +29,7 @@ import {
   hasLibraryPanel,
   leaveReview,
   navigate,
+  useNotebookId,
   useRoute,
 } from '../state/route.ts'
 import { PANEL_DRAWER_QUERY, RAIL_DRAWER_QUERY } from './breakpoints.ts'
@@ -41,7 +42,8 @@ const MIN_MAIN_WIDTH = 360
 
 export function Shell() {
   const route = useRoute()
-  const routeKey = formatRoute(route)
+  const notebookId = useNotebookId()
+  const routeKey = formatRoute(route, notebookId)
   const [theme, setTheme] = useTheme()
 
   const artifactsQuery = useArtifacts()

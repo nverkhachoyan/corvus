@@ -135,7 +135,7 @@ describe('The Reader', () => {
     await expect.element(row).toBeVisible()
     expect(row.element().textContent).toContain('2 sections')
     await row.click()
-    expect(window.location.hash).toBe('#/read/ch06-guide')
+    expect(window.location.hash).toBe('#/n/default/read/ch06-guide')
 
     // Contents: title, summary, sections, and a way in.
     const reader = screen.getByRole('region', { name: 'Chapter 6: Filesystems' })
@@ -180,7 +180,7 @@ describe('The Reader', () => {
     // A link to another section, and Next, move through the guide.
     await reader.getByRole('link', { name: /Next.*Performance/ }).click()
     await expect.element(reader.getByRole('heading', { name: 'Performance' })).toBeVisible()
-    expect(window.location.hash).toBe('#/read/ch06-guide/02-performance.md')
+    expect(window.location.hash).toBe('#/n/default/read/ch06-guide/02-performance.md')
 
     // The contents remember where you were.
     await reader.getByRole('link', { name: 'Chapter 6: Filesystems' }).first().click()
@@ -193,7 +193,7 @@ describe('The Reader', () => {
     window.location.hash = '#/chat/t1'
     const screen = await render(<App />)
     await screen.getByRole('button', { name: 'Open ch06-guide:02-performance.md#L3' }).click()
-    expect(window.location.hash).toBe('#/read/ch06-guide/02-performance.md/L3')
+    expect(window.location.hash).toBe('#/n/default/read/ch06-guide/02-performance.md/L3')
     await expect.element(screen.getByRole('heading', { name: 'Performance' })).toBeVisible()
     await expect.element(screen.getByText('Contiguous reads win.')).toBeVisible()
   })
