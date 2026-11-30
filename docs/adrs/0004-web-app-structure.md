@@ -1,6 +1,6 @@
 # ADR-0004: Web app structure
 
-**Status:** Accepted
+**Status:** Accepted; routing superseded by [ADR-0009](0009-tanstack-router.md)
 
 **Date:** 2026-11-28
 
