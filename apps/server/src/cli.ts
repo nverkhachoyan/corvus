@@ -407,10 +407,11 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
         booksDir: booksDirFor(dataDir),
         replace: parsed.values.replace === true,
       })
+      const kept = result.replaced ? `, ${result.kept} of ${result.oldBlocks} block ids kept` : ''
       io.out(
-        `Added book ${result.id} ${result.chapter}: ${result.sections} sections, ` +
-          `${result.blocks} blocks, ${result.figures} figures, ${result.index.chunks} chunks ` +
-          `indexed (${result.root})`,
+        `${result.replaced ? 'Replaced' : 'Added'} ${result.chapter} in book ${result.id}: ` +
+          `${result.sections} sections, ${result.blocks} blocks${kept}, ` +
+          `${result.figures} figures, ${result.index.chunks} chunks indexed (${result.root})`,
       )
     } catch (err) {
       io.err(err instanceof Error ? err.message : String(err))

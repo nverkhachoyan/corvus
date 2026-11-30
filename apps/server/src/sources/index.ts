@@ -6,6 +6,7 @@ export {
   checkBookFiles,
   createBookSource,
   readBookFigure,
+  readBookFiles,
   removeBook,
   writeBook,
 } from './books.ts'

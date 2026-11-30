@@ -6,7 +6,7 @@
  * half a book behind.
  */
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { DEFAULT_MAX_FILE_BYTES } from './files.ts'
 import { createFolderSource } from './folder.ts'
@@ -143,4 +143,23 @@ export async function readBookFigure(
     throw new Error(`Not a figure of this book: ${path}`)
   }
   return { data: await readFile(await resolveInside(root, path)), type }
+}
+
+/**
+ * Every file of a book as it is on disk, figures and metadata included, so a chapter can be
+ * added or replaced while the rest of the book is written back unchanged.
+ */
+export async function readBookFiles(root: string): Promise<BookFile[]> {
+  const files: BookFile[] = []
+  async function walk(dir: string, prefix: string): Promise<void> {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue
+      const path = prefix ? `${prefix}/${entry.name}` : entry.name
+      const full = join(dir, entry.name)
+      if (entry.isDirectory()) await walk(full, path)
+      else if (entry.isFile()) files.push({ path, data: await readFile(full) })
+    }
+  }
+  await walk(resolve(root), '')
+  return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
 }

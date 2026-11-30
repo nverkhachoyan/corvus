@@ -12,8 +12,8 @@ import type { BookDto } from '@corvus/shared'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import { z } from 'zod'
 import { type IndexStats, indexSource } from './index/index.ts'
-import { addSource, getSource } from './registry.ts'
-import { type BookFile, type Source, writeBook } from './sources/index.ts'
+import { addSource, getSource, loadSource } from './registry.ts'
+import { type BookFile, readBookFiles, type Source, writeBook } from './sources/index.ts'
 
 export const BOOK_META_FILE = 'book.yaml'
 
@@ -372,6 +372,107 @@ export function splitChapter(chapterId: string, text: string): SplitChapter {
   }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Keeping block ids when a chapter is added again (--replace)
+
+/**
+ * For each new block, the old block whose id it keeps, by position; null for a new id. The old
+ * and new hash lists are lined up by their longest common subsequence: an unchanged block keeps
+ * its id, and so does a changed block that sits alone between two unchanged ones (or between one
+ * and the section's start or end). Anything else gets a new id.
+ */
+export function alignBlocks(
+  oldHashes: readonly string[],
+  newHashes: readonly string[],
+): (number | null)[] {
+  const n = oldHashes.length
+  const m = newHashes.length
+  // lcs(i, j): the LCS length of old[i..] and new[j..], in one flat table.
+  const table = new Int32Array((n + 1) * (m + 1))
+  const lcs = (i: number, j: number): number => table[i * (m + 1) + j] ?? 0
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      table[i * (m + 1) + j] =
+        oldHashes[i] === newHashes[j]
+          ? lcs(i + 1, j + 1) + 1
+          : Math.max(lcs(i + 1, j), lcs(i, j + 1))
+    }
+  }
+  const pairs: [number, number][] = []
+  for (let i = 0, j = 0; i < n && j < m; ) {
+    if (oldHashes[i] === newHashes[j]) {
+      pairs.push([i, j])
+      i++
+      j++
+    } else if (lcs(i + 1, j) >= lcs(i, j + 1)) i++
+    else j++
+  }
+  const result: (number | null)[] = new Array(m).fill(null)
+  for (const [i, j] of pairs) result[j] = i
+  // A one-for-one gap between two anchors is a block changed in place.
+  const anchors: [number, number][] = [[-1, -1], ...pairs, [n, m]]
+  anchors.slice(1).forEach(([i1, j1], k) => {
+    const [i0, j0] = anchors[k] ?? [-1, -1]
+    if (i1 - i0 === 2 && j1 - j0 === 2) result[j0 + 1] = i0 + 1
+  })
+  return result
+}
+
+/** A block of a reading-copy file: its id from the marker above it and its text hash. */
+export type FileBlock = { id: string; hash: string; block: Block }
+
+/** The marked blocks of one reading-copy file, in order. */
+export function fileBlocks(text: string): FileBlock[] {
+  const lines = splitLines(text)
+  const out: FileBlock[] = []
+  for (const block of scanBlocks(lines)) {
+    const id = MARKER.exec(bare(lines[block.start - 1] ?? ''))?.[1]
+    if (id) out.push({ id: `b${id}`, hash: blockHash(block.text), block })
+  }
+  return out
+}
+
+/**
+ * Gives a re-split chapter the ids of the blocks it had before, section by section (matched by
+ * slug; the front matter is `front`). New blocks get ids no old block had, so an aside never
+ * moves onto a paragraph that took its old one's place. Returns how many ids were kept.
+ */
+export function reuseBlockIds(
+  chapterId: string,
+  split: SplitChapter,
+  previous: ReadonlyMap<string, readonly { id: string; hash: string }[]>,
+): number {
+  const oldIds = new Set([...previous.values()].flatMap((list) => list.map((b) => b.id)))
+  const used = new Set<string>()
+  const fresh: MarkedBlock[] = []
+  let kept = 0
+  for (const part of [split.front, ...split.sections]) {
+    const old = previous.get(part.slug) ?? []
+    const match = alignBlocks(
+      old.map((b) => b.hash),
+      part.blocks.map((b) => b.hash),
+    )
+    part.blocks.forEach((block, j) => {
+      const from = match[j]
+      const id = from === null || from === undefined ? undefined : old[from]?.id
+      if (id && !used.has(id)) {
+        block.id = id
+        used.add(id)
+        kept++
+      } else fresh.push(block)
+    })
+  }
+  for (const block of fresh) {
+    let id = block.id
+    for (let k = 1; oldIds.has(id) || used.has(id); k++) {
+      id = `b${sha256(`${chapterId}\n${block.hash}\n${block.start}\n${k}`).slice(0, 7)}`
+    }
+    block.id = id
+    used.add(id)
+  }
+  return kept
+}
+
 /** A part's text with a marker line directly above each of its blocks. */
 export function markBlocks(lines: readonly string[], part: ChapterPart): string {
   const at = new Map(part.blocks.map((b) => [b.start, b.id]))
@@ -439,7 +540,14 @@ export async function readTranscription(folder: string, chapter: string): Promis
 /** Image link targets: `![alt](target)`. */
 const IMAGE = /!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g
 
-export type BuiltBook = { files: BookFile[]; meta: BookMeta; split: SplitChapter; errors: string[] }
+export type BuiltBook = {
+  files: BookFile[]
+  meta: BookMeta
+  split: SplitChapter
+  errors: string[]
+  /** Block ids kept from the chapter as it was. */
+  kept: number
+}
 
 /**
  * The files of a new book with one chapter, and the problems that keep it from being written:
@@ -452,10 +560,13 @@ export function buildBook(input: {
   title: string
   author: string
   origin: { kind: string; folder: string | null }
+  /** The chapter's blocks as they were, by section slug, to keep their ids (--replace). */
+  previous?: ReadonlyMap<string, readonly { id: string; hash: string }[]>
 }): BuiltBook {
   const chapterId = `ch${input.chapter}`
   const { transcription: t } = input
   const split = splitChapter(chapterId, t.text)
+  const kept = input.previous ? reuseBlockIds(chapterId, split, input.previous) : 0
   const lines = splitLines(t.text)
   const errors: string[] = []
 
@@ -518,7 +629,7 @@ export function buildBook(input: {
     ...sections.map((s) => ({ path: s.path, data: s.text })),
     ...t.figures.map((f) => ({ path: `assets/${chapterId}/${f.name}`, data: f.data })),
   ]
-  return { files, meta, split, errors }
+  return { files, meta, split, errors, kept }
 }
 
 export type AddBookResult = {
@@ -528,12 +639,28 @@ export type AddBookResult = {
   sections: number
   blocks: number
   figures: number
+  /** Whether the chapter was in the book already and was replaced. */
+  replaced: boolean
+  /** Of the chapter's old blocks, how many kept their ids (0 for a new chapter). */
+  kept: number
+  oldBlocks: number
   index: IndexStats
 }
 
+/** A chapter's files inside a book: its reading copy, its figures and its original. */
+function chapterFiles(chapter: BookMeta['chapters'][number]): (path: string) => boolean {
+  return (path) =>
+    path.startsWith(`${chapter.id}/`) ||
+    path.startsWith(`assets/${chapter.id}/`) ||
+    path === chapter.original.file
+}
+
 /**
- * Splits one chapter of a transcription folder into a new book, checks it, writes it into
- * `booksDir` and registers and indexes the book source. Replacing a chapter comes later.
+ * Splits one chapter of a transcription folder into a book and registers and indexes it. A new
+ * id makes a new book. An existing book gains the chapter, or with `replace` has it replaced:
+ * blocks keep their ids where they are unchanged or changed in place (reuseBlockIds), so asides
+ * stay on their passages and those whose passage changed read as stale. Nothing is written
+ * unless the new reading copy passes its checks; the book is written whole.
  */
 export async function addBook(
   db: DatabaseSync,
@@ -549,6 +676,7 @@ export async function addBook(
   },
 ): Promise<AddBookResult> {
   if (!/^\d{2}$/.test(input.chapter)) throw new Error(`--chapter is two digits, e.g. 06`)
+  const chapterId = `ch${input.chapter}`
   const existing = getSource(db, input.id)
   if (existing && existing.notebookId !== input.notebookId) {
     throw new Error(`Source id ${input.id} is already used in notebook ${existing.notebookId}`)
@@ -556,36 +684,80 @@ export async function addBook(
   if (existing && existing.kind !== 'book') {
     throw new Error(`Source ${input.id} exists and isn't a book`)
   }
-  if (existing && input.replace) throw new Error("--replace isn't supported yet")
-  if (existing) throw new Error(`Book already exists: ${input.id}`)
-  if (!input.title || !input.author) throw new Error('A new book needs --title and --author')
+
+  let oldMeta: BookMeta | null = null
+  let oldFiles: BookFile[] = []
+  let previous: Map<string, { id: string; hash: string }[]> | undefined
+  let oldChapter: BookMeta['chapters'][number] | undefined
+  if (existing) {
+    const source = await loadSource(db, input.id)
+    oldMeta = parseBookMeta(await source.read(BOOK_META_FILE))
+    oldChapter = oldMeta.chapters.find((c) => c.id === chapterId)
+    if (oldChapter && !input.replace) {
+      throw new Error(`${input.id} already has ${chapterId} (use --replace to update it)`)
+    }
+    if (oldChapter) {
+      previous = new Map()
+      previous.set('front', fileBlocks(await source.read(oldChapter.front)))
+      for (const section of oldChapter.sections) {
+        previous.set(section.slug, fileBlocks(await source.read(section.file)))
+      }
+    }
+    oldFiles = await readBookFiles(existing.rootPath)
+  }
+  const title = input.title ?? oldMeta?.title
+  const author = input.author ?? oldMeta?.author
+  if (!title || !author) throw new Error('A new book needs --title and --author')
 
   const transcription = await readTranscription(input.folder, input.chapter)
   const built = buildBook({
     chapter: input.chapter,
     transcription,
-    title: input.title,
-    author: input.author,
+    title,
+    author,
     origin: { kind: 'transcription', folder: input.folder },
+    previous,
   })
   if (built.errors.length > 0) throw new Error(built.errors.join('\n'))
 
-  const root = await writeBook(input.booksDir, input.id, built.files)
-  const source = await addSource(db, {
-    id: input.id,
-    notebookId: input.notebookId,
-    kind: 'book',
-    rootPath: root,
-  })
+  let files = built.files
+  if (oldMeta) {
+    const builtChapter = built.meta.chapters[0]
+    if (!builtChapter) throw new Error(`No chapter built for ${chapterId}`)
+    const others = oldMeta.chapters.filter((c) => c.id !== chapterId)
+    const meta: BookMeta = {
+      ...built.meta,
+      chapters: [...others, builtChapter].sort((a, b) => a.id.localeCompare(b.id)),
+    }
+    const replaced = oldChapter ? chapterFiles(oldChapter) : () => false
+    files = [
+      { path: BOOK_META_FILE, data: stringifyYaml(meta, { lineWidth: 0 }) },
+      ...oldFiles.filter((f) => f.path !== BOOK_META_FILE && !replaced(f.path)),
+      ...built.files.filter((f) => f.path !== BOOK_META_FILE),
+    ]
+  }
+
+  const root = await writeBook(input.booksDir, input.id, files, { replace: existing !== null })
+  const source = existing
+    ? await loadSource(db, input.id)
+    : await addSource(db, {
+        id: input.id,
+        notebookId: input.notebookId,
+        kind: 'book',
+        rootPath: root,
+      })
   const index = await indexSource(db, source)
   const parts = [built.split.front, ...built.split.sections]
   return {
     id: input.id,
     root,
-    chapter: `ch${input.chapter}`,
+    chapter: chapterId,
     sections: built.split.sections.length,
     blocks: parts.reduce((n, p) => n + p.blocks.length, 0),
     figures: transcription.figures.length,
+    replaced: oldChapter !== undefined,
+    kept: built.kept,
+    oldBlocks: previous ? [...previous.values()].reduce((n, l) => n + l.length, 0) : 0,
     index,
   }
 }
@@ -612,16 +784,12 @@ export async function bookBlocks(source: Source): Promise<Map<string, BookBlock>
   for (const chapter of meta.chapters) {
     const sectionHeads = new Set(chapter.sections.map((s) => s.block))
     for (const file of [chapter.front, ...chapter.sections.map((s) => s.file)]) {
-      const lines = splitLines(await source.read(file))
-      for (const block of scanBlocks(lines)) {
-        const id = MARKER.exec(bare(lines[block.start - 1] ?? ''))?.[1]
-        if (!id) continue
-        const blockId = `b${id}`
+      for (const { id: blockId, hash, block } of fileBlocks(await source.read(file))) {
         blocks.set(blockId, {
           id: blockId,
           file,
           chapter: chapter.id,
-          hash: blockHash(block.text),
+          hash,
           kind: block.kind,
           heads:
             blockId === chapter.block ? 'chapter' : sectionHeads.has(blockId) ? 'section' : null,

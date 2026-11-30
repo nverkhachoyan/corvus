@@ -3,9 +3,12 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { addAsides, listAsides, parseAsideFile } from './asides.ts'
 import {
   addBook,
+  alignBlocks,
   assignBlockIds,
+  bookBlocks,
   buildBook,
   markBlocks,
   readBook,
@@ -290,7 +293,7 @@ describe('addBook', () => {
 
     await expect(
       addBook(db, { id: 'sysprog-book', notebookId: 'default', folder, chapter: '06', booksDir }),
-    ).rejects.toThrow(/already exists/)
+    ).rejects.toThrow(/already has ch06 \(use --replace/)
 
     await deleteSource(db, 'sysprog-book', { uploadsDir: '', guidesDir: '', booksDir })
     expect(existsSync(root)).toBe(false)
@@ -309,5 +312,124 @@ describe('addBook', () => {
       /No chapter 07/,
     )
     expect(existsSync(booksDir)).toBe(false)
+  })
+})
+
+describe('alignBlocks', () => {
+  it('keeps unchanged blocks and a block changed alone between two of them', () => {
+    expect(alignBlocks(['a', 'b', 'c'], ['a', 'B', 'c'])).toEqual([0, 1, 2])
+    expect(alignBlocks(['a', 'b', 'c'], ['a', 'x', 'b', 'c'])).toEqual([0, null, 1, 2])
+    expect(alignBlocks(['a', 'b', 'c'], ['a', 'c'])).toEqual([0, 2])
+    // Two changed blocks side by side are new.
+    expect(alignBlocks(['a', 'b', 'c', 'd'], ['a', 'x', 'y', 'd'])).toEqual([0, null, null, 3])
+    // The section's start and end count as anchors.
+    expect(alignBlocks(['h', 'b'], ['H', 'b'])).toEqual([0, 1])
+    expect(alignBlocks([], ['a'])).toEqual([null])
+  })
+})
+
+describe('addBook --replace', () => {
+  const EDITED = CHAPTER.replace('A platter is a disk.', 'A platter is a rigid disk.')
+    .replace('Still disks, on the next page.', 'Still disks, on the next page.\n\nA new paragraph.')
+    .replace('See [Disks](#disks).\n\n', '')
+    .replace('Files play a role.\n\n<a id="book-page-249">', '<a id="book-page-249">')
+
+  async function addTwice(second: string) {
+    const db = openMemoryDb()
+    const folder = await transcriptionFolder()
+    const booksDir = join(await tempDir(), 'books')
+    const base = { id: 'bk', notebookId: 'default', folder, chapter: '06', booksDir }
+    await addBook(db, { ...base, title: 'Book', author: 'Author' })
+    const before = await bookBlocks(await loadSource(db, 'bk'))
+    await writeFile(join(folder, 'chapters', '06-filesystems.md'), second)
+    const result = await addBook(db, { ...base, replace: true })
+    const after = await bookBlocks(await loadSource(db, 'bk'))
+    const byText = (blocks: typeof before, file: string) =>
+      [...blocks.values()].filter((b) => b.file === file).map((b) => b.id)
+    return { db, booksDir, before, after, result, byText }
+  }
+
+  it('keeps ids for unchanged and edited blocks and gives inserted ones new ids', async () => {
+    const { before, after, result, byText } = await addTwice(EDITED)
+    expect(result).toMatchObject({ replaced: true, sections: 2 })
+    const oldDisks = byText(before, 'ch06/01-disks.md')
+    const newDisks = byText(after, 'ch06/01-disks.md')
+    // Heading, "Files play a role.", heading, edited "A platter…", figure, list, code: kept.
+    expect(newDisks.slice(0, 7)).toEqual(oldDisks.slice(0, 7))
+    // The second "Files play a role." was deleted; "Still disks" keeps its id.
+    expect(newDisks).toContain(oldDisks[8])
+    expect(newDisks).not.toContain(oldDisks[7])
+    // The inserted paragraph's id is new to the book.
+    const inserted = newDisks.at(-1) ?? ''
+    expect(before.has(inserted)).toBe(false)
+    // The edited paragraph kept its id with a new hash.
+    const edited = oldDisks[3] ?? ''
+    expect(after.get(edited)?.hash).not.toBe(before.get(edited)?.hash)
+    expect(result.kept).toBe(result.oldBlocks - 2)
+  })
+
+  it('gives a block moved to another section a new id', async () => {
+    const { before, after, byText } = await addTwice(
+      CHAPTER.replace('Still disks, on the next page.\n\n', '').replace(
+        'See [Disks](#disks).',
+        'See [Disks](#disks).\n\nStill disks, on the next page.',
+      ),
+    )
+    const oldId = byText(before, 'ch06/01-disks.md').at(-1) ?? ''
+    expect(after.has(oldId)).toBe(false)
+    expect(byText(after, 'ch06/02-structure.md')).toHaveLength(
+      byText(before, 'ch06/02-structure.md').length + 1,
+    )
+  })
+
+  it('marks asides stale only where their passage changed', async () => {
+    const db = openMemoryDb()
+    const folder = await transcriptionFolder()
+    const booksDir = join(await tempDir(), 'books')
+    const base = { id: 'bk', notebookId: 'default', folder, chapter: '06', booksDir }
+    await addBook(db, { ...base, title: 'Book', author: 'Author' })
+    const blocks = [...(await bookBlocks(await loadSource(db, 'bk'))).values()]
+    const platter = blocks.find((b) => b.file === 'ch06/01-disks.md' && b.kind === 'other')
+    const groups = blocks.filter((b) => b.file === 'ch06/02-structure.md').at(-1)
+    const still = blocks.filter((b) => b.file === 'ch06/01-disks.md').at(-1)
+    const entries = parseAsideFile(
+      [platter, groups, still]
+        .map((b, i) => `- block: ${b?.id}\n  title: A${i}\n  body: Note ${i}.`)
+        .join('\n'),
+    )
+    await addAsides(db, 'bk', entries)
+
+    await writeFile(
+      join(folder, 'chapters', '06-filesystems.md'),
+      CHAPTER.replace('Files play a role.', 'Files play a big role.').replace(
+        'Still disks, on the next page.\n\n',
+        '',
+      ),
+    )
+    await addBook(db, { ...base, replace: true })
+    const asides = await listAsides(db, 'bk')
+    expect(asides.map((a) => [a.title, a.stale, a.missing, a.file])).toEqual([
+      ['A0', true, false, 'ch06/01-disks.md'],
+      ['A1', false, false, 'ch06/02-structure.md'],
+      ['A2', true, true, 'ch06/01-disks.md'],
+    ])
+  })
+
+  it('adds another chapter to the book and keeps the first', async () => {
+    const db = openMemoryDb()
+    const folder = await transcriptionFolder()
+    await writeFile(
+      join(folder, 'chapters', '07-dirs.md'),
+      '# Chapter 7: Dirs\n\n## Trees\n\nRoots.\n',
+    )
+    const booksDir = join(await tempDir(), 'books')
+    const base = { id: 'bk', notebookId: 'default', folder, booksDir }
+    await addBook(db, { ...base, chapter: '06', title: 'Book', author: 'Author' })
+    const result = await addBook(db, { ...base, chapter: '07' })
+    expect(result.replaced).toBe(false)
+    const book = await readBook(await loadSource(db, 'bk'))
+    expect(book.chapters.map((c) => c.id)).toEqual(['ch06', 'ch07'])
+    expect(existsSync(join(booksDir, 'bk', 'assets', 'ch06', 'figure-6-1.png'))).toBe(true)
+    expect(existsSync(join(booksDir, 'bk', 'original', '06-filesystems.md'))).toBe(true)
   })
 })
