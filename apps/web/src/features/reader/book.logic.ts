@@ -94,7 +94,67 @@ export function bookChildren(children: readonly MdNode[], skipBlock: string | nu
     if (block !== null && block === skipBlock) continue
     out.push(block ? withProperties(child, { dataBlock: block }) : child)
   }
+  joinPageTurns(out)
   return out
+}
+
+const isAnchor = (node: MdNode): boolean => node.data?.hProperties?.dataAnchor !== undefined
+const isPage = (node: MdNode): boolean => node.data?.hProperties?.dataPage !== undefined
+
+/** The last text in a node, e.g. the words a paragraph ends on. */
+function lastText(node: MdNode): string {
+  const children = node.children ?? []
+  for (let i = children.length - 1; i >= 0; i--) {
+    const child = children[i]
+    if (!child) continue
+    const text = child.value !== undefined ? child.value : lastText(child)
+    if (text.trim() !== '') return text
+  }
+  return ''
+}
+
+/** Whether a paragraph stops mid-sentence: no full stop, question, colon or closing quote. */
+export function runsOn(node: MdNode): boolean {
+  if (node.type !== 'paragraph' || node.data?.hName) return false
+  const text = lastText(node).trimEnd()
+  return text !== '' && !/[.!?:;)\]"”’']$/.test(text)
+}
+
+function addClass(node: MdNode, name: string): void {
+  const current = node.data?.hProperties?.className
+  const classes = Array.isArray(current) ? current : []
+  node.data = {
+    ...node.data,
+    hProperties: { ...node.data?.hProperties, className: [...classes, name] },
+  }
+}
+
+/**
+ * The transcription closes a paragraph where the printed page turns and opens a new one after
+ * the page marker. When the first stops mid-sentence and the next is a paragraph, both are
+ * marked to read as one (`book-runs-on`, `book-continued`), and the page number and anchors
+ * between them sit in the line (`book-turn`). Each keeps its own block id.
+ */
+function joinPageTurns(nodes: MdNode[]): void {
+  for (let i = 0; i < nodes.length; i++) {
+    const before = nodes[i]
+    if (!before || !runsOn(before)) continue
+    let j = i + 1
+    while (
+      j < nodes.length &&
+      nodes[j] &&
+      (isAnchor(nodes[j] as MdNode) || isPage(nodes[j] as MdNode))
+    )
+      j++
+    const after = nodes[j]
+    const between = nodes.slice(i + 1, j)
+    if (after?.type !== 'paragraph' || after.data?.hName || !between.some(isPage)) {
+      continue
+    }
+    addClass(before, 'book-runs-on')
+    for (const node of between) addClass(node, 'book-turn')
+    addClass(after, 'book-continued')
+  }
 }
 
 export function remarkBook(options?: { skipBlock?: string | null }) {

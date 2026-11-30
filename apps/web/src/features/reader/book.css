@@ -51,6 +51,45 @@
     }
   }
 
+  /* A paragraph the printed page splits: the transcription has two paragraphs, read as one. The
+     page number sits in the margin beside the line where the page turns, or in the line on a
+     narrow screen. */
+  .book-body .book-runs-on,
+  .book-body .book-continued,
+  .book-body .book-turn {
+    display: inline;
+  }
+
+  .book-body .book-runs-on::after {
+    content: " ";
+  }
+
+  /* After the run, the paragraph's usual space below. */
+  .book-body .book-continued:not(.book-runs-on)::after {
+    content: "";
+    display: block;
+    margin-bottom: 1em;
+  }
+
+  .book-body .book-page.book-turn {
+    margin: 0 0.35em 0 0;
+    padding: 0 0.3em;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    font-size: 0.7em;
+    vertical-align: 0.15em;
+  }
+
+  @container (min-width: 1000px) {
+    .book-body .book-page.book-turn {
+      margin: 0;
+      padding: 0;
+      background: none;
+      font-size: var(--text-sm);
+      vertical-align: baseline;
+    }
+  }
+
   /* Figures: the book's own art, on white so its black lines read in the dark theme too. */
   .book-body img {
     display: block;

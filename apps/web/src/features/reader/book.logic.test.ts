@@ -61,6 +61,41 @@ describe('remarkBook', () => {
   })
 })
 
+describe('page turns', () => {
+  const para = (value: string): Node => ({ type: 'paragraph', children: [text(value)] })
+  const turn = (first: string, second: string): Node[] => [
+    html('<!-- b:aaaaaa -->'),
+    para(first),
+    { type: 'paragraph', children: [html('<a id="book-page-254">'), html('</a>')] },
+    html('<!-- source: ch06.pdf | book-page: 254 -->'),
+    html('<!-- b:bbbbbb -->'),
+    para(second),
+  ]
+  const classes = (nodes: Node[]) =>
+    nodes.map((n) => (n.data?.hProperties?.className as string[] | undefined)?.join(' ') ?? '')
+
+  it('joins a paragraph the page splits mid-sentence, keeping both block ids', () => {
+    const nodes = transform(turn('its data structures to', 'understand how it works.'))
+    expect(classes(nodes)).toEqual([
+      'book-runs-on',
+      'book-anchor book-turn',
+      'book-page book-turn',
+      'book-continued',
+    ])
+    expect(nodes.map((n) => n.data?.hProperties?.dataBlock ?? null)).toEqual([
+      'baaaaaa',
+      null,
+      null,
+      'bbbbbbb',
+    ])
+  })
+
+  it('leaves paragraphs that end a sentence apart', () => {
+    const nodes = transform(turn('A full sentence.', 'Another one.'))
+    expect(classes(nodes)).toEqual(['', 'book-anchor', 'book-page', ''])
+  })
+})
+
 describe('markedBlocks and frontParts', () => {
   const FRONT = [
     '<!-- b:111111 -->',
