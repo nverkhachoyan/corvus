@@ -93,6 +93,57 @@ names an explorer the catalog doesn't have.
 - [x] `docs/design.md`, `docs/ui.md`
 - [ ] Done test checked
 
+### Milestone 10: Books and asides
+
+Decision in [ADR-0013](adrs/0013-books-and-asides.md) (Proposed). Working
+plan in [plans/m10-books-and-asides.md](plans/m10-books-and-asides.md).
+Chapter 6 of the book is read as the book, split into sections but not
+rewritten. Corvus's additions (explanations, newer sources, explorers) hang
+on its paragraphs as asides. A book source replaces the guide kind. PDF
+ingest comes after.
+
+**Done test:** on a phone over the tunnel, in Corvus:
+
+1. The rail shows the book. Expand it to chapter 6 and open the contents
+   page, which lists its sections with printed pages.
+2. Open "Disks and Disk Partitions". The text is the transcription, with no
+   rewritten prose.
+3. Under the paragraph that defines tracks, sectors and blocks, open the
+   Corvus aside. The 3D disk starts with blocks highlighted. Turn it by touch
+   and change the highlight.
+4. Reload. The aside is under the same paragraph, collapsed.
+5. Every one of the guide's 18 explorer placements is now an aside on the
+   book and loads at 390px in light and dark, without horizontal scroll.
+6. An aside that names an explorer Corvus doesn't have shows its text and one
+   error line.
+7. After `corvus book add --replace` with one paragraph edited, the aside on
+   that paragraph says the passage changed and the other asides don't.
+8. On the server, `original/` matches the study repo byte for byte, and the
+   reading copy without its markers joins back to it.
+9. No guide is left: no `guide` kind, no `data/guides/`.
+
+- [ ] ADR-0013 accepted (ADR-0008 superseded, ADR-0012 amended) and this
+      milestone
+- [ ] Slice 1: `corvus book add` for chapter 6 (split, markers, round-trip
+      check); the `book` kind and its migration; `/api/books/:id`
+- [ ] Slice 1: the Reader reads a book section (markers hidden, figures,
+      page numbers, links to anchors in other sections) at the new route; the
+      rail row expands to chapters
+- [ ] Slice 1: the `asides` table, `corvus aside add|list|remove`, asides
+      under their block in the Reader, and one disk-geometry aside with a
+      preset
+- [ ] Explorer presets: catalog parameters for the values passages give
+      (`block-size-tradeoff` block size first); `InodePointers` and others
+      take one where an aside needs it
+- [ ] Port chapter 6: the 18 explorer placements as asides, and the callouts
+      that update the book as `update` asides
+- [ ] `--replace` reuses block ids and marks asides stale
+- [ ] Remove the guide kind, the guide blocks, `data/guides/ch06-guide` and
+      the import script; drop the `guide` role from search, tools and the
+      prompt
+- [ ] `docs/design.md`, `docs/ui.md`
+- [ ] Done test checked
+
 ## Built without a milestone
 
 After v1: Codex, Gemini and Grok harness providers with a provider picker,

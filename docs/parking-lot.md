@@ -13,7 +13,11 @@ ideas at the bottom of the right section with one line on why they matter.
   review history.
 - **Podcasts:** a two-host script, then Gemini multi-speaker TTS, joined with
   ffmpeg. Needs a job queue because it takes minutes.
-- **PDF sources.**
+- **PDF sources:** ingest a PDF into the book layout of ADR-0013 (chapters,
+  sections, block ids, figures), so any book reads like chapter 6.
+- **The agent proposes asides:** a `propose_aside` tool, Keep or Dismiss
+  under the paragraph, and a question asked about a paragraph saved on its
+  block for search. ADR-0013 writes asides by hand until then.
 - **Bots:** named presets (instructions, source scope, model, suggested
   prompts) that a chat starts from, so picking a bot sets how the agent
   behaves; later perhaps memory carried across a bot's threads. Wait until
