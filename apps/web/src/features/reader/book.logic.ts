@@ -69,7 +69,11 @@ const anchorNode = (id: string): MdNode => ({
 })
 
 /** The root's children with markers, page numbers and anchors rewritten. */
-export function bookChildren(children: readonly MdNode[], skipBlock: string | null): MdNode[] {
+export function bookChildren(
+  children: readonly MdNode[],
+  skipBlock: string | null,
+  asideBlocks: ReadonlySet<string> = new Set(),
+): MdNode[] {
   const out: MdNode[] = []
   let pending: string | null = null
   for (const child of children) {
@@ -91,10 +95,48 @@ export function bookChildren(children: readonly MdNode[], skipBlock: string | nu
     }
     const block = pending
     pending = null
-    if (block !== null && block === skipBlock) continue
+    if (block !== null && block === skipBlock) {
+      // The skipped heading's asides go where it was: under the page title.
+      if (asideBlocks.has(block)) out.push(asidesNode(block))
+      continue
+    }
     out.push(block ? withProperties(child, { dataBlock: block }) : child)
   }
   joinPageTurns(out)
+  return placeAsides(out, asideBlocks)
+}
+
+/** Where the asides of one block render: the Markdown component fills it in. */
+const asidesNode = (block: string): MdNode => ({
+  type: 'paragraph',
+  data: { hName: 'div', hProperties: { className: ['book-asides'], dataAsides: block } },
+  children: [],
+})
+
+const hasClass = (node: MdNode, name: string): boolean => {
+  const classes = node.data?.hProperties?.className
+  return Array.isArray(classes) && classes.includes(name)
+}
+
+/**
+ * Puts each block's asides right after it. A paragraph the page splits reads as one, so asides
+ * on either half go after the second half rather than in the middle of the sentence.
+ */
+function placeAsides(nodes: readonly MdNode[], asideBlocks: ReadonlySet<string>): MdNode[] {
+  if (asideBlocks.size === 0) return [...nodes]
+  const out: MdNode[] = []
+  let waiting: string[] = []
+  for (const node of nodes) {
+    out.push(node)
+    const block = node.data?.hProperties?.dataBlock
+    if (typeof block === 'string' && asideBlocks.has(block)) waiting.push(block)
+    const inRun = hasClass(node, 'book-runs-on') || hasClass(node, 'book-turn')
+    if (!inRun && waiting.length > 0) {
+      out.push(...waiting.map(asidesNode))
+      waiting = []
+    }
+  }
+  out.push(...waiting.map(asidesNode))
   return out
 }
 
@@ -140,12 +182,7 @@ function joinPageTurns(nodes: MdNode[]): void {
     const before = nodes[i]
     if (!before || !runsOn(before)) continue
     let j = i + 1
-    while (
-      j < nodes.length &&
-      nodes[j] &&
-      (isAnchor(nodes[j] as MdNode) || isPage(nodes[j] as MdNode))
-    )
-      j++
+    for (let next = nodes[j]; next && (isAnchor(next) || isPage(next)); next = nodes[j]) j++
     const after = nodes[j]
     const between = nodes.slice(i + 1, j)
     if (after?.type !== 'paragraph' || after.data?.hName || !between.some(isPage)) {
@@ -157,10 +194,16 @@ function joinPageTurns(nodes: MdNode[]): void {
   }
 }
 
-export function remarkBook(options?: { skipBlock?: string | null }) {
+export function remarkBook(options?: {
+  skipBlock?: string | null
+  asideBlocks?: ReadonlySet<string>
+}) {
   const skipBlock = options?.skipBlock ?? null
+  const asideBlocks = options?.asideBlocks ?? new Set<string>()
   return (tree: unknown): void => {
-    if (isMdNode(tree) && tree.children) tree.children = bookChildren(tree.children, skipBlock)
+    if (isMdNode(tree) && tree.children) {
+      tree.children = bookChildren(tree.children, skipBlock, asideBlocks)
+    }
   }
 }
 

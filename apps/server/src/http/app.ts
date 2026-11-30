@@ -6,6 +6,7 @@ import type {
   AddSourceRequest,
   ArtifactDto,
   ArtifactSummaryDto,
+  AsideDto,
   AttemptDto,
   BookDto,
   CreateNotebookRequest,
@@ -35,6 +36,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
+import { listAsides } from '../asides.ts'
 import { readBook } from '../books.ts'
 import type { Message, Thread } from '../chat/threads.ts'
 import {
@@ -72,7 +74,7 @@ import {
 import { BOOK_ROLES, readBookFigure } from '../sources/books.ts'
 import { isEnoent } from '../sources/files.ts'
 import { GUIDE_ROLES } from '../sources/guides.ts'
-import { parseRef } from '../sources/refs.ts'
+import { parseRef, resolveBlock } from '../sources/refs.ts'
 import type { Ref, Source, SourceConfig } from '../sources/types.ts'
 import { checkUpload, removeUpload, writeUpload } from '../sources/uploads.ts'
 import type { Watcher } from '../watch/index.ts'
@@ -711,6 +713,22 @@ export function createApp(deps: AppDependencies): Hono {
     }
   })
 
+  app.get('/api/notebooks/:notebookId/books/:id/asides', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    try {
+      const asides: AsideDto[] = await listAsides(deps.db, id, c.req.query('chapter') || undefined)
+      return c.json(asides)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
+    }
+  })
+
   app.get('/api/notebooks/:notebookId/books/:id/assets/*', async (c) => {
     const notebook = routeNotebook(c)
     if (!notebook) return unknownNotebook(c)
@@ -763,6 +781,7 @@ export function createApp(deps: AppDependencies): Hono {
     }
 
     try {
+      parsed = await resolveBlock(source, parsed)
       const text = await source.read(parsed.path)
       const totalLines =
         text.length === 0 ? 0 : (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n').length

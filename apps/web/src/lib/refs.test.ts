@@ -21,6 +21,20 @@ describe('splitRefs', () => {
     ])
   })
 
+  it('parses a book block ref', () => {
+    expect(splitRefs('see sysprog:ch06/01-disks.md#b5d20aa.', sources)).toEqual([
+      'see ',
+      {
+        ref: 'sysprog:ch06/01-disks.md#b5d20aa',
+        sourceId: 'sysprog',
+        path: 'ch06/01-disks.md',
+        range: null,
+        block: 'b5d20aa',
+      },
+      '.',
+    ])
+  })
+
   it('handles backticked refs and preserves surrounding backticks in raw text', () => {
     const result = splitRefs('Inspect `sysprog:main.c#L10` next.', sources)
     expect(result).toEqual([

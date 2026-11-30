@@ -156,6 +156,38 @@ export type BookDto = {
   chapters: BookChapterDto[]
 }
 
+/** An explorer's starting parameters, from the catalog's allowed values (ADR-0012, ADR-0013). */
+export type ExplorerPreset = Record<string, string>
+
+/**
+ * GET /api/notebooks/:nb/books/:id/asides?chapter=ch06: Corvus's additions to a book, each hung
+ * from one of its blocks and never written into it (ADR-0013).
+ */
+export type AsideDto = {
+  id: string
+  bookId: string
+  /** The block it hangs from, e.g. `b5d20aa`. */
+  block: string
+  /** The section file it shows in: where its block is now, else where it was. */
+  file: string
+  scope: 'paragraph' | 'section' | 'chapter'
+  /** `update`: newer than the book. */
+  kind: 'explain' | 'update'
+  title: string
+  /** Short Markdown; book refs name blocks (`sysprog-book:ch06/01-x.md#b5d20aa`). */
+  body: string
+  /** The book blocks it cites, its own block first. */
+  cites: string[]
+  outside: { title: string; url: string; by: string | null }[]
+  explorer: { name: string; preset: ExplorerPreset; sentence: string } | null
+  createdAt: string
+  createdBy: string
+  /** A block it cites has changed or is gone since it was written. */
+  stale: boolean
+  /** Its own block is gone: it shows at the top of its section. */
+  missing: boolean
+}
+
 export type StatusDto = {
   sources: SourceDto[]
   providers: ProviderDto[]

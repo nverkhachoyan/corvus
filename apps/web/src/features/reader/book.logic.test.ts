@@ -35,9 +35,13 @@ const SECTION: Node[] = [
   { type: 'list', children: [] },
 ]
 
-function transform(children: Node[], skipBlock: string | null = null): Node[] {
+function transform(
+  children: Node[],
+  skipBlock: string | null = null,
+  asideBlocks: ReadonlySet<string> = new Set(),
+): Node[] {
   const tree: Node = { type: 'root', children: structuredClone(children) }
-  remarkBook({ skipBlock })(tree)
+  remarkBook({ skipBlock, asideBlocks })(tree)
   return tree.children ?? []
 }
 
@@ -87,6 +91,34 @@ describe('page turns', () => {
       null,
       null,
       'bbbbbbb',
+    ])
+  })
+
+  it('puts asides on either half after the whole paragraph', () => {
+    const nodes = transform(
+      turn('its data structures to', 'understand it.'),
+      null,
+      new Set(['baaaaaa']),
+    )
+    expect(nodes.map((n) => n.data?.hProperties?.dataAsides ?? classes([n])[0])).toEqual([
+      'book-runs-on',
+      'book-anchor book-turn',
+      'book-page book-turn',
+      'book-continued',
+      'baaaaaa',
+    ])
+  })
+
+  it('puts the skipped heading’s asides where it was', () => {
+    const nodes = transform(SECTION, 'baaaaaa', new Set(['baaaaaa', 'bbbbbbb']))
+    expect(nodes.map((n) => n.data?.hProperties?.dataAsides ?? n.type)).toEqual([
+      'paragraph',
+      'paragraph',
+      'paragraph',
+      'baaaaaa',
+      'paragraph',
+      'bbbbbbb',
+      'list',
     ])
   })
 

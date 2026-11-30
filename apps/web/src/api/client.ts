@@ -3,6 +3,7 @@ import type {
   ApiError,
   ArtifactDto,
   ArtifactSummaryDto,
+  AsideDto,
   AttemptDto,
   BookDto,
   CreateNotebookRequest,
@@ -146,6 +147,19 @@ export function getBook(notebookId: string, id: string, signal?: AbortSignal): P
   return requestJson<BookDto>(inNotebook(notebookId, `/books/${encodeURIComponent(id)}`), {
     signal,
   })
+}
+
+export function getAsides(
+  notebookId: string,
+  bookId: string,
+  chapter: string,
+  signal?: AbortSignal,
+): Promise<AsideDto[]> {
+  const qs = new URLSearchParams({ chapter })
+  return requestJson<AsideDto[]>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/asides?${qs.toString()}`),
+    { signal },
+  )
 }
 
 /** The URL of a figure in a book, by its path inside the book (`assets/ch06/figure-6-1.png`). */

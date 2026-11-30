@@ -129,7 +129,7 @@ ingest comes after.
 - [x] Slice 1: the Reader reads a book section (markers hidden, figures,
       page numbers, links to anchors in other sections) at the new route; the
       rail row expands to chapters
-- [ ] Slice 1: the `asides` table, `corvus aside add|list|remove`, asides
+- [x] Slice 1: the `asides` table, `corvus aside add|list|remove`, asides
       under their block in the Reader, and one disk-geometry aside with a
       preset
 - [ ] Explorer presets: catalog parameters for the values passages give

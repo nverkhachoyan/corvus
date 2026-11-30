@@ -1,9 +1,10 @@
-import type { BookChapterDto, BookDto } from '@corvus/shared'
-import { useCallback, useMemo } from 'react'
+import type { AsideDto, BookChapterDto, BookDto } from '@corvus/shared'
+import { createElement, useCallback, useMemo } from 'react'
 import { bookFigureUrl } from '../../api/client.ts'
 import { useStatus } from '../../api/status.ts'
 import { navigate, useNotebookId } from '../../state/route.ts'
 import type { BookOptions } from '../../ui/Markdown.tsx'
+import { AsideList } from './Aside.tsx'
 import { anchorSection, bookTarget, figurePath, sectionSlug } from './book.logic.ts'
 import { guideTarget } from './reader.logic.ts'
 
@@ -28,6 +29,7 @@ export function useBookMarkdown(
   file: string,
   skipBlock: string | null,
   onCite: (ref: string) => void,
+  asides: readonly AsideDto[] = [],
 ) {
   const notebookId = useNotebookId()
   const sources = useStatus().data?.sources
@@ -54,9 +56,23 @@ export function useBookMarkdown(
     [book.id, kindIds, onCite],
   )
 
+  // Each block's asides; one whose block is gone shows at the top of its section.
+  const byBlock = useMemo(() => {
+    const map = new Map<string, AsideDto[]>()
+    for (const aside of asides) {
+      if (aside.file !== file) continue
+      const key = aside.missing && skipBlock ? skipBlock : aside.block
+      map.set(key, [...(map.get(key) ?? []), aside])
+    }
+    return map
+  }, [asides, file, skipBlock])
+
   const options = useMemo<BookOptions>(
     () => ({
       skipBlock,
+      asideBlocks: new Set(byBlock.keys()),
+      renderAsides: (block) =>
+        createElement(AsideList, { asides: byBlock.get(block) ?? [], sourceIds, onCite }),
       resolveImage: (src) => {
         const path = figurePath(file, src)
         return path ? bookFigureUrl(notebookId, book.id, path) : null
@@ -76,7 +92,7 @@ export function useBookMarkdown(
         return true
       },
     }),
-    [skipBlock, file, notebookId, book.id, chapter],
+    [skipBlock, byBlock, sourceIds, onCite, file, notebookId, book.id, chapter],
   )
 
   return { sourceIds, onSelectRef, options }

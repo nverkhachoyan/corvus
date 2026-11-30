@@ -1,9 +1,11 @@
 import { existsSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { addAsides, listAsides, parseAsideFile, removeAside } from './asides.ts'
 import { addBook } from './books.ts'
 import { createThread, getThread, listThreads, updateThread } from './chat/threads.ts'
 import { runChatTurn } from './chat/turn.ts'
@@ -35,7 +37,7 @@ import {
 } from './registry.ts'
 import { booksDirFor } from './sources/books.ts'
 import { guidesDirFor } from './sources/guides.ts'
-import { parseRef } from './sources/refs.ts'
+import { parseRef, resolveBlock } from './sources/refs.ts'
 import type { Ref, Role, SourceConfig } from './sources/types.ts'
 import { uploadsDirFor } from './sources/uploads.ts'
 import { openDb } from './store/db.ts'
@@ -63,6 +65,9 @@ Commands:
   source remove <id>
   guide add <id> <folder> [--replace]
   book add <id> <folder> --chapter <NN> [--title <t>] [--author <a>] [--replace]
+  aside add <book> <file.yaml>
+  aside list <book> [--chapter <chNN>]
+  aside remove <id>
   index [<id>]
   search <query...> [--source <id>]... [--role <role>]... [--limit <n>]
   read <ref>
@@ -304,6 +309,61 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
     }
 
     io.err(USAGE)
+    return 2
+  }
+
+  if (command === 'aside') {
+    const asideUsage =
+      'Usage: corvus aside add <book> <file.yaml> | aside list <book> [--chapter <chNN>] | aside remove <id>'
+    const sub = argv[1]
+    let parsed: ReturnType<
+      typeof parseArgs<{ options: { chapter: { type: 'string' } }; allowPositionals: true }>
+    >
+    try {
+      parsed = parseArgs({
+        args: argv.slice(2),
+        options: { chapter: { type: 'string' } },
+        allowPositionals: true,
+      })
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 2
+    }
+    const [first, second] = parsed.positionals
+    try {
+      if (sub === 'add' && first && second && parsed.positionals.length === 2) {
+        const entries = parseAsideFile(await readFile(resolve(second), 'utf8'))
+        const ids = await addAsides(db, first, entries)
+        io.out(
+          `Added ${ids.length} aside${ids.length === 1 ? '' : 's'} to ${first}: ${ids.join(', ')}`,
+        )
+        return 0
+      }
+      if (sub === 'list' && first && parsed.positionals.length === 1) {
+        const asides = await listAsides(db, first, parsed.values.chapter)
+        if (asides.length === 0) io.out('No asides.')
+        for (const a of asides) {
+          const flags = [a.kind, a.scope, a.stale ? 'stale' : null, a.missing ? 'missing' : null]
+            .filter(Boolean)
+            .join(', ')
+          const explorer = a.explorer ? ` · explorer ${a.explorer.name}` : ''
+          io.out(`${a.id}  ${a.file}#${a.block}  ${a.title} (${flags})${explorer}`)
+        }
+        return 0
+      }
+      if (sub === 'remove' && first && parsed.positionals.length === 1) {
+        if (!removeAside(db, first)) {
+          io.err(`Unknown aside: ${first}`)
+          return 1
+        }
+        io.out(`Removed aside ${first}`)
+        return 0
+      }
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+    io.err(asideUsage)
     return 2
   }
 
@@ -566,6 +626,7 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
 
     try {
       const source = await loadSource(db, ref.sourceId)
+      ref = await resolveBlock(source, ref)
       const fullText = await source.read(ref.path, ref.range)
       const lines =
         fullText.length === 0

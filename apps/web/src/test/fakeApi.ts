@@ -2,6 +2,7 @@ import type {
   AddSourceRequest,
   ArtifactDto,
   ArtifactSummaryDto,
+  AsideDto,
   AttemptDto,
   BookDto,
   CreateNotebookRequest,
@@ -379,6 +380,8 @@ export type FakeApiOptions = {
   files?: Record<string, FileDto>
   guides?: Record<string, GuideDto>
   books?: Record<string, BookDto>
+  /** Asides by book id; the fake ignores `?chapter=`. */
+  asides?: Record<string, AsideDto[]>
   directories?: Record<string, ListDto>
   searchHits?: SearchHitDto[]
   onPostTurn?: (
@@ -420,6 +423,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   const files = new Map<string, FileDto>(Object.entries(options.files ?? {}))
   const guides = new Map<string, GuideDto>(Object.entries(options.guides ?? {}))
   const books = new Map<string, BookDto>(Object.entries(options.books ?? {}))
+  const asides = new Map<string, AsideDto[]>(Object.entries(options.asides ?? {}))
   const directories = new Map<string, ListDto>(Object.entries(options.directories ?? {}))
   const searchHits = [...(options.searchHits ?? [])]
   const calls: RecordedCall[] = []
@@ -544,6 +548,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
 
     if (method === 'GET' && pathname.startsWith('/api/books/')) {
       const rest = decodeURIComponent(pathname.slice('/api/books/'.length))
+      if (rest.endsWith('/asides')) return jsonResponse(asides.get(rest.split('/')[0] ?? '') ?? [])
       if (rest.includes('/')) return new Response(new Uint8Array([0x89]), { status: 200 })
       const book = books.get(rest)
       return book ? jsonResponse(book) : jsonResponse({ error: 'Unknown book' }, 404)

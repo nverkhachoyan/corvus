@@ -1,6 +1,7 @@
 import type { BookChapterDto, BookDto } from '@corvus/shared'
 import { ArrowLeft, ArrowRight, Layers, ListChecks, MessageSquare } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useAsides } from '../../api/books.ts'
 import { useFile } from '../../api/files.ts'
 import { queryErrorMessage } from '../../api/status.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
@@ -38,7 +39,8 @@ export function BookSection({
   const fileQuery = useFile(section ? ref : null)
   const text = fileQuery.data?.text
   const progressId = bookProgressId(book.id, chapter.id)
-  const markdown = useBookMarkdown(book, chapter, file, section?.block ?? null, onCite)
+  const asides = useAsides(book.id, chapter.id).data
+  const markdown = useBookMarkdown(book, chapter, file, section?.block ?? null, onCite, asides)
   const openGenerate = useDialogsStore((s) => s.openGenerate)
 
   const scrollRef = useRef<HTMLDivElement | null>(null)

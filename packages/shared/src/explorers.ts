@@ -163,21 +163,20 @@ export function isExplorerName(name: string): name is ExplorerName {
   return Object.hasOwn(EXPLORERS, name)
 }
 
-/** Attributes of an `explorer` block that aren't parameters. */
-const BLOCK_ATTRIBUTES = new Set(['name'])
-
 /**
- * Problems with an `explorer` block's attributes against the catalog; empty when it names an
- * explorer and sets only parameters it has, to values they allow.
+ * Problems with an explorer mount against the catalog: the explorer's name and its preset, the
+ * starting values of its parameters. Empty when the catalog has the explorer and the preset sets
+ * only parameters it has, to values they allow.
  */
-export function checkExplorerBlock(attributes: Readonly<Record<string, string>>): string[] {
-  const name = attributes.name
-  if (!name) return ['an explorer block needs a name, e.g. {name=disk-geometry}']
+export function checkExplorerPreset(
+  name: string | undefined,
+  preset: Readonly<Record<string, string>>,
+): string[] {
+  if (!name) return ['an explorer needs a name, e.g. disk-geometry']
   if (!isExplorerName(name)) return [`no explorer is named ${name}`]
   const params: Readonly<Record<string, ExplorerParam>> = EXPLORERS[name].params
   const errors: string[] = []
-  for (const [key, value] of Object.entries(attributes)) {
-    if (BLOCK_ATTRIBUTES.has(key)) continue
+  for (const [key, value] of Object.entries(preset)) {
     const param = params[key]
     if (!param) errors.push(`${name} has no parameter ${key}`)
     else if (!param.values.includes(value)) {

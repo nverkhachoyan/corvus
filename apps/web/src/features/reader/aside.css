@@ -1,0 +1,139 @@
+@layer features {
+  /* An aside (ADR-0013): Corvus's words under the author's, kept visibly apart. A thin accent
+     rule and a small "Corvus" label, quiet until opened. */
+  .aside-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: -0.3em 0 1.2em;
+  }
+
+  .aside {
+    border-left: 2px solid var(--primary-line);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  .aside[data-open="true"] {
+    border-left-color: var(--primary);
+    background: var(--surface);
+  }
+
+  .aside[data-kind="update"] {
+    border-left-color: var(--warning);
+  }
+
+  .aside-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    width: 100%;
+    min-height: 34px;
+    padding: 4px 10px 4px 8px;
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .aside-row {
+      min-height: 44px;
+    }
+  }
+
+  @media (hover: hover) {
+    .aside-row:hover {
+      color: var(--ink);
+    }
+  }
+
+  .aside-chevron {
+    flex-shrink: 0;
+    color: var(--ink-3);
+    transition: transform 120ms ease;
+  }
+
+  .aside-row[aria-expanded="true"] .aside-chevron {
+    transform: rotate(90deg);
+  }
+
+  .aside-label {
+    flex-shrink: 0;
+    color: var(--primary);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .aside[data-kind="update"] .aside-label {
+    color: var(--warning);
+  }
+
+  .aside-title {
+    flex: 1 1 12ch;
+    min-width: 0;
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .aside-tag {
+    flex-shrink: 0;
+    padding: 0 6px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
+
+  .aside-tag--stale {
+    background: var(--warning-soft);
+    color: var(--warning);
+  }
+
+  .aside-body {
+    padding: 2px 14px 12px 30px;
+  }
+
+  @media (max-width: 820px) {
+    .aside-body {
+      padding: 2px 12px 12px 14px;
+    }
+  }
+
+  .aside-body .markdown {
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  .aside-body .markdown p {
+    margin: 0 0 0.6em;
+  }
+
+  .aside-stale {
+    margin: 0 0 0.6em;
+    color: var(--warning);
+    font-size: var(--text-md);
+  }
+
+  .aside-sources {
+    margin: 0 0 0.6em;
+    padding-left: 1.1em;
+    color: var(--ink-2);
+    font-size: var(--text-md);
+  }
+
+  .aside-explorer {
+    margin-top: 10px;
+  }
+
+  .aside-sentence {
+    margin: 0 0 8px;
+    color: var(--ink-2);
+  }
+}

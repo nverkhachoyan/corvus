@@ -7,7 +7,7 @@ import { saveFlashcardsInput, saveGenerated, saveQuizInput } from '../generators
 import { search } from '../index/search.ts'
 import { getSource, listSources, loadSource } from '../registry.ts'
 import type { Changes, Source } from '../sources/index.ts'
-import { formatRef, parseRef } from '../sources/index.ts'
+import { formatRef, parseRef, resolveBlock } from '../sources/index.ts'
 
 export type ToolContext = {
   db: DatabaseSync
@@ -292,6 +292,7 @@ const readTool = defineTool({
 
     let fullText: string
     try {
+      parsed = await resolveBlock(source, parsed)
       fullText = await source.read(parsed.path, parsed.range)
     } catch (err) {
       const code = errorCode(err)

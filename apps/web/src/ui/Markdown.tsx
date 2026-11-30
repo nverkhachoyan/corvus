@@ -15,7 +15,7 @@ import {
 import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown'
 import remarkDirective from 'remark-directive'
 import remarkGfm from 'remark-gfm'
-import { GuideExplorer } from '../features/explorers/GuideExplorer.tsx'
+import { ExplorerMount } from '../features/explorers/ExplorerMount.tsx'
 import { RefChip } from '../features/files/RefChip.tsx'
 import { remarkBook } from '../features/reader/book.logic.ts'
 import { copyToClipboard } from '../lib/clipboard.ts'
@@ -57,6 +57,9 @@ export type BookOptions = {
   resolveImage: (src: string) => string | null
   /** An `#anchor` link that isn't on this page; true when it was handled. */
   onAnchorLink: (anchor: string) => boolean
+  /** Blocks with asides (ADR-0013), and what to show under each. */
+  asideBlocks: ReadonlySet<string>
+  renderAsides: (block: string) => ReactNode
 }
 
 /** The ref a link's href names, when it is one: `[p. 259](sysprog:book.md#L10-40)`. */
@@ -270,15 +273,16 @@ export function Markdown({
   book,
 }: MarkdownProps) {
   const skipBlock = book?.skipBlock ?? null
+  const asideBlocks = book?.asideBlocks
   const isBook = book !== undefined
   const plugins = useMemo(
     () =>
       isBook
-        ? [remarkGfm, remarkLineAnchors, () => remarkBook({ skipBlock })]
+        ? [remarkGfm, remarkLineAnchors, () => remarkBook({ skipBlock, asideBlocks })]
         : guideBlocks
           ? GUIDE_PLUGINS
           : PLAIN_PLUGINS,
-    [isBook, guideBlocks, skipBlock],
+    [isBook, guideBlocks, skipBlock, asideBlocks],
   )
   const components = useMemo<Components>(() => {
     const wrap =
@@ -314,16 +318,18 @@ export function Markdown({
         </h4>
       ),
       div({ node, children, ...rest }) {
+        const asides = node?.properties?.dataAsides
+        if (typeof asides === 'string' && book) return book.renderAsides(asides)
         const block = node?.properties?.dataBlock
         if (block === 'predict') return <GuidePredict>{children}</GuidePredict>
         if (block === 'explorer') {
           const name = node?.properties?.dataName
           const line = node?.properties?.dataLine
           return (
-            <GuideExplorer
+            <ExplorerMount
               name={typeof name === 'string' ? name : ''}
               line={typeof line === 'number' ? line : undefined}
-              attributes={explorerBlockParams(node?.properties?.dataParams)}
+              preset={explorerBlockParams(node?.properties?.dataParams)}
               title={Children.count(children) > 0 ? children : null}
             />
           )

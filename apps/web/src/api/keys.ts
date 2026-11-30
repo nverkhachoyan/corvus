@@ -15,4 +15,6 @@ export const queryKeys = {
   search: (notebookId: string, query: string) => ['search', notebookId, query] as const,
   guide: (id: string) => ['guides', id] as const,
   book: (notebookId: string, id: string) => ['books', notebookId, id] as const,
+  asides: (notebookId: string, bookId: string, chapter: string) =>
+    ['asides', notebookId, bookId, chapter] as const,
 } as const

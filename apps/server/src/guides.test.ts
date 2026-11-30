@@ -105,7 +105,7 @@ describe('checkGuideExplorers', () => {
       '01-a.md:2: no explorer is named nope',
       '01-a.md:3: disk-geometry: focus must be one of all, geometry, timing',
       '01-a.md:4: vfs-dispatch has no parameter mode',
-      '01-a.md:5: an explorer block needs a name, e.g. {name=disk-geometry}',
+      '01-a.md:5: an explorer needs a name, e.g. disk-geometry',
     ])
   })
 })

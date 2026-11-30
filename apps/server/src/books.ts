@@ -589,3 +589,45 @@ export async function addBook(
     index,
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Reading a book's blocks back
+
+/** A block of a book's reading copy as it is now. */
+export type BookBlock = {
+  id: string
+  /** Its file, e.g. `ch06/01-disks-and-disk-partitions.md`. */
+  file: string
+  chapter: string
+  hash: string
+  kind: BlockKind
+  /** Set when it heads a section or names a chapter. */
+  heads: 'section' | 'chapter' | null
+}
+
+/** Every block of a book, by id, read from its reading copy and its markers. */
+export async function bookBlocks(source: Source): Promise<Map<string, BookBlock>> {
+  const meta = parseBookMeta(await source.read(BOOK_META_FILE))
+  const blocks = new Map<string, BookBlock>()
+  for (const chapter of meta.chapters) {
+    const sectionHeads = new Set(chapter.sections.map((s) => s.block))
+    for (const file of [chapter.front, ...chapter.sections.map((s) => s.file)]) {
+      const lines = splitLines(await source.read(file))
+      for (const block of scanBlocks(lines)) {
+        const id = MARKER.exec(bare(lines[block.start - 1] ?? ''))?.[1]
+        if (!id) continue
+        const blockId = `b${id}`
+        blocks.set(blockId, {
+          id: blockId,
+          file,
+          chapter: chapter.id,
+          hash: blockHash(block.text),
+          kind: block.kind,
+          heads:
+            blockId === chapter.block ? 'chapter' : sectionHeads.has(blockId) ? 'section' : null,
+        })
+      }
+    }
+  }
+  return blocks
+}

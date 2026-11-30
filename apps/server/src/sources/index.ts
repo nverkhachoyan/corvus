@@ -21,7 +21,7 @@ export {
   writeGuide,
 } from './guides.ts'
 export { resolveInside, roleFor } from './paths.ts'
-export { formatRef, parseRef } from './refs.ts'
+export { blockRange, formatRef, parseRef, resolveBlock } from './refs.ts'
 export type {
   Changes,
   Commit,

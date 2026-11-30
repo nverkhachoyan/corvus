@@ -1,4 +1,4 @@
-import type { BookDto } from '@corvus/shared'
+import type { AsideDto, BookDto } from '@corvus/shared'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
@@ -90,6 +90,53 @@ const BOOK: BookDto = {
   ],
 }
 
+function aside(overrides: Partial<AsideDto>): AsideDto {
+  return {
+    id: 'a1',
+    bookId: 'sysprog-book',
+    block: 'bdddddd',
+    file: 'ch06/01-disks.md',
+    scope: 'paragraph',
+    kind: 'explain',
+    title: 'See the geometry',
+    body: 'A block is one or more sectors ([p. 248](sysprog-book:ch06/01-disks.md#bbbbbbb)).',
+    cites: ['sysprog-book:ch06/01-disks.md#bdddddd'],
+    outside: [],
+    explorer: {
+      name: 'disk-geometry',
+      preset: { focus: 'geometry', highlight: 'block' },
+      sentence: 'Turn the disk and pick out a block.',
+    },
+    createdAt: '2026-11-29T10:00:00Z',
+    createdBy: 'corvus',
+    stale: false,
+    missing: false,
+    ...overrides,
+  }
+}
+
+const ASIDES: AsideDto[] = [
+  aside({}),
+  aside({
+    id: 'a2',
+    block: 'baaaaaa',
+    scope: 'section',
+    kind: 'update',
+    title: 'Most new disks are SSDs',
+    body: 'No platters at all.',
+    explorer: null,
+    outside: [{ title: 'SSD primer', url: 'https://example.com/ssd', by: null }],
+  }),
+  aside({
+    id: 'a3',
+    block: 'bbbbbbb',
+    title: 'A missing explorer',
+    body: 'Text still shows.',
+    explorer: { name: 'not-in-the-catalog', preset: {}, sentence: 'Nothing to turn.' },
+    stale: true,
+  }),
+]
+
 function bookFile(path: string, text: string) {
   return makeFile({ ref: `sysprog-book:${path}`, sourceId: 'sysprog-book', path, text })
 }
@@ -120,6 +167,7 @@ function install() {
       ],
     },
     books: { 'sysprog-book': BOOK },
+    asides: { 'sysprog-book': ASIDES },
     files: {
       'sysprog-book:ch06/00-front.md': bookFile('ch06/00-front.md', FRONT),
       'sysprog-book:ch06/01-disks.md': bookFile('ch06/01-disks.md', DISKS),
@@ -201,5 +249,60 @@ describe('The Reader on a book', () => {
     await expect.element(block).toHaveClass('reader-cited')
     const bar = screen.getByRole('navigation', { name: 'Section navigation' })
     await expect.element(bar.getByText('1 / 2 · Contents')).toBeVisible()
+  })
+
+  it('shows asides collapsed under their blocks and opens one with its explorer', async () => {
+    await page.viewport(1440, 900)
+    restoreApi = install()
+    window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
+    const screen = await render(<App />)
+    const geometry = screen.getByRole('button', { name: /Corvus See the geometry/ })
+    await expect.element(geometry).toHaveAttribute('aria-expanded', 'false')
+
+    // Each aside sits right after its block; the section aside under the page title.
+    const body = screen.container.querySelector('.reader-body .markdown')
+    const order = [...(body?.children ?? [])].map(
+      (el) =>
+        el.getAttribute('data-block') ?? (el.classList.contains('aside-list') ? 'asides' : ''),
+    )
+    expect(order.filter(Boolean)).toEqual([
+      'asides',
+      'bbbbbbb',
+      'asides',
+      'bcccccc',
+      'bdddddd',
+      'asides',
+    ])
+    await expect.element(screen.getByText('newer than the book')).toBeVisible()
+    await expect.element(screen.getByText('passage changed')).toBeVisible()
+
+    // Opened: the note, then the explorer, starting from the passage's values.
+    await geometry.click()
+    await expect.element(screen.getByText('Turn the disk and pick out a block.')).toBeVisible()
+    const explorer = screen.getByRole('region', { name: 'Disk geometry' })
+    await expect
+      .element(explorer.getByRole('button', { name: 'Block', exact: true }))
+      .toHaveAttribute('aria-pressed', 'true')
+    await explorer.getByRole('button', { name: 'Track', exact: true }).click()
+    await expect
+      .element(explorer.getByRole('button', { name: 'Track', exact: true }))
+      .toHaveAttribute('aria-pressed', 'true')
+
+    // A book ref in the note opens the citation sheet, not another page.
+    await screen.getByRole('button', { name: 'Open sysprog-book:ch06/01-disks.md#bbbbbbb' }).click()
+    await expect.element(screen.getByRole('dialog', { name: 'Cited source' })).toBeVisible()
+  })
+
+  it('keeps an aside with an unknown explorer to its text and one line', async () => {
+    await page.viewport(390, 844)
+    restoreApi = install()
+    window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: /Corvus A missing explorer/ }).click()
+    await expect.element(screen.getByText('Text still shows.')).toBeVisible()
+    await expect
+      .element(screen.getByText("Corvus doesn't have the explorer not-in-the-catalog."))
+      .toBeVisible()
+    await expect.element(screen.getByText(/passage has changed/)).toBeVisible()
   })
 })

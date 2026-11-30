@@ -1,6 +1,6 @@
 import type { ProvenanceDto } from '@corvus/shared'
 import type { Source } from '../sources/index.ts'
-import { formatRef, parseRef } from '../sources/index.ts'
+import { blockRange, formatRef, parseRef } from '../sources/index.ts'
 
 export type CitationCheck = {
   /** Each input ref in canonical form (`#L10-L20` becomes `#L10-20`), keyed by the input. */
@@ -35,7 +35,7 @@ export async function checkCitations(
   const normalized = new Map<string, string>()
   const errors: string[] = []
   const files = new Map<string, { source: Source; path: string }>()
-  const pending: { input: string; key: string; end: number | null }[] = []
+  const pending: { input: string; key: string; end: number | null; block: string | null }[] = []
 
   for (const input of new Set(refs)) {
     let ref: ReturnType<typeof parseRef>
@@ -57,7 +57,7 @@ export async function checkCitations(
       files.set(key, { source, path: ref.path })
     }
     normalized.set(input, formatRef(ref))
-    pending.push({ input, key, end: ref.range?.end ?? null })
+    pending.push({ input, key, end: ref.range?.end ?? null, block: ref.block ?? null })
   }
 
   const badFiles = new Set<string>()
@@ -70,6 +70,13 @@ export async function checkCitations(
       continue
     }
     try {
+      if (item.block !== null) {
+        if (!blockRange(await file.source.read(file.path), item.block)) {
+          errors.push(`${item.input}: ${file.path} has no block ${item.block}`)
+          normalized.delete(item.input)
+        }
+        continue
+      }
       let lines = lineCounts.get(item.key)
       if (lines === undefined) {
         lines = lineCount(await file.source.read(file.path))

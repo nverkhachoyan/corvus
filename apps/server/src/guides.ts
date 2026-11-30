@@ -8,7 +8,7 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { GuideDto } from '@corvus/shared'
-import { checkExplorerBlock } from '@corvus/shared/explorers'
+import { checkExplorerPreset } from '@corvus/shared/explorers'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
 import { checkCitations } from './generators/citations.ts'
@@ -189,7 +189,8 @@ export function checkGuideExplorers(files: readonly GuideFile[]): string[] {
   for (const file of files) {
     if (!file.name.endsWith('.md')) continue
     for (const block of explorerBlocks(file.text)) {
-      for (const problem of checkExplorerBlock(block.attributes)) {
+      const { name, ...preset } = block.attributes
+      for (const problem of checkExplorerPreset(name, preset)) {
         errors.push(`${file.name}:${block.line}: ${problem}`)
       }
     }

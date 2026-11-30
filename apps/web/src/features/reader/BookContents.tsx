@@ -1,9 +1,11 @@
 import type { BookChapterDto, BookDto } from '@corvus/shared'
 import { Check } from 'lucide-react'
 import { useMemo } from 'react'
+import { useAsides } from '../../api/books.ts'
 import { useFile } from '../../api/files.ts'
 import { formatRoute, useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
+import { AsideList } from './Aside.tsx'
 import { bookProgressId, chapterLabel, frontParts, sectionSlug } from './book.logic.ts'
 import { loadProgress } from './progress.ts'
 import { pagesLabel } from './reader.logic.ts'
@@ -40,6 +42,8 @@ export function BookContents({
   const parts = useMemo(() => (front === undefined ? null : frontParts(front)), [front])
   const markdown = useBookMarkdown(book, chapter, chapter.front, null, onCite)
   const label = chapterLabel(chapter.title)
+  // Chapter asides, and any that hang from the front matter, show on this page.
+  const asides = (useAsides(book.id, chapter.id).data ?? []).filter((a) => a.file === chapter.front)
 
   return (
     <div className="reader-scroll">
@@ -74,6 +78,12 @@ export function BookContents({
                 onSelectRef={markdown.onSelectRef}
                 book={markdown.options}
               />
+            </div>
+          )}
+
+          {asides.length > 0 && (
+            <div className="reader-body">
+              <AsideList asides={asides} sourceIds={markdown.sourceIds} onCite={onCite} />
             </div>
           )}
 

@@ -2,7 +2,8 @@ export type Role = 'reference' | 'work' | 'progress' | 'guide'
 
 export type LineRange = { start: number; end: number } // 1-based, inclusive
 
-export type Ref = { sourceId: string; path: string; range?: LineRange }
+/** A file, optionally at a line range or, in a book, at a block by its id (`b7f3a2c`). */
+export type Ref = { sourceId: string; path: string; range?: LineRange; block?: string }
 
 export type Entry = { path: string; size: number } // path relative to root, '/' separators
 

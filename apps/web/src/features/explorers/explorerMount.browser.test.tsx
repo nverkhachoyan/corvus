@@ -35,7 +35,7 @@ describe('Explorer blocks in a guide', () => {
     await expect.element(explorer.getByText(/^2\/\d+ /)).toBeVisible()
 
     await expect
-      .element(screen.getByText(/places an explorer Corvus doesn't have: not-in-the-catalog/))
+      .element(screen.getByText(/Corvus doesn't have the explorer not-in-the-catalog/))
       .toBeVisible()
     await expect.element(screen.getByText('After the explorers.')).toBeVisible()
   })

@@ -25,30 +25,31 @@ class ExplorerBoundary extends Component<{ children: ReactNode }, { failed: bool
 }
 
 /**
- * An explorer a guide places with `::explorer{name=…}` (ADR-0012), loaded on demand. `title`
- * is the block's label, when it has one; `line` is the block's source line, for the Reader's
- * scroll to cited lines.
+ * An explorer from the catalog (ADR-0012), loaded on demand, starting from `preset`: the
+ * passage's values as its parameters (ADR-0013). The controls still move. An aside mounts one;
+ * until guides go, a guide's `::explorer` block does too. `title` is a label above it; `line`
+ * is the guide block's source line, for the Reader's scroll to cited lines.
  */
-export function GuideExplorer({
+export function ExplorerMount({
   name,
-  attributes,
-  title,
+  preset,
+  title = null,
   line,
 }: {
   name: string
-  attributes: Readonly<Record<string, string>>
-  title: ReactNode
+  preset: Readonly<Record<string, string>>
+  title?: ReactNode
   line?: number
 }) {
   if (!isExplorerName(name)) {
     return (
       <StateLine className="explorer-state" error>
-        This guide places an explorer Corvus doesn't have: {name}.
+        Corvus doesn't have the explorer {name}.
       </StateLine>
     )
   }
   const Explorer = EXPLORER_COMPONENTS[name]
-  const params = explorerParams(name, attributes)
+  const params = explorerParams(name, preset)
   return (
     <section className="explorer-host" aria-label={EXPLORERS[name].title} data-line={line}>
       {title && <p className="explorer-title">{title}</p>}

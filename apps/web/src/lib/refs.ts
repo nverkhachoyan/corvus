@@ -8,6 +8,8 @@ export type ParsedRef = {
   sourceId: string
   path: string
   range: LineRange | null
+  /** A block of a book (ADR-0013), e.g. `b5d20aa`. */
+  block?: string
 }
 
 export type TextSegment = string | ParsedRef
@@ -15,6 +17,7 @@ export type TextSegment = string | ParsedRef
 const BEFORE_ID_DISALLOWED_RE = /[A-Za-z0-9_:/-]/
 const TRAILING_PUNCT_RE = /[.,;:!?]+$/
 const RANGE_SUFFIX_RE = /#L([1-9]\d*)(?:-L?([1-9]\d*))?$/
+const BLOCK_SUFFIX_RE = /^#(b[0-9a-f]{6,})$/
 const CANDIDATE_PATH_RE = /[^\s`"'<>()[\]{}]+/
 
 function escapeRegExp(value: string): string {
@@ -85,6 +88,7 @@ export function splitRefs(text: string, sourceIds: Iterable<string>): TextSegmen
 
     let path = trimmedBody
     let range: LineRange | null = null
+    let block: string | null = null
     let consumedBodyLen = trimmedBody.length
 
     const hashIdx = trimmedBody.indexOf('#')
@@ -92,7 +96,11 @@ export function splitRefs(text: string, sourceIds: Iterable<string>): TextSegmen
       const beforeHash = trimmedBody.slice(0, hashIdx)
       const fragmentPart = trimmedBody.slice(hashIdx)
       const rangeMatch = RANGE_SUFFIX_RE.exec(fragmentPart)
-      if (rangeMatch) {
+      const blockMatch = BLOCK_SUFFIX_RE.exec(fragmentPart)
+      if (blockMatch?.[1]) {
+        path = beforeHash
+        block = blockMatch[1]
+      } else if (rangeMatch) {
         const start = Number(rangeMatch[1])
         const end = rangeMatch[2] !== undefined ? Number(rangeMatch[2]) : start
         if (
@@ -114,7 +122,7 @@ export function splitRefs(text: string, sourceIds: Iterable<string>): TextSegmen
 
     // Also trim trailing punctuation on the path itself when no range was present
     // or if somehow left before `#`.
-    if (range === null) {
+    if (range === null && block === null) {
       const cleanPath = path.replace(TRAILING_PUNCT_RE, '')
       consumedBodyLen = cleanPath.length
       path = cleanPath
@@ -128,12 +136,11 @@ export function splitRefs(text: string, sourceIds: Iterable<string>): TextSegmen
       segments.push(text.slice(lastIndex, matchIndex))
     }
 
-    segments.push({
-      ref: formatCanonicalRef(sourceId, path, range),
-      sourceId,
-      path,
-      range,
-    })
+    segments.push(
+      block
+        ? { ref: `${sourceId}:${path}#${block}`, sourceId, path, range: null, block }
+        : { ref: formatCanonicalRef(sourceId, path, range), sourceId, path, range },
+    )
 
     lastIndex = matchIndex + sourceId.length + 1 + consumedBodyLen
   }
