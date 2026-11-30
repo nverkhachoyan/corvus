@@ -135,7 +135,7 @@ ingest comes after.
 - [x] Explorer presets: catalog parameters for the values passages give
       (`block-size-tradeoff` block size first); `InodePointers` and others
       take one where an aside needs it
-- [ ] Port chapter 6: the 18 explorer placements as asides, and the callouts
+- [x] Port chapter 6: the 18 explorer placements as asides, and the callouts
       that update the book as `update` asides
 - [ ] `--replace` reuses block ids and marks asides stale
 - [ ] Remove the guide kind, the guide blocks, `data/guides/ch06-guide` and
