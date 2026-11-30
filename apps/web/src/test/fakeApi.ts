@@ -3,6 +3,7 @@ import type {
   ArtifactDto,
   ArtifactSummaryDto,
   AttemptDto,
+  BookDto,
   CreateNotebookRequest,
   CreateThreadRequest,
   FileDto,
@@ -377,6 +378,7 @@ export type FakeApiOptions = {
   artifacts?: ArtifactDto[]
   files?: Record<string, FileDto>
   guides?: Record<string, GuideDto>
+  books?: Record<string, BookDto>
   directories?: Record<string, ListDto>
   searchHits?: SearchHitDto[]
   onPostTurn?: (
@@ -417,6 +419,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   const artifacts = [...(options.artifacts ?? [])]
   const files = new Map<string, FileDto>(Object.entries(options.files ?? {}))
   const guides = new Map<string, GuideDto>(Object.entries(options.guides ?? {}))
+  const books = new Map<string, BookDto>(Object.entries(options.books ?? {}))
   const directories = new Map<string, ListDto>(Object.entries(options.directories ?? {}))
   const searchHits = [...(options.searchHits ?? [])]
   const calls: RecordedCall[] = []
@@ -537,6 +540,13 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         nestedNotebook = id
         pathname = `/api${rest}`
       }
+    }
+
+    if (method === 'GET' && pathname.startsWith('/api/books/')) {
+      const rest = decodeURIComponent(pathname.slice('/api/books/'.length))
+      if (rest.includes('/')) return new Response(new Uint8Array([0x89]), { status: 200 })
+      const book = books.get(rest)
+      return book ? jsonResponse(book) : jsonResponse({ error: 'Unknown book' }, 404)
     }
 
     if (method === 'GET' && pathname.startsWith('/api/guides/')) {

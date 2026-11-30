@@ -17,6 +17,7 @@ import remarkDirective from 'remark-directive'
 import remarkGfm from 'remark-gfm'
 import { GuideExplorer } from '../features/explorers/GuideExplorer.tsx'
 import { RefChip } from '../features/files/RefChip.tsx'
+import { remarkBook } from '../features/reader/book.logic.ts'
 import { copyToClipboard } from '../lib/clipboard.ts'
 import { highlightCode, languageLabel } from '../lib/highlight.ts'
 import { isParsedRef, splitRefs } from '../lib/refs.ts'
@@ -45,6 +46,17 @@ type MarkdownProps = {
   resolveLinkRef?: (href: string) => string | null
   /** Render a guide's blocks (checks, predictions, callouts…; ADR-0008). Only for guide files. */
   guideBlocks?: boolean
+  /** Render a book section (ADR-0013): markers hidden, page numbers, figures, anchors. */
+  book?: BookOptions
+}
+
+export type BookOptions = {
+  /** A block left out, by id: the section's heading, shown as the page title. */
+  skipBlock: string | null
+  /** A figure's `src` as the URL to load it from. */
+  resolveImage: (src: string) => string | null
+  /** An `#anchor` link that isn't on this page; true when it was handled. */
+  onAnchorLink: (anchor: string) => boolean
 }
 
 /** The ref a link's href names, when it is one: `[p. 259](sysprog:book.md#L10-40)`. */
@@ -61,13 +73,14 @@ function anchorFor(children: ReactNode): string | undefined {
 }
 
 /** Scrolls to a heading in the same Markdown view; the app's own routes live in the hash. */
-function scrollToAnchor(from: HTMLElement, slug: string): void {
+function scrollToAnchor(from: HTMLElement, slug: string): boolean {
   const target = from
     .closest('.markdown')
     ?.querySelector<HTMLElement>(`[data-anchor="${CSS.escape(slug)}"]`)
-  if (!target) return
+  if (!target) return false
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   target.scrollIntoView({ block: 'start', behavior: reducedMotion ? 'auto' : 'smooth' })
+  return true
 }
 
 function renderTextWithRefs(
@@ -254,7 +267,19 @@ export function Markdown({
   className,
   resolveLinkRef,
   guideBlocks = false,
+  book,
 }: MarkdownProps) {
+  const skipBlock = book?.skipBlock ?? null
+  const isBook = book !== undefined
+  const plugins = useMemo(
+    () =>
+      isBook
+        ? [remarkGfm, remarkLineAnchors, () => remarkBook({ skipBlock })]
+        : guideBlocks
+          ? GUIDE_PLUGINS
+          : PLAIN_PLUGINS,
+    [isBook, guideBlocks, skipBlock],
+  )
   const components = useMemo<Components>(() => {
     const wrap =
       <Tag extends 'p' | 'li' | 'td' | 'th' | 'blockquote' | 'em' | 'strong' | 'del'>(tag: Tag) =>
@@ -339,6 +364,17 @@ export function Markdown({
       em: wrap('em'),
       strong: wrap('strong'),
       del: wrap('del'),
+      img({ src, alt, node: _node, ...rest }) {
+        const resolved = typeof src === 'string' && book ? book.resolveImage(src) : null
+        return (
+          <img
+            {...rest}
+            src={resolved ?? (typeof src === 'string' ? src : undefined)}
+            alt={alt ?? ''}
+            loading="lazy"
+          />
+        )
+      },
       table({ children, ...rest }) {
         return (
           <div className="markdown-table-wrap">
@@ -366,7 +402,7 @@ export function Markdown({
               {...rest}
               onClick={(event) => {
                 event.preventDefault()
-                scrollToAnchor(event.currentTarget, slug)
+                if (!scrollToAnchor(event.currentTarget, slug)) book?.onAnchorLink(slug)
               }}
             >
               {transformChildren(children, sourceIds, activeRef, onSelectRef)}
@@ -395,12 +431,12 @@ export function Markdown({
         )
       },
     }
-  }, [sourceIds, activeRef, onSelectRef, resolveLinkRef])
+  }, [sourceIds, activeRef, onSelectRef, resolveLinkRef, book])
 
   return (
     <div className={className ? `markdown ${className}` : 'markdown'}>
       <ReactMarkdown
-        remarkPlugins={guideBlocks ? GUIDE_PLUGINS : PLAIN_PLUGINS}
+        remarkPlugins={plugins}
         components={components}
         urlTransform={(url) => (hrefRef(url, sourceIds) ? url : defaultUrlTransform(url))}
       >

@@ -318,7 +318,12 @@ describe('HTTP API (app.ts)', () => {
       '# Chapter 6: Files\n\nIntro.\n\n## Disks\n\nPlatters.\n\n## Structure\n\nGroups.\n'
     const built = buildBook({
       chapter: '06',
-      transcription: { chapterFile: '06-files.md', text, bytes: Buffer.from(text), figures: [] },
+      transcription: {
+        chapterFile: '06-files.md',
+        text,
+        bytes: Buffer.from(text),
+        figures: [{ name: 'figure-6-1.png', data: Buffer.from([0x89, 0x50, 0]) }],
+      },
       title: 'A Book',
       author: 'An Author',
       origin: { kind: 'transcription', folder: null },
@@ -349,6 +354,16 @@ describe('HTTP API (app.ts)', () => {
       'ch06/02-structure.md',
     ])
     expect((await app.request('/api/notebooks/default/books/nope')).status).toBe(404)
+    const figure = await app.request(
+      '/api/notebooks/default/books/the-book/assets/ch06/figure-6-1.png',
+    )
+    expect(figure.status).toBe(200)
+    expect(figure.headers.get('content-type')).toBe('image/png')
+    expect([...new Uint8Array(await figure.arrayBuffer())]).toEqual([0x89, 0x50, 0])
+    for (const bad of ['book.yaml', 'assets/../book.yaml', 'ch06/01-disks.md']) {
+      const res = await app.request(`/api/notebooks/default/books/the-book/${bad}`)
+      expect(res.status).toBe(404)
+    }
     expect((await app.request('/api/notebooks/other/books/the-book')).status).toBe(404)
 
     const sources = (await (

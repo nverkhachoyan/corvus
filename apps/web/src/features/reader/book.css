@@ -1,0 +1,81 @@
+@layer features {
+  /* A book read as transcribed (ADR-0013). The Reader's type and layout come from reader.css;
+     these are the pieces only a book has: printed page numbers, anchors and figures. */
+
+  .book-chapter-num {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--ink-2);
+    font-size: var(--text-md);
+    font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+
+  .book-intro {
+    margin-top: 24px;
+  }
+
+  .book-body .markdown {
+    position: relative;
+  }
+
+  /* `#anchor` links land here: an empty mark where the transcription has <a id>. */
+  .book-anchor {
+    display: block;
+    height: 0;
+    scroll-margin-top: 24px;
+  }
+
+  /* The printed page that starts here: a quiet number in the left margin when there is room,
+     else a small line of its own. */
+  .book-body .book-page {
+    margin: 0.4em 0;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    user-select: none;
+  }
+
+  .book-body .book-page::before {
+    content: "p. ";
+  }
+
+  @container (min-width: 1000px) {
+    .book-body .book-page {
+      position: absolute;
+      left: -5em;
+      width: 3.6em;
+      margin: 0.35em 0 0;
+      text-align: right;
+    }
+  }
+
+  /* Figures: the book's own art, on white so its black lines read in the dark theme too. */
+  .book-body img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 1.4em auto 0.5em;
+    padding: 8px;
+    border-radius: var(--radius-sm);
+    background: #fff;
+  }
+
+  .book-body p:has(> img:only-child) {
+    margin-bottom: 0;
+  }
+
+  /* The caption under a figure. */
+  .book-body p:has(> img:only-child) + p {
+    color: var(--ink-2);
+    font-size: 0.9em;
+    text-align: center;
+  }
+
+  .book-body .markdown h4 {
+    margin: 1.6em 0 0.4em;
+    font-size: 0.95em;
+    letter-spacing: 0.02em;
+  }
+}

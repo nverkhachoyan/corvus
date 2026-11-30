@@ -69,7 +69,7 @@ import {
   loadSource,
   removeSource,
 } from '../registry.ts'
-import { BOOK_ROLES } from '../sources/books.ts'
+import { BOOK_ROLES, readBookFigure } from '../sources/books.ts'
 import { isEnoent } from '../sources/files.ts'
 import { GUIDE_ROLES } from '../sources/guides.ts'
 import { parseRef } from '../sources/refs.ts'
@@ -708,6 +708,32 @@ export function createApp(deps: AppDependencies): Hono {
       return c.json(book)
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
+    }
+  })
+
+  app.get('/api/notebooks/:notebookId/books/:id/assets/*', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    const prefix = `/api/notebooks/${encodeURIComponent(notebook.id)}/books/${encodeURIComponent(id)}/`
+    let path: string
+    try {
+      path = decodeURIComponent(c.req.path.slice(prefix.length))
+    } catch {
+      return c.json({ error: 'Bad path' }, 400)
+    }
+    try {
+      const figure = await readBookFigure(record.rootPath, path)
+      return c.body(new Uint8Array(figure.data), 200, {
+        'Content-Type': figure.type,
+        'Cache-Control': 'private, max-age=3600',
+      })
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 404)
     }
   })
 

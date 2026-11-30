@@ -1,0 +1,188 @@
+import type { BookChapterDto } from '@corvus/shared'
+import { describe, expect, it } from 'vitest'
+import {
+  anchorSection,
+  bookProgressId,
+  bookTarget,
+  chapterLabel,
+  figurePath,
+  frontParts,
+  markedBlocks,
+  remarkBook,
+  sectionSlug,
+} from './book.logic.ts'
+
+type Node = {
+  type: string
+  value?: string
+  children?: Node[]
+  data?: { hName?: string; hProperties?: Record<string, unknown> }
+}
+
+const html = (value: string): Node => ({ type: 'html', value })
+const text = (value: string): Node => ({ type: 'text', value })
+
+/** A section's syntax tree as remark-parse reads it: anchors are paragraphs of inline HTML. */
+const SECTION: Node[] = [
+  { type: 'paragraph', children: [html('<a id="book-page-248">'), html('</a>')] },
+  html('<!-- source: ch06.pdf | chapter-pdf-page: 2 | book-page: 248 -->'),
+  { type: 'paragraph', children: [html('<a id="disks">'), html('</a>')] },
+  html('<!-- b:aaaaaa -->'),
+  { type: 'heading', children: [text('Disks')] },
+  html('<!-- b:bbbbbb -->'),
+  { type: 'paragraph', children: [text('Files play a role.')] },
+  html('<!-- b:cccccc -->'),
+  { type: 'list', children: [] },
+]
+
+function transform(children: Node[], skipBlock: string | null = null): Node[] {
+  const tree: Node = { type: 'root', children: structuredClone(children) }
+  remarkBook({ skipBlock })(tree)
+  return tree.children ?? []
+}
+
+describe('remarkBook', () => {
+  it('hides markers, tags blocks, and turns page markers and anchors into elements', () => {
+    const nodes = transform(SECTION)
+    expect(nodes.map((n) => [n.type, n.data?.hName ?? null, n.data?.hProperties ?? null])).toEqual([
+      ['paragraph', 'span', { className: ['book-anchor'], dataAnchor: 'book-page-248' }],
+      ['paragraph', 'div', { className: ['book-page'], dataPage: '248', ariaLabel: 'Page 248' }],
+      ['paragraph', 'span', { className: ['book-anchor'], dataAnchor: 'disks' }],
+      ['heading', null, { dataBlock: 'baaaaaa' }],
+      ['paragraph', null, { dataBlock: 'bbbbbbb' }],
+      ['list', null, { dataBlock: 'bcccccc' }],
+    ])
+  })
+
+  it('leaves out the skipped block', () => {
+    const nodes = transform(SECTION, 'baaaaaa')
+    expect(nodes.some((n) => n.type === 'heading')).toBe(false)
+    expect(nodes.filter((n) => n.data?.hProperties?.dataBlock).length).toBe(2)
+  })
+})
+
+describe('markedBlocks and frontParts', () => {
+  const FRONT = [
+    '<!-- b:111111 -->',
+    '# Chapter 6: Filesystems',
+    '',
+    '<!-- b:222222 -->',
+    '> Source transcription.',
+    '',
+    '<!-- b:333333 -->',
+    '## Contents',
+    '',
+    '<!-- b:444444 -->',
+    '- [Disks](#disks) — p. 248',
+    '',
+    '<a id="book-page-247"></a>',
+    '<!-- source: ch06.pdf | book-page: 247 -->',
+    '',
+    '<!-- b:555555 -->',
+    'In Chapter 1, we introduced files.',
+    '',
+    '<!-- b:666666 -->',
+    'We begin with disks.',
+    '',
+  ].join('\n')
+
+  it('reads each block with its id', () => {
+    expect(markedBlocks(FRONT).map((b) => b.id)).toEqual([
+      'b111111',
+      'b222222',
+      'b333333',
+      'b444444',
+      'b555555',
+      'b666666',
+    ])
+    expect(markedBlocks(FRONT)[4]?.text).toBe('In Chapter 1, we introduced files.')
+  })
+
+  it('keeps the opening paragraphs and sets the source note apart', () => {
+    expect(frontParts(FRONT)).toEqual({
+      note: '> Source transcription.',
+      intro: 'In Chapter 1, we introduced files.\n\nWe begin with disks.',
+    })
+  })
+})
+
+describe('bookTarget', () => {
+  const ids = new Set(['sysprog-book'])
+
+  it('opens a section at lines or a block, and the front at the contents', () => {
+    expect(bookTarget('sysprog-book:ch06/01-disks.md#L5-9', ids)).toEqual({
+      bookId: 'sysprog-book',
+      chapter: 'ch06',
+      section: 'disks',
+      at: { lines: { start: 5, end: 9 } },
+    })
+    expect(bookTarget('sysprog-book:ch06/01-disks.md#b7f3a2c', ids)).toEqual({
+      bookId: 'sysprog-book',
+      chapter: 'ch06',
+      section: 'disks',
+      at: { block: 'b7f3a2c' },
+    })
+    expect(bookTarget('sysprog-book:ch06/00-front.md', ids)).toEqual({
+      bookId: 'sysprog-book',
+      chapter: 'ch06',
+      section: null,
+      at: null,
+    })
+  })
+
+  it('ignores other sources', () => {
+    expect(bookTarget('sysprog:ch06/01-disks.md', ids)).toBeNull()
+  })
+})
+
+describe('paths and labels', () => {
+  it('resolves figures inside the book only', () => {
+    expect(figurePath('ch06/01-disks.md', '../assets/ch06/figure-6-1.png')).toBe(
+      'assets/ch06/figure-6-1.png',
+    )
+    expect(figurePath('ch06/01-disks.md', '../../etc/x.png')).toBeNull()
+    expect(figurePath('ch06/01-disks.md', 'https://x/y.png')).toBeNull()
+    expect(figurePath('ch06/01-disks.md', '../book.yaml')).toBeNull()
+  })
+
+  it('names sections, chapters and progress', () => {
+    expect(sectionSlug('ch06/12-the-stat-system-call.md')).toBe('the-stat-system-call')
+    expect(sectionSlug('ch06/00-front.md')).toBeNull()
+    expect(chapterLabel('Chapter 6: Overview of Filesystems')).toEqual({
+      number: '6',
+      title: 'Overview of Filesystems',
+    })
+    expect(chapterLabel('Preface')).toEqual({ number: null, title: 'Preface' })
+    expect(bookProgressId('b', 'ch06')).toBe('book:b:ch06')
+  })
+
+  it('finds the section holding an anchor', () => {
+    const chapter: BookChapterDto = {
+      id: 'ch06',
+      title: 'Chapter 6',
+      block: 'b000000',
+      pages: null,
+      front: 'ch06/00-front.md',
+      sections: [
+        {
+          file: 'ch06/01-a.md',
+          slug: 'a',
+          title: 'A',
+          block: 'b111111',
+          pages: null,
+          anchors: ['a', 'x'],
+        },
+        {
+          file: 'ch06/02-b.md',
+          slug: 'b',
+          title: 'B',
+          block: 'b222222',
+          pages: null,
+          anchors: ['b'],
+        },
+      ],
+    }
+    expect(anchorSection(chapter, 'b')?.file).toBe('ch06/02-b.md')
+    expect(anchorSection(chapter, 'nope')).toBeNull()
+  })
+})

@@ -9,6 +9,7 @@ import { navigate, useRoute } from '../../state/route.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { isCodeFile } from '../files/DirListing.tsx'
+import { chapterLabel } from '../reader/book.logic.ts'
 import {
   type ChangeMarks,
   changeMarks,
@@ -84,7 +85,14 @@ export function SourceTree({
     body = (
       <ul className="source-tree">
         {sources.map((source) =>
-          source.kind === 'guide' ? (
+          source.kind === 'book' ? (
+            <BookSourceNode
+              key={source.id}
+              source={source}
+              open={expanded.has(nodeKey(source.id, ''))}
+              onToggle={toggle}
+            />
+          ) : source.kind === 'guide' ? (
             <GuideSourceNode key={source.id} source={source} />
           ) : source.kind === 'file' ? (
             <FileSourceNode
@@ -109,6 +117,82 @@ export function SourceTree({
   }
 
   return body
+}
+
+/**
+ * A book (ADR-0013): its row expands to its chapters, and a chapter opens the Reader at its
+ * contents page. The chapter being read is highlighted.
+ */
+function BookSourceNode({
+  source,
+  open,
+  onToggle,
+}: {
+  source: SourceDto
+  open: boolean
+  onToggle: (key: string) => void
+}) {
+  const route = useRoute()
+  const chapters = source.book?.chapters ?? []
+  const readingChapter =
+    route.view === 'book' && route.bookId === source.id
+      ? (route.chapter ?? chapters[0]?.id ?? null)
+      : null
+  return (
+    <li className="source-node" data-kind="book">
+      <button
+        type="button"
+        className="source-row"
+        aria-expanded={open}
+        onClick={() => onToggle(nodeKey(source.id, ''))}
+      >
+        <ChevronRight size={12} aria-hidden="true" className="tree-chevron" />
+        <BookOpen size={14} aria-hidden="true" className="source-row-icon" />
+        <span className="sr-only">{sourceKindLabel(source)}: </span>
+        <span className="source-row-id source-row-title">{source.book?.title ?? source.id}</span>
+        {!open && readingChapter && <span className="book-row-reading" aria-hidden="true" />}
+      </button>
+      {open && (
+        <ul className="tree-list">
+          {chapters.length === 0 && (
+            <li className="tree-state">
+              <StateLine error>Couldn't read this book.</StateLine>
+            </li>
+          )}
+          {chapters.map((chapter) => {
+            const label = chapterLabel(chapter.title)
+            const active = chapter.id === readingChapter
+            return (
+              <li key={chapter.id}>
+                <button
+                  type="button"
+                  className="tree-row book-chapter-row"
+                  data-active={active ? 'true' : undefined}
+                  aria-current={active ? 'page' : undefined}
+                  title={chapter.title}
+                  onClick={() => {
+                    navigate({
+                      view: 'book',
+                      bookId: source.id,
+                      chapter: chapter.id,
+                      section: null,
+                      at: null,
+                    })
+                    useLayoutStore.getState().closeRail()
+                  }}
+                >
+                  <span className="mono book-chapter-row-num tabular">
+                    {label.number ?? chapter.id}
+                  </span>
+                  <span className="book-chapter-row-title">{label.title}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </li>
+  )
 }
 
 /** A guide is a book, not a folder: its row opens the Reader at its contents (ADR-0008). */

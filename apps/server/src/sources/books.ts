@@ -6,10 +6,11 @@
  * half a book behind.
  */
 import { randomUUID } from 'node:crypto'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { DEFAULT_MAX_FILE_BYTES } from './files.ts'
 import { createFolderSource } from './folder.ts'
+import { resolveInside } from './paths.ts'
 import type { Role, Source, SourceConfig } from './types.ts'
 
 /** A file in a book, by its path inside the book (`/` separators). Figures are bytes. */
@@ -119,4 +120,27 @@ export function createBookSource(id: string, root: string, config: SourceConfig 
     ...createFolderSource(id, root, { ...config, ignore, roles: BOOK_ROLES }),
     kind: 'book',
   }
+}
+
+const FIGURE_TYPES: Readonly<Record<string, string>> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  svg: 'image/svg+xml',
+}
+
+/** A figure of a book, from its `assets/` folder, for the Reader to show. */
+export async function readBookFigure(
+  root: string,
+  path: string,
+): Promise<{ data: Buffer; type: string }> {
+  const segments = path.split('/')
+  const ext = /\.([a-z]+)$/i.exec(path)?.[1]?.toLowerCase() ?? ''
+  const type = FIGURE_TYPES[ext]
+  if (segments[0] !== 'assets' || !segments.every((s) => SEGMENT.test(s)) || !type) {
+    throw new Error(`Not a figure of this book: ${path}`)
+  }
+  return { data: await readFile(await resolveInside(root, path)), type }
 }

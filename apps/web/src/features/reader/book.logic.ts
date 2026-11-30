@@ -1,0 +1,221 @@
+import type { BookChapterDto, BookSectionDto } from '@corvus/shared'
+import type { BookAt, LineSpan } from '../../state/route.ts'
+
+/**
+ * A book section's Markdown as the Reader shows it (ADR-0013). The reading copy holds a marker
+ * line above each block (`<!-- b:7f3a2c -->`), the transcription's page markers
+ * (`<!-- source: … book-page: 249 -->`) and `<a id>` anchors. As a remark plugin this:
+ *
+ * - drops each block marker and puts `data-block="b7f3a2c"` on the block after it
+ * - turns each page marker into a quiet printed page number
+ * - turns each anchor line into an empty element `#anchor` links can scroll to
+ * - leaves out one block, the section's heading, which the Reader shows as the page title
+ */
+
+type MdNode = {
+  type: string
+  value?: string
+  children?: MdNode[]
+  data?: {
+    hName?: string
+    hProperties?: Record<string, string | number | boolean | string[]>
+  }
+}
+
+function isMdNode(value: unknown): value is MdNode {
+  return typeof value === 'object' && value !== null && 'type' in value
+}
+
+const MARKER = /^<!-- b:([0-9a-f]{6,}) -->$/
+const PAGE = /^<!--[\s\S]*?book-page:\s*(\d+)[\s\S]*?-->$/
+const ANCHOR_OPEN = /^<a id="([^"]+)">$/
+
+function withProperties(node: MdNode, properties: Record<string, string>): MdNode {
+  return {
+    ...node,
+    data: { ...node.data, hProperties: { ...node.data?.hProperties, ...properties } },
+  }
+}
+
+/** The ids of a paragraph made only of `<a id="…"></a>` anchors, else null. */
+function anchorIds(node: MdNode): string[] | null {
+  if (node.type !== 'paragraph') return null
+  const ids: string[] = []
+  for (const child of node.children ?? []) {
+    if (child.type === 'html') {
+      const id = ANCHOR_OPEN.exec(child.value ?? '')?.[1]
+      if (id) ids.push(id)
+      else if (child.value !== '</a>') return null
+    } else if (child.type !== 'text' || (child.value ?? '').trim() !== '') {
+      return null
+    }
+  }
+  return ids.length > 0 ? ids : null
+}
+
+const pageNode = (page: string): MdNode => ({
+  type: 'paragraph',
+  data: {
+    hName: 'div',
+    hProperties: { className: ['book-page'], dataPage: page, ariaLabel: `Page ${page}` },
+  },
+  children: [{ type: 'text', value: page }],
+})
+
+const anchorNode = (id: string): MdNode => ({
+  type: 'paragraph',
+  data: { hName: 'span', hProperties: { className: ['book-anchor'], dataAnchor: id } },
+  children: [],
+})
+
+/** The root's children with markers, page numbers and anchors rewritten. */
+export function bookChildren(children: readonly MdNode[], skipBlock: string | null): MdNode[] {
+  const out: MdNode[] = []
+  let pending: string | null = null
+  for (const child of children) {
+    if (child.type === 'html') {
+      const value = (child.value ?? '').trim()
+      const marker = MARKER.exec(value)?.[1]
+      if (marker) {
+        pending = `b${marker}`
+        continue
+      }
+      const page = PAGE.exec(value)?.[1]
+      if (page) out.push(pageNode(page))
+      continue
+    }
+    const ids = anchorIds(child)
+    if (ids) {
+      out.push(...ids.map(anchorNode))
+      continue
+    }
+    const block = pending
+    pending = null
+    if (block !== null && block === skipBlock) continue
+    out.push(block ? withProperties(child, { dataBlock: block }) : child)
+  }
+  return out
+}
+
+export function remarkBook(options?: { skipBlock?: string | null }) {
+  const skipBlock = options?.skipBlock ?? null
+  return (tree: unknown): void => {
+    if (isMdNode(tree) && tree.children) tree.children = bookChildren(tree.children, skipBlock)
+  }
+}
+
+/** The blocks of a reading-copy file, each with its id and text, in order. */
+export function markedBlocks(text: string): { id: string; text: string }[] {
+  const blocks: { id: string; text: string }[] = []
+  let current: { id: string; lines: string[] } | null = null
+  const close = () => {
+    if (current) blocks.push({ id: current.id, text: current.lines.join('\n').trimEnd() })
+    current = null
+  }
+  for (const line of text.split('\n')) {
+    const id = MARKER.exec(line)?.[1]
+    if (id) {
+      close()
+      current = { id: `b${id}`, lines: [] }
+    } else if (current && (/^<a id="/.test(line) || /^<!--/.test(line))) {
+      close()
+    } else if (current) {
+      current.lines.push(line)
+    }
+  }
+  close()
+  return blocks
+}
+
+/**
+ * The chapter's front matter as its contents page shows it: the transcription's source note
+ * apart, and the opening paragraphs without the title or the transcription's own contents list.
+ */
+export function frontParts(text: string): { note: string | null; intro: string } {
+  let note: string | null = null
+  const intro: string[] = []
+  let inContents = false
+  for (const block of markedBlocks(text)) {
+    if (/^# /.test(block.text)) continue
+    if (/^## /.test(block.text)) {
+      inContents = /^## +contents\s*$/i.test(block.text)
+      if (inContents) continue
+    }
+    if (inContents && /^\s*[-*+] /.test(block.text)) continue
+    inContents = false
+    if (note === null && intro.length === 0 && block.text.startsWith('>')) {
+      note = block.text
+      continue
+    }
+    intro.push(block.text)
+  }
+  return { note, intro: intro.join('\n\n') }
+}
+
+/** `ch06/01-disks-and-disk-partitions.md` → `disks-and-disk-partitions`; the front is null. */
+export function sectionSlug(file: string): string | null {
+  const m = /^ch\d+\/(\d+)-([a-z0-9-]+)\.md$/.exec(file)
+  return m?.[2] && m[1] !== '00' ? m[2] : null
+}
+
+/** Where a ref lands in the Reader when it names a book's file. */
+export type BookTarget = {
+  bookId: string
+  chapter: string | null
+  section: string | null
+  at: BookAt | null
+}
+
+const REF = /^([a-z0-9][a-z0-9-]*):([^#]*)(?:#(?:L([1-9]\d*)(?:-L?([1-9]\d*))?|(b[0-9a-f]{6,})))?$/
+
+export function bookTarget(ref: string, bookIds: ReadonlySet<string>): BookTarget | null {
+  const m = REF.exec(ref.trim())
+  if (!m) return null
+  const [, bookId, path = '', start, end, block] = m
+  if (!bookId || !bookIds.has(bookId)) return null
+  const chapter = /^(ch\d+)(?:\/|$)/.exec(path)?.[1] ?? null
+  const section = sectionSlug(path)
+  let at: BookAt | null = null
+  if (section && block) at = { block }
+  if (section && start) {
+    const lines: LineSpan = { start: Number(start), end: end ? Number(end) : Number(start) }
+    if (lines.end >= lines.start) at = { lines }
+  }
+  return { bookId, chapter, section, at }
+}
+
+/** A figure link in a section, as a path inside the book; null when it leaves the book. */
+export function figurePath(sectionFile: string, src: string): string | null {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('/') || src.startsWith('#')) return null
+  const parts = sectionFile.split('/').slice(0, -1)
+  let decoded: string
+  try {
+    decoded = decodeURI(src.split(/[?#]/)[0] ?? '')
+  } catch {
+    return null
+  }
+  for (const segment of decoded.split('/')) {
+    if (segment === '' || segment === '.') continue
+    if (segment === '..') {
+      if (parts.length === 0) return null
+      parts.pop()
+    } else parts.push(segment)
+  }
+  return parts[0] === 'assets' ? parts.join('/') : null
+}
+
+/** The section of a chapter that holds an `<a id>` anchor. */
+export function anchorSection(chapter: BookChapterDto, anchor: string): BookSectionDto | null {
+  return chapter.sections.find((s) => s.anchors.includes(anchor)) ?? null
+}
+
+/** `Chapter 6: Overview of Filesystems` → number `6` and the rest; other titles stay whole. */
+export function chapterLabel(title: string): { number: string | null; title: string } {
+  const m = /^chapter\s+(\d+)\s*[:.–-]\s*(.+)$/i.exec(title.trim())
+  return m?.[1] && m[2] ? { number: m[1], title: m[2] } : { number: null, title }
+}
+
+/** The browser's reading progress key for one chapter of a book. */
+export function bookProgressId(bookId: string, chapter: string): string {
+  return `book:${bookId}:${chapter}`
+}

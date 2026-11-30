@@ -4,6 +4,7 @@ import type {
   ArtifactDto,
   ArtifactSummaryDto,
   AttemptDto,
+  BookDto,
   CreateNotebookRequest,
   CreateThreadRequest,
   FileDto,
@@ -139,6 +140,18 @@ export function deleteNotebook(id: string): Promise<void> {
 
 export function getStatus(notebookId: string, signal?: AbortSignal): Promise<StatusDto> {
   return requestJson<StatusDto>(inNotebook(notebookId, '/status'), { signal })
+}
+
+export function getBook(notebookId: string, id: string, signal?: AbortSignal): Promise<BookDto> {
+  return requestJson<BookDto>(inNotebook(notebookId, `/books/${encodeURIComponent(id)}`), {
+    signal,
+  })
+}
+
+/** The URL of a figure in a book, by its path inside the book (`assets/ch06/figure-6-1.png`). */
+export function bookFigureUrl(notebookId: string, bookId: string, path: string): string {
+  const encoded = path.split('/').map(encodeURIComponent).join('/')
+  return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/${encoded}`)
 }
 
 export function getGuide(id: string, signal?: AbortSignal): Promise<GuideDto> {

@@ -78,6 +78,10 @@ export function sourceDetailParts(source: SourceDto): string[] {
     return head ? [branch, head] : [branch]
   }
   if (source.kind === 'file') return [source.file ? formatBytes(source.file.bytes) : 'uploaded']
+  if (source.kind === 'book') {
+    const chapters = source.book?.chapters.length ?? 0
+    return [chapters === 1 ? '1 chapter' : `${chapters} chapters`]
+  }
   if (source.kind === 'guide') {
     const sections = source.guide?.sections ?? 0
     return [sections === 1 ? '1 section' : `${sections} sections`]
@@ -99,6 +103,7 @@ export function fileSourceRef(source: SourceDto): string | null {
 export function sourceKindLabel(source: SourceDto): string {
   if (source.kind === 'git') return 'Git repository'
   if (source.kind === 'guide') return 'Guide'
+  if (source.kind === 'book') return 'Book'
   return source.kind === 'file' ? 'Uploaded file' : 'Folder'
 }
 

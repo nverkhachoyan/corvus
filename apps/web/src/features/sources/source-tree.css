@@ -82,8 +82,19 @@
     white-space: nowrap;
   }
 
-  .source-node[data-kind="guide"] .source-row-icon {
+  .source-node[data-kind="guide"] .source-row-icon,
+  .source-node[data-kind="book"] .source-row-icon {
     color: var(--primary);
+  }
+
+  /* A collapsed book whose chapter is open in the Reader. */
+  .book-row-reading {
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    margin: 0 4px 0 auto;
+    border-radius: var(--radius-pill);
+    background: var(--primary);
   }
 
   /* An uploaded file has nothing to expand: keep its icon in line with the others. */
@@ -211,5 +222,34 @@
   .tree-state .state-line {
     margin: 0;
     font-size: var(--text-sm);
+  }
+
+  /* A book's chapter: its number, then its title, which gives way first. */
+  .book-chapter-row-num {
+    flex-shrink: 0;
+    min-width: 18px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    text-align: right;
+  }
+
+  .book-chapter-row-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: var(--text-sm);
+  }
+
+  @media (pointer: coarse) {
+    .book-chapter-row-title {
+      font-size: var(--text-md);
+    }
+  }
+
+  .tree-row[data-active="true"] .book-chapter-row-num,
+  .tree-row[data-active="true"] .book-chapter-row-title {
+    color: var(--primary);
+    font-weight: 500;
   }
 }

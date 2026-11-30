@@ -126,7 +126,7 @@ ingest comes after.
       milestone
 - [x] Slice 1: `corvus book add` for chapter 6 (split, markers, round-trip
       check); the `book` kind and its migration; `/api/books/:id`
-- [ ] Slice 1: the Reader reads a book section (markers hidden, figures,
+- [x] Slice 1: the Reader reads a book section (markers hidden, figures,
       page numbers, links to anchors in other sections) at the new route; the
       rail row expands to chapters
 - [ ] Slice 1: the `asides` table, `corvus aside add|list|remove`, asides
