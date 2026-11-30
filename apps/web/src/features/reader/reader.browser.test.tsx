@@ -94,6 +94,7 @@ function install() {
         files: 3,
         watching: false,
         guide: { title: GUIDE.title, sections: 2 },
+        book: null,
       }),
     ],
     threads: [makeThread({ id: 't1', title: 'Guide chat' })],

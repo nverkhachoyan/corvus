@@ -124,7 +124,7 @@ ingest comes after.
 
 - [ ] ADR-0013 accepted (ADR-0008 superseded, ADR-0012 amended) and this
       milestone
-- [ ] Slice 1: `corvus book add` for chapter 6 (split, markers, round-trip
+- [x] Slice 1: `corvus book add` for chapter 6 (split, markers, round-trip
       check); the `book` kind and its migration; `/api/books/:id`
 - [ ] Slice 1: the Reader reads a book section (markers hidden, figures,
       page numbers, links to anchors in other sections) at the new route; the

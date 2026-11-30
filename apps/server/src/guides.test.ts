@@ -176,6 +176,7 @@ describe('addGuide', () => {
     await deleteSource(db, 'ch06-guide', {
       uploadsDir: join(guidesDir, '..', 'uploads'),
       guidesDir,
+      booksDir: join(guidesDir, '..', 'books'),
     })
     expect(existsSync(join(guidesDir, 'ch06-guide'))).toBe(false)
   })

@@ -58,9 +58,10 @@ export type SourceDto = {
   id: string
   /**
    * `file` is an uploaded file: Corvus keeps a copy, and `file` names it. `guide` is a guide
-   * Corvus keeps, a folder of Markdown sections (ADR-0008).
+   * Corvus keeps, a folder of Markdown sections (ADR-0008). `book` is a book Corvus keeps: a
+   * transcription split into sections, never rewritten (ADR-0013).
    */
-  kind: 'git' | 'folder' | 'file' | 'guide'
+  kind: 'git' | 'folder' | 'file' | 'guide' | 'book'
   rootPath: string
   roles: { glob: string; role: Role }[]
   ignore: string[]
@@ -81,6 +82,8 @@ export type SourceDto = {
   file: { path: string; bytes: number } | null
   /** A `guide` source's title and section count, from its `guide.yaml`. */
   guide: { title: string; sections: number } | null
+  /** A `book` source's title and chapters, from its `book.yaml`. */
+  book: { title: string; chapters: { id: string; title: string }[] } | null
   watching: boolean
 }
 
@@ -118,6 +121,39 @@ export type GuideDto = {
   /** Where the guide came from, e.g. an import from a companion site that runs its explorers. */
   origin: { kind: string; site: string | null } | null
   sections: GuideSectionDto[]
+}
+
+export type BookSectionDto = {
+  /** The section's file in the book, e.g. `ch06/01-disks-and-disk-partitions.md`. */
+  file: string
+  slug: string
+  title: string
+  /** The id of its heading's block, e.g. `b3c91e0`. */
+  block: string
+  /** Printed pages it covers, e.g. `248–250`. */
+  pages: string | null
+  /** The `<a id>` anchors in it, so `#anchor` links resolve to the right section. */
+  anchors: string[]
+}
+
+export type BookChapterDto = {
+  /** `ch06` */
+  id: string
+  title: string
+  /** The id of its title's block. */
+  block: string
+  pages: string | null
+  /** The front matter (title, source note, contents, opening paragraphs), not a section. */
+  front: string
+  sections: BookSectionDto[]
+}
+
+/** GET /api/notebooks/:nb/books/:id: a book Corvus keeps (ADR-0013), from its `book.yaml`. */
+export type BookDto = {
+  id: string
+  title: string
+  author: string
+  chapters: BookChapterDto[]
 }
 
 export type StatusDto = {

@@ -9,6 +9,7 @@ import type {
   ArtifactDto,
   ArtifactSummaryDto,
   AttemptDto,
+  BookDto,
   FileDto,
   IndexResultDto,
   ListDto,
@@ -22,11 +23,13 @@ import type {
   TurnStreamEvent,
 } from '@corvus/shared'
 import { afterEach, describe, expect, it } from 'vitest'
+import { buildBook } from '../books.ts'
 import { addMessage, createThread, getMessages, getThread } from '../chat/threads.ts'
 import { saveGenerated } from '../generators/index.ts'
 import { indexSource } from '../index/indexer.ts'
 import type { ChatEvent, ChatProvider, Detection, TurnInput } from '../providers/types.ts'
 import { addSource, loadSource } from '../registry.ts'
+import { writeBook } from '../sources/index.ts'
 import { openMemoryDb } from '../store/index.ts'
 import type { Watcher } from '../watch/index.ts'
 import { createApp } from './app.ts'
@@ -304,6 +307,65 @@ describe('HTTP API (app.ts)', () => {
     const del = await app.request('/api/sources/ch6-notes', { method: 'DELETE' })
     expect(del.status).toBe(200)
     expect(existsSync(join(uploadsDir, 'ch6-notes'))).toBe(false)
+    db.close()
+  })
+
+  it('serves a book with its chapters, lists it as a source and deletes its folder on remove', async () => {
+    const db = openMemoryDb()
+    const dataDir = await makeTempDir('corvus-books-')
+    const booksDir = join(dataDir, 'books')
+    const text =
+      '# Chapter 6: Files\n\nIntro.\n\n## Disks\n\nPlatters.\n\n## Structure\n\nGroups.\n'
+    const built = buildBook({
+      chapter: '06',
+      transcription: { chapterFile: '06-files.md', text, bytes: Buffer.from(text), figures: [] },
+      title: 'A Book',
+      author: 'An Author',
+      origin: { kind: 'transcription', folder: null },
+    })
+    expect(built.errors).toEqual([])
+    const root = await writeBook(booksDir, 'the-book', built.files)
+    await indexSource(
+      db,
+      await addSource(db, { id: 'the-book', notebookId: 'default', kind: 'book', rootPath: root }),
+    )
+    const startedWatchers: string[] = []
+    const app = createApp({
+      db,
+      providers: [],
+      watchers: new Map(),
+      startWatcher: async (id) => {
+        startedWatchers.push(id)
+      },
+      booksDir,
+    })
+
+    const res = await app.request('/api/notebooks/default/books/the-book')
+    expect(res.status).toBe(200)
+    const book = (await res.json()) as BookDto
+    expect(book.title).toBe('A Book')
+    expect(book.chapters[0]?.sections.map((s) => s.file)).toEqual([
+      'ch06/01-disks.md',
+      'ch06/02-structure.md',
+    ])
+    expect((await app.request('/api/notebooks/default/books/nope')).status).toBe(404)
+    expect((await app.request('/api/notebooks/other/books/the-book')).status).toBe(404)
+
+    const sources = (await (
+      await app.request('/api/notebooks/default/sources')
+    ).json()) as SourceDto[]
+    const dto = sources.find((s) => s.id === 'the-book')
+    expect(dto?.kind).toBe('book')
+    expect(dto?.book).toEqual({
+      title: 'A Book',
+      chapters: [{ id: 'ch06', title: 'Chapter 6: Files' }],
+    })
+    expect(dto?.roles).toEqual([{ glob: 'ch*/*.md', role: 'reference' }])
+    expect(dto?.files).toBe(3)
+
+    const del = await app.request('/api/sources/the-book', { method: 'DELETE' })
+    expect(del.status).toBe(200)
+    expect(existsSync(root)).toBe(false)
     db.close()
   })
 

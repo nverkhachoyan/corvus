@@ -1,0 +1,313 @@
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  addBook,
+  assignBlockIds,
+  buildBook,
+  markBlocks,
+  readBook,
+  scanBlocks,
+  slugify,
+  splitChapter,
+  splitLines,
+  stripMarkers,
+} from './books.ts'
+import { search } from './index/index.ts'
+import { deleteSource, getSource, loadSource } from './registry.ts'
+import { openMemoryDb } from './store/index.ts'
+
+const dirs: string[] = []
+async function tempDir(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'corvus-book-'))
+  dirs.push(dir)
+  return dir
+}
+
+afterEach(async () => {
+  await Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true })))
+})
+
+/** A small chapter laid out like the study repo's transcriptions. */
+const CHAPTER = [
+  '# Chapter 6: Filesystems',
+  '',
+  '> Source transcription. Printed pages 247–250.',
+  '',
+  '## Contents',
+  '',
+  '- [Disks](#disks) — p. 248',
+  '  - [Disk Geometry](#disk-geometry) — p. 248',
+  '- [Structure](#structure) — p. 249',
+  '',
+  '<a id="book-page-247"></a>',
+  '<!-- source: ch06.pdf | chapter-pdf-page: 1 | book-page: 247 -->',
+  '',
+  'In Chapter 1, we introduced files.',
+  '',
+  '<a id="book-page-248"></a>',
+  '<!-- source: ch06.pdf | chapter-pdf-page: 2 | book-page: 248 -->',
+  '',
+  '<a id="disks"></a>',
+  '',
+  '## Disks',
+  '',
+  'Files play a role.',
+  '',
+  '<a id="disk-geometry"></a>',
+  '',
+  '### Disk Geometry',
+  'A platter is a disk.',
+  '',
+  '![Figure 6-1: A surface](../assets/ch06/figure-6-1.png)',
+  '',
+  '- one',
+  '',
+  '- two',
+  '  continued',
+  '',
+  '```c',
+  'int x;',
+  '',
+  'int y;',
+  '```',
+  '',
+  'Files play a role.',
+  '',
+  '<a id="book-page-249"></a>',
+  '<!-- source: ch06.pdf | chapter-pdf-page: 3 | book-page: 249 -->',
+  '',
+  'Still disks, on the next page.',
+  '',
+  '<a id="structure"></a>',
+  '',
+  '## Structure',
+  '',
+  'See [Disks](#disks).',
+  '',
+  '<a id="book-page-250"></a>',
+  '<!-- source: ch06.pdf | chapter-pdf-page: 4 | book-page: 250 -->',
+  '',
+  '| a | b |',
+  '|---|---|',
+  '| 1 | 2 |',
+  '',
+].join('\n')
+
+describe('scanBlocks', () => {
+  it('reads headings, paragraphs, loose lists and fenced code as top-level blocks', () => {
+    const blocks = scanBlocks(splitLines(CHAPTER))
+    const kinds = blocks.map((b) => `${b.kind}:${b.text.split('\n')[0]}`)
+    expect(kinds).toEqual([
+      'heading:# Chapter 6: Filesystems',
+      'quote:> Source transcription. Printed pages 247–250.',
+      'heading:## Contents',
+      'list:- [Disks](#disks) — p. 248',
+      'other:In Chapter 1, we introduced files.',
+      'heading:## Disks',
+      'other:Files play a role.',
+      'heading:### Disk Geometry',
+      'other:A platter is a disk.',
+      'other:![Figure 6-1: A surface](../assets/ch06/figure-6-1.png)',
+      'list:- one',
+      'code:```c',
+      'other:Files play a role.',
+      'other:Still disks, on the next page.',
+      'heading:## Structure',
+      'other:See [Disks](#disks).',
+      'other:| a | b |',
+    ])
+    const code = blocks.find((b) => b.kind === 'code')
+    expect(code?.text).toBe('```c\nint x;\n\nint y;\n```\n')
+  })
+})
+
+describe('assignBlockIds', () => {
+  it('gives repeated text different ids and is stable for the same chapter', () => {
+    const blocks = scanBlocks(splitLines(CHAPTER))
+    const ids = assignBlockIds('ch06', blocks).map((b) => b.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(ids.every((id) => /^b[0-9a-f]{6}$/.test(id))).toBe(true)
+    expect(assignBlockIds('ch06', blocks).map((b) => b.id)).toEqual(ids)
+    expect(assignBlockIds('ch07', blocks).map((b) => b.id)).not.toEqual(ids)
+  })
+
+  it('lengthens every id while two collide', () => {
+    const many = Array.from({ length: 5000 }, (_, i) => `Paragraph ${i}.\n\n`).join('')
+    const ids = assignBlockIds('ch01', scanBlocks(splitLines(many))).map((b) => b.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(ids[0]?.length).toBeGreaterThan(7)
+  })
+
+  it('hashes text with whitespace normalized', () => {
+    const [a] = assignBlockIds('ch01', scanBlocks(splitLines('Some  text\nhere.\n')))
+    const [b] = assignBlockIds('ch01', scanBlocks(splitLines('Some text here.\n')))
+    expect(a?.hash).toBe(b?.hash)
+  })
+})
+
+describe('splitChapter', () => {
+  const split = splitChapter('ch06', CHAPTER)
+
+  it('keeps the title, contents and opening paragraphs as the front matter', () => {
+    expect(split.title).toBe('Chapter 6: Filesystems')
+    expect(split.pages).toBe('247–250')
+    expect(split.front.text).toContain('In Chapter 1, we introduced files.')
+    expect(split.front.text).not.toContain('book-page-248')
+    expect(split.block?.id).toBe(split.front.blocks[0]?.id)
+  })
+
+  it('starts each section at the anchors and page marker above its heading', () => {
+    expect(split.sections.map((s) => [s.slug, s.pages, s.heading?.title])).toEqual([
+      ['disks', '248–249', 'Disks'],
+      ['structure', '249–250', 'Structure'],
+    ])
+    expect(split.sections[0]?.text.startsWith('<a id="book-page-248"></a>\n')).toBe(true)
+    expect(split.sections[0]?.anchors).toEqual([
+      'book-page-248',
+      'disks',
+      'disk-geometry',
+      'book-page-249',
+    ])
+  })
+
+  it('falls back to a slug of the heading when no anchor names it', () => {
+    const s = splitChapter('ch01', '# T\n\n## The stat() Call\n\nText.\n')
+    expect(s.sections[0]?.slug).toBe('the-stat-call')
+    expect(slugify('The Kernel’s Filesystem Interface')).toBe('the-kernel-s-filesystem-interface')
+  })
+})
+
+describe('markBlocks and stripMarkers', () => {
+  it('puts a marker directly above each block and round-trips to the original', () => {
+    const split = splitChapter('ch06', CHAPTER)
+    const lines = splitLines(CHAPTER)
+    const parts = [split.front, ...split.sections]
+    const marked = parts.map((p) => markBlocks(lines, p))
+    expect(marked[1]).toContain(`<!-- b:${split.sections[0]?.heading?.id.slice(1)} -->\n## Disks\n`)
+    // No marker inside fenced code.
+    expect(marked[1]).toContain('int x;\n\nint y;')
+    expect(marked.map(stripMarkers).join('')).toBe(CHAPTER)
+  })
+
+  it('round-trips text without a final newline', () => {
+    const text = '# T\n\n## A\n\nLast line'
+    const split = splitChapter('ch01', text)
+    const lines = splitLines(text)
+    const joined = [split.front, ...split.sections].map((p) => stripMarkers(markBlocks(lines, p)))
+    expect(joined.join('')).toBe(text)
+  })
+})
+
+async function transcriptionFolder(chapter = CHAPTER): Promise<string> {
+  const folder = await tempDir()
+  await mkdir(join(folder, 'chapters'))
+  await mkdir(join(folder, 'assets', 'ch06'), { recursive: true })
+  await writeFile(join(folder, 'chapters', '06-filesystems.md'), chapter)
+  await writeFile(join(folder, 'assets', 'ch06', 'figure-6-1.png'), Buffer.from([0x89, 0, 1, 2]))
+  return folder
+}
+
+describe('buildBook', () => {
+  it('refuses a figure that the book does not have', async () => {
+    const built = buildBook({
+      chapter: '06',
+      transcription: {
+        chapterFile: '06-filesystems.md',
+        text: CHAPTER,
+        bytes: Buffer.from(CHAPTER),
+        figures: [],
+      },
+      title: 'Book',
+      author: 'Author',
+      origin: { kind: 'transcription', folder: null },
+    })
+    expect(built.errors).toEqual([
+      "ch06/01-disks.md: figure ../assets/ch06/figure-6-1.png isn't in the book",
+    ])
+  })
+
+  it('refuses a transcription whose own lines look like markers', () => {
+    const text = `${CHAPTER}<!-- b:abcdef -->\n`
+    const built = buildBook({
+      chapter: '06',
+      transcription: { chapterFile: 'x.md', text, bytes: Buffer.from(text), figures: [] },
+      title: 'Book',
+      author: 'Author',
+      origin: { kind: 'transcription', folder: null },
+    })
+    expect(built.errors).toContain("The reading copy doesn't join back to x.md byte for byte")
+  })
+})
+
+describe('addBook', () => {
+  it('writes, registers and indexes a book, and removing it deletes its folder', async () => {
+    const db = openMemoryDb()
+    const folder = await transcriptionFolder()
+    const booksDir = join(await tempDir(), 'books')
+    const result = await addBook(db, {
+      id: 'sysprog-book',
+      notebookId: 'default',
+      folder,
+      chapter: '06',
+      title: 'System Programming in Linux',
+      author: 'Stewart N. Weiss',
+      booksDir,
+    })
+    expect(result).toMatchObject({ chapter: 'ch06', sections: 2, figures: 1 })
+    expect(getSource(db, 'sysprog-book')?.kind).toBe('book')
+
+    const root = join(booksDir, 'sysprog-book')
+    expect(await readFile(join(root, 'original', '06-filesystems.md'), 'utf8')).toBe(CHAPTER)
+    expect(existsSync(join(root, 'assets', 'ch06', 'figure-6-1.png'))).toBe(true)
+
+    const book = await readBook(await loadSource(db, 'sysprog-book'))
+    expect(book).toMatchObject({
+      id: 'sysprog-book',
+      title: 'System Programming in Linux',
+      author: 'Stewart N. Weiss',
+      chapters: [
+        {
+          id: 'ch06',
+          title: 'Chapter 6: Filesystems',
+          pages: '247–250',
+          front: 'ch06/00-front.md',
+          sections: [
+            { file: 'ch06/01-disks.md', slug: 'disks', title: 'Disks', pages: '248–249' },
+            { file: 'ch06/02-structure.md', slug: 'structure', title: 'Structure' },
+          ],
+        },
+      ],
+    })
+
+    // The reading copy is indexed as reference; book.yaml and original/ aren't.
+    const paths = (await (await loadSource(db, 'sysprog-book')).list()).map((e) => e.path)
+    expect(paths).toEqual(['ch06/00-front.md', 'ch06/01-disks.md', 'ch06/02-structure.md'])
+    const hits = search(db, 'platter', { roles: ['reference'] })
+    expect(hits.map((h) => h.ref.split('#')[0])).toEqual(['sysprog-book:ch06/01-disks.md'])
+
+    await expect(
+      addBook(db, { id: 'sysprog-book', notebookId: 'default', folder, chapter: '06', booksDir }),
+    ).rejects.toThrow(/already exists/)
+
+    await deleteSource(db, 'sysprog-book', { uploadsDir: '', guidesDir: '', booksDir })
+    expect(existsSync(root)).toBe(false)
+  })
+
+  it('needs a title and author, a two-digit chapter and a chapter that exists', async () => {
+    const db = openMemoryDb()
+    const folder = await transcriptionFolder()
+    const booksDir = join(await tempDir(), 'books')
+    const base = { id: 'b', notebookId: 'default', folder, booksDir }
+    await expect(addBook(db, { ...base, chapter: '06' })).rejects.toThrow(/--title and --author/)
+    await expect(addBook(db, { ...base, chapter: '6', title: 't', author: 'a' })).rejects.toThrow(
+      /two digits/,
+    )
+    await expect(addBook(db, { ...base, chapter: '07', title: 't', author: 'a' })).rejects.toThrow(
+      /No chapter 07/,
+    )
+    expect(existsSync(booksDir)).toBe(false)
+  })
+})

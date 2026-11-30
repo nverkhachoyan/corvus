@@ -150,10 +150,13 @@ describe('notebooks', () => {
       { notebookId: os.id, threadId: goneThread.id, model: null },
     )
 
-    expect(await deleteNotebook(db, os.id, { uploadsDir, guidesDir })).toEqual([
-      'os-notes',
-      'os-upload',
-    ])
+    expect(
+      await deleteNotebook(db, os.id, {
+        uploadsDir,
+        guidesDir,
+        booksDir: join(guidesDir, '..', 'books'),
+      }),
+    ).toEqual(['os-notes', 'os-upload'])
     expect(getNotebook(db, os.id)).toBeNull()
     expect(getThread(db, goneThread.id)).toBeNull()
     expect(listArtifacts(db, os.id)).toEqual([])
@@ -163,6 +166,12 @@ describe('notebooks', () => {
 
     expect(listThreads(db, 'default').map((t) => t.id)).toEqual([keptThread.id])
     expect(listSources(db, 'default').map((s) => s.id)).toEqual(['notes'])
-    expect(await deleteNotebook(db, os.id, { uploadsDir, guidesDir })).toBeNull()
+    expect(
+      await deleteNotebook(db, os.id, {
+        uploadsDir,
+        guidesDir,
+        booksDir: join(guidesDir, '..', 'books'),
+      }),
+    ).toBeNull()
   })
 })

@@ -7,6 +7,7 @@ import type {
   ArtifactDto,
   ArtifactSummaryDto,
   AttemptDto,
+  BookDto,
   CreateNotebookRequest,
   CreateThreadRequest,
   FileDto,
@@ -34,6 +35,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
+import { readBook } from '../books.ts'
 import type { Message, Thread } from '../chat/threads.ts'
 import {
   createThread,
@@ -67,6 +69,7 @@ import {
   loadSource,
   removeSource,
 } from '../registry.ts'
+import { BOOK_ROLES } from '../sources/books.ts'
 import { isEnoent } from '../sources/files.ts'
 import { GUIDE_ROLES } from '../sources/guides.ts'
 import { parseRef } from '../sources/refs.ts'
@@ -85,6 +88,8 @@ export type AppDependencies = {
   uploadsDir?: string
   /** Where guides Corvus keeps live (ADR-0008); removing a guide deletes its folder. */
   guidesDir?: string
+  /** Where books Corvus keeps live (ADR-0013); removing a book deletes its folder. */
+  booksDir?: string
   webDist?: string
   /** Running chat turns; pass one to cancel them on shutdown. */
   turns?: TurnRegistry
@@ -283,11 +288,29 @@ export function createApp(deps: AppDependencies): Hono {
       }
     }
 
+    let bookInfo: SourceDto['book'] = null
+    if (record.kind === 'book') {
+      try {
+        const book = await readBook(await loadSource(deps.db, record.id))
+        bookInfo = {
+          title: book.title,
+          chapters: book.chapters.map((ch) => ({ id: ch.id, title: ch.title })),
+        }
+      } catch {
+        bookInfo = null
+      }
+    }
+
     return {
       id: record.id,
       kind: record.kind,
       rootPath: record.rootPath,
-      roles: record.kind === 'guide' ? GUIDE_ROLES : (record.config.roles ?? []),
+      roles:
+        record.kind === 'guide'
+          ? GUIDE_ROLES
+          : record.kind === 'book'
+            ? BOOK_ROLES
+            : (record.config.roles ?? []),
       ignore: record.config.ignore ?? [],
       lastIndexedAt: record.lastIndexedAt,
       files,
@@ -295,6 +318,7 @@ export function createApp(deps: AppDependencies): Hono {
       git: gitInfo,
       file: fileInfo,
       guide: guideInfo,
+      book: bookInfo,
       watching: deps.watchers.has(record.id),
     }
   }
@@ -384,6 +408,9 @@ export function createApp(deps: AppDependencies): Hono {
     if (sources.some((s) => s.kind === 'guide') && !deps.guidesDir) {
       return c.json({ error: 'Guides are not available on this server' }, 503)
     }
+    if (sources.some((s) => s.kind === 'book') && !deps.booksDir) {
+      return c.json({ error: 'Books are not available on this server' }, 503)
+    }
     for (const thread of deps.db
       .prepare('SELECT id FROM threads WHERE notebook_id = ?')
       .all(notebook.id)) {
@@ -400,6 +427,7 @@ export function createApp(deps: AppDependencies): Hono {
       await deleteNotebook(deps.db, notebook.id, {
         uploadsDir: deps.uploadsDir ?? '',
         guidesDir: deps.guidesDir ?? '',
+        booksDir: deps.booksDir ?? '',
       })
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
@@ -612,10 +640,14 @@ export function createApp(deps: AppDependencies): Hono {
     if (record.kind === 'guide' && !deps.guidesDir) {
       return c.json({ error: 'Guides are not available on this server' }, 503)
     }
+    if (record.kind === 'book' && !deps.booksDir) {
+      return c.json({ error: 'Books are not available on this server' }, 503)
+    }
     try {
       await deleteSource(deps.db, id, {
         uploadsDir: deps.uploadsDir ?? '',
         guidesDir: deps.guidesDir ?? '',
+        booksDir: deps.booksDir ?? '',
       })
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
@@ -658,6 +690,22 @@ export function createApp(deps: AppDependencies): Hono {
     try {
       const guide: GuideDto = await readGuide(await loadSource(deps.db, id))
       return c.json(guide)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
+    }
+  })
+
+  app.get('/api/notebooks/:notebookId/books/:id', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    try {
+      const book: BookDto = await readBook(await loadSource(deps.db, id))
+      return c.json(book)
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
     }

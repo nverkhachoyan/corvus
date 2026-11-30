@@ -1,3 +1,13 @@
+export {
+  BOOK_IGNORE,
+  BOOK_ROLES,
+  type BookFile,
+  booksDirFor,
+  checkBookFiles,
+  createBookSource,
+  removeBook,
+  writeBook,
+} from './books.ts'
 export { createFolderSource } from './folder.ts'
 export { createGitSource } from './git.ts'
 export {

@@ -58,6 +58,7 @@ const SOURCE: SourceDto = {
   git: null,
   file: null,
   guide: null,
+  book: null,
   watching: true,
 }
 

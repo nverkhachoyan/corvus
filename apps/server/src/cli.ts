@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline'
 import type { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { addBook } from './books.ts'
 import { createThread, getThread, listThreads, updateThread } from './chat/threads.ts'
 import { runChatTurn } from './chat/turn.ts'
 import { loadConfig } from './config.ts'
@@ -32,6 +33,7 @@ import {
   listSources,
   loadSource,
 } from './registry.ts'
+import { booksDirFor } from './sources/books.ts'
 import { guidesDirFor } from './sources/guides.ts'
 import { parseRef } from './sources/refs.ts'
 import type { Ref, Role, SourceConfig } from './sources/types.ts'
@@ -60,6 +62,7 @@ Commands:
   source list
   source remove <id>
   guide add <id> <folder> [--replace]
+  book add <id> <folder> --chapter <NN> [--title <t>] [--author <a>] [--replace]
   index [<id>]
   search <query...> [--source <id>]... [--role <role>]... [--limit <n>]
   read <ref>
@@ -287,6 +290,7 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
         const removed = await deleteSource(db, id, {
           uploadsDir: uploadsDirFor(dataDir),
           guidesDir: guidesDirFor(dataDir),
+          booksDir: booksDirFor(dataDir),
         })
         if (!removed) {
           io.err(`Unknown source: ${id}`)
@@ -301,6 +305,58 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
 
     io.err(USAGE)
     return 2
+  }
+
+  if (command === 'book') {
+    const bookUsage =
+      'Usage: corvus book add <id> <folder> --chapter <NN> [--title <t>] [--author <a>] [--replace]'
+    if (argv[1] !== 'add') {
+      io.err(bookUsage)
+      return 2
+    }
+    const options = {
+      chapter: { type: 'string' },
+      title: { type: 'string' },
+      author: { type: 'string' },
+      replace: { type: 'boolean' },
+    } as const
+    let parsed: ReturnType<typeof parseArgs<{ options: typeof options; allowPositionals: true }>>
+    try {
+      parsed = parseArgs({ args: argv.slice(2), options, allowPositionals: true })
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 2
+    }
+    const [id, folder] = parsed.positionals
+    const chapter = parsed.values.chapter
+    if (parsed.positionals.length !== 2 || !id || !folder || !chapter) {
+      io.err(bookUsage)
+      return 2
+    }
+    const notebookId = notebook()
+    if (!notebookId) return 1
+    try {
+      const dataDir = io.dataDir ?? loadConfig().dataDir
+      const result = await addBook(db, {
+        id,
+        notebookId,
+        folder: resolve(folder),
+        chapter,
+        title: parsed.values.title,
+        author: parsed.values.author,
+        booksDir: booksDirFor(dataDir),
+        replace: parsed.values.replace === true,
+      })
+      io.out(
+        `Added book ${result.id} ${result.chapter}: ${result.sections} sections, ` +
+          `${result.blocks} blocks, ${result.figures} figures, ${result.index.chunks} chunks ` +
+          `indexed (${result.root})`,
+      )
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+    return 0
   }
 
   if (command === 'guide') {
@@ -1081,6 +1137,7 @@ async function runNotebook(args: string[], db: DatabaseSync, io: CliIo): Promise
       const removed = await deleteNotebook(db, id, {
         uploadsDir: uploadsDirFor(dataDir),
         guidesDir: guidesDirFor(dataDir),
+        booksDir: booksDirFor(dataDir),
       })
       if (!removed) {
         io.err(`Unknown notebook: ${id}`)
