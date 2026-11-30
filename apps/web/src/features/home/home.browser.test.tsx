@@ -30,9 +30,9 @@ describe('Home', () => {
     await screen.getByRole('button', { name: 'Create' }).click()
 
     await expect.poll(() => window.location.hash).toBe('#/n/operating-systems/chat')
-    expect(api.calls.some((c) => c.pathname === '/api/notebooks/operating-systems/status')).toBe(
-      true,
-    )
+    await expect
+      .poll(() => api.calls.some((c) => c.pathname === '/api/notebooks/operating-systems/status'))
+      .toBe(true)
 
     await screen.getByRole('button', { name: 'Open navigation' }).click()
     await screen.getByRole('link', { name: /All notebooks \(in Operating systems\)/ }).click()

@@ -235,12 +235,16 @@ the rail in place of the tree, and a right panel holds the **Library**. See
 [ADR-0005](adrs/0005-sources-rail-thread-switcher.md),
 [ADR-0007](adrs/0007-files-open-in-the-rail.md),
 [ADR-0008](adrs/0008-guides-corvus-keeps.md),
-[ADR-0009](adrs/0009-tanstack-router.md) and
-[ADR-0010](adrs/0010-notebooks.md).
+[ADR-0009](adrs/0009-tanstack-router.md),
+[ADR-0010](adrs/0010-notebooks.md) and
+[ADR-0011](adrs/0011-file-based-routes.md).
 
 - **Folders (`apps/web/src/`):**
-  - `app/` — `App.tsx` (providers only), `router.tsx` (the TanStack Router
-    route tree), `NotebookShell.tsx` and `Shell.tsx` (a notebook's layout),
+  - `routes/` — one file per route, from which `@tanstack/router-plugin`
+    generates `routeTree.gen.ts` ([ADR-0011](adrs/0011-file-based-routes.md)).
+    Each route's component loads on demand.
+  - `app/` — `App.tsx` (providers only), `router.tsx` (creates the router with
+    hash history), `NotebookShell.tsx` and `Shell.tsx` (a notebook's layout),
     `Rail.tsx`, `TopBar.tsx`, `DialogHost.tsx`, `ConfirmHost.tsx`, `queryClient.ts`, `breakpoints.ts`, and the single global
     shortcut listener (`useShortcuts.ts`, `shortcuts.logic.ts`).
   - `api/` — `client.ts`, `sse.ts`, key factory (`keys.ts`), and TanStack Query

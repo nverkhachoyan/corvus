@@ -1,3 +1,4 @@
+import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
@@ -5,7 +6,11 @@ import { defineConfig } from 'vite'
 const apiPort = process.env.CORVUS_PORT ?? '4321'
 
 export default defineConfig({
-  plugins: [react()],
+  // The router plugin generates src/routeTree.gen.ts from src/routes/ and must run before react().
+  plugins: [
+    tanstackRouter({ target: 'react', autoCodeSplitting: true, addExtensions: true }),
+    react(),
+  ],
   server: {
     // Same loopback binding as `corvus serve`; a fixed port so an SSH tunnel stays valid.
     host: '127.0.0.1',
