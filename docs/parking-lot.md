@@ -48,5 +48,3 @@ ideas at the bottom of the right section with one line on why they matter.
   for canvas explorers, so only if the progress line proves too little (§4).
 - `corvus.fitCanvas` for canvas and three.js sizing, if evals show blurry or
   mis-sized canvases (§6).
-- Kit: a label used as a column (text above its slider) keeps its name and
-  value centred and joined ("Platters4"); stretch them in a column label.

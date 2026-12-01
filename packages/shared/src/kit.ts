@@ -7,11 +7,14 @@
  * A change to what's served goes to a new version; stored explorers keep loading theirs.
  */
 
-/** v2: canvases let vertical swipes scroll the chat unless they have class "drag". */
-export const KIT_VERSION = 'v2'
+/**
+ * v2: canvases let vertical swipes scroll the chat unless they have class "drag".
+ * v3: a span or div in a label spans its cross axis, so a column label's name/value row spreads.
+ */
+export const KIT_VERSION = 'v3'
 
 /** Every kit version still served. A stored explorer loads the one it was written against. */
-export const KIT_VERSIONS: readonly string[] = ['v1', 'v2']
+export const KIT_VERSIONS: readonly string[] = ['v1', 'v2', 'v3']
 
 export type KitModule = {
   /** The import specifier; one ending in `/` maps a folder. */

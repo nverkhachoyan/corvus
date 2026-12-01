@@ -251,7 +251,8 @@ The agent answers with an interactive page it writes on the spot
   every version in `KIT_VERSIONS` is built, each with its own
   `apps/web/kit/<version>/corvus.css` (v2: canvases pass vertical swipes to
   the chat unless they have class `drag`, sliders stay 44px tall in a stacked
-  label, and `<b>`/`<strong>` are 600).
+  label, and `<b>`/`<strong>` are 600; v3: in a label made a column, a span or
+  div and the slider span the label, so a name/value row spreads out).
 - **Sandbox:** `<iframe sandbox="allow-scripts" srcdoc>` without
   `allow-same-origin`. `wrap()` (`features/chat/explorer/explorerFrame.logic.ts`)
   puts a CSP (`default-src 'none'`, scripts, styles and fonts from the kit

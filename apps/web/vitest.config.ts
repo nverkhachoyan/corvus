@@ -38,13 +38,14 @@ export default defineConfig({
         },
       },
       {
-        // Whether a wheel over an explorer reaches the chat depends on the engine (ADR-0015).
+        // Wheel input over an explorer and kit layout depend on the engine (ADR-0015).
         plugins: [react(), kitCors()],
         test: {
           name: 'browser-firefox',
           include: [
             'src/features/chat/explorer/explorerScroll.browser.test.tsx',
             'src/features/chat/explorer/explorerLifecycle.browser.test.tsx',
+            'src/features/chat/explorer/kitCss.browser.test.tsx',
           ],
           setupFiles: ['src/test/browserSetup.ts'],
           browser: {
