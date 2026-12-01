@@ -179,7 +179,12 @@ export function ChatView() {
             ),
           )}
           {hasLiveDraft && (
-            <LiveAnswer turnState={turn.state} sourceIds={sourceIds} onSelectRef={onSelectRef} />
+            <LiveAnswer
+              turnState={turn.state}
+              threadId={threadId}
+              sourceIds={sourceIds}
+              onSelectRef={onSelectRef}
+            />
           )}
           <div ref={endRef} />
         </div>

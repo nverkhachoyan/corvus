@@ -2,6 +2,7 @@ import { expandBareRanges } from '../../lib/refs.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { ArtifactLinks } from './ArtifactLinks.tsx'
+import { ChatExplorers } from './explorer/ExplorerFrame.tsx'
 import { ToolCalls } from './ToolCalls.tsx'
 import {
   isTurnStreaming,
@@ -13,10 +14,13 @@ import {
 
 export function LiveAnswer({
   turnState,
+  threadId,
   sourceIds,
   onSelectRef,
 }: {
   turnState: TurnState
+  /** The running turn's thread; its explorers report how they rendered to it. */
+  threadId: string | null
   sourceIds: readonly string[]
   onSelectRef: (ref: string) => void
 }) {
@@ -39,6 +43,13 @@ export function LiveAnswer({
             onSelectRef={onSelectRef}
           />
         )}
+
+        <ChatExplorers
+          events={liveEvents}
+          liveThreadId={streaming ? threadId : null}
+          sourceIds={sourceIds}
+          onSelectRef={onSelectRef}
+        />
 
         <ArtifactLinks events={liveEvents} />
 

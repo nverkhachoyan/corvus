@@ -1,0 +1,67 @@
+@layer features {
+  .chat-explorers {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 12px 0;
+  }
+
+  .chat-explorer {
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+  }
+
+  .chat-explorer-title {
+    padding: 10px 12px 0;
+    font-size: var(--text-base);
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .chat-explorer-frame {
+    display: block;
+    width: 100%;
+    border: 0;
+    background: var(--surface);
+    color-scheme: normal;
+  }
+
+  .chat-explorer-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-3);
+    font-size: var(--text-md);
+  }
+
+  .chat-explorer-caption {
+    padding: 8px 12px 10px;
+    border-top: 1px solid var(--line);
+    font-size: var(--text-md);
+    color: var(--ink-2);
+  }
+
+  .chat-explorer-caption p {
+    margin: 0;
+  }
+
+  .chat-explorer-note {
+    margin: 0;
+    padding: 0 12px 10px;
+    font-size: var(--text-sm);
+    color: var(--ink-3);
+  }
+
+  .chat-explorer-note--error {
+    color: var(--danger);
+  }
+
+  .chat-explorer-failed {
+    margin: 0;
+    font-size: var(--text-md);
+    color: var(--ink-3);
+  }
+}

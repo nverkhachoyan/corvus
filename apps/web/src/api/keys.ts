@@ -10,6 +10,7 @@ export const queryKeys = {
   artifactLists: ['artifacts', 'list'] as const,
   artifacts: (notebookId: string) => ['artifacts', 'list', notebookId] as const,
   artifact: (id: string) => ['artifacts', id] as const,
+  explorer: (id: string) => ['explorers', id] as const,
   file: (baseRef: string) => ['file', baseRef] as const,
   directory: (ref: string) => ['directory', ref] as const,
   search: (notebookId: string, query: string) => ['search', notebookId, query] as const,

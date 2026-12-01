@@ -5,6 +5,7 @@ import { useDialogsStore } from '../../state/dialogs.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { ArtifactLinks } from './ArtifactLinks.tsx'
+import { ChatExplorers } from './explorer/ExplorerFrame.tsx'
 import { AssistantMessageActions } from './MessageActions.tsx'
 import { ToolCalls } from './ToolCalls.tsx'
 
@@ -71,6 +72,12 @@ export function AssistantMessage({
         ) : (
           <p className="text-muted">No text in this answer.</p>
         )}
+        <ChatExplorers
+          events={message.events}
+          liveThreadId={null}
+          sourceIds={sourceIds}
+          onSelectRef={onSelectRef}
+        />
         <ArtifactLinks events={message.events} />
         <AssistantMessageActions
           content={message.content}

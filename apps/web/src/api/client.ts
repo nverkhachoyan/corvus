@@ -8,6 +8,8 @@ import type {
   BookDto,
   CreateNotebookRequest,
   CreateThreadRequest,
+  ExplorerDto,
+  ExplorerReportRequest,
   FileDto,
   IndexResultDto,
   ListDto,
@@ -289,6 +291,27 @@ export function deleteArtifact(id: string): Promise<void> {
 export function submitAttempt(id: string, body: SubmitAttemptRequest): Promise<AttemptDto> {
   return requestJson<AttemptDto>(`/api/artifacts/${encodeURIComponent(id)}/attempts`, {
     method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function getExplorer(id: string, signal?: AbortSignal): Promise<ExplorerDto> {
+  return requestJson<ExplorerDto>(`/api/explorers/${encodeURIComponent(id)}`, { signal })
+}
+
+export function saveExplorerState(id: string, state: unknown): Promise<void> {
+  return requestVoid(`/api/explorers/${encodeURIComponent(id)}/state`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ state }),
+    keepalive: true,
+  })
+}
+
+export function reportExplorer(threadId: string, body: ExplorerReportRequest): Promise<void> {
+  return requestVoid(`/api/threads/${encodeURIComponent(threadId)}/explorer-reports`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
 }

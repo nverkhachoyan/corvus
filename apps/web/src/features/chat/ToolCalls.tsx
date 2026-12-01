@@ -36,6 +36,9 @@ function formatToolCall(rawName: string, input: unknown): string {
     if (name === 'recent_changes') {
       return typeof input.source === 'string' ? `recent_changes ${input.source}` : 'recent_changes'
     }
+    if (name === 'render_explorer' && typeof input.title === 'string') {
+      return `render_explorer "${input.title}"`
+    }
     if (name === 'sources' && Object.keys(input).length === 0) {
       return 'sources'
     }
