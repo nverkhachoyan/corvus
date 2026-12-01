@@ -1109,8 +1109,10 @@ describe('HTTP API (app.ts)', () => {
       signal: abort.signal,
       log: (line) => {
         logs.push(line)
-        if (line.startsWith('corvus: http://')) {
-          boundUrl = line.slice('corvus: '.length)
+        // The line may end with a note, e.g. "(no web build; ...)" on a fresh clone.
+        const match = /^corvus: (http:\/\/\S+)/.exec(line)
+        if (match?.[1]) {
+          boundUrl = match[1]
         }
       },
     })
