@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   anchorLine,
+  currentHeading,
   EMPTY_PROGRESS,
   pagesLabel,
   parseProgress,
@@ -62,5 +63,15 @@ describe('anchorLine', () => {
     expect(anchorLine([1, 5, 9, 14], 5)).toBe(5)
     expect(anchorLine([4, 9], 2)).toBe(4)
     expect(anchorLine([], 2)).toBeNull()
+  })
+})
+
+describe('currentHeading', () => {
+  it('is the last heading at or above the reading line', () => {
+    expect(currentHeading([120, 900, 1800], 80)).toBe(-1)
+    expect(currentHeading([120, 900, 1800], 120)).toBe(0)
+    expect(currentHeading([-600, 40, 700], 80)).toBe(1)
+    expect(currentHeading([-1800, -900, -10], 80)).toBe(2)
+    expect(currentHeading([], 80)).toBe(-1)
   })
 })

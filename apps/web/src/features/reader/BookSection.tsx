@@ -12,6 +12,7 @@ import { StateLine } from '../../ui/StateLine.tsx'
 import { bookProgressId, sectionSlug } from './book.logic.ts'
 import { loadProgress, saveProgress } from './progress.ts'
 import { anchorLine, pagesLabel, sectionHeadings, withScroll, withVisit } from './reader.logic.ts'
+import { SectionNav } from './SectionNav.tsx'
 import { takePendingAnchor, useBookMarkdown } from './useBookMarkdown.ts'
 
 const SCROLL_SAVE_MS = 250
@@ -45,7 +46,7 @@ export function BookSection({
 
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const saveTimer = useRef<number | null>(null)
-  // The section's own heading is the page title, so the outline starts below it.
+  // The section's own heading is the page title, so its headings start below it.
   const headings = useMemo(() => (text ? sectionHeadings(text).slice(1) : []), [text])
 
   useEffect(() => {
@@ -133,7 +134,16 @@ export function BookSection({
 
   return (
     <div className="reader-scroll" ref={scrollRef} onScroll={handleScroll}>
-      <div className="reader-layout">
+      <div className="reader-layout reader-layout--nav">
+        <SectionNav
+          chapter={chapter}
+          current={index}
+          headings={headings}
+          scrollRef={scrollRef}
+          contentsHref={contentsHref}
+          sectionHref={sectionHref}
+          onHeading={scrollToHeading}
+        />
         <article className="reader-page book-page-layout">
           <header className="reader-head">
             <a className="reader-kicker reader-kicker-link" href={contentsHref}>
@@ -220,21 +230,6 @@ export function BookSection({
             )}
           </nav>
         </article>
-
-        {headings.length > 0 && (
-          <aside className="reader-outline" aria-label="On this page">
-            <p className="reader-outline-title">On this page</p>
-            <ul>
-              {headings.map((h) => (
-                <li key={`${h.slug}-${h.level}`} data-level={h.level}>
-                  <button type="button" onClick={() => scrollToHeading(h.slug)}>
-                    {h.text}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </aside>
-        )}
       </div>
 
       <nav className="reader-bar" aria-label="Section navigation">

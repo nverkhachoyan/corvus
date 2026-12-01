@@ -97,3 +97,16 @@ export function anchorLine(lines: readonly number[], start: number): number | nu
   }
   return best ?? (lines.length > 0 ? Math.min(...lines) : null)
 }
+
+/**
+ * Of headings at these offsets from the top of the scroll view, the one being read: the last
+ * that has reached the reading line. -1 while the reader is still above the first.
+ */
+export function currentHeading(tops: readonly number[], readingLine: number): number {
+  let current = -1
+  for (const [i, top] of tops.entries()) {
+    if (top <= readingLine) current = i
+    else break
+  }
+  return current
+}

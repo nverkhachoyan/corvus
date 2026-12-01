@@ -30,6 +30,22 @@
     }
   }
 
+  /* With the sections beside the text: the text stays centred in the pane and the sections sit
+     in the space to its left, 96px off so the printed page numbers in the margin keep their room.
+     When the pane is too narrow for both sides, the right side gives way first. */
+  @container (min-width: 1080px) {
+    .reader-layout--nav {
+      display: grid;
+      grid-template-columns: minmax(336px, 1fr) auto minmax(0, 1fr);
+      gap: 0;
+    }
+
+    .reader-layout--nav > .reader-page {
+      grid-column: 2;
+      width: 72ch;
+    }
+  }
+
   .reader-page {
     width: 100%;
     max-width: 72ch;
@@ -280,59 +296,129 @@
     line-height: 1.35;
   }
 
-  /* On this page: the section's headings, beside the text on a wide screen. */
-  .reader-outline {
+  /* The chapter's sections beside the text on a wide screen, the current one opened to its
+     headings. A phone keeps the bar at the bottom and the contents page instead. */
+  .section-nav {
     display: none;
   }
 
   @container (min-width: 1080px) {
-    .reader-outline {
+    .section-nav {
       position: sticky;
       top: 40px;
       display: block;
+      flex-shrink: 0;
       align-self: flex-start;
-      width: 220px;
+      grid-column: 1;
+      justify-self: end;
+      width: 240px;
+      margin-right: 96px;
       max-height: calc(100vh - 140px);
       overflow-y: auto;
-      flex-shrink: 0;
+      font-size: var(--text-md);
+      line-height: 1.4;
     }
   }
 
-  .reader-outline-title {
-    margin: 0 0 6px;
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-    font-weight: 500;
+  .section-nav-chapter {
+    display: block;
+    margin: 0 0 12px;
+    color: var(--ink);
+    text-decoration: none;
   }
 
-  .reader-layout .reader-outline ul {
+  @media (hover: hover) {
+    .section-nav-chapter:hover .section-nav-chapter-title {
+      color: var(--primary);
+    }
+  }
+
+  .section-nav-eyebrow {
+    display: block;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+
+  .section-nav-chapter-title {
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .section-nav-list {
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  .reader-layout .reader-outline li[data-level="3"] {
-    padding-left: 12px;
+  .section-nav-link {
+    display: flex;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: var(--radius-sm);
+    color: var(--ink-2);
+    text-decoration: none;
   }
 
-  .reader-outline button {
+  @media (hover: hover) {
+    .section-nav-link:hover {
+      background: var(--surface-2);
+      color: var(--ink);
+    }
+  }
+
+  .section-nav-link[aria-current="page"] {
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-weight: 600;
+  }
+
+  .section-nav-num {
+    flex: 0 0 1.4em;
+    color: var(--ink-3);
+    text-align: right;
+  }
+
+  .section-nav-link[aria-current="page"] .section-nav-num {
+    color: inherit;
+  }
+
+  /* The current section's headings, on a thin line under it. */
+  .section-nav-headings {
+    margin: 4px 0 8px calc(8px + 0.7em);
+    padding: 0;
+    border-left: 1px solid var(--line);
+    list-style: none;
+  }
+
+  .section-nav-headings button {
     display: block;
     width: 100%;
-    padding: 3px 0;
+    margin-left: -1px;
+    padding: 3px 0 3px 12px;
     border: none;
+    border-left: 2px solid transparent;
     background: none;
-    color: var(--ink-2);
+    color: var(--ink-3);
     font: inherit;
-    font-size: var(--text-md);
+    font-size: var(--text-sm);
     line-height: 1.4;
     text-align: left;
     cursor: pointer;
   }
 
+  .section-nav-headings li[data-level="3"] button {
+    padding-left: 24px;
+  }
+
   @media (hover: hover) {
-    .reader-outline button:hover {
-      color: var(--primary);
+    .section-nav-headings button:hover {
+      color: var(--ink);
     }
+  }
+
+  .section-nav-headings button[aria-current="location"] {
+    border-left-color: var(--primary);
+    color: var(--ink);
   }
 
   /* A phone's bar: previous, where you are, next, within thumb reach. */
