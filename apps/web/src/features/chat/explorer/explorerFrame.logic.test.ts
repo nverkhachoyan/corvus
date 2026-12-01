@@ -157,6 +157,9 @@ describe('parseFrameMessage', () => {
     expect(
       parseFrameMessage({ jsonrpc: '2.0', method: 'corvus/state', params: { state: { a: 1 } } }),
     ).toEqual({ method: 'state', state: { a: 1 } })
+    expect(parseFrameMessage({ jsonrpc: '2.0', method: 'corvus/context-lost' })).toEqual({
+      method: 'contextLost',
+    })
   })
 
   it('ignores anything else', () => {

@@ -273,8 +273,15 @@ The agent answers with an interactive page it writes on the spot
   Apps where the meaning matches: `ui/notifications/size-changed`,
   `ui/notifications/initialized`, `ui/notifications/host-context-changed`
   (theme), `ui/message` (`corvus.ask`, which fills the composer and never
-  sends), and Corvus's own `corvus/error`, `corvus/ready` and `corvus/state`.
-  Messages are accepted only from the frame's window.
+  sends), and Corvus's own `corvus/error`, `corvus/ready`, `corvus/state` and
+  `corvus/context-lost`. Messages are accepted only from the frame's window.
+- **Lost WebGL contexts:** Chromium keeps 16 WebGL contexts across all frames
+  and drops the oldest past that. The bootstrap listens for
+  `webglcontextlost` and tells the host, which puts the frame away behind
+  "Paused to save memory. Tap to reload" and remounts it, with its latest
+  state, on a tap. It never reloads one on its own, so frames competing for
+  contexts can't evict each other in a loop; one that scrolls out of the
+  mount range comes back as a fresh frame anyway.
 
 ## Generators
 

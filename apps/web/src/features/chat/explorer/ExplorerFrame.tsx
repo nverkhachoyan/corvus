@@ -157,6 +157,7 @@ type FrameEvents = {
   onError: (error: ExplorerError) => void
   onReady: (status: ExplorerReport['status'], errors: ExplorerError[]) => void
   onState: (state: unknown) => void
+  onContextLost: () => void
 }
 
 /**
@@ -185,6 +186,11 @@ function ExplorerFrame({
   const [frozen, setFrozen] = useState(() => !live && frozeLastTime(key))
   // A live explorer always mounts: the turn is waiting for its report.
   const [near, setNear] = useState(live)
+  // Its WebGL context was dropped (Chromium keeps 16 across all frames): the frame is put away
+  // until the learner taps to reload, or it comes back after a lazy unmount. Never reloaded on
+  // its own, so frames competing for contexts can't keep evicting each other.
+  const [paused, setPaused] = useState(false)
+  if (paused && !near) setPaused(false)
   const reportMutation = useReportExplorer()
   const saveMutation = useSaveExplorerState()
 
@@ -248,6 +254,7 @@ function ExplorerFrame({
         })
       }
     },
+    onContextLost: () => setPaused(true),
     onState: (state) => {
       latestState.current = { state }
       pendingState.current = { state }
@@ -288,6 +295,12 @@ function ExplorerFrame({
               Ask Corvus to fix it
             </button>
           </div>
+        </div>
+      ) : paused ? (
+        <div className="chat-explorer-placeholder" style={{ height }}>
+          <button type="button" className="chat-explorer-paused" onClick={() => setPaused(false)}>
+            Paused to save memory. Tap to reload
+          </button>
         </div>
       ) : near && canMount ? (
         <FrameDoc
@@ -417,6 +430,9 @@ function FrameDoc({
           break
         case 'ask':
           sendToChat(message.text, { send: false })
+          break
+        case 'contextLost':
+          handlers.onContextLost()
           break
         case 'initialized':
           break

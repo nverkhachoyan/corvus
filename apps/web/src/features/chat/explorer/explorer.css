@@ -30,6 +30,24 @@
     font-size: var(--text-md);
   }
 
+  .chat-explorer-paused {
+    width: 100%;
+    height: 100%;
+    padding: 0 16px;
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--text-md);
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    .chat-explorer-paused:hover {
+      color: var(--ink);
+    }
+  }
+
   .chat-explorer-caption {
     padding: 8px 12px 10px;
     border-top: 1px solid var(--line);

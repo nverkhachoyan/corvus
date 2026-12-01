@@ -7,7 +7,7 @@ stylesheet). The scrolling fixes it prompted are built (frames exactly as tall a
 the wheel guard, kit v2's `pan-y` canvases). Costs: S is under half a day with tests, M a day or
 two, L more.
 
-**Status (2026-12-01):** §1, §3, §4's progress step and §5 are built. §2's context-loss fallback,
+**Status (2026-12-01):** §1, §2's context-loss fallback, §3, §4's progress step and §5 are built.
 §4's preview and §6 are in the [parking lot](../parking-lot.md).
 
 ## How the work splits
@@ -39,7 +39,7 @@ Fix: observe with `root` set to the chat's scroll container (passed down, or the
 scrollable ancestor), keeping `100% 0px`, plus a browser test that one screen away is still
 mounted and two screens away isn't. It mounts more frames at once, which matters for §2.
 
-## 2. Pausing offscreen animation (no wrapper; context-loss fallback parked)
+## 2. Pausing offscreen animation (no wrapper; context-loss fallback built)
 
 Measured with bare sandboxed `srcdoc` frames inside a scroll container, in this repo's Vitest
 browsers:
@@ -60,6 +60,14 @@ count low, but a chat with many 3D explorers close together could still lose one
 context is a blank canvas with no explanation. Cheap fallback: the bootstrap listens for
 `webglcontextlost` (capture on `document`) and tells the host, which shows "Paused. Tap to
 reload" or reloads the explorer when it next comes into view.
+
+Built as the note: the host puts the frame away behind "Paused to save memory. Tap to reload" and
+remounts it with its latest state on a tap. Reloading on its own when in view was the other
+choice, but a reloaded frame takes a new context and so drops the then-oldest one, which may be
+in view too: two frames could keep evicting each other. A tap can't loop, and an explorer that
+scrolls out of the mount range and back is a fresh frame anyway. A browser test loses a context
+with `WEBGL_lose_context` in Chromium and Firefox, and in Chromium mounts 17 frames and sees
+exactly one paused (it takes under a second).
 
 ## 3. Live-to-stored remount (built)
 

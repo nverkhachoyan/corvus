@@ -46,6 +46,7 @@ export default defineConfig({
             'src/features/chat/explorer/explorerScroll.browser.test.tsx',
             'src/features/chat/explorer/explorerLifecycle.browser.test.tsx',
             'src/features/chat/explorer/kitCss.browser.test.tsx',
+            'src/features/chat/explorer/explorerContextLoss.browser.test.tsx',
           ],
           setupFiles: ['src/test/browserSetup.ts'],
           browser: {

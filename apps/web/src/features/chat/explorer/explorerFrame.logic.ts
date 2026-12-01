@@ -176,6 +176,14 @@ const BOOTSTRAP = `(function () {
     record('csp', 'Blocked ' + (ev.blockedURI || 'inline content') + ' (' + ev.effectiveDirective +
       '). Only the Corvus kit loads; there is no network.', ev.lineNumber, ev.columnNumber)
   })
+  // Chromium keeps 16 WebGL contexts across all frames and drops the oldest past that, which
+  // leaves a blank canvas. The host says so and offers a reload; it isn't the explorer's error.
+  var lostSent = false
+  document.addEventListener('webglcontextlost', function () {
+    if (lostSent) return
+    lostSent = true
+    send('corvus/context-lost', {})
+  }, true)
   ;['alert', 'confirm', 'prompt'].forEach(function (name) {
     window[name] = function () {
       record('error', name + '() is not available in an explorer')
@@ -326,6 +334,8 @@ export type FrameMessage =
   | { method: 'initialized' }
   /** corvus.ask(text): a follow-up question for the composer. */
   | { method: 'ask'; text: string }
+  /** A WebGL context in the frame was lost (Chromium drops the oldest past 16). */
+  | { method: 'contextLost' }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -370,6 +380,8 @@ export function parseFrameMessage(data: unknown): FrameMessage | null {
       return typeof params.text === 'string' && params.text.trim()
         ? { method: 'ask', text: params.text.slice(0, 2000) }
         : null
+    case 'corvus/context-lost':
+      return { method: 'contextLost' }
     case 'corvus/state':
       return 'state' in params ? { method: 'state', state: params.state } : null
     default:
