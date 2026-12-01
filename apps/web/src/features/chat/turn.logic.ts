@@ -1,4 +1,4 @@
-import type { ChatEvent, TurnStreamEvent } from '@corvus/shared'
+import type { ChatEvent, MessageDto, TurnStreamEvent } from '@corvus/shared'
 
 export type TerminalStatus = 'failed' | 'interrupted'
 
@@ -19,18 +19,21 @@ export type TurnState =
       readonly text: string
       readonly events: readonly ChatEvent[]
       readonly announced: boolean
+      readonly messageId: number | null
     }
   | {
       readonly status: 'failed'
       readonly text: string
       readonly events: readonly ChatEvent[]
       readonly error: string | null
+      readonly messageId: number | null
     }
   | {
       readonly status: 'interrupted'
       readonly text: string
       readonly events: readonly ChatEvent[]
       readonly error: string | null
+      readonly messageId: number | null
     }
 
 export type TurnAction =
@@ -42,6 +45,12 @@ export type TurnAction =
   | { readonly type: 'fail'; readonly error: string }
 
 export const IDLE_TURN_STATE: TurnState = { status: 'idle' }
+
+/*
+ * A finished turn keeps its text and events, and the id of the message it was stored as
+ * (`messageId`), until that message is in the thread: the chat then shows the stored message in
+ * the live answer's place, as the same component, so nothing in it remounts (see ChatView).
+ */
 
 export function turnReducer(state: TurnState, action: TurnAction): TurnState {
   switch (action.type) {
@@ -68,6 +77,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
           text: state.text,
           events: state.events,
           error: state.terminal.error,
+          messageId: null,
         }
       }
       if (state.text.length > 0 || state.events.length > 0) {
@@ -76,6 +86,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
           text: state.text,
           events: state.events,
           announced: false,
+          messageId: null,
         }
       }
       return IDLE_TURN_STATE
@@ -88,6 +99,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
           text: state.text,
           events: state.events,
           error: state.terminal?.error ?? 'Stopped by user',
+          messageId: null,
         }
       }
       if (state.status === 'idle') {
@@ -96,6 +108,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
           text: '',
           events: [],
           error: 'Stopped by user',
+          messageId: null,
         }
       }
       const existingError =
@@ -105,6 +118,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
         text: state.text,
         events: state.events,
         error: existingError ?? 'Stopped by user',
+        messageId: state.messageId,
       }
     }
 
@@ -115,6 +129,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
           text: '',
           events: [],
           error: action.error,
+          messageId: null,
         }
       }
       return {
@@ -122,6 +137,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
         text: state.text,
         events: state.events,
         error: action.error,
+        messageId: state.status === 'running' ? null : state.messageId,
       }
     }
   }
@@ -157,36 +173,28 @@ function applyStreamEvent(state: TurnState, streamEvent: TurnStreamEvent): TurnS
     }
 
     case 'assistant_message': {
+      const messageId = streamEvent.message.id
       if (state.status === 'running') {
         if (state.terminal !== null) {
           return {
             status: state.terminal.status,
-            text: '',
-            events: [],
+            text: state.text,
+            events: state.events,
             error: state.terminal.error,
+            messageId,
           }
         }
         return {
           status: 'done',
-          text: '',
-          events: [],
+          text: state.text,
+          events: state.events,
           announced: true,
+          messageId,
         }
       }
+      if (state.status === 'done') return { ...state, announced: true, messageId }
       if (state.status === 'failed' || state.status === 'interrupted') {
-        return {
-          ...state,
-          text: '',
-          events: [],
-        }
-      }
-      if (state.status === 'done') {
-        return {
-          status: 'done',
-          text: '',
-          events: [],
-          announced: true,
-        }
+        return { ...state, messageId }
       }
       return state
     }
@@ -204,6 +212,7 @@ function applyStreamEvent(state: TurnState, streamEvent: TurnStreamEvent): TurnS
           text: '',
           events: [],
           error: streamEvent.error,
+          messageId: null,
         }
       }
       return {
@@ -211,6 +220,7 @@ function applyStreamEvent(state: TurnState, streamEvent: TurnStreamEvent): TurnS
         text: state.text,
         events: state.events,
         error: streamEvent.error,
+        messageId: state.messageId,
       }
     }
   }
@@ -238,6 +248,13 @@ export function turnTerminal(
   return null
 }
 
+/** The id of the message a finished turn was stored as, once the server has sent it. */
+export function turnMessageId(state: TurnState): number | null {
+  return state.status === 'done' || state.status === 'failed' || state.status === 'interrupted'
+    ? state.messageId
+    : null
+}
+
 export function hasLiveTurnDraft(state: TurnState): boolean {
   if (state.status === 'idle') return false
   if (state.status === 'done') return state.text.length > 0 || state.events.length > 0
@@ -250,4 +267,28 @@ export function turnAnnouncement(state: TurnState): string {
   if (state.status === 'interrupted') return 'Response interrupted'
   if (state.status === 'done' && state.announced) return 'Response complete'
   return ''
+}
+
+/**
+ * React keys for a chat's answers. An answer is keyed by the user message it answers, so the
+ * running turn and the message it is stored as share a key (ChatView renders both through
+ * AnswerCard). A second answer to the same prompt falls back to its own id.
+ */
+export function answerKeys(messages: readonly MessageDto[]): {
+  stored: Map<number, string>
+  live: string
+} {
+  const stored = new Map<number, string>()
+  let prompt: number | null = null
+  for (const message of messages) {
+    if (message.role === 'user') {
+      prompt = message.id
+    } else if (prompt !== null) {
+      stored.set(message.id, `answer-${prompt}`)
+      prompt = null
+    } else {
+      stored.set(message.id, `message-${message.id}`)
+    }
+  }
+  return { stored, live: prompt !== null ? `answer-${prompt}` : 'answer-live' }
 }

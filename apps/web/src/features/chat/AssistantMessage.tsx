@@ -1,4 +1,4 @@
-import type { MessageDto, ProviderDto } from '@corvus/shared'
+import type { ChatEvent, MessageDto, ProviderDto } from '@corvus/shared'
 import { modelNameForId } from '../../lib/prefs.ts'
 import { expandBareRanges, isParsedRef, splitRefs } from '../../lib/refs.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
@@ -6,6 +6,7 @@ import { ArtifactLinks } from './ArtifactLinks.tsx'
 import { AnswerBody } from './explorer/ExplorerFrame.tsx'
 import { AssistantMessageActions } from './MessageActions.tsx'
 import { ToolCalls } from './ToolCalls.tsx'
+import type { TerminalStatus } from './turn.logic.ts'
 
 function formatAssistantTag(
   model: string | null | undefined,
@@ -33,8 +34,26 @@ function extractCitedRefs(content: string, sourceIds: readonly string[]): string
   return refs
 }
 
-export function AssistantMessage({
+/** The running turn, while this card shows it. */
+export type LiveTurn = {
+  streaming: boolean
+  /** The turn's thread; its explorers report how they rendered to it. */
+  threadId: string | null
+}
+
+export type TurnEnd = { status: TerminalStatus; error: string | null }
+
+/**
+ * One assistant answer: the running turn's, or a stored message. A turn and the message it is
+ * stored as render through this one component under the same key, so its explorers keep their
+ * frames when the turn ends (ADR-0015).
+ */
+export function AnswerCard({
+  text,
+  events,
   message,
+  live,
+  terminal,
   prevUserPrompt,
   sourceIds,
   providers,
@@ -42,42 +61,103 @@ export function AssistantMessage({
   onSelectRef,
   onRegenerate,
 }: {
-  message: MessageDto
+  text: string
+  events: readonly ChatEvent[]
+  /** The stored message, once there is one; it brings the actions. */
+  message: MessageDto | null
+  live: LiveTurn | null
+  /** How the turn ended, when it failed or was stopped. */
+  terminal: TurnEnd | null
   prevUserPrompt: string | null
   sourceIds: readonly string[]
   providers: readonly ProviderDto[]
+  /** Whether any turn is running in this chat. */
   streaming: boolean
   onSelectRef: (ref: string) => void
   onRegenerate: (prompt: string) => void
 }) {
   const openGenerate = useDialogsStore((s) => s.openGenerate)
-  const shown = expandBareRanges(message.content, sourceIds)
-  const citedRefs = extractCitedRefs(shown, sourceIds)
-  const modelTag = formatAssistantTag(message.model, message.effort, message.fastMode, providers)
+  const turnStreaming = live?.streaming ?? false
 
   return (
     <article className="message-row message-row--assistant">
-      <div className="message-card">
-        <ToolCalls events={message.events} live={false} />
+      <div className={live ? 'message-card message-card--live' : 'message-card'}>
+        <ToolCalls events={events} live={turnStreaming} />
         <AnswerBody
-          text={message.content}
-          events={message.events}
-          liveThreadId={null}
-          emptyText="No text in this answer."
+          text={text}
+          events={events}
+          liveThreadId={turnStreaming ? (live?.threadId ?? null) : null}
+          emptyText={message ? 'No text in this answer.' : undefined}
           sourceIds={sourceIds}
           onSelectRef={onSelectRef}
         />
-        <ArtifactLinks events={message.events} />
-        <AssistantMessageActions
-          content={message.content}
-          citedRefs={citedRefs}
-          prevUserPrompt={prevUserPrompt}
-          modelTag={modelTag}
-          streaming={streaming}
-          onQuizCited={(refsText) => openGenerate('quiz', refsText)}
-          onRegenerate={onRegenerate}
-        />
+        <ArtifactLinks events={events} />
+
+        {turnStreaming && text.length === 0 && (
+          <div className="streaming-indicator">
+            <span className="streaming-dot" aria-hidden="true" />
+            <span>Thinking…</span>
+          </div>
+        )}
+
+        {message ? (
+          <StoredActions
+            message={message}
+            prevUserPrompt={prevUserPrompt}
+            sourceIds={sourceIds}
+            providers={providers}
+            streaming={streaming}
+            onQuizCited={(refsText) => openGenerate('quiz', refsText)}
+            onRegenerate={onRegenerate}
+          />
+        ) : null}
+
+        {terminal !== null && (
+          <div
+            className={
+              terminal.status === 'failed'
+                ? 'turn-status turn-status--failed'
+                : 'turn-status turn-status--interrupted'
+            }
+            role={terminal.status === 'failed' ? 'alert' : 'status'}
+          >
+            {terminal.status === 'failed'
+              ? `Failed${terminal.error ? `: ${terminal.error}` : ''}`
+              : 'Stopped'}
+          </div>
+        )}
       </div>
     </article>
+  )
+}
+
+function StoredActions({
+  message,
+  prevUserPrompt,
+  sourceIds,
+  providers,
+  streaming,
+  onQuizCited,
+  onRegenerate,
+}: {
+  message: MessageDto
+  prevUserPrompt: string | null
+  sourceIds: readonly string[]
+  providers: readonly ProviderDto[]
+  streaming: boolean
+  onQuizCited: (refsText: string) => void
+  onRegenerate: (prompt: string) => void
+}) {
+  const shown = expandBareRanges(message.content, sourceIds)
+  return (
+    <AssistantMessageActions
+      content={message.content}
+      citedRefs={extractCitedRefs(shown, sourceIds)}
+      prevUserPrompt={prevUserPrompt}
+      modelTag={formatAssistantTag(message.model, message.effort, message.fastMode, providers)}
+      streaming={streaming}
+      onQuizCited={onQuizCited}
+      onRegenerate={onRegenerate}
+    />
   )
 }

@@ -149,58 +149,7 @@ function ExplorerSlot({
       </p>
     )
   }
-  if (liveThreadId !== null) {
-    return (
-      <ExplorerFrame
-        call={call}
-        html={call.html}
-        kitVersion={undefined}
-        initialState={null}
-        report={{ threadId: liveThreadId, toolCallId: call.toolCallId }}
-        {...refProps}
-      />
-    )
-  }
-  return <StoredExplorer call={call} {...refProps} />
-}
-
-/** An explorer from a stored message: HTML and saved state come from the server. */
-function StoredExplorer({ call, ...refProps }: { call: ExplorerCall } & RefProps) {
-  const query = useExplorer(call.explorerId)
-  if (call.explorerId === null) {
-    // The turn stopped before the tool finished, so nothing was stored.
-    return (
-      <ExplorerFrame
-        call={call}
-        html={call.html}
-        kitVersion={undefined}
-        initialState={null}
-        report={null}
-        note="This explorer wasn't saved, so its state won't be kept."
-        {...refProps}
-      />
-    )
-  }
-  if (query.data) {
-    return (
-      <ExplorerFrame
-        call={{ ...call, cites: query.data.cites }}
-        html={query.data.html}
-        kitVersion={query.data.kitVersion}
-        initialState={query.data.state}
-        report={null}
-        {...refProps}
-      />
-    )
-  }
-  return (
-    <figure className="chat-explorer">
-      <figcaption className="chat-explorer-title">{call.title}</figcaption>
-      <div className="chat-explorer-placeholder" style={{ height: DEFAULT_FRAME_HEIGHT }}>
-        {query.isError ? "Couldn't load this explorer." : null}
-      </div>
-    </figure>
-  )
+  return <ExplorerFrame call={call} liveThreadId={liveThreadId} {...refProps} />
 }
 
 type FrameEvents = {
@@ -210,38 +159,37 @@ type FrameEvents = {
   onState: (state: unknown) => void
 }
 
+/**
+ * One explorer's figure. The same instance serves the running turn and the stored message it
+ * becomes (AnswerCard keeps the key), so the frame doesn't reload when the turn ends. A fresh
+ * mount of a stored explorer waits for its row, for the kit version and saved state.
+ */
 function ExplorerFrame({
   call,
-  html,
-  kitVersion,
-  initialState,
-  report,
-  note,
+  liveThreadId,
   sourceIds,
   onSelectRef,
 }: {
   call: ExplorerCall
-  html: string
-  kitVersion: string | undefined
-  initialState: unknown
-  /** Where to send the render report; null when no turn is waiting for one. */
-  report: { threadId: string; toolCallId: string } | null
-  note?: string
+  /** Set while the turn runs: the frame then reports how it rendered, which the tool awaits. */
+  liveThreadId: string | null
 } & RefProps) {
   const activeRef = useLayoutStore((s) => s.fileRef)
   const figureRef = useRef<HTMLElement>(null)
   const key = call.explorerId ?? call.toolCallId
+  const live = liveThreadId !== null
+  const stored = useExplorer(live ? null : call.explorerId)
   const [height, setHeight] = useState(DEFAULT_FRAME_HEIGHT)
   const [result, setResult] = useState<ExplorerReport['status'] | null>(null)
   const [errors, setErrors] = useState<ExplorerError[]>([])
-  const [frozen, setFrozen] = useState(() => report === null && frozeLastTime(key))
+  const [frozen, setFrozen] = useState(() => !live && frozeLastTime(key))
   // A live explorer always mounts: the turn is waiting for its report.
-  const [near, setNear] = useState(report !== null)
+  const [near, setNear] = useState(live)
   const reportMutation = useReportExplorer()
   const saveMutation = useSaveExplorerState()
 
   useEffect(() => {
-    if (report !== null) return
+    if (live) return
     const el = figureRef.current
     if (!el || typeof IntersectionObserver !== 'function') {
       setNear(true)
@@ -256,12 +204,12 @@ function ExplorerFrame({
     )
     observer.observe(el)
     return () => observer.disconnect()
-  }, [report])
+  }, [live])
 
   // State waits for the explorer id (the tool result) and is debounced. The latest state also
-  // seeds the next mount after a lazy unmount.
+  // seeds the next mount after a lazy unmount; before the frame has sent any, the stored row's.
   const explorerId = call.explorerId
-  const latestState = useRef<unknown>(initialState)
+  const latestState = useRef<{ state: unknown } | null>(null)
   const pendingState = useRef<{ state: unknown } | null>(null)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const saveRef = useRef<() => void>(() => {})
@@ -292,16 +240,16 @@ function ExplorerFrame({
       const status = readyErrors.length > 0 ? 'errors' : frameStatus
       setResult(status)
       if (readyErrors.length > 0) setErrors(readyErrors)
-      if (report && !reported.current) {
+      if (liveThreadId !== null && !reported.current) {
         reported.current = true
         reportMutation.mutate({
-          threadId: report.threadId,
-          report: { toolCallId: report.toolCallId, status, errors: readyErrors },
+          threadId: liveThreadId,
+          report: { toolCallId: call.toolCallId, status, errors: readyErrors },
         })
       }
     },
     onState: (state) => {
-      latestState.current = state
+      latestState.current = { state }
       pendingState.current = { state }
       clearTimeout(saveTimer.current)
       saveTimer.current = setTimeout(() => saveRef.current(), STATE_DEBOUNCE_MS)
@@ -310,7 +258,17 @@ function ExplorerFrame({
 
   const askFix = (problem: Parameters<typeof fixRequest>[2]) =>
     sendToChat(fixRequest(call.title, call.explorerId, problem), { send: false })
-  const broken = report === null && result !== null && result !== 'ok'
+  const broken = !live && result !== null && result !== 'ok'
+  // A frame that has mounted once keeps what it was built from; only a fresh stored one waits.
+  const hasMounted = useRef(live)
+  if (near) hasMounted.current ||= live || call.explorerId === null || stored.data !== undefined
+  const canMount = hasMounted.current
+  const row = stored.data
+  const cites = row?.cites ?? call.cites
+  const note =
+    !live && call.explorerId === null
+      ? "This explorer wasn't saved, so its state won't be kept."
+      : null
 
   return (
     <figure ref={figureRef} className="chat-explorer">
@@ -331,19 +289,21 @@ function ExplorerFrame({
             </button>
           </div>
         </div>
-      ) : near ? (
+      ) : near && canMount ? (
         <FrameDoc
           markerKey={key}
           title={call.title}
-          html={html}
-          kitVersion={kitVersion}
-          state={latestState.current}
-          eager={report !== null}
+          html={row?.html ?? call.html}
+          kitVersion={row?.kitVersion}
+          state={latestState.current ? latestState.current.state : (row?.state ?? null)}
+          eager={live}
           height={height}
           events={events}
         />
       ) : (
-        <div className="chat-explorer-placeholder" style={{ height }} />
+        <div className="chat-explorer-placeholder" style={{ height }}>
+          {stored.isError ? "Couldn't load this explorer." : null}
+        </div>
       )}
       {call.caption ? (
         <Markdown
@@ -354,9 +314,9 @@ function ExplorerFrame({
           onSelectRef={onSelectRef}
         />
       ) : null}
-      {call.cites.length > 0 ? (
+      {cites.length > 0 ? (
         <div className="chat-explorer-cites">
-          {call.cites.map((ref) => (
+          {cites.map((ref) => (
             <RefChip key={ref} refString={ref} active={activeRef === ref} onSelect={onSelectRef} />
           ))}
         </div>
@@ -407,6 +367,10 @@ function FrameDoc({
   const frameRef = useRef<HTMLIFrameElement>(null)
   const eventsRef = useRef(events)
   eventsRef.current = events
+  // Fixed at mount: a live frame stays eager after its turn ends.
+  const [loading] = useState<'eager' | 'lazy'>(eager ? 'eager' : 'lazy')
+  // Once it has reported, a new marker key (the explorer id arriving) must not mark it again.
+  const readied = useRef(false)
   const [doc] = useState(
     () =>
       wrap(html, {
@@ -421,7 +385,7 @@ function FrameDoc({
   // Marked until the first report, so a freeze is noticed after the reload it causes.
   useEffect(() => {
     const storage = sessionStore()
-    if (storage) markMounting(storage, markerKey)
+    if (storage && !readied.current) markMounting(storage, markerKey)
     return () => {
       if (storage) clearMounting(storage, markerKey)
     }
@@ -442,6 +406,7 @@ function FrameDoc({
           handlers.onError(message.error)
           break
         case 'ready': {
+          readied.current = true
           const storage = sessionStore()
           if (storage) clearMounting(storage, markerKey)
           handlers.onReady(message.status, message.errors)
@@ -491,7 +456,7 @@ function FrameDoc({
       srcDoc={doc}
       allow=""
       referrerPolicy="no-referrer"
-      loading={eager ? 'eager' : 'lazy'}
+      loading={loading}
       style={{ height }}
     />
   )

@@ -1,6 +1,7 @@
 import type { MessageDto, TurnStreamEvent } from '@corvus/shared'
 import { describe, expect, it } from 'vitest'
 import {
+  answerKeys,
   hasLiveTurnDraft,
   IDLE_TURN_STATE,
   isTurnStreaming,
@@ -8,6 +9,7 @@ import {
   type TurnState,
   turnAnnouncement,
   turnEvents,
+  turnMessageId,
   turnReducer,
   turnTerminal,
   turnText,
@@ -74,14 +76,21 @@ describe('turnReducer', () => {
       mid,
     )
 
-    expect(finished).toEqual({ status: 'done', text: '', events: [], announced: true })
+    // The content stays until the stored message is in the thread (ChatView swaps them).
+    expect(finished).toEqual({
+      status: 'done',
+      text: 'Hello world',
+      events: [toolCall, toolResult],
+      announced: true,
+      messageId: 2,
+    })
+    expect(turnMessageId(finished)).toBe(2)
     expect(isTurnStreaming(finished)).toBe(false)
-    expect(hasLiveTurnDraft(finished)).toBe(false)
     expect(turnTerminal(finished)).toBeNull()
     expect(turnAnnouncement(finished)).toBe('Response complete')
   })
 
-  it('clears streamed text when assistant_message lands after a failed done event', () => {
+  it('keeps a failed turn and notes its stored message', () => {
     const afterDone = runActions([
       { type: 'start' },
       stream({ type: 'event', event: { type: 'text', text: 'partial answer' } }),
@@ -101,15 +110,16 @@ describe('turnReducer', () => {
 
     expect(afterMessage).toEqual({
       status: 'failed',
-      text: '',
+      text: 'partial answer',
       events: [],
       error: 'Rate limited',
+      messageId: 2,
     })
     expect(hasLiveTurnDraft(afterMessage)).toBe(true)
     expect(turnAnnouncement(afterMessage)).toBe('Turn failed: Rate limited')
   })
 
-  it('clears streamed text when assistant_message lands after an interrupted done event', () => {
+  it('keeps an interrupted turn and notes its stored message', () => {
     const state = runActions([
       { type: 'start' },
       stream({ type: 'event', event: { type: 'text', text: 'partial' } }),
@@ -120,15 +130,16 @@ describe('turnReducer', () => {
 
     expect(state).toEqual({
       status: 'interrupted',
-      text: '',
+      text: 'partial',
       events: [],
       error: null,
+      messageId: 2,
     })
     expect(hasLiveTurnDraft(state)).toBe(true)
     expect(turnAnnouncement(state)).toBe('Response interrupted')
   })
 
-  it('clears streamed draft if assistant_message lands after stream_end already settled', () => {
+  it('notes the stored message if assistant_message lands after stream_end', () => {
     const ended = runActions([
       { type: 'start' },
       stream({ type: 'event', event: { type: 'text', text: 'buffered' } }),
@@ -136,7 +147,13 @@ describe('turnReducer', () => {
       { type: 'stream_end' },
     ])
 
-    expect(ended).toEqual({ status: 'done', text: 'buffered', events: [], announced: false })
+    expect(ended).toEqual({
+      status: 'done',
+      text: 'buffered',
+      events: [],
+      announced: false,
+      messageId: null,
+    })
     expect(hasLiveTurnDraft(ended)).toBe(true)
     expect(turnAnnouncement(ended)).toBe('')
 
@@ -144,8 +161,13 @@ describe('turnReducer', () => {
       ended,
       stream({ type: 'assistant_message', message: makeMessage('assistant', 'buffered') }),
     )
-    expect(afterLateMessage).toEqual({ status: 'done', text: '', events: [], announced: true })
-    expect(hasLiveTurnDraft(afterLateMessage)).toBe(false)
+    expect(afterLateMessage).toEqual({
+      status: 'done',
+      text: 'buffered',
+      events: [],
+      announced: true,
+      messageId: 2,
+    })
     expect(turnAnnouncement(afterLateMessage)).toBe('Response complete')
   })
 
@@ -162,6 +184,7 @@ describe('turnReducer', () => {
       text: 'partial',
       events: [],
       error: 'Upstream closed',
+      messageId: null,
     })
     expect(turnAnnouncement(state)).toBe('Turn failed: Upstream closed')
   })
@@ -178,6 +201,7 @@ describe('turnReducer', () => {
       text: 'halfway',
       events: [],
       error: 'Stopped by user',
+      messageId: null,
     })
 
     const failed = turnReducer(running, { type: 'fail', error: 'Network error' })
@@ -186,6 +210,7 @@ describe('turnReducer', () => {
       text: 'halfway',
       events: [],
       error: 'Network error',
+      messageId: null,
     })
   })
 
@@ -199,5 +224,30 @@ describe('turnReducer', () => {
   it('resets back to idle on reset', () => {
     const failed = runActions([{ type: 'start' }, { type: 'fail', error: 'boom' }])
     expect(turnReducer(failed, { type: 'reset' })).toEqual(IDLE_TURN_STATE)
+  })
+})
+
+describe('answerKeys', () => {
+  const message = (id: number, role: 'user' | 'assistant'): MessageDto => ({
+    ...makeMessage(role, ''),
+    id,
+  })
+
+  it('keys each answer by the prompt it answers, and the live one by the last prompt', () => {
+    const keys = answerKeys([message(1, 'user'), message(2, 'assistant'), message(3, 'user')])
+    expect(keys.stored.get(2)).toBe('answer-1')
+    expect(keys.live).toBe('answer-3')
+  })
+
+  it('gives the stored answer the key the live one had', () => {
+    const before = answerKeys([message(1, 'user')])
+    const after = answerKeys([message(1, 'user'), message(2, 'assistant')])
+    expect(after.stored.get(2)).toBe(before.live)
+  })
+
+  it('falls back to the id for a second answer to one prompt', () => {
+    const keys = answerKeys([message(1, 'user'), message(2, 'assistant'), message(3, 'assistant')])
+    expect(keys.stored.get(3)).toBe('message-3')
+    expect(keys.live).toBe('answer-live')
   })
 })

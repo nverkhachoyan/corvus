@@ -4,10 +4,17 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { App } from '../../../app/App.tsx'
-import { createFakeApi, makeMessage, makeThread } from '../../../test/fakeApi.ts'
+import {
+  createFakeApi,
+  createSseStream,
+  makeMessage,
+  makeThread,
+  sseResponse,
+} from '../../../test/fakeApi.ts'
 
 // When an explorer's frame mounts and unmounts (ADR-0015): a stored explorer mounts within about
-// one screen of the chat's visible area and unmounts beyond it.
+// one screen of the chat's visible area and unmounts beyond it, and a live explorer keeps its
+// frame when its turn ends and the stored message takes the live answer's place.
 
 const ID = '1e1e1e1e-0000-4000-8000-00000000001e'
 const HTML = '<div class="panel" style="height:200px">Stage</div>'
@@ -113,5 +120,84 @@ describe('Explorer lifecycle', () => {
 
     await placeBelow(0.8)
     await waitFor(mounted)
+  })
+
+  it('keeps a live explorer’s frame, unreloaded, when its turn ends', async () => {
+    await page.viewport(390, 844)
+    const sse = createSseStream()
+    const row = {
+      id: ID,
+      threadId: 't1',
+      title: 'Explorer',
+      caption: '',
+      html: HTML,
+      cites: [],
+      kitVersion: KIT_VERSION,
+      replaces: null,
+      state: null,
+      report: null,
+      createdAt: '2026-12-01T10:00:00.000Z',
+    } satisfies ExplorerDto
+    const api = createFakeApi({
+      threads: [makeThread({ id: 't1' })],
+      messagesByThread: { t1: [] },
+      explorers: [row],
+      onPostTurn: () => sseResponse(sse.stream),
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/chat/t1'
+    const screen = await render(<App />)
+    await screen
+      .getByRole('textbox', { name: 'Ask Corvus about your study sources' })
+      .fill('show me')
+    await screen.getByRole('button', { name: 'Send message' }).click()
+    const user = makeMessage({ id: 1, threadId: 't1', role: 'user', content: 'show me' })
+    sse.send({ type: 'user_message', message: user })
+    const intro = 'Here it is.\n\n'
+    const call = {
+      type: 'tool_call' as const,
+      id: 'toolu_1',
+      name: 'render_explorer',
+      input: { title: 'Explorer', caption: '', html: HTML },
+      at: intro.length,
+    }
+    sse.send({ type: 'event', event: { type: 'text', text: intro } })
+    sse.send({ type: 'event', event: call })
+    await waitFor(() => api.calls.some((c) => c.pathname.endsWith('/explorer-reports')))
+
+    const frame = document.querySelector('iframe.chat-explorer-frame')
+    if (!frame) throw new Error('no frame')
+    let loads = 0
+    frame.addEventListener('load', () => {
+      loads += 1
+    })
+
+    const result = {
+      type: 'tool_result' as const,
+      id: 'toolu_1',
+      output: `Rendered "Explorer" (id ${ID}).`,
+      isError: false,
+    }
+    sse.send({ type: 'event', event: result })
+    sse.send({ type: 'event', event: { type: 'text', text: 'Move the slider.' } })
+    sse.send({ type: 'event', event: { type: 'done', status: 'completed' } })
+    const answer = makeMessage({
+      id: 2,
+      threadId: 't1',
+      role: 'assistant',
+      content: `${intro}Move the slider.`,
+      events: [call, result],
+    })
+    api.messagesByThread.set('t1', [user, answer])
+    sse.send({ type: 'assistant_message', message: answer })
+    sse.close()
+
+    // The stored message has taken over: its actions show, and the thread has been refetched.
+    await waitFor(() => document.querySelector('.message-card--live') === null)
+    await sleep(1500)
+    const frames = document.querySelectorAll('iframe.chat-explorer-frame')
+    expect(frames).toHaveLength(1)
+    expect(frames[0]).toBe(frame)
+    expect(loads).toBe(0)
   })
 })

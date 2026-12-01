@@ -7,15 +7,17 @@ import { useThreadDetail, useThreads } from '../../api/threads.ts'
 import { useDraftStore } from '../../state/draft.ts'
 import { useRoute } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
-import { AssistantMessage } from './AssistantMessage.tsx'
+import { AnswerCard } from './AssistantMessage.tsx'
 import { ChatEmpty } from './ChatEmpty.tsx'
 import { Composer } from './Composer.tsx'
-import { LiveAnswer } from './LiveAnswer.tsx'
 import {
+  answerKeys,
   hasLiveTurnDraft,
   isTurnStreaming,
   turnAnnouncement,
   turnEvents,
+  turnMessageId,
+  turnTerminal,
   turnText,
 } from './turn.logic.ts'
 import { UserMessage } from './UserMessage.tsx'
@@ -130,6 +132,60 @@ export function ChatView() {
   }, [draft, loading, handleSend, consumeDraft, turn.isBusy])
 
   const hasLiveDraft = hasLiveTurnDraft(turn.state)
+  // A finished turn shows as its stored message once that is in the thread; until then, as the
+  // live answer. Both use the same key and component, so its explorers don't reload.
+  const turnMessage = turnMessageId(turn.state)
+  const turnStored = turnMessage !== null && messages.some((m) => m.id === turnMessage)
+  const showLive = hasLiveDraft && !turnStored
+  const terminal = turnTerminal(turn.state)
+  const keys = answerKeys(messages)
+  const lastUserIndex = messages.findLastIndex((m) => m.role === 'user')
+
+  // One array, so the running turn's card and the stored message that replaces it are siblings
+  // under the same key.
+  const rows = messages.map((message, index) =>
+    message.role === 'user' ? (
+      <UserMessage
+        key={message.id}
+        message={message}
+        streaming={streaming}
+        onEdit={handleEditPrompt}
+      />
+    ) : (
+      <AnswerCard
+        key={keys.stored.get(message.id) ?? `message-${message.id}`}
+        text={message.content}
+        events={message.events}
+        message={message}
+        live={null}
+        terminal={message.id === turnMessage ? terminal : null}
+        prevUserPrompt={previousUserPrompt(messages, index)}
+        sourceIds={sourceIds}
+        providers={providers}
+        streaming={streaming}
+        onSelectRef={onSelectRef}
+        onRegenerate={(prompt) => void handleSend(prompt)}
+      />
+    ),
+  )
+  if (showLive) {
+    rows.push(
+      <AnswerCard
+        key={keys.live}
+        text={liveText}
+        events={turnEvents(turn.state)}
+        message={null}
+        live={{ streaming, threadId }}
+        terminal={terminal}
+        prevUserPrompt={messages[lastUserIndex]?.content ?? null}
+        sourceIds={sourceIds}
+        providers={providers}
+        streaming={streaming}
+        onSelectRef={onSelectRef}
+        onRegenerate={(prompt) => void handleSend(prompt)}
+      />,
+    )
+  }
   const canChat = providers.some((p) => p.available)
   const noSources = statusQuery.isFetched && statusError === null && sourceIds.length === 0
   const isEmpty = !loading && !loadError && messages.length === 0 && !hasLiveDraft
@@ -157,35 +213,7 @@ export function ChatView() {
               onSelectPrompt={(text) => void handleSend(text)}
             />
           )}
-          {messages.map((message, index) =>
-            message.role === 'user' ? (
-              <UserMessage
-                key={message.id}
-                message={message}
-                streaming={streaming}
-                onEdit={handleEditPrompt}
-              />
-            ) : (
-              <AssistantMessage
-                key={message.id}
-                message={message}
-                prevUserPrompt={previousUserPrompt(messages, index)}
-                sourceIds={sourceIds}
-                providers={providers}
-                streaming={streaming}
-                onSelectRef={onSelectRef}
-                onRegenerate={(prompt) => void handleSend(prompt)}
-              />
-            ),
-          )}
-          {hasLiveDraft && (
-            <LiveAnswer
-              turnState={turn.state}
-              threadId={threadId}
-              sourceIds={sourceIds}
-              onSelectRef={onSelectRef}
-            />
-          )}
+          {rows}
           <div ref={endRef} />
         </div>
       </div>
