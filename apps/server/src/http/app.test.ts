@@ -1591,3 +1591,25 @@ describe('HTTP API (app.ts)', () => {
     db.close()
   })
 })
+
+describe('GET /api/files and ignore rules', () => {
+  it('answers 404 for a gitignored file or .git internals, and serves tracked files', async () => {
+    const db = openMemoryDb()
+    const repo = await makeTempDir('corvus-test-files-ignored-')
+    await git(repo, 'init')
+    await writeFile(join(repo, '.gitignore'), '.env\n')
+    await writeFile(join(repo, 'main.c'), 'int main(void) { return 0; }\n')
+    await commitAll(repo, 'initial')
+    await writeFile(join(repo, '.env'), 'OPENAI_API_KEY=sk-test\n')
+    await addSource(db, { notebookId: 'default', id: 'demo', kind: 'git', rootPath: repo })
+    const app = createApp({ db, providers: [], watchers: new Map(), startWatcher: async () => {} })
+
+    for (const ref of ['demo:.env', 'demo:.git/config']) {
+      const res = await app.request(`/api/files?ref=${encodeURIComponent(ref)}`)
+      expect(res.status).toBe(404)
+      expect(JSON.stringify(await res.json())).not.toContain('sk-test')
+    }
+    const ok = await app.request('/api/files?ref=demo:main.c')
+    expect(ok.status).toBe(200)
+  })
+})

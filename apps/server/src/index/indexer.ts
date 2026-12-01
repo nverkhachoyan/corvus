@@ -88,12 +88,9 @@ function replacePathChunks(
 /**
  * Checks whether `path` is eligible to be indexed for `source` without calling
  * `source.list()` for the entire tree. Verifies include/ignore globs and probes
- * readability via `source.read()` (which enforces path safety, regular-file,
- * size-limit, and binary checks).
- *
- * Limitation: for git sources, `.gitignore` rules cannot be detected here
- * without invoking git; a newly gitignored file will be cleaned up on the next
- * full `indexSource` run.
+ * readability via `source.read()`, which enforces path safety, regular-file,
+ * size-limit and binary checks, and refuses any path `list()` would leave out
+ * (for git sources, gitignored files), so the watcher and a full index agree.
  */
 export async function isIndexable(source: Source, path: string): Promise<boolean> {
   if (!isIncluded(source.config, path)) {

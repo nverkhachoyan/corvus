@@ -2,14 +2,41 @@ import { createHash } from 'node:crypto'
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { comparePaths, isBinaryFile, isEnoent, maxBytesFor, readSourceFile } from './files.ts'
-import { isIncluded, resolveInside } from './paths.ts'
+import {
+  hasSkippedSegment,
+  isIncluded,
+  notListedError,
+  resolveInside,
+  SKIPPED_DIRS,
+} from './paths.ts'
 import type { Entry, LineRange, Source, SourceConfig } from './types.ts'
 
-const SKIPPED_DIRS = new Set(['.git', 'node_modules'])
+export type FolderSourceOptions = {
+  /**
+   * Refuse to read paths `list()` would leave out. Default true. Books turn it off: Corvus
+   * reads its own `book.yaml` and `original/` copy, which their listing hides (ADR-0013).
+   */
+  readOnlyListed?: boolean
+}
 
-export function createFolderSource(id: string, root: string, config: SourceConfig = {}): Source {
+export function createFolderSource(
+  id: string,
+  root: string,
+  config: SourceConfig = {},
+  options: FolderSourceOptions = {},
+): Source {
   const resolvedRoot = resolve(root)
   const maxFileBytes = maxBytesFor(config)
+
+  /** Whether `list()` could return `relPath`, judged by its path alone. */
+  const readOnlyListed = options.readOnlyListed ?? true
+
+  function assertListed(relPath: string): void {
+    if (!readOnlyListed) return
+    if (hasSkippedSegment(relPath) || !isIncluded(config, relPath)) {
+      throw notListedError(relPath)
+    }
+  }
 
   return {
     id,
@@ -79,10 +106,12 @@ export function createFolderSource(id: string, root: string, config: SourceConfi
     },
 
     async read(relPath: string, range?: LineRange): Promise<string> {
+      assertListed(relPath)
       return readSourceFile(resolvedRoot, relPath, maxFileBytes, range)
     },
 
     async version(relPath: string): Promise<string> {
+      assertListed(relPath)
       const fullPath = await resolveInside(resolvedRoot, relPath)
       const bytes = await readFile(fullPath)
       const hex = createHash('sha256').update(bytes).digest('hex')

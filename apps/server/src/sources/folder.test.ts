@@ -93,4 +93,28 @@ describe('createFolderSource', () => {
     expect(v2).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(v2).not.toBe(v1)
   })
+
+  it('refuses to read or version files that list() leaves out: .git, node_modules, include and ignore globs', async () => {
+    const root = await makeTempDir('corvus-folder-unlisted-')
+    await mkdir(join(root, '.git'), { recursive: true })
+    await mkdir(join(root, 'node_modules', 'pkg'), { recursive: true })
+    await mkdir(join(root, 'private'), { recursive: true })
+    await writeFile(join(root, '.git', 'config'), '[core]\n')
+    await writeFile(join(root, 'node_modules', 'pkg', 'index.js'), 'export {}\n')
+    await writeFile(join(root, 'private', 'secret.md'), 'secret\n')
+    await writeFile(join(root, 'notes.md'), 'notes\n')
+    await writeFile(join(root, 'data.csv'), 'a,b\n')
+
+    const source = createFolderSource('f', root, { include: ['**/*.md'], ignore: ['private/**'] })
+    for (const path of [
+      '.git/config',
+      'node_modules/pkg/index.js',
+      'private/secret.md',
+      'data.csv',
+    ]) {
+      await expect(source.read(path)).rejects.toMatchObject({ code: 'ENOENT' })
+      await expect(source.version(path)).rejects.toMatchObject({ code: 'ENOENT' })
+    }
+    expect(await source.read('notes.md')).toBe('notes\n')
+  })
 })
