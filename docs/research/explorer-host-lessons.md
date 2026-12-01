@@ -1,9 +1,8 @@
 # Explorer host: lessons from a reference widget, and what to do next
 
-It compares Corvus's explorer host (ADR-0015) with claude.ai's inline-widget host, using the 3D
-hard-disk widget saved as [reference-hard-disk-widget.html](reference-hard-disk-widget.html) (the
-fragment) and the page as that host serves it (not kept here: it is mostly the host's own
-stylesheet). The scrolling fixes it prompted are built (frames exactly as tall as their content,
+It compares Corvus's explorer host (ADR-0015) with claude.ai's inline-widget host, using a 3D
+hard-disk widget from that host: the fragment and the page as the host serves it (neither is kept
+here). The scrolling fixes it prompted are built (frames exactly as tall as their content,
 the wheel guard, kit v2's `pan-y` canvases). Costs: S is under half a day with tests, M a day or
 two, L more.
 
