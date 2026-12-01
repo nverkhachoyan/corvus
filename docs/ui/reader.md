@@ -42,9 +42,12 @@ and previous and next as two bordered cards (one column on a phone).
 - **`#anchor` links** scroll within the section or open the section that
   holds the anchor.
 
-Wider than about 1080px, an "On this page" list of the section's headings
-sits beside the text, sticky. On a phone a bar at the foot holds previous,
-`3 / 13 · Contents` and next.
+Wider than about 1080px, the chapter's sections sit in a sticky column left
+of the text, which stays centred in the pane: the chapter number and title
+(a link to the contents), then the sections numbered, the current one on the
+accent tint and opened to its `##` and `###` headings on a thin line, the
+one being read marked as you scroll. On a phone a bar at the foot holds
+previous, `3 / 13 · Contents` and next.
 
 ## Asides
 
@@ -75,8 +78,12 @@ from. It loads when the aside opens, with a "Loading the explorer…" line
 first; if it fails, or the catalog has no explorer of that name, one danger
 line replaces it and the aside's text still reads. Explorers lay out by
 their own width (container queries), so a rail or panel beside the Reader
-stacks them like a phone does; controls are 40px tall on touch. Their state
-isn't saved.
+stacks them like a phone does; the 3D disk stacks its view above its
+controls whenever it has less than 880px. On a Reader pane 1400px or wider,
+an aside with an explorer runs into the empty column right of the text, up
+to 1120px in all, while its words keep the measure
+([ADR-0014](../adrs/0014-wide-explorers.md)). Controls are 40px tall on
+touch. Their state isn't saved.
 
 ## Citations
 

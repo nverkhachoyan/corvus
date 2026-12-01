@@ -1,6 +1,6 @@
 # ADR-0012: Explorers run in the Reader
 
-**Status:** Accepted; the `::explorer` directive superseded by [ADR-0013](0013-books-and-asides.md), where asides mount explorers
+**Status:** Accepted; the `::explorer` directive superseded by [ADR-0013](0013-books-and-asides.md), where asides mount explorers; "within the text measure" superseded on wide panes by [ADR-0014](0014-wide-explorers.md)
 
 **Date:** 2026-11-29
 

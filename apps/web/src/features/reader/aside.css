@@ -132,6 +132,18 @@
     margin-top: 10px;
   }
 
+  /* An aside with an explorer runs into the space right of the text when the Reader has some
+     (--reader-wide, set in reader.css; 0 elsewhere). Its words keep the text's measure; only the
+     explorer takes the extra width. */
+  .aside:has(.aside-explorer) {
+    margin-right: calc(-1 * var(--reader-wide));
+  }
+
+  .aside-body > :not(.aside-explorer),
+  .aside-sentence {
+    max-width: calc(100% - var(--reader-wide));
+  }
+
   .aside-sentence {
     margin: 0 0 8px;
     color: var(--ink-2);

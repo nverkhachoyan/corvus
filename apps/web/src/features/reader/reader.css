@@ -1,3 +1,17 @@
+/* Registered so they compute to pixels where they're set (72ch at the text's own font) and
+   reach the asides inside as plain lengths. */
+@property --reader-measure {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --reader-wide {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 @layer features {
   /* The Reader (ADR-0013): a book read section by section. Type follows the learn/ site it came from:
      the system font at 17px, 1.65 line height, a 72-character measure. */
@@ -41,8 +55,20 @@
     }
 
     .reader-layout--nav > .reader-page {
+      --reader-measure: 72ch;
       grid-column: 2;
-      width: 72ch;
+      width: var(--reader-measure);
+    }
+  }
+
+  /* On a wide pane, how far a wide block (an aside with an explorer) may run into the empty column
+     right of the text: that column less a 48px gutter, up to 1120px wide in all. The column is
+     what the grid above leaves: half the free space, or all past the 336px left column. */
+  @container (min-width: 1400px) {
+    .reader-layout--nav > .reader-page {
+      --reader-free: calc(100cqw - 48px - var(--reader-measure));
+      --reader-right: min(var(--reader-free) / 2, var(--reader-free) - 336px);
+      --reader-wide: clamp(0px, var(--reader-right) - 48px, 1120px - var(--reader-measure));
     }
   }
 

@@ -10,7 +10,10 @@
     line-height: 1.45;
   }
 
-  @container (max-width: 560px) {
+  /* The 3D view needs width more than the controls do: beside a 20rem panel it would get under
+     ~500px, so below that it goes full width with the controls under it. The Reader's 72ch text
+     column is always below this. */
+  @container (max-width: 880px) {
     .dg {
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas:
@@ -37,6 +40,13 @@
       var(--surface-2) 75%
     );
     touch-action: none;
+  }
+
+  /* Full width, kept to about 4:3 so it doesn't take the whole screen. */
+  @container (max-width: 880px) {
+    .dg-viewport {
+      height: clamp(300px, min(62vh, 72cqw), 620px);
+    }
   }
 
   .dg-viewport canvas {
@@ -154,7 +164,7 @@
     padding-right: 0.2rem;
   }
 
-  @container (max-width: 560px) {
+  @container (max-width: 880px) {
     .dg-panel {
       max-height: none;
       display: grid;
