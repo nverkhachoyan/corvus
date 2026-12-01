@@ -20,6 +20,8 @@ const MAX_STDERR_LINES = 200
 const STDERR_TAIL_LINES = 20
 const MAX_MALFORMED_LINES = 20
 const MCP_CORVUS_PREFIX = 'mcp__corvus__'
+/** A tool's input grows by at least this many characters between `tool_input` events. */
+const TOOL_INPUT_STEP = 1024
 const SESSION_NOT_FOUND_RE =
   /no conversation found|session[^.\n]*not found|could not find[^.\n]*session|unknown session|invalid session/i
 
@@ -48,12 +50,92 @@ type ResultInfo = {
   errors: string[] | undefined
 }
 
-type StreamState = {
+export type StreamState = {
   mcpCorvusIssue: string | undefined
   result: ResultInfo | undefined
   malformedLines: string[]
   reportedModel: string | undefined
   modelEmitted: boolean
+  /**
+   * Text already emitted from partial-message deltas and not yet matched by the complete
+   * `assistant` block that repeats it.
+   */
+  streamedText: string
+  /** Tool calls being written, by content block index in the current message. */
+  toolInputs: Map<number, { id: string; name: string; chars: number; emitted: number }>
+}
+
+export function createStreamState(): StreamState {
+  return {
+    mcpCorvusIssue: undefined,
+    result: undefined,
+    malformedLines: [],
+    reportedModel: undefined,
+    modelEmitted: false,
+    streamedText: '',
+    toolInputs: new Map(),
+  }
+}
+
+/**
+ * `--include-partial-messages` lines: text as it is written, and how far each tool call's input
+ * has got (`tool_input`, for progress only; Corvus doesn't store it).
+ */
+function parseStreamEvent(event: Record<string, unknown>, state: StreamState): ChatEvent[] {
+  const index = typeof event.index === 'number' ? event.index : -1
+  if (event.type === 'message_start') {
+    state.toolInputs.clear()
+    return []
+  }
+  if (event.type === 'content_block_start') {
+    const block = isRecord(event.content_block) ? event.content_block : undefined
+    if (
+      block?.type === 'tool_use' &&
+      typeof block.id === 'string' &&
+      typeof block.name === 'string'
+    ) {
+      const name = stripCorvusPrefix(block.name)
+      state.toolInputs.set(index, { id: block.id, name, chars: 0, emitted: 0 })
+      return [{ type: 'tool_input', id: block.id, name, chars: 0 }]
+    }
+    return []
+  }
+  if (event.type === 'content_block_delta') {
+    const delta = isRecord(event.delta) ? event.delta : undefined
+    if (delta?.type === 'text_delta' && typeof delta.text === 'string' && delta.text.length > 0) {
+      state.streamedText += delta.text
+      return [{ type: 'text', text: delta.text }]
+    }
+    const tool = state.toolInputs.get(index)
+    if (tool && delta?.type === 'input_json_delta' && typeof delta.partial_json === 'string') {
+      tool.chars += delta.partial_json.length
+      if (tool.chars - tool.emitted >= TOOL_INPUT_STEP) {
+        tool.emitted = tool.chars
+        return [{ type: 'tool_input', id: tool.id, name: tool.name, chars: tool.chars }]
+      }
+    }
+    return []
+  }
+  if (event.type === 'content_block_stop') {
+    state.toolInputs.delete(index)
+  }
+  return []
+}
+
+/** The part of a complete text block that partial-message deltas haven't already emitted. */
+function unstreamedText(text: string, state: StreamState): string {
+  const streamed = state.streamedText
+  if (streamed.length === 0) return text
+  if (text.startsWith(streamed)) {
+    state.streamedText = ''
+    return text.slice(streamed.length)
+  }
+  if (streamed.startsWith(text)) {
+    state.streamedText = streamed.slice(text.length)
+    return ''
+  }
+  state.streamedText = ''
+  return text
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -110,7 +192,7 @@ function killProcessGroup(pid: number | undefined, signal: NodeJS.Signals): void
   }
 }
 
-function parseNdjsonLine(line: string, state: StreamState): ChatEvent[] {
+export function parseNdjsonLine(line: string, state: StreamState): ChatEvent[] {
   let parsed: unknown
   try {
     parsed = JSON.parse(line)
@@ -149,6 +231,10 @@ function parseNdjsonLine(line: string, state: StreamState): ChatEvent[] {
     return events
   }
 
+  if (parsed.type === 'stream_event') {
+    return isRecord(parsed.event) ? parseStreamEvent(parsed.event, state) : []
+  }
+
   if (parsed.type === 'assistant') {
     const message = isRecord(parsed.message) ? parsed.message : undefined
     const content = Array.isArray(message?.content) ? message.content : []
@@ -166,8 +252,9 @@ function parseNdjsonLine(line: string, state: StreamState): ChatEvent[] {
     for (const block of content) {
       if (!isRecord(block) || typeof block.type !== 'string') continue
       if (block.type === 'text' && typeof block.text === 'string') {
-        if (block.text.length > 0) {
-          events.push({ type: 'text', text: block.text })
+        const text = unstreamedText(block.text, state)
+        if (text.length > 0) {
+          events.push({ type: 'text', text })
         }
       } else if (
         block.type === 'tool_use' &&
@@ -400,6 +487,7 @@ export function createClaudeCodeProvider(opts: ClaudeCodeProviderOptions): ChatP
         '--output-format',
         'stream-json',
         '--verbose',
+        '--include-partial-messages',
         '--mcp-config',
         mcpConfig,
         '--strict-mcp-config',
@@ -538,13 +626,7 @@ export function createClaudeCodeProvider(opts: ClaudeCodeProviderOptions): ChatP
         onAbort()
       }
 
-      const state: StreamState = {
-        mcpCorvusIssue: undefined,
-        result: undefined,
-        malformedLines: [],
-        reportedModel: undefined,
-        modelEmitted: false,
-      }
+      const state = createStreamState()
 
       try {
         if (!isResume) {

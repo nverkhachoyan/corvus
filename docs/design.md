@@ -163,7 +163,10 @@ tool call, tool result, done, error) back to the caller. See ADR-0003.
   first; Codex, Gemini and Grok also have adapters). The CLI connects to
   `corvus mcp` for tools, runs in a scratch directory with built-in edit and
   shell tools disabled, and gets the system prompt and workspace digest
-  through its prompt flags.
+  through its prompt flags. Claude Code runs with `--include-partial-messages`,
+  so its text streams as it is written and a long tool call's input shows as
+  `tool_input` progress ("Writing the explorer… 6 KB"), which isn't stored; the
+  turn's backlog joins streamed text so a late attach replays a short list.
 - **API providers** (ADR-0003's second kind, through the Vercel AI SDK) are
   not built; an OpenRouter provider is in the [parking lot](parking-lot.md).
 

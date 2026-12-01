@@ -19,6 +19,7 @@ import {
   turnMessageId,
   turnTerminal,
   turnText,
+  turnWriting,
 } from './turn.logic.ts'
 import { UserMessage } from './UserMessage.tsx'
 import { useModelSelection } from './useModelSelection.ts'
@@ -175,7 +176,7 @@ export function ChatView() {
         text={liveText}
         events={turnEvents(turn.state)}
         message={null}
-        live={{ streaming, threadId }}
+        live={{ streaming, threadId, writing: turnWriting(turn.state) }}
         terminal={terminal}
         prevUserPrompt={messages[lastUserIndex]?.content ?? null}
         sourceIds={sourceIds}

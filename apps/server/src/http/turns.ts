@@ -39,6 +39,31 @@ export type TurnRegistry = {
   cancelAll(): Promise<void>
 }
 
+/**
+ * Adds an event to a turn's backlog. Text streamed in small pieces is joined, and a tool call's
+ * input progress replaces the previous one, so a client that attaches late replays the same turn
+ * from a short backlog.
+ */
+export function bufferEvent(backlog: TurnStreamEvent[], event: TurnStreamEvent): void {
+  const last = backlog[backlog.length - 1]
+  if (event.type === 'event' && last?.type === 'event') {
+    const next = event.event
+    const prev = last.event
+    if (next.type === 'text' && prev.type === 'text') {
+      backlog[backlog.length - 1] = {
+        type: 'event',
+        event: { type: 'text', text: prev.text + next.text },
+      }
+      return
+    }
+    if (next.type === 'tool_input' && prev.type === 'tool_input' && next.id === prev.id) {
+      backlog[backlog.length - 1] = event
+      return
+    }
+  }
+  backlog.push(event)
+}
+
 export function createTurnRegistry(): TurnRegistry {
   const turns = new Map<string, ActiveTurn>()
 
@@ -55,7 +80,7 @@ export function createTurnRegistry(): TurnRegistry {
         finished: Promise.resolve(),
       }
       const emit = (event: TurnStreamEvent) => {
-        turn.events.push(event)
+        bufferEvent(turn.events, event)
         for (const listener of turn.listeners) listener(event)
       }
       turns.set(threadId, turn)

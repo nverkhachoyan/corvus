@@ -35,8 +35,10 @@ caption, and the cited refs as chips. Plain HTML inside
 it looks like Corvus in both themes, and it follows a theme switch without
 reloading. Controls inside keep their positions across a reload.
 
-- While the model writes the explorer, the answer shows "Thinking…" (30–90 s
-  is normal).
+- While the model writes the explorer, the answer shows "Writing the
+  explorer…" and how much it has written ("… 6 KB"; 30–90 s is normal). A
+  provider that can't report progress shows "Thinking…". When the turn ends
+  the explorer stays as it is: the frame doesn't reload.
 - A first attempt that failed, or one the agent revised, collapses to one
   muted line ("“Seek time” had errors, so Corvus rebuilt it."). A broken frame
   is never shown next to a working one.

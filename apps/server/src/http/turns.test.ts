@@ -1,0 +1,39 @@
+import type { TurnStreamEvent } from '@corvus/shared'
+import { describe, expect, it } from 'vitest'
+import { bufferEvent } from './turns.ts'
+
+const text = (t: string): TurnStreamEvent => ({ type: 'event', event: { type: 'text', text: t } })
+const input = (id: string, chars: number): TurnStreamEvent => ({
+  type: 'event',
+  event: { type: 'tool_input', id, name: 'render_explorer', chars },
+})
+
+describe('bufferEvent', () => {
+  it('joins streamed text and keeps only the latest input progress of a call', () => {
+    const backlog: TurnStreamEvent[] = []
+    for (const event of [
+      text('Ow'),
+      text('ls '),
+      input('a', 0),
+      input('a', 1024),
+      input('a', 2048),
+      { type: 'event', event: { type: 'tool_call', id: 'a', name: 'render_explorer', input: {} } },
+      text('Done'),
+    ] satisfies TurnStreamEvent[]) {
+      bufferEvent(backlog, event)
+    }
+    expect(backlog).toEqual([
+      text('Owls '),
+      input('a', 2048),
+      { type: 'event', event: { type: 'tool_call', id: 'a', name: 'render_explorer', input: {} } },
+      text('Done'),
+    ])
+  })
+
+  it('keeps progress for different calls apart', () => {
+    const backlog: TurnStreamEvent[] = []
+    bufferEvent(backlog, input('a', 1024))
+    bufferEvent(backlog, input('b', 0))
+    expect(backlog).toEqual([input('a', 1024), input('b', 0)])
+  })
+})

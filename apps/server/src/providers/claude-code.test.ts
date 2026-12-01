@@ -2,7 +2,7 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createClaudeCodeProvider } from './claude-code.ts'
+import { createClaudeCodeProvider, createStreamState, parseNdjsonLine } from './claude-code.ts'
 import { defaultMcpLaunch, listProviders, pickProvider } from './registry.ts'
 import type { ChatEvent, ChatProvider, Detection, McpLaunch } from './types.ts'
 
@@ -214,6 +214,7 @@ setTimeout(() => {
     expect(recordedArgv[recordedArgv.indexOf('-p') + 1]).toBe('Explain page tables')
     expect(recordedArgv[recordedArgv.indexOf('--output-format') + 1]).toBe('stream-json')
     expect(recordedArgv).toContain('--verbose')
+    expect(recordedArgv).toContain('--include-partial-messages')
     expect(recordedArgv).toContain('--strict-mcp-config')
     expect(recordedArgv[recordedArgv.indexOf('--tools') + 1]).toBe('')
     expect(recordedArgv[recordedArgv.indexOf('--allowedTools') + 1]).toBe('mcp__corvus__*')
@@ -646,6 +647,77 @@ setInterval(() => {}, 10_000)
     const detection = await provider.detect()
     expect(detection.available).toBe(false)
     expect(detection.detail).toContain(missingBin)
+  })
+})
+
+describe('partial messages', () => {
+  const line = (event: Record<string, unknown>) => JSON.stringify({ type: 'stream_event', event })
+  const parse = (lines: string[]) => {
+    const state = createStreamState()
+    return lines.flatMap((l) => parseNdjsonLine(l, state))
+  }
+
+  it('streams text as written and skips the complete block that repeats it', () => {
+    const events = parse([
+      line({ type: 'message_start' }),
+      line({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }),
+      line({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Owls ' } }),
+      line({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'hunt.' } }),
+      JSON.stringify({
+        type: 'assistant',
+        message: { content: [{ type: 'text', text: 'Owls hunt.' }] },
+      }),
+      line({ type: 'content_block_stop', index: 0 }),
+    ])
+    expect(events).toEqual([
+      { type: 'text', text: 'Owls ' },
+      { type: 'text', text: 'hunt.' },
+    ])
+  })
+
+  it('emits the rest of a block whose deltas stopped short, and whole blocks without deltas', () => {
+    const events = parse([
+      line({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Owl' } }),
+      JSON.stringify({
+        type: 'assistant',
+        message: { content: [{ type: 'text', text: 'Owls.' }] },
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        message: { content: [{ type: 'text', text: 'Next.' }] },
+      }),
+    ])
+    expect(events).toEqual([
+      { type: 'text', text: 'Owl' },
+      { type: 'text', text: 's.' },
+      { type: 'text', text: 'Next.' },
+    ])
+  })
+
+  it('reports a tool call’s input as it grows, about every kilobyte', () => {
+    const chunk = 'x'.repeat(400)
+    const delta = (index: number) =>
+      line({
+        type: 'content_block_delta',
+        index,
+        delta: { type: 'input_json_delta', partial_json: chunk },
+      })
+    const events = parse([
+      line({ type: 'message_start' }),
+      line({
+        type: 'content_block_start',
+        index: 1,
+        content_block: { type: 'tool_use', id: 'toolu_1', name: 'mcp__corvus__render_explorer' },
+      }),
+      ...Array.from({ length: 6 }, () => delta(1)),
+      line({ type: 'content_block_stop', index: 1 }),
+      delta(1),
+    ])
+    expect(events).toEqual([
+      { type: 'tool_input', id: 'toolu_1', name: 'render_explorer', chars: 0 },
+      { type: 'tool_input', id: 'toolu_1', name: 'render_explorer', chars: 1200 },
+      { type: 'tool_input', id: 'toolu_1', name: 'render_explorer', chars: 2400 },
+    ])
   })
 })
 

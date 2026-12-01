@@ -21,6 +21,11 @@ export type ChatEvent =
       at?: number
     }
   | { type: 'tool_result'; id: string; output: string; isError: boolean }
+  /**
+   * How much of a tool call's input the model has written so far, before the call itself arrives;
+   * for progress only, and never stored. Providers that can't tell don't send it.
+   */
+  | { type: 'tool_input'; id: string; name: string; chars: number }
   | {
       type: 'done'
       status: 'completed' | 'interrupted' | 'failed'

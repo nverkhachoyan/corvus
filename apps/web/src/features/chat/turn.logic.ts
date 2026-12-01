@@ -2,6 +2,8 @@ import type { ChatEvent, MessageDto, TurnStreamEvent } from '@corvus/shared'
 
 export type TerminalStatus = 'failed' | 'interrupted'
 
+export type ToolInput = { readonly id: string; readonly name: string; readonly chars: number }
+
 export type TurnState =
   | { readonly status: 'idle' }
   | {
@@ -9,6 +11,8 @@ export type TurnState =
       readonly text: string
       readonly events: readonly ChatEvent[]
       readonly model: string | null
+      /** The tool call the model is writing, before it arrives (`tool_input`). */
+      readonly writing: ToolInput | null
       readonly terminal: {
         readonly status: TerminalStatus
         readonly error: string | null
@@ -60,6 +64,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
         text: '',
         events: [],
         model: null,
+        writing: null,
         terminal: null,
       }
 
@@ -157,7 +162,14 @@ function applyStreamEvent(state: TurnState, streamEvent: TurnStreamEvent): TurnS
       if (ev.type === 'text') {
         return { ...state, text: state.text + ev.text }
       }
-      if (ev.type === 'tool_call' || ev.type === 'tool_result') {
+      if (ev.type === 'tool_input') {
+        return { ...state, writing: { id: ev.id, name: ev.name, chars: ev.chars } }
+      }
+      if (ev.type === 'tool_call') {
+        const writing = state.writing?.id === ev.id ? null : state.writing
+        return { ...state, writing, events: [...state.events, ev] }
+      }
+      if (ev.type === 'tool_result') {
         return { ...state, events: [...state.events, ev] }
       }
       if (ev.type === 'done' && (ev.status === 'failed' || ev.status === 'interrupted')) {
@@ -224,6 +236,25 @@ function applyStreamEvent(state: TurnState, streamEvent: TurnStreamEvent): TurnS
       }
     }
   }
+}
+
+/** The tool call being written while the turn runs, if any. */
+export function turnWriting(state: TurnState): ToolInput | null {
+  return state.status === 'running' ? state.writing : null
+}
+
+/** What the live answer says while the model writes a tool call's input. */
+export function writingLabel(input: ToolInput): string | null {
+  const what =
+    input.name === 'render_explorer'
+      ? 'Writing the explorer'
+      : input.name === 'save_quiz'
+        ? 'Writing the quiz'
+        : input.name === 'save_flashcards'
+          ? 'Writing the cards'
+          : null
+  if (what === null) return null
+  return input.chars < 1024 ? `${what}…` : `${what}… ${Math.round(input.chars / 1024)} KB`
 }
 
 export function isTurnStreaming(state: TurnState): boolean {

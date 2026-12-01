@@ -13,6 +13,8 @@ import {
   turnReducer,
   turnTerminal,
   turnText,
+  turnWriting,
+  writingLabel,
 } from './turn.logic.ts'
 
 function makeMessage(role: 'user' | 'assistant', content: string): MessageDto {
@@ -249,5 +251,40 @@ describe('answerKeys', () => {
     const keys = answerKeys([message(1, 'user'), message(2, 'assistant'), message(3, 'assistant')])
     expect(keys.stored.get(3)).toBe('message-3')
     expect(keys.live).toBe('answer-live')
+  })
+})
+
+describe('tool input progress', () => {
+  const input = (chars: number): TurnAction =>
+    stream({
+      type: 'event',
+      event: { type: 'tool_input', id: 't1', name: 'render_explorer', chars },
+    })
+
+  it('tracks the call being written until it arrives, without adding it to the events', () => {
+    const writing = runActions([{ type: 'start' }, input(0), input(6200)])
+    expect(turnWriting(writing)).toEqual({ id: 't1', name: 'render_explorer', chars: 6200 })
+    expect(turnEvents(writing)).toEqual([])
+
+    const arrived = turnReducer(
+      writing,
+      stream({
+        type: 'event',
+        event: { type: 'tool_call', id: 't1', name: 'render_explorer', input: {} },
+      }),
+    )
+    expect(turnWriting(arrived)).toBeNull()
+    expect(turnEvents(arrived)).toHaveLength(1)
+  })
+
+  it('names what is being written, with its size once it passes a kilobyte', () => {
+    expect(writingLabel({ id: 'a', name: 'render_explorer', chars: 300 })).toBe(
+      'Writing the explorer…',
+    )
+    expect(writingLabel({ id: 'a', name: 'render_explorer', chars: 6200 })).toBe(
+      'Writing the explorer… 6 KB',
+    )
+    expect(writingLabel({ id: 'a', name: 'save_quiz', chars: 2048 })).toBe('Writing the quiz… 2 KB')
+    expect(writingLabel({ id: 'a', name: 'search', chars: 2048 })).toBeNull()
   })
 })

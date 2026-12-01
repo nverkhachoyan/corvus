@@ -6,7 +6,7 @@ import { ArtifactLinks } from './ArtifactLinks.tsx'
 import { AnswerBody } from './explorer/ExplorerFrame.tsx'
 import { AssistantMessageActions } from './MessageActions.tsx'
 import { ToolCalls } from './ToolCalls.tsx'
-import type { TerminalStatus } from './turn.logic.ts'
+import { type TerminalStatus, type ToolInput, writingLabel } from './turn.logic.ts'
 
 function formatAssistantTag(
   model: string | null | undefined,
@@ -39,6 +39,8 @@ export type LiveTurn = {
   streaming: boolean
   /** The turn's thread; its explorers report how they rendered to it. */
   threadId: string | null
+  /** The tool call the model is writing, if any. */
+  writing: ToolInput | null
 }
 
 export type TurnEnd = { status: TerminalStatus; error: string | null }
@@ -78,6 +80,8 @@ export function AnswerCard({
 }) {
   const openGenerate = useDialogsStore((s) => s.openGenerate)
   const turnStreaming = live?.streaming ?? false
+  const writing = turnStreaming && live?.writing ? writingLabel(live.writing) : null
+  const indicator = writing ?? (turnStreaming && text.length === 0 ? 'Thinking…' : null)
 
   return (
     <article className="message-row message-row--assistant">
@@ -93,10 +97,10 @@ export function AnswerCard({
         />
         <ArtifactLinks events={events} />
 
-        {turnStreaming && text.length === 0 && (
+        {indicator !== null && (
           <div className="streaming-indicator">
             <span className="streaming-dot" aria-hidden="true" />
-            <span>Thinking…</span>
+            <span>{indicator}</span>
           </div>
         )}
 

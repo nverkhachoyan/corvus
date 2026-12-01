@@ -200,4 +200,50 @@ describe('Explorer lifecycle', () => {
     expect(frames[0]).toBe(frame)
     expect(loads).toBe(0)
   })
+
+  it('says the explorer is being written, and how big it is so far, until it arrives', async () => {
+    await page.viewport(390, 844)
+    const sse = createSseStream()
+    restoreApi = createFakeApi({
+      threads: [makeThread({ id: 't1' })],
+      messagesByThread: { t1: [] },
+      onPostTurn: () => sseResponse(sse.stream),
+    }).install()
+    window.location.hash = '#/chat/t1'
+    const screen = await render(<App />)
+    await screen
+      .getByRole('textbox', { name: 'Ask Corvus about your study sources' })
+      .fill('show me')
+    await screen.getByRole('button', { name: 'Send message' }).click()
+    sse.send({
+      type: 'user_message',
+      message: makeMessage({ id: 1, threadId: 't1', role: 'user', content: 'show me' }),
+    })
+    await expect.element(screen.getByText('Thinking…')).toBeVisible()
+
+    sse.send({ type: 'event', event: { type: 'text', text: 'Here it is.' } })
+    const progress = (chars: number) =>
+      sse.send({
+        type: 'event',
+        event: { type: 'tool_input', id: 'toolu_1', name: 'render_explorer', chars },
+      })
+    progress(0)
+    await expect.element(screen.getByText('Writing the explorer…')).toBeVisible()
+    progress(6200)
+    await expect.element(screen.getByText('Writing the explorer… 6 KB')).toBeVisible()
+
+    sse.send({
+      type: 'event',
+      event: {
+        type: 'tool_call',
+        id: 'toolu_1',
+        name: 'render_explorer',
+        input: { title: 'Explorer', caption: '', html: HTML },
+        at: 'Here it is.'.length,
+      },
+    })
+    await waitFor(() => document.querySelector('iframe.chat-explorer-frame') !== null)
+    expect(document.querySelector('.streaming-indicator')).toBeNull()
+    sse.close()
+  })
 })
