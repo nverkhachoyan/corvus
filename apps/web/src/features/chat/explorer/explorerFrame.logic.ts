@@ -1,5 +1,11 @@
 import type { ChatEvent, ExplorerError, ExplorerReport } from '@corvus/shared'
-import { KIT_STYLESHEETS, KIT_VERSION, kitBase, kitImportMap } from '@corvus/shared/kit'
+import {
+  KIT_STYLESHEETS,
+  KIT_VERSION,
+  kitBase,
+  kitImportMap,
+  MAX_FRAME_HEIGHT,
+} from '@corvus/shared/kit'
 
 // Built explorers (ADR-0015): agent-written HTML run in <iframe sandbox="allow-scripts" srcdoc>.
 // wrap() turns that HTML into a whole document whose CSP and bootstrap come before any agent
@@ -170,25 +176,40 @@ const BOOTSTRAP = `(function () {
       return name === 'confirm' ? false : null
     }
   })
-  var lastHeight = 0
-  var pending = false
+  // The frame is exactly as tall as the content (the host never lets it scroll), so every
+  // change is reported, including content that overflows the body. No requestAnimationFrame:
+  // browsers hold it in offscreen frames, and the size is needed before the frame is in view.
+  var lastHeight = -1
   function measure() {
-    pending = false
-    var h = Math.ceil(document.documentElement.getBoundingClientRect().height)
-    if (Math.abs(h - lastHeight) <= 1) return
+    var root = document.documentElement
+    var body = document.body
+    var rootRect = root.getBoundingClientRect()
+    var h = rootRect.height
+    if (body) {
+      var marginBottom = parseFloat(getComputedStyle(body).marginBottom) || 0
+      h = Math.max(h, body.getBoundingClientRect().top - rootRect.top + body.scrollHeight + marginBottom)
+    }
+    h = Math.ceil(h)
+    if (h === lastHeight) return
     lastHeight = h
     send('ui/notifications/size-changed', { height: h })
   }
-  function schedule() {
-    if (pending) return
-    pending = true
-    requestAnimationFrame(measure)
-  }
-  if (typeof ResizeObserver === 'function') {
-    var ro = new ResizeObserver(schedule)
-    ro.observe(document.documentElement)
-    document.addEventListener('DOMContentLoaded', function () { ro.observe(document.body) })
-  }
+  var ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
+  document.addEventListener('DOMContentLoaded', function () {
+    if (ro) {
+      ro.observe(document.documentElement)
+      ro.observe(document.body)
+    }
+    measure()
+  })
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure)
+  // The wheel scrolls the chat: without Ctrl or Cmd it never reaches the explorer's listeners,
+  // so none can take it (OrbitControls' zoom, for one). Ctrl+wheel is also a trackpad pinch.
+  ;['wheel', 'mousewheel', 'DOMMouseScroll'].forEach(function (type) {
+    window.addEventListener(type, function (ev) {
+      if (!ev.ctrlKey && !ev.metaKey) ev.stopImmediatePropagation()
+    }, { capture: true, passive: true })
+  })
   function looksEmpty() {
     var body = document.body
     if (!body) return true
@@ -230,7 +251,7 @@ const BOOTSTRAP = `(function () {
   })
   setTimeout(finish, ${DETECT_MAX_MS})
   window.addEventListener('load', function () {
-    schedule()
+    measure()
     send('ui/notifications/initialized', {})
     setTimeout(finish, ${DETECT_AFTER_LOAD_MS})
   })
@@ -273,7 +294,8 @@ export function wrap(html: string, ctx: WrapContext): { doc: string; agentLine: 
     ...KIT_STYLESHEETS.map(
       (sheet) => `<link rel="stylesheet" href="${kitBase(ctx.origin, kitVersion)}${sheet}">`,
     ),
-    `<style>:root{${tokens}}</style>`,
+    // Never a scroll container: the frame fits the content, and wheel and touch reach the chat.
+    `<style>:root{${tokens}}html{overflow:hidden!important}</style>`,
   ]
   // The bootstrap needs the agent's start line, which depends on the bootstrap's own length.
   const bootLines = BOOTSTRAP.split('\n').length
@@ -358,13 +380,25 @@ export function hostContextMessage(scheme: 'light' | 'dark', tokens: Record<stri
   }
 }
 
-export const MIN_FRAME_HEIGHT = 160
 export const DEFAULT_FRAME_HEIGHT = 320
 
-/** The frame's height: what it asks for, kept between 160px and min(80vh, 900px). */
-export function clampHeight(requested: number, viewportHeight: number): number {
-  const max = Math.max(MIN_FRAME_HEIGHT, Math.min(viewportHeight * 0.8, 900))
-  return Math.round(Math.min(Math.max(requested, MIN_FRAME_HEIGHT), max))
+/**
+ * The frame's height for the content height it reports. The cap also ends a vh feedback loop:
+ * content sized by the frame grows with each report.
+ */
+export function frameHeight(requested: number): number {
+  return Math.min(Math.max(Math.ceil(requested), 0), MAX_FRAME_HEIGHT)
+}
+
+/** The error an explorer taller than the cap gets, in its report and under it. */
+export function tooTallError(height: number): ExplorerError {
+  return {
+    kind: 'size',
+    message:
+      `The explorer is ${Math.ceil(height)}px tall and Corvus shows at most ${MAX_FRAME_HEIGHT}px, ` +
+      'so the rest is cut off. Make it more compact (about 600px at 390px wide), and use no vh ' +
+      'units or full-height layouts.',
+  }
 }
 
 // Explorers in a turn's events

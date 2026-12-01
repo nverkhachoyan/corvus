@@ -81,6 +81,8 @@ const REMOTE_ATTR_RE =
 const CSS_URL_RE = /url\(\s*["']?\s*((?:https?:)?\/\/[^"')\s]+)/gi
 const STATIC_IMPORT_RE = /\bimport\s+(?:[\w$*{}\s,]+?\s+from\s+)?["']([^"']+)["']/g
 const DYNAMIC_IMPORT_RE = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g
+/** A length in vh-like units (vh, dvh, vmin…: not vw), in a stylesheet, an attribute or a script. */
+const VIEWPORT_UNIT_RE = /(?<![\w.])(\d*\.?\d+[dsl]?v(?:h|min|max|b))\b/gi
 
 function matches(re: RegExp, text: string): string[] {
   return [...text.matchAll(re)].flatMap((m) => (m[1] ? [m[1]] : []))
@@ -88,8 +90,9 @@ function matches(re: RegExp, text: string): string[] {
 
 /**
  * Problems a browser would hit anyway, caught before anything renders: libraries loaded by
- * URL, imports from outside the kit, and anything fetched from the network. The most common
- * one is a CDN script.
+ * URL, imports from outside the kit, anything fetched from the network, and viewport units,
+ * which size against a frame that sizes itself to the content. The most common one is a CDN
+ * script.
  */
 export function checkExplorerHtml(html: string): string[] {
   const problems = new Set<string>()
@@ -116,6 +119,14 @@ export function checkExplorerHtml(html: string): string[] {
     if (!isKitSpecifier(specifier)) {
       problems.add(`import "${specifier}" isn't in the kit. Only the kit's libraries load.`)
     }
+  }
+  const units = [...new Set(matches(VIEWPORT_UNIT_RE, html))]
+  if (units.length > 0) {
+    problems.add(
+      `${units.slice(0, 3).join(', ')}: vh-style units don't work in an explorer. Its frame is ` +
+        'as tall as its content, so a height in vh grows without end. Use px, or let the ' +
+        'content set the height.',
+    )
   }
   return [...problems]
 }

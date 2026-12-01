@@ -1,13 +1,13 @@
 import type { ChatEvent } from '@corvus/shared'
-import { kitImportMap } from '@corvus/shared/kit'
+import { kitImportMap, MAX_FRAME_HEIGHT } from '@corvus/shared/kit'
 import { describe, expect, it } from 'vitest'
 import {
   agentBody,
-  clampHeight,
   clearMounting,
   explorerCalls,
   explorerCsp,
   fixRequest,
+  frameHeight,
   hostContextMessage,
   markMounting,
   parseFrameMessage,
@@ -15,6 +15,7 @@ import {
   readTokens,
   scriptJson,
   splitAnswer,
+  tooTallError,
   wrap,
 } from './explorerFrame.logic.ts'
 
@@ -37,6 +38,13 @@ describe('wrap', () => {
     expect(csp).toBeLessThan(importMap)
     expect(importMap).toBeLessThan(boot)
     expect(boot).toBeLessThan(agent)
+  })
+
+  it('keeps the frame from scrolling, before any agent CSS', () => {
+    const { doc } = wrap('<style>html{overflow:auto}</style>', ctx)
+    const rule = doc.indexOf('html{overflow:hidden!important}')
+    expect(rule).toBeGreaterThan(0)
+    expect(rule).toBeLessThan(doc.indexOf('html{overflow:auto}'))
   })
 
   it('reports the line the agent HTML starts on', () => {
@@ -87,7 +95,7 @@ describe('policy', () => {
   })
 
   it('maps the kit specifiers to the versioned kit path', () => {
-    expect(kitImportMap(ORIGIN).imports).toEqual({
+    expect(kitImportMap(ORIGIN, 'v1').imports).toEqual({
       three: `${ORIGIN}/kit/v1/three.js`,
       'three/addons/': `${ORIGIN}/kit/v1/three-addons/`,
       d3: `${ORIGIN}/kit/v1/d3.js`,
@@ -151,12 +159,20 @@ describe('parseFrameMessage', () => {
   })
 })
 
-describe('clampHeight', () => {
-  it('keeps the height between 160px and min(80vh, 900px)', () => {
-    expect(clampHeight(40, 800)).toBe(160)
-    expect(clampHeight(500, 800)).toBe(500)
-    expect(clampHeight(5000, 800)).toBe(640)
-    expect(clampHeight(5000, 2000)).toBe(900)
+describe('frameHeight', () => {
+  it('is the content height, rounded up, up to the cap', () => {
+    expect(frameHeight(40)).toBe(40)
+    expect(frameHeight(500.2)).toBe(501)
+    expect(frameHeight(1999)).toBe(1999)
+    expect(frameHeight(5000)).toBe(MAX_FRAME_HEIGHT)
+    expect(frameHeight(-3)).toBe(0)
+  })
+
+  it('tells the agent how tall it was and what to do', () => {
+    expect(tooTallError(2400.5)).toEqual({
+      kind: 'size',
+      message: expect.stringContaining('2401px tall and Corvus shows at most 2000px'),
+    })
   })
 })
 

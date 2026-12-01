@@ -7,10 +7,11 @@
  * A change to what's served goes to a new version; stored explorers keep loading theirs.
  */
 
-export const KIT_VERSION = 'v1'
+/** v2: canvases let vertical swipes scroll the chat unless they have class "drag". */
+export const KIT_VERSION = 'v2'
 
 /** Every kit version still served. A stored explorer loads the one it was written against. */
-export const KIT_VERSIONS: readonly string[] = ['v1']
+export const KIT_VERSIONS: readonly string[] = ['v1', 'v2']
 
 export type KitModule = {
   /** The import specifier; one ending in `/` maps a folder. */
@@ -61,6 +62,12 @@ export const KIT_MODULES: readonly KitModule[] = [
     use: "maths in labels and readouts: import katex from 'katex'; katex.render('\\\\sigma^2', el) (its stylesheet is already loaded)",
   },
 ]
+
+/**
+ * The tallest a built explorer's frame gets. Below it the frame is exactly as tall as its
+ * content; past it the rest is cut off and reported as an error (ADR-0015). Told to the agent.
+ */
+export const MAX_FRAME_HEIGHT = 2000
 
 /** The kit's base URL on Corvus's origin, e.g. `https://host/kit/v1/`. */
 export function kitBase(origin: string, version: string = KIT_VERSION): string {

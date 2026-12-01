@@ -9,7 +9,7 @@ const apiPort = process.env.CORVUS_PORT ?? '4321'
  * Built explorers run in sandboxed frames with an opaque origin and load the kit
  * (public/kit/) as CORS requests. Open CORS on /kit/ only, as `corvus serve` does (ADR-0015).
  */
-function kitCors(): Plugin {
+export function kitCors(): Plugin {
   return {
     name: 'corvus-kit-cors',
     configureServer(server) {

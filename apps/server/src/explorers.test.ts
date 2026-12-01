@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ExplorerDto } from '@corvus/shared'
+import { KIT_VERSION } from '@corvus/shared/kit'
 import { afterEach, describe, expect, it } from 'vitest'
 import { corvusTools, createToolContext } from './agent/tools.ts'
 import { createThread, getMessages } from './chat/threads.ts'
@@ -355,6 +356,16 @@ const m = await import('@observablehq/plot')
     expect(problems.join('\n')).toMatch(/import "chart\.js\/auto" isn't in the kit/)
     expect(problems.join('\n')).toMatch(/import "\.\/local\.js" isn't in the kit/)
   })
+
+  it('catches viewport units in CSS, attributes and scripts, but not look-alikes', () => {
+    const html = `<style>.stage { height: 60vh; min-height: 50dvh }</style>
+<div style="max-height:.5vmin"></div>
+<script>canvas.style.height = '40vh'; const svh = 1; const a = b.vh; const id = 'x2vh3'</script>`
+    const problems = checkExplorerHtml(html)
+    expect(problems).toHaveLength(1)
+    expect(problems[0]).toMatch(/^60vh, 50dvh, \.5vmin: vh-style units don't work/)
+    expect(checkExplorerHtml('<p>Use 2 vhs</p><style>p { width: 100vw }</style>')).toEqual([])
+  })
 })
 
 describe('render_explorer rules', () => {
@@ -390,7 +401,10 @@ describe('render_explorer rules', () => {
       cites: ['notes:disks.md#L3-4'],
     })
     const id = /\(id ([0-9a-f-]{36})\)/.exec(out)?.[1] ?? ''
-    expect(getExplorer(db, id)).toMatchObject({ cites: ['notes:disks.md#L3-4'], kitVersion: 'v1' })
+    expect(getExplorer(db, id)).toMatchObject({
+      cites: ['notes:disks.md#L3-4'],
+      kitVersion: KIT_VERSION,
+    })
     const row = db.prepare('SELECT provenance_json FROM explorers WHERE id = ?').get(id)
     expect(JSON.parse(String(row?.provenance_json))).toMatchObject([
       { sourceId: 'notes', path: 'disks.md' },

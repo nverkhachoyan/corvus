@@ -2,6 +2,7 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import react from '@vitejs/plugin-react'
 import { playwright } from '@vitest/browser-playwright'
 import { defineConfig } from 'vitest/config'
+import { kitCors } from './vite.config.ts'
 
 export default defineConfig({
   test: {
@@ -19,6 +20,7 @@ export default defineConfig({
         plugins: [
           tanstackRouter({ target: 'react', autoCodeSplitting: true, addExtensions: true }),
           react(),
+          kitCors(),
         ],
         test: {
           name: 'browser',
@@ -32,6 +34,21 @@ export default defineConfig({
             headless: true,
             provider: playwright(),
             instances: [{ browser: 'chromium' }],
+          },
+        },
+      },
+      {
+        // Whether a wheel over an explorer reaches the chat depends on the engine (ADR-0015).
+        plugins: [react(), kitCors()],
+        test: {
+          name: 'browser-firefox',
+          include: ['src/features/chat/explorer/explorerScroll.browser.test.tsx'],
+          setupFiles: ['src/test/browserSetup.ts'],
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright(),
+            instances: [{ browser: 'firefox' }],
           },
         },
       },

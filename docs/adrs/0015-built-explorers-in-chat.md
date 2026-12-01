@@ -42,6 +42,19 @@ streamed from `corvus serve`, use on a phone over a tunnel, and no auth.
   (`/kit/v<n>/`: three, d3, Observable Plot, KaTeX, and a stylesheet that
   gives plain HTML Corvus's look). The kit is versioned, and a stored
   explorer keeps loading the kit version it was written against.
+- **An explorer is never a scroll container.** Its frame is exactly as tall
+  as its content (every change is reported, overflow included) and can't
+  scroll, so a wheel or a swipe over it scrolls the chat. Keeping it compact
+  (about 600px at 390px wide) is the agent's job, set in the tool
+  description. A safety cap of 2000px stays: past it the rest is cut off and
+  the render report carries an error telling the agent to make it smaller.
+  The cap also ends the feedback loop a `vh` height makes with an auto-sized
+  frame, and the static checks refuse `vh`-style units. No cap at all would
+  let one broken explorer grow without end; a lower cap is what made tall
+  explorers scroll inside the chat. Wheel events without Ctrl or Cmd never
+  reach an explorer's code, so none can take the wheel (OrbitControls zoom,
+  for one). Kit v2's canvases let vertical swipes through unless they have
+  class `drag`; a canvas dragged in every direction keeps the gesture.
 - **The frame and Corvus talk over JSON-RPC 2.0 on `postMessage`.** Message
   names follow MCP Apps where the meaning matches: size, theme, saved state,
   errors and `ask`. `corvus.ask(text)` fills the composer and never sends.

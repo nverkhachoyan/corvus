@@ -29,8 +29,9 @@ Tool calls show as one muted line each (`→ search "load_buf"`), collapsed into
 
 When the agent builds an explorer, it sits in the answer where the agent
 called it, between paragraphs: a bordered card with the title, the
-explorer itself (as wide as the column, as tall as its content, at most 80%
-of the screen), the caption, and the cited refs as chips. Plain HTML inside
+explorer itself (as wide as the column and exactly as tall as its content,
+never scrolling on its own: a wheel or a swipe over it scrolls the chat), the
+caption, and the cited refs as chips. Plain HTML inside
 it looks like Corvus in both themes, and it follows a theme switch without
 reloading. Controls inside keep their positions across a reload.
 
@@ -40,7 +41,8 @@ reloading. Controls inside keep their positions across a reload.
   muted line ("“Seek time” had errors, so Corvus rebuilt it."). A broken frame
   is never shown next to a working one.
 - An explorer that errors on a later visit shows the error in one line and an
-  **Ask Corvus to fix it** button, which puts a request in the composer.
+  **Ask Corvus to fix it** button, which puts a request in the composer. One
+  taller than 2000px is cut off there and says so the same way.
 - An explorer that froze the page doesn't start again on its own: it shows
   **Run it anyway** and **Ask Corvus to fix it**.
 - A button inside an explorer can put a follow-up question in the composer;

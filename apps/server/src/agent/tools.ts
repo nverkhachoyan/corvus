@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { ExplorerReport } from '@corvus/shared'
-import { kitModuleLines } from '@corvus/shared/kit'
+import { kitModuleLines, MAX_FRAME_HEIGHT } from '@corvus/shared/kit'
 import { z } from 'zod'
 import { getThread } from '../chat/threads.ts'
 import {
@@ -639,15 +639,19 @@ export const MAX_EXPLORER_ATTEMPTS = 2
 
 export const RENDER_EXPLORER_DESCRIPTION = `Put a small interactive page (an explorer) in your answer, at the point in your text where you call it. It writes to Corvus's store, never to a source.
 
-The html is a body fragment (or a full document) that runs in a sandboxed frame about 390px wide on a phone, touch first.
+The html is a body fragment (or a full document) that runs in a sandboxed frame as wide as the chat column (about 360px on a phone), touch first.
 
 Libraries (the only ones that load; import them in <script type="module">):
 ${kitModuleLines().join('\n')}
 There is no network: no <script src>, CDN imports, fetch, images, stylesheets or fonts by URL, localStorage, cookies, alert, confirm or prompt. Anything not in the kit fails to load, and Corvus rejects html that tries.
 
-Styling: plain HTML already looks like Corvus in light and dark. Use <h3>, <p>, <label>, <input type="range">, <select>, <button> (class "primary" for the main action, "quiet" for a link-style one), <fieldset>/<legend> for a control group, and <output class="readout"> for numbers (add class "big" for the headline number). Layout helpers: .row (wrapping flex row), .stack (column), .grid (auto columns), .panel (boxed area). Self-check feedback: .correct / .wrong. .hint and .caption for muted text. Add little CSS of your own; when you need colours, use the theme variables (var(--ink), var(--ink-2), var(--primary), var(--line), var(--surface-2), var(--success), var(--warning), var(--danger)), never fixed colours. For canvas and WebGL read them with corvus.color('--primary') and redraw in corvus.onTheme(fn), which runs when the learner switches theme.
+Styling: plain HTML already looks like Corvus in light and dark. Use <p>, <label>, <input type="range">, <select>, <button> (class "primary" for the main action, "quiet" for a link-style one), <fieldset>/<legend> for a control group, and <output class="readout"> for numbers (add class "big" for the headline number). Layout helpers: .row (wrapping flex row), .stack (column), .grid (auto columns), .panel (boxed area). Self-check feedback: .correct / .wrong. .hint and .caption for muted text. Add little CSS of your own; when you need colours, use the theme variables (var(--ink), var(--ink-2), var(--primary), var(--line), var(--surface-2), var(--success), var(--warning), var(--danger)), never fixed colours. For canvas and WebGL read them with corvus.color('--primary') and redraw in corvus.onTheme(fn), which runs when the learner switches theme.
 
-Size: design for 390px wide and let the height follow the content (under about 700px). Don't use vh units or fixed full-page heights. SVG: set a viewBox and width 100%. No hover-only interactions; controls need to work by touch.
+Look: flat, with no gradients, shadows or glow, and font weights 400 and 500 (600 only for a headline number). No title or heading for the explorer itself: Corvus shows the title above it, and explanation belongs in the caption and your answer, not in the html. Round every number you show (x.toFixed(1), Intl.NumberFormat); never print a raw float.
+
+Size: the frame is exactly as tall as your content; it never scrolls. Aim for at most about 600px tall at that width: a stage, 2–4 controls and the readouts. Past ${MAX_FRAME_HEIGHT}px Corvus cuts it off and reports an error. No vh units, position: fixed or full-height layouts (height: 100% on html or body): the frame sizes itself to the content, so they grow without end or stick. SVG: set a viewBox and width 100%. Give a canvas a fixed CSS height. No hover-only interactions; controls need to work by touch.
+
+Input: the wheel and vertical swipes scroll the chat. Wheel events without Ctrl or Cmd never reach your code, so zoom with a slider or buttons, not the wheel (with OrbitControls, set enableZoom = false). Dragging to orbit or move things is fine. A canvas lets vertical swipes through to the chat; one the learner drags in every direction needs class "drag" (OrbitControls does the same itself), and a swipe over it no longer scrolls the chat, so keep such a stage under about 320px tall.
 
 The page API, on window.corvus:
 - corvus.state: the last saved state or null (read it at start to restore control positions)

@@ -8,18 +8,19 @@ import { useLayoutStore } from '../../../state/layout.ts'
 import { Markdown } from '../../../ui/Markdown.tsx'
 import { RefChip } from '../../files/RefChip.tsx'
 import {
-  clampHeight,
   clearMounting,
   DEFAULT_FRAME_HEIGHT,
   type ExplorerCall,
   explorerCalls,
   fixRequest,
+  frameHeight,
   hostContextMessage,
   markMounting,
   parseFrameMessage,
   readMarkers,
   readTokens,
   splitAnswer,
+  tooTallError,
   wrap,
 } from './explorerFrame.logic.ts'
 
@@ -264,10 +265,18 @@ function ExplorerFrame({
   useEffect(() => () => saveRef.current(), [])
 
   const reported = useRef(false)
+  // Content taller than the frame can be is an error of the explorer's (MAX_FRAME_HEIGHT).
+  const tooTall = useRef<number | null>(null)
   const events: FrameEvents = {
-    onSize: (h) => setHeight(clampHeight(h, window.innerHeight)),
+    onSize: (h) => {
+      setHeight(frameHeight(h))
+      if (h > frameHeight(h)) tooTall.current = h
+    },
     onError: (error) => setErrors((prev) => (prev.length >= 20 ? prev : [...prev, error])),
-    onReady: (status, readyErrors) => {
+    onReady: (frameStatus, frameErrors) => {
+      const readyErrors =
+        tooTall.current === null ? frameErrors : [...frameErrors, tooTallError(tooTall.current)]
+      const status = readyErrors.length > 0 ? 'errors' : frameStatus
       setResult(status)
       if (readyErrors.length > 0) setErrors(readyErrors)
       if (report && !reported.current) {

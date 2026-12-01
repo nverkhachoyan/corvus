@@ -216,7 +216,8 @@ The agent answers with an interactive page it writes on the spot
 `render_explorer(title, caption, html, cites?, replaces?)`.
 
 - **Checks before anything renders** (`explorers.ts`): `html` ≤ 64 KB; no
-  `<script src>`, stylesheet links, network URLs, or imports outside the kit;
+  `<script src>`, stylesheet links, network URLs, imports outside the kit, or
+  `vh`-style units;
   `cites` pass the citation checker (their versions are recorded); `replaces`
   names an explorer in the same chat. A failure is an error result and
   nothing is stored.
@@ -243,13 +244,26 @@ The agent answers with an interactive page it writes on the spot
   the installed versions against it, bundles the files into
   `apps/web/public/kit/` (ignored, built on `dev`, `build` and `test`) and
   writes `manifest.json` with hashes. The import map and the tool description
-  come from the same list. A stored explorer keeps loading its kit version.
+  come from the same list. A stored explorer keeps loading its kit version;
+  every version in `KIT_VERSIONS` is built, each with its own
+  `apps/web/kit/<version>/corvus.css` (v2: canvases pass vertical swipes to
+  the chat unless they have class `drag`).
 - **Sandbox:** `<iframe sandbox="allow-scripts" srcdoc>` without
   `allow-same-origin`. `wrap()` (`features/chat/explorer/explorerFrame.logic.ts`)
   puts a CSP (`default-src 'none'`, scripts, styles and fonts from the kit
   only, `connect-src 'none'`), the import map, the live theme tokens and a
   bootstrap ahead of the agent's HTML. The frame's `Origin: null` writes are
   refused by the guard, and a test pins that down.
+- **Never a scroll container:** the bootstrap reports the content's height on
+  every change (the larger of the root's box and the body's scroll height)
+  and `wrap()` sets `html { overflow: hidden }`, so the frame is exactly as
+  tall as its content up to `MAX_FRAME_HEIGHT` (2000px), and wheel and touch
+  reach the chat. Past the cap the rest is cut off and the render report gets
+  a `size` error. A capturing listener stops wheel events without Ctrl or Cmd
+  before any explorer code sees them. `useStickToBottom` keeps the chat at
+  the bottom when a frame grows, if the reader was there. Browser tests run
+  real wheel input in Chromium and Firefox and touch in Chromium, at 390px
+  and on desktop.
 - **Bridge:** JSON-RPC 2.0 notifications over `postMessage`, named after MCP
   Apps where the meaning matches: `ui/notifications/size-changed`,
   `ui/notifications/initialized`, `ui/notifications/host-context-changed`
