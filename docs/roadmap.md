@@ -109,7 +109,7 @@ dark at 390px, keeps its control positions across a reload, and is graded
 useful for studying; the off-book prompt says it isn't in the sources.
 
 - [x] ADR-0015 and this milestone
-- [ ] Spike: `render_explorer`, the browser render report, `/kit/v1/`,
+- [x] Spike: `render_explorer`, the browser render report, `/kit/v1/`,
       `ExplorerFrame`, saved state; results in `evals/results/`
 - [ ] Server: `cites` and `replaces`, static checks, retry cap
 - [ ] Web: explorers at their text offset, lazy mount, live theme, hang
