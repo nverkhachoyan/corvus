@@ -75,6 +75,7 @@ import { parseRef, resolveBlock } from '../sources/refs.ts'
 import type { Ref, Source, SourceConfig } from '../sources/types.ts'
 import { checkUpload, removeUpload, writeUpload } from '../sources/uploads.ts'
 import type { Watcher } from '../watch/index.ts'
+import { localOnly } from './guard.ts'
 import type { TurnRegistry } from './turns.ts'
 import { createTurnRegistry } from './turns.ts'
 
@@ -161,6 +162,7 @@ function toThreadDto(thread: Thread, updatedAt: string, running: boolean): Threa
 
 export function createApp(deps: AppDependencies): Hono {
   const app = new Hono()
+  app.use('*', localOnly())
 
   /** The `:notebookId` of a nested route, or null when there is no such notebook. */
   function routeNotebook(c: Context): Notebook | null {

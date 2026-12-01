@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -113,6 +114,18 @@ function parseSSEEvents(raw: string): TurnStreamEvent[] {
     }
   }
   return events
+}
+
+/** GET `/api/notebooks` on a running server with a chosen Host header, which fetch can't set. */
+function statusWithHost(baseUrl: string, host: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = request(`${baseUrl}/api/notebooks`, { headers: { Host: host } }, (res) => {
+      res.resume()
+      resolve(res.statusCode ?? 0)
+    })
+    req.on('error', reject)
+    req.end()
+  })
 }
 
 describe('HTTP API (app.ts)', () => {
@@ -1115,6 +1128,10 @@ describe('HTTP API (app.ts)', () => {
     expect(res.status).toBe(200)
     const json = (await res.json()) as StatusDto
     expect(json.sources).toEqual([])
+
+    // The real server judges the Host header a browser sent, not just the bound address.
+    expect(await statusWithHost(boundUrl, 'evil.example')).toBe(403)
+    expect(await statusWithHost(boundUrl, 'box.tail1234.ts.net')).toBe(200)
 
     // Trigger abort and await shutdown
     abort.abort()
