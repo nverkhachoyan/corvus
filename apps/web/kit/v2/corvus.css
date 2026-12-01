@@ -79,6 +79,11 @@ p {
   margin: 0 0 8px;
 }
 
+b,
+strong {
+  font-weight: 600;
+}
+
 a {
   color: var(--primary);
 }
@@ -258,11 +263,13 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
-/* Range: a 44px touch target around a thin track. */
+/* Range: a 44px touch target around a thin track. The max-height keeps a label that stacks
+   its text above the slider (flex-direction: column) from turning the 140px basis into height. */
 input[type="range"] {
   flex: 1 1 140px;
   min-width: 120px;
   height: 44px;
+  max-height: 44px;
   margin: 0;
   background: transparent;
   -webkit-appearance: none;

@@ -247,7 +247,8 @@ The agent answers with an interactive page it writes on the spot
   come from the same list. A stored explorer keeps loading its kit version;
   every version in `KIT_VERSIONS` is built, each with its own
   `apps/web/kit/<version>/corvus.css` (v2: canvases pass vertical swipes to
-  the chat unless they have class `drag`).
+  the chat unless they have class `drag`, sliders stay 44px tall in a stacked
+  label, and `<b>`/`<strong>` are 600).
 - **Sandbox:** `<iframe sandbox="allow-scripts" srcdoc>` without
   `allow-same-origin`. `wrap()` (`features/chat/explorer/explorerFrame.logic.ts`)
   puts a CSP (`default-src 'none'`, scripts, styles and fonts from the kit
