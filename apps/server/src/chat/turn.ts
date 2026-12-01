@@ -126,6 +126,7 @@ export async function runChatTurn(
   const modelGuess = modelOption?.resolved ?? selectedModel
   if (modelGuess && modelGuess !== 'default') mcpEnv.CORVUS_MODEL = modelGuess
   if (opts?.viewer === 'web') mcpEnv.CORVUS_VIEWER = 'web'
+  mcpEnv.CORVUS_TURN_STARTED_AT = turnStartedAt
 
   async function executeTurn(currentResume: string | undefined): Promise<{
     text: string
@@ -142,7 +143,7 @@ export async function runChatTurn(
     let reportedModel: string | undefined
 
     try {
-      for await (const event of provider.turn({
+      for await (const raw of provider.turn({
         prompt: userText,
         system,
         history,
@@ -153,6 +154,8 @@ export async function runChatTurn(
         mcpEnv,
         signal: opts?.signal,
       })) {
+        // Where the call sat in the answer, so an explorer renders at that point (ADR-0015).
+        const event: ChatEvent = raw.type === 'tool_call' ? { ...raw, at: text.length } : raw
         if (
           event.type === 'done' &&
           event.status === 'failed' &&

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import type { ExplorerDto, ExplorerReport } from '@corvus/shared'
+import type { ExplorerDto, ExplorerReport, ProvenanceDto } from '@corvus/shared'
+import { isKitSpecifier, KIT_VERSION } from '@corvus/shared/kit'
 
 // Built explorers (ADR-0015): HTML the agent writes with render_explorer, stored in Corvus's
 // own database. The MCP process inserts a row and waits; `corvus serve` writes the browser's
@@ -24,13 +25,19 @@ export type NewExplorer = {
   caption: string
   html: string
   model: string | null
+  /** Checked, normalized refs the explorer models, and the cited files' versions. */
+  cites?: readonly string[]
+  provenance?: readonly ProvenanceDto[]
+  /** An earlier explorer this one fixes or revises. */
+  replaces?: string | null
 }
 
 export function insertExplorer(db: DatabaseSync, input: NewExplorer): string {
   const id = randomUUID()
   db.prepare(
     `INSERT INTO explorers (id, notebook_id, thread_id, html_sha256, title, caption, html, model,
-       created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       cites_json, provenance_json, kit_version, replaces, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     input.notebookId,
@@ -40,9 +47,77 @@ export function insertExplorer(db: DatabaseSync, input: NewExplorer): string {
     input.caption,
     input.html,
     input.model,
+    JSON.stringify(input.cites ?? []),
+    JSON.stringify(input.provenance ?? []),
+    KIT_VERSION,
+    input.replaces ?? null,
     new Date().toISOString(),
   )
   return id
+}
+
+/** The thread an explorer belongs to, or undefined when there is no such explorer. */
+export function explorerThread(db: DatabaseSync, id: string): string | null | undefined {
+  const row = db.prepare('SELECT thread_id FROM explorers WHERE id = ?').get(id)
+  if (!row) return undefined
+  return typeof row.thread_id === 'string' ? row.thread_id : null
+}
+
+/** Explorers of a thread created since `since` whose render report found a problem. */
+export function failedAttemptsSince(db: DatabaseSync, threadId: string, since: string): number {
+  const row = db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM explorers WHERE thread_id = ? AND created_at >= ?
+         AND json_extract(report_json, '$.status') IN ('errors', 'empty')`,
+    )
+    .get(threadId, since)
+  return row && typeof row.n === 'number' ? row.n : 0
+}
+
+const SCRIPT_SRC_RE = /<script\b[^>]*\bsrc\s*=\s*["']?([^"'\s>]+)/gi
+const STYLESHEET_RE = /<link\b[^>]*\bhref\s*=\s*["']?([^"'\s>]+)/gi
+const REMOTE_ATTR_RE =
+  /\b(?:src|href|xlink:href|action|poster)\s*=\s*["']?\s*((?:https?:)?\/\/[^"'\s>]+)/gi
+const CSS_URL_RE = /url\(\s*["']?\s*((?:https?:)?\/\/[^"')\s]+)/gi
+const STATIC_IMPORT_RE = /\bimport\s+(?:[\w$*{}\s,]+?\s+from\s+)?["']([^"']+)["']/g
+const DYNAMIC_IMPORT_RE = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g
+
+function matches(re: RegExp, text: string): string[] {
+  return [...text.matchAll(re)].flatMap((m) => (m[1] ? [m[1]] : []))
+}
+
+/**
+ * Problems a browser would hit anyway, caught before anything renders: libraries loaded by
+ * URL, imports from outside the kit, and anything fetched from the network. The most common
+ * one is a CDN script.
+ */
+export function checkExplorerHtml(html: string): string[] {
+  const problems = new Set<string>()
+  const reported = new Set<string>()
+  for (const src of matches(SCRIPT_SRC_RE, html)) {
+    reported.add(src)
+    problems.add(
+      `<script src="${src}"> can't load: there is no network. Import a kit library in a ` +
+        '<script type="module"> instead, or write the code inline.',
+    )
+  }
+  for (const href of matches(STYLESHEET_RE, html)) {
+    reported.add(href)
+    problems.add(`<link href="${href}"> can't load: the kit's stylesheets are already included.`)
+  }
+  for (const url of [...matches(REMOTE_ATTR_RE, html), ...matches(CSS_URL_RE, html)]) {
+    if (reported.has(url)) continue
+    problems.add(`${url} can't load: an explorer has no network. Draw it or embed it as data.`)
+  }
+  for (const specifier of [
+    ...matches(STATIC_IMPORT_RE, html),
+    ...matches(DYNAMIC_IMPORT_RE, html),
+  ]) {
+    if (!isKitSpecifier(specifier)) {
+      problems.add(`import "${specifier}" isn't in the kit. Only the kit's libraries load.`)
+    }
+  }
+  return [...problems]
 }
 
 function parseJson(text: unknown): unknown {
@@ -52,6 +127,10 @@ function parseJson(text: unknown): unknown {
   } catch {
     return null
   }
+}
+
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -80,8 +159,8 @@ export function parseReport(value: unknown): ExplorerReport | null {
 export function getExplorer(db: DatabaseSync, id: string): ExplorerDto | null {
   const row = db
     .prepare(
-      `SELECT id, thread_id, title, caption, html, state_json, report_json, created_at
-       FROM explorers WHERE id = ?`,
+      `SELECT id, thread_id, title, caption, html, cites_json, kit_version, replaces, state_json,
+         report_json, created_at FROM explorers WHERE id = ?`,
     )
     .get(id)
   if (!row) return null
@@ -91,6 +170,9 @@ export function getExplorer(db: DatabaseSync, id: string): ExplorerDto | null {
     title: String(row.title),
     caption: String(row.caption),
     html: String(row.html),
+    cites: stringArray(parseJson(row.cites_json)),
+    kitVersion: String(row.kit_version),
+    replaces: typeof row.replaces === 'string' ? row.replaces : null,
     state: parseJson(row.state_json),
     report: parseReport(parseJson(row.report_json)),
     createdAt: String(row.created_at),

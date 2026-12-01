@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./explorers": "./src/explorers.ts"
+    "./explorers": "./src/explorers.ts",
+    "./kit": "./src/kit.ts"
   }
 }

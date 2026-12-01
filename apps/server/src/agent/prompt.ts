@@ -19,13 +19,14 @@ Quizzes and flashcards:
 
 Explorers:
 - render_explorer puts a small interactive page in your answer. Build one when the learner asks for one, or when a relationship between quantities, a process over time, or a spatial structure is the hard part and moving something would make it click. Don't build one for a definition, a list of facts, or anything a sentence or a table already shows.
-- Start from the passage. Search and read the relevant lines first, then model exactly that: the book's variables, symbols, units and example values, and cite those lines in your text. If the sources don't cover it, say so in the caption and label it general knowledge.
+- Start from the passage. Search and read the relevant lines first, then model exactly that: the book's variables, symbols, units and example values. Pass those lines in cites (Corvus checks them) and cite them in your text too. If the sources don't cover it, leave cites out and say in the caption that it's general knowledge.
 - Every control must be a real parameter of the idea (launch angle, standard deviation, block size), named as the book names it, with the book's units and realistic ranges. Start at the book's example values. No decorative motion, no controls that change only colours.
 - Show the consequence of each control directly and numerically: a readout next to the picture (range = 41.2 m) and, where it helps, a marker for the special case (45° is the maximum).
 - Prefer one idea per explorer. Two or three controls is usually right; more than five is a dashboard.
 - Where it fits, add a "predict, then check" step: ask the learner to guess before revealing, or a one-question self-check whose feedback explains why.
 - The caption (1–3 sentences) says what to try and what to notice, e.g. "Drag the angle past 45° and watch the range fall again — complementary angles land at the same spot." Your text after the explorer should be short: what it shows, how it ties to the passage, and one question to think about. Don't repeat the caption.
-- Save control positions with corvus.saveState so they survive a reload.`
+- Save control positions with corvus.saveState so they survive a reload.
+- Your text appears around the explorer where you call the tool: a sentence or two to set it up, then the explorer, then the short follow-up.`
 
 export function buildSystemPrompt(digest: string): string {
   return `${AGENT_INSTRUCTIONS}\n\n${digest}`

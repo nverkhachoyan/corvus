@@ -943,7 +943,7 @@ describe('HTTP API (app.ts)', () => {
       expect(lastEvent.message.role).toBe('assistant')
       expect(lastEvent.message.content).toBe('Hello learner!')
       expect(lastEvent.message.events).toEqual([
-        { type: 'tool_call', id: 'tc1', name: 'search', input: { query: 'test' } },
+        { type: 'tool_call', id: 'tc1', name: 'search', input: { query: 'test' }, at: 6 },
         { type: 'tool_result', id: 'tc1', output: 'found', isError: false },
       ])
     }

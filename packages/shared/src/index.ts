@@ -12,7 +12,14 @@ export type ChatEvent =
   /** The model the provider actually runs, as it reports it (e.g. `claude-opus-5-5`). */
   | { type: 'model'; model: string }
   | { type: 'text'; text: string }
-  | { type: 'tool_call'; id: string; name: string; input: unknown }
+  | {
+      type: 'tool_call'
+      id: string
+      name: string
+      input: unknown
+      /** Length of the answer's text when the call was made; set by Corvus, not providers. */
+      at?: number
+    }
   | { type: 'tool_result'; id: string; output: string; isError: boolean }
   | {
       type: 'done'
@@ -286,6 +293,12 @@ export type ExplorerDto = {
   title: string
   caption: string
   html: string
+  /** Refs the explorer models, checked when it was saved; empty for general knowledge. */
+  cites: string[]
+  /** The kit (`/kit/<version>/`) it was written against and keeps loading. */
+  kitVersion: string
+  /** An earlier explorer this one fixes or revises. */
+  replaces: string | null
   /** The explorer's last `corvus.saveState()`, or null. */
   state: unknown
   report: ExplorerReport | null

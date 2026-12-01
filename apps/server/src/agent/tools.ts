@@ -1,8 +1,18 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { ExplorerReport } from '@corvus/shared'
+import { kitModuleLines } from '@corvus/shared/kit'
 import { z } from 'zod'
 import { getThread } from '../chat/threads.ts'
-import { insertExplorer, MAX_EXPLORER_HTML, waitForReport } from '../explorers.ts'
+import {
+  checkExplorerHtml,
+  explorerThread,
+  failedAttemptsSince,
+  insertExplorer,
+  MAX_EXPLORER_HTML,
+  waitForReport,
+} from '../explorers.ts'
 import { formatLines } from '../format.ts'
+import { checkCitations } from '../generators/citations.ts'
 import type { ArtifactOrigin } from '../generators/index.ts'
 import { saveFlashcardsInput, saveGenerated, saveQuizInput } from '../generators/index.ts'
 import { search } from '../index/search.ts'
@@ -20,7 +30,13 @@ export type ToolContext = {
    * The chat thread and requested model, when Corvus started the session. `viewer` is 'web'
    * when a browser is watching the turn, so render_explorer waits for its render report.
    */
-  origin: { threadId: string | null; model: string | null; viewer?: 'web' | null }
+  origin: {
+    threadId: string | null
+    model: string | null
+    viewer?: 'web' | null
+    /** When the turn started (ISO), so render_explorer can count this turn's failed attempts. */
+    turnStartedAt?: string | null
+  }
   /** How long render_explorer waits for the browser's report; tests shorten it. */
   explorerWait?: { timeoutMs: number; intervalMs: number }
 }
@@ -618,18 +634,18 @@ const saveFlashcardsTool = defineTool({
 })
 
 const EXPLORER_WAIT = { timeoutMs: 10_000, intervalMs: 150 }
+/** Explorers that may fail their render in one turn before render_explorer stops retrying. */
+export const MAX_EXPLORER_ATTEMPTS = 2
 
-export const RENDER_EXPLORER_DESCRIPTION = `Put a small interactive page (an explorer) in your answer, shown where you call it. It writes to Corvus's store, never to a source.
+export const RENDER_EXPLORER_DESCRIPTION = `Put a small interactive page (an explorer) in your answer, at the point in your text where you call it. It writes to Corvus's store, never to a source.
 
 The html is a body fragment (or a full document) that runs in a sandboxed frame about 390px wide on a phone, touch first.
 
 Libraries (the only ones that load; import them in <script type="module">):
-- three (0.187), and its addons as three/addons/... (e.g. import { OrbitControls } from 'three/addons/controls/OrbitControls.js')
-- d3 (7.9): import * as d3 from 'd3'
-- @observablehq/plot (0.6): import * as Plot from '@observablehq/plot'
-There is no network: no CDN scripts, fetch, images by URL, fonts by URL, localStorage, cookies, alert, confirm or prompt. Anything else fails to load.
+${kitModuleLines().join('\n')}
+There is no network: no <script src>, CDN imports, fetch, images, stylesheets or fonts by URL, localStorage, cookies, alert, confirm or prompt. Anything not in the kit fails to load, and Corvus rejects html that tries.
 
-Styling: plain HTML already looks like Corvus in light and dark. Use <h3>, <p>, <label>, <input type="range">, <select>, <button> (class "primary" for the main action, "quiet" for a link-style one), <fieldset>/<legend> for a control group, and <output class="readout"> for numbers. Layout helpers: .row (wrapping flex row), .stack (column), .grid (auto columns), .panel (boxed area). Self-check feedback: .correct / .wrong. .hint and .caption for muted text. Add little CSS of your own; when you need colours, use the theme variables (var(--ink), var(--ink-2), var(--primary), var(--line), var(--surface-2), var(--success), var(--warning), var(--danger)), never fixed colours. For canvas and WebGL read them with corvus.color('--primary') and redraw in corvus.onTheme(fn).
+Styling: plain HTML already looks like Corvus in light and dark. Use <h3>, <p>, <label>, <input type="range">, <select>, <button> (class "primary" for the main action, "quiet" for a link-style one), <fieldset>/<legend> for a control group, and <output class="readout"> for numbers (add class "big" for the headline number). Layout helpers: .row (wrapping flex row), .stack (column), .grid (auto columns), .panel (boxed area). Self-check feedback: .correct / .wrong. .hint and .caption for muted text. Add little CSS of your own; when you need colours, use the theme variables (var(--ink), var(--ink-2), var(--primary), var(--line), var(--surface-2), var(--success), var(--warning), var(--danger)), never fixed colours. For canvas and WebGL read them with corvus.color('--primary') and redraw in corvus.onTheme(fn), which runs when the learner switches theme.
 
 Size: design for 390px wide and let the height follow the content (under about 700px). Don't use vh units or fixed full-page heights. SVG: set a viewBox and width 100%. No hover-only interactions; controls need to work by touch.
 
@@ -637,12 +653,28 @@ The page API, on window.corvus:
 - corvus.state: the last saved state or null (read it at start to restore control positions)
 - corvus.saveState(obj): save control positions (JSON, under 16 KB); call it when a control changes
 - corvus.color(name): a theme colour, e.g. corvus.color('--primary')
-- corvus.onTheme(fn): called when the theme changes
+- corvus.onTheme(fn): called after the theme changes; redraw anything that used corvus.color
+- corvus.ask(text): put a follow-up question in the learner's composer (they choose to send it), e.g. from a "Why?" button
 - corvus.ready(): call once you've drawn, so Corvus can check the render sooner
 
 Animate only with requestAnimationFrame, and keep loops bounded: a page that hangs freezes the learner's chat.
 
-After the explorer renders in the learner's browser, the result says whether it rendered cleanly. If it lists errors, fix them and call render_explorer again with the whole corrected html. If it fails twice, stop, explain in text instead, and say the explorer didn't work. Keep the html under ${MAX_EXPLORER_HTML / 1024} KB; 5–15 KB is typical.`
+cites: the refs the explorer models (source:path#Lstart-end, as the tools print them), checked like a quiz's citations. Leave it out only for content the sources don't cover, and then say in the caption that it's general knowledge.
+
+After the explorer renders in the learner's browser, the result says whether it rendered cleanly. If it lists errors, fix them and call render_explorer again with the whole corrected html and replaces set to the failed explorer's id. Use replaces too when you revise an explorer at the learner's request. After ${MAX_EXPLORER_ATTEMPTS} failed attempts in a turn, stop and explain in text instead, and say the explorer didn't work. Keep the html under ${MAX_EXPLORER_HTML / 1024} KB; 5–15 KB is typical.`
+
+function renderProblems(report: ExplorerReport): string[] {
+  if (report.status === 'empty') {
+    return [
+      'It rendered without errors but nothing visible was drawn (no element larger than ' +
+        '40×40 px, no canvas or svg).',
+    ]
+  }
+  return report.errors.map((e) => {
+    const where = e.line !== undefined ? `[line ${e.line} in your HTML] ` : ''
+    return `${where}${e.kind === 'error' ? '' : `${e.kind}: `}${e.message}`
+  })
+}
 
 const renderExplorerTool = defineTool({
   name: 'render_explorer',
@@ -663,10 +695,56 @@ const renderExplorerTool = defineTool({
       .min(1)
       .max(MAX_EXPLORER_HTML)
       .describe('The explorer: an HTML body fragment or a full document.'),
+    cites: z
+      .array(z.string().min(1))
+      .max(20)
+      .optional()
+      .describe('Refs the explorer models, e.g. "book:ch06/01-disks.md#L20-63".'),
+    replaces: z
+      .string()
+      .uuid()
+      .optional()
+      .describe('The id of an earlier explorer in this chat that this one fixes or revises.'),
   },
   readOnly: false,
   async run(ctx, args) {
     const origin = originFor(ctx)
+    const problems = checkExplorerHtml(args.html)
+    if (problems.length > 0) {
+      throw new Error(
+        ['Not rendered: the html would fail in the browser. Fix it and call again.', ...problems]
+          .map((p, i) => (i === 0 ? p : `- ${p}`))
+          .join('\n'),
+      )
+    }
+    if (args.replaces !== undefined) {
+      const thread = explorerThread(ctx.db, args.replaces)
+      if (thread === undefined || thread !== origin.threadId) {
+        throw new Error(
+          `Not rendered: replaces "${args.replaces}" is not an explorer in this chat.`,
+        )
+      }
+    }
+    const check = await checkCitations(args.cites ?? [], ctx.loadSource)
+    if (check.errors.length > 0) {
+      throw new Error(
+        `Not rendered: ${plural(check.errors.length, 'citation')} could not be verified. ` +
+          'Fix or drop them (read the file to get correct line numbers) and call again.\n' +
+          check.errors.map((e) => `- ${e}`).join('\n'),
+      )
+    }
+    const since = ctx.origin.turnStartedAt ?? null
+    const failedBefore =
+      origin.threadId !== null && since !== null
+        ? failedAttemptsSince(ctx.db, origin.threadId, since)
+        : 0
+    if (failedBefore >= MAX_EXPLORER_ATTEMPTS) {
+      throw new Error(
+        `Not retrying: ${MAX_EXPLORER_ATTEMPTS} explorers already failed to render in this turn. ` +
+          "Explain in text instead, and mention that the explorer didn't work.",
+      )
+    }
+
     const id = insertExplorer(ctx.db, {
       notebookId: ctx.notebookId,
       threadId: origin.threadId,
@@ -674,6 +752,9 @@ const renderExplorerTool = defineTool({
       caption: args.caption,
       html: args.html,
       model: origin.model,
+      cites: (args.cites ?? []).map((r) => check.normalized.get(r) ?? r),
+      provenance: check.provenance,
+      replaces: args.replaces ?? null,
     })
     if (ctx.origin.viewer !== 'web' || origin.threadId === null) {
       return `Rendered "${args.title}" (id ${id}).`
@@ -688,22 +769,17 @@ const renderExplorerTool = defineTool({
     if (report.status === 'ok') {
       return `Rendered "${args.title}" (id ${id}). No errors.`
     }
-    const problems =
-      report.status === 'empty'
-        ? [
-            'It rendered without errors but nothing visible was drawn (no element larger than ' +
-              '40×40 px, no canvas or svg).',
-          ]
-        : report.errors.map((e) => {
-            const where = e.line !== undefined ? `[line ${e.line} in your HTML] ` : ''
-            return `${where}${e.kind === 'error' ? '' : `${e.kind}: `}${e.message}`
-          })
+    const attempt = failedBefore + 1
+    const next =
+      attempt >= MAX_EXPLORER_ATTEMPTS
+        ? "Not retrying: explain in text instead, and mention that the explorer didn't work."
+        : `Fix them and call render_explorer again with the corrected html and replaces: "${id}".`
     throw new Error(
       [
-        `Explorer "${args.title}" (id ${id}) rendered with errors in the learner's browser. ` +
-          'Fix them and call render_explorer again with the corrected html.',
+        `Explorer "${args.title}" (id ${id}) rendered with errors in the learner's browser ` +
+          `(attempt ${attempt} of ${MAX_EXPLORER_ATTEMPTS}). ${next}`,
         'Errors:',
-        ...problems.map((p) => `- ${p}`),
+        ...renderProblems(report).map((p) => `- ${p}`),
       ].join('\n'),
     )
   },

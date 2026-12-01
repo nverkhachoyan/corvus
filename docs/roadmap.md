@@ -111,7 +111,7 @@ useful for studying; the off-book prompt says it isn't in the sources.
 - [x] ADR-0015 and this milestone
 - [x] Spike: `render_explorer`, the browser render report, `/kit/v1/`,
       `ExplorerFrame`, saved state; results in `evals/results/`
-- [ ] Server: `cites` and `replaces`, static checks, retry cap
+- [x] Server: `cites` and `replaces`, static checks, retry cap
 - [ ] Web: explorers at their text offset, lazy mount, live theme, hang
       marker, `corvus.ask`
 - [ ] Kit: KaTeX, manifest, the tool description generated from it

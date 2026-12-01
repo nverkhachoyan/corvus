@@ -1078,6 +1078,7 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
         threadId: process.env.CORVUS_THREAD_ID || null,
         model: process.env.CORVUS_MODEL || null,
         viewer: process.env.CORVUS_VIEWER === 'web' ? ('web' as const) : null,
+        turnStartedAt: process.env.CORVUS_TURN_STARTED_AT || null,
       }
       await runMcpStdio(db, { notebookId, signal: io.signal, origin })
     } catch (err) {

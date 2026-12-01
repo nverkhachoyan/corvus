@@ -1,9 +1,13 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { ExplorerDto } from '@corvus/shared'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { corvusTools, createToolContext } from './agent/tools.ts'
 import { createThread, getMessages } from './chat/threads.ts'
 import {
   boundReport,
+  checkExplorerHtml,
   getExplorer,
   htmlSha256,
   insertExplorer,
@@ -13,6 +17,7 @@ import {
 } from './explorers.ts'
 import { createApp } from './http/app.ts'
 import type { ChatEvent, ChatProvider, Detection } from './providers/types.ts'
+import { addSource } from './registry.ts'
 import { openMemoryDb } from './store/index.ts'
 
 const HTML = '<input type="range" id="a"><output class="readout">1</output>'
@@ -303,5 +308,158 @@ describe('explorer routes', () => {
     expect(api.headers.get('access-control-allow-origin')).toBeNull()
     const kit = await app.request(`${BASE}/kit/v1/three.js`, { headers: { Origin: 'null' } })
     expect(kit.headers.get('access-control-allow-origin')).toBe('*')
+  })
+})
+
+const tempDirs: string[] = []
+afterEach(async () => {
+  for (const dir of tempDirs.splice(0)) await rm(dir, { recursive: true, force: true })
+})
+
+/** A thread in a notebook with one folder source, `notes`, holding disks.md (4 lines). */
+async function setupWithSource() {
+  const { db, thread } = setup()
+  const dir = await mkdtemp(join(tmpdir(), 'corvus-explorers-'))
+  tempDirs.push(dir)
+  await writeFile(
+    join(dir, 'disks.md'),
+    '# Disks\n\nSeek time is the arm moving.\nThen rotation.\n',
+  )
+  await addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: dir })
+  return { db, thread }
+}
+
+describe('static checks', () => {
+  it('passes plain kit code', () => {
+    const html = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>
+<script type="module">
+import * as d3 from 'd3'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import katex from 'katex'
+const m = await import('@observablehq/plot')
+</script>`
+    expect(checkExplorerHtml(html)).toEqual([])
+  })
+
+  it('catches CDN scripts, outside imports and network URLs', () => {
+    const html = `<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2">
+<img src="https://example.com/disk.png">
+<style>body { background: url(//example.com/bg.png) }</style>
+<script type="module">import Chart from 'chart.js/auto'; import x from './local.js'</script>`
+    const problems = checkExplorerHtml(html)
+    expect(problems).toHaveLength(6)
+    expect(problems.join('\n')).toMatch(
+      /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/chart\.js">/,
+    )
+    expect(problems.join('\n')).toMatch(/import "chart\.js\/auto" isn't in the kit/)
+    expect(problems.join('\n')).toMatch(/import "\.\/local\.js" isn't in the kit/)
+  })
+})
+
+describe('render_explorer rules', () => {
+  it('refuses html that fails the static checks, before storing anything', async () => {
+    const { db, thread } = setup()
+    const ctx = createToolContext(db, 'default', { threadId: thread.id, model: null })
+    await expect(
+      renderExplorer().run(ctx, {
+        title: 'Chart',
+        caption: 'c',
+        html: '<script src="https://cdn.example/chart.js"></script>',
+      }),
+    ).rejects.toThrow(/Not rendered: the html would fail[\s\S]*no network/)
+    expect(db.prepare('SELECT COUNT(*) AS n FROM explorers').get()).toEqual({ n: 0 })
+  })
+
+  it('checks cites and stores them normalized with provenance', async () => {
+    const { db, thread } = await setupWithSource()
+    const ctx = createToolContext(db, 'default', { threadId: thread.id, model: null })
+    await expect(
+      renderExplorer().run(ctx, {
+        title: 'Seek',
+        caption: 'c',
+        html: HTML,
+        cites: ['notes:disks.md#L3-40'],
+      }),
+    ).rejects.toThrow(/Not rendered: 1 citation could not be verified/)
+
+    const out = await renderExplorer().run(ctx, {
+      title: 'Seek',
+      caption: 'c',
+      html: HTML,
+      cites: ['notes:disks.md#L3-4'],
+    })
+    const id = /\(id ([0-9a-f-]{36})\)/.exec(out)?.[1] ?? ''
+    expect(getExplorer(db, id)).toMatchObject({ cites: ['notes:disks.md#L3-4'], kitVersion: 'v1' })
+    const row = db.prepare('SELECT provenance_json FROM explorers WHERE id = ?').get(id)
+    expect(JSON.parse(String(row?.provenance_json))).toMatchObject([
+      { sourceId: 'notes', path: 'disks.md' },
+    ])
+  })
+
+  it('accepts replaces only for an explorer in the same chat', async () => {
+    const { db, thread } = setup()
+    const other = createThread(db, { notebookId: 'default' })
+    const ctx = createToolContext(db, 'default', { threadId: thread.id, model: null })
+    const elsewhere = insertExplorer(db, {
+      notebookId: 'default',
+      threadId: other.id,
+      title: 'A',
+      caption: 'c',
+      html: HTML,
+      model: null,
+    })
+    await expect(
+      renderExplorer().run(ctx, { title: 'B', caption: 'c', html: HTML, replaces: elsewhere }),
+    ).rejects.toThrow(/is not an explorer in this chat/)
+
+    const first = /\(id ([0-9a-f-]{36})\)/.exec(
+      await renderExplorer().run(ctx, { title: 'A', caption: 'c', html: HTML }),
+    )?.[1]
+    const out = await renderExplorer().run(ctx, {
+      title: 'A2',
+      caption: 'c',
+      html: HTML,
+      replaces: first,
+    })
+    const id = /\(id ([0-9a-f-]{36})\)/.exec(out)?.[1] ?? ''
+    expect(getExplorer(db, id)?.replaces).toBe(first)
+  })
+
+  it('stops retrying after two failed renders in a turn', async () => {
+    const { db, thread } = setup()
+    const turnStartedAt = new Date().toISOString()
+    const ctx = {
+      ...createToolContext(db, 'default', {
+        threadId: thread.id,
+        model: null,
+        viewer: 'web',
+        turnStartedAt,
+      }),
+      explorerWait: { timeoutMs: 2000, intervalMs: 5 },
+    }
+    const failOnce = async (html: string) => {
+      const running = renderExplorer().run(ctx, { title: 'T', caption: 'c', html })
+      setTimeout(() => {
+        recordReport(
+          db,
+          thread.id,
+          htmlSha256(html),
+          boundReport({ status: 'errors', errors: [{ kind: 'error', message: 'boom' }] }),
+        )
+      }, 20)
+      return running.then(
+        () => '',
+        (err: unknown) => (err instanceof Error ? err.message : String(err)),
+      )
+    }
+    expect(await failOnce('<p>1</p>')).toMatch(
+      /attempt 1 of 2\). Fix them and call render_explorer again with the corrected html and replaces: "/,
+    )
+    expect(await failOnce('<p>2</p>')).toMatch(/attempt 2 of 2\). Not retrying/)
+    await expect(
+      renderExplorer().run(ctx, { title: 'T', caption: 'c', html: '<p>3</p>' }),
+    ).rejects.toThrow(/Not retrying: 2 explorers already failed/)
+    expect(db.prepare('SELECT COUNT(*) AS n FROM explorers').get()).toEqual({ n: 2 })
   })
 })

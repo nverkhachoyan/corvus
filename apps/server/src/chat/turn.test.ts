@@ -76,6 +76,7 @@ describe('chat/turn', () => {
         CORVUS_THREAD_ID: thread.id,
         CORVUS_NOTEBOOK_ID: 'default',
         CORVUS_MODEL: 'claude-sonnet-5-5',
+        CORVUS_TURN_STARTED_AT: expect.any(String),
       })
       expect(getArtifact(db, savedId)).toMatchObject({
         threadId: thread.id,
@@ -207,7 +208,8 @@ describe('chat/turn', () => {
     expect(asstMsg?.role).toBe('assistant')
     expect(asstMsg?.content).toBe('I will search. Found it!')
     expect(asstMsg?.events).toEqual([
-      { type: 'tool_call', id: 'tc-1', name: 'search', input: { query: 'test' } },
+      // `at` is where the call sat in the text: after "I will search."
+      { type: 'tool_call', id: 'tc-1', name: 'search', input: { query: 'test' }, at: 14 },
       { type: 'tool_result', id: 'tc-1', output: 'found 1 hit', isError: false },
     ])
     db.close()
