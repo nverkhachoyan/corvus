@@ -4,3 +4,6 @@ dist/
 .env
 data/
 .vitest/
+
+# Built by apps/web/scripts/build-kit.mjs
+apps/web/public/kit/
