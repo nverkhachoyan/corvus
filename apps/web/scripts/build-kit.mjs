@@ -1,28 +1,31 @@
-// Builds the explorer kit (ADR-0015) into public/kit/v1/: ESM bundles of three, d3 and
-// Observable Plot, three's addons, Corvus's fonts and corvus.css. Built explorers load it from
-// an opaque-origin frame through an import map, so every file is served with CORS open.
+// Builds the explorer kit (ADR-0015) into public/kit/<version>/ from the modules listed in
+// packages/shared/src/kit.ts: ESM bundles of three, d3, Observable Plot and KaTeX, three's
+// addons, KaTeX's stylesheet and fonts, Corvus's fonts and corvus.css, and a manifest.json
+// (specifier → file, version, sha256). Built explorers load the kit from an opaque-origin frame
+// through an import map, so it is served with CORS open.
 //
-// The bundles are rebuilt only when a package version changes; corvus.css is copied every run.
+// It fails when an installed package isn't the version kit.ts names. The bundles are rebuilt
+// only when the module list changes; corvus.css is copied every run.
 
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
+import { KIT_MODULES, KIT_VERSION } from '../../../packages/shared/src/kit.ts'
 
 const webDir = join(dirname(fileURLToPath(import.meta.url)), '..')
-const outDir = join(webDir, 'public/kit/v1')
+const outDir = join(webDir, 'public/kit', KIT_VERSION)
 
 /** A package's folder: apps/web's node_modules links each dependency there (pnpm). */
 function pkgDir(name) {
   return join(webDir, 'node_modules', name)
 }
 
-async function version(name) {
+async function installedVersion(name) {
   const pkg = JSON.parse(await readFile(join(pkgDir(name), 'package.json'), 'utf8'))
   return pkg.version
 }
-
-const PACKAGES = ['three', 'd3', '@observablehq/plot']
 
 /** three's addon folders an explorer is likely to want; the rest stay out of the kit. */
 const THREE_ADDONS = [
@@ -40,6 +43,17 @@ const THREE_ADDONS = [
   'lights',
 ]
 
+/** What each bundled file re-exports, and which specifiers it leaves to the import map. */
+const BUNDLES = {
+  'three.js': { source: "export * from 'three'\n", external: [] },
+  'd3.js': { source: "export * from 'd3'\n", external: [] },
+  'plot.js': { source: "export * from '@observablehq/plot'\n", external: ['d3'] },
+  'katex.js': {
+    source: "export * from 'katex'\nexport { default } from 'katex'\n",
+    external: [],
+  },
+}
+
 const FONTS = [
   ['@fontsource/inter', 'inter-latin-400-normal.woff2'],
   ['@fontsource/inter', 'inter-latin-500-normal.woff2'],
@@ -47,10 +61,10 @@ const FONTS = [
   ['@fontsource/jetbrains-mono', 'jetbrains-mono-latin-400-normal.woff2'],
 ]
 
-async function bundle(name, entrySource, external) {
+async function bundle(file, { source, external }) {
   const tmp = await mkdtemp(join(webDir, 'node_modules', '.kit-entry-')) // resolves the packages
-  const entry = join(tmp, `${name}.js`)
-  await writeFile(entry, entrySource)
+  const entry = join(tmp, file)
+  await writeFile(entry, source)
   try {
     await build({
       configFile: false,
@@ -61,7 +75,7 @@ async function bundle(name, entrySource, external) {
         outDir,
         emptyOutDir: false,
         minify: true,
-        lib: { entry, formats: ['es'], fileName: () => `${name}.js` },
+        lib: { entry, formats: ['es'], fileName: () => file },
         rolldownOptions: { external },
       },
     })
@@ -70,31 +84,58 @@ async function bundle(name, entrySource, external) {
   }
 }
 
+async function sha256(path) {
+  const info = await stat(path)
+  if (info.isDirectory()) return null
+  return createHash('sha256')
+    .update(await readFile(path))
+    .digest('hex')
+}
+
 async function main() {
-  const versions = Object.fromEntries(
-    await Promise.all(PACKAGES.map(async (name) => [name, await version(name)])),
-  )
-  const stampPath = join(outDir, 'versions.json')
-  const stamp = JSON.stringify(versions)
+  for (const m of KIT_MODULES) {
+    const installed = await installedVersion(m.package)
+    if (installed !== m.version) {
+      throw new Error(
+        `kit.ts names ${m.package}@${m.version} for ${m.specifier}, but ${installed} is installed. ` +
+          'Install that exact version, or move the kit to a new version.',
+      )
+    }
+  }
+
+  const stampPath = join(outDir, '.stamp')
+  const stamp = JSON.stringify(KIT_MODULES)
   const current = await readFile(stampPath, 'utf8').catch(() => '')
 
   if (current !== stamp) {
     await rm(outDir, { recursive: true, force: true })
     await mkdir(outDir, { recursive: true })
-    await bundle('three', "export * from 'three'\n", [])
-    await bundle('d3', "export * from 'd3'\n", [])
-    await bundle('plot', "export * from '@observablehq/plot'\n", ['d3'])
+    for (const [file, spec] of Object.entries(BUNDLES)) await bundle(file, spec)
     for (const dir of THREE_ADDONS) {
       await cp(join(pkgDir('three'), 'examples/jsm', dir), join(outDir, 'three-addons', dir), {
         recursive: true,
       })
     }
+    await mkdir(join(outDir, 'katex'), { recursive: true })
+    await cp(join(pkgDir('katex'), 'dist/katex.min.css'), join(outDir, 'katex/katex.min.css'))
+    await cp(join(pkgDir('katex'), 'dist/fonts'), join(outDir, 'katex/fonts'), { recursive: true })
     await mkdir(join(outDir, 'fonts'), { recursive: true })
     for (const [pkg, file] of FONTS) {
       await cp(join(pkgDir(pkg), 'files', file), join(outDir, 'fonts', file))
     }
+
+    const manifest = { version: KIT_VERSION, modules: {} }
+    for (const m of KIT_MODULES) {
+      manifest.modules[m.specifier] = {
+        file: m.file,
+        package: m.package,
+        version: m.version,
+        sha256: await sha256(join(outDir, m.file)),
+      }
+    }
+    await writeFile(join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
     await writeFile(stampPath, stamp)
-    console.log(`[kit] built ${outDir} (${PACKAGES.map((p) => `${p}@${versions[p]}`).join(', ')})`)
+    console.log(`[kit] built ${outDir}`)
   }
 
   await cp(join(webDir, 'kit/corvus.css'), join(outDir, 'corvus.css'))

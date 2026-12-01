@@ -114,7 +114,7 @@ useful for studying; the off-book prompt says it isn't in the sources.
 - [x] Server: `cites` and `replaces`, static checks, retry cap
 - [ ] Web: explorers at their text offset, lazy mount, live theme, hang
       marker, `corvus.ask`
-- [ ] Kit: KaTeX, manifest, the tool description generated from it
+- [x] Kit: KaTeX, manifest, the tool description generated from it
 - [ ] Tests, `docs/design.md`, `docs/ui/chat.md`; accept ADR-0015
 - [ ] Done test checked
 
