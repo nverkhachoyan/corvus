@@ -1,0 +1,133 @@
+<style>
+.ctl label{display:flex;justify-content:space-between;font-size:13px;color:var(--text-secondary);margin-bottom:4px}
+.ctl label span{color:var(--text-primary);font-weight:500}
+.ctl input{width:100%}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 28px}
+.mc{background:var(--bg-neutral);border-radius:var(--radius);padding:.75rem 1rem}
+.mc p{margin:0}.mc .l{font-size:12px;color:var(--text-secondary)}.mc .v{font-size:18px;font-weight:500;font-variant-numeric:tabular-nums}
+#modes button.on{background:var(--bg-accent);color:var(--text-accent);border-color:var(--border-accent)}
+.sec-h{font-size:12px;color:var(--text-muted);margin:1.25rem 0 .6rem}
+</style>
+<h2 class="sr-only">Interactive 3D hard disk showing platters, heads, tracks, cylinders and sectors, with sliders to change geometry and select an address.</h2>
+<div id="wrap" style="position:relative;width:100%;height:380px;border-radius:12px;background:var(--bg-neutral);overflow:hidden;cursor:grab">
+<canvas id="c" style="display:block;width:100%;height:100%;touch-action:none"></canvas>
+<div style="position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--text-muted)"><i class="ti ti-hand-move" aria-hidden="true"></i> Drag to orbit</div>
+<div id="status" style="position:absolute;right:12px;top:10px;font-size:12px;color:var(--text-secondary);text-align:right;font-variant-numeric:tabular-nums"></div>
+</div>
+<div style="display:flex;gap:8px;align-items:center;margin:1rem 0 0;flex-wrap:wrap">
+<span style="font-size:13px;color:var(--text-secondary);margin-right:4px">Highlight</span>
+<div id="modes" style="display:flex;gap:6px"><button data-m="track">Track</button><button data-m="cylinder">Cylinder</button><button data-m="sector" class="on">Sector</button></div>
+</div>
+<p class="sec-h">Address</p>
+<div class="g2">
+<div class="ctl"><label>Head (surface) <span id="o-head"></span></label><input type="range" id="head" min="0" max="3" step="1" value="0"></div>
+<div class="ctl"><label>Track / cylinder <span id="o-track"></span></label><input type="range" id="track" min="0" max="9" step="1" value="3"></div>
+<div class="ctl"><label>Sector <span id="o-sector"></span></label><input type="range" id="sector" min="0" max="15" step="1" value="2"></div>
+<div class="ctl"><label>Spin speed <span id="o-speed"></span></label><input type="range" id="speed" min="0" max="1" step="0.05" value="0.35"></div>
+</div>
+<p class="sec-h">Drive geometry</p>
+<div class="g2">
+<div class="ctl"><label>Platters <span id="o-platters"></span></label><input type="range" id="platters" min="1" max="4" step="1" value="2"></div>
+<div class="ctl"><label>Tracks per surface <span id="o-tracks"></span></label><input type="range" id="tracks" min="4" max="24" step="1" value="10"></div>
+<div class="ctl"><label>Sectors per track <span id="o-sectors"></span></label><input type="range" id="sectors" min="8" max="48" step="1" value="16"></div>
+<div class="ctl"><label>Platter spacing <span id="o-spacing"></span></label><input type="range" id="spacing" min="0.35" max="1.2" step="0.05" value="0.6"></div>
+</div>
+<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-secondary);margin:1rem 0 0"><input type="checkbox" id="zbr"> Zoned recording (outer tracks get more sectors)</label>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:1.25rem 0 0">
+<div class="mc"><p class="l">CHS address</p><p class="v" id="m-chs"></p></div>
+<div class="mc"><p class="l">LBA</p><p class="v" id="m-lba"></p></div>
+<div class="mc"><p class="l">Total sectors</p><p class="v" id="m-tot"></p></div>
+<div class="mc"><p class="l">Capacity at 512 B</p><p class="v" id="m-cap"></p></div>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin:1rem 0 .25rem">
+<button onclick="sendPrompt('Why do outer tracks hold more data, and how does zoned bit recording work?')">Why outer tracks hold more ↗</button>
+<button onclick="sendPrompt('How does LBA replace CHS addressing in modern drives?')">CHS vs LBA ↗</button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const wrap=$('wrap'),canvas=$('c');
+const tc=(getComputedStyle(document.body).color.match(/\d+/g)||[0,0,0]).map(Number);
+const dark=(tc[0]+tc[1]+tc[2])/3>128;
+const C=dark?{platter:0x5F5E5A,line:0xD3D1C7,hub:0x444441,base:0x2C2C2A,sel:0x5DCAA5,sec:0xF0997B,arm:0x888780,head:0xD85A30,read:0xFAC775}:{platter:0xD3D1C7,line:0x444441,hub:0x888780,base:0xB4B2A9,sel:0x1D9E75,sec:0xD85A30,arm:0x5F5E5A,head:0x993C1D,read:0xEF9F27};
+const S={platters:2,tracks:10,sectors:16,spacing:0.6,speed:0.35,mode:'sector',head:0,track:3,sector:2,zbr:false};
+const R_OUT=1.95,R_IN=0.65,R_PLAT=2.02,TH=0.06,TAU=Math.PI*2;
+const PIV=new THREE.Vector3(2.7,0,1.7),D=Math.hypot(PIV.x,PIV.z),PHI=Math.atan2(PIV.z,PIV.x);
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(38,1,0.1,100);
+scene.add(new THREE.AmbientLight(0xffffff,dark?0.55:0.7));
+const dl=new THREE.DirectionalLight(0xffffff,0.75);dl.position.set(3,7,5);scene.add(dl);
+const spin=new THREE.Group(),hl=new THREE.Group(),arms=new THREE.Group(),stat=new THREE.Group();
+spin.add(hl);scene.add(spin,arms,stat);
+let headMats=[],armGroups=[],psi=0,armA=null;
+function clear(g,keep){for(let i=g.children.length-1;i>=0;i--){const c=g.children[i];if(c===keep)continue;g.remove(c);c.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose();});}}
+function band(i){const w=(R_OUT-R_IN)/S.tracks,ro=R_OUT-i*w;return[ro-w,ro];}
+function nSec(i){if(!S.zbr)return S.sectors;const b=band(i);return Math.max(4,Math.round(S.sectors*((b[0]+b[1])/2)/R_OUT));}
+function pY(p){return((S.platters-1)/2-p)*S.spacing;}
+function sgn(h){return h%2===0?1:-1;}
+function sY(h){return pY(Math.floor(h/2))+sgn(h)*TH/2;}
+function heads(){return S.platters*2;}
+function buildStack(){
+clear(spin,hl);clear(arms);clear(stat);
+const top=pY(0),bot=pY(S.platters-1),hgt=top-bot;
+for(let p=0;p<S.platters;p++){const m=new THREE.Mesh(new THREE.CylinderGeometry(R_PLAT,R_PLAT,TH,96),new THREE.MeshStandardMaterial({color:C.platter,metalness:0.35,roughness:0.42}));m.position.y=pY(p);spin.add(m);}
+const hub=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,hgt+0.28,48),new THREE.MeshStandardMaterial({color:C.hub,metalness:0.4,roughness:0.5}));hub.position.y=(top+bot)/2;spin.add(hub);
+for(let h=0;h<heads();h++){
+const pos=[],y=sY(h)+sgn(h)*0.003;
+for(let i=0;i<=S.tracks;i++){const r=R_OUT-i*(R_OUT-R_IN)/S.tracks;for(let k=0;k<96;k++){const a=k/96*TAU,b=(k+1)/96*TAU;pos.push(r*Math.cos(a),y,-r*Math.sin(a),r*Math.cos(b),y,-r*Math.sin(b));}}
+for(let i=0;i<S.tracks;i++){const bd=band(i),n=nSec(i);for(let k=0;k<n;k++){const t=k/n*TAU,c=Math.cos(t),s=-Math.sin(t);pos.push(bd[0]*c,y,bd[0]*s,bd[1]*c,y,bd[1]*s);}}
+const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+spin.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:C.line,transparent:true,opacity:dark?0.45:0.5})));}
+const base=new THREE.Mesh(new THREE.BoxGeometry(5.6,0.08,5.0),new THREE.MeshStandardMaterial({color:C.base,roughness:0.8}));base.position.set(0.45,bot-0.42,0.3);stat.add(base);
+const act=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,hgt+0.3,32),new THREE.MeshStandardMaterial({color:C.arm,metalness:0.3,roughness:0.5}));act.position.set(PIV.x,(top+bot)/2,PIV.z);stat.add(act);
+headMats=[];armGroups=[];
+for(let h=0;h<heads();h++){const gr=new THREE.Group();gr.position.set(PIV.x,sY(h)+sgn(h)*0.06,PIV.z);
+const arm=new THREE.Mesh(new THREE.BoxGeometry(D,0.02,0.1),new THREE.MeshStandardMaterial({color:C.arm,metalness:0.3,roughness:0.5}));arm.position.x=D/2;gr.add(arm);
+const hm=new THREE.MeshStandardMaterial({color:C.arm,roughness:0.4});const hd=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.04,0.13),hm);hd.position.set(D,-sgn(h)*0.03,0);gr.add(hd);
+headMats.push(hm);armGroups.push(gr);arms.add(gr);}
+buildHL();}
+function ring(h,a,b,ts,tl,col,op){const m=new THREE.Mesh(new THREE.RingGeometry(a,b,Math.max(8,Math.round(96*tl/TAU)),1,ts,tl),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));m.rotation.x=-Math.PI/2;m.position.y=sY(h)+sgn(h)*0.006;hl.add(m);}
+function buildHL(){clear(hl);const bd=band(S.track);
+if(S.mode==='cylinder'){for(let h=0;h<heads();h++)ring(h,bd[0],bd[1],0,TAU,C.sel,0.85);}
+else if(S.mode==='track'){ring(S.head,bd[0],bd[1],0,TAU,C.sel,0.85);}
+else{const n=nSec(S.track);ring(S.head,bd[0],bd[1],0,TAU,C.sel,0.28);ring(S.head,bd[0],bd[1],S.sector/n*TAU,TAU/n,C.sec,0.95);}}
+function tgtA(){const b=band(S.track),r=(b[0]+b[1])/2;const c=Math.max(-1,Math.min(1,r*r/(2*D*D)-1));return PHI+Math.acos(c);}
+let th=0.55,ph=0.98,R=8.2;const T=new THREE.Vector3(0.35,0,0.25);
+function placeCam(){const m=1+0.18*Math.max(0,S.platters-1)*S.spacing;cam.position.set(T.x+R*m*Math.sin(ph)*Math.sin(th),T.y+R*m*Math.cos(ph),T.z+R*m*Math.sin(ph)*Math.cos(th));cam.lookAt(T);}
+let drag=null;
+canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);wrap.style.cursor='grabbing';});
+canvas.addEventListener('pointermove',e=>{if(!drag)return;th-=(e.clientX-drag.x)*0.008;ph=Math.max(0.15,Math.min(1.5,ph-(e.clientY-drag.y)*0.006));drag={x:e.clientX,y:e.clientY};});
+const end=()=>{drag=null;wrap.style.cursor='grab';};canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
+function resize(){const w=wrap.clientWidth,h=wrap.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}
+new ResizeObserver(resize).observe(wrap);resize();
+const fmt=n=>n.toLocaleString();
+function bytes(b){const u=['B','KB','MB','GB'];let i=0;while(b>=1024&&i<3){b/=1024;i++;}return(i?b.toFixed(1):b)+' '+u[i];}
+function sync(){
+$('head').max=heads()-1;if(S.head>heads()-1)S.head=heads()-1;$('head').value=S.head;
+$('track').max=S.tracks-1;if(S.track>S.tracks-1)S.track=S.tracks-1;$('track').value=S.track;
+const n=nSec(S.track);$('sector').max=n-1;if(S.sector>n-1)S.sector=n-1;$('sector').value=S.sector;
+$('o-head').textContent=S.head;$('o-track').textContent=S.track;$('o-sector').textContent=S.sector+' of '+n;
+$('o-speed').textContent=Math.round(S.speed*100)+'%';$('o-platters').textContent=S.platters;$('o-tracks').textContent=S.tracks;
+$('o-sectors').textContent=S.zbr?S.sectors+' max':S.sectors;$('o-spacing').textContent=S.spacing.toFixed(2);
+let lba=0,tot=0;for(let c=0;c<S.tracks;c++){const k=nSec(c);if(c<S.track)lba+=heads()*k;tot+=heads()*k;}lba+=S.head*n+S.sector;
+$('m-chs').textContent=S.track+' / '+S.head+' / '+(S.sector+1);$('m-lba').textContent=fmt(lba);$('m-tot').textContent=fmt(tot);$('m-cap').textContent=bytes(tot*512);}
+['head','track','sector','speed','platters','tracks','sectors','spacing'].forEach(id=>{$(id).addEventListener('input',e=>{S[id]=parseFloat(e.target.value);const geo=['platters','tracks','sectors','spacing'].includes(id);sync();geo?buildStack():buildHL();});});
+$('zbr').addEventListener('change',e=>{S.zbr=e.target.checked;sync();buildStack();});
+document.querySelectorAll('#modes button').forEach(b=>b.addEventListener('click',()=>{S.mode=b.dataset.m;document.querySelectorAll('#modes button').forEach(x=>x.classList.toggle('on',x===b));buildHL();}));
+sync();buildStack();
+let last=performance.now();
+function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;
+psi+=dt*S.speed*4;spin.rotation.y=psi;
+const tg=tgtA();armA=armA===null?tg:armA+(tg-armA)*Math.min(1,dt*6);armGroups.forEach(g=>g.rotation.y=-armA);
+const hx=PIV.x+D*Math.cos(armA),hz=PIV.z+D*Math.sin(armA),tH=Math.atan2(hz,hx);
+const n=nSec(S.track),t=(((-tH-psi)%TAU)+TAU)%TAU,under=Math.floor(t/(TAU/n))%n;
+const settled=Math.abs(tg-armA)<0.01,reading=S.mode==='sector'&&settled&&under===S.sector;
+headMats.forEach((m,i)=>m.color.setHex(i===S.head?(reading?C.read:C.head):C.arm));
+$('status').innerHTML='Head '+S.head+' over cylinder '+S.track+'<br>Sector under head: '+under+(reading?'<br><span style="color:var(--text-warning)">Reading sector '+S.sector+'</span>':'');
+placeCam();renderer.render(scene,cam);requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+})();
+</script>

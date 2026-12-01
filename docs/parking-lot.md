@@ -41,3 +41,12 @@ ideas at the bottom of the right section with one line on why they matter.
 - Swipe left / right to rate a flashcard, so a phone needs no button reach at all.
 - Select a line range by touch in the file viewer (Shift+click has no touch equivalent).
 - Reveal the open file in the source tree, and a filter over the tree, once sources grow.
+- Explorer WebGL fallback: when Chromium drops a frame's WebGL context (16 at
+  most across all frames), say so and reload it on tap, instead of a blank
+  canvas ([explorer host lessons](research/explorer-host-lessons.md) §2).
+- A live preview of an explorer's HTML while the model writes it; little use
+  for canvas explorers, so only if the progress line proves too little (§4).
+- `corvus.fitCanvas` for canvas and three.js sizing, if evals show blurry or
+  mis-sized canvases (§6).
+- Kit: a label used as a column (text above its slider) keeps its name and
+  value centred and joined ("Platters4"); stretch them in a column label.

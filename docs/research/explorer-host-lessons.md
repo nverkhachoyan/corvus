@@ -1,12 +1,14 @@
 # Explorer host: lessons from a reference widget, and what to do next
 
-A proposal, not a decision. It compares Corvus's explorer host (ADR-0015) with claude.ai's
-inline-widget host, using the 3D hard-disk widget saved as
-[reference-hard-disk-widget.html](reference-hard-disk-widget.html) (the fragment) and
-[reference-hard-disk-widget.hosted.html](reference-hard-disk-widget.hosted.html) (the page as the
-host serves it). The scrolling fixes it prompted are built (frames exactly as tall as their
-content, the wheel guard, kit v2's `pan-y` canvases); this note covers the rest. Costs: S is under
-half a day with tests, M a day or two, L more.
+It compares Corvus's explorer host (ADR-0015) with claude.ai's inline-widget host, using the 3D
+hard-disk widget saved as [reference-hard-disk-widget.html](reference-hard-disk-widget.html) (the
+fragment) and the page as that host serves it (not kept here: it is mostly the host's own
+stylesheet). The scrolling fixes it prompted are built (frames exactly as tall as their content,
+the wheel guard, kit v2's `pan-y` canvases). Costs: S is under half a day with tests, M a day or
+two, L more.
+
+**Status (2026-12-01):** §1, §3, §4's progress step and §5 are built. §2's context-loss fallback,
+§4's preview and §6 are in the [parking lot](../parking-lot.md).
 
 ## How the work splits
 
@@ -24,7 +26,7 @@ each theme, orbits on drag with pointer capture, takes no wheel, labels itself w
 explorer the theme (tokens, `corvus.color`, `corvus.onTheme`) and `corvus.ask`; the gaps are
 categorical colours and the canvas plumbing.
 
-## 1. The lazy margin doesn't work (new; recommend first, S)
+## 1. The lazy margin doesn't work (built)
 
 `ExplorerFrame` mounts a stored explorer within `100% 0px` of the viewport using an
 `IntersectionObserver` with the default root. The chat scrolls inside `.chat-scroll`, and an
@@ -37,7 +39,7 @@ Fix: observe with `root` set to the chat's scroll container (passed down, or the
 scrollable ancestor), keeping `100% 0px`, plus a browser test that one screen away is still
 mounted and two screens away isn't. It mounts more frames at once, which matters for §2.
 
-## 2. Pausing offscreen animation (recommend: no wrapper; a context-loss fallback later, S)
+## 2. Pausing offscreen animation (no wrapper; context-loss fallback parked)
 
 Measured with bare sandboxed `srcdoc` frames inside a scroll container, in this repo's Vitest
 browsers:
@@ -59,7 +61,7 @@ context is a blank canvas with no explanation. Cheap fallback: the bootstrap lis
 `webglcontextlost` (capture on `document`) and tells the host, which shows "Paused. Tap to
 reload" or reloads the explorer when it next comes into view.
 
-## 3. Live-to-stored remount (recommend: yes, after §1, M)
+## 3. Live-to-stored remount (built)
 
 The frame reloads at the end of a turn, twice:
 
@@ -76,7 +78,7 @@ component under the same key (for example the id of the user message it answers)
 can count frame loads across a turn ending. Gain: no reload, no re-initialised 3D scene, no drag
 lost, at the moment the learner is most likely to be using it.
 
-## 4. Streaming preview (recommend: progress first, S–M; preview later, M–L)
+## 4. Streaming preview (progress built; preview parked)
 
 What the harness emits, checked with Claude Code 2.1.333 (`-p --output-format stream-json
 --verbose --include-partial-messages`, a Write call with 3 KB of HTML): the tool's input arrives as
@@ -99,7 +101,7 @@ the turn must not store partials. Two steps:
 
 Other harnesses need their own check before either.
 
-## 5. Categorical colours (recommend: yes, S)
+## 5. Categorical colours (built)
 
 In the [polish evals](../../evals/results/2026-11-30-explorer-polish.md) the WWI timeline coloured
 its four category lanes with `--danger`, `--success`, `--warning` and `--primary`, so red and green
@@ -113,7 +115,7 @@ version and reaches stored explorers too. The cost is choosing the six: at least
 `--surface` for marks and 4.5:1 where used as text, in both themes, and still distinct with
 colour-vision deficiencies.
 
-## 6. Canvas helpers (recommend: later, S–M)
+## 6. Canvas helpers (parked)
 
 `corvus.fitCanvas(target, el, draw)` in the bootstrap: a `ResizeObserver` on `el` that sizes a
 three renderer or a 2D canvas to it with `devicePixelRatio` capped at 2, and calls `draw` on
