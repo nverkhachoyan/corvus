@@ -42,7 +42,10 @@ export default defineConfig({
         plugins: [react(), kitCors()],
         test: {
           name: 'browser-firefox',
-          include: ['src/features/chat/explorer/explorerScroll.browser.test.tsx'],
+          include: [
+            'src/features/chat/explorer/explorerScroll.browser.test.tsx',
+            'src/features/chat/explorer/explorerLifecycle.browser.test.tsx',
+          ],
           setupFiles: ['src/test/browserSetup.ts'],
           browser: {
             enabled: true,

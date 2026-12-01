@@ -25,8 +25,21 @@ import {
 } from './explorerFrame.logic.ts'
 
 const STATE_DEBOUNCE_MS = 500
-/** Mount a stored explorer's frame within about one screen of the viewport. */
+/** Mount a stored explorer's frame within about one screen of the chat's visible area. */
 const LAZY_MARGIN = '100% 0px'
+
+/**
+ * The element that scrolls `el`, or null for the viewport. An IntersectionObserver's margin only
+ * grows its root, and any scroll container in between still clips the target, so the observer has
+ * to use the chat's scroller as its root for the margin to count.
+ */
+function scrollRoot(el: HTMLElement): HTMLElement | null {
+  for (let node = el.parentElement; node !== null; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY
+    if (overflow === 'auto' || overflow === 'scroll' || overflow === 'overlay') return node
+  }
+  return null
+}
 
 type RefProps = {
   sourceIds: readonly string[]
@@ -239,7 +252,7 @@ function ExplorerFrame({
         const entry = entries[entries.length - 1]
         if (entry) setNear(entry.isIntersecting)
       },
-      { rootMargin: LAZY_MARGIN },
+      { root: scrollRoot(el), rootMargin: LAZY_MARGIN },
     )
     observer.observe(el)
     return () => observer.disconnect()
