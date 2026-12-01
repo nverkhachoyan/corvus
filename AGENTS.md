@@ -9,7 +9,10 @@ Instructions for coding agents and contributors. They apply to the whole repo.
 - Build what the user asks for. If a milestone is open, its agenda is the
   default work. Ideas that come up along the way and nobody asked for go to
   `docs/parking-lot.md` instead of being built.
-- Changing a decision in `docs/adrs/` requires a new ADR.
+- Changing a decision in `docs/adrs/` requires a new ADR. Check `docs/adrs/`
+  for decisions a change touches. If a request conflicts with one, say so
+  before building; if it goes ahead, write the new ADR in the same commit and
+  mark the old one's status as superseded in part or in full.
 - A large milestone's working plan may live in `docs/plans/` while it is open.
   Delete it once the milestone is done; its ADR and the roadmap are the
   history.
