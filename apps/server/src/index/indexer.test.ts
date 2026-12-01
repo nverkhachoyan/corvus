@@ -278,6 +278,28 @@ describe('indexer', () => {
     expect(await indexPath(db, source, 'doc.md')).toBe('removed')
     expect(await indexPath(db, source, 'doc.md')).toBe('unchanged')
   })
+
+  it('keeps gitignored files out of the index when the watcher reports them', async () => {
+    const db = makeDb()
+    const repo = await makeTempDir('corvus-index-gitignored-')
+    await git(repo, 'init')
+    await writeFile(join(repo, '.gitignore'), '.env\nbuild/\n')
+    await writeFile(join(repo, 'main.c'), 'int main(void) { return 0; }\n')
+    registerSourceRow(db, 'demo', 'git', repo)
+    const source = await createGitSource('demo', repo)
+    await indexSource(db, source)
+
+    await writeFile(join(repo, '.env'), 'SECRET=zz9leak\n')
+    await mkdir(join(repo, 'build'), { recursive: true })
+    await writeFile(join(repo, 'build', 'live.txt'), 'zz9leak built\n')
+
+    expect(await isIndexable(source, '.env')).toBe(false)
+    expect(await isIndexable(source, 'build/live.txt')).toBe(false)
+    expect(await indexPath(db, source, '.env')).toBe('unchanged')
+    expect(await indexPath(db, source, 'build/live.txt')).toBe('unchanged')
+    const paths = db.prepare('SELECT DISTINCT path FROM chunks WHERE source_id = ?').all('demo')
+    expect(queryRows(paths, (r) => getString(r, 'path'))).toEqual(['.gitignore', 'main.c'])
+  })
 })
 
 describe('chunker versioning', () => {

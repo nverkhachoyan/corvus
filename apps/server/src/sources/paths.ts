@@ -4,6 +4,23 @@ import type { Role, SourceConfig } from './types.ts'
 
 const BINARY_SAMPLE_BYTES = 8000
 
+/** Directories no source lists, reads or indexes. */
+export const SKIPPED_DIRS: ReadonlySet<string> = new Set(['.git', 'node_modules'])
+
+/** Whether any segment of `relPath` is a skipped directory (`.git/config`, `a/node_modules/b`). */
+export function hasSkippedSegment(relPath: string): boolean {
+  return relPath.split('/').some((seg) => SKIPPED_DIRS.has(seg))
+}
+
+/**
+ * The error `read()` and `version()` throw for a path `list()` would leave out (ignored, outside
+ * `include`, or under a skipped directory). It carries `code: 'ENOENT'`, so callers treat it as
+ * a missing file and don't reveal whether the file exists.
+ */
+export function notListedError(relPath: string): Error {
+  return Object.assign(new Error(`Not part of this source: ${relPath}`), { code: 'ENOENT' })
+}
+
 export async function resolveInside(root: string, relPath: string): Promise<string> {
   if (root.includes('\0')) {
     throw new Error('Root path must not contain NUL bytes')

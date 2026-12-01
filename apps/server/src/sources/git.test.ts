@@ -233,4 +233,43 @@ describe('createGitSource', () => {
     expect(withUncommitted?.uncommitted).toContainEqual({ path: 'renamed.c', status: 'R ' })
     expect(withUncommitted?.uncommitted.some((u) => u.path === 'moved.c')).toBe(false)
   })
+
+  it('refuses to read or version files that list() leaves out: gitignored, under .git, outside include', async () => {
+    const repo = await makeTempDir('corvus-git-unlisted-')
+    await git(repo, 'init')
+    await writeFile(join(repo, '.gitignore'), '.env\nbuild/\n*.log\n')
+    await writeFile(join(repo, 'main.c'), 'int main(void) { return 0; }\n')
+    await writeFile(join(repo, 'kept.log'), 'tracked despite the ignore rule\n')
+    await git(repo, 'add', '-f', 'kept.log')
+    await commitAll(repo, 'initial')
+    await writeFile(join(repo, '.env'), 'OPENAI_API_KEY=sk-test\n')
+    await mkdir(join(repo, 'build'), { recursive: true })
+    await writeFile(join(repo, 'build', 'out.txt'), 'built\n')
+
+    const source = await createGitSource('demo', repo)
+    for (const path of ['.env', 'build/out.txt', '.git/config', '.git/HEAD']) {
+      await expect(source.read(path)).rejects.toMatchObject({ code: 'ENOENT' })
+      await expect(source.version(path)).rejects.toMatchObject({ code: 'ENOENT' })
+    }
+
+    // Tracked files stay readable even when an ignore rule matches them, as list() shows them.
+    expect(await source.read('kept.log')).toContain('tracked despite')
+    expect(await source.read('main.c')).toContain('int main')
+
+    // A file created after list() ran is readable once git says it isn't ignored.
+    await source.list()
+    await writeFile(join(repo, 'new.c'), 'int fresh;\n')
+    expect(await source.read('new.c')).toBe('int fresh;\n')
+
+    // Path checks still come first.
+    await expect(source.read('../outside.c')).rejects.toThrow(/\.\./)
+
+    const narrowed = await createGitSource('narrow', repo, {
+      include: ['**/*.c'],
+      ignore: ['main.c'],
+    })
+    await expect(narrowed.read('main.c')).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(narrowed.read('kept.log')).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await narrowed.read('new.c')).toBe('int fresh;\n')
+  })
 })

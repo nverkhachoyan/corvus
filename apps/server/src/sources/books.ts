@@ -117,7 +117,12 @@ function isExistsError(err: unknown): boolean {
 export function createBookSource(id: string, root: string, config: SourceConfig = {}): Source {
   const ignore = [...BOOK_IGNORE, ...(config.ignore ?? [])]
   return {
-    ...createFolderSource(id, root, { ...config, ignore, roles: BOOK_ROLES }),
+    ...createFolderSource(
+      id,
+      root,
+      { ...config, ignore, roles: BOOK_ROLES },
+      { readOnlyListed: false },
+    ),
     kind: 'book',
   }
 }

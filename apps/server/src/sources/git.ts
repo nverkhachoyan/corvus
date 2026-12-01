@@ -4,7 +4,7 @@ import { lstat, readFile, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { comparePaths, isBinaryFile, isEnoent, maxBytesFor, readSourceFile } from './files.ts'
-import { isIncluded, resolveInside } from './paths.ts'
+import { hasSkippedSegment, isIncluded, notListedError, resolveInside } from './paths.ts'
 import type { Changes, Commit, Entry, LineRange, Source, SourceConfig } from './types.ts'
 
 const execFileAsync = promisify(execFile)
@@ -182,6 +182,34 @@ export async function createGitSource(
 
   const maxFileBytes = maxBytesFor(config)
 
+  // Paths the last list() returned, so a full index doesn't run git once per file. A path not
+  // in it (a file created since) is checked with `git check-ignore`; ignored answers aren't
+  // kept, so un-ignoring a file takes effect at once.
+  let listed = new Set<string>()
+
+  async function isGitIgnored(relPath: string): Promise<boolean> {
+    try {
+      await runGit(realRoot, ['check-ignore', '-q', '--', relPath])
+      return true // exit 0: ignored
+    } catch (err) {
+      if (isExecFileError(err) && err.code === 1) return false // exit 1: not ignored
+      throw err
+    }
+  }
+
+  /** Throws unless `list()` could return `relPath`: tracked or untracked, never ignored. */
+  async function assertListed(relPath: string): Promise<void> {
+    if (hasSkippedSegment(relPath) || !isIncluded(config, relPath)) {
+      throw notListedError(relPath)
+    }
+    if (listed.has(relPath)) return
+    await resolveInside(realRoot, relPath) // path checks first, so '..' and escapes keep their errors
+    if (await isGitIgnored(relPath)) {
+      throw notListedError(relPath)
+    }
+    listed.add(relPath)
+  }
+
   return {
     id,
     kind: 'git',
@@ -239,14 +267,17 @@ export async function createGitSource(
       }
 
       entries.sort(comparePaths)
+      listed = new Set(entries.map((e) => e.path))
       return entries
     },
 
     async read(relPath: string, range?: LineRange): Promise<string> {
+      await assertListed(relPath)
       return readSourceFile(realRoot, relPath, maxFileBytes, range)
     },
 
     async version(relPath: string): Promise<string> {
+      await assertListed(relPath)
       const fullPath = await resolveInside(realRoot, relPath)
       const bytes = await readFile(fullPath)
       const hex = createHash('sha1')
