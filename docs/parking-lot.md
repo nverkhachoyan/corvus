@@ -42,6 +42,7 @@ ideas at the bottom of the right section with one line on why they matter.
 - Select a line range by touch in the file viewer (Shift+click has no touch equivalent).
 - Reveal the open file in the source tree, and a filter over the tree, once sources grow.
 - A live preview of an explorer's HTML while the model writes it; little use
-  for canvas explorers, so only if the progress line proves too little (§4).
+  when 13–38% of the html comes before the script, so only if the progress
+  line proves too little, and after showing the title and caption early (§4).
 - `corvus.fitCanvas` for canvas and three.js sizing, if evals show blurry or
-  mis-sized canvases (§6).
+  mis-sized canvases; the two stored canvas explorers had none (§6).

@@ -8,7 +8,8 @@ the wheel guard, kit v2's `pan-y` canvases). Costs: S is under half a day with t
 two, L more.
 
 **Status (2026-12-01):** §1, §2's context-loss fallback, §3, §4's progress step and §5 are built.
-§4's preview and §6 are in the [parking lot](../parking-lot.md).
+§4's preview is recommended against for now and §6 found no problem to fix; both stay in the
+[parking lot](../parking-lot.md).
 
 ## How the work splits
 
@@ -109,6 +110,20 @@ the turn must not store partials. Two steps:
 
 Other harnesses need their own check before either.
 
+**Preview: recommendation (2026-12-01).** Don't build it yet. In the nine stored explorers (the
+main data dir and the spike and polish eval copies), the markup before the first `<script>` is
+1–3 KB of 4–12 KB, 13–38% of the html, and only one has any static SVG shapes; the other eight,
+the two 3D ones among them, draw everything from script. A preview would show a heading, some
+controls and an empty stage for the first quarter or so of the writing time, then stay frozen for
+the rest while the script streams, which says little more than "Writing the explorer… 6 KB" does.
+Cost: M–L, about two days. `tool_input` carries only a character count today, so the Claude Code
+provider would forward the partial input as throttled deltas over SSE (not stored); the web app
+needs a tolerant decoder for a JSON string cut anywhere (escapes, surrogate pairs) with unit
+tests, a frame whose CSP allows no scripts and keeps the real frame's width so the swap on
+`tool_call` doesn't jump, an ordering rule in the description, and browser tests in both engines.
+If the progress line proves too little, a cheaper step comes first (S): show the title and
+caption as soon as they stream, since they arrive before `html`.
+
 ## 5. Categorical colours (built)
 
 In the [polish evals](../../evals/results/2026-11-30-explorer-polish.md) the WWI timeline coloured
@@ -123,7 +138,7 @@ version and reaches stored explorers too. The cost is choosing the six: at least
 `--surface` for marks and 4.5:1 where used as text, in both themes, and still distinct with
 colour-vision deficiencies.
 
-## 6. Canvas helpers (parked)
+## 6. Canvas helpers (parked: nothing to fix)
 
 `corvus.fitCanvas(target, el, draw)` in the bootstrap: a `ResizeObserver` on `el` that sizes a
 three renderer or a 2D canvas to it with `devicePixelRatio` capped at 2, and calls `draw` on
@@ -131,6 +146,15 @@ resize and on a theme switch. It would live on `window.corvus` (host-side, no ki
 replace about 1 KB of boilerplate per canvas explorer. The evidence for it is thin: prompt 2's
 explorer did all of it correctly by hand (DPR cap, `ResizeObserver`, `onTheme` redraw). Worth it
 if later evals show blurry or mis-sized canvases, or to save the agent tokens and time.
+
+**Checked (2026-12-01).** Of the nine stored explorers (main data dir, spike and polish eval
+copies), two draw on a canvas, both three.js; the other seven are SVG, HTML or Plot. Both cap
+`setPixelRatio` at `Math.min(devicePixelRatio, 2)`, size the renderer with
+`setSize(clientWidth, h, false)` from a `ResizeObserver`, update the camera's aspect, and rebuild
+or redraw in `corvus.onTheme`. Mounted with `wrap()` in Chromium at 390px and then 800px, each
+canvas's backing store followed its CSS size exactly (362×300 → 772×300 and 362×320 → 772×320),
+and both animate with requestAnimationFrame, so a resize is redrawn on the next frame. No blurry,
+mis-sized or stale canvas, so `fitCanvas` stays parked until an eval shows one.
 
 ## Also seen
 
