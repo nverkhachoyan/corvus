@@ -95,7 +95,7 @@ names an explorer the catalog doesn't have.
 
 ### Milestone 11: Explorers in chat
 
-Decision in [ADR-0015](adrs/0015-built-explorers-in-chat.md) (proposed);
+Decision in [ADR-0015](adrs/0015-built-explorers-in-chat.md);
 research and spike plan in
 [research/inline-explorers.md](research/inline-explorers.md). The agent
 answers in chat with an explorer it builds, run in a sandboxed frame. Claude
@@ -115,7 +115,7 @@ useful for studying; the off-book prompt says it isn't in the sources.
 - [x] Web: explorers at their text offset, lazy mount, live theme, hang
       marker, `corvus.ask`
 - [x] Kit: KaTeX, manifest, the tool description generated from it
-- [ ] Tests, `docs/design.md`, `docs/ui/chat.md`; accept ADR-0015
+- [x] Tests, `docs/design.md`, `docs/ui/chat.md`; accept ADR-0015
 - [ ] Done test checked
 
 ## Built without a milestone

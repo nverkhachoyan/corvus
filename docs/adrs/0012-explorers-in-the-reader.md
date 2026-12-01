@@ -1,6 +1,6 @@
 # ADR-0012: Explorers run in the Reader
 
-**Status:** Accepted; the `::explorer` directive superseded by [ADR-0013](0013-books-and-asides.md), where asides mount explorers; "within the text measure" superseded on wide panes by [ADR-0014](0014-wide-explorers.md); "explorers are part of the web app" superseded in part by [ADR-0015](0015-built-explorers-in-chat.md) (proposed), where the agent also builds explorers in chat
+**Status:** Accepted; the `::explorer` directive superseded by [ADR-0013](0013-books-and-asides.md), where asides mount explorers; "within the text measure" superseded on wide panes by [ADR-0014](0014-wide-explorers.md); "explorers are part of the web app" superseded in part by [ADR-0015](0015-built-explorers-in-chat.md), where the agent also builds explorers in chat
 
 **Date:** 2026-11-29
 

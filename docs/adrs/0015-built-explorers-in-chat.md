@@ -1,6 +1,6 @@
 # ADR-0015: The agent builds explorers in chat
 
-**Status:** Proposed
+**Status:** Accepted
 
 **Date:** 2026-11-30
 

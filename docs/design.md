@@ -41,6 +41,7 @@ No queue, no worker process, no separate packages until a second consumer exists
 | `mcp/`         | `corvus mcp`, the stdio MCP server over the tools                          |
 | `books.ts`     | `corvus book add`: splitting a chapter into a book, keeping ids (ADR-0013) |
 | `asides.ts`    | `corvus aside add\|list\|remove`: checking, storing, staleness (ADR-0013)  |
+| `explorers.ts` | built explorers: static checks, storage, render reports (ADR-0015)         |
 | `evals/`       | `corvus eval`, the eval runner                                             |
 | `http/`        | routes, SSE streaming, serving the web build                               |
 | `cli.ts`       | the `corvus` command                                                       |
@@ -129,7 +130,9 @@ interface Source {
   `RangeField`, `InlineCode`, lookup helpers), and mounts it with
   `ExplorerMount`, which starts it from the preset and keeps a failure or an
   unknown name to one line. A new explorer is a component plus a catalog
-  entry; the type checker requires one for every name.
+  entry; the type checker requires one for every name. These are _catalog_
+  explorers; the agent's _built_ explorers in chat are under
+  [Built explorers](#built-explorers).
 - **Path safety** is enforced once, in `sources/`: refs resolve inside the
   root, `..` is rejected, and symlinks that leave the root are not followed.
 - **Filtering:** `.gitignore`, plus per-source include/ignore globs and a
@@ -183,14 +186,15 @@ interface ChatProvider {
 server (and, later, to an API provider's tool loop). All are read-only on sources; `save_*` tools
 write only to Corvus's store.
 
-| Tool                                      | Returns                                              |
-| ----------------------------------------- | ---------------------------------------------------- |
-| `sources()`                               | registered sources and what their roles mean         |
-| `search(query, roles?, sources?, limit?)` | ranked chunks with refs and snippets                 |
-| `read(ref)`                               | live file text, line-numbered, capped in size        |
-| `list(ref)`                               | directory entries                                    |
-| `recent_changes(source?, since?)`         | commits (message + file stats) and uncommitted files |
-| `save_quiz`, `save_flashcards`            | validates and stores an artifact with provenance     |
+| Tool                                      | Returns                                                         |
+| ----------------------------------------- | --------------------------------------------------------------- |
+| `sources()`                               | registered sources and what their roles mean                    |
+| `search(query, roles?, sources?, limit?)` | ranked chunks with refs and snippets                            |
+| `read(ref)`                               | live file text, line-numbered, capped in size                   |
+| `list(ref)`                               | directory entries                                               |
+| `recent_changes(source?, since?)`         | commits (message + file stats) and uncommitted files            |
+| `save_quiz`, `save_flashcards`            | validates and stores an artifact with provenance                |
+| `render_explorer`                         | checks and stores a built explorer, waits for its render report |
 
 **MCP server:** `corvus mcp` serves the tools over stdio. On start it runs a
 catch-up index and watches all sources, so a CLI session always sees current
@@ -204,6 +208,54 @@ system prompt and stays small: messages and stats, no diffs.
 **Continuity:** threads and messages are stored by Corvus. A provider's own
 session id is kept on the thread as a resume hint only. Past chats are not
 searchable by the agent yet (a parking-lot idea).
+
+## Built explorers
+
+The agent answers with an interactive page it writes on the spot
+([ADR-0015](adrs/0015-built-explorers-in-chat.md)), called with
+`render_explorer(title, caption, html, cites?, replaces?)`.
+
+- **Checks before anything renders** (`explorers.ts`): `html` ≤ 64 KB; no
+  `<script src>`, stylesheet links, network URLs, or imports outside the kit;
+  `cites` pass the citation checker (their versions are recorded); `replaces`
+  names an explorer in the same chat. A failure is an error result and
+  nothing is stored.
+- **Storage:** an `explorers` row per call (HTML, caption, cites and
+  provenance, the kit version, `replaces`, the last saved state, the first
+  render report), keyed by notebook and thread. Not an artifact; it stays in
+  chat. API: `GET /api/explorers/:id`, `PUT /api/explorers/:id/state` (≤ 16 KB).
+- **Self-repair inside the tool call:** the chat turn sets `CORVUS_VIEWER=web`
+  and `CORVUS_TURN_STARTED_AT` for `corvus mcp`, and keeps `tool_call id →
+  sha256(html)` while it runs. The browser mounts the explorer from the
+  `tool_call` event (Claude Code emits it before the tool runs) and posts
+  `{toolCallId, status, errors}` to `POST /api/threads/:id/explorer-reports`,
+  accepted only while that turn runs. The server writes it onto the row with
+  that thread and hash, and the tool, polling the row every 150 ms for up to
+  10 s, returns `ok`, the errors (with lines in the agent's HTML) as an error
+  result, or "no viewer confirmed it". After two failed renders in a turn it
+  stops and tells the agent to explain in text.
+- **Placement:** the turn stamps each `tool_call` with `at`, the answer's text
+  length at that moment, so an explorer renders where it was called.
+- **The kit** is served under `/kit/<version>/` with CORS open on that path
+  only: three (and its addons), d3, Observable Plot and KaTeX, Corvus's fonts,
+  and `corvus.css`, which styles plain HTML in Corvus's tokens. The module
+  list lives in `@corvus/shared/kit`; `apps/web/scripts/build-kit.mjs` checks
+  the installed versions against it, bundles the files into
+  `apps/web/public/kit/` (ignored, built on `dev`, `build` and `test`) and
+  writes `manifest.json` with hashes. The import map and the tool description
+  come from the same list. A stored explorer keeps loading its kit version.
+- **Sandbox:** `<iframe sandbox="allow-scripts" srcdoc>` without
+  `allow-same-origin`. `wrap()` (`features/chat/explorer/explorerFrame.logic.ts`)
+  puts a CSP (`default-src 'none'`, scripts, styles and fonts from the kit
+  only, `connect-src 'none'`), the import map, the live theme tokens and a
+  bootstrap ahead of the agent's HTML. The frame's `Origin: null` writes are
+  refused by the guard, and a test pins that down.
+- **Bridge:** JSON-RPC 2.0 notifications over `postMessage`, named after MCP
+  Apps where the meaning matches: `ui/notifications/size-changed`,
+  `ui/notifications/initialized`, `ui/notifications/host-context-changed`
+  (theme), `ui/message` (`corvus.ask`, which fills the composer and never
+  sends), and Corvus's own `corvus/error`, `corvus/ready` and `corvus/state`.
+  Messages are accepted only from the frame's window.
 
 ## Generators
 
@@ -266,6 +318,9 @@ provenance  artifact_id, source_id, path, version
 attempts    id, artifact_id, answers_json, score, created_at
 asides      id, notebook_id, book_id, block_id, scope, kind, title, body, cites_json,
             outside_json, explorer_json, created_at, created_by
+explorers   id, notebook_id, thread_id, html_sha256, title, caption, html, cites_json,
+            provenance_json, kit_version, replaces, state_json, report_json, model,
+            created_at
 ```
 
 ## Web
