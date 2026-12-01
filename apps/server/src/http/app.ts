@@ -9,8 +9,10 @@ import type {
   AsideDto,
   AttemptDto,
   BookDto,
+  ChatEvent,
   CreateNotebookRequest,
   CreateThreadRequest,
+  ExplorerError,
   FileDto,
   IndexResultDto,
   ListDto,
@@ -46,6 +48,15 @@ import {
   updateThread,
 } from '../chat/threads.ts'
 import { runChatTurn } from '../chat/turn.ts'
+import {
+  boundReport,
+  getExplorer,
+  htmlSha256,
+  MAX_EXPLORER_STATE,
+  MAX_REPORT_ERRORS,
+  recordReport,
+  saveExplorerState,
+} from '../explorers.ts'
 import { addAttempt, deleteArtifact, getArtifact, listArtifacts } from '../generators/index.ts'
 import { indexSource } from '../index/indexer.ts'
 import { search } from '../index/search.ts'
@@ -75,7 +86,7 @@ import { parseRef, resolveBlock } from '../sources/refs.ts'
 import type { Ref, Source, SourceConfig } from '../sources/types.ts'
 import { checkUpload, removeUpload, writeUpload } from '../sources/uploads.ts'
 import type { Watcher } from '../watch/index.ts'
-import { localOnly } from './guard.ts'
+import { kitCors, localOnly } from './guard.ts'
 import type { TurnRegistry } from './turns.ts'
 import { createTurnRegistry } from './turns.ts'
 
@@ -160,9 +171,23 @@ function toThreadDto(thread: Thread, updatedAt: string, running: boolean): Threa
   }
 }
 
+/** How long a render report waits for the MCP process to insert its explorer row. */
+const REPORT_ROW_WAIT_MS = 3_000
+
+/** The html of a render_explorer tool call, or null for any other event. */
+function renderExplorerHtml(event: ChatEvent): string | null {
+  if (event.type !== 'tool_call' || event.name !== 'render_explorer') return null
+  const input = event.input
+  if (typeof input === 'object' && input !== null && 'html' in input) {
+    return typeof input.html === 'string' ? input.html : null
+  }
+  return null
+}
+
 export function createApp(deps: AppDependencies): Hono {
   const app = new Hono()
   app.use('*', localOnly())
+  app.use('/kit/*', kitCors())
 
   /** The `:notebookId` of a nested route, or null when there is no such notebook. */
   function routeNotebook(c: Context): Notebook | null {
@@ -307,6 +332,8 @@ export function createApp(deps: AppDependencies): Hono {
   }
 
   const turns = deps.turns ?? createTurnRegistry()
+  /** threadId → (render_explorer tool_call id → sha256 of its html), for running turns. */
+  const explorerCalls = new Map<string, Map<string, string>>()
 
   /** Streams a running turn's events (backlog first) until it ends or the client leaves. */
   function streamTurnEvents(c: Context, threadId: string) {
@@ -1216,15 +1243,27 @@ export function createApp(deps: AppDependencies): Hono {
     }
 
     const started = turns.start(id, async (emit, signal) => {
-      await runChatTurn(deps.db, provider, id, turnReq.text, {
-        model: switchingProvider ? (turnReq.model ?? 'default') : turnReq.model,
-        effort: switchingProvider ? (turnReq.effort ?? 'default') : turnReq.effort,
-        fastMode: targetFastMode,
-        signal,
-        onUserMessage: (m) => emit({ type: 'user_message', message: toMessageDto(m) }),
-        onEvent: (e) => emit({ type: 'event', event: e }),
-        onAssistantMessage: (m) => emit({ type: 'assistant_message', message: toMessageDto(m) }),
-      })
+      // render_explorer calls of this turn, so the browser's render report finds its row.
+      const calls = new Map<string, string>()
+      explorerCalls.set(id, calls)
+      try {
+        await runChatTurn(deps.db, provider, id, turnReq.text, {
+          model: switchingProvider ? (turnReq.model ?? 'default') : turnReq.model,
+          effort: switchingProvider ? (turnReq.effort ?? 'default') : turnReq.effort,
+          fastMode: targetFastMode,
+          viewer: 'web',
+          signal,
+          onUserMessage: (m) => emit({ type: 'user_message', message: toMessageDto(m) }),
+          onEvent: (e) => {
+            const html = renderExplorerHtml(e)
+            if (e.type === 'tool_call' && html !== null) calls.set(e.id, htmlSha256(html))
+            emit({ type: 'event', event: e })
+          },
+          onAssistantMessage: (m) => emit({ type: 'assistant_message', message: toMessageDto(m) }),
+        })
+      } finally {
+        explorerCalls.delete(id)
+      }
     })
     if (!started) {
       return c.json({ error: `A turn is already in progress for thread: ${id}` }, 409)
@@ -1242,6 +1281,89 @@ export function createApp(deps: AppDependencies): Hono {
       return c.json({ error: `No turn is running for thread: ${id}` }, 404)
     }
     return streamTurnEvents(c, id)
+  })
+
+  // Built explorers (ADR-0015). The browser reports how a render_explorer call rendered while
+  // the turn runs; the tool, in the MCP process, waits for that report on the row.
+  const ExplorerReportSchema = z.object({
+    toolCallId: z.string().min(1).max(200),
+    status: z.enum(['ok', 'errors', 'empty']),
+    errors: z
+      .array(
+        z.object({
+          kind: z.string().max(40),
+          message: z.string().max(4000),
+          line: z.number().int().optional(),
+          col: z.number().int().optional(),
+        }),
+      )
+      .max(MAX_REPORT_ERRORS * 5),
+  })
+
+  app.post('/api/threads/:id/explorer-reports', async (c) => {
+    const id = c.req.param('id')
+    const calls = explorerCalls.get(id)
+    if (!calls) {
+      return c.json({ error: `No turn is running for thread: ${id}` }, 409)
+    }
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400)
+    }
+    const parsed = ExplorerReportSchema.safeParse(body)
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid body' }, 400)
+    }
+    const sha = calls.get(parsed.data.toolCallId)
+    if (!sha) {
+      return c.json({ error: `Unknown explorer call: ${parsed.data.toolCallId}` }, 404)
+    }
+    const errors: ExplorerError[] = parsed.data.errors
+    const report = boundReport({ status: parsed.data.status, errors })
+    // The MCP process inserts the row when the tool runs, which can trail the tool_call event.
+    const deadline = Date.now() + REPORT_ROW_WAIT_MS
+    while (!recordReport(deps.db, id, sha, report)) {
+      if (Date.now() >= deadline) {
+        return c.json({ error: 'No explorer row for that call' }, 404)
+      }
+      await new Promise((resolve) => setTimeout(resolve, 150))
+    }
+    return c.json({ ok: true })
+  })
+
+  app.get('/api/explorers/:id', (c) => {
+    const explorer = getExplorer(deps.db, c.req.param('id'))
+    if (!explorer) {
+      return c.json({ error: `Explorer not found: ${c.req.param('id')}` }, 404)
+    }
+    return c.json(explorer)
+  })
+
+  app.put('/api/explorers/:id/state', async (c) => {
+    const id = c.req.param('id')
+    const text = await c.req.text()
+    if (Buffer.byteLength(text, 'utf8') > MAX_EXPLORER_STATE + 64) {
+      return c.json({ error: `State is larger than ${MAX_EXPLORER_STATE / 1024} KB` }, 413)
+    }
+    let body: unknown
+    try {
+      body = JSON.parse(text)
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400)
+    }
+    if (typeof body !== 'object' || body === null || !('state' in body)) {
+      return c.json({ error: 'Expected {state}' }, 400)
+    }
+    try {
+      if (!saveExplorerState(deps.db, id, body.state)) {
+        return c.json({ error: `Explorer not found: ${id}` }, 404)
+      }
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 413)
+    }
+    return c.json({ ok: true })
   })
 
   app.post('/api/threads/:id/cancel', (c) => {

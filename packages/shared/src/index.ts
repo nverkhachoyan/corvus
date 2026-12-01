@@ -261,6 +261,50 @@ export type MessageDto = {
 
 export type ThreadDetailDto = { thread: ThreadDto; messages: MessageDto[] }
 
+/** One problem a built explorer hit while it first rendered (ADR-0015). */
+export type ExplorerError = {
+  /** `error`, `rejection`, `csp` or `resource`. */
+  kind: string
+  message: string
+  /** Line and column in the agent's HTML, when known. */
+  line?: number
+  col?: number
+}
+
+/** What the browser saw when a built explorer first rendered. */
+export type ExplorerReport = {
+  /** `empty`: no errors, but nothing visible was drawn. */
+  status: 'ok' | 'errors' | 'empty'
+  errors: ExplorerError[]
+  at: string
+}
+
+/** GET /api/explorers/:id: a built explorer the agent wrote with render_explorer. */
+export type ExplorerDto = {
+  id: string
+  threadId: string | null
+  title: string
+  caption: string
+  html: string
+  /** The explorer's last `corvus.saveState()`, or null. */
+  state: unknown
+  report: ExplorerReport | null
+  createdAt: string
+}
+
+/** PUT /api/explorers/:id/state */
+export type ExplorerStateRequest = { state: unknown }
+
+/**
+ * POST /api/threads/:id/explorer-reports, from the browser while the turn that called
+ * render_explorer is running. `toolCallId` is the `tool_call` event's id.
+ */
+export type ExplorerReportRequest = {
+  toolCallId: string
+  status: ExplorerReport['status']
+  errors: ExplorerError[]
+}
+
 export type CreateThreadRequest = {
   provider?: string
   model?: string

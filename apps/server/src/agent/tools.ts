@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
 import { getThread } from '../chat/threads.ts'
+import { insertExplorer, MAX_EXPLORER_HTML, waitForReport } from '../explorers.ts'
 import { formatLines } from '../format.ts'
 import type { ArtifactOrigin } from '../generators/index.ts'
 import { saveFlashcardsInput, saveGenerated, saveQuizInput } from '../generators/index.ts'
@@ -15,8 +16,13 @@ export type ToolContext = {
   notebookId: string
   /** Opens one of the notebook's sources; any other id fails as unknown. */
   loadSource: (id: string) => Promise<Source>
-  /** The chat thread and requested model, when Corvus started the session. */
-  origin: { threadId: string | null; model: string | null }
+  /**
+   * The chat thread and requested model, when Corvus started the session. `viewer` is 'web'
+   * when a browser is watching the turn, so render_explorer waits for its render report.
+   */
+  origin: { threadId: string | null; model: string | null; viewer?: 'web' | null }
+  /** How long render_explorer waits for the browser's report; tests shorten it. */
+  explorerWait?: { timeoutMs: number; intervalMs: number }
 }
 
 export type CorvusTool<S extends z.ZodRawShape = z.ZodRawShape> = {
@@ -611,6 +617,98 @@ const saveFlashcardsTool = defineTool({
   },
 })
 
+const EXPLORER_WAIT = { timeoutMs: 10_000, intervalMs: 150 }
+
+export const RENDER_EXPLORER_DESCRIPTION = `Put a small interactive page (an explorer) in your answer, shown where you call it. It writes to Corvus's store, never to a source.
+
+The html is a body fragment (or a full document) that runs in a sandboxed frame about 390px wide on a phone, touch first.
+
+Libraries (the only ones that load; import them in <script type="module">):
+- three (0.187), and its addons as three/addons/... (e.g. import { OrbitControls } from 'three/addons/controls/OrbitControls.js')
+- d3 (7.9): import * as d3 from 'd3'
+- @observablehq/plot (0.6): import * as Plot from '@observablehq/plot'
+There is no network: no CDN scripts, fetch, images by URL, fonts by URL, localStorage, cookies, alert, confirm or prompt. Anything else fails to load.
+
+Styling: plain HTML already looks like Corvus in light and dark. Use <h3>, <p>, <label>, <input type="range">, <select>, <button> (class "primary" for the main action, "quiet" for a link-style one), <fieldset>/<legend> for a control group, and <output class="readout"> for numbers. Layout helpers: .row (wrapping flex row), .stack (column), .grid (auto columns), .panel (boxed area). Self-check feedback: .correct / .wrong. .hint and .caption for muted text. Add little CSS of your own; when you need colours, use the theme variables (var(--ink), var(--ink-2), var(--primary), var(--line), var(--surface-2), var(--success), var(--warning), var(--danger)), never fixed colours. For canvas and WebGL read them with corvus.color('--primary') and redraw in corvus.onTheme(fn).
+
+Size: design for 390px wide and let the height follow the content (under about 700px). Don't use vh units or fixed full-page heights. SVG: set a viewBox and width 100%. No hover-only interactions; controls need to work by touch.
+
+The page API, on window.corvus:
+- corvus.state: the last saved state or null (read it at start to restore control positions)
+- corvus.saveState(obj): save control positions (JSON, under 16 KB); call it when a control changes
+- corvus.color(name): a theme colour, e.g. corvus.color('--primary')
+- corvus.onTheme(fn): called when the theme changes
+- corvus.ready(): call once you've drawn, so Corvus can check the render sooner
+
+Animate only with requestAnimationFrame, and keep loops bounded: a page that hangs freezes the learner's chat.
+
+After the explorer renders in the learner's browser, the result says whether it rendered cleanly. If it lists errors, fix them and call render_explorer again with the whole corrected html. If it fails twice, stop, explain in text instead, and say the explorer didn't work. Keep the html under ${MAX_EXPLORER_HTML / 1024} KB; 5–15 KB is typical.`
+
+const renderExplorerTool = defineTool({
+  name: 'render_explorer',
+  description: RENDER_EXPLORER_DESCRIPTION,
+  input: {
+    title: z.string().trim().min(1).max(80).describe('Shown above the explorer.'),
+    caption: z
+      .string()
+      .trim()
+      .min(1)
+      .max(600)
+      .describe(
+        '1–3 sentences of Markdown under the explorer: what to try and what to notice. ' +
+          'Say here when the content is general knowledge and not from the sources.',
+      ),
+    html: z
+      .string()
+      .min(1)
+      .max(MAX_EXPLORER_HTML)
+      .describe('The explorer: an HTML body fragment or a full document.'),
+  },
+  readOnly: false,
+  async run(ctx, args) {
+    const origin = originFor(ctx)
+    const id = insertExplorer(ctx.db, {
+      notebookId: ctx.notebookId,
+      threadId: origin.threadId,
+      title: args.title,
+      caption: args.caption,
+      html: args.html,
+      model: origin.model,
+    })
+    if (ctx.origin.viewer !== 'web' || origin.threadId === null) {
+      return `Rendered "${args.title}" (id ${id}).`
+    }
+    const report = await waitForReport(ctx.db, id, ctx.explorerWait ?? EXPLORER_WAIT)
+    if (report === null) {
+      return (
+        `Rendered "${args.title}" (id ${id}); no viewer confirmed it. ` +
+        'If it uses heavy loops, check them.'
+      )
+    }
+    if (report.status === 'ok') {
+      return `Rendered "${args.title}" (id ${id}). No errors.`
+    }
+    const problems =
+      report.status === 'empty'
+        ? [
+            'It rendered without errors but nothing visible was drawn (no element larger than ' +
+              '40×40 px, no canvas or svg).',
+          ]
+        : report.errors.map((e) => {
+            const where = e.line !== undefined ? `[line ${e.line} in your HTML] ` : ''
+            return `${where}${e.kind === 'error' ? '' : `${e.kind}: `}${e.message}`
+          })
+    throw new Error(
+      [
+        `Explorer "${args.title}" (id ${id}) rendered with errors in the learner's browser. ` +
+          'Fix them and call render_explorer again with the corrected html.',
+        'Errors:',
+        ...problems.map((p) => `- ${p}`),
+      ].join('\n'),
+    )
+  },
+})
+
 export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   sourcesTool,
   searchTool,
@@ -619,4 +717,5 @@ export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   recentChangesTool,
   saveQuizTool,
   saveFlashcardsTool,
+  renderExplorerTool,
 ]

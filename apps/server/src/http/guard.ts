@@ -62,3 +62,17 @@ export function localOnly(): MiddlewareHandler {
     await next()
   }
 }
+
+/**
+ * The explorer kit (`/kit/*`, ADR-0015) is loaded by built explorers, which run in sandboxed
+ * frames with an opaque origin (`Origin: null`). Their module scripts and fonts are CORS
+ * requests, so the kit, and only the kit, is readable from any origin. It holds nothing but
+ * public library code.
+ */
+export function kitCors(): MiddlewareHandler {
+  return async (c, next) => {
+    await next()
+    c.header('Access-Control-Allow-Origin', '*')
+    c.header('Cross-Origin-Resource-Policy', 'cross-origin')
+  }
+}

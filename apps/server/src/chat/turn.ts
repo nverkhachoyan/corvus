@@ -53,6 +53,8 @@ export async function runChatTurn(
     model?: string
     effort?: string
     fastMode?: boolean
+    /** 'web' when a browser watches the turn: render_explorer then waits for its report. */
+    viewer?: 'web'
   } & TurnCallbacks,
 ): Promise<{
   text: string
@@ -123,6 +125,7 @@ export async function runChatTurn(
   }
   const modelGuess = modelOption?.resolved ?? selectedModel
   if (modelGuess && modelGuess !== 'default') mcpEnv.CORVUS_MODEL = modelGuess
+  if (opts?.viewer === 'web') mcpEnv.CORVUS_VIEWER = 'web'
 
   async function executeTurn(currentResume: string | undefined): Promise<{
     text: string
