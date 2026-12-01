@@ -35,6 +35,16 @@
     --shadow-pop: 0 8px 24px rgba(30, 34, 41, 0.12), 0 1px 3px rgba(30, 34, 41, 0.08);
     --selection-soft: rgba(90, 92, 227, 0.15);
 
+    /* Categorical colours for series and categories in charts and explorers, used in this
+       order. Hues avoid the status colours; checked with the dataviz skill's validator
+       (adjacent pairs pass protan/deutan, every slot at least 3:1 on --surface). */
+    --cat-1: #0a8fd1;
+    --cat-2: #988710;
+    --cat-3: #bb3398;
+    --cat-4: #9b4805;
+    --cat-5: #773ac1;
+    --cat-6: #04896a;
+
     /* Syntax tokens (light surface) */
     --syn-comment: #6e7781;
     --syn-keyword: #7c3aed;
@@ -120,6 +130,13 @@
       --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
       --selection-soft: rgba(163, 165, 255, 0.18);
 
+      --cat-1: #0a8fd1;
+      --cat-2: #ad9907;
+      --cat-3: #cf48ab;
+      --cat-4: #cf630d;
+      --cat-5: #ad74ff;
+      --cat-6: #109d7b;
+
       --syn-comment: #7d8590;
       --syn-keyword: #c4a7ff;
       --syn-string: #7ee787;
@@ -166,6 +183,13 @@
     --backdrop: rgba(0, 0, 0, 0.5);
     --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
     --selection-soft: rgba(163, 165, 255, 0.18);
+
+    --cat-1: #0a8fd1;
+    --cat-2: #ad9907;
+    --cat-3: #cf48ab;
+    --cat-4: #cf630d;
+    --cat-5: #ad74ff;
+    --cat-6: #109d7b;
 
     --syn-comment: #7d8590;
     --syn-keyword: #c4a7ff;

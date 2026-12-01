@@ -34,6 +34,7 @@ lighter for legible text, and filled buttons use `--primary-fill`.
 | `--primary-soft`                       | `#EFF1FF`                         | ref chips, hover fills, selected rows              |
 | `--inverse`                            | `#22262D`                         | code blocks                                        |
 | `--success` / `--warning` / `--danger` | `#217B44` / `#9A6100` / `#BE423F` | status beads only                                  |
+| `--cat-1` … `--cat-6`                  | `#0A8FD1`, `#988710`, …           | series and categories in charts and explorers      |
 
 - **Type:** Inter for prose, UI, labels, counts and ages; JetBrains Mono only
   for code, refs, paths, hashes, branch names and tool-call lines. Numbers use
