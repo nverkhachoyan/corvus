@@ -93,6 +93,31 @@ names an explorer the catalog doesn't have.
 - [x] `docs/design.md`, `docs/ui.md`
 - [ ] Done test checked
 
+### Milestone 11: Explorers in chat
+
+Decision in [ADR-0015](adrs/0015-built-explorers-in-chat.md) (proposed);
+research and spike plan in
+[research/inline-explorers.md](research/inline-explorers.md). The agent
+answers in chat with an explorer it builds, run in a sandboxed frame. Claude
+Code first. A spike comes before the rest of the agenda; it can end the
+milestone.
+
+**Done test:** on a phone over the tunnel, with Claude Code and chapter 6,
+the five prompts in the research note's spike each give an explorer that
+renders without errors (or after one repair), fits the theme in light and
+dark at 390px, keeps its control positions across a reload, and is graded
+useful for studying; the off-book prompt says it isn't in the sources.
+
+- [x] ADR-0015 and this milestone
+- [ ] Spike: `render_explorer`, the browser render report, `/kit/v1/`,
+      `ExplorerFrame`, saved state; results in `evals/results/`
+- [ ] Server: `cites` and `replaces`, static checks, retry cap
+- [ ] Web: explorers at their text offset, lazy mount, live theme, hang
+      marker, `corvus.ask`
+- [ ] Kit: KaTeX, manifest, the tool description generated from it
+- [ ] Tests, `docs/design.md`, `docs/ui/chat.md`; accept ADR-0015
+- [ ] Done test checked
+
 ## Built without a milestone
 
 After v1: Codex, Gemini and Grok harness providers with a provider picker,
