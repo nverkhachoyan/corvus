@@ -1,8 +1,5 @@
-import { expandBareRanges } from '../../lib/refs.ts'
-import { useLayoutStore } from '../../state/layout.ts'
-import { Markdown } from '../../ui/Markdown.tsx'
 import { ArtifactLinks } from './ArtifactLinks.tsx'
-import { ChatExplorers } from './explorer/ExplorerFrame.tsx'
+import { AnswerBody } from './explorer/ExplorerFrame.tsx'
 import { ToolCalls } from './ToolCalls.tsx'
 import {
   isTurnStreaming,
@@ -24,7 +21,6 @@ export function LiveAnswer({
   sourceIds: readonly string[]
   onSelectRef: (ref: string) => void
 }) {
-  const activeRef = useLayoutStore((s) => s.fileRef)
   const streaming = isTurnStreaming(turnState)
   const liveText = turnText(turnState)
   const liveEvents = turnEvents(turnState)
@@ -35,16 +31,8 @@ export function LiveAnswer({
       <div className="message-card message-card--live">
         <ToolCalls events={liveEvents} live={streaming} />
 
-        {liveText.length > 0 && (
-          <Markdown
-            content={expandBareRanges(liveText, sourceIds)}
-            sourceIds={sourceIds}
-            activeRef={activeRef}
-            onSelectRef={onSelectRef}
-          />
-        )}
-
-        <ChatExplorers
+        <AnswerBody
+          text={liveText}
           events={liveEvents}
           liveThreadId={streaming ? threadId : null}
           sourceIds={sourceIds}

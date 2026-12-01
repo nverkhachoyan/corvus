@@ -2,10 +2,8 @@ import type { MessageDto, ProviderDto } from '@corvus/shared'
 import { modelNameForId } from '../../lib/prefs.ts'
 import { expandBareRanges, isParsedRef, splitRefs } from '../../lib/refs.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
-import { useLayoutStore } from '../../state/layout.ts'
-import { Markdown } from '../../ui/Markdown.tsx'
 import { ArtifactLinks } from './ArtifactLinks.tsx'
-import { ChatExplorers } from './explorer/ExplorerFrame.tsx'
+import { AnswerBody } from './explorer/ExplorerFrame.tsx'
 import { AssistantMessageActions } from './MessageActions.tsx'
 import { ToolCalls } from './ToolCalls.tsx'
 
@@ -52,7 +50,6 @@ export function AssistantMessage({
   onSelectRef: (ref: string) => void
   onRegenerate: (prompt: string) => void
 }) {
-  const activeRef = useLayoutStore((s) => s.fileRef)
   const openGenerate = useDialogsStore((s) => s.openGenerate)
   const shown = expandBareRanges(message.content, sourceIds)
   const citedRefs = extractCitedRefs(shown, sourceIds)
@@ -62,19 +59,11 @@ export function AssistantMessage({
     <article className="message-row message-row--assistant">
       <div className="message-card">
         <ToolCalls events={message.events} live={false} />
-        {message.content.length > 0 ? (
-          <Markdown
-            content={shown}
-            sourceIds={sourceIds}
-            activeRef={activeRef}
-            onSelectRef={onSelectRef}
-          />
-        ) : (
-          <p className="text-muted">No text in this answer.</p>
-        )}
-        <ChatExplorers
+        <AnswerBody
+          text={message.content}
           events={message.events}
           liveThreadId={null}
+          emptyText="No text in this answer."
           sourceIds={sourceIds}
           onSelectRef={onSelectRef}
         />

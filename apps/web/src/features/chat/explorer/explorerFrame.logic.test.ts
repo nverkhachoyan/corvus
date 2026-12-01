@@ -1,14 +1,20 @@
 import type { ChatEvent } from '@corvus/shared'
+import { kitImportMap } from '@corvus/shared/kit'
 import { describe, expect, it } from 'vitest'
 import {
   agentBody,
   clampHeight,
+  clearMounting,
   explorerCalls,
   explorerCsp,
-  kitImportMap,
+  fixRequest,
+  hostContextMessage,
+  markMounting,
   parseFrameMessage,
+  readMarkers,
   readTokens,
   scriptJson,
+  splitAnswer,
   wrap,
 } from './explorerFrame.logic.ts'
 
@@ -86,6 +92,7 @@ describe('policy', () => {
       'three/addons/': `${ORIGIN}/kit/v1/three-addons/`,
       d3: `${ORIGIN}/kit/v1/d3.js`,
       '@observablehq/plot': `${ORIGIN}/kit/v1/plot.js`,
+      katex: `${ORIGIN}/kit/v1/katex.js`,
     })
   })
 
@@ -181,6 +188,9 @@ describe('explorerCalls', () => {
         caption: 'Drag it.',
         html: '<p>x</p>',
         explorerId: id,
+        cites: [],
+        replaces: null,
+        at: null,
         status: 'failed',
       },
       {
@@ -189,6 +199,9 @@ describe('explorerCalls', () => {
         caption: 'Drag it.',
         html: '<p>x</p>',
         explorerId: null,
+        cites: [],
+        replaces: null,
+        at: null,
         status: 'pending',
       },
     ])
@@ -209,5 +222,129 @@ describe('explorerCalls', () => {
     expect(calls).toHaveLength(1)
     expect(calls[0]?.status).toBe('ok')
     expect(calls[0]?.explorerId).toBe(id)
+  })
+})
+
+describe('wrap kit version', () => {
+  it('loads the kit version the explorer was written against, with its stylesheets', () => {
+    const { doc } = wrap('<p>x</p>', { ...ctx, kitVersion: 'v7' })
+    expect(doc).toContain(`${ORIGIN}/kit/v7/three.js`)
+    expect(doc).toContain(`href="${ORIGIN}/kit/v7/corvus.css"`)
+    expect(doc).toContain(`href="${ORIGIN}/kit/v7/katex/katex.min.css"`)
+  })
+})
+
+describe('bridge additions', () => {
+  it('reads corvus.ask and builds the theme message', () => {
+    expect(
+      parseFrameMessage({ jsonrpc: '2.0', method: 'ui/message', params: { text: 'Why 45°?' } }),
+    ).toEqual({
+      method: 'ask',
+      text: 'Why 45°?',
+    })
+    expect(
+      parseFrameMessage({ jsonrpc: '2.0', method: 'ui/message', params: { text: '  ' } }),
+    ).toBeNull()
+    expect(hostContextMessage('dark', { '--ink': '#fff' })).toEqual({
+      jsonrpc: '2.0',
+      method: 'ui/notifications/host-context-changed',
+      params: { theme: 'dark', styles: { variables: { '--ink': '#fff' } } },
+    })
+  })
+})
+
+describe('explorer placement', () => {
+  const id1 = '11111111-1111-4111-8111-111111111111'
+  const id2 = '22222222-2222-4222-8222-222222222222'
+  const call = (
+    callId: string,
+    at: number | undefined,
+    input: Record<string, unknown> = {},
+  ): ChatEvent => ({
+    type: 'tool_call',
+    id: callId,
+    name: 'render_explorer',
+    input: { title: callId, caption: '', html: '<p/>', ...input },
+    ...(at === undefined ? {} : { at }),
+  })
+  const result = (callId: string, id: string, isError = false): ChatEvent => ({
+    type: 'tool_result',
+    id: callId,
+    output: `Rendered "x" (id ${id}).`,
+    isError,
+  })
+
+  it('splits the text where each explorer was called', () => {
+    const text = 'Here it is.Drag the slider.'
+    const calls = explorerCalls([call('a', 11), result('a', id1)])
+    const parts = splitAnswer(text, calls)
+    expect(parts.map((p) => (p.kind === 'text' ? p.text : `[${p.call.toolCallId}]`))).toEqual([
+      'Here it is.',
+      '[a]',
+      'Drag the slider.',
+    ])
+  })
+
+  it('puts explorers without an offset after the text, in call order', () => {
+    const calls = explorerCalls([call('a', undefined), call('b', 0)])
+    const parts = splitAnswer('Text.', calls)
+    expect(parts.map((p) => (p.kind === 'text' ? p.text : `[${p.call.toolCallId}]`))).toEqual([
+      '[b]',
+      'Text.',
+      '[a]',
+    ])
+  })
+
+  it('marks an explorer replaced when a later one names it', () => {
+    const calls = explorerCalls([
+      call('a', 0),
+      result('a', id1, true),
+      call('b', 0, { replaces: id1, cites: ['book:a.md#L1-2', 3] }),
+      result('b', id2),
+    ])
+    expect(calls.map((c) => c.status)).toEqual(['replaced', 'ok'])
+    expect(calls[1]?.cites).toEqual(['book:a.md#L1-2'])
+  })
+})
+
+describe('hang marker', () => {
+  function memoryStorage() {
+    const data = new Map<string, string>()
+    return {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        data.set(k, v)
+      },
+    }
+  }
+
+  it('remembers explorers that have not reported yet', () => {
+    const storage = memoryStorage()
+    markMounting(storage, 'a')
+    markMounting(storage, 'b')
+    markMounting(storage, 'a')
+    expect(readMarkers(storage)).toEqual(['a', 'b'])
+    clearMounting(storage, 'a')
+    expect(readMarkers(storage)).toEqual(['b'])
+  })
+
+  it('treats a broken value as no markers', () => {
+    const storage = memoryStorage()
+    storage.setItem('corvus.explorer.mounting', '{nope')
+    expect(readMarkers(storage)).toEqual([])
+  })
+})
+
+describe('fixRequest', () => {
+  it('names the explorer and its problem', () => {
+    expect(fixRequest('Seek', 'abc', { kind: 'froze' })).toMatch(/"Seek" \(id abc\) froze the page/)
+    expect(
+      fixRequest('Seek', null, {
+        kind: 'errors',
+        errors: [{ kind: 'error', message: 'boom', line: 3 }],
+      }),
+    ).toBe(
+      'The explorer "Seek" shows errors in my browser. Please fix it and render it again.\n- line 3: boom',
+    )
   })
 })

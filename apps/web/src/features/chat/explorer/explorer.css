@@ -1,13 +1,6 @@
 @layer features {
-  .chat-explorers {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    margin: 12px 0;
-  }
-
   .chat-explorer {
-    margin: 0;
+    margin: 12px 0;
     overflow: hidden;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
@@ -59,8 +52,61 @@
     color: var(--danger);
   }
 
-  .chat-explorer-failed {
+  .chat-explorer-cites {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 12px 10px;
+  }
+
+  .chat-explorer-frozen {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px 12px;
+    font-size: var(--text-md);
+    color: var(--ink-2);
+  }
+
+  .chat-explorer-frozen p,
+  .chat-explorer-note p {
     margin: 0;
+  }
+
+  .chat-explorer-note--error {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .chat-explorer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .chat-explorer-action {
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--text-md);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    .chat-explorer-action:hover {
+      background: var(--surface-2);
+    }
+  }
+
+  .chat-explorer-failed {
+    margin: 8px 0;
     font-size: var(--text-md);
     color: var(--ink-3);
   }

@@ -1,28 +1,10 @@
 import type { ChatEvent, ExplorerError, ExplorerReport } from '@corvus/shared'
+import { KIT_STYLESHEETS, KIT_VERSION, kitBase, kitImportMap } from '@corvus/shared/kit'
 
 // Built explorers (ADR-0015): agent-written HTML run in <iframe sandbox="allow-scripts" srcdoc>.
 // wrap() turns that HTML into a whole document whose CSP and bootstrap come before any agent
 // markup. The frame talks to the host over JSON-RPC 2.0 notifications on postMessage, named
 // after MCP Apps where the meaning matches.
-
-export const KIT_VERSION = 'v1'
-
-/** The kit's base URL on Corvus's own origin, e.g. `https://host/kit/v1/`. */
-export function kitBase(origin: string): string {
-  return `${origin}/kit/${KIT_VERSION}/`
-}
-
-export function kitImportMap(origin: string): { imports: Record<string, string> } {
-  const base = kitBase(origin)
-  return {
-    imports: {
-      three: `${base}three.js`,
-      'three/addons/': `${base}three-addons/`,
-      d3: `${base}d3.js`,
-      '@observablehq/plot': `${base}plot.js`,
-    },
-  }
-}
 
 /** The frame's whole policy: Corvus sends none, so nothing outside this applies. */
 export function explorerCsp(origin: string): string {
@@ -120,6 +102,8 @@ export function agentBody(html: string): string {
 
 export type WrapContext = {
   origin: string
+  /** The kit version the explorer was written against; defaults to the current one. */
+  kitVersion?: string
   scheme: 'light' | 'dark'
   tokens: Record<string, string>
   state: unknown
@@ -225,6 +209,25 @@ const BOOTSTRAP = `(function () {
       errors: errors.slice()
     })
   }
+  window.addEventListener('message', function (ev) {
+    if (ev.source !== parentWin) return
+    var data = ev.data
+    if (!data || data.jsonrpc !== '2.0' || data.method !== 'ui/notifications/host-context-changed') return
+    var params = data.params || {}
+    var root = document.documentElement
+    var vars = (params.styles && params.styles.variables) || {}
+    for (var name in vars) {
+      if (/^--[a-z0-9-]+$/.test(name) && typeof vars[name] === 'string') root.style.setProperty(name, vars[name])
+    }
+    if (params.theme === 'light' || params.theme === 'dark') {
+      root.setAttribute('data-theme', params.theme)
+      root.style.colorScheme = params.theme
+    }
+    themeFns.forEach(function (fn) {
+      try { fn(params.theme) } catch (e) { record('error', 'onTheme: ' + (e && e.message)) }
+    })
+    try { window.dispatchEvent(new CustomEvent('corvus:theme', { detail: params.theme })) } catch (e) {}
+  })
   setTimeout(finish, ${DETECT_MAX_MS})
   window.addEventListener('load', function () {
     schedule()
@@ -245,12 +248,17 @@ const BOOTSTRAP = `(function () {
       return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
     },
     onTheme: function (fn) { if (typeof fn === 'function') themeFns.push(fn) },
+    ask: function (text) {
+      if (typeof text !== 'string' || !text.trim()) return
+      send('ui/message', { text: text.slice(0, 2000) })
+    },
     ready: function () { setTimeout(finish, 50) }
   }
 })()`
 
 /** The whole srcdoc for an explorer, and the line its agent HTML starts on. */
 export function wrap(html: string, ctx: WrapContext): { doc: string; agentLine: number } {
+  const kitVersion = ctx.kitVersion ?? KIT_VERSION
   const tokens = Object.entries(ctx.tokens)
     .map(([name, value]) => `${name}:${cssValue(value)};`)
     .join('')
@@ -261,8 +269,10 @@ export function wrap(html: string, ctx: WrapContext): { doc: string; agentLine: 
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<meta http-equiv="Content-Security-Policy" content="${explorerCsp(ctx.origin)}">`,
-    `<script type="importmap">${scriptJson(kitImportMap(ctx.origin))}</script>`,
-    `<link rel="stylesheet" href="${kitBase(ctx.origin)}corvus.css">`,
+    `<script type="importmap">${scriptJson(kitImportMap(ctx.origin, kitVersion))}</script>`,
+    ...KIT_STYLESHEETS.map(
+      (sheet) => `<link rel="stylesheet" href="${kitBase(ctx.origin, kitVersion)}${sheet}">`,
+    ),
     `<style>:root{${tokens}}</style>`,
   ]
   // The bootstrap needs the agent's start line, which depends on the bootstrap's own length.
@@ -286,6 +296,8 @@ export type FrameMessage =
   | { method: 'ready'; status: ExplorerReport['status']; errors: ExplorerError[] }
   | { method: 'state'; state: unknown }
   | { method: 'initialized' }
+  /** corvus.ask(text): a follow-up question for the composer. */
+  | { method: 'ask'; text: string }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -326,10 +338,23 @@ export function parseFrameMessage(data: unknown): FrameMessage | null {
         : []
       return { method: 'ready', status, errors }
     }
+    case 'ui/message':
+      return typeof params.text === 'string' && params.text.trim()
+        ? { method: 'ask', text: params.text.slice(0, 2000) }
+        : null
     case 'corvus/state':
       return 'state' in params ? { method: 'state', state: params.state } : null
     default:
       return null
+  }
+}
+
+/** The host → frame message for a theme switch (MCP Apps' host-context-changed). */
+export function hostContextMessage(scheme: 'light' | 'dark', tokens: Record<string, string>) {
+  return {
+    jsonrpc: '2.0' as const,
+    method: 'ui/notifications/host-context-changed',
+    params: { theme: scheme, styles: { variables: tokens } },
   }
 }
 
@@ -351,8 +376,17 @@ export type ExplorerCall = {
   html: string
   /** The stored explorer's id, from the tool result; null until it arrives. */
   explorerId: string | null
-  /** pending: no result yet; failed: the result was an error (it rendered with errors). */
-  status: 'pending' | 'ok' | 'failed'
+  /** Refs the explorer models, as the agent passed them. */
+  cites: string[]
+  /** The explorer id this one fixes or revises. */
+  replaces: string | null
+  /** Offset in the answer's text where the call was made; null for old messages. */
+  at: number | null
+  /**
+   * pending: no result yet; failed: the result was an error (it didn't render cleanly);
+   * replaced: a later explorer in the answer fixes or revises it.
+   */
+  status: 'pending' | 'ok' | 'failed' | 'replaced'
 }
 
 const EXPLORER_ID_RE = /\(id ([0-9a-f-]{36})\)/
@@ -375,6 +409,11 @@ export function explorerCalls(events: readonly ChatEvent[]): ExplorerCall[] {
         caption: typeof input.caption === 'string' ? input.caption : '',
         html: input.html,
         explorerId: null,
+        cites: Array.isArray(input.cites)
+          ? input.cites.filter((c): c is string => typeof c === 'string')
+          : [],
+        replaces: typeof input.replaces === 'string' ? input.replaces : null,
+        at: typeof event.at === 'number' ? event.at : null,
         status: 'pending',
       }
       calls.push(call)
@@ -386,5 +425,103 @@ export function explorerCalls(events: readonly ChatEvent[]): ExplorerCall[] {
       call.status = event.isError ? 'failed' : 'ok'
     }
   }
+  const replaced = new Set(calls.flatMap((c) => (c.replaces ? [c.replaces] : [])))
+  for (const call of calls) {
+    if (call.explorerId !== null && replaced.has(call.explorerId)) call.status = 'replaced'
+  }
   return calls
+}
+
+export type AnswerPart =
+  | { kind: 'text'; text: string }
+  | { kind: 'explorer'; call: ExplorerCall; index: number }
+
+/**
+ * An answer's text split at its explorers' offsets, so each explorer renders where the agent
+ * called it. Explorers without an offset (older messages) go after the text.
+ */
+export function splitAnswer(text: string, calls: readonly ExplorerCall[]): AnswerPart[] {
+  const placed = calls
+    .map((call, index) => ({
+      call,
+      index,
+      at: call.at === null ? text.length : Math.min(Math.max(call.at, 0), text.length),
+    }))
+    .sort((a, b) => a.at - b.at || a.index - b.index)
+  const parts: AnswerPart[] = []
+  let from = 0
+  for (const { call, index, at } of placed) {
+    const chunk = text.slice(from, at)
+    if (chunk.trim()) parts.push({ kind: 'text', text: chunk })
+    parts.push({ kind: 'explorer', call, index })
+    from = at
+  }
+  const rest = text.slice(from)
+  if (rest.trim()) parts.push({ kind: 'text', text: rest })
+  return parts
+}
+
+// The hang marker. On phones a sandboxed frame shares the page's main thread, so an explorer
+// stuck in a loop freezes the chat and the browser reloads it. Each explorer is marked in
+// sessionStorage while it first renders and unmarked once it reports; one still marked when
+// the page loads froze it last time and doesn't run again on its own.
+
+export const HANG_KEY = 'corvus.explorer.mounting'
+
+export type MarkerStorage = Pick<Storage, 'getItem' | 'setItem'>
+
+export function readMarkers(storage: MarkerStorage): string[] {
+  try {
+    const value: unknown = JSON.parse(storage.getItem(HANG_KEY) ?? '[]')
+    return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function writeMarkers(storage: MarkerStorage, keys: readonly string[]): void {
+  try {
+    storage.setItem(HANG_KEY, JSON.stringify(keys.slice(-50)))
+  } catch {
+    // Storage unavailable (private mode): no marker, no protection.
+  }
+}
+
+export function markMounting(storage: MarkerStorage, key: string): void {
+  const keys = readMarkers(storage)
+  if (!keys.includes(key)) writeMarkers(storage, [...keys, key])
+}
+
+export function clearMounting(storage: MarkerStorage, key: string): void {
+  const keys = readMarkers(storage)
+  if (keys.includes(key))
+    writeMarkers(
+      storage,
+      keys.filter((k) => k !== key),
+    )
+}
+
+/** The composer text that asks the agent to fix an explorer. */
+export function fixRequest(
+  title: string,
+  explorerId: string | null,
+  problem:
+    | { kind: 'froze' }
+    | { kind: 'errors'; errors: readonly ExplorerError[] }
+    | { kind: 'empty' },
+): string {
+  const which = explorerId ? `"${title}" (id ${explorerId})` : `"${title}"`
+  if (problem.kind === 'froze') {
+    return `The explorer ${which} froze the page in my browser. Please fix it (check its loops) and render it again.`
+  }
+  if (problem.kind === 'empty') {
+    return `The explorer ${which} shows nothing in my browser. Please fix it and render it again.`
+  }
+  const lines = problem.errors
+    .slice(0, 5)
+    .map((e) => `- ${e.line !== undefined ? `line ${e.line}: ` : ''}${e.message}`)
+  return [
+    `The explorer ${which} shows errors in my browser. Please fix it and render it again.`,
+    ...lines,
+  ].join('\n')
 }

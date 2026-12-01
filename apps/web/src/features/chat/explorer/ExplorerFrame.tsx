@@ -2,60 +2,152 @@ import './explorer.css'
 import type { ChatEvent, ExplorerError, ExplorerReport } from '@corvus/shared'
 import { useEffect, useRef, useState } from 'react'
 import { useExplorer, useReportExplorer, useSaveExplorerState } from '../../../api/explorers.ts'
+import { expandBareRanges } from '../../../lib/refs.ts'
+import { sendToChat } from '../../../state/draft.ts'
 import { useLayoutStore } from '../../../state/layout.ts'
 import { Markdown } from '../../../ui/Markdown.tsx'
+import { RefChip } from '../../files/RefChip.tsx'
 import {
   clampHeight,
+  clearMounting,
   DEFAULT_FRAME_HEIGHT,
   type ExplorerCall,
   explorerCalls,
+  fixRequest,
+  hostContextMessage,
+  markMounting,
   parseFrameMessage,
+  readMarkers,
   readTokens,
+  splitAnswer,
   wrap,
 } from './explorerFrame.logic.ts'
 
 const STATE_DEBOUNCE_MS = 500
+/** Mount a stored explorer's frame within about one screen of the viewport. */
+const LAZY_MARGIN = '100% 0px'
 
 type RefProps = {
   sourceIds: readonly string[]
   onSelectRef: (ref: string) => void
 }
 
+function sessionStore(): Storage | null {
+  try {
+    return window.sessionStorage
+  } catch {
+    return null
+  }
+}
+
+/** Explorers still marked as rendering when this page loaded: they froze it (ADR-0015). */
+let frozenAtLoad: Set<string> | null = null
+function frozeLastTime(key: string): boolean {
+  if (frozenAtLoad === null) {
+    const storage = sessionStore()
+    frozenAtLoad = new Set(storage ? readMarkers(storage) : [])
+  }
+  return frozenAtLoad.has(key)
+}
+
+function currentScheme(): 'light' | 'dark' {
+  return getComputedStyle(document.documentElement).colorScheme.includes('dark') ? 'dark' : 'light'
+}
+
+function currentTokens(): Record<string, string> {
+  const style = getComputedStyle(document.documentElement)
+  return readTokens((name) => style.getPropertyValue(name))
+}
+
 /**
- * The built explorers of one answer (ADR-0015), after its text. `threadId` is set while the
- * turn runs: each explorer then reports how it rendered, which render_explorer is waiting for.
+ * An answer's text with its built explorers (ADR-0015) placed where the agent called them.
+ * `liveThreadId` is set while the turn runs: each explorer then reports how it rendered, which
+ * render_explorer is waiting for.
  */
-export function ChatExplorers({
+export function AnswerBody({
+  text,
   events,
   liveThreadId,
-  ...refProps
-}: { events: readonly ChatEvent[]; liveThreadId: string | null } & RefProps) {
+  emptyText,
+  sourceIds,
+  onSelectRef,
+}: {
+  text: string
+  events: readonly ChatEvent[]
+  liveThreadId: string | null
+  /** Shown when there is neither text nor an explorer. */
+  emptyText?: string
+} & RefProps) {
+  const activeRef = useLayoutStore((s) => s.fileRef)
   const calls = explorerCalls(events)
-  if (calls.length === 0) return null
+  const parts = splitAnswer(text, calls)
+  if (parts.length === 0) {
+    return emptyText ? <p className="text-muted">{emptyText}</p> : null
+  }
+  // A text part is keyed by the explorer before it, so streaming text doesn't remount it.
+  let after = 'start'
+  const keyed = parts.map((part) => {
+    const key = part.kind === 'text' ? `text-${after}` : part.call.toolCallId
+    if (part.kind === 'explorer') after = part.call.toolCallId
+    return { part, key }
+  })
   return (
-    <div className="chat-explorers">
-      {calls.map((call, index) =>
-        call.status === 'failed' ? (
-          <p key={call.toolCallId} className="chat-explorer-failed">
-            {index < calls.length - 1
-              ? `“${call.title}” had errors, so Corvus rebuilt it.`
-              : `“${call.title}” had errors and wasn't shown.`}
-          </p>
-        ) : liveThreadId !== null ? (
-          <ExplorerFrame
-            key={call.toolCallId}
-            call={call}
-            html={call.html}
-            initialState={null}
-            report={{ threadId: liveThreadId, toolCallId: call.toolCallId }}
-            {...refProps}
+    <>
+      {keyed.map(({ part, key }) =>
+        part.kind === 'text' ? (
+          <Markdown
+            key={key}
+            content={expandBareRanges(part.text, sourceIds)}
+            sourceIds={sourceIds}
+            activeRef={activeRef}
+            onSelectRef={onSelectRef}
           />
         ) : (
-          <StoredExplorer key={call.toolCallId} call={call} {...refProps} />
+          <ExplorerSlot
+            key={key}
+            call={part.call}
+            later={calls.length - 1 - part.index}
+            liveThreadId={liveThreadId}
+            sourceIds={sourceIds}
+            onSelectRef={onSelectRef}
+          />
         ),
       )}
-    </div>
+    </>
   )
+}
+
+function ExplorerSlot({
+  call,
+  later,
+  liveThreadId,
+  ...refProps
+}: { call: ExplorerCall; later: number; liveThreadId: string | null } & RefProps) {
+  if (call.status === 'replaced') {
+    return <p className="chat-explorer-failed">“{call.title}” was revised below.</p>
+  }
+  if (call.status === 'failed') {
+    return (
+      <p className="chat-explorer-failed">
+        {later > 0
+          ? `“${call.title}” had errors, so Corvus rebuilt it.`
+          : `“${call.title}” had errors and wasn't shown.`}
+      </p>
+    )
+  }
+  if (liveThreadId !== null) {
+    return (
+      <ExplorerFrame
+        call={call}
+        html={call.html}
+        kitVersion={undefined}
+        initialState={null}
+        report={{ threadId: liveThreadId, toolCallId: call.toolCallId }}
+        {...refProps}
+      />
+    )
+  }
+  return <StoredExplorer call={call} {...refProps} />
 }
 
 /** An explorer from a stored message: HTML and saved state come from the server. */
@@ -67,9 +159,10 @@ function StoredExplorer({ call, ...refProps }: { call: ExplorerCall } & RefProps
       <ExplorerFrame
         call={call}
         html={call.html}
+        kitVersion={undefined}
         initialState={null}
         report={null}
-        note="This explorer wasn't saved; its state won't be kept."
+        note="This explorer wasn't saved, so its state won't be kept."
         {...refProps}
       />
     )
@@ -77,8 +170,9 @@ function StoredExplorer({ call, ...refProps }: { call: ExplorerCall } & RefProps
   if (query.data) {
     return (
       <ExplorerFrame
-        call={call}
+        call={{ ...call, cites: query.data.cites }}
         html={query.data.html}
+        kitVersion={query.data.kitVersion}
         initialState={query.data.state}
         report={null}
         {...refProps}
@@ -95,13 +189,17 @@ function StoredExplorer({ call, ...refProps }: { call: ExplorerCall } & RefProps
   )
 }
 
-function currentScheme(): 'light' | 'dark' {
-  return getComputedStyle(document.documentElement).colorScheme.includes('dark') ? 'dark' : 'light'
+type FrameEvents = {
+  onSize: (height: number) => void
+  onError: (error: ExplorerError) => void
+  onReady: (status: ExplorerReport['status'], errors: ExplorerError[]) => void
+  onState: (state: unknown) => void
 }
 
 function ExplorerFrame({
   call,
   html,
+  kitVersion,
   initialState,
   report,
   note,
@@ -110,34 +208,46 @@ function ExplorerFrame({
 }: {
   call: ExplorerCall
   html: string
+  kitVersion: string | undefined
   initialState: unknown
   /** Where to send the render report; null when no turn is waiting for one. */
   report: { threadId: string; toolCallId: string } | null
   note?: string
 } & RefProps) {
   const activeRef = useLayoutStore((s) => s.fileRef)
-  const frameRef = useRef<HTMLIFrameElement>(null)
+  const figureRef = useRef<HTMLElement>(null)
+  const key = call.explorerId ?? call.toolCallId
   const [height, setHeight] = useState(DEFAULT_FRAME_HEIGHT)
   const [result, setResult] = useState<ExplorerReport['status'] | null>(null)
   const [errors, setErrors] = useState<ExplorerError[]>([])
+  const [frozen, setFrozen] = useState(() => report === null && frozeLastTime(key))
+  // A live explorer always mounts: the turn is waiting for its report.
+  const [near, setNear] = useState(report !== null)
   const reportMutation = useReportExplorer()
   const saveMutation = useSaveExplorerState()
 
-  // The document is built once per HTML: a state save or a re-render must not reload it.
-  const [doc] = useState(
-    () =>
-      wrap(html, {
-        origin: window.location.origin,
-        scheme: currentScheme(),
-        tokens: readTokens((name) =>
-          getComputedStyle(document.documentElement).getPropertyValue(name),
-        ),
-        state: initialState,
-      }).doc,
-  )
+  useEffect(() => {
+    if (report !== null) return
+    const el = figureRef.current
+    if (!el || typeof IntersectionObserver !== 'function') {
+      setNear(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[entries.length - 1]
+        if (entry) setNear(entry.isIntersecting)
+      },
+      { rootMargin: LAZY_MARGIN },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [report])
 
-  // State waits for the explorer id (the tool result) and is debounced.
+  // State waits for the explorer id (the tool result) and is debounced. The latest state also
+  // seeds the next mount after a lazy unmount.
   const explorerId = call.explorerId
+  const latestState = useRef<unknown>(initialState)
   const pendingState = useRef<{ state: unknown } | null>(null)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const saveRef = useRef<() => void>(() => {})
@@ -154,68 +264,65 @@ function ExplorerFrame({
   useEffect(() => () => saveRef.current(), [])
 
   const reported = useRef(false)
-  const reportRef = useRef(report)
-  reportRef.current = report
-  const reportMutate = reportMutation.mutate
-
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      // The frame's origin is "null", so its window is what identifies it.
-      if (event.source === null || event.source !== frameRef.current?.contentWindow) return
-      const message = parseFrameMessage(event.data)
-      if (!message) return
-      switch (message.method) {
-        case 'size':
-          setHeight(clampHeight(message.height, window.innerHeight))
-          break
-        case 'error':
-          setErrors((prev) => (prev.length >= 20 ? prev : [...prev, message.error]))
-          break
-        case 'ready': {
-          setResult(message.status)
-          const target = reportRef.current
-          if (target && !reported.current) {
-            reported.current = true
-            reportMutate({
-              threadId: target.threadId,
-              report: {
-                toolCallId: target.toolCallId,
-                status: message.status,
-                errors: message.errors,
-              },
-            })
-          }
-          break
-        }
-        case 'state':
-          pendingState.current = { state: message.state }
-          clearTimeout(saveTimer.current)
-          saveTimer.current = setTimeout(() => saveRef.current(), STATE_DEBOUNCE_MS)
-          break
-        case 'initialized':
-          break
+  const events: FrameEvents = {
+    onSize: (h) => setHeight(clampHeight(h, window.innerHeight)),
+    onError: (error) => setErrors((prev) => (prev.length >= 20 ? prev : [...prev, error])),
+    onReady: (status, readyErrors) => {
+      setResult(status)
+      if (readyErrors.length > 0) setErrors(readyErrors)
+      if (report && !reported.current) {
+        reported.current = true
+        reportMutation.mutate({
+          threadId: report.threadId,
+          report: { toolCallId: report.toolCallId, status, errors: readyErrors },
+        })
       }
-    }
-    window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
-  }, [reportMutate])
+    },
+    onState: (state) => {
+      latestState.current = state
+      pendingState.current = { state }
+      clearTimeout(saveTimer.current)
+      saveTimer.current = setTimeout(() => saveRef.current(), STATE_DEBOUNCE_MS)
+    },
+  }
 
-  const showErrors = result !== null && result !== 'ok' && report === null
+  const askFix = (problem: Parameters<typeof fixRequest>[2]) =>
+    sendToChat(fixRequest(call.title, call.explorerId, problem), { send: false })
+  const broken = report === null && result !== null && result !== 'ok'
 
   return (
-    <figure className="chat-explorer">
+    <figure ref={figureRef} className="chat-explorer">
       <figcaption className="chat-explorer-title">{call.title}</figcaption>
-      <iframe
-        ref={frameRef}
-        className="chat-explorer-frame"
-        title={call.title}
-        sandbox="allow-scripts"
-        srcDoc={doc}
-        allow=""
-        referrerPolicy="no-referrer"
-        loading={report ? 'eager' : 'lazy'}
-        style={{ height }}
-      />
+      {frozen ? (
+        <div className="chat-explorer-frozen">
+          <p>This explorer froze the page last time, so it didn't start.</p>
+          <div className="chat-explorer-actions">
+            <button type="button" className="chat-explorer-action" onClick={() => setFrozen(false)}>
+              Run it anyway
+            </button>
+            <button
+              type="button"
+              className="chat-explorer-action"
+              onClick={() => askFix({ kind: 'froze' })}
+            >
+              Ask Corvus to fix it
+            </button>
+          </div>
+        </div>
+      ) : near ? (
+        <FrameDoc
+          markerKey={key}
+          title={call.title}
+          html={html}
+          kitVersion={kitVersion}
+          state={latestState.current}
+          eager={report !== null}
+          height={height}
+          events={events}
+        />
+      ) : (
+        <div className="chat-explorer-placeholder" style={{ height }} />
+      )}
       {call.caption ? (
         <Markdown
           className="chat-explorer-caption"
@@ -225,14 +332,145 @@ function ExplorerFrame({
           onSelectRef={onSelectRef}
         />
       ) : null}
+      {call.cites.length > 0 ? (
+        <div className="chat-explorer-cites">
+          {call.cites.map((ref) => (
+            <RefChip key={ref} refString={ref} active={activeRef === ref} onSelect={onSelectRef} />
+          ))}
+        </div>
+      ) : null}
       {note ? <p className="chat-explorer-note">{note}</p> : null}
-      {showErrors ? (
-        <p className="chat-explorer-note chat-explorer-note--error">
-          {result === 'empty'
-            ? 'This explorer drew nothing.'
-            : `This explorer hit ${errors.length === 1 ? 'an error' : `${errors.length} errors`}: ${errors[0]?.message ?? ''}`}
-        </p>
+      {broken ? (
+        <div className="chat-explorer-note chat-explorer-note--error">
+          <p>
+            {result === 'empty'
+              ? 'This explorer drew nothing.'
+              : `This explorer hit ${errors.length === 1 ? 'an error' : `${errors.length} errors`}: ${errors[0]?.message ?? ''}`}
+          </p>
+          <button
+            type="button"
+            className="chat-explorer-action"
+            onClick={() =>
+              askFix(result === 'empty' ? { kind: 'empty' } : { kind: 'errors', errors })
+            }
+          >
+            Ask Corvus to fix it
+          </button>
+        </div>
       ) : null}
     </figure>
+  )
+}
+
+/** The frame itself. It is built once per mount, so a state save never reloads it. */
+function FrameDoc({
+  markerKey,
+  title,
+  html,
+  kitVersion,
+  state,
+  eager,
+  height,
+  events,
+}: {
+  markerKey: string
+  title: string
+  html: string
+  kitVersion: string | undefined
+  state: unknown
+  eager: boolean
+  height: number
+  events: FrameEvents
+}) {
+  const frameRef = useRef<HTMLIFrameElement>(null)
+  const eventsRef = useRef(events)
+  eventsRef.current = events
+  const [doc] = useState(
+    () =>
+      wrap(html, {
+        origin: window.location.origin,
+        kitVersion,
+        scheme: currentScheme(),
+        tokens: currentTokens(),
+        state,
+      }).doc,
+  )
+
+  // Marked until the first report, so a freeze is noticed after the reload it causes.
+  useEffect(() => {
+    const storage = sessionStore()
+    if (storage) markMounting(storage, markerKey)
+    return () => {
+      if (storage) clearMounting(storage, markerKey)
+    }
+  }, [markerKey])
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      // The frame's origin is "null", so its window is what identifies it.
+      if (event.source === null || event.source !== frameRef.current?.contentWindow) return
+      const message = parseFrameMessage(event.data)
+      if (!message) return
+      const handlers = eventsRef.current
+      switch (message.method) {
+        case 'size':
+          handlers.onSize(message.height)
+          break
+        case 'error':
+          handlers.onError(message.error)
+          break
+        case 'ready': {
+          const storage = sessionStore()
+          if (storage) clearMounting(storage, markerKey)
+          handlers.onReady(message.status, message.errors)
+          break
+        }
+        case 'state':
+          handlers.onState(message.state)
+          break
+        case 'ask':
+          sendToChat(message.text, { send: false })
+          break
+        case 'initialized':
+          break
+      }
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [markerKey])
+
+  // Follow theme switches: Corvus's toggle (data-theme) and the system setting.
+  useEffect(() => {
+    const post = () => {
+      frameRef.current?.contentWindow?.postMessage(
+        hostContextMessage(currentScheme(), currentTokens()),
+        '*',
+      )
+    }
+    const observer = new MutationObserver(post)
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    })
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    media.addEventListener('change', post)
+    return () => {
+      observer.disconnect()
+      media.removeEventListener('change', post)
+    }
+  }, [])
+
+  return (
+    <iframe
+      ref={frameRef}
+      className="chat-explorer-frame"
+      title={title}
+      sandbox="allow-scripts"
+      srcDoc={doc}
+      allow=""
+      referrerPolicy="no-referrer"
+      loading={eager ? 'eager' : 'lazy'}
+      style={{ height }}
+    />
   )
 }

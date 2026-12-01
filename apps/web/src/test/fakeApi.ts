@@ -7,6 +7,7 @@ import type {
   BookDto,
   CreateNotebookRequest,
   CreateThreadRequest,
+  ExplorerDto,
   FileDto,
   FlashcardsPayload,
   IndexResultDto,
@@ -381,6 +382,8 @@ export type FakeApiOptions = {
   asides?: Record<string, AsideDto[]>
   directories?: Record<string, ListDto>
   searchHits?: SearchHitDto[]
+  /** Built explorers by id (ADR-0015). */
+  explorers?: ExplorerDto[]
   onPostTurn?: (
     threadId: string,
     body: TurnRequest,
@@ -400,6 +403,7 @@ export type FakeApi = {
   files: Map<string, FileDto>
   directories: Map<string, ListDto>
   searchHits: SearchHitDto[]
+  explorers: Map<string, ExplorerDto>
   calls: RecordedCall[]
   onPostTurn?: FakeApiOptions['onPostTurn']
   onAttachTurn?: FakeApiOptions['onAttachTurn']
@@ -422,6 +426,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   const asides = new Map<string, AsideDto[]>(Object.entries(options.asides ?? {}))
   const directories = new Map<string, ListDto>(Object.entries(options.directories ?? {}))
   const searchHits = [...(options.searchHits ?? [])]
+  const explorers = new Map<string, ExplorerDto>((options.explorers ?? []).map((e) => [e.id, e]))
   const calls: RecordedCall[] = []
 
   let nextThreadSeq = threads.length + 1
@@ -438,6 +443,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     files,
     directories,
     searchHits,
+    explorers,
     calls,
     onPostTurn: options.onPostTurn,
     onAttachTurn: options.onAttachTurn,
@@ -777,6 +783,23 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         if (idx >= 0) state.artifacts.splice(idx, 1)
         return new Response(null, { status: 204 })
       }
+    }
+
+    const explorerMatch = /^\/api\/explorers\/([^/]+)(\/state)?$/.exec(pathname)
+    if (explorerMatch) {
+      const explorer = state.explorers.get(decodeURIComponent(explorerMatch[1] ?? ''))
+      if (!explorer) return jsonResponse({ error: 'Explorer not found' }, 404)
+      if (!explorerMatch[2] && method === 'GET') return jsonResponse(explorer)
+      if (explorerMatch[2] && method === 'PUT') {
+        const next =
+          typeof body === 'object' && body !== null && 'state' in body ? body.state : null
+        state.explorers.set(explorer.id, { ...explorer, state: next })
+        return jsonResponse({ ok: true })
+      }
+    }
+
+    if (/^\/api\/threads\/[^/]+\/explorer-reports$/.test(pathname) && method === 'POST') {
+      return jsonResponse({ ok: true })
     }
 
     return jsonResponse({ error: `Unhandled fakeApi route: ${method} ${pathname}` }, 500)
