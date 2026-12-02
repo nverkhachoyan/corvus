@@ -7,11 +7,11 @@ import { describe, expect, it } from 'vitest'
 import { migrate, openDb, openMemoryDb } from './index.ts'
 
 describe('store', () => {
-  it('fresh migrate sets user_version to 16', () => {
+  it('fresh migrate sets user_version to 17', () => {
     const db = new DatabaseSync(':memory:')
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(16)
+    expect(row.user_version).toBe(17)
     db.close()
   })
 
@@ -20,7 +20,7 @@ describe('store', () => {
     migrate(db)
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(16)
+    expect(row.user_version).toBe(17)
     db.close()
   })
 
@@ -152,6 +152,45 @@ describe('store', () => {
     }
   })
 
+  it('0017 retitles chats named after a Reader passage ref', () => {
+    const oldDir = mkdtempSync(join(tmpdir(), 'corvus-migrations-'))
+    try {
+      const realDir = new URL('./migrations/', import.meta.url)
+      for (let n = 1; n <= 16; n++) {
+        const name = readdirSync(realDir).find((f) => f.startsWith(String(n).padStart(4, '0')))
+        if (name) copyFileSync(new URL(name, realDir), join(oldDir, name))
+      }
+      const db = new DatabaseSync(':memory:')
+      migrate(db, pathToFileURL(`${oldDir}/`))
+      const ask =
+        'About `book:ch06/09-statx.md#b1a2b3c` (The statx() System Call · p. 262 · ¶ b1a2b3c):\n\nWhy statx?'
+      const thread = db.prepare('INSERT INTO threads (id, title, created_at) VALUES (?, ?, ?)')
+      const message = db.prepare(
+        "INSERT INTO messages (thread_id, role, content, created_at) VALUES (?, 'user', ?, 't')",
+      )
+      // Titled by the passage ref: retitled.
+      thread.run('a', 'About `book:ch06/09-statx.md#b1a2b3c` (The statx()…', 't0')
+      message.run('a', ask)
+      // Renamed by hand: left alone.
+      thread.run('b', 'statx notes', 't0')
+      message.run('b', ask)
+      // An ordinary first message: left alone.
+      thread.run('c', 'Hello', 't0')
+      message.run('c', 'Hello')
+
+      migrate(db)
+      const titles = db.prepare('SELECT id, title FROM threads ORDER BY id').all()
+      expect(titles).toEqual([
+        { id: 'a', title: 'The statx() System Call: Why statx?' },
+        { id: 'b', title: 'statx notes' },
+        { id: 'c', title: 'Hello' },
+      ])
+      db.close()
+    } finally {
+      rmSync(oldDir, { recursive: true, force: true })
+    }
+  })
+
   it('openDb on a temp dir creates corvus.db', () => {
     const tempDir = mkdtempSync(join(tmpdir(), 'corvus-test-'))
     try {
@@ -160,7 +199,7 @@ describe('store', () => {
       expect(existsSync(dbPath)).toBe(true)
 
       const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-      expect(row.user_version).toBe(16)
+      expect(row.user_version).toBe(17)
 
       const journalMode = db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
       expect(journalMode.journal_mode.toLowerCase()).toBe('wal')
