@@ -110,4 +110,6 @@ clears the chips.
 ## Titles
 
 A new chat is titled from its first message (cut on a word boundary with
-`…`); if that first turn saves a quiz or deck, the chat takes its title.
+`…`); if that first turn saves a quiz or deck, the chat takes its title. A
+message that hands over Reader passages is titled by the first passage's
+section and the question, `Disks: Why sectors?`, not by the passages' refs.

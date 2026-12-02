@@ -355,6 +355,18 @@ describe('chat/turn', () => {
     expect(titleFromText('line one\n\nline two')).toBe('line one line two')
   })
 
+  it('titles a question about Reader passages by its section and question, not the refs', () => {
+    expect(
+      titleFromText(
+        'About `book:ch06/01-disks.md#bdddddd` (Disks · p. 249 · ¶ bdddddd):\n> Tracks hold sectors.\n\n' +
+          'About `book:ch06/01-disks.md#beeeeee` (Disks · p. 250 · ¶ beeeeee):\n\nWhy sectors?',
+      ),
+    ).toBe('Disks: Why sectors?')
+    expect(
+      titleFromText('About `book:ch06/01-disks.md#bdddddd` (Disks · p. 249 · ¶ bdddddd):'),
+    ).toBe('Disks')
+  })
+
   it('renames a new thread after the quiz or deck its first turn saved', async () => {
     const db = openMemoryDb()
     const provider = new FakeChatProvider()
