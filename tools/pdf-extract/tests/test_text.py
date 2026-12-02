@@ -1,7 +1,7 @@
 from helpers import span
 
 from pdf_extract.glyphs import ITALIC
-from pdf_extract.text import Fonts, language, make_code, prose, rows
+from pdf_extract.text import Fonts, escape_block_start, language, make_code, prose, rows
 
 
 def fonts(**kw) -> Fonts:
@@ -52,3 +52,11 @@ def test_language():
     assert language('$ ls -l') == 'console'
     assert language('#include <stdio.h>') == 'c'
     assert language('NAME\n  stat - display file status') == 'text'
+
+
+def test_a_paragraph_that_begins_like_a_list_item_is_escaped():
+    assert escape_block_start('- cleaning up the room') == ('\\- cleaning up the room', True)
+    assert escape_block_start('1915. It was published') == ('1915\\. It was published', True)
+    assert escape_block_start('# of files') == ('\\# of files', True)
+    assert escape_block_start('-1 is an error') == ('-1 is an error', False)
+    assert escape_block_start('A - B') == ('A - B', False)

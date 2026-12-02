@@ -24,7 +24,7 @@ import pypdfium2.raw as raw
 from . import checks, rules, tables
 from .glyphs import Span, page_spans
 from .layout import Box, Heron, area, intersect
-from .text import Fonts, Row, is_callout, is_code, make_code, prose, raw as raw_text, rows
+from .text import Fonts, Row, escape_block_start, is_callout, is_code, make_code, prose, raw as raw_text, rows
 
 VERSION = '0.1.0'
 
@@ -361,7 +361,14 @@ class Extractor:
                         t = re.sub(r'^[•●▪◦‣∙·]\s*', '- ', t)
                         t = re.sub(r'^(\d+\.)\s*', r'\1 ', t)
                     t = re.sub(r'\b((?:[A-Z] ){2,}[A-Z])\b', lambda m: m.group(1).replace(' ', ''), t)
+                    escaped = False
+                    if cls != 'list-item':
+                        t, escaped = escape_block_start(t)
                     part = Part('md', index, b, rule, md=t, spans=gspans)
+                    if escaped:
+                        part.flags.append(checks.Flag('layout', index, 'a paragraph that begins like '
+                                                      'a list item: maybe a list, or a break the '
+                                                      'page puts in the wrong place'))
                     for word in checks.unsure_hyphens(fonts.joins, fonts):
                         part.flags.append(checks.Flag('hyphen', index, f'line-end hyphen: “{word}” '
                                                       'decided without the word elsewhere in the PDF'))

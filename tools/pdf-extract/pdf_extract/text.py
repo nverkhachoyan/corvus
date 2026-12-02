@@ -111,6 +111,20 @@ def _escape(t: str) -> str:
         .replace('>', '&gt;').replace('`', '\\`')
 
 
+_BLOCK_START = re.compile(r'^(?:([-+])(?=\s)|(\d{1,9})([.)])(?=\s)|(#{1,6})(?=\s|$))')
+
+
+def escape_block_start(t: str) -> tuple[str, bool]:
+    """A paragraph that begins like a list item or a heading (`- `, `+ `, `1. `, `# `) would
+    render as one, so its first character is escaped. Says whether it was."""
+    m = _BLOCK_START.match(t)
+    if not m:
+        return t, False
+    if m.group(2):
+        return f'{m.group(2)}\\{m.group(3)}{t[m.end():]}', True
+    return f'\\{t}', True
+
+
 def _code_span(t: str) -> str:
     ticks = max((len(m) for m in re.findall(r'`+', t)), default=0)
     fence = '`' * (ticks + 1)
