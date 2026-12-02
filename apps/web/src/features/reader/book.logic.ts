@@ -313,10 +313,66 @@ export function anchorSection(chapter: BookChapterDto, anchor: string): BookSect
   return chapter.sections.find((s) => s.anchors.includes(anchor)) ?? null
 }
 
-/** `Chapter 6: Overview of Filesystems` → number `6` and the rest; other titles stay whole. */
+const SMALL_WORDS = new Set([
+  'of',
+  'and',
+  'the',
+  'a',
+  'an',
+  'or',
+  'in',
+  'on',
+  'for',
+  'to',
+  'with',
+  'from',
+])
+
+function titleCaseWords(text: string): string {
+  return text
+    .split(' ')
+    .filter((word) => word.length > 0)
+    .map((word, index) => {
+      if (word === 'I/O' || word === 'UTF-8') return word
+      if (index > 0 && SMALL_WORDS.has(word.toLowerCase())) return word.toLowerCase()
+      return word.slice(0, 1).toUpperCase() + word.slice(1)
+    })
+    .join(' ')
+}
+
+/** `file-i-o-and-login` → `File I/O and Login`; `appendix-a-creating-libraries` → `Appendix A: …`. */
+function humanizeSlug(rest: string): string {
+  const parts = rest.replace(/(^|-)i-o(?=-|$)/g, '$1I/O').split('-')
+  const tokens: string[] = []
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i] ?? ''
+    if (part === 'utf' && parts[i + 1] === '8') {
+      tokens.push('UTF-8')
+      i += 1
+    } else {
+      tokens.push(part)
+    }
+  }
+  const letter = tokens[1]
+  if (tokens[0] === 'appendix' && letter && /^[a-z0-9]{1,2}$/.test(letter)) {
+    const tail = tokens.slice(2)
+    const head = `Appendix ${letter.toUpperCase()}`
+    return tail.length > 0 ? `${head}: ${titleCaseWords(tail.join(' '))}` : head
+  }
+  return titleCaseWords(tokens.join(' '))
+}
+
+/**
+ * `Chapter 6: Overview of Filesystems` → number `6` and the rest. A filename slug such as
+ * `01-core-concepts` is read as words. Any other title stays whole.
+ */
 export function chapterLabel(title: string): { number: string | null; title: string } {
-  const m = /^chapter\s+(\d+)\s*[:.–-]\s*(.+)$/i.exec(title.trim())
-  return m?.[1] && m[2] ? { number: m[1], title: m[2] } : { number: null, title }
+  const trimmed = title.trim()
+  const chapter = /^chapter\s+(\d+)\s*[:.–-]\s*(.+)$/i.exec(trimmed)
+  if (chapter?.[1] && chapter[2]) return { number: chapter[1], title: chapter[2] }
+  const slug = /^(\d{2})-([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(trimmed)
+  if (slug?.[1] && slug[2]) return { number: String(Number(slug[1])), title: humanizeSlug(slug[2]) }
+  return { number: null, title: trimmed }
 }
 
 /** The browser's reading progress key for one chapter of a book. */

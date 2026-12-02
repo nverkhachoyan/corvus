@@ -238,6 +238,11 @@ export function bookFigureUrl(notebookId: string, bookId: string, path: string):
   return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/${encoded}`)
 }
 
+/** One original PDF page of a book, rendered on demand. */
+export function bookPageUrl(notebookId: string, bookId: string, page: number): string {
+  return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/pages/${page}`)
+}
+
 export function listProviders(signal?: AbortSignal): Promise<ProviderDto[]> {
   return requestJson<ProviderDto[]>('/api/providers', { signal })
 }

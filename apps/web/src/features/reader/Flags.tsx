@@ -4,7 +4,7 @@ import type { BookFlagDto } from '@corvus/shared'
 import { Flag, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { useState } from 'react'
 import { useAskBlock, useFixBlock, useSetFlagStatus } from '../../api/books.ts'
-import { bookFigureUrl } from '../../api/client.ts'
+import { bookFigureUrl, bookPageUrl } from '../../api/client.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { readModelPrefs } from '../../lib/prefs.ts'
 import { useFixStore } from '../../state/flags.ts'
@@ -16,6 +16,60 @@ import { blockText, type DiffLine, flagPages, lineDiff, reasonSentence } from '.
  * A quiet row under a block the PDF extractor's checks flagged (ADR-0016). It says which page to
  * compare with; tapping it opens the fix view.
  */
+/** A quiet control under a block that opens the original PDF page. */
+export function PagePeek({ page, onOpen }: { page: number; onOpen: (page: number) => void }) {
+  return (
+    <button type="button" className="page-peek" onClick={() => onOpen(page)}>
+      View PDF page
+    </button>
+  )
+}
+
+/** The original PDF page, rendered when the reader asks for it. */
+export function PageSheet({
+  bookId,
+  page,
+  onClose,
+}: {
+  bookId: string
+  page: number | null
+  onClose: () => void
+}) {
+  const notebookId = useNotebookId()
+  return (
+    <Dialog.Root
+      open={page !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Backdrop className="dialog-backdrop" />
+        <Dialog.Popup className="page-sheet">
+          {page !== null && (
+            <>
+              <div className="fix-sheet-head">
+                <Dialog.Title className="fix-sheet-title">PDF page {page}</Dialog.Title>
+                <button type="button" className="btn btn--ghost btn--icon" onClick={onClose}>
+                  <X size={16} aria-hidden="true" />
+                  <span className="sr-only">Close</span>
+                </button>
+              </div>
+              <div className="page-sheet-body">
+                <img
+                  className="page-sheet-img"
+                  src={bookPageUrl(notebookId, bookId, page)}
+                  alt={`PDF page ${page}`}
+                />
+              </div>
+            </>
+          )}
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
 export function FlagRow({ block, flags }: { block: string; flags: readonly BookFlagDto[] }) {
   const open = useFixStore((s) => s.open)
   const pages = flagPages(flags).map((p) => p.page)

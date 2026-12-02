@@ -9,6 +9,9 @@ const NEW = '__new__'
 
 type AddBookFormProps = {
   file: string
+  /** Title and author from the PDF's document info, when it has them. */
+  pdfTitle?: string | null
+  pdfAuthor?: string | null
   notebookId: string
   busy: boolean
   error: string | null
@@ -16,22 +19,31 @@ type AddBookFormProps = {
 }
 
 /** The book's title, author, id and notebook; adding writes every extracted chapter. */
-export function AddBookForm({ file, notebookId, busy, error, onAdd }: AddBookFormProps) {
+export function AddBookForm({
+  file,
+  pdfTitle,
+  pdfAuthor,
+  notebookId,
+  busy,
+  error,
+  onAdd,
+}: AddBookFormProps) {
   const id = useId()
   const notebooks = useNotebooks().data ?? []
   const taken = (useStatus().data?.sources ?? []).map((s) => s.id)
-  const [title, setTitle] = useState(() => titleFromFile(file))
-  const [author, setAuthor] = useState('')
+  const [title, setTitle] = useState(() => pdfTitle?.trim() || titleFromFile(file))
+  const [author, setAuthor] = useState(() => pdfAuthor?.trim() ?? '')
   const [bookId, setBookId] = useState<string | null>(null)
   const [notebook, setNotebook] = useState(notebookId)
   const [notebookName, setNotebookName] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
+  const [advanced, setAdvanced] = useState(false)
   const shownId = bookId ?? bookIdFrom(title, taken)
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault()
-    if (!title.trim() || !author.trim()) {
-      setProblem('A book needs a title and an author.')
+    if (!title.trim()) {
+      setProblem('A book needs a title.')
       return
     }
     if (!/^[a-z0-9][a-z0-9-]*$/.test(shownId)) {
@@ -46,7 +58,7 @@ export function AddBookForm({ file, notebookId, busy, error, onAdd }: AddBookFor
     onAdd({
       bookId: shownId,
       title: title.trim(),
-      author: author.trim(),
+      ...(author.trim() ? { author: author.trim() } : {}),
       ...(notebook === NEW ? { notebookName: notebookName.trim() } : { notebookId: notebook }),
     })
   }
@@ -105,24 +117,36 @@ export function AddBookForm({ file, notebookId, busy, error, onAdd }: AddBookFor
           />
         </label>
       )}
-      <div className="form-field">
-        <label className="form-label" htmlFor={`${id}-book-id`}>
-          Source id
-        </label>
-        <input
-          id={`${id}-book-id`}
-          className="input mono"
-          value={shownId}
-          aria-describedby={`${id}-book-id-help`}
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          disabled={busy}
-          onChange={(e) => setBookId(e.target.value)}
-        />
-        <span id={`${id}-book-id-help`} className="form-help">
-          Citations name the book by it.
-        </span>
+      <div className="pdf-advanced">
+        <button
+          type="button"
+          className="btn btn--ghost"
+          aria-expanded={advanced}
+          onClick={() => setAdvanced((open) => !open)}
+        >
+          Advanced
+        </button>
+        {advanced && (
+          <div className="form-field">
+            <label className="form-label" htmlFor={`${id}-book-id`}>
+              Source id
+            </label>
+            <input
+              id={`${id}-book-id`}
+              className="input mono"
+              value={shownId}
+              aria-describedby={`${id}-book-id-help`}
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              disabled={busy}
+              onChange={(e) => setBookId(e.target.value)}
+            />
+            <span id={`${id}-book-id-help`} className="form-help">
+              Citations name the book by it.
+            </span>
+          </div>
+        )}
       </div>
       {(problem ?? error) && <StateLine error>{problem ?? error}</StateLine>}
       <div className="pdf-actions">

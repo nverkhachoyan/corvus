@@ -1,7 +1,9 @@
 import type { BookFlagDto } from '@corvus/shared'
 import { describe, expect, it } from 'vitest'
 import {
+  blockPdfPages,
   blockText,
+  firstPdfPage,
   flagPages,
   lineDiff,
   openFlagCounts,
@@ -77,5 +79,24 @@ describe('flags logic', () => {
     ])
     expect(lineDiff('same\n', 'same')).toEqual([])
     expect(lineDiff('x', 'x\ny', 0)).toEqual([{ kind: 'add', text: 'y' }])
+  })
+
+  it('reads the PDF page of the blocks under a full-pdf-page marker', () => {
+    const text = [
+      '<!-- source: book.pdf | chapter-pdf-page: 2 | book-page: 248 -->',
+      '<!-- b:aaaaaa -->',
+      'Not a PDF page.',
+      '<!-- source: book.pdf | chapter-pdf-page: 3 | full-pdf-page: 49 | book-page: 4 -->',
+      '<!-- b:bbbbbb -->',
+      'On the page.',
+      '<!-- b:cccccc -->',
+      'Still on it.',
+    ].join('\n')
+    expect(firstPdfPage(text)).toBe(49)
+    expect([...blockPdfPages(text)]).toEqual([
+      ['bbbbbbb', 49],
+      ['bcccccc', 49],
+    ])
+    expect(firstPdfPage('<!-- source: x | book-page: 4 -->')).toBeNull()
   })
 })

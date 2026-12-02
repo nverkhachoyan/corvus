@@ -1,6 +1,6 @@
 import type { BookChapterDto, BookDto, BookFlagDto } from '@corvus/shared'
 import { ArrowLeft, ArrowRight, Layers, ListChecks, MessageSquare } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAsides, useBookFlags } from '../../api/books.ts'
 import { useFile } from '../../api/files.ts'
 import { queryErrorMessage } from '../../api/status.ts'
@@ -10,7 +10,8 @@ import { type BookAt, formatRoute, useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { bookProgressId, sectionSlug } from './book.logic.ts'
-import { FixSheet } from './Flags.tsx'
+import { FixSheet, PageSheet } from './Flags.tsx'
+import { firstPdfPage, openFlagCounts } from './flags.logic.ts'
 import { loadProgress, saveProgress } from './progress.ts'
 import { anchorLine, pagesLabel, sectionHeadings, withScroll, withVisit } from './reader.logic.ts'
 import { SectionNav } from './SectionNav.tsx'
@@ -44,6 +45,9 @@ export function BookSection({
   const progressId = bookProgressId(book.id, chapter.id)
   const asides = useAsides(book.id, chapter.id).data
   const flags = useBookFlags(book.id, chapter.id).data ?? EMPTY_FLAGS
+  const [showNotes, setShowNotes] = useState(false)
+  const [pdfPage, setPdfPage] = useState<number | null>(null)
+  const noteCount = openFlagCounts(flags).get(file) ?? 0
   const markdown = useBookMarkdown(
     book,
     chapter,
@@ -52,6 +56,9 @@ export function BookSection({
     onCite,
     asides,
     flags,
+    showNotes,
+    text ?? '',
+    setPdfPage,
   )
   const openGenerate = useDialogsStore((s) => s.openGenerate)
 
@@ -192,6 +199,27 @@ export function BookSection({
               <Layers size={15} aria-hidden="true" />
               <span>Cards</span>
             </button>
+            {noteCount > 0 && (
+              <button
+                type="button"
+                className="btn btn--ghost"
+                aria-pressed={showNotes}
+                onClick={() => setShowNotes((shown) => !shown)}
+              >
+                <span>
+                  {noteCount} extraction {noteCount === 1 ? 'note' : 'notes'}
+                </span>
+              </button>
+            )}
+            {text !== undefined && firstPdfPage(text) !== null && (
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => setPdfPage(firstPdfPage(text))}
+              >
+                View PDF page
+              </button>
+            )}
           </div>
 
           <div className="reader-body book-body">
@@ -211,6 +239,8 @@ export function BookSection({
               />
             )}
           </div>
+
+          <PageSheet bookId={book.id} page={pdfPage} onClose={() => setPdfPage(null)} />
 
           <nav className="reader-pager" aria-label="Sections">
             {prev ? (

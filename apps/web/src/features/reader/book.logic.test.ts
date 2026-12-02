@@ -225,6 +225,20 @@ describe('paths and labels', () => {
       title: 'Overview of Filesystems',
     })
     expect(chapterLabel('Preface')).toEqual({ number: null, title: 'Preface' })
+    expect(chapterLabel('01-core-concepts')).toEqual({ number: '1', title: 'Core Concepts' })
+    expect(chapterLabel('02-fundamentals-of-system-programming')).toEqual({
+      number: '2',
+      title: 'Fundamentals of System Programming',
+    })
+    expect(chapterLabel('05-file-i-o-and-login-accounting')).toEqual({
+      number: '5',
+      title: 'File I/O and Login Accounting',
+    })
+    expect(chapterLabel('20-appendix-a-creating-libraries')).toEqual({
+      number: '20',
+      title: 'Appendix A: Creating Libraries',
+    })
+    expect(chapterLabel('Core Concepts')).toEqual({ number: null, title: 'Core Concepts' })
     expect(bookProgressId('b', 'ch06')).toBe('book:b:ch06')
   })
 

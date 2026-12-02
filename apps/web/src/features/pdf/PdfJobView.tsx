@@ -56,6 +56,8 @@ function PdfJob({ job }: { job: IngestJobDto }) {
   const [agent, setAgent] = useState<IngestAgentOptions | null>(job.agent)
   const [showProblems, setShowProblems] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // A clean outline starts collapsed. Opening it, or a re-extract, stays open across polls.
+  const [editingChapters, setEditingChapters] = useState(() => !job.outline || job.target !== null)
   const extract = useExtractJob(job.id)
   const cancel = useCancelJob(job.id)
   const add = useAddJob(job.id)
@@ -97,9 +99,11 @@ function PdfJob({ job }: { job: IngestJobDto }) {
 
   const count = rows.length
   const extractLabel =
-    stage === 'review'
-      ? `Extract ${count === 1 ? 'the chapter' : `${count} chapters`}`
-      : 'Extract again'
+    stage !== 'review'
+      ? 'Extract again'
+      : !editingChapters
+        ? 'Build book'
+        : `Extract ${count === 1 ? 'the chapter' : `${count} chapters`}`
 
   return (
     <section className="pdf-view" aria-label="Book from a PDF">
@@ -123,19 +127,35 @@ function PdfJob({ job }: { job: IngestJobDto }) {
           <h2 id="pdf-chapters" className="pdf-section-title">
             {target ? 'Pages' : 'Chapters'}
           </h2>
-          <p className="pdf-help">
-            Pages are the PDF’s own, counted from 1. Leave out covers and back matter.
-          </p>
-          <ChapterRows
-            jobId={job.id}
-            pageCount={job.pageCount}
-            rows={rows}
-            onChange={onRows}
-            disabled={running || extract.isPending}
-            fixed={target !== null}
-          />
-          {showProblems && problems.length > 0 && (
-            <StateLine error>{problems.join('. ')}.</StateLine>
+          {editingChapters ? (
+            <>
+              <p className="pdf-help">
+                Pages are the PDF’s own, counted from 1. Leave out covers and back matter.
+              </p>
+              <ChapterRows
+                jobId={job.id}
+                pageCount={job.pageCount}
+                rows={rows}
+                onChange={onRows}
+                disabled={running || extract.isPending}
+                fixed={target !== null}
+              />
+              {showProblems && problems.length > 0 && (
+                <StateLine error>{problems.join('. ')}.</StateLine>
+              )}
+            </>
+          ) : (
+            <p className="pdf-help">
+              {count} {count === 1 ? 'chapter' : 'chapters'} detected from outline
+              {' · '}
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => setEditingChapters(true)}
+              >
+                Edit chapters
+              </button>
+            </p>
           )}
         </section>
 
@@ -260,6 +280,8 @@ function PdfJob({ job }: { job: IngestJobDto }) {
             ) : (
               <AddBookForm
                 file={job.file}
+                pdfTitle={job.pdfTitle}
+                pdfAuthor={job.pdfAuthor}
                 notebookId={notebookId}
                 busy={add.isPending}
                 error={add.error?.message ?? null}

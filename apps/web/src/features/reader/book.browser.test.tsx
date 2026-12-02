@@ -398,6 +398,10 @@ describe('Flags of a book from a PDF', () => {
     window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
     const screen = await render(<App />)
 
+    await expect
+      .element(screen.getByRole('button', { name: /Check against page/ }))
+      .not.toBeInTheDocument()
+    await screen.getByRole('button', { name: '2 extraction notes' }).click()
     const rows = screen.getByRole('button', { name: /Check against page/ })
     await expect.element(rows.first()).toBeVisible()
     expect(rows.elements().map((r) => r.textContent)).toEqual([
@@ -448,6 +452,7 @@ describe('Flags of a book from a PDF', () => {
     restoreApi = restore
     window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
     const screen = await render(<App />)
+    await screen.getByRole('button', { name: '2 extraction notes' }).click()
 
     await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
     const sheet = screen.getByRole('dialog', { name: 'Page 3 of the PDF' })
@@ -478,6 +483,7 @@ describe('Flags of a book from a PDF', () => {
     restoreApi = restore
     window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
     const screen = await render(<App />)
+    await screen.getByRole('button', { name: '2 extraction notes' }).click()
     await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
     const sheet = screen.getByRole('dialog', { name: 'Page 3 of the PDF' })
     await expect.element(sheet.getByRole('textbox')).toBeVisible()
@@ -485,5 +491,35 @@ describe('Flags of a book from a PDF', () => {
     await sheet.getByText('What the agent changed on this page').click()
     await expect.element(sheet.getByText('| a | b |', { exact: false })).toBeVisible()
     await expect.element(sheet.getByText('|a|b|', { exact: false })).toBeVisible()
+  })
+
+  it('opens the original PDF page of a block', async () => {
+    await page.viewport(390, 844)
+    const disks = DISKS.replace(
+      '<!-- source: ch06.pdf | chapter-pdf-page: 3 | book-page: 249 -->',
+      '<!-- source: ch06.pdf | chapter-pdf-page: 3 | full-pdf-page: 249 | book-page: 249 -->',
+    )
+    const api = createFakeApi({
+      sources: [
+        makeSource({ id: 'sysprog-book', kind: 'book', git: null, files: 3, watching: false }),
+      ],
+      books: { 'sysprog-book': { ...BOOK, fromPdf: true } },
+      files: {
+        'sysprog-book:ch06/00-front.md': bookFile('ch06/00-front.md', FRONT),
+        'sysprog-book:ch06/01-disks.md': bookFile('ch06/01-disks.md', disks),
+        'sysprog-book:ch06/02-structure.md': bookFile('ch06/02-structure.md', STRUCTURE),
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
+    const screen = await render(<App />)
+    await expect
+      .element(screen.getByRole('button', { name: /Check against page/ }))
+      .not.toBeInTheDocument()
+    await screen.getByRole('button', { name: 'View PDF page' }).first().click()
+    const sheet = screen.getByRole('dialog', { name: 'PDF page 249' })
+    await expect
+      .element(sheet.getByRole('img', { name: 'PDF page 249' }))
+      .toHaveAttribute('src', '/api/notebooks/default/books/sysprog-book/pages/249')
   })
 })

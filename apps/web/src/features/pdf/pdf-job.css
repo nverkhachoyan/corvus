@@ -126,6 +126,13 @@
     max-width: 420px;
   }
 
+  .pdf-advanced {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
   @media (pointer: coarse) {
     .pdf-add .input,
     .pdf-agent-fields .input {

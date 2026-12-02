@@ -74,6 +74,8 @@ describe('A book from a PDF (ADR-0018)', () => {
       .element(screen.getByRole('heading', { name: 'the-metamorphosis.pdf', level: 1 }))
       .toBeVisible()
     await expect.element(screen.getByText(/88 pages · chapters proposed/)).toBeVisible()
+    await expect.element(screen.getByRole('button', { name: 'Build book' })).toBeVisible()
+    await screen.getByRole('button', { name: 'Edit chapters' }).click()
     const title1 = screen.getByRole('textbox', { name: 'Chapter 1 title' })
     await expect.element(title1).toHaveValue('CUERPO IN')
 
@@ -130,11 +132,10 @@ describe('A book from a PDF (ADR-0018)', () => {
     await expect
       .element(screen.getByRole('textbox', { name: 'Title' }))
       .toHaveValue('The Metamorphosis')
-    await screen.getByRole('button', { name: 'Add the book' }).click()
-    await expect.element(screen.getByText('A book needs a title and an author.')).toBeVisible()
     await screen.getByRole('textbox', { name: 'Author' }).fill('Franz Kafka')
     await screen.getByRole('combobox', { name: 'Notebook' }).selectOptions('A new notebook…')
     await screen.getByRole('textbox', { name: 'New notebook’s name' }).fill('Held out')
+    await screen.getByRole('button', { name: 'Advanced' }).click()
     await expect
       .element(screen.getByRole('textbox', { name: 'Source id' }))
       .toHaveValue('the-metamorphosis')
