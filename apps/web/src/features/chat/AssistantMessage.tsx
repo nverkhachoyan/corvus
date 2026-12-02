@@ -1,6 +1,6 @@
 import type { ChatEvent, MessageDto, ProviderDto } from '@corvus/shared'
 import { useBookIds } from '../../api/status.ts'
-import { modelNameForId } from '../../lib/prefs.ts'
+import { modelNameForId } from '../../lib/models.ts'
 import { expandBareRanges, isParsedRef, splitRefs } from '../../lib/refs.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { AnswerBody } from '../explorer/ExplorerFrame.tsx'

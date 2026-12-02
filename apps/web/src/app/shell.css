@@ -363,10 +363,18 @@
     padding: 0 4px;
   }
 
+  .rail-settings-btn,
   .rail-shortcuts-btn {
     width: 26px;
     height: 26px;
     padding: 0;
+  }
+
+  @media (pointer: coarse) {
+    .rail-settings-btn {
+      width: 40px;
+      height: 40px;
+    }
   }
 
   @media (pointer: coarse) {
@@ -381,57 +389,9 @@
     gap: 2px;
   }
 
-  .theme-switch {
-    display: inline-flex;
-    margin: 0;
-    min-width: 0;
-    padding: 2px;
-    gap: 2px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-  }
-
-  .theme-switch-option {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 26px;
-    height: 22px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--ink-2);
-    cursor: pointer;
-  }
-
-  @media (hover: hover) {
-    .theme-switch-option:hover {
-      color: var(--ink);
-    }
-  }
-
-  .theme-switch-option:focus-visible {
-    outline-offset: -2px;
-  }
-
-  .theme-switch-option[data-pressed] {
-    background: var(--surface);
-    border-color: var(--line);
-    color: var(--ink);
-  }
-
   .rail-empty {
     margin: 6px 8px;
     font-size: var(--text-sm);
-  }
-
-  @media (pointer: coarse) {
-    .theme-switch-option {
-      width: 40px;
-      height: 40px;
-    }
   }
 
   /* Right Content + Top bar */

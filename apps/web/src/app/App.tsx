@@ -2,6 +2,7 @@ import { Tooltip } from '@base-ui/react/tooltip'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 import { useLayoutEffect, useState } from 'react'
+import { useMoveLegacyModelPrefs } from '../api/settings.ts'
 import { useLayoutStore } from '../state/layout.ts'
 import { bindRouter } from '../state/route.ts'
 import { ConfirmHost } from './ConfirmHost.tsx'
@@ -19,8 +20,15 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <Tooltip.Provider delay={350} closeDelay={0}>
         <RouterProvider router={router} />
+        <LegacyModelPrefs />
         <ConfirmHost />
       </Tooltip.Provider>
     </QueryClientProvider>
   )
+}
+
+/** Moves the composer's pre-M19 pick into the global default, once (M19). */
+function LegacyModelPrefs() {
+  useMoveLegacyModelPrefs()
+  return null
 }

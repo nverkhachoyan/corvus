@@ -6,7 +6,6 @@ import { useState } from 'react'
 import { useAskBlock, useFixBlock, useSetFlagStatus } from '../../api/books.ts'
 import { bookFigureUrl, bookPageUrl } from '../../api/client.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
-import { readModelPrefs } from '../../lib/prefs.ts'
 import { useFixStore } from '../../state/flags.ts'
 import { useNotebookId } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
@@ -153,14 +152,8 @@ function FixBody({
 
   async function askAgent(): Promise<void> {
     setNote(null)
-    // The provider picked for chat, when it takes images; otherwise the server picks one.
-    const prefs = readModelPrefs()
-    const preferred = seeing.find((p) => p.id === prefs.provider)
-    const answer = await ask.mutateAsync({
-      block,
-      provider: preferred?.id,
-      model: preferred ? prefs.model : undefined,
-    })
+    // The server takes the notebook's default when it takes images, else one that does (M19).
+    const answer = await ask.mutateAsync({ block })
     if (!answer.ok) {
       setNote(
         `The agent’s version changed the wording, so it isn’t used: ${answer.reasons.join('; ')}.`,

@@ -28,6 +28,7 @@ import type {
   Role,
   SaveProgressRequest,
   SearchHitDto,
+  SettingsDto,
   SourceDto,
   StatusDto,
   SubmitAttemptRequest,
@@ -38,6 +39,7 @@ import type {
   TurnStreamEvent,
   UpdateAnnotationRequest,
   UpdateNotebookRequest,
+  UpdateSettingsRequest,
   UpdateThreadRequest,
   UploadSourceRequest,
 } from '@corvus/shared'
@@ -157,6 +159,14 @@ export function updateNotebook(id: string, body: UpdateNotebookRequest): Promise
 
 export function deleteNotebook(id: string): Promise<void> {
   return requestVoid(`/api/notebooks/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function getSettings(signal?: AbortSignal): Promise<SettingsDto> {
+  return requestJson<SettingsDto>('/api/settings', { signal })
+}
+
+export function putSettings(body: UpdateSettingsRequest): Promise<SettingsDto> {
+  return requestJson<SettingsDto>('/api/settings', { method: 'PUT', body: JSON.stringify(body) })
 }
 
 export function getStatus(notebookId: string, signal?: AbortSignal): Promise<StatusDto> {

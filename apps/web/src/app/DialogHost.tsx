@@ -7,6 +7,7 @@ import { CommandPalette } from '../features/palette/CommandPalette.tsx'
 import { ShortcutsDialog } from '../features/palette/ShortcutsDialog.tsx'
 import { PinDialog } from '../features/reader/PinDialog.tsx'
 import { useOpenRef } from '../features/reader/useOpenRef.ts'
+import { SettingsDialog } from '../features/settings/SettingsDialog.tsx'
 import { AddSourceDialog } from '../features/sources/AddSourceDialog.tsx'
 import type { ThemePreference } from '../lib/theme.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
@@ -31,6 +32,8 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
   const closeFileBrowser = useDialogsStore((s) => s.closeFileBrowser)
   const addSourceOpen = useDialogsStore((s) => s.addSourceOpen)
   const setAddSourceOpen = useDialogsStore((s) => s.setAddSourceOpen)
+  const settingsOpen = useDialogsStore((s) => s.settingsOpen)
+  const setSettingsOpen = useDialogsStore((s) => s.setSettingsOpen)
   const pinTarget = useDialogsStore((s) => s.pinTarget)
   const closePin = useDialogsStore((s) => s.closePin)
 
@@ -115,6 +118,14 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
         onAdded={() => setAddSourceOpen(false)}
         onClose={() => setAddSourceOpen(false)}
       />
+
+      {settingsOpen && (
+        <SettingsDialog
+          theme={theme}
+          onSetTheme={onSetTheme}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
 
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </>

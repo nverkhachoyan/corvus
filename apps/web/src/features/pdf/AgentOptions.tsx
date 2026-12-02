@@ -1,10 +1,13 @@
 import type { ProviderDto } from '@corvus/shared'
 import type { IngestAgentOptions } from '@corvus/shared/ingest'
+import type { ModelChoice } from '@corvus/shared/models'
 import { useId } from 'react'
 
 type AgentOptionsProps = {
   /** Providers that take page images. */
   providers: ProviderDto[]
+  /** The notebook's default model; the pass starts on it when it takes images (M19). */
+  preferred: ModelChoice | null
   value: IngestAgentOptions | null
   onChange: (next: IngestAgentOptions | null) => void
   disabled: boolean
@@ -14,9 +17,24 @@ type AgentOptionsProps = {
  * The optional agent pass (ADR-0016): off unless asked for. An agent fixes the layout of hard
  * pages from their images; a wording check refuses any change to the words.
  */
-export function AgentOptions({ providers, value, onChange, disabled }: AgentOptionsProps) {
+export function AgentOptions({
+  providers,
+  preferred,
+  value,
+  onChange,
+  disabled,
+}: AgentOptionsProps) {
   const id = useId()
   const first = providers[0]
+  const start: IngestAgentOptions | null = first
+    ? providers.some((p) => p.id === preferred?.provider) && preferred
+      ? {
+          provider: preferred.provider,
+          model: preferred.model === 'default' ? null : preferred.model,
+          pages: 'flagged',
+        }
+      : { provider: first.id, model: null, pages: 'flagged' }
+    : null
   const provider = providers.find((p) => p.id === value?.provider) ?? first
   if (!first) {
     return (
@@ -32,11 +50,7 @@ export function AgentOptions({ providers, value, onChange, disabled }: AgentOpti
           type="checkbox"
           checked={value !== null}
           disabled={disabled}
-          onChange={(e) =>
-            onChange(
-              e.target.checked ? { provider: first.id, model: null, pages: 'flagged' } : null,
-            )
-          }
+          onChange={(e) => onChange(e.target.checked ? start : null)}
         />
         <span>Let an agent fix the layout of hard pages</span>
       </label>

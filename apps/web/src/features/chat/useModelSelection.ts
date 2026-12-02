@@ -1,133 +1,79 @@
 import type { ProviderDto, ThreadDto } from '@corvus/shared'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  readModelPrefs,
-  resolvePrefsForProvider,
-  resolveProvider,
-  writeModelPrefs,
-} from '../../lib/prefs.ts'
+import { type ModelChoice, type ResolvedModel, resolveModelChoice } from '@corvus/shared/models'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+/**
+ * What answers in this chat (M19). A chat starts on the notebook's resolved default; the chip
+ * changes only this chat, and an existing chat starts on the choice stored with it.
+ */
 export function useModelSelection(params: {
   providers: readonly ProviderDto[]
+  /** The notebook's default as the server resolves it. */
+  defaultModel: ResolvedModel | null
   threadId: string | null
   thread: ThreadDto | undefined
   isStreamingFor: (id: string | null) => boolean
 }) {
-  const { providers, threadId, thread, isStreamingFor } = params
-  const [prefs, setPrefs] = useState(readModelPrefs)
+  const { providers, defaultModel, threadId, thread, isStreamingFor } = params
+  // This chat's own choice; null follows the default.
+  const [own, setOwn] = useState<ModelChoice | null>(null)
   const syncedThreadIdRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (isStreamingFor(threadId)) {
+      // A new chat was just created by its first turn: keep what it was sent with.
       syncedThreadIdRef.current = threadId
       return
     }
     syncedThreadIdRef.current = null
-    if (threadId === null) {
-      setPrefs(readModelPrefs())
-    }
+    if (threadId === null) setOwn(null)
   }, [threadId, isStreamingFor])
 
-  // Sync saved model prefs when a thread's detail finishes loading.
+  // Take the thread's stored choice once its detail loads.
   useEffect(() => {
     if (threadId === null || !thread || thread.id !== threadId) return
     if (syncedThreadIdRef.current === threadId) return
     syncedThreadIdRef.current = threadId
-    setPrefs({
-      provider: thread.provider,
-      model: thread.model ?? 'default',
-      effort: thread.effort ?? 'default',
-      fastMode: thread.fastMode ?? false,
-    })
+    setOwn(
+      thread.provider
+        ? {
+            provider: thread.provider,
+            model: thread.model ?? 'default',
+            effort: thread.effort ?? 'default',
+            fastMode: thread.fastMode,
+          }
+        : null,
+    )
   }, [threadId, thread])
 
-  // Clamp sticky provider & model prefs once providers finish loading.
-  useEffect(() => {
-    if (providers.length === 0) return
-    const activeProvider = resolveProvider(prefs.provider, providers)
-    const resolved = resolvePrefsForProvider(prefs, activeProvider)
-    if (
-      resolved.provider !== prefs.provider ||
-      resolved.model !== prefs.model ||
-      resolved.effort !== prefs.effort ||
-      resolved.fastMode !== prefs.fastMode
-    ) {
-      setPrefs(resolved)
-    }
-  }, [providers, prefs])
-
-  const selectProvider = useCallback(
-    (newProviderId: string) => {
-      const nextProvider = providers.find((p) => p.id === newProviderId && p.available) ?? null
-      if (!nextProvider) return
-      setPrefs((prev) => {
-        const resolved = resolvePrefsForProvider(
-          {
-            provider: nextProvider.id,
-            model: 'default',
-            effort: prev.effort,
-            fastMode: prev.fastMode,
-          },
-          nextProvider,
-        )
-        writeModelPrefs(resolved)
-        return resolved
-      })
-    },
-    [providers],
+  const choice = useMemo(
+    () => effectiveChoice(own, defaultModel, providers),
+    [own, defaultModel, providers],
   )
+  const activeProvider = providers.find((p) => p.id === choice?.provider && p.available) ?? null
 
-  const selectModel = useCallback(
-    (newModelId: string) => {
-      setPrefs((prev) => {
-        const activeProvider = resolveProvider(prev.provider, providers)
-        const newModel = activeProvider?.models.find((m) => m.id === newModelId)
-        const nextEffort =
-          prev.effort !== 'default' && !newModel?.efforts?.includes(prev.effort)
-            ? 'default'
-            : prev.effort
-        const nextFast =
-          newModel?.fastMode && !activeProvider?.fastModeUnavailable ? prev.fastMode : false
-        const next = {
-          provider: activeProvider?.id ?? prev.provider,
-          model: newModelId,
-          effort: nextEffort,
-          fastMode: nextFast,
-        }
-        writeModelPrefs(next)
-        return next
-      })
-    },
-    [providers],
-  )
-
-  const selectEffort = useCallback((nextEffort: string) => {
-    setPrefs((prev) => {
-      const next = { ...prev, effort: nextEffort }
-      writeModelPrefs(next)
-      return next
-    })
-  }, [])
-
-  const toggleFastMode = useCallback(() => {
-    setPrefs((prev) => {
-      const next = { ...prev, fastMode: !prev.fastMode }
-      writeModelPrefs(next)
-      return next
-    })
-  }, [])
-
-  const activeProvider = resolveProvider(prefs.provider, providers)
+  const choose = useCallback((next: ModelChoice) => setOwn(next), [])
 
   return {
-    providerId: prefs.provider,
-    model: prefs.model,
-    effort: prefs.effort,
-    fastMode: prefs.fastMode,
+    choice,
+    providerId: choice?.provider ?? null,
+    model: choice?.model ?? 'default',
+    effort: choice?.effort ?? 'default',
+    fastMode: choice?.fastMode ?? false,
     activeProvider,
-    selectProvider,
-    selectModel,
-    selectEffort,
-    toggleFastMode,
+    choose,
   }
+}
+
+/** The chat's own choice while its provider is installed, otherwise the default. */
+function effectiveChoice(
+  own: ModelChoice | null,
+  defaultModel: ResolvedModel | null,
+  providers: readonly ProviderDto[],
+): ModelChoice | null {
+  if (own) {
+    const resolved = resolveModelChoice([{ level: 'chat', choice: own }], providers)
+    if (resolved?.level === 'chat') return resolved.choice
+  }
+  return defaultModel?.choice ?? null
 }

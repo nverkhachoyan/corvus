@@ -1,11 +1,13 @@
 import type { ProviderDto } from '@corvus/shared'
 import { describe, expect, it } from 'vitest'
 import {
+  clearLegacyModelPrefs,
+  hasLegacyModelPrefs,
   modelDisplayName,
   modelNameForId,
-  resolvePrefsForProvider,
+  readLegacyModelPrefs,
   resolveProvider,
-} from './prefs.ts'
+} from './models.ts'
 
 const PROVIDERS: ProviderDto[] = [
   {
@@ -54,33 +56,39 @@ describe('resolveProvider', () => {
   })
 })
 
-describe('resolvePrefsForProvider', () => {
-  it('clamps incompatible model, effort, and fastMode when switching providers', () => {
-    const grok = PROVIDERS[2] ?? null
-    const resolved = resolvePrefsForProvider(
-      { provider: 'claude-code', model: 'haiku', effort: 'max', fastMode: true },
-      grok,
-    )
-    expect(resolved).toEqual({
+describe('legacy model prefs', () => {
+  function storage(entries: Record<string, string>) {
+    const map = new Map(Object.entries(entries))
+    return {
+      map,
+      getItem: (key: string) => map.get(key) ?? null,
+      removeItem: (key: string) => void map.delete(key),
+    }
+  }
+
+  it('reads the pick this browser kept before M19, then clears it', () => {
+    const store = storage({
+      'corvus.prefs.provider': 'grok',
+      'corvus.prefs.model': 'grok-4.7',
+      'corvus.prefs.effort': 'default',
+      'corvus.prefs.fastMode': 'false',
+      'corvus.theme': 'dark',
+    })
+    expect(readLegacyModelPrefs(store)).toEqual({
       provider: 'grok',
-      model: 'default',
+      model: 'grok-4.7',
       effort: 'default',
       fastMode: false,
     })
+    clearLegacyModelPrefs(store)
+    expect(hasLegacyModelPrefs(store)).toBe(false)
+    expect([...store.map.keys()]).toEqual(['corvus.theme'])
   })
 
-  it('preserves compatible model, effort, and fastMode', () => {
-    const claude = PROVIDERS[0] ?? null
-    const resolved = resolvePrefsForProvider(
-      { provider: 'claude-code', model: 'default', effort: 'high', fastMode: true },
-      claude,
-    )
-    expect(resolved).toEqual({
-      provider: 'claude-code',
-      model: 'default',
-      effort: 'high',
-      fastMode: true,
-    })
+  it('has nothing to move without a provider', () => {
+    const store = storage({ 'corvus.prefs.model': 'default' })
+    expect(readLegacyModelPrefs(store)).toBeNull()
+    expect(hasLegacyModelPrefs(store)).toBe(true)
   })
 })
 

@@ -2,6 +2,8 @@
 // The prefix keys (`statuses`, `threadLists`, `artifactLists`) match every notebook's entry.
 export const queryKeys = {
   notebooks: ['notebooks'] as const,
+  settings: ['settings'] as const,
+  providers: ['providers'] as const,
   statuses: ['status'] as const,
   status: (notebookId: string) => ['status', notebookId] as const,
   threadLists: ['threads', 'list'] as const,

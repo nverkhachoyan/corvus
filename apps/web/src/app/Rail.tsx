@@ -8,6 +8,7 @@ import {
   Maximize2,
   PanelLeftClose,
   Plus,
+  Settings,
   Settings2,
   X,
 } from 'lucide-react'
@@ -19,21 +20,17 @@ import { queryErrorMessage, useStatus } from '../api/status.ts'
 import { isDirRef } from '../features/files/FileBrowserDialog.tsx'
 import { FilePanel } from '../features/files/FilePanel.tsx'
 import { SourceTree } from '../features/sources/SourceTree.tsx'
-import type { ThemePreference } from '../lib/theme.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { sendToChat } from '../state/draft.ts'
 import { registerLayoutFocusTarget, useLayoutStore } from '../state/layout.ts'
 import { navigate, useNotebookId } from '../state/route.ts'
 import { Hint } from '../ui/Hint.tsx'
-import { ThemeSwitch } from '../ui/ThemeSwitch.tsx'
 
 export type RailState = 'open' | 'collapsed' | 'drawer-open' | 'drawer-closed'
 
 type RailProps = {
   railDrawerMode: boolean
   railState: RailState
-  theme: ThemePreference
-  onSetTheme: (theme: ThemePreference) => void
   resizeHandleProps: HTMLAttributes<HTMLHRElement>
   resizing: boolean
 }
@@ -42,14 +39,7 @@ type RailProps = {
  * The left rail: what Corvus reads (M18: chats live in the top bar's switcher), and the file a source tree row or a cited ref opened, shown
  * in place of the tree beside the sources it comes from (ADR-0007).
  */
-export function Rail({
-  railDrawerMode,
-  railState,
-  theme,
-  onSetTheme,
-  resizeHandleProps,
-  resizing,
-}: RailProps) {
+export function Rail({ railDrawerMode, railState, resizeHandleProps, resizing }: RailProps) {
   const notebookId = useNotebookId()
   const notebookName = useNotebook(notebookId)?.name ?? notebookId
   const statusQuery = useStatus()
@@ -58,6 +48,7 @@ export function Rail({
   const collapseRail = useLayoutStore((s) => s.collapseRail)
   const closeRail = useLayoutStore((s) => s.closeRail)
   const setShortcutsOpen = useDialogsStore((s) => s.setShortcutsOpen)
+  const setSettingsOpen = useDialogsStore((s) => s.setSettingsOpen)
   const openFileBrowser = useDialogsStore((s) => s.openFileBrowser)
   const setAddSourceOpen = useDialogsStore((s) => s.setAddSourceOpen)
   const openGenerate = useDialogsStore((s) => s.openGenerate)
@@ -231,7 +222,16 @@ export function Rail({
 
         <div className="rail-footer">
           <div className="rail-footer-row">
-            <ThemeSwitch value={theme} onChange={onSetTheme} />
+            <Hint label="Settings" side="top" align="start">
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon rail-settings-btn"
+                aria-label="Settings"
+                onClick={() => setSettingsOpen(true)}
+              >
+                <Settings size={15} aria-hidden="true" />
+              </button>
+            </Hint>
             <Hint label="Keyboard shortcuts (?)" side="top" align="end">
               <button
                 type="button"

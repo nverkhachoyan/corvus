@@ -2,10 +2,12 @@ import { useOpenRef } from '../reader/useOpenRef.ts'
 import './chat.css'
 import type { MessageDto, ReadingContext, ReviewContext } from '@corvus/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNotebook } from '../../api/notebooks.ts'
+import { useSetNotebookDefault } from '../../api/settings.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { useThreadDetail, useThreads } from '../../api/threads.ts'
 import { type ChatContext, useDraftStore } from '../../state/draft.ts'
-import { useRoute } from '../../state/route.ts'
+import { useNotebookId, useRoute } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { AnswerCard } from './AssistantMessage.tsx'
 import { ChatEmpty } from './ChatEmpty.tsx'
@@ -56,6 +58,9 @@ export function ChatView({
   const threadId = embedded ? embedded.threadId : route.view === 'chat' ? route.threadId : null
 
   const statusQuery = useStatus()
+  const notebookId = useNotebookId()
+  const notebook = useNotebook(notebookId)
+  const setNotebookDefault = useSetNotebookDefault()
   const threadsQuery = useThreads()
   const sources = statusQuery.data?.sources ?? []
   const providers = statusQuery.data?.providers ?? []
@@ -90,6 +95,7 @@ export function ChatView({
   })
   const modelSelection = useModelSelection({
     providers,
+    defaultModel: statusQuery.data?.defaultModel ?? null,
     threadId,
     thread: detail?.thread,
     isStreamingFor: turn.isStreamingFor,
@@ -265,14 +271,12 @@ export function ChatView({
         providers={providers}
         statusLoaded={statusQuery.isFetched}
         statusError={statusError}
-        selectedProviderId={modelSelection.providerId}
-        selectedModel={modelSelection.model}
-        selectedEffort={modelSelection.effort}
-        fastMode={modelSelection.fastMode}
-        onSelectProvider={modelSelection.selectProvider}
-        onSelectModel={modelSelection.selectModel}
-        onSelectEffort={modelSelection.selectEffort}
-        onToggleFastMode={modelSelection.toggleFastMode}
+        choice={modelSelection.choice}
+        onChoose={modelSelection.choose}
+        notebookDefault={notebook?.defaultModel ?? null}
+        onMakeNotebookDefault={(choice) =>
+          setNotebookDefault.mutate({ id: notebookId, defaultModel: choice })
+        }
         onSend={(text) => void sendWithContext(text)}
         onStop={turn.stop}
         draft={composerDraft}

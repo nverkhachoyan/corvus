@@ -62,7 +62,8 @@ function PdfJob({ job }: { job: IngestJobDto }) {
   const cancel = useCancelJob(job.id)
   const add = useAddJob(job.id)
   const remove = useDeleteJob()
-  const providers = (useStatus().data?.providers ?? []).filter((p) => p.available && p.images)
+  const status = useStatus().data
+  const providers = (status?.providers ?? []).filter((p) => p.available && p.images)
 
   // Until the person edits them, the rows follow the job (a start from another device).
   const saved = JSON.stringify(job.chapters)
@@ -165,6 +166,7 @@ function PdfJob({ job }: { job: IngestJobDto }) {
           </h2>
           <AgentOptions
             providers={providers}
+            preferred={status?.defaultModel?.choice ?? null}
             value={agent}
             onChange={setAgent}
             disabled={running || extract.isPending}

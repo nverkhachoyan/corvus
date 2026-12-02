@@ -9,6 +9,7 @@ type DialogsState = {
   generateTool: GenerateTool | null
   browseRef: string | null
   addSourceOpen: boolean
+  settingsOpen: boolean
   /** An answer or explorer being pinned onto a book. */
   pinTarget: PinTarget | null
   setPaletteOpen: (open: boolean) => void
@@ -20,6 +21,7 @@ type DialogsState = {
   openFileBrowser: (ref: string) => void
   closeFileBrowser: () => void
   setAddSourceOpen: (open: boolean) => void
+  setSettingsOpen: (open: boolean) => void
   openPin: (target: PinTarget) => void
   closePin: () => void
 }
@@ -30,6 +32,7 @@ const INITIAL_STATE = {
   generateTool: null as GenerateTool | null,
   browseRef: null as string | null,
   addSourceOpen: false,
+  settingsOpen: false,
   pinTarget: null as PinTarget | null,
 }
 
@@ -44,6 +47,7 @@ export const useDialogsStore = create<DialogsState>()((set) => ({
   openFileBrowser: (ref) => set({ browseRef: ref }),
   closeFileBrowser: () => set({ browseRef: null }),
   setAddSourceOpen: (open) => set({ addSourceOpen: open }),
+  setSettingsOpen: (open) => set({ settingsOpen: open }),
   openPin: (target) => set({ pinTarget: target }),
   closePin: () => set({ pinTarget: null }),
 }))

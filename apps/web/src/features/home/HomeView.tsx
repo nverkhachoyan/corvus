@@ -1,7 +1,7 @@
 import './home.css'
 import type { NotebookDto } from '@corvus/shared'
 import { Link } from '@tanstack/react-router'
-import { Bird, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Bird, Plus, Settings } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import {
   useCreateNotebook,
@@ -15,8 +15,10 @@ import { confirm } from '../../state/confirm.ts'
 import { openNotebook } from '../../state/route.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
-import { ThemeSwitch } from '../../ui/ThemeSwitch.tsx'
+import { NotebookModelDialog } from '../settings/NotebookModelDialog.tsx'
+import { SettingsDialog } from '../settings/SettingsDialog.tsx'
 import { notebookActivity, notebookContents } from './home.logic.ts'
+import { NotebookMenu } from './NotebookMenu.tsx'
 
 /** `#/`: the notebooks, each with its own sources, chats and library (ADR-0010). */
 export function HomeView() {
@@ -32,6 +34,8 @@ export function HomeView() {
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [modelFor, setModelFor] = useState<NotebookDto | null>(null)
 
   async function handleCreate(e: FormEvent): Promise<void> {
     e.preventDefault()
@@ -94,8 +98,25 @@ export function HomeView() {
           </span>
           <span>Corvus</span>
         </span>
-        <ThemeSwitch value={theme} onChange={setTheme} />
+        <Hint label="Settings" side="bottom" align="end">
+          <button
+            type="button"
+            className="btn btn--ghost btn--icon home-settings"
+            aria-label="Settings"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Settings size={16} aria-hidden="true" />
+          </button>
+        </Hint>
       </header>
+      {settingsOpen && (
+        <SettingsDialog
+          theme={theme}
+          onSetTheme={setTheme}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+      {modelFor && <NotebookModelDialog notebook={modelFor} onClose={() => setModelFor(null)} />}
 
       <main className="home-main">
         <div className="home-head">
@@ -206,31 +227,20 @@ export function HomeView() {
                     </span>
                   </Link>
                 )}
-                <div className="home-actions">
-                  <Hint label="Rename" side="bottom">
-                    <button
-                      type="button"
-                      className="btn btn--ghost btn--icon"
-                      aria-label={`Rename ${notebook.name}`}
-                      onClick={() => startRename(notebook)}
-                    >
-                      <Pencil size={14} aria-hidden="true" />
-                    </button>
-                  </Hint>
-                  <Hint label="Delete" side="bottom">
-                    <button
-                      type="button"
-                      className="btn btn--ghost btn--icon"
-                      aria-label={`Delete ${notebook.name}`}
+                {/* Hidden while renaming, so the closing menu doesn't take focus from the field. */}
+                {renamingId !== notebook.id && (
+                  <div className="home-actions">
+                    <NotebookMenu
+                      name={notebook.name}
                       disabled={
                         deleteMutation.isPending && deleteMutation.variables === notebook.id
                       }
-                      onClick={() => void handleDelete(notebook)}
-                    >
-                      <Trash2 size={14} aria-hidden="true" />
-                    </button>
-                  </Hint>
-                </div>
+                      onRename={() => startRename(notebook)}
+                      onDefaultModel={() => setModelFor(notebook)}
+                      onDelete={() => void handleDelete(notebook)}
+                    />
+                  </div>
+                )}
               </li>
             ))}
           </ul>

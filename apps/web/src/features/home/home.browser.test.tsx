@@ -49,7 +49,8 @@ describe('Home', () => {
     restoreApi = api.install()
     const screen = await render(<App />)
 
-    await screen.getByRole('button', { name: 'Rename OS' }).click()
+    await screen.getByRole('button', { name: 'OS actions' }).click()
+    await screen.getByRole('menuitem', { name: 'Rename' }).click()
     const input = screen.getByRole('textbox', { name: 'Rename OS' })
     await input.fill('Operating systems')
     await input
@@ -58,7 +59,8 @@ describe('Home', () => {
     await expect.element(screen.getByRole('link', { name: /Operating systems/ })).toBeVisible()
     expect(api.notebooks.find((n) => n.id === 'os')?.name).toBe('Operating systems')
 
-    await screen.getByRole('button', { name: 'Delete Operating systems' }).click()
+    await screen.getByRole('button', { name: 'Operating systems actions' }).click()
+    await screen.getByRole('menuitem', { name: 'Delete' }).click()
     await screen.getByRole('button', { name: 'Delete notebook' }).click()
     await expect.poll(() => api.notebooks.map((n) => n.id)).toEqual(['default'])
     await expect

@@ -279,8 +279,6 @@ export function Shell() {
       <Rail
         railDrawerMode={railDrawerMode}
         railState={railState}
-        theme={theme}
-        onSetTheme={setTheme}
         resizeHandleProps={activeRailResize.handleProps}
         resizing={activeRailResize.dragging}
       />
