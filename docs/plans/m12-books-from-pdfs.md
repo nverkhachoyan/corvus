@@ -10,13 +10,13 @@ The study repo is only read.
 
 ## 1. Done-test diff
 
-- [ ] `tools/pdf-extract/` project skeleton: Python 3.12, `pyproject.toml`,
+- [x] `tools/pdf-extract/` project skeleton: Python 3.12, `pyproject.toml`,
       `uv.lock`, pytest
-- [ ] `donetest.py`: candidate (book folder or chapter Markdown) against
+- [x] `donetest.py`: candidate (book folder or chapter Markdown) against
       `sysprog-book`'s `ch06`, markers, Contents and editorial lines
       stripped; scores each bar of the done test, lists every other
       difference and whether a flag covers it
-- [ ] Tests for the scorer's parts
+- [x] Tests for the scorer's parts
 
 Exit: `sysprog-book` against itself passes every bar; the research's
 `heron-generic` output scores as the research says (104/112 code).

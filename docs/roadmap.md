@@ -174,7 +174,7 @@ recorded.
 - [ ] Web: flagged blocks marked in the Reader, with the page image and the
       agent's diff; fix by editing, asking the agent or accepting; fixes saved
       as overrides, applied with block ids kept and replayed on re-extract
-- [ ] Done-test diff script against `sysprog-book`
+- [x] Done-test diff script against `sysprog-book`
 - [ ] Held-out PDF through extract, add and fixing its flags
 - [ ] Tests, `docs/design.md`, `docs/vision.md` (the PDF non-goal),
       AGENTS.md (Python's scope, the `ingest/` writer), parking-lot entry
