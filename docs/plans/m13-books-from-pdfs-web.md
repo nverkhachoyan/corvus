@@ -65,19 +65,19 @@ book to a new notebook.
 
 ## Phase 4: Web, upload to Reader
 
-- [ ] `api/ingest.ts` hooks (upload, job, jobs, update, extract, cancel,
+- [x] `api/ingest.ts` hooks (upload, job, jobs, update, extract, cancel,
       add, delete), polling while `extracting`
-- [ ] "Book from a PDF" in Add source: pick a file, upload, go to the job
+- [x] "Book from a PDF" in Add source: pick a file, upload, go to the job
       page
-- [ ] Route `/n/$notebookId/books/new/$jobId`: the job page, mobile-first
-- [ ] Chapter review: rows with number, title, first and last page, page
-      images; add and remove; `chapterReview.logic.ts` (validation, changed
-      since extraction) with unit tests
-- [ ] Options: agent pass off by default; flagged or all; providers with
+- [x] Route `/n/$notebookId/books/new/$jobId`: the job page, mobile-first
+- [x] Chapter review: rows with number, title, first and last page, page
+      images; add and remove; `pdfJob.logic.ts` (rows, stages, progress,
+      names) with unit tests, and the check shared from `@corvus/shared/ingest`
+- [x] Options: agent pass off by default; flagged or all; providers with
       `images`
-- [ ] Progress and failure states; Start again after a failure
-- [ ] Add: title, author, id, notebook or a new one; opens the Reader
-- [ ] Browser test in the style of `features/reader/book.browser.test.tsx`
+- [x] Progress and failure states; Start again after a failure
+- [x] Add: title, author, id, notebook or a new one; opens the Reader
+- [x] Browser test in the style of `features/reader/book.browser.test.tsx`
 
 **Exit:** `pnpm check` passes; on 5174 at 390px, the Metamorphosis PDF goes
 from upload to the Reader with three chapters.
@@ -86,7 +86,7 @@ from upload to the Reader with three chapters.
 
 - [ ] "Re-extract from the PDF" on a PDF book's chapters in the Reader's
       contents; the job page in replace mode
-- [ ] Unfinished jobs in Add source, with status, age, open and delete
+- [x] Unfinished jobs in Add source, with status, age, open and delete
 - [ ] Browser tests
 
 **Exit:** `pnpm check` passes; on the copy server, a fixed block's fix and

@@ -108,6 +108,8 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
             <span className="breadcrumb-root breadcrumb-book">{bookTitle ?? 'Book'}</span>
           ) : route.view === 'review' ? (
             <span className="breadcrumb-root">Library</span>
+          ) : route.view === 'pdf' ? (
+            <span className="breadcrumb-root">Book from a PDF</span>
           ) : renaming ? (
             <input
               // biome-ignore lint/a11y/noAutofocus: opened on purpose from the chat menu

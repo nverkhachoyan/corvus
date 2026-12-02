@@ -32,6 +32,12 @@ import type {
   UpdateThreadRequest,
   UploadSourceRequest,
 } from '@corvus/shared'
+import type {
+  IngestAddRequest,
+  IngestAddResult,
+  IngestExtractRequest,
+  IngestJobDto,
+} from '@corvus/shared/ingest'
 import { createSseParser } from './sse.ts'
 
 export class HttpError extends Error {
@@ -462,4 +468,105 @@ async function readTurnStream(
   } finally {
     reader.releaseLock()
   }
+}
+
+// Books from PDFs (ADR-0018) ----------------------------------------------------------------
+
+/**
+ * Uploads a PDF as the request body and returns its new job. Uses XHR, not fetch, so a phone
+ * can show how much of a large file has gone.
+ */
+export function uploadPdf(
+  file: Blob,
+  name: string,
+  onProgress?: (sent: number, total: number) => void,
+  signal?: AbortSignal,
+): Promise<IngestJobDto> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `/api/ingest?name=${encodeURIComponent(name)}`)
+    xhr.setRequestHeader('Content-Type', 'application/pdf')
+    xhr.setRequestHeader('Accept', 'application/json')
+    xhr.responseType = 'text'
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress?.(e.loaded, e.total)
+    }
+    xhr.onerror = () => reject(new HttpError(0, UNREACHABLE))
+    xhr.onabort = () => reject(new DOMException('Upload cancelled', 'AbortError'))
+    xhr.onload = () => {
+      let body: unknown = null
+      try {
+        body = JSON.parse(xhr.responseText)
+      } catch {
+        // Not JSON: the status says what happened.
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && body !== null) {
+        resolve(body as IngestJobDto)
+        return
+      }
+      if (xhr.status >= 502 && xhr.status <= 504) {
+        reject(new HttpError(xhr.status, UNREACHABLE))
+        return
+      }
+      const error =
+        typeof body === 'object' && body !== null && 'error' in body
+          ? String((body as ApiError).error)
+          : `${xhr.status} ${xhr.statusText || 'Upload failed'}`
+      reject(new HttpError(xhr.status, error))
+    }
+    signal?.addEventListener('abort', () => xhr.abort(), { once: true })
+    xhr.send(file)
+  })
+}
+
+export function listIngestJobs(signal?: AbortSignal): Promise<IngestJobDto[]> {
+  return requestJson<IngestJobDto[]>('/api/ingest', { signal })
+}
+
+export function getIngestJob(id: string, signal?: AbortSignal): Promise<IngestJobDto> {
+  return requestJson<IngestJobDto>(`/api/ingest/${encodeURIComponent(id)}`, { signal })
+}
+
+export function extractIngestJob(id: string, body: IngestExtractRequest): Promise<IngestJobDto> {
+  return requestJson<IngestJobDto>(`/api/ingest/${encodeURIComponent(id)}/extract`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function cancelIngestJob(id: string): Promise<IngestJobDto> {
+  return requestJson<IngestJobDto>(`/api/ingest/${encodeURIComponent(id)}/cancel`, {
+    method: 'POST',
+  })
+}
+
+export function deleteIngestJob(id: string): Promise<void> {
+  return requestVoid(`/api/ingest/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function addIngestJob(id: string, body: IngestAddRequest): Promise<IngestAddResult> {
+  return requestJson<IngestAddResult>(`/api/ingest/${encodeURIComponent(id)}/add`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+/** A small image of one page of a job's PDF, for the chapter review. */
+export function ingestPageUrl(jobId: string, page: number): string {
+  return `/api/ingest/${encodeURIComponent(jobId)}/pages/${page}`
+}
+
+/** Starts a job that extracts one chapter of a PDF book again. */
+export function reextractChapter(
+  notebookId: string,
+  bookId: string,
+  chapter: string,
+): Promise<IngestJobDto> {
+  return requestJson<IngestJobDto>(
+    inNotebook(
+      notebookId,
+      `/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(chapter)}/reextract`,
+    ),
+    { method: 'POST' },
+  )
 }

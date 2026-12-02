@@ -1,0 +1,199 @@
+@layer features {
+  /* A book from a PDF in the making: one quiet column, sections divided by space. */
+  .pdf-view {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 22px 24px 40px;
+  }
+
+  @media (max-width: 640px) {
+    .pdf-view {
+      padding: 14px 16px 32px;
+    }
+  }
+
+  .pdf-inner {
+    max-width: 640px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+
+  .pdf-head {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .pdf-title {
+    margin: 0;
+    font-size: var(--text-2xl);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 640px) {
+    .pdf-title {
+      font-size: var(--text-xl);
+    }
+  }
+
+  .pdf-sub {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
+
+  .pdf-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .pdf-section-title {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 600;
+  }
+
+  .pdf-help {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    line-height: 1.45;
+  }
+
+  .pdf-agent,
+  .pdf-agent-fields,
+  .pdf-add {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .pdf-agent-fields {
+    padding-left: 26px;
+  }
+
+  .pdf-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: var(--text-md);
+    cursor: pointer;
+  }
+
+  .pdf-check input {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    margin: 2px 0 0;
+    accent-color: var(--primary);
+  }
+
+  @media (pointer: coarse) {
+    .pdf-check {
+      min-height: 36px;
+      align-items: center;
+    }
+
+    .pdf-check input {
+      width: 20px;
+      height: 20px;
+      margin: 0;
+    }
+  }
+
+  .pdf-radios {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .pdf-radios legend {
+    margin-bottom: 6px;
+    padding: 0;
+  }
+
+  .pdf-add .input,
+  .pdf-agent-fields .input {
+    max-width: 420px;
+  }
+
+  @media (pointer: coarse) {
+    .pdf-add .input,
+    .pdf-agent-fields .input {
+      min-height: 40px;
+      font-size: 16px;
+    }
+  }
+
+  .pdf-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* A thin bar in the theme's primary colour. */
+  .pdf-progress-bar {
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    border: 0;
+    border-radius: 2px;
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+
+  .pdf-progress-bar::-webkit-progress-bar {
+    background: var(--surface-2);
+  }
+
+  .pdf-progress-bar::-webkit-progress-value {
+    background: var(--primary);
+    transition: width 300ms ease;
+  }
+
+  .pdf-progress-bar::-moz-progress-bar {
+    background: var(--primary);
+  }
+
+  .pdf-progress-line,
+  .pdf-summary {
+    margin: 0;
+    font-size: var(--text-md);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pdf-progress-line {
+    color: var(--ink-2);
+  }
+
+  .pdf-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  @media (max-width: 640px) {
+    .pdf-actions .btn--primary {
+      flex: 1;
+      justify-content: center;
+    }
+  }
+
+  .pdf-foot {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+}

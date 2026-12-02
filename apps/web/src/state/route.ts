@@ -5,6 +5,8 @@ export type Route =
   | { view: 'chat'; threadId: string | null }
   | { view: 'sources' }
   | { view: 'review'; artifactId: string }
+  /** A book from a PDF in the making (ADR-0018): an ingest job's chapters, progress and add. */
+  | { view: 'pdf'; jobId: string }
   /**
    * A book in the Reader (ADR-0013): a chapter's contents (`section` null; no chapter opens the
    * first) or one section by its slug, at a block or cited lines.
@@ -57,6 +59,9 @@ export function routeFromMatch(
   params: Readonly<Record<string, string | undefined>>,
 ): Route {
   if (routeId === `${NB}/sources`) return { view: 'sources' }
+  if (routeId === `${NB}/books/new/$jobId` && params.jobId) {
+    return { view: 'pdf', jobId: params.jobId }
+  }
   if (routeId === `${NB}/review/$artifactId` && params.artifactId) {
     return { view: 'review', artifactId: params.artifactId }
   }
@@ -94,6 +99,9 @@ export function formatRoute(route: Route, notebookId: string): string {
   if (route.view === 'review') {
     return `${base}/review/${encodeURIComponent(route.artifactId)}`
   }
+  if (route.view === 'pdf') {
+    return `${base}/books/new/${encodeURIComponent(route.jobId)}`
+  }
   if (route.view === 'book') {
     let href = `${base}/read/${encodeURIComponent(route.bookId)}`
     if (!route.chapter) return href
@@ -108,9 +116,9 @@ export function formatRoute(route: Route, notebookId: string): string {
   return `${base}/chat`
 }
 
-/** The Library panel sits beside Chat and Review, not the Sources page or the Reader. */
+/** The Library panel sits beside Chat and Review, not the Sources page, the Reader or a PDF. */
 export function hasLibraryPanel(route: Route): boolean {
-  return route.view !== 'sources' && route.view !== 'book'
+  return route.view === 'chat' || route.view === 'review'
 }
 
 let router: AppRouter | null = null
@@ -171,9 +179,12 @@ export function getReturnFromReview(): Route {
     : DEFAULT_ROUTE
 }
 
-/** Opens a view in the current notebook; does nothing outside one. */
-export function navigate(next: Route, options?: { replace?: boolean }): Promise<void> {
-  const notebookId = getNotebookId()
+/** Opens a view in the current notebook, or in `notebookId`; does nothing outside one. */
+export function navigate(
+  next: Route,
+  options?: { replace?: boolean; notebookId?: string },
+): Promise<void> {
+  const notebookId = options?.notebookId ?? getNotebookId()
   if (!router || notebookId === null) return Promise.resolve()
   const replace = options?.replace
   switch (next.view) {
@@ -185,6 +196,12 @@ export function navigate(next: Route, options?: { replace?: boolean }): Promise<
       })
     case 'sources':
       return router.navigate({ to: '/n/$notebookId/sources', params: { notebookId }, replace })
+    case 'pdf':
+      return router.navigate({
+        to: '/n/$notebookId/books/new/$jobId',
+        params: { notebookId, jobId: next.jobId },
+        replace,
+      })
     case 'review':
       return router.navigate({
         to: '/n/$notebookId/review/$artifactId',

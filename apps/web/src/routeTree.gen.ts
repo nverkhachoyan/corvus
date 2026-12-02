@@ -20,6 +20,7 @@ import { Route as NNotebookIdSplatRouteImport } from './routes/n/$notebookId/$.t
 import { Route as NNotebookIdSourcesRouteImport } from './routes/n/$notebookId/sources.tsx'
 import { Route as NNotebookIdChatChar123ThreadIdChar125RouteImport } from './routes/n/$notebookId/chat/{-$threadId}.tsx'
 import { Route as NNotebookIdReviewArtifactIdRouteImport } from './routes/n/$notebookId/review/$artifactId.tsx'
+import { Route as NNotebookIdBooksNewJobIdRouteImport } from './routes/n/$notebookId/books/new/$jobId.tsx'
 import { Route as NNotebookIdReadBookIdChar123ChapterChar125Char123SectionChar125Char123AtChar125RouteImport } from './routes/n/$notebookId/read/$bookId/{-$chapter}/{-$section}/{-$at}.tsx'
 
 const IndexRoute = IndexRouteImport.update({
@@ -80,6 +81,12 @@ const NNotebookIdReviewArtifactIdRoute =
     path: '/review/$artifactId',
     getParentRoute: () => NNotebookIdRouteRoute,
   } as any)
+const NNotebookIdBooksNewJobIdRoute =
+  NNotebookIdBooksNewJobIdRouteImport.update({
+    id: '/books/new/$jobId',
+    path: '/books/new/$jobId',
+    getParentRoute: () => NNotebookIdRouteRoute,
+  } as any)
 const NNotebookIdReadBookIdChar123ChapterChar125Char123SectionChar125Char123AtChar125Route =
   NNotebookIdReadBookIdChar123ChapterChar125Char123SectionChar125Char123AtChar125RouteImport.update(
     {
@@ -101,6 +108,7 @@ export interface FileRoutesByFullPath {
   '/n/$notebookId/': typeof NNotebookIdIndexRoute
   '/n/$notebookId/chat/{-$threadId}': typeof NNotebookIdChatChar123ThreadIdChar125Route
   '/n/$notebookId/review/$artifactId': typeof NNotebookIdReviewArtifactIdRoute
+  '/n/$notebookId/books/new/$jobId': typeof NNotebookIdBooksNewJobIdRoute
   '/n/$notebookId/read/$bookId/{-$chapter}/{-$section}/{-$at}': typeof NNotebookIdReadBookIdChar123ChapterChar125Char123SectionChar125Char123AtChar125Route
 }
 export interface FileRoutesByTo {
@@ -114,6 +122,7 @@ export interface FileRoutesByTo {
   '/n/$notebookId': typeof NNotebookIdIndexRoute
   '/n/$notebookId/chat/{-$threadId}': typeof NNotebookIdChatChar123ThreadIdChar125Route
   '/n/$notebookId/review/$artifactId': typeof NNotebookIdReviewArtifactIdRoute
+  '/n/$notebookId/books/new/$jobId': typeof NNotebookIdBooksNewJobIdRoute
   '/n/$notebookId/read/$bookId/{-$chapter}/{-$section}/{-$at}': typeof NNotebookIdReadBookIdChar123ChapterChar125Char123SectionChar125Char123AtChar125Route
 }
 export interface FileRoutesById {
@@ -129,6 +138,7 @@ export interface FileRoutesById {
   '/n/$notebookId/': typeof NNotebookIdIndexRoute
   '/n/$notebookId/chat/{-$threadId}': typeof NNotebookIdChatChar123ThreadIdChar125Route
   '/n/$notebookId/review/$artifactId': typeof NNotebookIdReviewArtifactIdRoute
+  '/n/$notebookId/books/new/$jobId': typeof NNotebookIdBooksNewJobIdRoute
   '/n/$notebookId/read/$bookId/{-$chapter}/{-$section}/{-$at}': typeof NNotebookIdReadBookIdChar123ChapterChar125Char123SectionChar125Char123AtChar125Route
 }
 export interface FileRouteTypes {
@@ -145,6 +155,7 @@ export interface FileRouteTypes {
     | '/n/$notebookId/'
     | '/n/$notebookId/chat/{-$threadId}'
     | '/n/$notebookId/review/$artifactId'
+    | '/n/$notebookId/books/new/$jobId'
     | '/n/$notebookId/read/$bookId/{-$chapter}/{-$section}/{-$at}'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -158,6 +169,7 @@ export interface FileRouteTypes {
     | '/n/$notebookId'
     | '/n/$notebookId/chat/{-$threadId}'
     | '/n/$notebookId/review/$artifactId'
+    | '/n/$notebookId/books/new/$jobId'
     | '/n/$notebookId/read/$bookId/{-$chapter}/{-$section}/{-$at}'
   id:
     | '__root__'
@@ -172,6 +184,7 @@ export interface FileRouteTypes {
     | '/n/$notebookId/'
     | '/n/$notebookId/chat/{-$threadId}'
     | '/n/$notebookId/review/$artifactId'
+    | '/n/$notebookId/books/new/$jobId'
     | '/n/$notebookId/read/$bookId/{-$chapter}/{-$section}/{-$at}'
   fileRoutesById: FileRoutesById
 }
@@ -263,6 +276,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NNotebookIdReviewArtifactIdRouteImport
       parentRoute: typeof NNotebookIdRouteRoute
     }
+    '/n/$notebookId/books/new/$jobId': {
+      id: '/n/$notebookId/books/new/$jobId'
+      path: '/books/new/$jobId'
+      fullPath: '/n/$notebookId/books/new/$jobId'
+      preLoaderRoute: typeof NNotebookIdBooksNewJobIdRouteImport
+      parentRoute: typeof NNotebookIdRouteRoute
+    }
     '/n/$notebookId/read/$bookId/{-$chapter}/{-$section}/{-$at}': {
       id: '/n/$notebookId/read/$bookId/{-$chapter}/{-$section}/{-$at}'
       path: '/read/$bookId/{-$chapter}/{-$section}/{-$at}'
@@ -279,6 +299,7 @@ interface NNotebookIdRouteRouteChildren {
   NNotebookIdIndexRoute: typeof NNotebookIdIndexRoute
   NNotebookIdChatChar123ThreadIdChar125Route: typeof NNotebookIdChatChar123ThreadIdChar125Route
   NNotebookIdReviewArtifactIdRoute: typeof NNotebookIdReviewArtifactIdRoute
+  NNotebookIdBooksNewJobIdRoute: typeof NNotebookIdBooksNewJobIdRoute
   NNotebookIdReadBookIdChar123ChapterChar125Char123SectionChar125Char123AtChar125Route: typeof NNotebookIdReadBookIdChar123ChapterChar125Char123SectionChar125Char123AtChar125Route
 }
 
@@ -289,6 +310,7 @@ const NNotebookIdRouteRouteChildren: NNotebookIdRouteRouteChildren = {
   NNotebookIdChatChar123ThreadIdChar125Route:
     NNotebookIdChatChar123ThreadIdChar125Route,
   NNotebookIdReviewArtifactIdRoute: NNotebookIdReviewArtifactIdRoute,
+  NNotebookIdBooksNewJobIdRoute: NNotebookIdBooksNewJobIdRoute,
   NNotebookIdReadBookIdChar123ChapterChar125Char123SectionChar125Char123AtChar125Route:
     NNotebookIdReadBookIdChar123ChapterChar125Char123SectionChar125Char123AtChar125Route,
 }

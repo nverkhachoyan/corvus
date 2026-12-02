@@ -209,7 +209,7 @@ ids survive it.
       7-day cleanup
 - [x] HTTP: upload (100 MB), job, chapters and options, extract, cancel,
       add (new notebook too), delete, re-extract
-- [ ] Web: "Book from a PDF" in Add source, the job page (chapter review
+- [x] Web: "Book from a PDF" in Add source, the job page (chapter review
       with page images, agent option, progress, add), the Reader opening
       after
 - [ ] Web: re-extract from the Reader's contents, unfinished jobs in Add

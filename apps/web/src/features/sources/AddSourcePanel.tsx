@@ -1,15 +1,17 @@
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
-import { FileUp, FolderGit2 } from 'lucide-react'
+import { BookOpen, FileUp, FolderGit2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
+import { UploadPdfForm } from '../pdf/UploadPdfForm.tsx'
 import { AddSourceForm } from './AddSourceForm.tsx'
 import { UploadSourcesForm } from './UploadSourcesForm.tsx'
 
-export type AddSourceMode = 'upload' | 'path'
+export type AddSourceMode = 'upload' | 'pdf' | 'path'
 
 const MODES = [
-  { value: 'upload', label: 'Upload files', Icon: FileUp },
-  { value: 'path', label: 'Folder or repo', Icon: FolderGit2 },
+  { value: 'upload', label: 'Upload files', short: 'Files', Icon: FileUp },
+  { value: 'pdf', label: 'Book from a PDF', short: 'PDF', Icon: BookOpen },
+  { value: 'path', label: 'Folder or repo', short: 'Folder', Icon: FolderGit2 },
 ] as const
 
 type AddSourcePanelProps = {
@@ -20,7 +22,10 @@ type AddSourcePanelProps = {
   head?: ReactNode
 }
 
-/** Adding a source: upload Markdown files, or point at a folder or git repo on the server. */
+/**
+ * Adding a source: upload Markdown files, turn a PDF into a book (ADR-0018), or point at a folder
+ * or git repo on the server.
+ */
 export function AddSourcePanel({ onAdded, onCancel, className, head }: AddSourcePanelProps) {
   const [mode, setMode] = useState<AddSourceMode>('upload')
   const modeSwitch = (
@@ -31,13 +36,14 @@ export function AddSourcePanel({ onAdded, onCancel, className, head }: AddSource
         value={[mode]}
         onValueChange={(next) => {
           const picked = next[0]
-          if (picked === 'upload' || picked === 'path') setMode(picked)
+          if (picked === 'upload' || picked === 'pdf' || picked === 'path') setMode(picked)
         }}
       >
-        {MODES.map(({ value, label, Icon }) => (
-          <Toggle key={value} value={value} className="source-mode-option">
+        {MODES.map(({ value, label, short, Icon }) => (
+          <Toggle key={value} value={value} className="source-mode-option" aria-label={label}>
             <Icon size={14} aria-hidden="true" />
-            <span>{label}</span>
+            <span className="source-mode-long">{label}</span>
+            <span className="source-mode-short">{short}</span>
           </Toggle>
         ))}
       </ToggleGroup>
@@ -50,6 +56,11 @@ export function AddSourcePanel({ onAdded, onCancel, className, head }: AddSource
     </>
   )
 
+  if (mode === 'pdf') {
+    return (
+      <UploadPdfForm className={className} head={fullHead} onDone={onCancel} onCancel={onCancel} />
+    )
+  }
   return mode === 'upload' ? (
     <UploadSourcesForm
       className={className}

@@ -19,4 +19,7 @@ export const queryKeys = {
     ['asides', notebookId, bookId, chapter] as const,
   bookFlags: (notebookId: string, bookId: string, chapter: string) =>
     ['bookFlags', notebookId, bookId, chapter] as const,
+  // PDF ingest jobs belong to the server, not a notebook (ADR-0018).
+  ingestJobs: ['ingest', 'list'] as const,
+  ingestJob: (id: string) => ['ingest', id] as const,
 } as const

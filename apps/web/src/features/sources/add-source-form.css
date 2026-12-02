@@ -6,7 +6,7 @@
     min-height: 0;
   }
 
-  /* Upload files or Folder or repo: a two-way switch above the fields. */
+  /* Upload files, Book from a PDF, or Folder or repo: a switch above the fields. */
   .source-mode-bar {
     padding: 14px 18px 0;
   }
@@ -48,6 +48,21 @@
     .source-mode-option {
       height: 40px;
       font-size: var(--text-base);
+    }
+  }
+
+  /* Three modes don't fit a phone's width by their full names. */
+  .source-mode-short {
+    display: none;
+  }
+
+  @media (max-width: 480px) {
+    .source-mode-long {
+      display: none;
+    }
+
+    .source-mode-short {
+      display: inline;
     }
   }
 

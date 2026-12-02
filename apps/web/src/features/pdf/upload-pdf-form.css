@@ -1,0 +1,101 @@
+@layer features {
+  /* The picked PDF: one row like an uploaded file's, with a thin bar while it goes up. */
+  .pdf-file {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 6px;
+    padding: 8px 6px 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
+
+  .pdf-file-progress {
+    grid-column: 1 / -1;
+    appearance: none;
+    width: 100%;
+    height: 3px;
+    border: 0;
+    background: var(--surface-2);
+  }
+
+  .pdf-file-progress::-webkit-progress-bar {
+    background: var(--surface-2);
+  }
+
+  .pdf-file-progress::-webkit-progress-value {
+    background: var(--primary);
+  }
+
+  .pdf-file-progress::-moz-progress-bar {
+    background: var(--primary);
+  }
+
+  /* PDFs still waiting to be added. */
+  .pdf-waiting {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .pdf-waiting-title {
+    margin: 4px 0 0;
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+
+  .pdf-waiting-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .pdf-waiting-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .pdf-waiting-open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    .pdf-waiting-open:hover .pdf-waiting-name {
+      color: var(--primary);
+    }
+  }
+
+  @media (pointer: coarse) {
+    .pdf-waiting-open {
+      min-height: 48px;
+    }
+  }
+
+  .pdf-waiting-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-md);
+    font-weight: 500;
+  }
+
+  .pdf-waiting-meta,
+  .pdf-waiting-help {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
+}

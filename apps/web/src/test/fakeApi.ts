@@ -30,6 +30,12 @@ import type {
   UpdateThreadRequest,
   UploadSourceRequest,
 } from '@corvus/shared'
+import type {
+  IngestAddRequest,
+  IngestAddResult,
+  IngestExtractRequest,
+  IngestJobDto,
+} from '@corvus/shared/ingest'
 
 export type RecordedCall = {
   method: string
@@ -370,6 +376,27 @@ function parseFileRef(ref: string): {
   return { baseRef, range: { start, end } }
 }
 
+export function makeIngestJob(overrides: Partial<IngestJobDto> = {}): IngestJobDto {
+  return {
+    id: 'kafka-1234abcd',
+    file: 'the-metamorphosis.pdf',
+    pageCount: 88,
+    outline: true,
+    status: 'ready',
+    chapters: [{ number: '01', title: 'CUERPO IN', first: 4, last: 87 }],
+    extracted: null,
+    agent: null,
+    progress: null,
+    summary: null,
+    agentSummary: null,
+    error: null,
+    target: null,
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+    ...overrides,
+  }
+}
+
 export type FakeApiOptions = {
   /** Defaults to one `default` notebook; every notebook serves the same sources and chats. */
   notebooks?: NotebookDto[]
@@ -390,6 +417,8 @@ export type FakeApiOptions = {
   searchHits?: SearchHitDto[]
   /** Built explorers by id (ADR-0015). */
   explorers?: ExplorerDto[]
+  /** PDF ingest jobs (ADR-0018). Extracting sets a job `extracting`; tests move it on. */
+  ingestJobs?: IngestJobDto[]
   onPostTurn?: (
     threadId: string,
     body: TurnRequest,
@@ -410,6 +439,7 @@ export type FakeApi = {
   directories: Map<string, ListDto>
   searchHits: SearchHitDto[]
   explorers: Map<string, ExplorerDto>
+  ingestJobs: IngestJobDto[]
   calls: RecordedCall[]
   onPostTurn?: FakeApiOptions['onPostTurn']
   onAttachTurn?: FakeApiOptions['onAttachTurn']
@@ -436,6 +466,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   const directories = new Map<string, ListDto>(Object.entries(options.directories ?? {}))
   const searchHits = [...(options.searchHits ?? [])]
   const explorers = new Map<string, ExplorerDto>((options.explorers ?? []).map((e) => [e.id, e]))
+  const ingestJobs = (options.ingestJobs ?? []).map((j) => ({ ...j }))
   const calls: RecordedCall[] = []
 
   let nextThreadSeq = threads.length + 1
@@ -453,6 +484,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     directories,
     searchHits,
     explorers,
+    ingestJobs,
     calls,
     onPostTurn: options.onPostTurn,
     onAttachTurn: options.onAttachTurn,
@@ -510,6 +542,60 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     const { searchParams } = url
     let pathname = url.pathname
 
+    const ingest = /^\/api\/ingest(?:\/([^/]+))?(?:\/([a-z]+))?$/.exec(pathname)
+    if (ingest) {
+      const id = decodeURIComponent(ingest[1] ?? '')
+      const what = ingest[2]
+      if (!id && method === 'GET') return jsonResponse([...state.ingestJobs])
+      const index = state.ingestJobs.findIndex((j) => j.id === id)
+      const job = state.ingestJobs[index]
+      if (!job) return jsonResponse({ error: `Unknown job: ${id}` }, 404)
+      if (!what && method === 'GET') return jsonResponse({ ...job })
+      if (!what && method === 'DELETE') {
+        state.ingestJobs.splice(index, 1)
+        return jsonResponse({ ok: true })
+      }
+      if (what === 'extract' && method === 'POST') {
+        const req = body as IngestExtractRequest
+        const total = req.chapters.reduce((n, c) => n + c.last - c.first + 1, 0)
+        Object.assign(job, {
+          status: 'extracting',
+          chapters: req.chapters,
+          agent: req.agent,
+          error: null,
+          progress: { phase: 'pages', done: 0, total },
+        })
+        return jsonResponse({ ...job }, 202)
+      }
+      if (what === 'cancel' && method === 'POST') {
+        Object.assign(job, { status: 'failed', error: 'Cancelled', progress: null })
+        return jsonResponse({ ...job })
+      }
+      if (what === 'add' && method === 'POST') {
+        const req = body as IngestAddRequest
+        let notebookId = req.notebookId ?? 'default'
+        if (req.notebookName) {
+          notebookId = req.notebookName.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+          state.notebooks.unshift(makeNotebook({ id: notebookId, name: req.notebookName }))
+        }
+        state.ingestJobs.splice(index, 1)
+        const result: IngestAddResult = job.target
+          ? {
+              notebookId: job.target.notebookId ?? 'default',
+              bookId: job.target.book,
+              chapters: [`ch${job.target.chapter}`],
+              flags: 0,
+            }
+          : {
+              notebookId,
+              bookId: req.bookId,
+              chapters: (job.extracted ?? []).map((c) => `ch${c.number}`),
+              flags: job.summary?.flags ?? 0,
+            }
+        return jsonResponse(result, 201)
+      }
+    }
+
     if (pathname === '/api/notebooks' && method === 'GET') {
       return jsonResponse([...state.notebooks])
     }
@@ -561,6 +647,16 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       const [bookId = '', what, id = ''] = decodeURIComponent(
         pathname.slice('/api/books/'.length),
       ).split('/')
+      if (what === 'chapters' && pathname.endsWith('/reextract')) {
+        const number = id.replace(/^ch/, '')
+        const job = makeIngestJob({
+          id: `${bookId}-again`,
+          chapters: [{ number, title: `Chapter ${number}`, first: 1, last: 10 }],
+          target: { book: bookId, chapter: number, notebookId: nestedNotebook },
+        })
+        state.ingestJobs.unshift(job)
+        return jsonResponse(job, 201)
+      }
       const list = flags.get(bookId) ?? []
       if (what === 'flags') {
         const flag = list.find((f) => f.id === id)

@@ -1,0 +1,128 @@
+@layer features {
+  /* The chapters to extract: one block per chapter, divided by a line, no cards. */
+  .chapter-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .chapter-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .chapter-row {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 0 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .chapter-row-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .chapter-number {
+    flex: 0 0 3.2em;
+    text-align: center;
+  }
+
+  /* 16px keeps iOS from zooming into the field. */
+  @media (pointer: coarse) {
+    .chapter-number {
+      min-height: 40px;
+      font-size: 16px;
+    }
+  }
+
+  .chapter-title {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* 16px keeps iOS from zooming into the field. */
+  @media (pointer: coarse) {
+    .chapter-title {
+      min-height: 40px;
+      font-size: 16px;
+    }
+  }
+
+  .chapter-remove {
+    flex-shrink: 0;
+    color: var(--ink-2);
+  }
+
+  .chapter-pages {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .chapter-page {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .chapter-page-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .chapter-page-caption {
+    flex: 0 0 auto;
+    min-width: 2.6em;
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
+
+  .chapter-page-input {
+    flex: 1;
+    min-width: 0;
+    max-width: 6em;
+  }
+
+  /* 16px keeps iOS from zooming into the field. */
+  @media (pointer: coarse) {
+    .chapter-page-input {
+      min-height: 40px;
+      font-size: 16px;
+    }
+  }
+
+  /* A page's image at the size of a thumb: enough to see a chapter title or a blank page. */
+  .chapter-thumb {
+    display: block;
+    width: 100%;
+    max-width: 150px;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+  }
+
+  .chapter-thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #fff;
+  }
+
+  .chapter-thumb[data-empty] {
+    border-style: dashed;
+  }
+
+  .chapter-add {
+    align-self: flex-start;
+  }
+}
