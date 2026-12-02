@@ -32,6 +32,8 @@ export function useTurn(
   threadId: string | null,
   options?: {
     onSendStart?: () => void
+    /** Where a new thread goes once created; by default the Chat view opens it. */
+    onThreadCreated?: (threadId: string) => void
   },
 ) {
   const queryClient = useQueryClient()
@@ -45,6 +47,8 @@ export function useTurn(
   const turnThreadIdRef = useRef<string | null>(null)
   const onSendStartRef = useRef(options?.onSendStart)
   onSendStartRef.current = options?.onSendStart
+  const onThreadCreatedRef = useRef(options?.onThreadCreated)
+  onThreadCreatedRef.current = options?.onThreadCreated
 
   const detach = useCallback(() => {
     const prevTurnThreadId = turnThreadIdRef.current
@@ -238,7 +242,9 @@ export function useTurn(
               created,
               ...(prev ?? []).filter((t) => t.id !== created.id),
             ])
-            navigate({ view: 'chat', threadId: created.id }, { replace: true })
+            const onCreated = onThreadCreatedRef.current
+            if (onCreated) onCreated(created.id)
+            else navigate({ view: 'chat', threadId: created.id }, { replace: true })
           }
           await streamTurn(
             activeThreadId,

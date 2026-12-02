@@ -4,6 +4,7 @@ import '../styles/primitives.css'
 import '../styles/markdown.css'
 import '../styles/syntax.css'
 import { afterEach, beforeEach } from 'vitest'
+import { resetCompanionStore } from '../state/companion.ts'
 import { resetConfirmStore } from '../state/confirm.ts'
 import { resetDialogsStore } from '../state/dialogs.ts'
 import { resetDraftStore } from '../state/draft.ts'
@@ -26,6 +27,7 @@ beforeEach(() => {
   resetDialogsStore()
   resetConfirmStore()
   resetDraftStore()
+  resetCompanionStore()
   delete document.documentElement.dataset.theme
 })
 
@@ -36,4 +38,5 @@ afterEach(() => {
   resetDialogsStore()
   resetConfirmStore()
   resetDraftStore()
+  resetCompanionStore()
 })

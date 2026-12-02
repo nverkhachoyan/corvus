@@ -2,7 +2,6 @@ import type { BookChapterDto } from '@corvus/shared'
 import { describe, expect, it } from 'vitest'
 import {
   anchorSection,
-  bookProgressId,
   bookTarget,
   chapterLabel,
   figurePath,
@@ -239,7 +238,6 @@ describe('paths and labels', () => {
       title: 'Appendix A: Creating Libraries',
     })
     expect(chapterLabel('Core Concepts')).toEqual({ number: null, title: 'Core Concepts' })
-    expect(bookProgressId('b', 'ch06')).toBe('book:b:ch06')
   })
 
   it('finds the section holding an anchor', () => {

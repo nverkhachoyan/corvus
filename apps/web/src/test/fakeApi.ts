@@ -1,5 +1,6 @@
 import type {
   AddSourceRequest,
+  AnnotationDto,
   ArtifactDto,
   ArtifactSummaryDto,
   AsideDto,
@@ -7,6 +8,7 @@ import type {
   BlockAnswerDto,
   BookDto,
   BookFlagDto,
+  CreateAnnotationRequest,
   CreateAsideRequest,
   CreateAsideResponse,
   CreateNotebookRequest,
@@ -21,6 +23,8 @@ import type {
   NotebookDto,
   ProviderDto,
   QuizPayload,
+  ReadingProgressDto,
+  SaveProgressRequest,
   SearchHitDto,
   SourceDto,
   StatusDto,
@@ -29,6 +33,7 @@ import type {
   ThreadDto,
   TurnRequest,
   TurnStreamEvent,
+  UpdateAnnotationRequest,
   UpdateNotebookRequest,
   UpdateThreadRequest,
   UploadSourceRequest,
@@ -412,6 +417,10 @@ export type FakeApiOptions = {
   books?: Record<string, BookDto>
   /** Asides by book id; the fake ignores `?chapter=`. */
   asides?: Record<string, AsideDto[]>
+  /** The learner's tags and notes (M16). */
+  annotations?: AnnotationDto[]
+  /** Reading progress by book id (M16). */
+  progress?: Record<string, ReadingProgressDto[]>
   /** PDF extraction flags by book id (ADR-0016); the fake ignores `?chapter=`. */
   flags?: Record<string, BookFlagDto[]>
   /** What the agent answers when asked to redo a block, by block id. */
@@ -443,6 +452,8 @@ export type FakeApi = {
   searchHits: SearchHitDto[]
   explorers: Map<string, ExplorerDto>
   ingestJobs: IngestJobDto[]
+  annotations: AnnotationDto[]
+  progress: Map<string, ReadingProgressDto[]>
   calls: RecordedCall[]
   onPostTurn?: FakeApiOptions['onPostTurn']
   onAttachTurn?: FakeApiOptions['onAttachTurn']
@@ -470,7 +481,10 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   const searchHits = [...(options.searchHits ?? [])]
   const explorers = new Map<string, ExplorerDto>((options.explorers ?? []).map((e) => [e.id, e]))
   const ingestJobs = (options.ingestJobs ?? []).map((j) => ({ ...j }))
+  const annotations = (options.annotations ?? []).map((a) => ({ ...a }))
+  const progress = new Map<string, ReadingProgressDto[]>(Object.entries(options.progress ?? {}))
   const calls: RecordedCall[] = []
+  let nextAnnotationSeq = annotations.length + 1
 
   let nextThreadSeq = threads.length + 1
   let nextAttemptSeq = 1
@@ -488,6 +502,8 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     searchHits,
     explorers,
     ingestJobs,
+    annotations,
+    progress,
     calls,
     onPostTurn: options.onPostTurn,
     onAttachTurn: options.onAttachTurn,
@@ -771,6 +787,90 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         }
         for (const f of list) if (f.block === id && f.status === 'open') f.status = 'fixed'
         return jsonResponse({ blockIds: [id] })
+      }
+    }
+
+    if (pathname === '/api/annotations/tags' && method === 'GET') {
+      const counts = new Map<string, number>()
+      for (const a of state.annotations)
+        for (const t of a.tags) counts.set(t, (counts.get(t) ?? 0) + 1)
+      return jsonResponse(
+        [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count),
+      )
+    }
+    if (pathname === '/api/annotations' && method === 'GET') {
+      const source = searchParams.get('source')
+      const chapter = searchParams.get('chapter')
+      const tag = searchParams.get('tag')
+      return jsonResponse(
+        state.annotations.filter(
+          (a) =>
+            (!source || a.sourceId === source) &&
+            (!chapter || a.path.startsWith(`${chapter}/`)) &&
+            (!tag || a.tags.includes(tag)),
+        ),
+      )
+    }
+    if (pathname === '/api/annotations' && method === 'POST') {
+      const req = body as CreateAnnotationRequest
+      const file = [...state.files.values()].find(
+        (f) => f.sourceId === req.sourceId && f.text.includes(`<!-- b:${req.block.slice(1)} -->`),
+      )
+      if (!file) return jsonResponse({ error: `No block ${req.block}` }, 400)
+      const at = new Date(Date.UTC(2026, 11, 1, 0, nextAnnotationSeq)).toISOString()
+      const created: AnnotationDto = {
+        id: `ann${nextAnnotationSeq++}`,
+        sourceId: req.sourceId,
+        path: file.path,
+        block: req.block,
+        quote: req.quote ?? null,
+        tags: req.tags ?? [],
+        note: req.note ?? '',
+        createdAt: at,
+        updatedAt: at,
+        stale: false,
+      }
+      state.annotations.push(created)
+      return jsonResponse(created, 201)
+    }
+    const annotationMatch = /^\/api\/annotations\/([^/]+)$/.exec(pathname)
+    if (annotationMatch) {
+      const index = state.annotations.findIndex((a) => a.id === annotationMatch[1])
+      const found = state.annotations[index]
+      if (!found) return jsonResponse({ error: 'Unknown annotation' }, 404)
+      if (method === 'DELETE') {
+        state.annotations.splice(index, 1)
+        return jsonResponse({ ok: true })
+      }
+      if (method === 'PATCH') {
+        const patch = body as UpdateAnnotationRequest
+        const updated = { ...found, ...patch }
+        state.annotations[index] = updated
+        return jsonResponse(updated)
+      }
+    }
+
+    const progressMatch = /^\/api\/books\/([^/]+)\/progress(?:\/([^/]+))?$/.exec(pathname)
+    if (progressMatch) {
+      const bookId = decodeURIComponent(progressMatch[1] ?? '')
+      const list = state.progress.get(bookId) ?? []
+      if (method === 'GET') return jsonResponse(list)
+      const chapter = decodeURIComponent(progressMatch[2] ?? '')
+      if (method === 'PUT' && chapter) {
+        const req = body as SaveProgressRequest
+        const current = list.find((p) => p.chapter === chapter)
+        const scroll = { ...(current?.scroll ?? {}) }
+        if (req.scrollY !== undefined) scroll[req.file] = Math.round(req.scrollY)
+        const saved: ReadingProgressDto = {
+          chapter,
+          lastFile: req.file,
+          block: req.block === undefined ? (current?.block ?? null) : req.block,
+          opened: [...new Set([...(current?.opened ?? []), req.file])],
+          scroll,
+          updatedAt: new Date().toISOString(),
+        }
+        state.progress.set(bookId, [saved, ...list.filter((p) => p.chapter !== chapter)])
+        return jsonResponse(saved)
       }
     }
 

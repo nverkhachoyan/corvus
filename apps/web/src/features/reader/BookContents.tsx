@@ -1,7 +1,7 @@
 import type { BookChapterDto, BookDto } from '@corvus/shared'
 import { Check } from 'lucide-react'
 import { useMemo } from 'react'
-import { useAsides, useBookFlags } from '../../api/books.ts'
+import { useAsides, useBookFlags, useBookProgress } from '../../api/books.ts'
 import { bookFigureUrl } from '../../api/client.ts'
 import { useFile } from '../../api/files.ts'
 import { useReextractChapter } from '../../api/ingest.ts'
@@ -9,9 +9,8 @@ import { formatRoute, navigate, useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { AsideList } from './Aside.tsx'
-import { bookProgressId, chapterLabel, frontParts, sectionSlug } from './book.logic.ts'
+import { chapterLabel, frontParts, sectionSlug } from './book.logic.ts'
 import { openFlagCounts, pageFlags, reasonSentence } from './flags.logic.ts'
-import { loadProgress } from './progress.ts'
 import { pagesLabel } from './reader.logic.ts'
 import { useBookMarkdown } from './useBookMarkdown.ts'
 
@@ -34,13 +33,10 @@ export function BookContents({
       { view: 'book', bookId: book.id, chapter: chapter.id, section: sectionSlug(file), at: null },
       notebookId,
     )
-  const progress = useMemo(
-    () => loadProgress(bookProgressId(book.id, chapter.id)),
-    [book.id, chapter.id],
-  )
-  const resume = chapter.sections.find((s) => s.file === progress.lastFile) ?? null
+  const progress = useBookProgress(book.id).data?.find((p) => p.chapter === chapter.id)
+  const resume = chapter.sections.find((s) => s.file === progress?.lastFile) ?? null
   const first = chapter.sections[0]
-  const opened = new Set(progress.opened)
+  const opened = new Set(progress?.opened ?? [])
 
   const front = useFile(`${book.id}:${chapter.front}`).data?.text
   const parts = useMemo(() => (front === undefined ? null : frontParts(front)), [front])

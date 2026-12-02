@@ -4,12 +4,13 @@ import type { MessageDto } from '@corvus/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { useThreadDetail, useThreads } from '../../api/threads.ts'
-import { useDraftStore } from '../../state/draft.ts'
+import { type ChatContext, useDraftStore } from '../../state/draft.ts'
 import { useRoute } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { AnswerCard } from './AssistantMessage.tsx'
 import { ChatEmpty } from './ChatEmpty.tsx'
 import { Composer } from './Composer.tsx'
+import { contextPrompt, mergeContext } from './context.logic.ts'
 import {
   answerKeys,
   hasLiveTurnDraft,
@@ -33,9 +34,17 @@ function previousUserPrompt(messages: readonly MessageDto[], index: number): str
   return null
 }
 
-export function ChatView() {
+/**
+ * A chat: the Chat view's, from the route, or `embedded` in the Reader's side panel (M16), which
+ * keeps its own thread and is told when a new one is created.
+ */
+export function ChatView({
+  embedded,
+}: {
+  embedded?: { threadId: string | null; onThreadCreated: (threadId: string) => void }
+}) {
   const route = useRoute()
-  const threadId = route.view === 'chat' ? route.threadId : null
+  const threadId = embedded ? embedded.threadId : route.view === 'chat' ? route.threadId : null
 
   const statusQuery = useStatus()
   const threadsQuery = useThreads()
@@ -65,7 +74,11 @@ export function ChatView() {
   const [composerDraft, setComposerDraft] = useState<{ id: number; text: string } | null>(null)
   const scrollOnSendRef = useRef<() => void>(() => {})
 
-  const turn = useTurn(threadId, { onSendStart: () => scrollOnSendRef.current() })
+  const [context, setContext] = useState<ChatContext[]>([])
+  const turn = useTurn(threadId, {
+    onSendStart: () => scrollOnSendRef.current(),
+    onThreadCreated: embedded?.onThreadCreated,
+  })
   const modelSelection = useModelSelection({
     providers,
     threadId,
@@ -117,6 +130,14 @@ export function ChatView() {
       turn.send,
     ],
   )
+  // The composer's question goes with its passages, which then clear.
+  const sendWithContext = useCallback(
+    (text: string) => {
+      setContext([])
+      return handleSend(contextPrompt(context, text))
+    },
+    [handleSend, context],
+  )
 
   const handleEditPrompt = useCallback((text: string) => {
     setComposerDraft({ id: Date.now(), text })
@@ -128,8 +149,12 @@ export function ChatView() {
     if (!draft || loading || consumedDraftIdRef.current === draft.id) return
     consumedDraftIdRef.current = draft.id
     consumeDraft()
-    if (draft.send && !turn.isBusy()) void handleSend(draft.text)
-    else setComposerDraft({ id: draft.id, text: draft.text })
+    if (draft.send && !turn.isBusy()) {
+      void handleSend(contextPrompt(draft.context, draft.text))
+    } else {
+      setContext((prev) => mergeContext(prev, draft.context))
+      setComposerDraft({ id: draft.id, text: draft.text })
+    }
   }, [draft, loading, handleSend, consumeDraft, turn.isBusy])
 
   const hasLiveDraft = hasLiveTurnDraft(turn.state)
@@ -232,9 +257,11 @@ export function ChatView() {
         onSelectModel={modelSelection.selectModel}
         onSelectEffort={modelSelection.selectEffort}
         onToggleFastMode={modelSelection.toggleFastMode}
-        onSend={handleSend}
+        onSend={(text) => void sendWithContext(text)}
         onStop={turn.stop}
         draft={composerDraft}
+        context={context}
+        onRemoveContext={(index) => setContext((prev) => prev.filter((_, i) => i !== index))}
       />
     </section>
   )

@@ -31,6 +31,75 @@
     box-shadow: 0 0 0 3px var(--primary-soft);
   }
 
+  /* Passages from the Reader that go with the next question (M16). */
+  .composer-context {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .composer-chip {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 4px;
+    max-width: 100%;
+    padding: 3px 4px 3px 9px;
+    border: 1px solid var(--primary-line);
+    border-radius: var(--radius-md);
+    background: var(--primary-soft);
+    font-size: var(--text-sm);
+  }
+
+  .composer-chip-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .composer-chip-label {
+    color: var(--primary);
+    font-weight: 500;
+  }
+
+  .composer-chip-quote {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--ink-2);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .composer-chip-remove {
+    display: inline-grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .composer-chip-remove {
+      width: 36px;
+      height: 36px;
+    }
+  }
+
+  @media (hover: hover) {
+    .composer-chip-remove:hover {
+      color: var(--ink);
+      background: var(--surface-2);
+    }
+  }
+
   .composer-textarea {
     width: 100%;
     resize: none;

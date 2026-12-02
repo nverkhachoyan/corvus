@@ -12,7 +12,7 @@ import type { ThemePreference } from '../lib/theme.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { sendToChat } from '../state/draft.ts'
 import { useLayoutStore } from '../state/layout.ts'
-import { getRoute, hasLibraryPanel, navigate } from '../state/route.ts'
+import { getRoute, hasSidePanel, navigate } from '../state/route.ts'
 
 type DialogHostProps = {
   theme: ThemePreference
@@ -100,7 +100,7 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
           useLayoutStore.getState().closeRail()
         }}
         onTogglePanel={() => {
-          if (hasLibraryPanel(getRoute())) {
+          if (hasSidePanel(getRoute())) {
             const layout = useLayoutStore.getState()
             layout.showPanel(!layout.panelOpen)
           }

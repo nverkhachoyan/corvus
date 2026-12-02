@@ -1,4 +1,4 @@
-import type { CreateAsideRequest } from '@corvus/shared'
+import type { CreateAsideRequest, ReadingProgressDto, SaveProgressRequest } from '@corvus/shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
 import {
@@ -9,6 +9,8 @@ import {
   getAsides,
   getBook,
   getBookFlags,
+  getBookProgress,
+  saveBookProgress,
   setBookFlagStatus,
 } from './client.ts'
 import { queryKeys } from './keys.ts'
@@ -32,6 +34,58 @@ export function useAsides(bookId: string, chapter: string) {
     queryFn: ({ signal }) => getAsides(notebookId, bookId, chapter, signal),
     enabled: notebookId !== '',
     staleTime: 30_000,
+  })
+}
+
+/** Where the learner is in each chapter of a book, kept on the server (M16). */
+export function useBookProgress(bookId: string) {
+  const notebookId = useNotebookId()
+  return useQuery({
+    queryKey: queryKeys.progress(notebookId, bookId),
+    queryFn: ({ signal }) => getBookProgress(notebookId, bookId, signal),
+    enabled: notebookId !== '',
+    staleTime: 60_000,
+  })
+}
+
+/**
+ * Saves a visit or a scroll. The cached progress changes at once, so the Reader never waits for
+ * the server; the server's answer replaces it.
+ */
+export function useSaveProgress(bookId: string) {
+  const notebookId = useNotebookId()
+  const queryClient = useQueryClient()
+  const key = queryKeys.progress(notebookId, bookId)
+  return useMutation({
+    mutationFn: ({ chapter, body }: { chapter: string; body: SaveProgressRequest }) =>
+      saveBookProgress(notebookId, bookId, chapter, body),
+    onMutate: ({ chapter, body }) => {
+      // Until the saved progress has loaded, leave the cache alone: filling it would hide it.
+      queryClient.setQueryData<ReadingProgressDto[]>(key, (old) => {
+        if (!old) return old
+        const list = old
+        const current = list.find((p) => p.chapter === chapter)
+        const next: ReadingProgressDto = {
+          chapter,
+          lastFile: body.file,
+          block: body.block === undefined ? (current?.block ?? null) : body.block,
+          opened: current?.opened.includes(body.file)
+            ? current.opened
+            : [...(current?.opened ?? []), body.file],
+          scroll:
+            body.scrollY === undefined
+              ? (current?.scroll ?? {})
+              : { ...current?.scroll, [body.file]: Math.round(body.scrollY) },
+          updatedAt: new Date().toISOString(),
+        }
+        return [next, ...list.filter((p) => p.chapter !== chapter)]
+      })
+    },
+    onSuccess: (saved) => {
+      queryClient.setQueryData<ReadingProgressDto[]>(key, (old) =>
+        old ? [saved, ...old.filter((p) => p.chapter !== saved.chapter)] : old,
+      )
+    },
   })
 }
 

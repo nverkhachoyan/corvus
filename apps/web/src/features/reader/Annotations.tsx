@@ -1,0 +1,266 @@
+import './annotation.css'
+import type { AnnotationDto } from '@corvus/shared'
+import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useCreateAnnotation,
+  useDeleteAnnotation,
+  useUpdateAnnotation,
+} from '../../api/annotations.ts'
+import { Markdown } from '../../ui/Markdown.tsx'
+import { PRESET_TAGS, quoteSpan, saveStep, typedTag } from './annotate.logic.ts'
+
+/** The mark being edited: on a block, maybe on words in it, maybe an existing one. */
+export type AnnotationEdit = { block: string; quote: string | null; id: string | null }
+
+const HIGHLIGHT = 'corvus-annotation'
+
+/**
+ * Marks the section's annotated blocks (`data-annotated`) and softly highlights the words a mark
+ * was made on, with the CSS Custom Highlight API where the browser has it.
+ */
+export function useAnnotationMarks(
+  bodyRef: RefObject<HTMLElement | null>,
+  byBlock: ReadonlyMap<string, readonly AnnotationDto[]>,
+): void {
+  useLayoutEffect(() => {
+    const body = bodyRef.current
+    if (!body) return
+    const ranges: Range[] = []
+    for (const el of body.querySelectorAll<HTMLElement>('[data-block]')) {
+      const marks = byBlock.get(el.dataset.block ?? '')
+      if (!marks) {
+        el.removeAttribute('data-annotated')
+        continue
+      }
+      el.dataset.annotated = 'true'
+      const texts: Text[] = []
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node instanceof Text) texts.push(node)
+      }
+      for (const mark of marks) {
+        const span = mark.quote
+          ? quoteSpan(
+              texts.map((t) => t.data),
+              mark.quote,
+            )
+          : null
+        const start = span ? texts[span.start.piece] : undefined
+        const end = span ? texts[span.end.piece] : undefined
+        if (!span || !start || !end) continue
+        const range = document.createRange()
+        range.setStart(start, span.start.offset)
+        range.setEnd(end, span.end.offset)
+        ranges.push(range)
+      }
+    }
+    if (!('highlights' in CSS)) return
+    CSS.highlights.set(HIGHLIGHT, new Highlight(...ranges))
+    return () => {
+      CSS.highlights.delete(HIGHLIGHT)
+    }
+  })
+}
+
+/** A block's marks, under it: tags as chips that open the editor, and the note. */
+export function AnnotationList({
+  marks,
+  onEdit,
+}: {
+  marks: readonly AnnotationDto[]
+  onEdit: (edit: AnnotationEdit) => void
+}) {
+  return (
+    <ul className="annotations" aria-label="Your notes on this paragraph">
+      {marks.map((mark) => (
+        <li key={mark.id} className="annotation">
+          <button
+            type="button"
+            className="annotation-head"
+            aria-label={`Edit your note${mark.tags.length ? ` (${mark.tags.map((t) => `#${t}`).join(' ')})` : ''}`}
+            onClick={() => onEdit({ block: mark.block, quote: mark.quote, id: mark.id })}
+          >
+            {mark.tags.map((t) => (
+              <span key={t} className="annotation-chip">
+                #{t}
+              </span>
+            ))}
+            {mark.tags.length === 0 && <span className="annotation-chip">note</span>}
+            {mark.quote && <span className="annotation-quote">“{mark.quote}”</span>}
+            {mark.stale && <span className="annotation-stale">passage changed</span>}
+          </button>
+          {mark.note && (
+            <Markdown
+              className="annotation-note"
+              content={mark.note}
+              sourceIds={[]}
+              activeRef={null}
+              onSelectRef={() => {}}
+            />
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * Tags and a note on a block, under it: one tap for a preset tag, a typed tag, a short Markdown
+ * note. Saving a mark with neither removes it.
+ */
+export function AnnotationEditor({
+  bookId,
+  edit,
+  existing,
+  onClose,
+}: {
+  bookId: string
+  edit: AnnotationEdit
+  existing: AnnotationDto | null
+  onClose: () => void
+}) {
+  const [tags, setTags] = useState<string[]>(existing?.tags ?? [])
+  const [typed, setTyped] = useState('')
+  const [note, setNote] = useState(existing?.note ?? '')
+  const [error, setError] = useState<string | null>(null)
+  const create = useCreateAnnotation()
+  const update = useUpdateAnnotation()
+  const remove = useDeleteAnnotation()
+  const busy = create.isPending || update.isPending || remove.isPending
+  const noteId = useId()
+  const firstRef = useRef<HTMLButtonElement | null>(null)
+  const quote = existing?.quote ?? edit.quote
+  const shown = [
+    ...PRESET_TAGS,
+    ...tags.filter((t) => !(PRESET_TAGS as readonly string[]).includes(t)),
+  ]
+
+  useEffect(() => {
+    firstRef.current?.focus({ preventScroll: true })
+  }, [])
+
+  function toggle(tag: string): void {
+    setTags((current) =>
+      current.includes(tag) ? current.filter((t) => t !== tag) : [...current, tag],
+    )
+  }
+
+  function addTyped(): void {
+    const tag = typedTag(typed)
+    if (tag && !tags.includes(tag)) setTags([...tags, tag])
+    setTyped('')
+  }
+
+  async function save(): Promise<void> {
+    const pending = typedTag(typed)
+    const all = pending && !tags.includes(pending) ? [...tags, pending] : tags
+    const step = saveStep(existing, all, note)
+    setError(null)
+    try {
+      if (step.kind === 'create') {
+        await create.mutateAsync({ sourceId: bookId, block: edit.block, quote, tags: all, note })
+      } else if (step.kind === 'update') {
+        await update.mutateAsync({ id: step.id, body: { tags: all, note } })
+      } else if (step.kind === 'delete') {
+        await remove.mutateAsync(step.id)
+      }
+      onClose()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Couldn’t save your note')
+    }
+  }
+
+  async function removeMark(): Promise<void> {
+    if (!existing) return
+    setError(null)
+    try {
+      await remove.mutateAsync(existing.id)
+      onClose()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Couldn’t remove your note')
+    }
+  }
+
+  return (
+    <form
+      className="annotation-editor"
+      aria-label="Tag or note this paragraph"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void save()
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation()
+          onClose()
+        }
+      }}
+    >
+      {quote && <p className="annotation-quote">“{quote}”</p>}
+      <fieldset className="annotation-tags">
+        <legend className="sr-only">Tags</legend>
+        {shown.map((tag, i) => (
+          <button
+            key={tag}
+            ref={i === 0 ? firstRef : undefined}
+            type="button"
+            className="annotation-tag"
+            aria-pressed={tags.includes(tag)}
+            onClick={() => toggle(tag)}
+          >
+            #{tag}
+          </button>
+        ))}
+        <input
+          className="input annotation-typed"
+          aria-label="Add a tag"
+          placeholder="Add a tag"
+          value={typed}
+          maxLength={40}
+          onChange={(event) => setTyped(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              addTyped()
+            }
+          }}
+        />
+      </fieldset>
+      <label className="sr-only" htmlFor={noteId}>
+        Note
+      </label>
+      <textarea
+        id={noteId}
+        className="input annotation-note-input"
+        placeholder="A note, if you like (Markdown)"
+        rows={2}
+        maxLength={4000}
+        value={note}
+        onChange={(event) => setNote(event.target.value)}
+      />
+      {error && (
+        <p className="annotation-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="annotation-editor-actions">
+        {existing && (
+          <button
+            type="button"
+            className="btn btn--ghost annotation-remove"
+            disabled={busy}
+            onClick={() => void removeMark()}
+          >
+            Remove
+          </button>
+        )}
+        <button type="button" className="btn btn--ghost" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="submit" className="btn btn--primary" disabled={busy}>
+          Save
+        </button>
+      </div>
+    </form>
+  )
+}

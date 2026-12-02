@@ -20,6 +20,11 @@ export const queryKeys = {
   asideLists: ['asides'] as const,
   asides: (notebookId: string, bookId: string, chapter: string) =>
     ['asides', notebookId, bookId, chapter] as const,
+  annotationLists: ['annotations'] as const,
+  annotations: (notebookId: string, query: Record<string, string | undefined>) =>
+    ['annotations', notebookId, query] as const,
+  tags: (notebookId: string) => ['annotations', notebookId, 'tags'] as const,
+  progress: (notebookId: string, bookId: string) => ['progress', notebookId, bookId] as const,
   bookFlags: (notebookId: string, bookId: string, chapter: string) =>
     ['bookFlags', notebookId, bookId, chapter] as const,
   // PDF ingest jobs belong to the server, not a notebook (ADR-0018).

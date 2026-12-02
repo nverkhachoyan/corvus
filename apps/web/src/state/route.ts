@@ -116,9 +116,12 @@ export function formatRoute(route: Route, notebookId: string): string {
   return `${base}/chat`
 }
 
-/** The Library panel sits beside Chat and Review, not the Sources page, the Reader or a PDF. */
-export function hasLibraryPanel(route: Route): boolean {
-  return route.view === 'chat' || route.view === 'review'
+/**
+ * The right panel sits beside Chat and Review (the Library) and the Reader (the study panel:
+ * chat, notes and the Library, M16), not the Sources page or a PDF in the making.
+ */
+export function hasSidePanel(route: Route): boolean {
+  return route.view === 'chat' || route.view === 'review' || route.view === 'book'
 }
 
 let router: AppRouter | null = null

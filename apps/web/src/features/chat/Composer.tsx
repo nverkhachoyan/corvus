@@ -4,9 +4,10 @@ import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
 import { Switch } from '@base-ui/react/switch'
 import type { ProviderDto } from '@corvus/shared'
-import { ArrowUp, ChevronDown, Square, Zap } from 'lucide-react'
+import { ArrowUp, ChevronDown, Square, X, Zap } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import { modelDisplayName, resolveProvider } from '../../lib/prefs.ts'
+import type { ChatContext } from '../../state/draft.ts'
 import { Hint } from '../../ui/Hint.tsx'
 
 type ComposerProps = {
@@ -26,6 +27,9 @@ type ComposerProps = {
   onStop: () => void
   /** Text to place in the composer for editing; a new `id` replaces what is there. */
   draft?: { id: number; text: string } | null
+  /** Passages that go with the next question, as chips above the text (M16). */
+  context?: readonly ChatContext[]
+  onRemoveContext?: (index: number) => void
 }
 
 type Choice = { value: string; label: string; note?: string }
@@ -101,7 +105,14 @@ function ModelPicker({
   onToggleFastMode,
 }: Omit<
   ComposerProps,
-  'streaming' | 'statusLoaded' | 'statusError' | 'onSend' | 'onStop' | 'draft'
+  | 'streaming'
+  | 'statusLoaded'
+  | 'statusError'
+  | 'onSend'
+  | 'onStop'
+  | 'draft'
+  | 'context'
+  | 'onRemoveContext'
 > & {
   disabled: boolean
 }) {
@@ -207,6 +218,8 @@ export function Composer({
   onSend,
   onStop,
   draft,
+  context = [],
+  onRemoveContext,
   ...pickerProps
 }: ComposerProps) {
   const [text, setText] = useState('')
@@ -221,7 +234,8 @@ export function Composer({
 
   useEffect(() => {
     if (!draft) return
-    setText(draft.text)
+    // A passage handed over without words keeps what was typed.
+    setText((current) => draft.text || current)
     requestAnimationFrame(() => {
       const el = textareaRef.current
       if (!el) return
@@ -270,6 +284,26 @@ export function Composer({
     <div className="composer-region">
       <div className="composer-inner">
         <form className="composer-box" onSubmit={handleSubmit}>
+          {context.length > 0 && (
+            <ul className="composer-context" aria-label="Passages with this question">
+              {context.map((c, i) => (
+                <li key={`${c.ref}|${c.quote ?? ''}`} className="composer-chip">
+                  <span className="composer-chip-text">
+                    <span className="composer-chip-label">{c.label}</span>
+                    {c.quote && <span className="composer-chip-quote">“{c.quote}”</span>}
+                  </span>
+                  <button
+                    type="button"
+                    className="composer-chip-remove"
+                    aria-label={`Remove ${c.label}`}
+                    onClick={() => onRemoveContext?.(i)}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <label className="sr-only" htmlFor="chat-composer-input">
             Ask Corvus about your study sources
           </label>

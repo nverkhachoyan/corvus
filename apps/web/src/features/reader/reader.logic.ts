@@ -39,54 +39,12 @@ export function sectionHeadings(markdown: string): SectionHeading[] {
   return headings
 }
 
-/** What the browser remembers of a reader's place in one chapter of a book. */
-export type ReadingProgress = {
-  lastFile: string | null
-  /** Sections opened at least once, in the order first opened. */
-  opened: string[]
-  /** Scroll offset per section, in pixels. */
-  scroll: Record<string, number>
-}
-
-export const EMPTY_PROGRESS: ReadingProgress = { lastFile: null, opened: [], scroll: {} }
-
-export function progressKey(progressId: string): string {
-  return `corvus.reader.${progressId}`
-}
-
-export function parseProgress(raw: string | null): ReadingProgress {
-  if (!raw) return EMPTY_PROGRESS
-  let value: unknown
-  try {
-    value = JSON.parse(raw)
-  } catch {
-    return EMPTY_PROGRESS
-  }
-  if (typeof value !== 'object' || value === null) return EMPTY_PROGRESS
-  const lastFile = 'lastFile' in value && typeof value.lastFile === 'string' ? value.lastFile : null
-  const opened =
-    'opened' in value && Array.isArray(value.opened)
-      ? value.opened.filter((f): f is string => typeof f === 'string')
-      : []
-  const scroll: Record<string, number> = {}
-  if ('scroll' in value && typeof value.scroll === 'object' && value.scroll !== null) {
-    for (const [file, y] of Object.entries(value.scroll)) {
-      if (typeof y === 'number' && Number.isFinite(y) && y >= 0) scroll[file] = y
-    }
-  }
-  return { lastFile, opened, scroll }
-}
-
-export function withVisit(progress: ReadingProgress, file: string): ReadingProgress {
-  return {
-    ...progress,
-    lastFile: file,
-    opened: progress.opened.includes(file) ? progress.opened : [...progress.opened, file],
-  }
-}
-
-export function withScroll(progress: ReadingProgress, file: string, y: number): ReadingProgress {
-  return { ...progress, scroll: { ...progress.scroll, [file]: Math.max(0, Math.round(y)) } }
+/** Of blocks in page order with their bottom edges, the first still showing below `top`. */
+export function topBlockId(
+  blocks: readonly { id: string; bottom: number }[],
+  top: number,
+): string | null {
+  return blocks.find((b) => b.bottom > top)?.id ?? null
 }
 
 /** Of the elements' starting lines, the one a cited range lands on: the last at or before it. */

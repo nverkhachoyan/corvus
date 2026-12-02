@@ -8,6 +8,7 @@ import { queryErrorMessage } from '../api/status.ts'
 import { ExplorerDialog } from '../features/library/ExplorerDialog.tsx'
 import { LibraryPanel } from '../features/library/LibraryPanel.tsx'
 import { SidePanel } from '../features/library/SidePanel.tsx'
+import { CompanionPanel, CompanionTabs } from '../features/reader/CompanionPanel.tsx'
 import { useResizableWidth } from '../lib/resize.ts'
 import { useMediaQuery } from '../lib/storage.ts'
 import { useTheme } from '../lib/theme.ts'
@@ -28,7 +29,7 @@ import {
 import {
   formatRoute,
   getRoute,
-  hasLibraryPanel,
+  hasSidePanel,
   leaveReview,
   navigate,
   useNotebookId,
@@ -169,7 +170,7 @@ export function Shell() {
     [deleteExplorerMutation.mutateAsync],
   )
 
-  const panelAvailable = hasLibraryPanel(route)
+  const panelAvailable = hasSidePanel(route)
   const panelVisible = panelAvailable && panelOpen
   const panelDocked = panelVisible && !drawerMode
   const measuredWidth = (selector: string) =>
@@ -232,6 +233,27 @@ export function Shell() {
       ? 'collapsed'
       : 'open'
 
+  const library = (
+    <LibraryPanel
+      artifacts={artifacts}
+      loading={artifactsQuery.isPending}
+      error={artifactsError}
+      activeArtifactId={route.view === 'review' ? route.artifactId : null}
+      onOpen={(artifactId) => navigate({ view: 'review', artifactId })}
+      onDelete={(a) => void handleDeleteArtifact(a)}
+      onOpenTool={(kind) => openGenerate(kind, '')}
+      onRetry={() => {
+        deleteArtifactMutation.reset()
+        deleteExplorerMutation.reset()
+        void artifactsQuery.refetch()
+        void explorersQuery.refetch()
+      }}
+      explorers={explorers}
+      onOpenExplorer={setOpenExplorerId}
+      onDeleteExplorer={(e) => void handleDeleteExplorer(e)}
+    />
+  )
+
   return (
     <div
       className="app-shell"
@@ -284,25 +306,13 @@ export function Shell() {
               resizeHandleProps={drawerMode ? undefined : panelResize.handleProps}
               resizing={panelResize.dragging}
               onHide={() => showPanel(false, true)}
+              study={route.view === 'book' ? { tabs: <CompanionTabs /> } : undefined}
             >
-              <LibraryPanel
-                artifacts={artifacts}
-                loading={artifactsQuery.isPending}
-                error={artifactsError}
-                activeArtifactId={route.view === 'review' ? route.artifactId : null}
-                onOpen={(artifactId) => navigate({ view: 'review', artifactId })}
-                onDelete={(a) => void handleDeleteArtifact(a)}
-                onOpenTool={(kind) => openGenerate(kind, '')}
-                onRetry={() => {
-                  deleteArtifactMutation.reset()
-                  deleteExplorerMutation.reset()
-                  void artifactsQuery.refetch()
-                  void explorersQuery.refetch()
-                }}
-                explorers={explorers}
-                onOpenExplorer={setOpenExplorerId}
-                onDeleteExplorer={(e) => void handleDeleteExplorer(e)}
-              />
+              {route.view === 'book' ? (
+                <CompanionPanel bookId={route.bookId} library={library} />
+              ) : (
+                library
+              )}
             </SidePanel>
           )}
         </div>

@@ -1,5 +1,6 @@
 import type {
   AddSourceRequest,
+  AnnotationDto,
   ApiError,
   ArtifactDto,
   ArtifactSummaryDto,
@@ -10,6 +11,7 @@ import type {
   BlockFixRequest,
   BookDto,
   BookFlagDto,
+  CreateAnnotationRequest,
   CreateAsideRequest,
   CreateAsideResponse,
   CreateNotebookRequest,
@@ -22,15 +24,19 @@ import type {
   ListDto,
   NotebookDto,
   ProviderDto,
+  ReadingProgressDto,
   Role,
+  SaveProgressRequest,
   SearchHitDto,
   SourceDto,
   StatusDto,
   SubmitAttemptRequest,
+  TagCountDto,
   ThreadDetailDto,
   ThreadDto,
   TurnRequest,
   TurnStreamEvent,
+  UpdateAnnotationRequest,
   UpdateNotebookRequest,
   UpdateThreadRequest,
   UploadSourceRequest,
@@ -190,6 +196,74 @@ export function createAside(
 
 export function deleteAside(id: string): Promise<void> {
   return requestVoid(`/api/asides/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export type AnnotationQuery = { source?: string; chapter?: string; tag?: string }
+
+export function listAnnotations(
+  notebookId: string,
+  query: AnnotationQuery,
+  signal?: AbortSignal,
+): Promise<AnnotationDto[]> {
+  const qs = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) if (value) qs.set(key, value)
+  return requestJson<AnnotationDto[]>(inNotebook(notebookId, `/annotations?${qs.toString()}`), {
+    signal,
+  })
+}
+
+export function listTags(notebookId: string, signal?: AbortSignal): Promise<TagCountDto[]> {
+  return requestJson<TagCountDto[]>(inNotebook(notebookId, '/annotations/tags'), { signal })
+}
+
+export function createAnnotation(
+  notebookId: string,
+  body: CreateAnnotationRequest,
+): Promise<AnnotationDto> {
+  return requestJson<AnnotationDto>(inNotebook(notebookId, '/annotations'), {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function updateAnnotation(
+  id: string,
+  body: UpdateAnnotationRequest,
+): Promise<AnnotationDto> {
+  return requestJson<AnnotationDto>(`/api/annotations/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
+export function deleteAnnotation(id: string): Promise<void> {
+  return requestVoid(`/api/annotations/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function getBookProgress(
+  notebookId: string,
+  bookId: string,
+  signal?: AbortSignal,
+): Promise<ReadingProgressDto[]> {
+  return requestJson<ReadingProgressDto[]>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/progress`),
+    { signal },
+  )
+}
+
+export function saveBookProgress(
+  notebookId: string,
+  bookId: string,
+  chapter: string,
+  body: SaveProgressRequest,
+): Promise<ReadingProgressDto> {
+  return requestJson<ReadingProgressDto>(
+    inNotebook(
+      notebookId,
+      `/books/${encodeURIComponent(bookId)}/progress/${encodeURIComponent(chapter)}`,
+    ),
+    { method: 'PUT', body: JSON.stringify(body), keepalive: true },
+  )
 }
 
 /** The URL of a figure in a book, by its path inside the book (`assets/ch06/figure-6-1.png`). */

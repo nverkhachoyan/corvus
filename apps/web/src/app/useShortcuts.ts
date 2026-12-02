@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { useLayoutStore } from '../state/layout.ts'
-import { getRoute, hasLibraryPanel, navigate } from '../state/route.ts'
+import { getRoute, hasSidePanel, navigate } from '../state/route.ts'
 import { isPanelDrawerViewport, isRailDrawerViewport } from './breakpoints.ts'
 import { escapeAction } from './shortcuts.logic.ts'
 
@@ -16,7 +16,7 @@ export function useShortcuts(): void {
 
       if (event.key === 'Escape') {
         const layout = useLayoutStore.getState()
-        const panelAvailable = hasLibraryPanel(getRoute())
+        const panelAvailable = hasSidePanel(getRoute())
         const inDialog =
           event.target instanceof Element &&
           event.target.closest('dialog, [role="dialog"], [role="alertdialog"]') !== null
@@ -48,7 +48,7 @@ export function useShortcuts(): void {
       }
 
       if ((event.metaKey || event.ctrlKey) && event.key === '\\') {
-        if (hasLibraryPanel(getRoute())) {
+        if (hasSidePanel(getRoute())) {
           event.preventDefault()
           const layout = useLayoutStore.getState()
           layout.showPanel(!layout.panelOpen)

@@ -1,0 +1,216 @@
+@layer features {
+  /* The learner's own marks (M16): a thin rule beside a tagged paragraph, the words a mark was
+     made on softly lit, and quiet chips under it. Unlike asides, these are the reader's words. */
+  .book-page-layout {
+    position: relative;
+  }
+
+  .book-body [data-annotated="true"] {
+    box-shadow: -10px 0 0 -8px var(--warning-line);
+  }
+
+  ::highlight(corvus-annotation) {
+    background-color: var(--warning-soft);
+    text-decoration: underline 2px var(--warning-line);
+    text-underline-offset: 3px;
+  }
+
+  .annotations {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: -0.4em 0 1em;
+    padding: 0;
+    list-style: none;
+  }
+
+  .annotation-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    max-width: 100%;
+    padding: 2px 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--text-md);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .annotation-head {
+      min-height: 40px;
+    }
+  }
+
+  @media (hover: hover) {
+    .annotation-head:hover .annotation-chip {
+      border-color: var(--warning);
+    }
+  }
+
+  .annotation-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--warning-line);
+    border-radius: var(--radius-pill);
+    background: var(--warning-soft);
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+
+  .annotation-quote {
+    min-width: 0;
+    color: var(--ink-3);
+    font-style: italic;
+    overflow-wrap: anywhere;
+  }
+
+  .annotation-stale {
+    color: var(--warning);
+    font-size: var(--text-sm);
+  }
+
+  .annotation-note {
+    padding-left: 10px;
+    border-left: 2px solid var(--warning-line);
+    color: var(--ink-2);
+    font-size: 15px;
+  }
+
+  .annotation-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: -0.3em 0 1.2em;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+
+  .annotation-editor .annotation-quote {
+    margin: 0;
+    font-size: var(--text-md);
+  }
+
+  .annotation-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .annotation-tag {
+    min-height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .annotation-tag {
+      min-height: 40px;
+    }
+  }
+
+  @media (hover: hover) {
+    .annotation-tag:hover {
+      color: var(--ink);
+    }
+  }
+
+  .annotation-tag[aria-pressed="true"] {
+    border-color: var(--warning-line);
+    background: var(--warning-soft);
+    color: var(--ink);
+  }
+
+  .annotation-typed {
+    flex: 1 1 8rem;
+    min-width: 0;
+    min-height: 28px;
+  }
+
+  .annotation-note-input {
+    resize: vertical;
+    font: inherit;
+    font-size: var(--text-md);
+  }
+
+  .annotation-error {
+    margin: 0;
+    color: var(--danger);
+    font-size: var(--text-md);
+  }
+
+  .annotation-editor-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .annotation-remove {
+    margin-right: auto;
+  }
+
+  /* The toolbar on the paragraph under the pointer, tapped, or holding a selection: just above
+     its top right corner, out of the words' way. */
+  .block-actions {
+    position: absolute;
+    right: 0;
+    z-index: 5;
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    box-shadow: var(--shadow-pop);
+    transform: translateY(calc(-100% - 2px));
+  }
+
+  .block-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 28px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--text-md);
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .block-action {
+      min-height: 40px;
+      padding: 0 10px;
+    }
+  }
+
+  @media (hover: hover) {
+    .block-action:hover {
+      background: var(--surface-2);
+      color: var(--ink);
+    }
+  }
+}

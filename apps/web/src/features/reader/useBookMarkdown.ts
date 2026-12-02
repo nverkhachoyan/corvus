@@ -1,5 +1,5 @@
 import type { AsideDto, BookChapterDto, BookDto, BookFlagDto } from '@corvus/shared'
-import { createElement, Fragment, useCallback, useMemo } from 'react'
+import { createElement, Fragment, type ReactNode, useCallback, useMemo } from 'react'
 import { bookFigureUrl } from '../../api/client.ts'
 import { useStatus } from '../../api/status.ts'
 import { navigate, useNotebookId } from '../../state/route.ts'
@@ -19,6 +19,9 @@ export function takePendingAnchor(): string | null {
   return anchor
 }
 
+/** The learner's own rows under blocks (M16): their marks, and the editor open on one. */
+export type StudyRows = { blocks: ReadonlySet<string>; render: (block: string) => ReactNode }
+
 /**
  * What the Markdown of one book file needs: the source ids its refs may name, where a clicked
  * ref goes (a book in the Reader, anything else in the citation sheet), and how its
@@ -35,6 +38,7 @@ export function useBookMarkdown(
   showNotes = false,
   text = '',
   onViewPage?: (page: number) => void,
+  study?: StudyRows,
 ) {
   const notebookId = useNotebookId()
   const sources = useStatus().data?.sources
@@ -79,6 +83,7 @@ export function useBookMarkdown(
         ...byBlock.keys(),
         ...(showNotes ? flagged.keys() : []),
         ...pdfPages.keys(),
+        ...(study?.blocks ?? []),
       ]),
       renderAsides: (block) => {
         const own = showNotes ? flagged.get(block) : undefined
@@ -86,6 +91,7 @@ export function useBookMarkdown(
         return createElement(
           Fragment,
           null,
+          study?.blocks.has(block) ? study.render(block) : null,
           own ? createElement(FlagRow, { block, flags: own }) : null,
           page !== undefined && onViewPage
             ? createElement(PagePeek, { page, onOpen: onViewPage })
@@ -119,6 +125,7 @@ export function useBookMarkdown(
       showNotes,
       pdfPages,
       onViewPage,
+      study,
       sourceIds,
       onCite,
       file,

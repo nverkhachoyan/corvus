@@ -1,0 +1,323 @@
+import type { AnnotationDto, BookDto, ReadingProgressDto } from '@corvus/shared'
+import { afterEach, describe, expect, it } from 'vitest'
+import { page } from 'vitest/browser'
+import { render } from 'vitest-browser-react'
+import { App } from '../../app/App.tsx'
+import {
+  createFakeApi,
+  createSseStream,
+  type FakeApi,
+  makeFile,
+  makeMessage,
+  makeSource,
+  sseResponse,
+} from '../../test/fakeApi.ts'
+
+const FILLER = Array.from(
+  { length: 30 },
+  (_, i) => `<!-- b:f${String(i).padStart(5, '0')} -->\nMore about tracks, part ${i + 1}.\n`,
+).join('\n')
+
+const DISKS = [
+  '<!-- source: ch06.pdf | full-pdf-page: 270 | book-page: 248 -->',
+  '',
+  '<!-- b:aaaaaa -->',
+  '## Disks',
+  '',
+  '<!-- b:bbbbbb -->',
+  'A platter has two surfaces and a seek time.',
+  '',
+  '<!-- source: ch06.pdf | full-pdf-page: 271 | book-page: 249 -->',
+  '',
+  '<!-- b:dddddd -->',
+  'Tracks hold sectors.',
+  '',
+  FILLER,
+].join('\n')
+
+const STRUCTURE = [
+  '<!-- b:eeeeee -->',
+  '## Structure',
+  '',
+  '<!-- b:ffffff -->',
+  'Block groups.',
+].join('\n')
+
+const BOOK: BookDto = {
+  id: 'sp',
+  title: 'System Programming in Linux',
+  author: '',
+  fromPdf: true,
+  chapters: [
+    {
+      id: 'ch06',
+      title: 'Chapter 6: Filesystems',
+      block: 'b111111',
+      pages: '247–250',
+      front: 'ch06/00-front.md',
+      sections: [
+        {
+          file: 'ch06/01-disks.md',
+          slug: 'disks',
+          title: 'Disks',
+          block: 'baaaaaa',
+          pages: '248–249',
+          anchors: [],
+        },
+        {
+          file: 'ch06/02-structure.md',
+          slug: 'structure',
+          title: 'Structure',
+          block: 'beeeeee',
+          pages: '250',
+          anchors: [],
+        },
+      ],
+    },
+  ],
+}
+
+function bookFile(path: string, text: string) {
+  return makeFile({ ref: `sp:${path}`, sourceId: 'sp', path, text })
+}
+
+function install(
+  options: {
+    annotations?: AnnotationDto[]
+    progress?: ReadingProgressDto[]
+    onPostTurn?: () => Response
+  } = {},
+): FakeApi {
+  const api = createFakeApi({
+    sources: [
+      makeSource(),
+      makeSource({
+        id: 'sp',
+        kind: 'book',
+        git: null,
+        files: 2,
+        watching: false,
+        book: { title: BOOK.title, chapters: [{ id: 'ch06', title: 'Chapter 6: Filesystems' }] },
+      }),
+    ],
+    books: { sp: BOOK },
+    annotations: options.annotations,
+    progress: options.progress ? { sp: options.progress } : undefined,
+    onPostTurn: options.onPostTurn,
+    files: {
+      'sp:ch06/01-disks.md': bookFile('ch06/01-disks.md', DISKS),
+      'sp:ch06/02-structure.md': bookFile('ch06/02-structure.md', STRUCTURE),
+    },
+  })
+  api.install()
+  return api
+}
+
+/** Selects words inside a paragraph, the way dragging over them would. */
+function selectWords(block: Element, words: string): void {
+  const text = block.firstChild
+  if (!(text instanceof Text)) throw new Error('No text to select')
+  const start = text.data.indexOf(words)
+  const range = document.createRange()
+  range.setStart(text, start)
+  range.setEnd(text, start + words.length)
+  const selection = document.getSelection()
+  selection?.removeAllRanges()
+  selection?.addRange(range)
+}
+
+const SECTION = '#/n/default/read/sp/ch06/disks'
+
+describe('The Reader as a study workspace', () => {
+  let api: FakeApi | null = null
+
+  afterEach(() => {
+    api?.restore()
+    api = null
+    document.getSelection()?.removeAllRanges()
+  })
+
+  it('asks about a paragraph in the chat beside the book and opens its answer’s ref there', async () => {
+    await page.viewport(1440, 900)
+    const sse = createSseStream()
+    let asked = ''
+    api = install({
+      onPostTurn: () => sseResponse(sse.stream),
+    })
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    const panel = screen.getByRole('complementary', { name: 'Study panel' })
+    await expect
+      .element(panel.getByRole('tab', { name: 'Chat' }))
+      .toHaveAttribute('aria-selected', 'true')
+
+    await screen.getByText('Tracks hold sectors.').hover()
+    const actions = screen.getByRole('toolbar', { name: 'Paragraph actions' })
+    await actions.getByRole('button', { name: 'Ask' }).click()
+
+    const chips = panel.getByRole('list', { name: 'Passages with this question' })
+    await expect.element(chips.getByText('Disks · p. 249 · ¶ bdddddd')).toBeVisible()
+    const input = panel.getByRole('textbox', { name: 'Ask Corvus about your study sources' })
+    await input.fill('Why sectors?')
+    await panel.getByRole('button', { name: 'Send message' }).click()
+
+    await expect.poll(() => api?.calls.find((c) => c.pathname.endsWith('/turn'))).toBeTruthy()
+    const turn = api.calls.find((c) => c.pathname.endsWith('/turn'))
+    if (turn?.body && typeof turn.body === 'object' && 'text' in turn.body) {
+      asked = String(turn.body.text)
+    }
+    expect(asked).toContain('About `sp:ch06/01-disks.md#bdddddd` (Disks · p. 249 · ¶ bdddddd):')
+    expect(asked).toContain('Why sectors?')
+    await expect.element(chips).not.toBeInTheDocument()
+    await expect.element(panel.getByText(/Why sectors\?/)).toBeVisible()
+
+    const threadId = /\/threads\/([^/]+)\/turn/.exec(turn?.pathname ?? '')?.[1] ?? ''
+    const question = makeMessage({ id: 1, threadId, role: 'user', content: asked })
+    const answer = makeMessage({
+      id: 2,
+      threadId,
+      role: 'assistant',
+      content: 'Platters come first: `sp:ch06/01-disks.md#bbbbbbb`.',
+    })
+    api.messagesByThread.set(threadId, [question, answer])
+    sse.send({ type: 'user_message', message: question })
+    sse.send({ type: 'assistant_message', message: answer })
+    sse.send({ type: 'event', event: { type: 'done', status: 'completed' } })
+    sse.close()
+
+    await panel.getByRole('button', { name: 'Open sp:ch06/01-disks.md#bbbbbbb' }).click()
+    expect(window.location.hash).toBe(`${SECTION}/bbbbbbb`)
+    await expect.element(screen.getByText(/A platter has two surfaces/)).toHaveClass('reader-cited')
+    // The chat stays beside the book.
+    await expect.element(panel.getByText(/Why sectors\?/)).toBeVisible()
+  })
+
+  it('asks about selected words, carrying them as the passage’s quote', async () => {
+    await page.viewport(1440, 900)
+    api = install()
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    const platter = screen.getByText(/A platter has two surfaces/)
+    await expect.element(platter).toBeVisible()
+    selectWords(platter.element(), 'seek time')
+    const actions = screen.getByRole('toolbar', { name: 'Actions on the selected words' })
+    await actions.getByRole('button', { name: 'Ask' }).click()
+
+    const panel = screen.getByRole('complementary', { name: 'Study panel' })
+    const chips = panel.getByRole('list', { name: 'Passages with this question' })
+    await expect.element(chips.getByText('Disks · p. 248 · ¶ bbbbbbb')).toBeVisible()
+    await expect.element(chips.getByText('“seek time”')).toBeVisible()
+  })
+
+  it('tags paragraphs, keeps them across a reload, and finds one from Notes', async () => {
+    await page.viewport(1440, 900)
+    api = install()
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    // Words in one paragraph, tagged confused.
+    const platter = screen.getByText(/A platter has two surfaces/)
+    await expect.element(platter).toBeVisible()
+    selectWords(platter.element(), 'seek time')
+    await screen
+      .getByRole('toolbar', { name: 'Actions on the selected words' })
+      .getByRole('button', { name: 'Highlight & tag' })
+      .click()
+    let editor = screen.getByRole('form', { name: 'Tag or note this paragraph' })
+    await expect.element(editor.getByText('“seek time”')).toBeVisible()
+    await editor.getByRole('button', { name: '#confused' }).click()
+    await editor.getByRole('button', { name: 'Save' }).click()
+    await expect.element(editor).not.toBeInTheDocument()
+
+    // Another, tagged key with a note.
+    await screen.getByText('Tracks hold sectors.').hover()
+    await screen
+      .getByRole('toolbar', { name: 'Paragraph actions' })
+      .getByRole('button', { name: 'Tag' })
+      .click()
+    editor = screen.getByRole('form', { name: 'Tag or note this paragraph' })
+    await editor.getByRole('button', { name: '#key' }).click()
+    await editor.getByRole('textbox', { name: 'Note' }).fill('Sectors are **512 bytes**.')
+    await editor.getByRole('button', { name: 'Save' }).click()
+
+    expect(api.annotations.map((a) => [a.block, a.quote, a.tags, a.note])).toEqual([
+      ['bbbbbbb', 'seek time', ['confused'], ''],
+      ['bdddddd', null, ['key'], 'Sectors are **512 bytes**.'],
+    ])
+
+    // A reload (a fresh app, with an empty cache) reads them back.
+    await screen.rerender(<App key="reloaded" />)
+    await expect
+      .element(screen.getByRole('button', { name: 'Edit your note (#key)' }))
+      .toBeVisible()
+    await expect.element(screen.getByText('512 bytes')).toBeVisible()
+    const tracks = screen.getByText('Tracks hold sectors.')
+    await expect.element(tracks).toHaveAttribute('data-annotated', 'true')
+
+    // Notes: filter by confused and jump to it.
+    const panel = screen.getByRole('complementary', { name: 'Study panel' })
+    await panel.getByRole('tab', { name: 'Notes' }).click()
+    await panel.getByRole('button', { name: '#confused 1' }).click()
+    const list = panel.getByRole('list', { name: 'Notes, in book order' })
+    await expect.element(list.getByText('“seek time”')).toBeVisible()
+    await expect.element(list.getByText('Sectors are')).not.toBeInTheDocument()
+    await list.getByRole('button', { name: /seek time/ }).click()
+    expect(window.location.hash).toBe(`${SECTION}/bbbbbbb`)
+    await expect.element(platter).toHaveClass('reader-cited')
+
+    // An edit that leaves no tag and no note removes the mark.
+    await screen.getByRole('button', { name: 'Edit your note (#confused)' }).click()
+    editor = screen.getByRole('form', { name: 'Tag or note this paragraph' })
+    await editor.getByRole('button', { name: '#confused' }).click()
+    await editor.getByRole('button', { name: 'Save' }).click()
+    await expect.poll(() => api?.annotations.length).toBe(1)
+  })
+
+  it('resumes a section where it was left, from the server, and saves the new place', async () => {
+    await page.viewport(390, 844)
+    api = install({
+      progress: [
+        {
+          chapter: 'ch06',
+          lastFile: 'ch06/01-disks.md',
+          block: 'bf00010',
+          opened: ['ch06/01-disks.md'],
+          scroll: { 'ch06/01-disks.md': 400 },
+          updatedAt: '2026-12-01T00:00:00Z',
+        },
+      ],
+    })
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+    await expect.element(screen.getByText('More about tracks, part 30.')).toBeInTheDocument()
+    const scroller = document.querySelector<HTMLElement>('.reader-scroll')
+    await expect.poll(() => scroller?.scrollTop).toBe(400)
+
+    if (!scroller) throw new Error('No reader')
+    scroller.scrollTop = 900
+    scroller.dispatchEvent(new Event('scroll'))
+    await expect.poll(() => api?.progress.get('sp')?.[0]?.scroll['ch06/01-disks.md']).toBe(900)
+    expect(api.progress.get('sp')?.[0]?.block).toMatch(/^bf/)
+  })
+
+  it('opens the chat as a sheet over the book on a phone', async () => {
+    await page.viewport(390, 844)
+    api = install()
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    await screen.getByText('Tracks hold sectors.').click()
+    await screen
+      .getByRole('toolbar', { name: 'Paragraph actions' })
+      .getByRole('button', { name: 'Ask' })
+      .click()
+    const panel = screen.getByRole('complementary', { name: 'Study panel' })
+    await expect.element(panel).toBeVisible()
+    await expect
+      .element(panel.getByRole('list', { name: 'Passages with this question' }))
+      .toBeVisible()
+    expect(window.location.hash).toBe(SECTION)
+  })
+})

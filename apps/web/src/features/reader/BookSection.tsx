@@ -1,7 +1,17 @@
-import type { BookChapterDto, BookDto, BookFlagDto } from '@corvus/shared'
+import type { AnnotationDto, BookChapterDto, BookDto, BookFlagDto } from '@corvus/shared'
 import { ArrowLeft, ArrowRight, Layers, ListChecks, MessageSquare } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useAsides, useBookFlags } from '../../api/books.ts'
+import {
+  createElement,
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { useAnnotations } from '../../api/annotations.ts'
+import { useAsides, useBookFlags, useBookProgress, useSaveProgress } from '../../api/books.ts'
 import { useFile } from '../../api/files.ts'
 import { queryErrorMessage } from '../../api/status.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
@@ -9,16 +19,30 @@ import { sendToChat } from '../../state/draft.ts'
 import { type BookAt, formatRoute, useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
-import { bookProgressId, sectionSlug } from './book.logic.ts'
+import {
+  type AnnotationEdit,
+  AnnotationEditor,
+  AnnotationList,
+  useAnnotationMarks,
+} from './Annotations.tsx'
+import {
+  annotationsByBlock,
+  blockBookPages,
+  editedAnnotation,
+  explorePrompt,
+  passageContext,
+} from './annotate.logic.ts'
+import { BlockActions, type BlockTarget } from './BlockActions.tsx'
+import { sectionSlug } from './book.logic.ts'
 import { FixSheet, PageSheet } from './Flags.tsx'
-import { firstPdfPage, openFlagCounts } from './flags.logic.ts'
-import { loadProgress, saveProgress } from './progress.ts'
-import { anchorLine, pagesLabel, sectionHeadings, withScroll, withVisit } from './reader.logic.ts'
+import { blockPdfPages, firstPdfPage, openFlagCounts } from './flags.logic.ts'
+import { anchorLine, pagesLabel, sectionHeadings, topBlockId } from './reader.logic.ts'
 import { SectionNav } from './SectionNav.tsx'
-import { takePendingAnchor, useBookMarkdown } from './useBookMarkdown.ts'
+import { type StudyRows, takePendingAnchor, useBookMarkdown } from './useBookMarkdown.ts'
 
 const SCROLL_SAVE_MS = 250
 const EMPTY_FLAGS: readonly BookFlagDto[] = []
+const EMPTY_MARKS: readonly AnnotationDto[] = []
 
 /** One section of a book, as transcribed, with the way back to the chapter and on. */
 export function BookSection({
@@ -42,12 +66,49 @@ export function BookSection({
   const ref = `${book.id}:${file}`
   const fileQuery = useFile(section ? ref : null)
   const text = fileQuery.data?.text
-  const progressId = bookProgressId(book.id, chapter.id)
+  const progressQuery = useBookProgress(book.id)
+  const progressLoaded = !progressQuery.isPending
+  const savedScroll = progressQuery.data?.find((p) => p.chapter === chapter.id)?.scroll[file]
+  const saveProgress = useSaveProgress(book.id)
+  const saveRef = useRef(saveProgress.mutate)
+  saveRef.current = saveProgress.mutate
   const asides = useAsides(book.id, chapter.id).data
   const flags = useBookFlags(book.id, chapter.id).data ?? EMPTY_FLAGS
   const [showNotes, setShowNotes] = useState(false)
   const [pdfPage, setPdfPage] = useState<number | null>(null)
   const noteCount = openFlagCounts(flags).get(file) ?? 0
+  const marks = useAnnotations({ source: book.id, chapter: chapter.id }).data ?? EMPTY_MARKS
+  const byBlock = useMemo(() => annotationsByBlock(marks, file), [marks, file])
+  // An editor open on one section's paragraph is gone once you move to another.
+  const [editing, setEditing] = useState<{ file: string; edit: AnnotationEdit } | null>(null)
+  const edit = editing?.file === file ? editing.edit : null
+  const setEdit = useCallback(
+    (next: AnnotationEdit | null) => setEditing(next ? { file, edit: next } : null),
+    [file],
+  )
+  const study = useMemo<StudyRows>(
+    () => ({
+      blocks: new Set([...byBlock.keys(), ...(edit ? [edit.block] : [])]),
+      render: (block) =>
+        createElement(
+          Fragment,
+          null,
+          byBlock.has(block)
+            ? createElement(AnnotationList, { marks: byBlock.get(block) ?? [], onEdit: setEdit })
+            : null,
+          edit?.block === block
+            ? createElement(AnnotationEditor, {
+                key: `${edit.id ?? ''}|${edit.quote ?? ''}`,
+                bookId: book.id,
+                edit,
+                existing: editedAnnotation(marks, edit),
+                onClose: () => setEdit(null),
+              })
+            : null,
+        ),
+    }),
+    [byBlock, edit, setEdit, marks, book.id],
+  )
   const markdown = useBookMarkdown(
     book,
     chapter,
@@ -59,23 +120,38 @@ export function BookSection({
     showNotes,
     text ?? '',
     setPdfPage,
+    study,
   )
   const openGenerate = useDialogsStore((s) => s.openGenerate)
 
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const pageRef = useRef<HTMLElement | null>(null)
+  const bodyRef = useRef<HTMLDivElement | null>(null)
+  useAnnotationMarks(bodyRef, byBlock)
+  const bookPages = useMemo(() => blockBookPages(text ?? ''), [text])
+  const pdfPages = useMemo(() => blockPdfPages(text ?? ''), [text])
   const saveTimer = useRef<number | null>(null)
   // The section's own heading is the page title, so its headings start below it.
   const headings = useMemo(() => (text ? sectionHeadings(text).slice(1) : []), [text])
 
+  // Opening a section records it, once what was saved before has loaded.
   useEffect(() => {
-    if (section) saveProgress(progressId, (p) => withVisit(p, file))
-  }, [progressId, file, section])
+    if (section && progressLoaded) saveRef.current({ chapter: chapter.id, body: { file } })
+  }, [chapter.id, file, section, progressLoaded])
 
   // Land on the block or cited lines, else an anchor a link asked for, else where this section
-  // was left, else its top.
+  // was left (from the server, so every device resumes there), else its top. Once per place:
+  // saving progress changes the cached offset, which mustn't move the page again.
+  const landedRef = useRef<string | null>(null)
+  const savedScrollRef = useRef(savedScroll)
+  savedScrollRef.current = savedScroll
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el || text === undefined) return
+    const place = `${file}|${at ? JSON.stringify(at) : ''}|${text.length}`
+    if (landedRef.current === place) return
+    if (!at && !progressLoaded) return
+    landedRef.current = place
     let target: HTMLElement | null = null
     if (at && 'block' in at) {
       target = el.querySelector<HTMLElement>(`.reader-body [data-block="${CSS.escape(at.block)}"]`)
@@ -100,8 +176,8 @@ export function BookSection({
       anchored.scrollIntoView({ block: 'start' })
       return
     }
-    el.scrollTop = loadProgress(progressId).scroll[file] ?? 0
-  }, [progressId, file, text, at])
+    el.scrollTop = savedScrollRef.current ?? 0
+  }, [file, text, at, progressLoaded])
 
   useEffect(
     () => () => {
@@ -113,10 +189,18 @@ export function BookSection({
   const handleScroll = useCallback(() => {
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current)
     saveTimer.current = window.setTimeout(() => {
-      const y = scrollRef.current?.scrollTop ?? 0
-      saveProgress(progressId, (p) => withScroll(p, file, y))
+      const el = scrollRef.current
+      if (!el) return
+      const top = el.getBoundingClientRect().top
+      const blocks = [...el.querySelectorAll<HTMLElement>('.reader-body [data-block]')].map(
+        (b) => ({ id: b.dataset.block ?? '', bottom: b.getBoundingClientRect().bottom }),
+      )
+      saveRef.current({
+        chapter: chapter.id,
+        body: { file, scrollY: el.scrollTop, block: topBlockId(blocks, top) },
+      })
     }, SCROLL_SAVE_MS)
-  }, [progressId, file])
+  }, [chapter.id, file])
 
   const notebookId = useNotebookId()
   const contentsHref = formatRoute(
@@ -127,6 +211,15 @@ export function BookSection({
     formatRoute(
       { view: 'book', bookId: book.id, chapter: chapter.id, section: sectionSlug(f), at: null },
       notebookId,
+    )
+
+  const passage = (target: BlockTarget) =>
+    passageContext(
+      `${ref}#${target.block}`,
+      section?.title ?? '',
+      bookPages.get(target.block),
+      target.block,
+      target.quote,
     )
 
   function scrollToHeading(headingSlug: string): void {
@@ -162,7 +255,7 @@ export function BookSection({
           sectionHref={sectionHref}
           onHeading={scrollToHeading}
         />
-        <article className="reader-page book-page-layout">
+        <article className="reader-page book-page-layout" ref={pageRef}>
           <header className="reader-head">
             <a className="reader-kicker reader-kicker-link" href={contentsHref}>
               {chapter.title}
@@ -178,7 +271,12 @@ export function BookSection({
             <button
               type="button"
               className="btn btn--ghost"
-              onClick={() => sendToChat(`About the book section \`${ref}\`: `, { send: false })}
+              onClick={() =>
+                sendToChat('', {
+                  send: false,
+                  context: [{ ref, label: section.title, quote: null }],
+                })
+              }
             >
               <MessageSquare size={15} aria-hidden="true" />
               <span>Ask</span>
@@ -222,7 +320,7 @@ export function BookSection({
             )}
           </div>
 
-          <div className="reader-body book-body">
+          <div className="reader-body book-body" ref={bodyRef}>
             {fileQuery.isPending && <StateLine className="reader-state">Loading…</StateLine>}
             {fileQuery.error && (
               <StateLine className="reader-state" error>
@@ -239,6 +337,20 @@ export function BookSection({
               />
             )}
           </div>
+
+          {text !== undefined && (
+            <BlockActions
+              bodyRef={bodyRef}
+              pageRef={pageRef}
+              pdfPage={(block) => pdfPages.get(block)}
+              onAsk={(target) => sendToChat('', { send: false, context: [passage(target)] })}
+              onTag={(target) => setEdit({ ...target, id: null })}
+              onExplore={(target) =>
+                sendToChat(explorePrompt(target.quote), { send: true, context: [passage(target)] })
+              }
+              onPdf={setPdfPage}
+            />
+          )}
 
           <PageSheet bookId={book.id} page={pdfPage} onClose={() => setPdfPage(null)} />
 

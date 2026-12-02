@@ -2,12 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   anchorLine,
   currentHeading,
-  EMPTY_PROGRESS,
   pagesLabel,
-  parseProgress,
   sectionHeadings,
-  withScroll,
-  withVisit,
+  topBlockId,
 } from './reader.logic.ts'
 
 describe('pagesLabel', () => {
@@ -37,23 +34,16 @@ describe('sectionHeadings', () => {
   })
 })
 
-describe('reading progress', () => {
-  it('parses what was stored, ignoring anything malformed', () => {
-    expect(parseProgress(null)).toEqual(EMPTY_PROGRESS)
-    expect(parseProgress('{oops')).toEqual(EMPTY_PROGRESS)
-    expect(
-      parseProgress(
-        JSON.stringify({ lastFile: 'a.md', opened: ['a.md', 3], scroll: { 'a.md': 120, b: -4 } }),
-      ),
-    ).toEqual({ lastFile: 'a.md', opened: ['a.md'], scroll: { 'a.md': 120 } })
-  })
-
-  it('records visits once each and scroll offsets per section', () => {
-    let p = withVisit(EMPTY_PROGRESS, 'a.md')
-    p = withVisit(p, 'b.md')
-    p = withVisit(p, 'a.md')
-    expect(p).toMatchObject({ lastFile: 'a.md', opened: ['a.md', 'b.md'] })
-    expect(withScroll(p, 'b.md', 310.6).scroll).toEqual({ 'b.md': 311 })
+describe('topBlockId', () => {
+  it('finds the first block still showing below the top', () => {
+    const blocks = [
+      { id: 'ba', bottom: 90 },
+      { id: 'bb', bottom: 140 },
+      { id: 'bc', bottom: 300 },
+    ]
+    expect(topBlockId(blocks, 100)).toBe('bb')
+    expect(topBlockId(blocks, 0)).toBe('ba')
+    expect(topBlockId(blocks, 400)).toBeNull()
   })
 })
 

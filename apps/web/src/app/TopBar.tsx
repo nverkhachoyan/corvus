@@ -8,7 +8,7 @@ import { ThreadSwitcher } from '../features/threads/ThreadSwitcher.tsx'
 import { useThreadActions } from '../features/threads/useThreadActions.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { registerLayoutFocusTarget, useLayoutStore } from '../state/layout.ts'
-import { formatRoute, hasLibraryPanel, navigate, useNotebookId, useRoute } from '../state/route.ts'
+import { formatRoute, hasSidePanel, navigate, useNotebookId, useRoute } from '../state/route.ts'
 import { Hint } from '../ui/Hint.tsx'
 
 type TopBarProps = {
@@ -52,7 +52,7 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
   const activeThreadDetailTitle = detailQuery.data?.thread.title ?? null
   const chatTitle = activeThreadId ? (activeThreadDetailTitle ?? activeThreadListTitle ?? '') : null
 
-  const panelAvailable = hasLibraryPanel(route)
+  const panelAvailable = hasSidePanel(route)
   const panelVisible = panelAvailable && panelOpen
 
   function startTopBarRename(): void {
@@ -167,7 +167,11 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
           </button>
         </Hint>
         {panelAvailable && (
-          <Hint label={panelVisible ? 'Hide Library' : 'Show Library'} side="bottom" align="end">
+          <Hint
+            label={`${panelVisible ? 'Hide' : 'Show'} ${route.view === 'book' ? 'study panel' : 'Library'}`}
+            side="bottom"
+            align="end"
+          >
             <Toggle
               ref={(el) => registerLayoutFocusTarget('panelToggle', el)}
               pressed={panelVisible}
@@ -175,7 +179,7 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
               className={
                 panelVisible ? 'btn btn--ghost btn--icon btn--toggled' : 'btn btn--ghost btn--icon'
               }
-              aria-label="Library panel"
+              aria-label={route.view === 'book' ? 'Study panel' : 'Library panel'}
             >
               <PanelRight size={16} aria-hidden="true" />
               {unseenArtifacts && !panelVisible && (

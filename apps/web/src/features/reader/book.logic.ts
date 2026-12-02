@@ -374,8 +374,3 @@ export function chapterLabel(title: string): { number: string | null; title: str
   if (slug?.[1] && slug[2]) return { number: String(Number(slug[1])), title: humanizeSlug(slug[2]) }
   return { number: null, title: trimmed }
 }
-
-/** The browser's reading progress key for one chapter of a book. */
-export function bookProgressId(bookId: string, chapter: string): string {
-  return `book:${bookId}:${chapter}`
-}
