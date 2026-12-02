@@ -1,6 +1,8 @@
 import './library.css'
 import { Library, X } from 'lucide-react'
 import type { HTMLAttributes, ReactNode } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Hint } from '../../ui/Hint.tsx'
 
 type SidePanelProps = {
@@ -44,7 +46,9 @@ export function SidePanel({
           <h2 className="side-panel-title">
             <Library size={13} aria-hidden="true" />
             <span>Library</span>
-            <span className="side-panel-count tabular">{artifactCount}</span>
+            <Badge variant="secondary" className="side-panel-count tabular h-4 px-1.5 text-[11px]">
+              {artifactCount}
+            </Badge>
             {unseen && (
               <Hint label="New since you last looked" side="bottom">
                 <span className="side-panel-dot">
@@ -58,14 +62,15 @@ export function SidePanel({
             needs its own close button. */}
         {!resizeHandleProps && (
           <Hint label={study ? 'Hide study panel' : 'Hide Library'} side="bottom" align="end">
-            <button
+            <Button
               type="button"
-              className="btn btn--ghost btn--icon"
+              variant="ghost"
+              size="icon-sm"
               aria-label={study ? 'Hide study panel' : 'Hide Library'}
               onClick={onHide}
             >
               <X size={18} aria-hidden="true" />
-            </button>
+            </Button>
           </Hint>
         )}
       </div>

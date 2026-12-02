@@ -555,10 +555,19 @@ follows you, your notes in the Reader, and the Library). See
   - `features/` — one folder per domain (`home/`, `chat/`, `threads/`, `files/`,
     `library/`, `review/`, `reader/`, `pdf/`, `explorer/`, `sources/`, `palette/`, `settings/`), each holding its
     components, hooks, co-located CSS, and pure `*.logic.ts` modules.
-  - `ui/` — shared primitives (`Markdown`, `HighlightedCode`, `Hint`,
-    `StateLine`, `ConfirmDialog`).
-  - `styles/` — layered base sheets (`tokens.css`, `base.css`,
-    `primitives.css`, `markdown.css`, `syntax.css`).
+  - `components/ui/` — shadcn/ui Base UI (`base-nova`) primitives
+    (`button`, `badge`, `card`, `collapsible`, `dialog`, `alert-dialog`,
+    `dropdown-menu`, `input`, `kbd`, `label`, `popover`, `progress`,
+    `radio-group`, `select`, `separator`, `switch`, `tabs`, `textarea`,
+    `toggle`, `toggle-group`, `tooltip`).
+  - `components/ai-elements/` — AI Elements chat primitives (`conversation`,
+    `message`, `prompt-input`, `shimmer`, `suggestion`, `tool`) adapted to
+    Base UI and Corvus's `ChatEvent` model.
+  - `ui/` — Corvus-specific shared primitives (`Markdown`, `HighlightedCode`,
+    `Hint`, `StateLine`, `ConfirmDialog`).
+  - `styles/` — `globals.css` (Tailwind CSS v4 + shadcn theme bridge) and
+    layered base sheets (`tokens.css`, `base.css`, `primitives.css`,
+    `markdown.css`, `syntax.css`).
   - `lib/` — pure utilities (`refs.ts`, `study.ts`, `models.ts`, `highlight.ts`,
     `mdx.ts`, `time.ts`, `artifacts.ts`, `resize.ts`, `storage.ts`, `theme.ts`,
     `clipboard.ts`).
@@ -590,12 +599,14 @@ follows you, your notes in the Reader, and the Library). See
   `#/n/:id/sources`. Links from before notebooks redirect into `default`.
   Views read and change the route through `state/route.ts`, and notebook-wide query keys
   carry the notebook id.
-- **Styles:** plain CSS co-located beside components in
-  `@layer tokens, base, primitives, features;` (with
-  `@media (prefers-reduced-motion: reduce)` unlayered). Each element's
-  breakpoint, `(pointer: coarse)`, and `(hover: hover)` rules sit beside its
-  base rule; shell states use `data-*` attributes (`data-rail`, `data-panel`,
-  `data-view`, `data-resizing`, `data-active`).
+- **Styles:** Tailwind CSS v4 (`@tailwindcss/vite`) with shadcn/ui (`base-nova`
+  on `@base-ui/react`) and AI Elements in `components/`, bridged onto Corvus's
+  `tokens.css` variables via `styles/globals.css`, alongside co-located feature
+  CSS in `@layer tokens, theme, base, primitives, features, components,
+  utilities;` (with `@media (prefers-reduced-motion: reduce)` unlayered). Each
+  element's breakpoint, `(pointer: coarse)`, and `(hover: hover)` rules sit
+  beside its base rule; shell states use `data-*` attributes (`data-rail`,
+  `data-panel`, `data-view`, `data-resizing`, `data-active`).
 - **Tests:** two Vitest projects (`apps/web/vitest.config.ts`): `unit` in Node
   (`*.test.ts`, including pure `*.logic.test.ts` suites) and `browser` in
   Playwright Chromium (`*.browser.test.tsx`, covering shell layout/focus/Esc,

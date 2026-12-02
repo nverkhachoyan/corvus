@@ -14,36 +14,13 @@ next step.
       writes once and keeps, and pick-up rows from your reading, tags, repo and
       reviews.
 
-## Next: shadcn/ui (Base UI) & AI Elements
-
-Move the web app onto Tailwind CSS v4, shadcn/ui (`base-nova` on `@base-ui/react`),
-and Vercel AI Elements for the chat surface, keeping Corvus's existing tokens,
-touch/hover ergonomics, and built explorers intact.
-
-- [x] **M21: shadcn/ui foundation**: Tailwind CSS v4, `@/*` path aliases across
-      Vite/Vitest/TypeScript, `components.json` (`base-nova`), and a token
-      bridge from `tokens.css` to shadcn's semantic CSS variables.
-- [x] **M22: Core shadcn/ui primitives & overlays**: replace hand-styled Base UI
-      wrappers and `primitives.css` controls (buttons, tooltips, alert/modal
-      dialogs, menus, popovers, selects, radios, switches, toggles, inputs)
-      with shadcn Base UI components.
-- [x] **M23: AI Elements in chat**: adopt `Conversation`, `Message`,
-      `PromptInput`, `Suggestions`, `Tool`, and `Shimmer` from AI Elements
-      (adapted to Base UI `render` props and Corvus's `ChatEvent` model), while
-      keeping `ui/Markdown.tsx` and `ExplorerFrame` custom.
-- [ ] **M24: Feature views polish & CSS cleanup**
-      ([plan](m24-shadcn-feature-views/plan.md)): migrate the remaining feature
-      views (`Home`, `Library`/companion `Tabs`, `Sources`, `PDF ingest`,
-      `Review`, `Reader` chrome, `CommandPalette`), prune legacy CSS, and
-      update docs.
-
 The PDF-to-study loop (a PDF in, a clean book out, read with a chat beside
 you, tagged, with explorers pinned onto it) was delivered by milestones
 14–17.
 
 ---
 
-## Shipped foundation (Milestones 0–19)
+## Shipped foundation (Milestones 0–19, 21–24)
 
 - **Core platform (M0–M5, M8):** Node + SQLite (`node:sqlite` + FTS5 trigram)
   server, local git/folder/uploaded-file sources, incremental chokidar
@@ -92,3 +69,11 @@ you, tagged, with explorers pinned onto it) was delivered by milestones
   chip changes only its chat, with "Make this the notebook default" to make it
   stick. The fix view's Ask the agent and the PDF agent pass follow it, and
   the old per-browser pick moved into the global default once.
+- **shadcn/ui (Base UI) & AI Elements (M21–M24):** Tailwind CSS v4
+  (`@tailwindcss/vite`), shadcn/ui (`base-nova` on `@base-ui/react`) bridged
+  onto Corvus's `tokens.css` variables (light, dark, and system), core
+  overlays/menus/dialogs/forms/tabs/progress migrated to `src/components/ui/`,
+  and AI Elements (`Conversation`, `Message`, `PromptInput`, `Suggestions`,
+  `Tool`, `Shimmer`) in `src/components/ai-elements/` powering the chat
+  surface while keeping `ui/Markdown.tsx` and sandboxed `ExplorerFrame`s
+  intact.

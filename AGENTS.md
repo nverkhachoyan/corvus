@@ -36,8 +36,13 @@ Instructions for coding agents and contributors. They apply to the whole repo.
 
 ## Web (`apps/web`)
 
-- Put CSS beside its component, with breakpoint, `(pointer: coarse)` and
-  `(hover: hover)` rules right after each element's base rule.
+- Use Tailwind CSS v4 and shadcn/ui (`base-nova` on `@base-ui/react`)
+  components from `src/components/ui/` and AI Elements from
+  `src/components/ai-elements/`. Prefer Base UI's `render` prop composition
+  (never Radix `asChild`).
+- Put any feature-specific CSS beside its component, with breakpoint,
+  `(pointer: coarse)` and `(hover: hover)` rules right after each element's
+  base rule.
 - Read and mutate server data only through `api/` query hooks.
 - Keep cross-component UI state in `state/` stores.
 - Extract non-trivial component logic into `*.logic.ts` with unit tests beside

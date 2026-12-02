@@ -1,6 +1,8 @@
 import './pdf-job.css'
 import type { IngestAgentOptions, IngestJobDto } from '@corvus/shared/ingest'
 import { useEffect, useMemo, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
 import { HttpError } from '../../api/client.ts'
 import {
   useAddJob,
@@ -179,24 +181,28 @@ function PdfJob({ job }: { job: IngestJobDto }) {
           </h2>
           {running ? (
             <div className="pdf-progress">
-              <progress
+              <Progress
                 className="pdf-progress-bar"
-                max={1}
-                value={progressFraction(job.progress)}
+                max={100}
+                value={
+                  progressFraction(job.progress) !== undefined
+                    ? Math.round((progressFraction(job.progress) ?? 0) * 100)
+                    : null
+                }
                 aria-label="Extraction progress"
               />
               <p className="pdf-progress-line">
                 {progressLabel(job.progress)}. You can leave this page; it keeps going.
               </p>
               <div className="pdf-actions">
-                <button
+                <Button
                   type="button"
-                  className="btn btn--ghost"
+                  variant="ghost"
                   disabled={cancel.isPending}
                   onClick={() => cancel.mutate()}
                 >
                   {cancel.isPending ? 'Cancelling…' : 'Cancel'}
-                </button>
+                </Button>
               </div>
             </div>
           ) : (

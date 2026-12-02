@@ -1,6 +1,8 @@
 import './companion.css'
 import { Maximize2, Plus } from 'lucide-react'
 import { type ReactNode, useMemo } from 'react'
+import { Button } from '@/components/ui/button'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useBook, useBookProgress } from '../../api/books.ts'
 import { useThreads } from '../../api/threads.ts'
 import { useCompanionStore, useCompanionThread } from '../../state/companion.ts'
@@ -30,22 +32,26 @@ export function CompanionTabs({ view }: { view: CompanionView }) {
   )
   const setTab = useCompanionStore((s) => s.setTab)
   return (
-    <div className="companion-tabs" role="tablist" aria-label="Study panel">
-      {companionTabs(view).map((id) => (
-        <button
-          key={id}
-          type="button"
-          role="tab"
-          id={`companion-tab-${id}`}
-          aria-selected={tab === id}
-          aria-controls="companion-body"
-          className="companion-tab"
-          onClick={() => setTab(id)}
-        >
-          {TAB_LABELS[id]}
-        </button>
-      ))}
-    </div>
+    <Tabs
+      value={tab}
+      onValueChange={(next) => {
+        if (next === 'chat' || next === 'notes' || next === 'library') setTab(next)
+      }}
+    >
+      <TabsList variant="line" className="companion-tabs" aria-label="Study panel">
+        {companionTabs(view).map((id) => (
+          <TabsTrigger
+            key={id}
+            value={id}
+            id={`companion-tab-${id}`}
+            aria-controls="companion-body"
+            className="companion-tab"
+          >
+            {TAB_LABELS[id]}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
   )
 }
 
@@ -127,25 +133,27 @@ function CompanionChat({
           ))}
         </select>
         <Hint label="New chat" side="bottom">
-          <button
+          <Button
             type="button"
-            className="btn btn--ghost btn--icon"
+            variant="ghost"
+            size="icon-sm"
             aria-label="New side chat"
             onClick={() => pickThread(null)}
           >
             <Plus size={16} aria-hidden="true" />
-          </button>
+          </Button>
         </Hint>
         {threadId && (
           <Hint label="Expand" side="bottom" align="end">
-            <button
+            <Button
               type="button"
-              className="btn btn--ghost btn--icon"
+              variant="ghost"
+              size="icon-sm"
               aria-label="Expand this chat"
               onClick={() => navigate({ view: 'chat', threadId })}
             >
               <Maximize2 size={15} aria-hidden="true" />
-            </button>
+            </Button>
           </Hint>
         )}
       </div>

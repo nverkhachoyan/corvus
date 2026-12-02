@@ -3,6 +3,7 @@ import '../library/generate-dialog.css'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Kbd } from '@/components/ui/kbd'
 
 type ShortcutsDialogProps = {
   open: boolean
@@ -86,9 +87,9 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
                     <span>{item.label}</span>
                     <span className="shortcuts-keys">
                       {item.keys.map((k) => (
-                        <kbd key={k} className="kbd mono">
+                        <Kbd key={k} className="mono">
                           {k}
-                        </kbd>
+                        </Kbd>
                       ))}
                     </span>
                   </li>

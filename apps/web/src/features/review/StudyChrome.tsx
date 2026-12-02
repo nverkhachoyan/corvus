@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowLeft, ChevronDown, MessagesSquare, X } from 'lucide
 import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef } from 'react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Label } from '@/components/ui/label'
+import { Progress } from '@/components/ui/progress'
 import { Switch } from '@/components/ui/switch'
 import { useThreads } from '../../api/threads.ts'
 import { pathWithFolder } from '../../lib/refs.ts'
@@ -109,16 +110,13 @@ export function StudyProgress({
       <button type="button" className="study-close" aria-label="Close" onClick={onClose}>
         <X size={20} aria-hidden="true" />
       </button>
-      <div
-        className="study-progress"
-        role="progressbar"
+      <Progress
+        className="study-progress flex-1"
         aria-label={`${noun} ${current} of ${total}`}
-        aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={done}
-      >
-        <div className="study-progress-fill" style={{ width: `${pct}%` }} />
-      </div>
+        value={pct}
+        min={0}
+        max={100}
+      />
       <span className="study-count" aria-hidden="true">
         {current}/{total}
       </span>
