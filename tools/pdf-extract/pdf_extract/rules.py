@@ -85,10 +85,18 @@ def hyphen_vocab(texts: list[str]) -> tuple[set[str], set[str]]:
     hy: set[str] = set()
     joined: set[str] = set()
     for text in texts:
+        broken = False
         for line in text.split('\n'):
             for m in re.finditer(r'\b([A-Za-z]+)-([A-Za-z]+)\b', line):
                 hy.add((m.group(1) + '-' + m.group(2)).lower())
-            for w in re.findall(r'[A-Za-z]+', line):
+            words = re.findall(r'[A-Za-z]+', line)
+            # The halves of a word broken at a line end aren't words.
+            if broken and words:
+                words = words[1:]
+            broken = bool(re.search(r'[A-Za-z]-$', line.rstrip()))
+            if broken and words:
+                words = words[:-1]
+            for w in words:
                 joined.add(w.lower())
     return hy, joined
 
@@ -125,6 +133,9 @@ def printed_pages(labels: list[str | None], footers: list[int | None],
         f = footers[i]
         if f is not None and f - i == start:
             out.append(PageNumber(f, True, blanks[i], 'printed number'))
+        elif f is not None:
+            # A printed number off the sequence: a missing or extra page, or a misread footer.
+            out.append(PageNumber(start + i, False, blanks[i], f'conflict: prints {f}'))
         elif blanks[i]:
             out.append(PageNumber(None, False, True, 'blank page'))
         else:

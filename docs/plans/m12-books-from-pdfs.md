@@ -48,15 +48,18 @@ meet their bars; code at least 108/112.
 
 ## 4. Checks and flags
 
-- [ ] Glyph accounting per page against `extract.json`'s exclusions
-- [ ] Second code extraction (words rebuilt by pitch) against each block
-- [ ] Captions and figures; heading consistency (one style, one level; no
+- [x] Glyph accounting per page against `extract.json`'s exclusions
+- [x] Second code extraction (words rebuilt by pitch) against each block
+- [x] Captions and figures; heading consistency (one style, one level; no
       skipped level); page order; code-font spans outside code; table rows
-- [ ] `flags.json` (block text, page, line, reason) and a PNG of each
+- [x] `flags.json` (block text, page, line, reason) and a PNG of each
       flagged page
 
 Exit: every inexact code block and every other difference in the diff is
-flagged or explained.
+flagged or explained. Met: ch06 passes every bar with 9 flags; the one
+explained difference (p46, `print_statx` wrapped at its underscore) is in
+`donetest.EXPLAINED`. The permissive stack meets the bars, so PyMuPDF isn't
+needed.
 
 ## 5. Server and CLI
 

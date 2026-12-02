@@ -154,15 +154,15 @@ recorded.
 - [x] ADR-0016 and this milestone; the author's decisions on the extractor
       stack, the agent pass's default and flags
 - [x] A LICENSE for Corvus (Apache-2.0)
-- [ ] Extractor: `tools/pdf-extract/` from the research prototype, pinned with
+- [x] Extractor: `tools/pdf-extract/` from the research prototype, pinned with
       uv: pypdfium2 glyphs, Heron (ONNX) layout, PyMuPDF only as the
       fallback; writes the transcription folder, `extract.json` and
       `flags.json`, with an image of each flagged page
-- [ ] Rules: code font, heading levels (one style, one level), body edge,
+- [x] Rules: code font, heading levels (one style, one level), body edge,
       hyphen vocabulary, merging boxes that share a baseline, page numbers,
       caption-led figure crops, chapters from the outline, code language
       tags, inline code in table cells
-- [ ] Checks: glyph accounting per page, second code extraction, captions
+- [x] Checks: glyph accounting per page, second code extraction, captions
       and figures, heading consistency, page order, code-font coverage,
       table row widths
 - [ ] Agent pass: image input for harness providers, the provider setting,

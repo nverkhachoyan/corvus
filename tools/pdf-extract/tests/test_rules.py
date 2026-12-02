@@ -33,6 +33,12 @@ def test_printed_pages_from_footers_with_blank_and_unnumbered():
     assert [p.basis for p in pages][0] == 'inferred from the sequence'
 
 
+def test_printed_page_off_the_sequence_is_a_conflict():
+    pages = rules.printed_pages([None] * 4, [10, 11, 15, 13], [False] * 4)
+    assert [p.printed for p in pages] == [10, 11, 12, 13]
+    assert pages[2].basis == 'conflict: prints 15'
+
+
 def test_printed_pages_prefer_labels():
     pages = rules.printed_pages(['10', '11'], [None, None], [False, False])
     assert [p.printed for p in pages] == [10, 11]

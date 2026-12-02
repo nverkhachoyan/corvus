@@ -89,6 +89,14 @@ class Flag:
     block: str
 
 
+#: Differences checked against the PDF, where the accepted copy is wrong: (chapter, page,
+#: kind) → why. They count as covered.
+EXPLAINED = {
+    ('06', 46, 'words'): 'the PDF wraps print_statx at the underscore; the accepted copy put a '
+                         'space there',
+}
+
+
 def load_flags(path: Path | None) -> list[Flag]:
     if not path:
         return []
@@ -108,8 +116,14 @@ class Report:
     def bar(self, name: str, ok: bool, detail: str) -> None:
         self.bars[name] = {'pass': ok, 'detail': detail}
 
+    chapter: str = '06'
+
     def diff(self, kind: str, page: int | None, detail: str, covered: bool) -> None:
-        self.differences.append({'kind': kind, 'page': page, 'detail': detail, 'flagged': covered})
+        why = EXPLAINED.get((self.chapter, page, kind)) if page is not None else None
+        if why:
+            detail += f' (explained: {why})'
+        self.differences.append({'kind': kind, 'page': page, 'detail': detail,
+                                 'flagged': covered or bool(why)})
 
 
 def page_of_block(pages: dict[int, mdscore.Analysis], attr: str, value: str) -> int | None:
@@ -119,8 +133,9 @@ def page_of_block(pages: dict[int, mdscore.Analysis], attr: str, value: str) -> 
     return None
 
 
-def run(candidate_md: str, reference_md: str, flags: list[Flag]) -> Report:
+def run(candidate_md: str, reference_md: str, flags: list[Flag], chapter: str = '06') -> Report:
     rep = Report()
+    rep.chapter = chapter
     flag_pages = Counter(f.page for f in flags)
 
     def flagged(page: int | None) -> bool:
@@ -259,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
     if flags_path is None and args.candidate.is_dir() and (args.candidate / 'flags.json').exists():
         flags_path = args.candidate / 'flags.json'
     rep = run(chapter_text(args.candidate, args.chapter),
-              chapter_text(args.reference, args.chapter), load_flags(flags_path))
+              chapter_text(args.reference, args.chapter), load_flags(flags_path), args.chapter)
     for name, b in rep.bars.items():
         print(f"{'PASS' if b['pass'] else 'FAIL'}  {name:9} {b['detail']}")
     shown = [d for d in rep.differences if args.all or not d['flagged']]

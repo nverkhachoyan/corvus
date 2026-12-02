@@ -47,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     print(json.dumps({'chapters': [{'number': c['number'], 'title': c['title'], 'file': c['file'],
                                     'blocks': len(c['blocks']), 'figures': len(c['figures'])}
                                    for c in record['chapters']],
-                      'pages': pages, 'seconds': round(time.time() - t0, 1)}))
+                      'pages': pages, 'flags': record['flags'], 'seconds': round(time.time() - t0, 1)}))
     return 0
 
 

@@ -21,7 +21,7 @@ from pathlib import Path
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
 
-from . import rules, tables
+from . import checks, rules, tables
 from .glyphs import Span, page_spans
 from .layout import Box, Heron, area, intersect
 from .text import Fonts, Row, is_callout, is_code, make_code, prose, raw as raw_text, rows
@@ -54,6 +54,10 @@ class Part:
     rule: str
     md: str = ''
     rows: list[Row] = field(default_factory=list)
+    #: The glyphs it was made from.
+    spans: list[Span] = field(default_factory=list)
+    flags: list[checks.Flag] = field(default_factory=list)
+    line: int = 0
 
 
 def slugify(title: str) -> str:
@@ -155,6 +159,9 @@ class Extractor:
         self.heron = heron or Heron()
         self.pages: dict[int, Page] = {}
         self._objs: dict[int, list[tuple[int, tuple[float, float, float, float]]]] = {}
+        self.pitch: checks.Pitch = {}
+        self.page_flags: list[checks.Flag] = []
+        self.flagged_pages: set[int] = set()
 
     def page(self, index: int) -> Page:
         if index not in self.pages:
@@ -187,6 +194,7 @@ class Extractor:
                     flags = collections.Counter(s.flags & ~1 for s in ss if (s.font, round(s.size, 1)) == st)
                     heading_styles[st] = flags.most_common(1)[0][0]
         levels = rules.heading_levels(heading_styles)
+        self.pitch = checks.pitch_of(spans, fonts)
         numbers = self._page_numbers()
         record: dict = {
             'version': VERSION,
@@ -203,6 +211,19 @@ class Extractor:
         (out / 'chapters').mkdir(parents=True, exist_ok=True)
         for chapter in chapters:
             record['chapters'].append(self._chapter(chapter, out, fonts, lefts, levels, numbers))
+        flags = [f for c in record['chapters'] for f in c.pop('flags')]
+        for f in self.page_flags:
+            ch = next(c for c in chapters if c.first <= f.page <= c.last)
+            flags.append(self._flag(ch, f, None))
+        for k, f in enumerate(flags, 1):
+            f['id'] = f'f{k}'
+        (out / 'flags.json').write_text(json.dumps({'version': 1, 'flags': flags}, ensure_ascii=False,
+                                                   indent=1) + '\n')
+        for i in sorted(self.flagged_pages):
+            target = out / 'flags' / f'page-{i + 1:03d}.png'
+            target.parent.mkdir(parents=True, exist_ok=True)
+            self.pdf[i].render(scale=150 / 72).to_pil().save(target)
+        record['flags'] = len(flags)
         (out / 'extract.json').write_text(json.dumps(record, ensure_ascii=False, indent=1) + '\n')
         return record
 
@@ -238,6 +259,7 @@ class Extractor:
         anchors: collections.Counter[str] = collections.Counter()
         excluded: list[dict] = []
         blocks: list[dict] = []
+        flags: list[dict] = []
         figures: list[dict] = []
         page_texts: list[tuple[int, list[Part]]] = []
         for index in range(ch.first, ch.last + 1):
@@ -246,16 +268,19 @@ class Extractor:
             left = lefts[index % 2]
             fonts.margin_x = left - 1.5
             parts: list[Part] = []
+            skipped: set[int] = set()
             for b in page.boxes:
                 ss = page.assigned[b.index]
                 rr = rows(ss)
                 text = '\n'.join(raw_text(r) for r in rr)
                 cls = b.cls
                 if cls in ('page-footer', 'page-header'):
+                    skipped.add(id(b))
                     excluded.append({'page': index + 1, 'reason': f'running {cls[5:]}', 'text': text,
                                      'bbox': _r(b.bbox)})
                     continue
                 if cls == 'section-header' and self._display_title(page, b, index == ch.first):
+                    skipped.add(id(b))
                     excluded.append({'page': index + 1, 'reason': 'display title, written as the # heading',
                                      'text': text, 'bbox': _r(b.bbox)})
                     continue
@@ -266,6 +291,7 @@ class Extractor:
                     caption = self._caption(page, b)
                     if caption is None and (index == ch.first or b.bbox[2] <= left + 20):
                         why = 'chapter opener ornament' if index == ch.first else 'margin ornament'
+                        skipped.add(id(b))
                         excluded.append({'page': index + 1, 'reason': why, 'text': text, 'bbox': _r(b.bbox)})
                         continue
                     name = f'page-{index + 1:03d}-figure-{b.index}.png'
@@ -276,6 +302,7 @@ class Extractor:
                     figures.append({'page': index + 1, 'file': f'assets/{assets}/{name}',
                                     'bbox': _r(b.bbox), 'caption': caption})
                     if text.strip():
+                        skipped.add(id(b))
                         excluded.append({'page': index + 1, 'reason': 'inside a figure', 'text': text,
                                          'bbox': _r(b.bbox)})
                     continue
@@ -288,7 +315,10 @@ class Extractor:
                 if cls == 'table' and not (rr and mono_rows >= len(rr) / 2):
                     md = tables.table_markdown(rr, fonts, b.bbox, self._rects(index, b.bbox))
                     if md:
-                        parts.append(Part('md', index, b, 'glyph columns in a table box', md=md))
+                        part = Part('md', index, b, 'glyph columns in a table box', md=md, spans=ss)
+                        if why := checks.table_shape(md):
+                            part.flags.append(checks.Flag('table', index, why))
+                        parts.append(part)
                         continue
                     cls = 'text'
                 groups: list[list] = []
@@ -303,7 +333,9 @@ class Extractor:
                     if kind == 'code':
                         parts.append(Part('code', index, b, 'code font', rows=gr))
                         continue
+                    fonts.joins = []
                     t = prose(gr, fonts)
+                    gspans = [s for r in gr for s in r]
                     if not t:
                         continue
                     if cls == 'section-header':
@@ -317,21 +349,40 @@ class Extractor:
                         if anchors[anchor] > 1:
                             anchor += f'-{anchors[anchor]}'
                         headings.append({'title': title, 'level': level, 'page': index, 'anchor': anchor})
-                        parts.append(Part('md', index, b, f'heading style level {level}',
-                                          md=f'<a id="{anchor}"></a>\n\n{"#" * level} {title}'))
+                        part = Part('md', index, b, f'heading style level {level}',
+                                    md=f'<a id="{anchor}"></a>\n\n{"#" * level} {title}', spans=gspans)
+                        if checks.label_heading(title):
+                            part.flags.append(checks.Flag('heading', index, 'a one-word heading in '
+                                                          'capitals: maybe a box\'s label, not a heading'))
+                        parts.append(part)
                         continue
                     rule = 'layout ' + cls
                     if cls == 'list-item':
                         t = re.sub(r'^[•●▪◦‣∙·]\s*', '- ', t)
                         t = re.sub(r'^(\d+\.)\s*', r'\1 ', t)
                     t = re.sub(r'\b((?:[A-Z] ){2,}[A-Z])\b', lambda m: m.group(1).replace(' ', ''), t)
-                    parts.append(Part('md', index, b, rule, md=t))
-            # Code from neighbouring boxes on a page, less than two lines apart, is one block.
+                    part = Part('md', index, b, rule, md=t, spans=gspans)
+                    for word in checks.unsure_hyphens(fonts.joins, fonts):
+                        part.flags.append(checks.Flag('hyphen', index, f'line-end hyphen: “{word}” '
+                                                      'decided without the word elsewhere in the PDF'))
+                    if checks.display_code(gr, fonts):
+                        part.flags.append(checks.Flag('code-font', index, 'a line of its own in the '
+                                                      'code font with other text in it: maybe a code block'))
+                    if len(gr) >= 3 and checks.columns(gr) >= 3:
+                        part.flags.append(checks.Flag('table', index, 'text set in columns, read as '
+                                                      'a paragraph: maybe a table'))
+                    if b.label == 'loose glyphs':
+                        part.flags.append(checks.Flag('layout', index, 'text outside every layout box'))
+                    parts.append(part)
+            # Code from neighbouring boxes on a page, less than two lines apart, or with the same
+            # left edge and a blank line between, is one block.
             merged: list[Part] = []
             for part in parts:
                 prev = merged[-1] if merged else None
                 if part.kind == 'code' and prev and prev.kind == 'code' and prev.box and part.box \
-                        and part.box.bbox[1] - prev.box.bbox[3] < 18:
+                        and (part.box.bbox[1] - prev.box.bbox[3] < 18
+                             or (part.box.bbox[1] - prev.box.bbox[3] < 24
+                                 and abs(part.box.bbox[0] - prev.box.bbox[0]) < 3)):
                     # Regrouped by baseline, so a line split across two boxes comes back whole.
                     prev.rows = rows([x for r in prev.rows + part.rows for x in r])
                     prev.box = Box(prev.box.cls, (min(prev.box.bbox[0], part.box.bbox[0]), prev.box.bbox[1],
@@ -346,13 +397,24 @@ class Extractor:
                 if code is None:
                     part.kind, part.md = 'md', ''
                     continue
+                part.spans = [x for r in part.rows for x in r]
                 md = code.fenced
                 if code.callouts:
                     md += '\n\n' + ' '.join(code.callouts)
                 if code.labels:
                     md += '\n\n' + ' '.join(code.labels)
                 part.md = md
-            page_texts.append((index, [p for p in merged if p.md]))
+                if why := checks.check_code(rows(code.spans), md, fonts, self.pitch,
+                                            self._text_in(index, code.spans)):
+                    part.flags.append(checks.Flag('code', index, why))
+            kept = [p for p in merged if p.md]
+            self._check_page(page, kept, skipped, fonts)
+            if numbers[index].basis.startswith('conflict'):
+                flag = checks.Flag('page-number', index, f'the page {numbers[index].basis[10:]}, but its '
+                                   f'place in the PDF says {numbers[index].printed}: a page missing, '
+                                   'extra or out of order?')
+                (kept[0].flags if kept else self.page_flags).append(flag)
+            page_texts.append((index, kept))
 
         printed = [numbers[i].printed for i in range(ch.first, ch.last + 1) if numbers[i].printed is not None]
         title = ch.title or (headings[0]['title'] if headings else self.path.stem)
@@ -380,16 +442,88 @@ class Extractor:
                 start = line
                 md += part.md + '\n'
                 line += part.md.count('\n') + 1
+                part.line = start
                 blocks.append({'page': index + 1, 'line': start, 'end': line, 'rule': part.rule,
                                'class': part.box.cls if part.box else None,
                                'bbox': _r(part.box.bbox) if part.box else None,
                                'kind': part.kind, 'text': part.md})
+                for f in part.flags:
+                    flags.append(self._flag(ch, f, part))
+        for lvl, skipped_title in checks.heading_skips([(h['level'], h['title']) for h in headings]):
+            h = next(x for x in headings if x['title'] == skipped_title and x['level'] == lvl)
+            part = next((p for i, ps in page_texts for p in ps if f'<a id="{h["anchor"]}">' in p.md), None)
+            flags.append(self._flag(ch, checks.Flag('heading', h['page'], f'level {lvl} comes after a '
+                                                    f'heading more than one level above it'), part))
         name = f'{ch.number}-{slugify(re.sub(r"(?i)^chapter\s+\d+\s*[:.]\s*", "", title)) or "chapter"}.md'
         (out / 'chapters' / name).write_text(md)
         return {'number': ch.number, 'title': title, 'file': f'chapters/{name}',
                 'pdf_pages': [ch.first + 1, ch.last + 1],
                 'printed_pages': [min(printed), max(printed)] if printed else None,
-                'headings': headings, 'figures': figures, 'blocks': blocks, 'excluded': excluded}
+                'headings': headings, 'figures': figures, 'blocks': blocks, 'excluded': excluded,
+                'flags': flags}
+
+    def _check_page(self, page: Page, parts: list[Part], skipped: set[int], fonts: Fonts) -> None:
+        """Per block: its glyphs against what its Markdown shows, and code-font text that doesn't
+        show as code. Per page: glyphs in no block, captions without figures and figures without
+        captions, page numbers that disagree, and pages with no text layer."""
+        index = page.index
+        for part in parts:
+            if not part.spans:
+                continue
+            missing, extra = checks.accounting(part.spans, part.md)
+            if missing or extra:
+                part.flags.append(checks.Flag('glyphs', index, 'the Markdown doesn\'t show the block\'s '
+                                              f'glyphs: missing “{checks._show(missing)}”, '
+                                              f'extra “{checks._show(extra)}”'))
+            if part.rule.startswith('heading'):
+                continue
+            if n := checks.mono_outside_code(part.spans, part.md, fonts):
+                part.flags.append(checks.Flag('code-font', index, f'{n} characters set in the code font '
+                                              'don\'t show as code'))
+        used = {id(s) for p in parts for s in p.spans}
+        used |= {id(s) for b in page.boxes if id(b) in skipped or b.cls == 'picture'
+                 for s in page.assigned[b.index]}
+        left = [s for s in page.spans if id(s) not in used and s.text.strip()]
+        # Callouts and labels a code block moved out of the code are in its Markdown.
+        shown = checks.chars(' '.join(checks.rendered(p.md) for p in parts))
+        lost = [s for s in left if checks.chars(s.text) - shown]
+        if lost and parts:
+            near = min(parts, key=lambda p: abs((p.box.bbox[1] if p.box else 0) - lost[0].bbox[1]))
+            near.flags.append(checks.Flag('glyphs', index, f'{len(lost)} span(s) on the page are in no '
+                                          f'block: “{" ".join(s.text.strip() for s in lost)[:60]}”'))
+        figures = [p for p in parts if p.md.startswith('![')]
+        for b in page.boxes:
+            if b.cls != 'caption':
+                continue
+            text = ' '.join(s.text for s in page.assigned[b.index]).strip()
+            if re.match(r'(?i)(fig\.|figure)\s', text) and not figures:
+                part = next((p for p in parts if p.box is b), None)
+                if part:
+                    part.flags.append(checks.Flag('figure', index, 'a figure caption with no figure on the page'))
+        for p in figures:
+            if '](../' in p.md and p.md.startswith('![Figure on page'):
+                p.flags.append(checks.Flag('figure', index, 'a figure with no caption'))
+        if not any(s.text.strip() for s in page.spans) and any(
+                t != raw.FPDF_PAGEOBJ_PATH for t, _ in self._objects(index)):
+            self.page_flags.append(checks.Flag('no-text', index, 'the page has images but no text layer; '
+                                               'it isn\'t extracted (no OCR)'))
+
+    def _flag(self, ch: Chapter, f: checks.Flag, part: Part | None) -> dict:
+        self.flagged_pages.add(f.page)
+        return {'chapter': ch.number, 'page': f.page - ch.first + 1, 'pdf_page': f.page + 1,
+                'kind': f.kind, 'reason': f.reason, 'block': part.md if part else '',
+                'line': part.line if part else None,
+                'image': f'flags/page-{f.page + 1:03d}.png'}
+
+    def _text_in(self, index: int, spans: list[Span]) -> str:
+        """PDFium's own text of the area the spans cover."""
+        if not spans:
+            return ''
+        p = self.pdf[index]
+        h = p.get_height()
+        x0, y0 = min(s.bbox[0] for s in spans), min(s.bbox[1] for s in spans)
+        x1, y1 = max(s.bbox[2] for s in spans), max(s.bbox[3] for s in spans)
+        return p.get_textpage().get_text_bounded(x0 - 0.5, h - y1 - 0.5, x1 + 0.5, h - y0 + 0.5)
 
     def _objects(self, index: int) -> list[tuple[int, tuple[float, float, float, float]]]:
         """The page's image and path objects, with their boxes (top-left origin)."""

@@ -21,6 +21,8 @@ class Fonts:
     joined: set[str] = field(default_factory=set)
     #: Spans that start left of this x and aren't code are margin labels.
     margin_x: float = 0.0
+    #: Line-end hyphens prose() decided since this was last cleared: (left, right, kept).
+    joins: list[tuple[str, str, bool]] = field(default_factory=list)
 
 
 def is_callout(s: Span) -> bool:
@@ -129,8 +131,11 @@ def prose(rr: list[Row], fonts: Fonts) -> str:
             head = ''.join(t for _, t in nxt).lstrip()
             if word and first and not keeps_pair(word.group(1), first.group(1), fonts):
                 runs[-1][1] = last[:-1]
+                fonts.joins.append((word.group(1), first.group(1), False))
             elif word:
                 runs[-1][1] = last
+                if first:
+                    fonts.joins.append((word.group(1), first.group(1), True))
             elif (last.endswith('_') or head.startswith('_')) and nxt and nxt[0][0] == runs[-1][0]:
                 # An identifier wrapped at an underscore: no space at the join.
                 runs[-1][1] = last
@@ -157,14 +162,21 @@ def prose(rr: list[Row], fonts: Fonts) -> str:
             t = _code_span(t)
         elif style == 'sup':
             t = '<sup>' + _escape(t) + '</sup>'
-        elif style == 'italic':
-            t = '*' + _escape(t) + '*'
-        elif style == 'bold':
-            t = '**' + _escape(t) + '**'
+        elif style in ('italic', 'bold'):
+            t = _emphasis(t, '*' if style == 'italic' else '**')
         else:
             t = _escape(t)
         out += lead + t + trail
     return re.sub(' +', ' ', out).strip()
+
+
+def _emphasis(t: str, mark: str) -> str:
+    """Emphasis that renders: punctuation at either end goes outside the markers, since `*`
+    next to punctuation and a letter on its other side doesn't open or close."""
+    m = re.fullmatch(r'([^\w*`]*)(.*?)([^\w*`]*)', t, re.S)
+    if not m or not m.group(2):
+        return _escape(t)
+    return _escape(m.group(1)) + mark + _escape(m.group(2)) + mark + _escape(m.group(3))
 
 
 def keeps_pair(left: str, right: str, fonts: Fonts) -> bool:
@@ -195,6 +207,8 @@ class Code:
     fenced: str
     callouts: list[str]
     labels: list[str]
+    #: The spans set as code, without labels and callouts.
+    spans: list[Span] = field(default_factory=list)
 
 
 def _code_line(items: list[tuple[float, float, str]], base: float, step: float) -> str:
@@ -269,4 +283,5 @@ def make_code(rr: list[Row], fonts: Fonts, body_left: float | None = None) -> Co
         return None
     fence = '`' * max(3, max((len(v) for v in re.findall(r'`+', txt)), default=0) + 1)
     labels = [prose(label_rows, fonts)] if label_rows else []
-    return Code(txt, f'{fence}{language(txt)}\n{txt}\n{fence}', callouts, labels)
+    return Code(txt, f'{fence}{language(txt)}\n{txt}\n{fence}', callouts, labels,
+                [s for r in rr for s in r if not is_callout(s) and not is_label(s)])
