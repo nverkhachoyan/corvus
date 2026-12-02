@@ -6,6 +6,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { addAsides, listAsides, parseAsideFile, removeAside } from './asides.ts'
+import { listBookFlags } from './book-flags.ts'
 import { addBook } from './books.ts'
 import { createThread, getThread, listThreads, updateThread } from './chat/threads.ts'
 import { runChatTurn } from './chat/turn.ts'
@@ -34,7 +35,7 @@ import {
   listSources,
   loadSource,
 } from './registry.ts'
-import { booksDirFor } from './sources/books.ts'
+import { booksDirFor, extractPdf, readIngestJob } from './sources/books.ts'
 import { parseRef, resolveBlock } from './sources/refs.ts'
 import type { Ref, Role, SourceConfig } from './sources/types.ts'
 import { uploadsDirFor } from './sources/uploads.ts'
@@ -61,7 +62,9 @@ Commands:
   source add <id> <path> [--kind git|folder] [--ignore <glob>]... [--role <glob>=<role>]...
   source list
   source remove <id>
-  book add <id> <folder> --chapter <NN> [--title <t>] [--author <a>] [--replace]
+  book extract <file.pdf> [--pages <a-b>] [--chapter <NN>] [--title <t>]
+  book add <id> (<folder> | --job <job>) --chapter <NN> [--title <t>] [--author <a>] [--replace]
+  book flags <id> [--chapter <chNN>] [--all]
   aside add <book> <file.yaml>
   aside list <book> [--chapter <chNN>]
   aside remove <id>
@@ -364,56 +367,7 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
   }
 
   if (command === 'book') {
-    const bookUsage =
-      'Usage: corvus book add <id> <folder> --chapter <NN> [--title <t>] [--author <a>] [--replace]'
-    if (argv[1] !== 'add') {
-      io.err(bookUsage)
-      return 2
-    }
-    const options = {
-      chapter: { type: 'string' },
-      title: { type: 'string' },
-      author: { type: 'string' },
-      replace: { type: 'boolean' },
-    } as const
-    let parsed: ReturnType<typeof parseArgs<{ options: typeof options; allowPositionals: true }>>
-    try {
-      parsed = parseArgs({ args: argv.slice(2), options, allowPositionals: true })
-    } catch (err) {
-      io.err(err instanceof Error ? err.message : String(err))
-      return 2
-    }
-    const [id, folder] = parsed.positionals
-    const chapter = parsed.values.chapter
-    if (parsed.positionals.length !== 2 || !id || !folder || !chapter) {
-      io.err(bookUsage)
-      return 2
-    }
-    const notebookId = notebook()
-    if (!notebookId) return 1
-    try {
-      const dataDir = io.dataDir ?? loadConfig().dataDir
-      const result = await addBook(db, {
-        id,
-        notebookId,
-        folder: resolve(folder),
-        chapter,
-        title: parsed.values.title,
-        author: parsed.values.author,
-        booksDir: booksDirFor(dataDir),
-        replace: parsed.values.replace === true,
-      })
-      const kept = result.replaced ? `, ${result.kept} of ${result.oldBlocks} block ids kept` : ''
-      io.out(
-        `${result.replaced ? 'Replaced' : 'Added'} ${result.chapter} in book ${result.id}: ` +
-          `${result.sections} sections, ${result.blocks} blocks${kept}, ` +
-          `${result.figures} figures, ${result.index.chunks} chunks indexed (${result.root})`,
-      )
-    } catch (err) {
-      io.err(err instanceof Error ? err.message : String(err))
-      return 1
-    }
-    return 0
+    return runBook(argv.slice(1), db, io, notebook)
   }
 
   if (command === 'index') {
@@ -1519,4 +1473,131 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } finally {
     db.close()
   }
+}
+
+const BOOK_USAGE = `Usage: corvus book extract <file.pdf> [--pages <a-b>] [--chapter <NN>] [--title <t>]
+       corvus book add <id> (<folder> | --job <job>) --chapter <NN> [--title <t>] [--author <a>] [--replace]
+       corvus book flags <id> [--chapter <chNN>] [--all]`
+
+async function runBook(
+  argv: string[],
+  db: DatabaseSync,
+  io: CliIo,
+  notebook: (...preferred: (string | undefined)[]) => string | null,
+): Promise<number> {
+  const sub = argv[0]
+  const options = {
+    chapter: { type: 'string' },
+    title: { type: 'string' },
+    author: { type: 'string' },
+    replace: { type: 'boolean' },
+    job: { type: 'string' },
+    pages: { type: 'string' },
+    all: { type: 'boolean' },
+  } as const
+  let parsed: ReturnType<typeof parseArgs<{ options: typeof options; allowPositionals: true }>>
+  try {
+    parsed = parseArgs({ args: argv.slice(1), options, allowPositionals: true })
+  } catch (err) {
+    io.err(err instanceof Error ? err.message : String(err))
+    return 2
+  }
+  const { values, positionals } = parsed
+  const dataDir = (): string => io.dataDir ?? loadConfig().dataDir
+
+  if (sub === 'extract') {
+    const [pdf] = positionals
+    if (positionals.length !== 1 || !pdf) {
+      io.err(BOOK_USAGE)
+      return 2
+    }
+    if (values.pages && !/^\d+-\d+$/.test(values.pages)) {
+      io.err('--pages is a range of PDF pages, e.g. 12-40')
+      return 2
+    }
+    try {
+      const { job, summary } = await extractPdf({
+        dataDir: dataDir(),
+        pdf,
+        pages: values.pages,
+        chapter: values.chapter,
+        title: values.title,
+      })
+      io.out(
+        `Extracted ${summary.pages} pages of ${job.pdf.file} in ${summary.seconds}s: ` +
+          `${summary.flags} flag${summary.flags === 1 ? '' : 's'} (${job.folder})`,
+      )
+      for (const c of summary.chapters) {
+        io.out(`  ${c.number}  ${c.title}: ${c.blocks} blocks, ${c.figures} figures`)
+      }
+      io.out(`Add a chapter with: corvus book add <id> --job ${job.id} --chapter <NN>`)
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+    return 0
+  }
+
+  if (sub === 'add') {
+    const [id, folder] = positionals
+    const chapter = values.chapter
+    const fromJob = values.job !== undefined
+    if (!id || !chapter || positionals.length !== (fromJob ? 1 : 2) || (!fromJob && !folder)) {
+      io.err(BOOK_USAGE)
+      return 2
+    }
+    const notebookId = notebook()
+    if (!notebookId) return 1
+    try {
+      const job = values.job ? await readIngestJob(dataDir(), values.job) : null
+      const result = await addBook(db, {
+        id,
+        notebookId,
+        folder: job ? job.folder : resolve(folder ?? ''),
+        chapter,
+        title: values.title,
+        author: values.author,
+        booksDir: booksDirFor(dataDir()),
+        replace: values.replace === true,
+        pdf: job?.pdf,
+      })
+      const kept = result.replaced ? `, ${result.kept} of ${result.oldBlocks} block ids kept` : ''
+      const { open, settled } = result.flags
+      const flags =
+        open + settled > 0
+          ? `, ${open} open flag${open === 1 ? '' : 's'}${settled ? ` (${settled} settled before)` : ''}`
+          : ''
+      io.out(
+        `${result.replaced ? 'Replaced' : 'Added'} ${result.chapter} in book ${result.id}: ` +
+          `${result.sections} sections, ${result.blocks} blocks${kept}, ` +
+          `${result.figures} figures${flags}, ${result.index.chunks} chunks indexed (${result.root})`,
+      )
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+    return 0
+  }
+
+  if (sub === 'flags') {
+    const [id] = positionals
+    if (positionals.length !== 1 || !id) {
+      io.err(BOOK_USAGE)
+      return 2
+    }
+    const flags = listBookFlags(db, id, { chapter: values.chapter }).filter(
+      (f) => values.all === true || f.status === 'open',
+    )
+    for (const f of flags) {
+      const status = f.status === 'open' ? '' : ` [${f.status}]`
+      io.out(
+        `${f.id}  ${f.chapter} p${f.pdfPage}  ${f.blockId ?? '-'}  ${f.kind}: ${f.reason}${status}`,
+      )
+    }
+    if (flags.length === 0) io.out('No open flags')
+    return 0
+  }
+
+  io.err(BOOK_USAGE)
+  return 2
 }

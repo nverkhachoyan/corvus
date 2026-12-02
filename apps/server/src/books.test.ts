@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { addAsides, listAsides, parseAsideFile } from './asides.ts'
+import { listBookFlags, setFlagStatus } from './book-flags.ts'
 import {
   addBook,
   alignBlocks,
@@ -431,5 +432,89 @@ describe('addBook --replace', () => {
     expect(book.chapters.map((c) => c.id)).toEqual(['ch06', 'ch07'])
     expect(existsSync(join(booksDir, 'bk', 'assets', 'ch06', 'figure-6-1.png'))).toBe(true)
     expect(existsSync(join(booksDir, 'bk', 'original', '06-filesystems.md'))).toBe(true)
+  })
+})
+
+describe('addBook from a PDF extraction', () => {
+  const flag = (over: object) => ({
+    id: 'f1',
+    chapter: '06',
+    page: 2,
+    pdf_page: 2,
+    kind: 'hyphen',
+    reason: 'line-end hyphen',
+    block: 'A platter is a disk.',
+    line: 27,
+    image: 'flags/page-002.png',
+    ...over,
+  })
+
+  async function job(flags: object[]) {
+    const folder = await transcriptionFolder()
+    await mkdir(join(folder, 'flags'))
+    await writeFile(join(folder, 'flags', 'page-002.png'), Buffer.from([0x89, 9]))
+    await writeFile(join(folder, 'flags.json'), JSON.stringify({ version: 1, flags }))
+    const pdfPath = join(folder, 'book.pdf')
+    await writeFile(pdfPath, '%PDF-1.7\n')
+    return { folder, pdf: { file: 'book.pdf', sha256: 'a'.repeat(64), path: pdfPath } }
+  }
+
+  it('keeps the PDF and its flags, each on its block, with the page image in the book', async () => {
+    const db = openMemoryDb()
+    const booksDir = join(await tempDir(), 'books')
+    const { folder, pdf } = await job([
+      flag({}),
+      flag({ id: 'f2', kind: 'no-text', block: '', line: null, reason: 'no text layer' }),
+      flag({ id: 'f3', chapter: '07' }),
+    ])
+    const result = await addBook(db, {
+      id: 'bk',
+      notebookId: 'default',
+      folder,
+      chapter: '06',
+      title: 'Book',
+      author: 'Author',
+      booksDir,
+      pdf,
+    })
+    expect(result.flags).toEqual({ open: 2, settled: 0 })
+    const root = join(booksDir, 'bk')
+    expect(await readFile(join(root, 'original', 'book.pdf'), 'utf8')).toBe('%PDF-1.7\n')
+    expect(existsSync(join(root, 'flags', 'ch06', 'page-002.png'))).toBe(true)
+    const meta = await readFile(join(root, 'book.yaml'), 'utf8')
+    expect(meta).toContain(`origin:\n  kind: pdf\n  file: book.pdf\n  sha256: ${'a'.repeat(64)}`)
+    // Page images aren't indexed or listed.
+    const paths = (await (await loadSource(db, 'bk')).list()).map((e) => e.path)
+    expect(paths.some((p) => p.startsWith('flags/'))).toBe(false)
+
+    const split = splitChapter('ch06', CHAPTER)
+    const platter = split.sections
+      .flatMap((p) => p.blocks)
+      .find((b) => b.text.startsWith('A platter'))
+    const flags = listBookFlags(db, 'bk')
+    expect(flags.map((f) => [f.kind, f.blockId, f.pdfPage, f.image])).toEqual([
+      ['hyphen', platter?.id, 2, 'flags/ch06/page-002.png'],
+      ['no-text', null, 2, 'flags/ch06/page-002.png'],
+    ])
+  })
+
+  it('keeps a flag settled through --replace while its block is unchanged', async () => {
+    const db = openMemoryDb()
+    const booksDir = join(await tempDir(), 'books')
+    const { folder, pdf } = await job([flag({}), flag({ id: 'f2', kind: 'table', line: 13 })])
+    const base = { id: 'bk', notebookId: 'default', folder, chapter: '06', booksDir, pdf }
+    await addBook(db, { ...base, title: 'Book', author: 'Author' })
+    const [hyphen, table] = listBookFlags(db, 'bk')
+    setFlagStatus(db, 'bk', hyphen?.id ?? '', 'accepted')
+    setFlagStatus(db, 'bk', table?.id ?? '', 'accepted')
+    // The table's paragraph changes; the hyphen's doesn't.
+    const edited = CHAPTER.replace('In Chapter 1, we introduced files.', 'In Chapter 1, files.')
+    await writeFile(join(folder, 'chapters', '06-filesystems.md'), edited)
+    const result = await addBook(db, { ...base, replace: true })
+    expect(result.flags).toEqual({ open: 1, settled: 1 })
+    expect(listBookFlags(db, 'bk').map((f) => [f.kind, f.status])).toEqual([
+      ['table', 'open'],
+      ['hyphen', 'accepted'],
+    ])
   })
 })

@@ -696,4 +696,70 @@ describe('providers and eval', () => {
     ).toBe(0)
     expect((await run('notebook', 'list')).out).toEqual(['default  Systems'])
   })
+
+  it('extracts a PDF into a job, adds a chapter from it and lists its flags', async () => {
+    const db = openMemoryDb()
+    const dir = await makeTempDir('corvus-cli-pdf-')
+    const dataDir = join(dir, 'data')
+    // Stands in for the Python extractor (CORVUS_PDF_EXTRACT): one chapter, one flag.
+    const fake = join(dir, 'fake-extract')
+    await writeFile(
+      fake,
+      `#!/usr/bin/env node
+const { mkdirSync, writeFileSync } = require('node:fs')
+const { join } = require('node:path')
+const out = process.argv[4]
+mkdirSync(join(out, 'chapters'), { recursive: true })
+mkdirSync(join(out, 'flags'))
+writeFileSync(join(out, 'chapters', '06-files.md'), '# Files\\n\\n## Disks\\n\\nA dis-\\nk.\\n')
+writeFileSync(join(out, 'flags', 'page-001.png'), 'png')
+writeFileSync(join(out, 'flags.json'), JSON.stringify({ version: 1, flags: [{ id: 'f1', chapter: '06',
+  page: 1, pdf_page: 1, kind: 'hyphen', reason: 'unsure hyphen', block: 'A dis-k.', line: 4,
+  image: 'flags/page-001.png' }] }))
+console.log(JSON.stringify({ chapters: [{ number: '06', title: 'Files', file: 'chapters/06-files.md',
+  blocks: 3, figures: 0 }], pages: 1, flags: 1, seconds: 0.2 }))
+`,
+      { mode: 0o755 },
+    )
+    const pdf = join(dir, 'files.pdf')
+    await writeFile(pdf, '%PDF-1.7\n')
+    const run = async (...argv: string[]) => {
+      const { io, out, err } = createIo()
+      const code = await runCli(argv, db, { ...io, dataDir })
+      return { code, out, err }
+    }
+    process.env.CORVUS_PDF_EXTRACT = fake
+    let extracted: Awaited<ReturnType<typeof run>>
+    try {
+      extracted = await run('book', 'extract', pdf, '--pages', '1-1')
+    } finally {
+      delete process.env.CORVUS_PDF_EXTRACT
+    }
+    expect(extracted.code).toBe(0)
+    expect(extracted.out[0]).toMatch(/^Extracted 1 pages of files\.pdf in 0\.2s: 1 flag \(/)
+    const job = /--job (\S+)/.exec(extracted.out.at(-1) ?? '')?.[1] ?? ''
+    expect(job).toMatch(/^files-[0-9a-f]{8}$/)
+
+    const added = await run(
+      'book',
+      'add',
+      'pdfbook',
+      '--job',
+      job,
+      '--chapter',
+      '06',
+      '--title',
+      'Files',
+      '--author',
+      'A',
+    )
+    expect(added.code).toBe(0)
+    expect(added.out[0]).toContain('1 open flag,')
+    const flags = await run('book', 'flags', 'pdfbook')
+    expect(flags.out).toEqual([
+      expect.stringMatching(/^f[0-9a-f]{12} {2}ch06 p1 {2}b[0-9a-f]{6,} {2}hyphen: unsure hyphen$/),
+    ])
+    expect((await run('book', 'add', 'x', 'folder', '--job', job, '--chapter', '06')).code).toBe(2)
+    expect((await run('book', 'extract', pdf, '--pages', 'all')).code).toBe(2)
+  })
 })

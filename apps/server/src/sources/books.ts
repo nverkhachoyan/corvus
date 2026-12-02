@@ -4,10 +4,17 @@
  * module allowed to write inside a source root, and only there. A book is written whole: into a
  * temporary folder first, then renamed into place, so a failed or interrupted write never leaves
  * half a book behind.
+ *
+ * It also owns `<data dir>/ingest/` (ADR-0016): one folder per PDF extraction, which the
+ * extractor writes in the transcription layout `book add` reads.
  */
-import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { z } from 'zod'
 import { DEFAULT_MAX_FILE_BYTES } from './files.ts'
 import { createFolderSource } from './folder.ts'
 import { resolveInside } from './paths.ts'
@@ -19,8 +26,11 @@ export type BookFile = { path: string; data: string | Uint8Array }
 /** The reading copy is reference text; nothing else in a book is indexed. */
 export const BOOK_ROLES: { glob: string; role: Role }[] = [{ glob: 'ch*/*.md', role: 'reference' }]
 
-/** The metadata and the byte copies of the transcription stay out of the index and the rail. */
-export const BOOK_IGNORE: readonly string[] = ['book.yaml', 'original/**']
+/**
+ * The metadata, the byte copies of the transcription and the page images of flags stay out of
+ * the index and the rail.
+ */
+export const BOOK_IGNORE: readonly string[] = ['book.yaml', 'original/**', 'flags/**']
 
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
@@ -167,4 +177,165 @@ export async function readBookFiles(root: string): Promise<BookFile[]> {
   }
   await walk(resolve(root), '')
   return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+}
+
+// ---------------------------------------------------------------------------------------------
+// PDF extraction jobs (ADR-0016)
+
+const execFileAsync = promisify(execFile)
+
+/** The Python extractor's project, run with `uv run --project`. */
+export const PDF_EXTRACTOR_DIR = fileURLToPath(
+  new URL('../../../../tools/pdf-extract', import.meta.url),
+)
+
+/** Where extraction jobs live inside Corvus's data dir. */
+export function ingestDirFor(dataDir: string): string {
+  return join(resolve(dataDir), 'ingest')
+}
+
+/** The PDF a job was extracted from: its name, hash and Corvus's copy in the job folder. */
+export type IngestPdf = { file: string; sha256: string; path: string }
+
+export type IngestJob = {
+  id: string
+  /** The job folder: `chapters/`, `assets/`, `extract.json`, `flags.json`, `flags/`. */
+  folder: string
+  pdf: IngestPdf
+  pages: string | null
+  createdAt: string
+}
+
+const summarySchema = z.object({
+  chapters: z.array(
+    z.object({
+      number: z.string(),
+      title: z.string(),
+      file: z.string(),
+      blocks: z.number(),
+      figures: z.number(),
+    }),
+  ),
+  pages: z.number(),
+  flags: z.number(),
+  seconds: z.number(),
+})
+
+/** What the extractor prints when it's done. */
+export type ExtractSummary = z.infer<typeof summarySchema>
+
+const jobSchema = z.object({
+  pdf: z.object({ file: z.string().regex(SEGMENT), sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
+  pages: z.string().nullable(),
+  createdAt: z.string(),
+})
+
+/** The command that runs the extractor: `uv run …` unless CORVUS_PDF_EXTRACT names another. */
+export type ExtractorCommand = { file: string; args: string[] }
+
+export function defaultExtractor(env: NodeJS.ProcessEnv = process.env): ExtractorCommand {
+  const custom = env.CORVUS_PDF_EXTRACT
+  if (custom) return { file: custom, args: [] }
+  return { file: 'uv', args: ['run', '--quiet', '--project', PDF_EXTRACTOR_DIR, 'pdf-extract'] }
+}
+
+const JOB = /^[a-z0-9][a-z0-9-]{0,80}$/
+
+function jobFolder(dataDir: string, id: string): string {
+  if (!JOB.test(id)) throw new Error(`Not an extraction job: ${id}`)
+  return join(ingestDirFor(dataDir), id)
+}
+
+/**
+ * Extracts a PDF into a new job folder under `<data dir>/ingest/`. The PDF is only read; the job
+ * keeps its own copy, which `book add` puts in the book's `original/`. A failed run leaves no job.
+ */
+export async function extractPdf(input: {
+  dataDir: string
+  pdf: string
+  pages?: string
+  chapter?: string
+  title?: string
+  extractor?: ExtractorCommand
+}): Promise<{ job: IngestJob; summary: ExtractSummary }> {
+  const pdfPath = resolve(input.pdf)
+  if (!(await stat(pdfPath)).isFile()) throw new Error(`Not a file: ${input.pdf}`)
+  const bytes = await readFile(pdfPath)
+  if (bytes.subarray(0, 5).toString('latin1') !== '%PDF-')
+    throw new Error(`Not a PDF: ${input.pdf}`)
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  const stem = basename(pdfPath)
+    .replace(/\.pdf$/i, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+  const id = `${stem.replace(/^-+|-+$/g, '').slice(0, 40) || 'pdf'}-${randomUUID().slice(0, 8)}`
+  const folder = jobFolder(input.dataDir, id)
+  await mkdir(folder, { recursive: true })
+  try {
+    const file = SEGMENT.test(basename(pdfPath)) ? basename(pdfPath) : `${stem || 'book'}.pdf`
+    const copy = join(folder, 'pdf', file)
+    await mkdir(dirname(copy))
+    await copyFile(pdfPath, copy)
+    const cmd = input.extractor ?? defaultExtractor()
+    const args = [...cmd.args, 'extract', copy, folder]
+    if (input.pages) args.push('--pages', input.pages)
+    if (input.chapter) args.push('--chapter', input.chapter)
+    if (input.title) args.push('--title', input.title)
+    let stdout: string
+    try {
+      ;({ stdout } = await execFileAsync(cmd.file, args, { maxBuffer: 64 * 1024 * 1024 }))
+    } catch (err) {
+      const stderr = err && typeof err === 'object' && 'stderr' in err ? String(err.stderr) : ''
+      const tail = stderr.trim().split('\n').slice(-5).join('\n')
+      if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {
+        throw new Error(`Can't run ${cmd.file}: book extract needs uv and Python 3.12 (ADR-0016)`)
+      }
+      throw new Error(`The extractor failed${tail ? `:\n${tail}` : ''}`)
+    }
+    const summary = parseSummary(stdout)
+    const job: IngestJob = {
+      id,
+      folder,
+      pdf: { file, sha256, path: copy },
+      pages: input.pages ?? null,
+      createdAt: new Date().toISOString(),
+    }
+    await writeFile(join(folder, 'job.json'), `${JSON.stringify(job, null, 1)}\n`)
+    return { job, summary }
+  } catch (err) {
+    await rm(folder, { recursive: true, force: true })
+    throw err
+  }
+}
+
+function parseSummary(stdout: string): ExtractSummary {
+  const last = stdout.trim().split('\n').at(-1) ?? ''
+  let value: unknown
+  try {
+    value = JSON.parse(last)
+  } catch {
+    throw new Error(`The extractor printed no summary: ${last.slice(0, 200)}`)
+  }
+  const parsed = summarySchema.safeParse(value)
+  if (!parsed.success)
+    throw new Error(`The extractor's summary is malformed: ${last.slice(0, 200)}`)
+  return parsed.data
+}
+
+/** A job by id, as `extractPdf` left it. */
+export async function readIngestJob(dataDir: string, id: string): Promise<IngestJob> {
+  const folder = jobFolder(dataDir, id)
+  let text: string
+  try {
+    text = await readFile(join(folder, 'job.json'), 'utf8')
+  } catch {
+    throw new Error(`No extraction job ${id} in ${ingestDirFor(dataDir)}`)
+  }
+  const job = jobSchema.parse(JSON.parse(text))
+  return { ...job, id, folder, pdf: { ...job.pdf, path: join(folder, 'pdf', job.pdf.file) } }
+}
+
+/** Deletes a job folder. */
+export async function removeIngestJob(dataDir: string, id: string): Promise<void> {
+  await rm(jobFolder(dataDir, id), { recursive: true, force: true })
 }

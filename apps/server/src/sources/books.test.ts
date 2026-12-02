@@ -1,9 +1,17 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { checkBookFiles, createBookSource, removeBook, writeBook } from './books.ts'
+import {
+  checkBookFiles,
+  createBookSource,
+  extractPdf,
+  readIngestJob,
+  removeBook,
+  removeIngestJob,
+  writeBook,
+} from './books.ts'
 import { roleFor } from './paths.ts'
 
 const dirs: string[] = []
@@ -80,5 +88,63 @@ describe('createBookSource', () => {
     ])
     expect(roleFor(source.config, 'ch06/01-disks.md')).toBe('reference')
     expect(await source.read('book.yaml')).toBe('title: x\n')
+  })
+})
+
+describe('extractPdf', () => {
+  /** Stands in for the Python extractor: writes a transcription folder and prints a summary. */
+  const FAKE = `
+const { mkdirSync, writeFileSync } = require('node:fs')
+const { join } = require('node:path')
+const [, , cmd, pdf, out, ...rest] = process.argv
+if (process.env.FAKE_FAIL) { console.error('Traceback\\nValueError: no outline'); process.exit(1) }
+mkdirSync(join(out, 'chapters'), { recursive: true })
+writeFileSync(join(out, 'chapters', '06-files.md'), '# Files\\n')
+writeFileSync(join(out, 'args.json'), JSON.stringify({ cmd, pdf, rest }))
+console.log(JSON.stringify({ chapters: [{ number: '06', title: 'Files', file: 'chapters/06-files.md', blocks: 1, figures: 0 }], pages: 2, flags: 0, seconds: 0.1 }))
+`
+
+  async function setup() {
+    const root = await tempDir()
+    const script = join(root, 'fake-extract.cjs')
+    await writeFile(script, FAKE)
+    const pdf = join(root, 'My Book.pdf')
+    await writeFile(pdf, '%PDF-1.7\n')
+    return {
+      dataDir: join(root, 'data'),
+      pdf,
+      extractor: { file: process.execPath, args: [script] },
+    }
+  }
+
+  it('runs the extractor into a job folder with a copy of the PDF, and reads the job back', async () => {
+    const { dataDir, pdf, extractor } = await setup()
+    const { job, summary } = await extractPdf({ dataDir, pdf, pages: '1-2', extractor })
+    expect(summary).toMatchObject({ pages: 2, flags: 0 })
+    expect(job.folder.startsWith(join(dataDir, 'ingest', 'my-book-'))).toBe(true)
+    expect(job.pdf).toMatchObject({ file: 'my-book.pdf' })
+    expect(await readFile(job.pdf.path, 'utf8')).toBe('%PDF-1.7\n')
+    const args = JSON.parse(await readFile(join(job.folder, 'args.json'), 'utf8'))
+    expect(args).toEqual({ cmd: 'extract', pdf: job.pdf.path, rest: ['--pages', '1-2'] })
+    expect(await readIngestJob(dataDir, job.id)).toEqual(job)
+    await removeIngestJob(dataDir, job.id)
+    expect(existsSync(job.folder)).toBe(false)
+  })
+
+  it('refuses what is not a PDF and leaves no job when the extractor fails', async () => {
+    const { dataDir, pdf, extractor } = await setup()
+    const txt = join(dataDir, '..', 'notes.txt')
+    await writeFile(txt, 'hello')
+    await expect(extractPdf({ dataDir, pdf: txt, extractor })).rejects.toThrow(/Not a PDF/)
+    process.env.FAKE_FAIL = '1'
+    try {
+      await expect(extractPdf({ dataDir, pdf, extractor })).rejects.toThrow(
+        /extractor failed:\nTraceback\nValueError: no outline/,
+      )
+    } finally {
+      delete process.env.FAKE_FAIL
+    }
+    expect(await readdir(join(dataDir, 'ingest'))).toEqual([])
+    await expect(readIngestJob(dataDir, '../x')).rejects.toThrow(/Not an extraction job/)
   })
 })

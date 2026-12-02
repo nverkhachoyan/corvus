@@ -5,9 +5,18 @@ export {
   booksDirFor,
   checkBookFiles,
   createBookSource,
+  defaultExtractor,
+  type ExtractorCommand,
+  type ExtractSummary,
+  extractPdf,
+  type IngestJob,
+  type IngestPdf,
+  ingestDirFor,
   readBookFigure,
   readBookFiles,
+  readIngestJob,
   removeBook,
+  removeIngestJob,
   writeBook,
 } from './books.ts'
 export { createFolderSource } from './folder.ts'

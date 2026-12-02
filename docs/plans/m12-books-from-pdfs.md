@@ -63,16 +63,20 @@ needed.
 
 ## 5. Server and CLI
 
-- [ ] `sources/books.ts` owns `<data dir>/ingest/<job>/`
-- [ ] `corvus book extract <file.pdf> [--pages a-b] [--book <id>]`:
-      execFile `uv run`, prints the job folder and flag count
-- [ ] `book add` from a job: flags kept (DB rows, page images in the book),
-      `origin: {kind: pdf, file, sha256}`, the PDF in `original/`
-- [ ] Migration: `book_flags`, `book_overrides`, `book_edits`
-- [ ] Tests
+- [x] `sources/books.ts` owns `<data dir>/ingest/<job>/`
+- [x] `corvus book extract <file.pdf> [--pages a-b] [--chapter NN] [--title t]`:
+      execFile `uv run` (or `CORVUS_PDF_EXTRACT`), prints the job and flag
+      count; the job keeps a copy of the PDF
+- [x] `book add <id> --job <job>`: flags kept (DB rows on their blocks, page
+      images in the book's `flags/chNN/`), `origin: {kind: pdf, file,
+      sha256}`, the PDF in `original/`; a flag closed before stays closed
+      while its block is unchanged; `book flags <id>` lists them
+- [x] Migration: `book_flags`, `book_overrides`, `book_edits`
+- [x] Tests
 
 Exit: on a data-dir copy, extract and add `sysprog-pdf`; the done-test diff
-passes on the book.
+passes on the book. Met (`~/corvus-spike/m12-data`), and `--replace` from
+the same job keeps 538 of 538 block ids.
 
 ## 6. Web: fixing flags
 

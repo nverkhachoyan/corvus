@@ -11,9 +11,22 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { BookDto } from '@corvus/shared'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import { z } from 'zod'
+import {
+  blockOfFlag,
+  type ExtractedFlag,
+  flagImagePath,
+  parseFlagsFile,
+  replaceChapterFlags,
+} from './book-flags.ts'
 import { type IndexStats, indexSource } from './index/index.ts'
 import { addSource, getSource, loadSource } from './registry.ts'
-import { type BookFile, readBookFiles, type Source, writeBook } from './sources/index.ts'
+import {
+  type BookFile,
+  type IngestPdf,
+  readBookFiles,
+  type Source,
+  writeBook,
+} from './sources/index.ts'
 
 export const BOOK_META_FILE = 'book.yaml'
 
@@ -42,7 +55,14 @@ const chapterSchema = z.object({
 export const bookMetaSchema = z.object({
   title: z.string().min(1),
   author: z.string().min(1),
-  origin: z.object({ kind: z.string().min(1), folder: z.string().nullish() }).nullish(),
+  origin: z
+    .object({
+      kind: z.string().min(1),
+      folder: z.string().nullish(),
+      file: z.string().nullish(),
+      sha256: z.string().nullish(),
+    })
+    .nullish(),
   chapters: z.array(chapterSchema).min(1),
 })
 
@@ -501,6 +521,9 @@ export type Transcription = {
   text: string
   bytes: Buffer
   figures: { name: string; data: Buffer }[]
+  /** From a PDF extraction: the chapter's flags and the page images they name. */
+  flags?: ExtractedFlag[]
+  pageImages?: { name: string; data: Buffer }[]
 }
 
 export async function readTranscription(folder: string, chapter: string): Promise<Transcription> {
@@ -534,7 +557,24 @@ export async function readTranscription(folder: string, chapter: string): Promis
     if (!(await stat(path)).isFile()) continue
     figures.push({ name, data: await readFile(path) })
   }
-  return { chapterFile, text, bytes, figures }
+
+  let flags: ExtractedFlag[] = []
+  try {
+    flags = parseFlagsFile(await readFile(join(folder, 'flags.json'), 'utf8'))
+  } catch (err) {
+    if (!(err instanceof Error && 'code' in err && err.code === 'ENOENT')) {
+      throw new Error(`flags.json: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+  flags = flags.filter((f) => f.chapter === chapter)
+  const pageImages: { name: string; data: Buffer }[] = []
+  for (const image of new Set(flags.map((f) => f.image))) {
+    pageImages.push({
+      name: image.slice('flags/'.length),
+      data: await readFile(join(folder, image)),
+    })
+  }
+  return { chapterFile, text, bytes, figures, flags, pageImages }
 }
 
 /** Image link targets: `![alt](target)`. */
@@ -559,7 +599,9 @@ export function buildBook(input: {
   transcription: Transcription
   title: string
   author: string
-  origin: { kind: string; folder: string | null }
+  origin: NonNullable<BookMeta['origin']>
+  /** The PDF it was extracted from, kept in `original/`. */
+  pdf?: { file: string; data: Buffer }
   /** The chapter's blocks as they were, by section slug, to keep their ids (--replace). */
   previous?: ReadonlyMap<string, readonly { id: string; hash: string }[]>
 }): BuiltBook {
@@ -628,7 +670,9 @@ export function buildBook(input: {
     { path: front.path, data: front.text },
     ...sections.map((s) => ({ path: s.path, data: s.text })),
     ...t.figures.map((f) => ({ path: `assets/${chapterId}/${f.name}`, data: f.data })),
+    ...(t.pageImages ?? []).map((f) => ({ path: `flags/${chapterId}/${f.name}`, data: f.data })),
   ]
+  if (input.pdf) files.push({ path: `original/${input.pdf.file}`, data: input.pdf.data })
   return { files, meta, split, errors, kept }
 }
 
@@ -641,6 +685,8 @@ export type AddBookResult = {
   figures: number
   /** Whether the chapter was in the book already and was replaced. */
   replaced: boolean
+  /** Flags the chapter came with: still open, and settled before on the same block. */
+  flags: { open: number; settled: number }
   /** Of the chapter's old blocks, how many kept their ids (0 for a new chapter). */
   kept: number
   oldBlocks: number
@@ -652,6 +698,7 @@ function chapterFiles(chapter: BookMeta['chapters'][number]): (path: string) => 
   return (path) =>
     path.startsWith(`${chapter.id}/`) ||
     path.startsWith(`assets/${chapter.id}/`) ||
+    path.startsWith(`flags/${chapter.id}/`) ||
     path === chapter.original.file
 }
 
@@ -673,6 +720,8 @@ export async function addBook(
     author?: string
     booksDir: string
     replace?: boolean
+    /** Set when the folder is a PDF extraction job (ADR-0016). */
+    pdf?: IngestPdf
   },
 ): Promise<AddBookResult> {
   if (!/^\d{2}$/.test(input.chapter)) throw new Error(`--chapter is two digits, e.g. 06`)
@@ -715,7 +764,10 @@ export async function addBook(
     transcription,
     title,
     author,
-    origin: { kind: 'transcription', folder: input.folder },
+    origin: input.pdf
+      ? { kind: 'pdf', file: input.pdf.file, sha256: input.pdf.sha256 }
+      : { kind: 'transcription', folder: input.folder },
+    pdf: input.pdf ? { file: input.pdf.file, data: await readFile(input.pdf.path) } : undefined,
     previous,
   })
   if (built.errors.length > 0) throw new Error(built.errors.join('\n'))
@@ -730,9 +782,13 @@ export async function addBook(
       chapters: [...others, builtChapter].sort((a, b) => a.id.localeCompare(b.id)),
     }
     const replaced = oldChapter ? chapterFiles(oldChapter) : () => false
+    // Files the new chapter brings replace the book's (the PDF, shared by its chapters).
+    const builtPaths = new Set(built.files.map((f) => f.path))
     files = [
       { path: BOOK_META_FILE, data: stringifyYaml(meta, { lineWidth: 0 }) },
-      ...oldFiles.filter((f) => f.path !== BOOK_META_FILE && !replaced(f.path)),
+      ...oldFiles.filter(
+        (f) => f.path !== BOOK_META_FILE && !replaced(f.path) && !builtPaths.has(f.path),
+      ),
       ...built.files.filter((f) => f.path !== BOOK_META_FILE),
     ]
   }
@@ -746,6 +802,18 @@ export async function addBook(
         kind: 'book',
         rootPath: root,
       })
+  const flags = replaceChapterFlags(
+    db,
+    input.id,
+    chapterId,
+    (transcription.flags ?? []).map((f) => ({
+      block: blockOfFlag(built.split, f),
+      kind: f.kind,
+      reason: f.reason,
+      pdfPage: f.pdf_page,
+      image: flagImagePath(chapterId, f.image),
+    })),
+  )
   const index = await indexSource(db, source)
   const parts = [built.split.front, ...built.split.sections]
   return {
@@ -756,6 +824,7 @@ export async function addBook(
     blocks: parts.reduce((n, p) => n + p.blocks.length, 0),
     figures: transcription.figures.length,
     replaced: oldChapter !== undefined,
+    flags,
     kept: built.kept,
     oldBlocks: previous ? [...previous.values()].reduce((n, l) => n + l.length, 0) : 0,
     index,
