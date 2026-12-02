@@ -23,25 +23,25 @@ Exit: `sysprog-book` against itself passes every bar; the research's
 
 ## 2. Extractor core
 
-- [ ] Glyphs from pypdfium2 as spans (font, size, flags, bbox, origin)
-- [ ] Heron ONNX layout: render, run, threshold, overlap clean-up, sort
-- [ ] Rules ported: code font, heading styles, body edge, hyphen
+- [x] Glyphs from pypdfium2 as spans (font, size, flags, bbox, origin)
+- [x] Heron ONNX layout: render, run, threshold, overlap clean-up, sort
+- [x] Rules ported: code font, heading styles, body edge, hyphen
       vocabulary, mono headers to text, mostly-code tables to code
-- [ ] Markdown: prose with emphasis and inline code, code blocks, lists,
+- [x] Markdown: prose with emphasis and inline code, code blocks, lists,
       headings with anchors, page markers, front matter with a source note
-- [ ] Writes `chapters/NN-<slug>.md`, `assets/chNN/`, `extract.json`
+- [x] Writes `chapters/NN-<slug>.md`, `assets/chNN/`, `extract.json`
 
 Exit: ch06 through the extractor scores near the research's Heron run on
 the done-test diff.
 
 ## 3. Rules
 
-- [ ] Merge layout boxes that share a baseline
-- [ ] Page numbers: `/PageLabels`, else footer numbers fitted to pages
+- [x] Merge layout boxes that share a baseline
+- [x] Page numbers: `/PageLabels`, else footer numbers fitted to pages
 - [ ] Chapters from the outline; `--pages` overrides
 - [ ] Caption-led figure crops (vector figures too)
-- [ ] Tables from glyph columns inside table boxes; inline code in cells
-- [ ] Code language tags; callout markers as one line after the block
+- [x] Tables from glyph columns inside table boxes; inline code in cells
+- [x] Code language tags; callout markers as one line after the block
 
 Exit: on the done-test diff, sections, headings, tables, figures and words
 meet their bars; code at least 108/112.

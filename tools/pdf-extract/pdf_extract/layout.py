@@ -1,0 +1,136 @@
+"""Page layout from Heron, Docling's layout model, as its official ONNX export (Apache-2.0).
+
+The model gets the page rendered at 72 dpi and returns labelled boxes in page points. Boxes
+below their label's confidence threshold go, and so does a box that mostly repeats or sits
+inside a more confident one. What is left is sorted top to bottom (one column).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import pypdfium2 as pdfium
+from PIL import Image
+
+REPO = 'docling-project/docling-layout-heron-onnx'
+REVISION = '40bde044036bb181c130ddf6c51792187268748f'
+SHA256 = '59c81a3a2923042d85034ffc487f8f47e4854117e879aef89b2b9f728fb4922a'
+LABELS = ['caption', 'footnote', 'formula', 'list_item', 'page_footer', 'page_header', 'picture',
+          'section_header', 'table', 'text', 'title', 'document_index', 'code',
+          'checkbox_selected', 'checkbox_unselected', 'form', 'key_value_region']
+#: Docling's thresholds per label (LayoutPostprocessor), 0.45 for the rest.
+THRESHOLDS = {'caption': 0.5, 'footnote': 0.5, 'formula': 0.5, 'list_item': 0.5,
+              'page_footer': 0.5, 'page_header': 0.5, 'picture': 0.5, 'table': 0.5, 'text': 0.5}
+#: Heron's labels as the extractor's classes.
+CLASSES = {'text': 'text', 'code': 'code', 'formula': 'text', 'footnote': 'footnote',
+           'section_header': 'section-header', 'title': 'section-header',
+           'page_header': 'page-header', 'page_footer': 'page-footer', 'list_item': 'list-item',
+           'caption': 'caption', 'picture': 'picture', 'table': 'table',
+           'document_index': 'table', 'form': 'text', 'key_value_region': 'text',
+           'checkbox_selected': 'text', 'checkbox_unselected': 'text'}
+SIZE = 640
+
+
+@dataclass
+class Box:
+    cls: str
+    bbox: tuple[float, float, float, float]
+    confidence: float
+    label: str
+    index: int = 0
+
+
+def models_dir() -> Path:
+    base = os.environ.get('XDG_CACHE_HOME') or str(Path.home() / '.cache')
+    return Path(base) / 'corvus' / 'models'
+
+
+def model_path(root: Path | None = None) -> Path:
+    """The ONNX file, downloaded once and checked against its sha256."""
+    target = (root or models_dir()) / REPO.split('/')[1] / REVISION / 'model.onnx'
+    if target.exists():
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    url = f'https://huggingface.co/{REPO}/resolve/{REVISION}/model.onnx'
+    tmp = target.with_suffix('.part')
+    h = hashlib.sha256()
+    with urllib.request.urlopen(url) as resp, tmp.open('wb') as out:
+        while chunk := resp.read(1 << 20):
+            h.update(chunk)
+            out.write(chunk)
+    if h.hexdigest() != SHA256:
+        tmp.unlink()
+        raise RuntimeError(f'{url}: sha256 {h.hexdigest()} is not the pinned {SHA256}')
+    tmp.rename(target)
+    return target
+
+
+class Heron:
+    def __init__(self, root: Path | None = None, threads: int | None = None) -> None:
+        import onnxruntime as ort
+
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = threads or min(8, os.cpu_count() or 1)
+        opts.log_severity_level = 3
+        self.session = ort.InferenceSession(str(model_path(root)), opts,
+                                            providers=['CPUExecutionProvider'])
+
+    def detect(self, page: pdfium.PdfPage) -> list[Box]:
+        img = page.render(scale=1.0).to_pil().convert('RGB')
+        w, h = img.size
+        x = np.asarray(img.resize((SIZE, SIZE), Image.BILINEAR), dtype=np.uint8)
+        x = x.transpose(2, 0, 1)[None]
+        labels, boxes, scores = self.session.run(
+            None, {'images': x, 'orig_target_sizes': np.array([[w, h]], dtype=np.int64)})[:3]
+        sx, sy = page.get_width() / w, page.get_height() / h
+        found = []
+        for lab, box, score in zip(labels[0], boxes[0], scores[0]):
+            label = LABELS[int(lab)]
+            if float(score) < THRESHOLDS.get(label, 0.45):
+                continue
+            x0, y0, x1, y1 = (float(v) for v in box)
+            found.append(Box(CLASSES[label], (max(0.0, x0 * sx), max(0.0, y0 * sy),
+                                              min(page.get_width(), x1 * sx),
+                                              min(page.get_height(), y1 * sy)),
+                             float(score), label))
+        return clean_boxes(found)
+
+
+def area(b: tuple[float, float, float, float]) -> float:
+    return max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])
+
+
+def intersect(a: tuple[float, float, float, float],
+              b: tuple[float, float, float, float]) -> float:
+    return area((max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])))
+
+
+def clean_boxes(boxes: list[Box]) -> list[Box]:
+    """Drops a box that mostly repeats a more confident one, or lies mostly inside a more
+    confident one, or inside a picture or table (whose text belongs to it). Sorts the rest top
+    to bottom, then left to right."""
+    kept: list[Box] = []
+    wrappers = [b for b in boxes if b.cls in ('picture', 'table')]
+    for b in sorted(boxes, key=lambda b: -b.confidence):
+        a = area(b.bbox) or 1.0
+        drop = False
+        for k in kept:
+            inter = intersect(b.bbox, k.bbox)
+            iou = inter / (a + area(k.bbox) - inter or 1.0)
+            if iou > 0.6 or inter / a > 0.8:
+                drop = True
+                break
+        if not drop and b.cls not in ('picture', 'table'):
+            drop = any(w is not b and intersect(b.bbox, w.bbox) / a > 0.8
+                       and area(w.bbox) > a for w in wrappers)
+        if not drop:
+            kept.append(b)
+    kept.sort(key=lambda b: (round(b.bbox[1]), b.bbox[0]))
+    for i, b in enumerate(kept):
+        b.index = i
+    return kept

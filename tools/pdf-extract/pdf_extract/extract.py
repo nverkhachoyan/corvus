@@ -1,0 +1,438 @@
+"""A PDF into a transcription folder (ADR-0013's layout, ADR-0016's extractor).
+
+    <out>/chapters/NN-<slug>.md   one per chapter, `# title` first, `##` sections
+    <out>/assets/chNN/*.png       figure crops
+    <out>/extract.json            every block's page, box and rule; every excluded span and why
+
+The extractor writes the book's text and no words of its own, except a short source note in
+each chapter's front matter.
+"""
+
+from __future__ import annotations
+
+import collections
+import ctypes
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pypdfium2 as pdfium
+import pypdfium2.raw as raw
+
+from . import rules, tables
+from .glyphs import Span, page_spans
+from .layout import Box, Heron, area, intersect
+from .text import Fonts, Row, is_callout, is_code, make_code, prose, raw as raw_text, rows
+
+VERSION = '0.1.0'
+
+
+@dataclass
+class Chapter:
+    number: str
+    title: str
+    #: 0-based PDF page indexes, first and last inclusive.
+    first: int
+    last: int
+
+
+@dataclass
+class Page:
+    index: int
+    spans: list[Span]
+    boxes: list[Box]
+    assigned: dict[int, list[Span]] = field(default_factory=dict)
+
+
+@dataclass
+class Part:
+    kind: str
+    page: int
+    box: Box | None
+    rule: str
+    md: str = ''
+    rows: list[Row] = field(default_factory=list)
+
+
+def slugify(title: str) -> str:
+    return re.sub(r'[^a-z0-9]+', '-', title.lower().replace('`', '')).strip('-')
+
+
+def outline_chapters(pdf: pdfium.PdfDocument) -> list[Chapter]:
+    """Chapters from the PDF's outline: each top-level entry runs to the next one. A title that
+    says "Chapter N" (or "Appendix X") gives the number; otherwise entries are numbered in order."""
+    entries = []
+    for b in pdf.get_toc():
+        if b.level != 0:
+            continue
+        dest = b.get_dest()
+        index = dest.get_index() if dest is not None else None
+        if index is not None:
+            entries.append((b.get_title().strip(), index))
+    entries.sort(key=lambda e: e[1])
+    if not entries:
+        return [Chapter('01', '', 0, len(pdf) - 1)]
+    out = []
+    for k, (title, index) in enumerate(entries):
+        last = entries[k + 1][1] - 1 if k + 1 < len(entries) else len(pdf) - 1
+        m = re.match(r'(?i)chapter\s+(\d+)', title)
+        number = f'{int(m.group(1)):02d}' if m else f'{k + 1:02d}'
+        out.append(Chapter(number, title, index, max(index, last)))
+    return out
+
+
+def page_label(pdf: pdfium.PdfDocument, index: int) -> str | None:
+    n = raw.FPDF_GetPageLabel(pdf.raw, index, None, 0)
+    if n <= 2:
+        return None
+    buf = ctypes.create_string_buffer(n)
+    raw.FPDF_GetPageLabel(pdf.raw, index, buf, n)
+    return buf.raw[:n - 2].decode('utf-16-le').strip() or None
+
+
+def assign(page: Page) -> None:
+    """Each span goes to the box it overlaps most. A span outside every box that sits on a line
+    of a box, within an inch of it, joins that box (a margin label or callout). The rest, line
+    by line, become text boxes of their own, which the checks flag."""
+    page.assigned = {b.index: [] for b in page.boxes}
+    loose: list[Span] = []
+    for s in page.spans:
+        best, score = None, 0.0
+        a = area(s.bbox) or 1.0
+        for b in page.boxes:
+            grown = (b.bbox[0] - 1, b.bbox[1] - 1, b.bbox[2] + 1, b.bbox[3] + 1)
+            o = intersect(s.bbox, grown) / a
+            if o > score:
+                best, score = b, o
+        if best is not None:
+            page.assigned[best.index].append(s)
+        elif s.text.strip():
+            loose.append(s)
+    rest: list[Span] = []
+    for s in loose:
+        near = [(min(abs(b.bbox[0] - s.bbox[2]), abs(s.bbox[0] - b.bbox[2])), b) for b in page.boxes
+                if b.cls not in ('page-footer', 'page-header')
+                and any(abs(x.origin[1] - s.origin[1]) <= 1.8 for x in page.assigned[b.index])]
+        near = [(d, b) for d, b in near if d <= 72]
+        if not near and is_callout(s):
+            near = [(abs(b.bbox[0] - s.bbox[0]), b) for b in page.boxes
+                    if b.bbox[1] - 2 < s.origin[1] - 3 < b.bbox[3] + 2]
+        if near:
+            page.assigned[min(near, key=lambda n: n[0])[1].index].append(s)
+        else:
+            rest.append(s)
+    groups: list[list[Row]] = []
+    for r in rows(rest):
+        if groups and r[0].origin[1] - groups[-1][-1][0].origin[1] < 2.5 * r[0].size:
+            groups[-1].append(r)
+        else:
+            groups.append([r])
+    if not groups:
+        return
+    boxes = list(page.boxes)
+    extra: dict[int, list[Span]] = {}
+    for g in groups:
+        ss = [x for r in g for x in r]
+        box = Box('text', (min(x.bbox[0] for x in ss), min(x.bbox[1] for x in ss),
+                           max(x.bbox[2] for x in ss), max(x.bbox[3] for x in ss)), 0.0, 'loose glyphs')
+        boxes.append(box)
+        extra[id(box)] = ss
+    old = {id(b): page.assigned[b.index] for b in page.boxes}
+    old.update(extra)
+    boxes.sort(key=lambda b: (round(b.bbox[1]), b.bbox[0]))
+    for i, b in enumerate(boxes):
+        b.index = i
+    page.boxes = boxes
+    page.assigned = {b.index: old[id(b)] for b in boxes}
+
+
+class Extractor:
+    def __init__(self, pdf_path: Path, heron: Heron | None = None) -> None:
+        self.path = pdf_path
+        self.pdf = pdfium.PdfDocument(str(pdf_path))
+        self.heron = heron or Heron()
+        self.pages: dict[int, Page] = {}
+        self._objs: dict[int, list[tuple[int, tuple[float, float, float, float]]]] = {}
+
+    def page(self, index: int) -> Page:
+        if index not in self.pages:
+            p = self.pdf[index]
+            page = Page(index, page_spans(p), self.heron.detect(p))
+            assign(page)
+            self.pages[index] = page
+        return self.pages[index]
+
+    def run(self, chapters: list[Chapter], out: Path) -> dict:
+        indexes = [i for c in chapters for i in range(c.first, c.last + 1)]
+        pages = [self.page(i) for i in indexes]
+        spans = [p.spans for p in pages]
+        fonts = Fonts(mono=rules.mono_fonts(spans))
+        texts = ['\n'.join(raw_text(r) for r in rows(p.spans)) for p in pages]
+        fonts.hyphenated, fonts.joined = rules.hyphen_vocab(texts)
+        body = rules.body_font(spans, fonts.mono)
+        lines = [(p.index, r[0].font, r[0].bbox[0]) for p in pages for r in rows(p.spans) if r]
+        lefts = rules.body_lefts(lines, body)
+        body_style = rules.style_of([s for p in pages for s in p.spans if s.font == body])
+        openers = {c.first for c in chapters}
+        heading_styles: dict[rules.Style, int] = {}
+        for p in pages:
+            for b in p.boxes:
+                if b.cls != 'section-header' or self._display_title(p, b, p.index in openers):
+                    continue
+                ss = p.assigned[b.index]
+                st = rules.style_of(ss)
+                if st and st[0] not in fonts.mono and st != body_style:
+                    flags = collections.Counter(s.flags & ~1 for s in ss if (s.font, round(s.size, 1)) == st)
+                    heading_styles[st] = flags.most_common(1)[0][0]
+        levels = rules.heading_levels(heading_styles)
+        numbers = self._page_numbers()
+        record: dict = {
+            'version': VERSION,
+            'source': {'file': self.path.name, 'sha256': hashlib.sha256(self.path.read_bytes()).hexdigest(),
+                       'pages': len(self.pdf)},
+            'rules': {'code_fonts': sorted(fonts.mono), 'body_style': list(body_style or ()),
+                      'body_left': {'even': lefts[0], 'odd': lefts[1]},
+                      'heading_levels': [{'font': f, 'size': s, 'level': lvl}
+                                         for (f, s), lvl in sorted(levels.items(), key=lambda kv: kv[1])]},
+            'pages': [{'index': i, 'printed': numbers[i].printed, 'basis': numbers[i].basis,
+                       'blank': numbers[i].blank} for i in indexes],
+            'chapters': [],
+        }
+        (out / 'chapters').mkdir(parents=True, exist_ok=True)
+        for chapter in chapters:
+            record['chapters'].append(self._chapter(chapter, out, fonts, lefts, levels, numbers))
+        (out / 'extract.json').write_text(json.dumps(record, ensure_ascii=False, indent=1) + '\n')
+        return record
+
+    def _display_title(self, page: Page, box: Box, opener: bool) -> bool:
+        """On a chapter's first page, a heading above all of its body text is the display
+        title, which becomes the `#` heading."""
+        if not opener:
+            return False
+        body = [b for b in page.boxes if b.cls in ('text', 'list-item', 'code', 'table')]
+        top = min((b.bbox[1] for b in body), default=page.boxes[-1].bbox[3] if page.boxes else 0)
+        return box.bbox[3] <= top + 1
+
+    def _page_numbers(self) -> list[rules.PageNumber]:
+        labels = [page_label(self.pdf, i) for i in range(len(self.pdf))]
+        footers: list[int | None] = []
+        blanks: list[bool] = []
+        for i in range(len(self.pdf)):
+            if i in self.pages:
+                p = self.pages[i]
+                cands = [s.text.strip() for b in p.boxes if b.cls in ('page-footer', 'page-header')
+                         for s in p.assigned[b.index] if re.fullmatch(r'\d{1,4}', s.text.strip())]
+                footers.append(int(cands[-1]) if cands else None)
+                blanks.append(not any(s.text.strip() for s in p.spans))
+            else:
+                footers.append(None)
+                blanks.append(False)
+        return rules.printed_pages(labels, footers, blanks)
+
+    def _chapter(self, ch: Chapter, out: Path, fonts: Fonts, lefts: dict[int, float],
+                 levels: dict[rules.Style, int], numbers: list[rules.PageNumber]) -> dict:
+        assets = f'ch{ch.number}'
+        headings: list[dict] = []
+        anchors: collections.Counter[str] = collections.Counter()
+        excluded: list[dict] = []
+        blocks: list[dict] = []
+        figures: list[dict] = []
+        page_texts: list[tuple[int, list[Part]]] = []
+        for index in range(ch.first, ch.last + 1):
+            page = self.page(index)
+            left = lefts[index % 2]
+            fonts.margin_x = left - 1.5
+            parts: list[Part] = []
+            for b in page.boxes:
+                ss = page.assigned[b.index]
+                rr = rows(ss)
+                text = '\n'.join(raw_text(r) for r in rr)
+                cls = b.cls
+                if cls in ('page-footer', 'page-header'):
+                    excluded.append({'page': index + 1, 'reason': f'running {cls[5:]}', 'text': text,
+                                     'bbox': _r(b.bbox)})
+                    continue
+                if cls == 'section-header' and self._display_title(page, b, index == ch.first):
+                    excluded.append({'page': index + 1, 'reason': 'display title, written as the # heading',
+                                     'text': text, 'bbox': _r(b.bbox)})
+                    continue
+                if cls == 'picture' and ss and not self._drawn(index, b.bbox):
+                    # Nothing drawn, only text: a styled label, not a figure.
+                    cls = 'text'
+                if cls == 'picture':
+                    caption = self._caption(page, b)
+                    if caption is None and index == ch.first:
+                        excluded.append({'page': index + 1, 'reason': 'chapter opener ornament',
+                                         'text': text, 'bbox': _r(b.bbox)})
+                        continue
+                    name = f'page-{index + 1:03d}-figure-{b.index}.png'
+                    self._crop(index, b.bbox, out / 'assets' / assets / name)
+                    alt = (caption or f'Figure on page {index + 1}').replace('[', '(').replace(']', ')')
+                    parts.append(Part('md', index, b, 'layout picture',
+                                      md=f'![{alt}](../assets/{assets}/{name})'))
+                    figures.append({'page': index + 1, 'file': f'assets/{assets}/{name}',
+                                    'bbox': _r(b.bbox), 'caption': caption})
+                    if text.strip():
+                        excluded.append({'page': index + 1, 'reason': 'inside a figure', 'text': text,
+                                         'bbox': _r(b.bbox)})
+                    continue
+                mono_rows = sum(is_code(r, fonts) for r in rr)
+                if cls == 'section-header' and rr and mono_rows == len(rr):
+                    cls = 'text'
+                if cls == 'section-header' and rules.style_of(ss) not in levels:
+                    # Set in the body's style, or otherwise not a heading style.
+                    cls = 'text'
+                if cls == 'table' and not (rr and mono_rows >= len(rr) / 2):
+                    md = tables.table_markdown(rr, fonts, b.bbox, self._rects(index, b.bbox))
+                    if md:
+                        parts.append(Part('md', index, b, 'glyph columns in a table box', md=md))
+                        continue
+                    cls = 'text'
+                groups: list[list] = []
+                for row in rr:
+                    kind = 'code' if is_code(row, fonts) and cls not in ('section-header', 'caption') \
+                        else 'prose'
+                    if groups and groups[-1][0] == kind:
+                        groups[-1][1].append(row)
+                    else:
+                        groups.append([kind, [row]])
+                for kind, gr in groups:
+                    if kind == 'code':
+                        parts.append(Part('code', index, b, 'code font', rows=gr))
+                        continue
+                    t = prose(gr, fonts)
+                    if not t:
+                        continue
+                    if cls == 'section-header':
+                        spans_ = [s for r in gr for s in r]
+                        st = rules.style_of(spans_)
+                        level = levels.get(st, 4) if st else 4
+                        title = re.sub(r'\s+', ' ', ' '.join(raw_text(r) for r in gr)).strip()
+                        title = re.sub(r'\b((?:[A-Z] ){2,}[A-Z])\b', lambda m: m.group(1).replace(' ', ''), title)
+                        anchor = slugify(title) or 'section'
+                        anchors[anchor] += 1
+                        if anchors[anchor] > 1:
+                            anchor += f'-{anchors[anchor]}'
+                        headings.append({'title': title, 'level': level, 'page': index, 'anchor': anchor})
+                        parts.append(Part('md', index, b, f'heading style level {level}',
+                                          md=f'<a id="{anchor}"></a>\n\n{"#" * level} {title}'))
+                        continue
+                    rule = 'layout ' + cls
+                    if cls == 'list-item':
+                        t = re.sub(r'^[•●▪◦‣∙·]\s*', '- ', t)
+                        t = re.sub(r'^(\d+\.)\s*', r'\1 ', t)
+                    t = re.sub(r'\b((?:[A-Z] ){2,}[A-Z])\b', lambda m: m.group(1).replace(' ', ''), t)
+                    parts.append(Part('md', index, b, rule, md=t))
+            # Code from neighbouring boxes on a page, less than two lines apart, is one block.
+            merged: list[Part] = []
+            for part in parts:
+                prev = merged[-1] if merged else None
+                if part.kind == 'code' and prev and prev.kind == 'code' and prev.box and part.box \
+                        and part.box.bbox[1] - prev.box.bbox[3] < 18:
+                    prev.rows.extend(part.rows)
+                    prev.box = Box(prev.box.cls, (min(prev.box.bbox[0], part.box.bbox[0]), prev.box.bbox[1],
+                                                  max(prev.box.bbox[2], part.box.bbox[2]), part.box.bbox[3]),
+                                   prev.box.confidence, prev.box.label, prev.box.index)
+                else:
+                    merged.append(part)
+            for part in merged:
+                if part.kind != 'code':
+                    continue
+                code = make_code(part.rows, fonts, left)
+                if code is None:
+                    part.kind, part.md = 'md', ''
+                    continue
+                md = code.fenced
+                if code.callouts:
+                    md += '\n\n' + ' '.join(code.callouts)
+                if code.labels:
+                    md += '\n\n' + ' '.join(code.labels)
+                part.md = md
+            page_texts.append((index, [p for p in merged if p.md]))
+
+        printed = [numbers[i].printed for i in range(ch.first, ch.last + 1) if numbers[i].printed is not None]
+        title = ch.title or (headings[0]['title'] if headings else self.path.stem)
+        intro = f'# {title}\n\n'
+        intro += (f'> Extracted from `{self.path.name}` by Corvus\'s PDF extractor {VERSION}.')
+        if printed:
+            intro += f' Printed pages {min(printed)}–{max(printed)}'
+        intro += f' · PDF pages {ch.first + 1}–{ch.last + 1}.\n\n## Contents\n\n'
+        intro += '\n'.join('  ' * (h['level'] - 2) + f'- [{h["title"]}](#{h["anchor"]})'
+                           + (f' — p. {numbers[h["page"]].printed}' if numbers[h['page']].printed else '')
+                           for h in headings if h['level'] >= 2)
+        md = intro + '\n'
+        line = md.count('\n')
+        for index, parts in page_texts:
+            n = numbers[index]
+            anchor = f'book-page-{n.printed}' if n.printed is not None else f'chapter-pdf-page-{index - ch.first + 1}'
+            head = (f'\n<a id="{anchor}"></a>\n<!-- source: {self.path.name} | chapter-pdf-page: '
+                    f'{index - ch.first + 1} | full-pdf-page: {index + 1} | book-page: '
+                    f'{n.printed if n.printed is not None else "none (blank)"} -->\n')
+            md += head
+            line += head.count('\n')
+            for part in parts:
+                md += '\n'
+                line += 1
+                start = line
+                md += part.md + '\n'
+                line += part.md.count('\n') + 1
+                blocks.append({'page': index + 1, 'line': start, 'end': line, 'rule': part.rule,
+                               'class': part.box.cls if part.box else None,
+                               'bbox': _r(part.box.bbox) if part.box else None,
+                               'kind': part.kind, 'text': part.md})
+        name = f'{ch.number}-{slugify(re.sub(r"(?i)^chapter\s+\d+\s*[:.]\s*", "", title)) or "chapter"}.md'
+        (out / 'chapters' / name).write_text(md)
+        return {'number': ch.number, 'title': title, 'file': f'chapters/{name}',
+                'pdf_pages': [ch.first + 1, ch.last + 1],
+                'printed_pages': [min(printed), max(printed)] if printed else None,
+                'headings': headings, 'figures': figures, 'blocks': blocks, 'excluded': excluded}
+
+    def _objects(self, index: int) -> list[tuple[int, tuple[float, float, float, float]]]:
+        """The page's image and path objects, with their boxes (top-left origin)."""
+        if index in self._objs:
+            return self._objs[index]
+        p = self.pdf[index]
+        h = p.get_height()
+        out = []
+        for obj in p.get_objects(max_depth=3):
+            if obj.type in (raw.FPDF_PAGEOBJ_PATH, raw.FPDF_PAGEOBJ_IMAGE, raw.FPDF_PAGEOBJ_SHADING,
+                            raw.FPDF_PAGEOBJ_FORM):
+                left, bottom, right, top = obj.get_bounds()
+                out.append((obj.type, (left, h - top, right, h - bottom)))
+        self._objs[index] = out
+        return out
+
+    def _drawn(self, index: int, bbox: tuple[float, float, float, float]) -> bool:
+        """Whether the box holds a drawing: an image, or more than a couple of paths (one or two
+        are a background or a frame behind text)."""
+        inside = [(t, b) for t, b in self._objects(index)
+                  if intersect(b, bbox) > 0.5 * max(1.0, area(b)) or intersect(b, bbox) > 0.5 * area(bbox)]
+        return any(t != raw.FPDF_PAGEOBJ_PATH for t, _ in inside) or len(inside) > 2
+
+    def _rects(self, index: int, bbox: tuple[float, float, float, float]) -> list[tuple[float, float, float, float]]:
+        """Filled cell rectangles inside a box, a few points tall at least."""
+        return [b for t, b in self._objects(index) if t == raw.FPDF_PAGEOBJ_PATH
+                and b[3] - b[1] > 6 and b[2] - b[0] > 6 and intersect(b, bbox) > 0.9 * area(b)]
+
+    def _caption(self, page: Page, picture: Box) -> str | None:
+        """The caption box nearest below the picture, else nearest above."""
+        caps = [b for b in page.boxes if b.cls == 'caption']
+        below = [b for b in caps if b.bbox[1] >= picture.bbox[1]]
+        pick = min(below, key=lambda b: b.bbox[1] - picture.bbox[3], default=None) or \
+            min(caps, key=lambda b: picture.bbox[1] - b.bbox[3], default=None)
+        if pick is None:
+            return None
+        return re.sub(r'\s+', ' ', ' '.join(raw_text(r) for r in rows(page.assigned[pick.index]))).strip() or None
+
+    def _crop(self, index: int, bbox: tuple[float, float, float, float], target: Path) -> None:
+        p = self.pdf[index]
+        w, h = p.get_width(), p.get_height()
+        x0, y0, x1, y1 = max(0, bbox[0] - 3), max(0, bbox[1] - 3), min(w, bbox[2] + 3), min(h, bbox[3] + 3)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        p.render(scale=2.5, crop=(x0, h - y1, w - x1, y0)).to_pil().save(target)
+
+
+def _r(b: tuple[float, float, float, float]) -> list[float]:
+    return [round(v, 1) for v in b]

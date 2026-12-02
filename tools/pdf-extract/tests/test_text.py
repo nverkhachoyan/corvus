@@ -1,0 +1,54 @@
+from helpers import span
+
+from pdf_extract.glyphs import ITALIC
+from pdf_extract.text import Fonts, language, make_code, prose, rows
+
+
+def fonts(**kw) -> Fonts:
+    return Fonts(mono={'Mono'}, **kw)
+
+
+def test_prose_joins_line_end_hyphen_unless_the_pdf_keeps_it():
+    f = fonts(hyphenated={'well-known'}, joined={'filesystem'})
+    rr = [[span('a file-')], [span('system and a well-', y=112)], [span('known one', y=124)]]
+    assert prose(rr, f) == 'a filesystem and a well-known one'
+
+
+def test_prose_styles_and_inline_code():
+    row = [span('call ', x=100), span('stat()', x=125, font='Mono', adv=4.25),
+           span(' now', x=151), span('please', x=175, flags=ITALIC)]
+    assert prose([row], fonts()) == 'call `stat()` now *please*'
+
+
+def test_identifier_wrapped_at_underscore_is_joined():
+    rr = [[span('print', font='Mono', adv=4.25)], [span('_statx()', y=112, font='Mono', adv=4.25)]]
+    assert prose(rr, fonts()) == '`print_statx()`'
+
+
+def test_rows_group_by_baseline():
+    a, b, c = span('one', y=100), span('two', x=200, y=100.5), span('three', y=112)
+    assert [[s.text for s in r] for r in rows([c, b, a])] == [['one', 'two'], ['three']]
+
+
+def test_code_keeps_indent_and_inner_spaces():
+    lines = [[span('int main(void)', x=120, y=100, font='Mono', size=8.5, adv=4.25)],
+             [span('{', x=120, y=110, font='Mono', size=8.5, adv=4.25)],
+             [span('x = 1;', x=120 + 4 * 4.25, y=120, font='Mono', size=8.5, adv=4.25)],
+             [span('}', x=120, y=130, font='Mono', size=8.5, adv=4.25)]]
+    code = make_code(lines, fonts(), body_left=120)
+    assert code is not None
+    assert code.text == 'int main(void)\n{\n    x = 1;\n}'
+    assert code.fenced.startswith('```c\n')
+
+
+def test_code_margin_label_comes_out():
+    lines = [[span('main()', x=80, y=100, font='Mono', size=8.1, adv=4.0),
+              span('int x = 10;', x=120, y=100, font='Mono', size=8.5, adv=4.25)]]
+    code = make_code(lines, fonts(), body_left=120)
+    assert code is not None and code.text == 'int x = 10;' and code.labels == ['`main()`']
+
+
+def test_language():
+    assert language('$ ls -l') == 'console'
+    assert language('#include <stdio.h>') == 'c'
+    assert language('NAME\n  stat - display file status') == 'text'

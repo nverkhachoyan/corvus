@@ -36,11 +36,16 @@ EDITORIAL = [
     re.compile(r'^\*.{0,200}?continued from printed page \d+.*\*\s*$', re.M),
     re.compile(r'^_.{0,200}?continued from printed page \d+.*_\s*$', re.M),
     re.compile(r'^\*Source margin callouts in this block:.*\*\s*$', re.M),
-    re.compile(r'^\*Source margin label: .*\*\s*$', re.M),
     re.compile(r'^\*This source page is blank\.\*\s*$', re.M),
 ]
 #: A callout line the extractor writes after a code block: markers only, e.g. `① ② ③`.
 CALLOUTS = re.compile(r'^\s*(?:[①-⑳❶-❿]\s*)+$', re.M)
+
+
+#: The accepted copy's margin labels are the book's text; only the wrapper is editorial.
+LABEL = re.compile(r'^\*Source margin label: (.*?)\.?\*\s*$', re.M)
+#: The PDF prints callouts as dingbats (❶); the accepted copy wrote circled digits (①).
+DINGBATS = str.maketrans({chr(0x2776 + k): chr(0x2460 + k) for k in range(10)})
 
 
 def chapter_text(path: Path, chapter: str) -> str:
@@ -56,9 +61,10 @@ def pages_of(text: str) -> dict[int, str]:
     parts = PAGE.split(text)
     out: dict[int, str] = {}
     for n, body in zip(parts[1::2], parts[2::2]):
+        body = LABEL.sub(lambda m: m.group(1), body)
         for rx in EDITORIAL:
             body = rx.sub('', body)
-        out[int(n)] = CALLOUTS.sub('', body)
+        out[int(n)] = CALLOUTS.sub('', body.translate(DINGBATS))
     return out
 
 
