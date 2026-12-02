@@ -7,7 +7,7 @@ Instructions for coding agents and contributors. They apply to the whole repo.
 - Read `docs/vision.md`, `docs/design.md`, and the open milestones in
   `docs/roadmap.md`.
 - Build what the user asks for. If a milestone is open, its plan lives in its
-  own folder under `docs/` (for example `docs/m14-clean-pdf-ingest/plan.md`).
+  own folder under `docs/` (for example `docs/m15-unified-explorers-and-asides/plan.md`).
   Ideas that come up along the way and nobody asked for go to
   `docs/parking-lot.md` instead of being built.
 - Keep docs tight: Markdown files document either the **current shape** of

@@ -39,20 +39,26 @@ deletes it. A line says Corvus deletes them after a week untouched.
   pages", with a line on what it may and may not change. Checked, it shows a
   provider (only those that take images), a model, and Only pages the checks
   flag or Every page. With no such provider, one line says so.
-- **Extraction:** **Extract 3 chapters** (or **Extract the chapter**). While
-  it runs, a thin bar in the accent colour, "Reading page 42 of 84. You can
-  leave this page; it keeps going." (then Writing chapter 2 of 3, Agent
-  pass: page 3 of 9) and **Cancel**. The page polls every second, so a
-  reload or another device finds it where it is. A failure shows the
-  server's reason (Interrupted by a server restart, Cancelled, the
-  extractor's last lines) and **Extract again**. Done, it says
-  "3 chapters · 191 blocks · 2 to check (22 s)", and the agent's line when
-  it ran. Editing the chapters after that says they changed and offers
+- **Extraction:** with a clean outline, and not a re-extract, the chapter
+  list starts as one line, "22 chapters detected from outline · Edit
+  chapters", and the button reads **Build book**. Opening the list, a PDF
+  with no outline, or a re-extract shows the chapter editor, and the button
+  reads **Extract 3 chapters** (or **Extract the chapter**). After a run it
+  reads **Extract again**. While it runs, a thin bar in the accent colour,
+  "Reading page 42 of 84. You can leave this page; it keeps going." (then
+  Writing chapter 2 of 3, Agent pass: page 3 of 9) and **Cancel**. The page
+  polls every second, so a reload or another device finds it where it is. A
+  failure shows the server's reason (Interrupted by a server restart,
+  Cancelled, the extractor's last lines) and **Extract again**. Done, it
+  says "3 chapters · 191 blocks · 2 to check (22 s)", and the agent's line
+  when it ran. Editing the chapters after that says they changed and offers
   **Extract again**; adding waits for it.
-- **Add the book:** Title (from the file name), Author, Notebook (this one,
-  any other, or "A new notebook…" with a name field) and Source id (from the
-  title; citations name the book by it). **Add the book** writes every
-  chapter and opens the book in the Reader, in its notebook, with its flags.
+- **Add the book:** Title (the PDF's Title when it has one, otherwise the
+  file name read as words), Author (the PDF's Author when it has one, and
+  it may be left empty), Notebook (this one, any other, or "A new notebook…"
+  with a name field). Source id (from the title; citations name the book by
+  it) sits behind **Advanced**. **Add the book** writes every chapter in one
+  pass and opens the book in the Reader, in its notebook.
   A re-extract has **Replace chapter 03** instead, which opens that chapter.
 - **Delete this PDF** at the foot, with a confirmation; a running extraction
   stops first.

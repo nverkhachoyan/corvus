@@ -100,12 +100,17 @@ interface Source {
   occurrence, lengthened on a collision; `--replace` lines up each section's
   old and new blocks by text hash (LCS) and keeps the ids of unchanged blocks
   and of a block changed alone between two unchanged ones, so asides stay on
-  their passages. Adding another chapter writes the rest of the book back
-  unchanged. Every `.md` under `chNN/` is `reference`; `book.yaml` and
-  `original/` aren't indexed; there is no watcher. `sources/books.ts` is the
-  only code that writes there, a whole book at a time (staged, then renamed
-  into place). A ref ending `#b<id>` names a block: tools, the file viewer and
-  citation checks resolve it to the lines it holds now.
+  their passages. A new book is written once (`addBookChapters`: every chapter,
+  the PDF, the flags and the index in one pass). A later chapter, a re-extract
+  or a block fix writes only that chapter's files and `book.yaml`
+  (`writeBookChapter` stages each file and renames it into place, then removes
+  chapter files the write replaced; the PDF is copied only when `original/`
+  does not already have it). Rendered pages are cached under `pages/` and are
+  not part of the book. Every `.md` under `chNN/` is `reference`; `book.yaml`,
+  `original/`, `flags/` and `pages/` aren't indexed; there is no watcher.
+  `sources/books.ts` is the only code that writes there. A ref ending `#b<id>`
+  names a block: tools, the file viewer and citation checks resolve it to the
+  lines it holds now.
 - **Books from PDFs:**
   `corvus book extract <file.pdf> [--pages a-b] [--chapter NN]` copies the
   PDF into a job folder, `data/ingest/<job>/`, and runs the extractor there
@@ -170,19 +175,41 @@ whatever `CORVUS_PDF_EXTRACT` names; it never imports Python.
   Checks are the second opinion: glyph accounting per page, a second code
   extraction on the font's grid, captions and figures, heading levels, page
   order, code font in prose, table row widths, unsure line-end hyphens.
+  A glyph's size is the size it was drawn at: when the PDF reports about 1 pt
+  and a text matrix scales the glyph, the scaled size is used, so a heading
+  or a mono face is not read as body text. A chapter title is the outline's;
+  a slug or a blank title becomes the opener page's display title, or the
+  slug read as words (`01-core-concepts` → Core Concepts,
+  `20-appendix-a-creating-libraries` → Appendix A: Creating Libraries). A
+  picture box that is prose in a frame, with no embedded image and no large
+  form, becomes a blockquote; a short label (NOTE, TIP, WARNING) or a short
+  all-caps title is bold inside it, not a heading. A line-end hyphen joins
+  when the joined form is in the bundled English wordlist and the hyphenated
+  form is not; a compound the dictionary does not know stays flagged. Code
+  indent is measured from the glyph origin, the same x the code grid uses.
+  `outline` also returns the PDF's Title and Author when the document info
+  sets them.
 - **The agent pass** (`book extract --agent <provider>[:<model>]
-  [--agent-pages flagged|all] [--book <id>]`) is off unless asked for. A
-  provider with `complete()` (Claude Code; a one-shot request with page
-  images) gets each page's image, the chapter's outline, the checks' notes
-  and the page's Markdown, and returns Markdown. `pdf-extract agent-check`
-  decides each page with the wording check (`wording.py`): layout may
-  change, wording may not; characters that can be markup move only toward
-  the PDF's count; a `FIGURE: x0 y0 x1 y1` box may take the words inside it
-  and is cropped from the PDF; a code line keeps its inner spacing unless
-  its page's code grid was flagged. Accepted pages go into the job and close
-  their flags, except line-end hyphens, which the agent can't settle either.
-  Every edit is recorded in the job's `edits.json`, and `book add` keeps
-  them in `book_edits`; `book edits <id> [--refused]` lists them.
+  [--agent-pages flagged|all] [--book <id>]`) is off unless asked for. Any
+  provider with `complete()` gets each page's image, the chapter's outline,
+  the checks' notes and the page's Markdown, and returns Markdown. Claude
+  Code implements it directly; Gemini and Grok implement it as one ACP
+  `session/prompt` (the page image, then the text, and no MCP tools).
+  `pdf-extract agent-check` decides each page with the wording check
+  (`wording.py`): layout may change, wording may not; characters that can be
+  markup move only toward the PDF's count; a `FIGURE: x0 y0 x1 y1` box may
+  take the words inside it and is cropped from the PDF; an uncaptioned crop
+  (`![Figure on page N](...)`) may be dropped, and characters whose centers
+  sit in that crop are excused, while a captioned image that disappears
+  still fails; a code line keeps its inner spacing unless its page's code
+  grid was flagged. Accepted pages go into the job and close their flags,
+  except line-end hyphens, which the agent can't settle either. A quota,
+  billing or authentication error stops the pass at once, and so do two
+  provider errors in a row; neither records a fake refusal, and pages
+  already accepted stay in the job. `/api/status` marks a provider
+  `images: true` when it implements `complete()`. Every edit is recorded in
+  the job's `edits.json`, and `book add` keeps them in `book_edits`;
+  `book edits <id> [--refused]` lists them.
 - **Replay on re-extraction:** `book add --replace` from a new job first
   replays recorded accepted edits on pages whose extracted text is the same,
   then a person's fixes (`book_overrides`) where their old text still
@@ -190,7 +217,8 @@ whatever `CORVUS_PDF_EXTRACT` names; it never imports Python.
   its page. `--book <id>` on `book extract` skips the agent for pages either
   covers. Flags move with the lines; a closed flag stays closed while its
   kind and block hash match.
-- **Fixing in the Reader:** a flagged block shows one quiet line, "Check
+- **Fixing in the Reader:** open flags stay hidden until the reader turns on
+  extraction notes. A flagged block then shows one quiet line, "Check
   against page N of the PDF". It opens the fix view: the page image beside
   the block's Markdown, with the agent's edit of the page and the draft's
   changes as line diffs. The person edits the block or asks the agent to
@@ -198,7 +226,8 @@ whatever `CORVUS_PDF_EXTRACT` names; it never imports Python.
   new block in it, `pdf-extract wording-check`, and returns a proposal), then
   saves the fix (`POST …/blocks/:block/fix`), which `overrideBlock` applies
   as `--replace` does, so ids and asides stay; or accepts the block as it
-  is, which closes its flags.
+  is, which closes its flags. Any block that names a PDF page can open that
+  page of the original without opening the fix view.
 - **In the web app:**
   `POST /api/ingest` takes a PDF as the request body (at most 100 MB) and
   makes a job whose chapters `pdf-extract outline` proposes from the PDF's
@@ -212,13 +241,16 @@ whatever `CORVUS_PDF_EXTRACT` names; it never imports Python.
   stderr are kept in memory and merged into `GET /api/ingest/:job`, which the
   page polls every second. A run writes into its own folder inside the job and
   replaces the last run's output only when it succeeds. `POST …/add` adds every
-  chapter with `addBook` (into a new notebook if asked; a half-added book is
-  removed again) and deletes the job. `POST /api/notebooks/:nb/books/:id/
-  chapters/:ch/reextract` makes a job from the PDF in the book's `original/`,
-  with the chapter's range from its `full-pdf-page` markers; adding it
-  replaces the chapter as `--replace` does. On start, the server fails jobs
-  still marked extracting ("Interrupted by a server restart") and deletes jobs
-  not updated for 7 days.
+  chapter of a new book with `addBookChapters` (one write, one flag
+  transaction, one index pass; into a new notebook if asked; a half-added book
+  is removed again) and deletes the job. A chapter added later is `addBook`.
+  `POST /api/notebooks/:nb/books/:id/chapters/:ch/reextract` makes a job from
+  the PDF in the book's `original/`, with the chapter's range from its
+  `full-pdf-page` markers; adding it replaces the chapter as `--replace` does.
+  `GET /api/notebooks/:nb/books/:id/pages/:page` renders that page of the
+  book's PDF (cached under `pages/`) as `image/png`. On start, the server
+  fails jobs still marked extracting ("Interrupted by a server restart") and
+  deletes jobs not updated for 7 days.
 
 ## Index
 
@@ -433,7 +465,8 @@ explorers   id, notebook_id, thread_id, html_sha256, title, caption, html, cites
 PDF ingest jobs aren't in the database: each is a folder under
 `<data dir>/ingest/<job>/` whose `job.json` holds its state (status,
 chapters, the chapters last extracted, agent options, summaries, error,
-re-extract target, timestamps), written only by `sources/books.ts`.
+re-extract target, the PDF's Title and Author when the document info sets
+them, timestamps), written only by `sources/books.ts`.
 
 ## Web
 
@@ -460,7 +493,7 @@ the rail in place of the tree, and a right panel holds the **Library**. See
   - `state/` — small zustand stores for UI state (`layout.ts`, `dialogs.ts`,
     `confirm.ts`, `draft.ts`, `asides.ts`, `flags.ts`) and `route.ts`, the typed adapter over the router.
   - `features/` — one folder per domain (`home/`, `chat/`, `threads/`, `files/`,
-    `library/`, `review/`, `reader/`, `explorers/`, `sources/`, `palette/`), each holding its
+    `library/`, `review/`, `reader/`, `pdf/`, `explorers/`, `sources/`, `palette/`), each holding its
     components, hooks, co-located CSS, and pure `*.logic.ts` modules.
   - `ui/` — shared primitives (`Markdown`, `HighlightedCode`, `Hint`,
     `StateLine`, `ConfirmDialog`, `ThemeSwitch`).

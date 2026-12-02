@@ -11,27 +11,6 @@ book or document into a notebook, get a clean Markdown book quickly, read it
 with a live chat beside you, tag and annotate paragraphs, and pin agent-built
 explorers and answers directly back onto the book.
 
-### Milestone 14: Clean, fast, resilient PDF-to-book pipeline
-
-Working plan: [m14-clean-pdf-ingest/plan.md](m14-clean-pdf-ingest/plan.md)
-
-Fix the real-world extraction, storage, and UX bottlenecks uncovered on
-_System Programming in Linux_ (964 pages): matrix-scaled headings (`ch02`),
-human chapter titles, shaded sidebar boxes, dictionary hyphenation, fail-fast
-multi-provider agent passes (Gemini/Grok ACP image support), O(N) batch book
-writes, streamlined 1-click upload, and on-demand PDF page peeking on any
-block.
-
-- [ ] Extractor: rendered font-size scaling, human chapter titles, sidebar
-      callout preservation, dictionary hyphenation, PDF metadata extraction
-- [ ] Agent pass: fail fast on quota/auth/provider errors; add `complete()`
-      image support to Gemini/Grok ACP providers; allow fixing false figure
-      crops
-- [ ] Storage: batch `addBookChapters()` and chapter-scoped `overrideBlock()`
-- [ ] Web: fast-path upload (optional author, auto slug, progressive chapter
-      review), quiet flags toggle, on-demand PDF page viewer for any block
-- [ ] Done test checked on `System Programming in Linux.pdf`
-
 ### Milestone 15: Drop the hard-coded catalog; unify explorers and asides
 
 Working plan:
@@ -106,3 +85,9 @@ source-aware empty states and prompts, and cleaner FTS indexing.
   stable block IDs (`#b<id>`), the Reader, `tools/pdf-extract/` (pypdfium2 +
   Heron ONNX), web PDF upload + background extraction, and sandboxed
   agent-built interactive explorers (`render_explorer` + `/kit/`).
+- **Clean PDF ingest (M14):** rendered font sizes, human chapter titles,
+  sidebar callouts, dictionary hyphenation, a fail-fast agent pass with image
+  `complete()` on Gemini and Grok, one-write book creation, a fast-path PDF
+  upload, and on-demand PDF page peeks in the Reader. Checked on _System
+  Programming in Linux_ (964 pages): chapter 2 splits into its sections, the
+  page-4 sidebar is prose, and open flags fell from 87 to 28.
