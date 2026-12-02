@@ -23,7 +23,9 @@ describe('App smoke', () => {
 
     await expect.element(screen.getByText('My notebook')).toBeVisible()
     await expect.element(screen.getByText('Where am I?')).toBeVisible()
-    await expect.element(screen.getByRole('button', { name: /^Buffered I\/O notes/ })).toBeVisible()
+    // Chats sit behind the top bar's switcher (M18), not in the rail.
+    await screen.getByRole('button', { name: 'New chat, switch chat' }).click()
+    await expect.element(page.getByRole('button', { name: /^Buffered I\/O notes/ })).toBeVisible()
     expect(api.calls.some((c) => c.pathname === '/api/notebooks/default/status')).toBe(true)
     expect(api.calls.some((c) => c.pathname === '/api/notebooks/default/threads')).toBe(true)
     expect(api.calls.some((c) => c.pathname === '/api/notebooks/default/artifacts')).toBe(true)

@@ -1,3 +1,4 @@
+import './rail-sources.css'
 import { Link } from '@tanstack/react-router'
 import {
   ArrowLeft,
@@ -7,6 +8,7 @@ import {
   Maximize2,
   PanelLeftClose,
   Plus,
+  Settings2,
   X,
 } from 'lucide-react'
 import type { HTMLAttributes } from 'react'
@@ -16,14 +18,14 @@ import { useNotebook } from '../api/notebooks.ts'
 import { queryErrorMessage, useStatus } from '../api/status.ts'
 import { isDirRef } from '../features/files/FileBrowserDialog.tsx'
 import { FilePanel } from '../features/files/FilePanel.tsx'
+import { SourceTree } from '../features/sources/SourceTree.tsx'
 import type { ThemePreference } from '../lib/theme.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { sendToChat } from '../state/draft.ts'
 import { registerLayoutFocusTarget, useLayoutStore } from '../state/layout.ts'
-import { navigate, useNotebookId, useRoute } from '../state/route.ts'
+import { navigate, useNotebookId } from '../state/route.ts'
 import { Hint } from '../ui/Hint.tsx'
 import { ThemeSwitch } from '../ui/ThemeSwitch.tsx'
-import { RailSections } from './RailSections.tsx'
 
 export type RailState = 'open' | 'collapsed' | 'drawer-open' | 'drawer-closed'
 
@@ -37,7 +39,7 @@ type RailProps = {
 }
 
 /**
- * The left rail: sources and chats, and the file a source tree row or a cited ref opened, shown
+ * The left rail: what Corvus reads (M18: chats live in the top bar's switcher), and the file a source tree row or a cited ref opened, shown
  * in place of the tree beside the sources it comes from (ADR-0007).
  */
 export function Rail({
@@ -48,7 +50,6 @@ export function Rail({
   resizeHandleProps,
   resizing,
 }: RailProps) {
-  const route = useRoute()
   const notebookId = useNotebookId()
   const notebookName = useNotebook(notebookId)?.name ?? notebookId
   const statusQuery = useStatus()
@@ -74,6 +75,11 @@ export function Rail({
   const activeFileRef = shownFile ? stripRefRange(shownFile) : null
   // A docked rail hidden by the learner still shows a cited file; closing it hides the rail again.
   const treeAvailable = railDrawerMode || !railCollapsed
+
+  function manageSources(): void {
+    navigate({ view: 'sources' })
+    closeRail()
+  }
 
   function selectRef(ref: string): void {
     if (isDirRef(ref)) openFileBrowser(ref)
@@ -193,30 +199,35 @@ export function Rail({
           </button>
         </div>
 
-        <RailSections
-          exclusive={railDrawerMode}
-          sources={sources}
-          sourcesLoading={statusQuery.isPending}
-          offline={statusError === UNREACHABLE}
-          sourcesError={statusError}
-          activeFileRef={activeFileRef}
-          activeThreadId={route.view === 'chat' ? route.threadId : null}
-          newChatActive={route.view === 'chat' && route.threadId === null}
-          onOpenFile={openRef}
-          onAddSource={() => setAddSourceOpen(true)}
-          onManageSources={() => {
-            navigate({ view: 'sources' })
-            closeRail()
-          }}
-          onSelectThread={(threadId) => {
-            navigate({ view: 'chat', threadId })
-            closeRail()
-          }}
-          onNewChat={() => {
-            navigate({ view: 'chat', threadId: null })
-            closeRail()
-          }}
-        />
+        <section className="rail-sources" aria-labelledby="rail-sources-title">
+          <div className="rail-section-head">
+            <h2 id="rail-sources-title" className="rail-section-title">
+              Sources
+            </h2>
+            <Hint label="Manage sources" side="bottom" align="end">
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon rail-section-btn"
+                aria-label="Manage sources"
+                onClick={manageSources}
+              >
+                <Settings2 size={14} aria-hidden="true" />
+              </button>
+            </Hint>
+          </div>
+          <div className="rail-section-body">
+            <SourceTree
+              sources={sources}
+              loading={statusQuery.isPending}
+              offline={statusError === UNREACHABLE}
+              error={statusError}
+              activeRef={activeFileRef}
+              onOpenFile={openRef}
+              onManage={manageSources}
+              onAdd={() => setAddSourceOpen(true)}
+            />
+          </div>
+        </section>
 
         <div className="rail-footer">
           <div className="rail-footer-row">

@@ -23,6 +23,12 @@ describe('Shell layout, shortcuts and Esc', () => {
     const rail = document.getElementById('app-left-rail')
     expect(rail).not.toBeNull()
     expect(rail?.dataset.rail).toBe('open')
+    // The rail holds only what Corvus reads (M18): no Chats section.
+    const nav = screen.getByRole('complementary', { name: 'Navigation' })
+    await expect.element(nav.getByRole('heading', { name: 'Sources' })).toBeVisible()
+    await expect.element(nav.getByRole('button', { name: 'Add source' })).toBeVisible()
+    expect(nav.getByText('Chats').query()).toBeNull()
+    expect(nav.getByRole('button', { name: 'New chat' }).query()).toBeNull()
 
     // Hide rail with Ctrl+B
     await userEvent.keyboard('{Control>}b{/Control}')
@@ -97,6 +103,9 @@ describe('Shell layout, shortcuts and Esc', () => {
     // Open and close with Esc
     await menuBtn.click()
     await expect.element(menuBtn).toHaveAttribute('aria-expanded', 'true')
+    const drawer = screen.getByRole('complementary', { name: 'Navigation' })
+    await expect.element(drawer.getByRole('heading', { name: 'Sources' })).toBeVisible()
+    expect(drawer.getByRole('button', { name: /^Chapter 6 review/ }).query()).toBeNull()
     await userEvent.keyboard('{Escape}')
     await expect.element(menuBtn).toHaveAttribute('aria-expanded', 'false')
     await expect.element(menuBtn).toHaveFocus()
@@ -263,10 +272,10 @@ describe('Shell layout, shortcuts and Esc', () => {
     await expect.element(screen.getByText('Another chat message.')).toBeVisible()
     await expect.element(openFile).toBeVisible()
 
-    // Back returns the rail to the source tree and chats
+    // Back returns the rail to the source tree
     await screen.getByRole('button', { name: 'Back to sources' }).click()
     await expect.element(openFile).not.toBeInTheDocument()
-    await expect.element(screen.getByRole('button', { name: /^First chat/ })).toBeVisible()
+    await expect.element(screen.getByRole('heading', { name: 'Sources' })).toBeVisible()
     expect(document.getElementById('app-left-rail')?.dataset.mode).toBe('tree')
   })
 

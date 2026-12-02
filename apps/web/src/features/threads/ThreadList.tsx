@@ -1,7 +1,7 @@
 import './threads.css'
 import type { ThreadDto } from '@corvus/shared'
 import { Pencil, Search, Trash2, X } from 'lucide-react'
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { type DayGroup, dayGroup, formatRelativeTime, formatShortAge } from '../../lib/time.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
@@ -15,8 +15,6 @@ type ThreadListProps = {
   onSelectThread: (threadId: string) => void
   onRenameThread: (threadId: string, title: string) => Promise<void>
   onDeleteThread: (thread: ThreadDto) => void
-  /** A row shown above the chats, under the filter (the rail's New chat). */
-  leading?: ReactNode
 }
 
 export function ThreadList({
@@ -27,7 +25,6 @@ export function ThreadList({
   onSelectThread,
   onRenameThread,
   onDeleteThread,
-  leading,
 }: ThreadListProps) {
   const [filter, setFilter] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -44,31 +41,18 @@ export function ThreadList({
 
   if (error && threads.length === 0) {
     return (
-      <>
-        {leading}
-        <StateLine className="rail-empty" error>
-          {error}
-        </StateLine>
-      </>
+      <StateLine className="rail-empty" error>
+        {error}
+      </StateLine>
     )
   }
 
   if (loading && threads.length === 0) {
-    return (
-      <>
-        {leading}
-        <StateLine className="rail-empty">Loading chats…</StateLine>
-      </>
-    )
+    return <StateLine className="rail-empty">Loading chats…</StateLine>
   }
 
   if (threads.length === 0) {
-    return (
-      <>
-        {leading}
-        <StateLine className="rail-empty">No chats yet.</StateLine>
-      </>
-    )
+    return <StateLine className="rail-empty">No chats yet.</StateLine>
   }
 
   const needle = filter.trim().toLowerCase()
@@ -132,8 +116,6 @@ export function ThreadList({
           )}
         </div>
       )}
-
-      {leading}
 
       {groups.length === 0 ? (
         <p className="rail-empty">No matching chats.</p>
