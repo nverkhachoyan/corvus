@@ -142,7 +142,10 @@ export type ChapterPart = {
   start: number
   end: number
   text: string
-  /** The `##` heading that opens a section; null for the front matter. */
+  /**
+   * The `##` heading that opens a section; null for the front matter, and for the one section
+   * of a chapter with no `##` headings, which is named after the chapter.
+   */
   heading: MarkedBlock | null
   slug: string
   blocks: MarkedBlock[]
@@ -319,17 +322,39 @@ export function splitChapter(chapterId: string, text: string): SplitChapter {
   const lines = splitLines(text)
   const blocks = assignBlockIds(chapterId, scanBlocks(lines))
 
-  const starts: { line: number; heading: MarkedBlock }[] = []
+  const isContents = (b: Block): boolean =>
+    b.level === 2 && b.title?.trim().toLowerCase() === 'contents'
+  const starts: { line: number; heading: MarkedBlock | null }[] = []
+  const startAt = (block: MarkedBlock, previousEnd: number, heading: MarkedBlock | null) => {
+    let line = block.start
+    while (line > previousEnd && isUnmarked(lines[line - 1] ?? '')) line--
+    // Blank lines stay with the part before, so a section opens on its anchor.
+    while (line < block.start && BLANK.test(bare(lines[line] ?? ''))) line++
+    starts.push({ line, heading })
+  }
   let previousEnd = 0
   for (const block of blocks) {
-    if (block.level === 2 && block.title?.trim().toLowerCase() !== 'contents') {
-      let line = block.start
-      while (line > previousEnd && isUnmarked(lines[line - 1] ?? '')) line--
-      // Blank lines stay with the part before, so a section opens on its anchor.
-      while (line < block.start && BLANK.test(bare(lines[line] ?? ''))) line++
-      starts.push({ line, heading: block })
-    }
+    if (block.level === 2 && !isContents(block)) startAt(block, previousEnd, block)
     previousEnd = block.end
+  }
+  // A chapter with no `##` headings (a novel's) is one section: its body, from the first block
+  // after the title, the source note and the contents (ADR-0017).
+  if (starts.length === 0) {
+    let k = 0
+    while (k < blocks.length) {
+      const b = blocks[k]
+      const prev = blocks[k - 1]
+      const front =
+        b !== undefined &&
+        (b.level === 1 ||
+          isContents(b) ||
+          (b.kind === 'quote' && blocks.slice(0, k).every((x) => x.level === 1)) ||
+          (b.kind === 'list' && prev !== undefined && isContents(prev)))
+      if (!front) break
+      k++
+    }
+    const body = blocks[k]
+    if (body) startAt(body, blocks[k - 1]?.end ?? 0, null)
   }
 
   // The page in effect at each line, for a section that starts mid-page.
@@ -374,7 +399,11 @@ export function splitChapter(chapterId: string, text: string): SplitChapter {
       end,
       text: partLines.join(''),
       heading,
-      slug: heading ? (own ?? slugify(heading.title ?? '')) : 'front',
+      slug: heading
+        ? (own ?? slugify(heading.title ?? ''))
+        : start === 0
+          ? 'front'
+          : slugify(blocks.find((b) => b.level === 1)?.title ?? '') || 'text',
       blocks: blocks.filter((b) => b.start >= start && b.end <= end),
       anchors,
       pages: pageRange(first, last),
@@ -632,7 +661,8 @@ export function buildBook(input: {
   }
   const ids = [split.front, ...split.sections].flatMap((p) => p.blocks.map((b) => b.id))
   if (new Set(ids).size !== ids.length) errors.push('Two blocks have the same id')
-  if (split.sections.length === 0) errors.push(`${t.chapterFile} has no ## sections`)
+  if (split.sections.length === 0)
+    errors.push(`${t.chapterFile} has no text after its title and contents`)
 
   const figurePaths = new Set(t.figures.map((f) => `assets/${chapterId}/${f.name}`))
   for (const file of [front, ...sections]) {
@@ -661,8 +691,8 @@ export function buildBook(input: {
         sections: sections.map((s) => ({
           file: s.path,
           slug: s.part.slug,
-          title: s.part.heading?.title?.trim() ?? s.part.slug,
-          block: s.part.heading?.id ?? 'b000000',
+          title: s.part.heading?.title?.trim() ?? split.title,
+          block: s.part.heading?.id ?? s.part.blocks[0]?.id ?? 'b000000',
           pages: s.part.pages,
           anchors: s.part.anchors,
         })),

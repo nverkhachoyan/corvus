@@ -194,6 +194,40 @@ describe('splitChapter', () => {
     expect(s.sections[0]?.slug).toBe('the-stat-call')
     expect(slugify('The Kernel’s Filesystem Interface')).toBe('the-kernel-s-filesystem-interface')
   })
+
+  it('makes a chapter with no ## headings one section named after the chapter', () => {
+    const novel = [
+      '# Chapter I',
+      '',
+      '> Extracted from `kafka.pdf`. Printed pages 4–5.',
+      '',
+      '## Contents',
+      '',
+      '',
+      '<a id="book-page-4"></a>',
+      '<!-- source: kafka.pdf | chapter-pdf-page: 1 | full-pdf-page: 4 | book-page: 4 -->',
+      '',
+      'One morning, Gregor woke.',
+      '',
+      '<a id="book-page-5"></a>',
+      '<!-- source: kafka.pdf | chapter-pdf-page: 2 | full-pdf-page: 5 | book-page: 5 -->',
+      '',
+      'He lay on his back.',
+      '',
+    ].join('\n')
+    const s = splitChapter('ch01', novel)
+    expect(s.front.text).toContain('## Contents')
+    expect(s.front.text).not.toContain('book-page-4')
+    expect(s.sections.map((x) => [x.slug, x.pages, x.heading])).toEqual([
+      ['chapter-i', '4–5', null],
+    ])
+    expect(s.sections[0]?.text.startsWith('<a id="book-page-4"></a>\n')).toBe(true)
+    expect(s.sections[0]?.blocks.map((b) => b.text.trim())).toEqual([
+      'One morning, Gregor woke.',
+      'He lay on his back.',
+    ])
+    expect(s.front.text + (s.sections[0]?.text ?? '')).toBe(novel)
+  })
 })
 
 describe('markBlocks and stripMarkers', () => {
@@ -325,6 +359,32 @@ describe('addBook', () => {
       /No chapter 07/,
     )
     expect(existsSync(booksDir)).toBe(false)
+  })
+})
+
+describe('addBook for a chapter with no sections', () => {
+  it('writes one section titled by the chapter, heading at its first block', async () => {
+    const db = openMemoryDb()
+    const novel = '# Chapter I\n\nOne morning, Gregor woke.\n\nHe lay on his back.\n'
+    const folder = await tempDir()
+    await mkdir(join(folder, 'chapters'))
+    await writeFile(join(folder, 'chapters', '01-chapter-i.md'), novel)
+    const booksDir = join(await tempDir(), 'books')
+    const base = { id: 'kafka', notebookId: 'default', folder, chapter: '01', booksDir }
+    await addBook(db, { ...base, title: 'The Metamorphosis', author: 'Franz Kafka' })
+    const meta = await readFile(join(booksDir, 'kafka', 'book.yaml'), 'utf8')
+    expect(meta).toContain('file: ch01/01-chapter-i.md')
+    expect(meta).toContain('title: Chapter I')
+    const blocks = [...(await bookBlocks(await loadSource(db, 'kafka'))).values()]
+    const section = await readFile(join(booksDir, 'kafka', 'ch01', '01-chapter-i.md'), 'utf8')
+    expect(section).toContain('One morning, Gregor woke.')
+    const first = blocks.find((b) => b.file === 'ch01/01-chapter-i.md')
+    expect(first?.heads).toBe('section')
+    expect(section.startsWith(`<!-- b:${first?.id.slice(1)} -->\nOne morning`)).toBe(true)
+    await writeFile(join(folder, 'chapters', '01-chapter-i.md'), '# Chapter I\n')
+    await expect(addBook(db, { ...base, replace: true })).rejects.toThrow(
+      /has no text after its title and contents/,
+    )
   })
 })
 

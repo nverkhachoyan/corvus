@@ -92,8 +92,9 @@ interface Source {
   copy) and `assets/chNN/` (the figures). `corvus book add <id> <folder>
   --chapter NN` splits a chapter of a transcription folder at its `##`
   headings (`00-front.md` holds the title, contents and opening paragraphs;
-  each section is `NN-<slug>.md`) and writes a marker line,
-  `<!-- b:7f3a2c -->`, above every top-level block. Without the markers the
+  each section is `NN-<slug>.md`; a chapter with none is one section named
+  after it, [ADR-0017](adrs/0017-chapters-without-sections.md)) and writes a
+  marker line, `<!-- b:7f3a2c -->`, above every top-level block. Without the markers the
   files join back to the original byte for byte, which is checked before
   anything is written, along with unique ids and figures that resolve.
   A block's id is `b` plus six hex digits of a hash of its chapter, text and

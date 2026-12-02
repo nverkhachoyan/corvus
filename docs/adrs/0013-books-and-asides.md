@@ -1,6 +1,6 @@
 # ADR-0013: Books replace guides; Corvus's additions are asides
 
-**Status:** Accepted
+**Status:** Accepted; the `##` split superseded in part by [ADR-0017](0017-chapters-without-sections.md), where a chapter with no sections is one section
 
 **Date:** 2026-11-29
 

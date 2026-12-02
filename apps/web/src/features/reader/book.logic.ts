@@ -9,7 +9,8 @@ import type { BookAt, LineSpan } from '../../state/route.ts'
  * - drops each block marker and puts `data-block="b7f3a2c"` on the block after it
  * - turns each page marker into a quiet printed page number
  * - turns each anchor line into an empty element `#anchor` links can scroll to
- * - leaves out one block, the section's heading, which the Reader shows as the page title
+ * - leaves out one block, the section's heading, which the Reader shows as the page title (a
+ *   section of a chapter with no `##` headings opens on a paragraph, which stays)
  */
 
 type MdNode = {
@@ -95,7 +96,7 @@ export function bookChildren(
     }
     const block = pending
     pending = null
-    if (block !== null && block === skipBlock) {
+    if (block !== null && block === skipBlock && child.type === 'heading') {
       // The skipped heading's asides go where it was: under the page title.
       if (asideBlocks.has(block)) out.push(asidesNode(block))
       continue

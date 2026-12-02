@@ -13,6 +13,10 @@ ideas at the bottom of the right section with one line on why they matter.
   review history.
 - **Podcasts:** a two-host script, then Gemini multi-speaker TTS, joined with
   ffmpeg. Needs a job queue because it takes minutes.
+- **Sections an agent picks for a long chapter:** a novel's chapter is one
+  section (ADR-0017). An agent could pick split points between paragraphs,
+  with plain labels kept in `book.yaml` ("Chapter I · 1 of 4", or the first
+  words), adding no words to the text.
 - **The agent proposes asides:** a `propose_aside` tool, Keep or Dismiss
   under the paragraph, and a question asked about a paragraph saved on its
   block for search. ADR-0013 writes asides by hand until then.

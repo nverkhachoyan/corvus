@@ -63,6 +63,11 @@ describe('remarkBook', () => {
     expect(nodes.some((n) => n.type === 'heading')).toBe(false)
     expect(nodes.filter((n) => n.data?.hProperties?.dataBlock).length).toBe(2)
   })
+
+  it('keeps a section’s first block when it is a paragraph (a chapter with no ## headings)', () => {
+    const nodes = transform(SECTION, 'bbbbbbb')
+    expect(nodes.filter((n) => n.data?.hProperties?.dataBlock).length).toBe(3)
+  })
 })
 
 describe('page turns', () => {
