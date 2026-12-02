@@ -70,6 +70,7 @@ const BOOK: BookDto = {
   id: 'sysprog-book',
   title: 'System Programming in Linux',
   author: 'Stewart N. Weiss',
+  fromPdf: false,
   chapters: [
     {
       id: 'ch06',

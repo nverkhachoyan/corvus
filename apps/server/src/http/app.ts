@@ -64,6 +64,7 @@ import {
 import { addAttempt, deleteArtifact, getArtifact, listArtifacts } from '../generators/index.ts'
 import { indexSource } from '../index/indexer.ts'
 import { search } from '../index/search.ts'
+import type { IngestRunner } from '../ingest.ts'
 import type { Notebook } from '../notebooks.ts'
 import {
   createNotebook,
@@ -84,13 +85,14 @@ import {
   loadSource,
   removeSource,
 } from '../registry.ts'
-import { BOOK_ROLES, readBookFigure } from '../sources/books.ts'
+import { BOOK_ROLES, type ExtractorCommand, readBookFigure } from '../sources/books.ts'
 import { isEnoent } from '../sources/files.ts'
 import { parseRef, resolveBlock } from '../sources/refs.ts'
 import type { Ref, Source, SourceConfig } from '../sources/types.ts'
 import { checkUpload, removeUpload, writeUpload } from '../sources/uploads.ts'
 import type { Watcher } from '../watch/index.ts'
 import { kitCors, localOnly } from './guard.ts'
+import { ingestRoutes } from './ingest.ts'
 import type { TurnRegistry } from './turns.ts'
 import { createTurnRegistry } from './turns.ts'
 
@@ -106,6 +108,8 @@ export type AppDependencies = {
   webDist?: string
   /** Running chat turns; pass one to cancel them on shutdown. */
   turns?: TurnRegistry
+  /** PDF ingest jobs (ADR-0018): the data dir they live in and the runner that extracts them. */
+  ingest?: { dataDir: string; runner: IngestRunner; extractor?: ExtractorCommand }
 }
 
 const SOURCE_ID_RE = /^[a-z0-9][a-z0-9-]*$/
@@ -1667,6 +1671,25 @@ export function createApp(deps: AppDependencies): Hono {
     }
     return c.json(attempt, 201)
   })
+
+  // Books from PDFs in the web app (ADR-0018).
+  if (deps.ingest) {
+    app.route(
+      '/',
+      ingestRoutes({
+        db: deps.db,
+        dataDir: deps.ingest.dataDir,
+        runner: deps.ingest.runner,
+        uploadsDir: deps.uploadsDir ?? '',
+        booksDir: deps.booksDir ?? '',
+        extractor: deps.ingest.extractor,
+      }),
+    )
+  } else {
+    app.all('/api/ingest/*', (c) =>
+      c.json({ error: 'PDF upload is not set up on this server' }, 503),
+    )
+  }
 
   // Unknown /api routes → 404 JSON
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))

@@ -204,10 +204,10 @@ ids survive it.
 
 - [x] ADR-0018 and this milestone; the author's OK on its decisions
 - [x] Extractor: `outline`, `extract --chapters`, progress lines
-- [ ] Server: job state in `job.json`, the one-at-a-time runner with
+- [x] Server: job state in `job.json`, the one-at-a-time runner with
       progress, cancel and restart handling, page images, re-extract jobs,
       7-day cleanup
-- [ ] HTTP: upload (100 MB), job, chapters and options, extract, cancel,
+- [x] HTTP: upload (100 MB), job, chapters and options, extract, cancel,
       add (new notebook too), delete, re-extract
 - [ ] Web: "Book from a PDF" in Add source, the job page (chapter review
       with page images, agent option, progress, add), the Reader opening

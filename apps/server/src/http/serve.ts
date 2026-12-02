@@ -3,9 +3,10 @@ import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
+import { createIngestRunner, STALE_JOB_MS } from '../ingest.ts'
 import { defaultMcpLaunch, listProviders } from '../providers/index.ts'
 import { listAllSources, loadSource } from '../registry.ts'
-import { booksDirFor } from '../sources/books.ts'
+import { booksDirFor, settleIngestJobs } from '../sources/books.ts'
 import { uploadsDirFor } from '../sources/uploads.ts'
 import type { Watcher } from '../watch/index.ts'
 import { watchSource } from '../watch/index.ts'
@@ -64,8 +65,22 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
   const webDistPath = fileURLToPath(new URL('../../../web/dist', import.meta.url))
   const webDist = serveWeb && existsSync(webDistPath) ? webDistPath : undefined
 
+  // Jobs a restart cut off fail, and stale ones go (ADR-0018).
+  const settled = await settleIngestJobs(opts.dataDir, { maxAgeMs: STALE_JOB_MS }).catch(
+    (err: unknown) => {
+      opts.log(`ingest: ${err instanceof Error ? err.message : String(err)}`)
+      return { interrupted: [], removed: [] }
+    },
+  )
+  for (const id of settled.interrupted) opts.log(`ingest: ${id} was cut off by a restart`)
+  if (settled.removed.length > 0) {
+    opts.log(`ingest: removed ${settled.removed.length} stale job(s)`)
+  }
+  const ingest = createIngestRunner({ db, dataDir: opts.dataDir, providers })
+
   const turns = createTurnRegistry()
   const app = createApp({
+    ingest: { dataDir: opts.dataDir, runner: ingest },
     turns,
     db,
     providers,
@@ -111,5 +126,7 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
 
   // Stop running turns so their CLI processes don't outlive the server.
   await turns.cancelAll()
+  const extracting = ingest.running()
+  if (extracting) await ingest.cancel(extracting)
   await Promise.all([...watchers.values()].map((w) => w.close()))
 }

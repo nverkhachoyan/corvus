@@ -123,6 +123,8 @@ export type BookDto = {
   id: string
   title: string
   author: string
+  /** Added from a PDF (ADR-0016), so a chapter can be extracted again (ADR-0018). */
+  fromPdf: boolean
   chapters: BookChapterDto[]
 }
 

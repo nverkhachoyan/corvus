@@ -99,6 +99,7 @@ export async function readBook(source: Source): Promise<BookDto> {
     id: source.id,
     title: meta.title,
     author: meta.author,
+    fromPdf: meta.origin?.kind === 'pdf',
     chapters: meta.chapters.map((c) => ({
       id: c.id,
       title: c.title,

@@ -35,7 +35,7 @@ chapters and prints progress.
       `job.json` state (status, chapters, options, summary, error, target,
       timestamps), list jobs, clear a job's output before a re-run, delete
       jobs older than 7 days; CLI jobs read as `extracted`
-- [ ] `ingest.ts`: the runner, one job at a time; extract with progress read
+- [x] `ingest.ts`: the runner, one job at a time; extract with progress read
       from stderr, then the optional agent pass; cancel; on start, mark
       `extracting` jobs failed
 - [x] Page images for the review: render on request, cached in the job
@@ -49,15 +49,15 @@ success.
 
 ## Phase 3: HTTP
 
-- [ ] `POST /api/ingest` (raw PDF, 100 MB limit), `GET /api/ingest`,
-      `GET /api/ingest/:job`, `PATCH /api/ingest/:job` (chapters, options),
-      `POST /api/ingest/:job/extract`, `POST /api/ingest/:job/cancel`,
+- [x] `POST /api/ingest` (raw PDF, 100 MB limit), `GET /api/ingest`,
+      `GET /api/ingest/:job`, `POST /api/ingest/:job/extract` (saves the
+      chapters and options it starts with), `POST /api/ingest/:job/cancel`,
       `GET /api/ingest/:job/pages/:n`, `DELETE /api/ingest/:job`
-- [ ] `POST /api/ingest/:job/add`: title, author, book id, notebook (or a new
+- [x] `POST /api/ingest/:job/add`: title, author, book id, notebook (or a new
       notebook's name); adds every chapter, or replaces the target's; deletes
       the job
-- [ ] `POST /api/notebooks/:nb/books/:id/chapters/:ch/reextract`
-- [ ] Shared DTOs in `packages/shared`; `app.test.ts` cases
+- [x] `POST /api/notebooks/:nb/books/:id/chapters/:ch/reextract`
+- [x] Shared DTOs in `packages/shared`; `app.test.ts` cases
 
 **Exit:** `pnpm check` passes; on the copy server, curl uploads the
 Metamorphosis PDF, sets three chapters, extracts with progress, and adds the
