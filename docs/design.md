@@ -603,8 +603,16 @@ follows you, your notes in the Reader, and the Library). See
   on `@base-ui/react`) and AI Elements in `components/`, bridged onto Corvus's
   `tokens.css` variables via `styles/globals.css`, alongside co-located feature
   CSS in `@layer tokens, theme, base, primitives, features, components,
-  utilities;` (with `@media (prefers-reduced-motion: reduce)` unlayered). Each
-  element's breakpoint, `(pointer: coarse)`, and `(hover: hover)` rules sit
+  utilities;` (with `@media (prefers-reduced-motion: reduce)` unlayered).
+  Tailwind's type scale is Corvus's (`--text-xs` 11px … `--text-display`),
+  so `text-sm` and `var(--text-sm)` agree, and the shadcn primitives are
+  tuned to Corvus's shape (4px controls, 12px dialogs), control size (13px)
+  and touch rules (`pointer-coarse:` heights). Utilities beat feature CSS,
+  so a component whose consumers lay it out themselves (Dialog's geometry,
+  RadioGroup's stack) keeps its defaults as a class in the `primitives`
+  layer (`.dialog-content`, `.radio-group`) rather than as utilities.
+  Stacking: dialogs 50–60, confirmations 65, menus and popovers 70,
+  tooltips 80. Each element's breakpoint, `(pointer: coarse)`, and `(hover: hover)` rules sit
   beside its base rule; shell states use `data-*` attributes (`data-rail`,
   `data-panel`, `data-view`, `data-resizing`, `data-active`).
 - **Tests:** two Vitest projects (`apps/web/vitest.config.ts`): `unit` in Node

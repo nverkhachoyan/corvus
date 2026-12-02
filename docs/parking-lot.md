@@ -41,3 +41,6 @@ into a milestone in [roadmap.md](roadmap.md) and remove it from here.
 - Select a line range by touch in the file viewer.
 - Reveal the open file in the source tree, and a filter over the tree.
 - OCR fallback for scanned PDFs with no text layer.
+- Fold the remaining hand-rolled buttons (`study-btn`, `msg-action-btn`,
+  `thread-row-btn`, `aside-foot-btn`, `.link-button`) into shadcn `Button`
+  variants, and the rail and panel drawers into a shadcn `Sheet`.
