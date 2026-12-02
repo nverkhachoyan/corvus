@@ -1,9 +1,19 @@
 import './add-source-form.css'
-import { Collapsible } from '@base-ui/react/collapsible'
-import { Select } from '@base-ui/react/select'
 import type { AddSourceRequest } from '@corvus/shared'
-import { Check, ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
 import { useAddSource } from '../../api/sources.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { parseLines, parseRoleGlobs, suggestSourceId } from './addSourceForm.logic.ts'
@@ -99,14 +109,14 @@ export function AddSourceForm({ onAdded, onCancel, className, head }: AddSourceF
 
         <div className="source-form-main">
           <div className="form-field source-form-path">
-            <label htmlFor="source-path" className="form-label">
+            <Label htmlFor="source-path" className="form-label">
               Root path
-            </label>
-            <input
+            </Label>
+            <Input
               ref={pathInputRef}
               id="source-path"
               type="text"
-              className="input mono"
+              className="mono"
               placeholder="~/projects/system-programming"
               autoComplete="off"
               autoCapitalize="off"
@@ -129,13 +139,13 @@ export function AddSourceForm({ onAdded, onCancel, className, head }: AddSourceF
           </div>
 
           <div className="form-field">
-            <label htmlFor="source-id" className="form-label">
+            <Label htmlFor="source-id" className="form-label">
               ID
-            </label>
-            <input
+            </Label>
+            <Input
               id="source-id"
               type="text"
-              className="input mono"
+              className="mono"
               placeholder="sysprog"
               autoComplete="off"
               autoCapitalize="off"
@@ -163,67 +173,50 @@ export function AddSourceForm({ onAdded, onCancel, className, head }: AddSourceF
           </div>
         </div>
 
-        <Collapsible.Root className="source-form-more" open={moreOpen} onOpenChange={setMoreOpen}>
-          <Collapsible.Trigger className="source-form-more-toggle">
+        <Collapsible className="source-form-more" open={moreOpen} onOpenChange={setMoreOpen}>
+          <CollapsibleTrigger className="source-form-more-toggle">
             <ChevronRight size={13} aria-hidden="true" className="source-form-more-chevron" />
             <span>More options</span>
             {!moreOpen && (kind !== '' || ignoreText.trim() || rolesText.trim()) && (
               <span className="source-form-more-set">set</span>
             )}
-          </Collapsible.Trigger>
-          <Collapsible.Panel className="source-form-more-panel">
+          </CollapsibleTrigger>
+          <CollapsibleContent className="source-form-more-panel">
             <div className="form-field source-form-kind">
               <span id="source-kind-label" className="form-label">
                 Kind
               </span>
-              <Select.Root
+              <Select
                 value={kind}
                 items={KIND_OPTIONS}
                 onValueChange={(next) => {
                   if (next === '' || next === 'git' || next === 'folder') setKind(next)
                 }}
               >
-                <Select.Trigger
+                <SelectTrigger
                   id="source-kind"
                   aria-labelledby="source-kind-label"
-                  className="input input--select"
+                  className="w-full"
                 >
-                  <Select.Value />
-                  <Select.Icon className="select-icon">
-                    <ChevronDown size={13} aria-hidden="true" />
-                  </Select.Icon>
-                </Select.Trigger>
-                <Select.Portal>
-                  <Select.Positioner
-                    side="bottom"
-                    align="start"
-                    sideOffset={4}
-                    className="select-positioner"
-                  >
-                    <Select.Popup className="select-popup">
-                      <Select.List className="select-list">
-                        {KIND_OPTIONS.map((opt) => (
-                          <Select.Item key={opt.value} value={opt.value} className="select-item">
-                            <Select.ItemIndicator className="select-item-indicator">
-                              <Check size={12} aria-hidden="true" />
-                            </Select.ItemIndicator>
-                            <Select.ItemText>{opt.label}</Select.ItemText>
-                          </Select.Item>
-                        ))}
-                      </Select.List>
-                    </Select.Popup>
-                  </Select.Positioner>
-                </Select.Portal>
-              </Select.Root>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent side="bottom" align="start" sideOffset={4}>
+                  {KIND_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="form-field">
-              <label htmlFor="source-ignore" className="form-label">
+              <Label htmlFor="source-ignore" className="form-label">
                 Ignore globs
-              </label>
-              <textarea
+              </Label>
+              <Textarea
                 id="source-ignore"
-                className="textarea mono"
+                className="mono"
                 rows={3}
                 placeholder={'build/**\n*.o'}
                 value={ignoreText}
@@ -233,12 +226,12 @@ export function AddSourceForm({ onAdded, onCancel, className, head }: AddSourceF
             </div>
 
             <div className="form-field">
-              <label htmlFor="source-roles" className="form-label">
+              <Label htmlFor="source-roles" className="form-label">
                 Role globs
-              </label>
-              <textarea
+              </Label>
+              <Textarea
                 id="source-roles"
-                className="textarea mono"
+                className="mono"
                 rows={3}
                 placeholder={'book/**=reference\nexercises/**=work\nPROGRESS.md=progress'}
                 value={rolesText}
@@ -257,17 +250,17 @@ export function AddSourceForm({ onAdded, onCancel, className, head }: AddSourceF
                 One <code className="mono">glob=role</code> per line (reference, work, progress).
               </span>
             </div>
-          </Collapsible.Panel>
-        </Collapsible.Root>
+          </CollapsibleContent>
+        </Collapsible>
       </div>
 
       <div className="source-form-actions">
-        <button type="button" className="btn btn--ghost" disabled={submitting} onClick={onCancel}>
+        <Button type="button" variant="ghost" disabled={submitting} onClick={onCancel}>
           Cancel
-        </button>
-        <button type="submit" className="btn btn--primary" disabled={submitting}>
+        </Button>
+        <Button type="submit" disabled={submitting}>
           {submitting ? 'Adding…' : 'Add & index'}
-        </button>
+        </Button>
       </div>
     </form>
   )

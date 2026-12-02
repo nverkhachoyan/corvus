@@ -1,7 +1,6 @@
-import { Toggle } from '@base-ui/react/toggle'
-import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { BookOpen, FileUp, FolderGit2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { UploadPdfForm } from '../pdf/UploadPdfForm.tsx'
 import { AddSourceForm } from './AddSourceForm.tsx'
 import { UploadSourcesForm } from './UploadSourcesForm.tsx'
@@ -31,7 +30,7 @@ export function AddSourcePanel({ onAdded, onCancel, className, head }: AddSource
   const modeSwitch = (
     <div className="source-mode-bar">
       <ToggleGroup
-        className="source-mode"
+        className="source-mode w-full"
         aria-label="How to add"
         value={[mode]}
         onValueChange={(next) => {
@@ -40,11 +39,16 @@ export function AddSourcePanel({ onAdded, onCancel, className, head }: AddSource
         }}
       >
         {MODES.map(({ value, label, short, Icon }) => (
-          <Toggle key={value} value={value} className="source-mode-option" aria-label={label}>
+          <ToggleGroupItem
+            key={value}
+            value={value}
+            className="source-mode-option"
+            aria-label={label}
+          >
             <Icon size={14} aria-hidden="true" />
             <span className="source-mode-long">{label}</span>
             <span className="source-mode-short">{short}</span>
-          </Toggle>
+          </ToggleGroupItem>
         ))}
       </ToggleGroup>
     </div>

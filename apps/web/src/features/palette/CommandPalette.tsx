@@ -1,5 +1,4 @@
 import './palette.css'
-import { Dialog } from '@base-ui/react/dialog'
 import type { ArtifactKind, ArtifactSummaryDto, SourceDto, ThreadDto } from '@corvus/shared'
 import {
   Database,
@@ -18,6 +17,7 @@ import {
   Sun,
 } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useSourceSearch } from '../../api/search.ts'
 import type { ThemePreference } from '../../lib/theme.ts'
 import {
@@ -219,90 +219,89 @@ export function CommandPalette({
   }
 
   return (
-    <Dialog.Root
+    <Dialog
       open={open}
       onOpenChange={(next) => {
         if (!next) onClose()
       }}
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="dialog-backdrop" />
-        <Dialog.Popup className="palette-dialog" initialFocus={inputRef}>
-          <Dialog.Title className="sr-only">Quick switcher and code search</Dialog.Title>
-          <div className="palette-head">
-            <Search size={15} aria-hidden="true" className="palette-search-icon" />
-            <input
-              ref={inputRef}
-              type="text"
-              className="palette-input"
-              placeholder="Search chats, library, code, or commands…"
-              aria-label="Search chats, library, code, and commands"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value)
-                setActiveIndex(0)
-              }}
-              onKeyDown={handleKeyDown}
-            />
-            {searching && <span className="palette-status">searching…</span>}
-          </div>
+      <DialogContent
+        showCloseButton={false}
+        className="palette-dialog max-w-none translate-y-0 gap-0 p-0 sm:max-w-none"
+        initialFocus={inputRef}
+      >
+        <DialogTitle className="sr-only">Quick switcher and code search</DialogTitle>
+        <div className="palette-head">
+          <Search size={15} aria-hidden="true" className="palette-search-icon" />
+          <input
+            ref={inputRef}
+            type="text"
+            className="palette-input"
+            placeholder="Search chats, library, code, or commands…"
+            aria-label="Search chats, library, code, and commands"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setActiveIndex(0)
+            }}
+            onKeyDown={handleKeyDown}
+          />
+          {searching && <span className="palette-status">searching…</span>}
+        </div>
 
-          <div className="palette-body" ref={listRef} role="listbox" aria-label="Results">
-            {grouped.length === 0 ? (
-              <div className="palette-empty">
-                {searching ? 'Searching sources…' : 'No matching chats, files, or commands.'}
-              </div>
-            ) : (
-              grouped.map((group) => (
-                <div key={group.label} className="palette-group">
-                  <div className="palette-group-label section-label">{group.label}</div>
-                  {group.entries.map(({ item, index }) => {
-                    const isActive = index === clampedIndex
-                    const subContent = item.snippet ? renderSnippet(item.snippet) : item.subtitle
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="option"
-                        aria-selected={isActive}
-                        data-index={index}
-                        data-active={isActive ? 'true' : undefined}
-                        className={isActive ? 'palette-item palette-item--active' : 'palette-item'}
-                        onMouseEnter={() => setActiveIndex(index)}
-                        onClick={() => runCommand(item.command)}
-                      >
-                        <span className="palette-item-icon">{renderPaletteIcon(item.icon)}</span>
-                        <span className="palette-item-main">
-                          <span className="palette-item-title">{item.title}</span>
-                          {subContent && (
-                            <span
-                              className={
-                                item.snippet && !item.prose
-                                  ? 'palette-item-sub mono'
-                                  : 'palette-item-sub'
-                              }
-                            >
-                              {subContent}
-                            </span>
-                          )}
-                        </span>
-                        {item.meta && (
-                          <span className="palette-item-meta tabular">{item.meta}</span>
-                        )}
-                        {item.shortcut && (
-                          <span className="palette-item-meta palette-item-shortcut">
-                            {item.shortcut}
+        <div className="palette-body" ref={listRef} role="listbox" aria-label="Results">
+          {grouped.length === 0 ? (
+            <div className="palette-empty">
+              {searching ? 'Searching sources…' : 'No matching chats, files, or commands.'}
+            </div>
+          ) : (
+            grouped.map((group) => (
+              <div key={group.label} className="palette-group">
+                <div className="palette-group-label section-label">{group.label}</div>
+                {group.entries.map(({ item, index }) => {
+                  const isActive = index === clampedIndex
+                  const subContent = item.snippet ? renderSnippet(item.snippet) : item.subtitle
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      data-index={index}
+                      data-active={isActive ? 'true' : undefined}
+                      className={isActive ? 'palette-item palette-item--active' : 'palette-item'}
+                      onMouseEnter={() => setActiveIndex(index)}
+                      onClick={() => runCommand(item.command)}
+                    >
+                      <span className="palette-item-icon">{renderPaletteIcon(item.icon)}</span>
+                      <span className="palette-item-main">
+                        <span className="palette-item-title">{item.title}</span>
+                        {subContent && (
+                          <span
+                            className={
+                              item.snippet && !item.prose
+                                ? 'palette-item-sub mono'
+                                : 'palette-item-sub'
+                            }
+                          >
+                            {subContent}
                           </span>
                         )}
-                      </button>
-                    )
-                  })}
-                </div>
-              ))
-            )}
-          </div>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+                      </span>
+                      {item.meta && <span className="palette-item-meta tabular">{item.meta}</span>}
+                      {item.shortcut && (
+                        <span className="palette-item-meta palette-item-shortcut">
+                          {item.shortcut}
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            ))
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }

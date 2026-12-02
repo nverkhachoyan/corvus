@@ -1,9 +1,9 @@
 import './composer.css'
-import { Popover } from '@base-ui/react/popover'
 import type { ProviderDto } from '@corvus/shared'
 import { choiceLabel, type ModelChoice } from '@corvus/shared/models'
 import { ArrowUp, ChevronDown, Square, X, Zap } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { modelDisplayName } from '../../lib/models.ts'
 import type { ChatContext } from '../../state/draft.ts'
 import { Hint } from '../../ui/Hint.tsx'
@@ -68,36 +68,30 @@ function ModelPicker({
   const isNotebookDefault = notebookDefault !== null && sameChoice(notebookDefault, choice)
 
   return (
-    <Popover.Root>
-      <Popover.Trigger className="mp-trigger" disabled={disabled} aria-label={triggerLabel}>
+    <Popover>
+      <PopoverTrigger className="mp-trigger" disabled={disabled} aria-label={triggerLabel}>
         {available.length > 1 && <span className="mp-trigger-provider">{provider.label}</span>}
         <span className="mp-trigger-name">{name}</span>
         {showEffort && <span className="mp-trigger-effort">{choice.effort}</span>}
         {showFast && <Zap size={12} aria-hidden="true" className="mp-trigger-fast" />}
         <ChevronDown size={12} aria-hidden="true" className="mp-trigger-icon" />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner side="top" align="start" sideOffset={8} className="select-positioner">
-          <Popover.Popup className="mp-popup">
-            <Popover.Title className="sr-only">Model settings</Popover.Title>
-            <ModelFields providers={providers} value={choice} onChange={onChoose} />
-            {notebookDefault && (
-              <p className="mp-note">Notebook default: {choiceLabel(notebookDefault, providers)}</p>
-            )}
-            <button
-              type="button"
-              className="mp-action"
-              disabled={isNotebookDefault}
-              onClick={() => onMakeNotebookDefault(choice)}
-            >
-              {isNotebookDefault
-                ? 'This is the notebook default'
-                : 'Make this the notebook default'}
-            </button>
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" sideOffset={8} className="mp-popup w-auto">
+        <PopoverTitle className="sr-only">Model settings</PopoverTitle>
+        <ModelFields providers={providers} value={choice} onChange={onChoose} />
+        {notebookDefault && (
+          <p className="mp-note">Notebook default: {choiceLabel(notebookDefault, providers)}</p>
+        )}
+        <button
+          type="button"
+          className="mp-action"
+          disabled={isNotebookDefault}
+          onClick={() => onMakeNotebookDefault(choice)}
+        >
+          {isNotebookDefault ? 'This is the notebook default' : 'Make this the notebook default'}
+        </button>
+      </PopoverContent>
+    </Popover>
   )
 }
 

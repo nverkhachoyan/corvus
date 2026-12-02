@@ -1,5 +1,13 @@
-import './confirm-dialog.css'
-import { AlertDialog } from '@base-ui/react/alert-dialog'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 
 type ConfirmDialogProps = {
   open: boolean
@@ -11,7 +19,7 @@ type ConfirmDialogProps = {
   onCancel: () => void
 }
 
-/** Accessible confirmation modal backed by Base UI AlertDialog. */
+/** Accessible confirmation modal backed by shadcn/ui (Base UI) AlertDialog. */
 export function ConfirmDialog({
   open,
   title,
@@ -22,35 +30,34 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   return (
-    <AlertDialog.Root
+    <AlertDialog
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onCancel()
       }}
     >
-      <AlertDialog.Portal>
-        <AlertDialog.Backdrop className="dialog-backdrop" />
-        <AlertDialog.Popup className="alert-dialog">
-          <AlertDialog.Title className="alert-dialog-title">{title}</AlertDialog.Title>
-          <AlertDialog.Description className="alert-dialog-desc">
-            {description}
-          </AlertDialog.Description>
-          <div className="alert-dialog-actions">
-            <AlertDialog.Close type="button" className="btn btn--ghost">
-              Cancel
-            </AlertDialog.Close>
-            <button
-              type="button"
-              className={destructive ? 'btn btn--danger' : 'btn btn--primary'}
-              onClick={() => {
-                onConfirm()
-              }}
-            >
-              {confirmLabel}
-            </button>
-          </div>
-        </AlertDialog.Popup>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel variant="ghost">Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            variant={destructive ? 'destructive' : 'default'}
+            className={
+              destructive
+                ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
+                : undefined
+            }
+            onClick={() => {
+              onConfirm()
+            }}
+          >
+            {confirmLabel}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }

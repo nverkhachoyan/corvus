@@ -1,5 +1,5 @@
-import { Tooltip } from '@base-ui/react/tooltip'
 import { type ReactNode, useMemo, useState } from 'react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { parseRefLineRange, useFile } from '../../api/files.ts'
 import { highlightCodeLines, languageFromPath, languageLabel } from '../../lib/highlight.ts'
 import { shortRefLabel } from '../../lib/refs.ts'
@@ -114,8 +114,8 @@ export function RefChip({
     .join(' ')
 
   return (
-    <Tooltip.Root open={open} onOpenChange={setOpen}>
-      <Tooltip.Trigger
+    <Tooltip open={open} onOpenChange={setOpen}>
+      <TooltipTrigger
         delay={380}
         closeDelay={60}
         render={
@@ -132,19 +132,16 @@ export function RefChip({
       >
         <span className="ref-chip-text">{label ?? shortRefLabel(refString)}</span>
         {trailing}
-      </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Positioner
-          side="top"
-          align="start"
-          sideOffset={8}
-          className="ref-preview-positioner"
-        >
-          <Tooltip.Popup className="ref-preview-popup">
-            {open && <RefPreviewContent refString={refString} />}
-          </Tooltip.Popup>
-        </Tooltip.Positioner>
-      </Tooltip.Portal>
-    </Tooltip.Root>
+      </TooltipTrigger>
+      <TooltipContent
+        side="top"
+        align="start"
+        sideOffset={8}
+        showArrow={false}
+        className="ref-preview-popup block max-w-none bg-popover p-0 text-popover-foreground"
+      >
+        {open && <RefPreviewContent refString={refString} />}
+      </TooltipContent>
+    </Tooltip>
   )
 }

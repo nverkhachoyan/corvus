@@ -1,9 +1,10 @@
 import './study-chrome.css'
-import { Collapsible } from '@base-ui/react/collapsible'
-import { Switch } from '@base-ui/react/switch'
 import type { ArtifactDto, ProvenanceDto } from '@corvus/shared'
 import { AlertTriangle, ArrowLeft, ChevronDown, MessagesSquare, X } from 'lucide-react'
 import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef } from 'react'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { useThreads } from '../../api/threads.ts'
 import { pathWithFolder } from '../../lib/refs.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
@@ -210,17 +211,10 @@ export function OptionSwitch({
   const id = useId()
   return (
     <div className="study-option">
-      <label htmlFor={id} className="study-option-label">
+      <Label htmlFor={id} className="study-option-label">
         {label}
-      </label>
-      <Switch.Root
-        id={id}
-        className="study-switch"
-        checked={checked}
-        onCheckedChange={(next) => onChange(next)}
-      >
-        <Switch.Thumb className="study-switch-thumb" />
-      </Switch.Root>
+      </Label>
+      <Switch id={id} checked={checked} onCheckedChange={(next) => onChange(next)} />
     </div>
   )
 }
@@ -280,12 +274,12 @@ export function ArtifactDetails({
   const { query, changesSince } = artifact.scope
   const covers = [query, changesSince && `since ${changesSince}`].filter(Boolean).join(' · ')
   return (
-    <Collapsible.Root className="study-details">
-      <Collapsible.Trigger className="study-details-toggle">
+    <Collapsible className="study-details">
+      <CollapsibleTrigger className="study-details-toggle">
         <span>Details</span>
         <ChevronDown size={16} aria-hidden="true" className="study-details-chevron" />
-      </Collapsible.Trigger>
-      <Collapsible.Panel className="study-details-panel">
+      </CollapsibleTrigger>
+      <CollapsibleContent className="study-details-panel">
         <dl className="study-facts">
           {covers && (
             <div className="study-fact">
@@ -331,8 +325,8 @@ export function ArtifactDetails({
         <button type="button" className="link-button study-delete" onClick={onDelete}>
           Delete {artifact.kind === 'quiz' ? 'quiz' : 'deck'}
         </button>
-      </Collapsible.Panel>
-    </Collapsible.Root>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -349,14 +343,14 @@ export function ReviewRow({
 }) {
   return (
     <li className={mark ? 'study-review-item' : 'study-review-item study-review-item--plain'}>
-      <Collapsible.Root>
-        <Collapsible.Trigger className="study-review-head">
+      <Collapsible>
+        <CollapsibleTrigger className="study-review-head">
           {mark}
           <span className="study-review-summary">{summary}</span>
           <ChevronDown size={16} aria-hidden="true" className="study-review-chevron" />
-        </Collapsible.Trigger>
-        <Collapsible.Panel className="study-review-body">{children}</Collapsible.Panel>
-      </Collapsible.Root>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="study-review-body">{children}</CollapsibleContent>
+      </Collapsible>
     </li>
   )
 }

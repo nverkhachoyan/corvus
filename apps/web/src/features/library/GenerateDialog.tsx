@@ -1,10 +1,13 @@
 import './generate-dialog.css'
-import { Dialog } from '@base-ui/react/dialog'
 import { Radio } from '@base-ui/react/radio'
-import { RadioGroup } from '@base-ui/react/radio-group'
 import type { ArtifactKind } from '@corvus/shared'
 import { Check, X } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { RadioGroup } from '@/components/ui/radio-group'
+import { Textarea } from '@/components/ui/textarea'
 import {
   DEFAULT_SCOPE,
   type GenerateDifficulty,
@@ -105,108 +108,109 @@ export function GenerateDialog({ tool, sourceIds, onGenerate, onClose }: Generat
   }
 
   return (
-    <Dialog.Root
+    <Dialog
       open
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="dialog-backdrop" />
-        <Dialog.Popup
-          ref={popupRef}
-          className="gen-dialog"
-          // On a touch screen, focusing the text area would raise the keyboard over the choices.
-          initialFocus={() =>
-            window.matchMedia('(pointer: coarse)').matches ? popupRef.current : topicRef.current
-          }
-        >
-          <form className="gen-dialog-form" onSubmit={handleSubmit}>
-            <header className="gen-dialog-head">
-              <Dialog.Title className="gen-dialog-title">{TITLE[kind]}</Dialog.Title>
-              <Dialog.Close
-                type="button"
-                className="btn btn--ghost btn--icon gen-dialog-close"
-                aria-label="Close"
-              >
-                <X size={16} aria-hidden="true" />
-              </Dialog.Close>
-            </header>
+      <DialogContent
+        ref={popupRef}
+        showCloseButton={false}
+        className="gen-dialog max-w-none gap-0 p-0 sm:max-w-none"
+        // On a touch screen, focusing the text area would raise the keyboard over the choices.
+        initialFocus={() =>
+          window.matchMedia('(pointer: coarse)').matches ? popupRef.current : topicRef.current
+        }
+      >
+        <form className="gen-dialog-form" onSubmit={handleSubmit}>
+          <header className="gen-dialog-head">
+            <DialogTitle className="gen-dialog-title">{TITLE[kind]}</DialogTitle>
+            <DialogClose
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="gen-dialog-close"
+                  aria-label="Close"
+                />
+              }
+            >
+              <X size={16} aria-hidden="true" />
+            </DialogClose>
+          </header>
 
-            <div className="gen-dialog-body">
-              <div className="gen-dialog-row">
-                <ChoiceGroup
-                  name="gen-size"
-                  legend={kind === 'quiz' ? 'Number of questions' : 'Number of cards'}
-                  value={size}
-                  onChange={setSize}
-                  options={[
-                    { value: 'fewer', label: `Fewer (${counts.fewer})` },
-                    { value: 'standard', label: 'Standard' },
-                    { value: 'more', label: `More (${counts.more})` },
-                  ]}
-                />
-                <ChoiceGroup
-                  name="gen-difficulty"
-                  legend="Difficulty"
-                  value={difficulty}
-                  onChange={setDifficulty}
-                  options={[
-                    { value: 'easy', label: 'Easy' },
-                    { value: 'medium', label: 'Medium' },
-                    { value: 'hard', label: 'Hard' },
-                  ]}
-                />
-              </div>
-
-              {sourceIds.length > 1 && (
-                <ChoiceGroup
-                  name="gen-source"
-                  legend="Sources"
-                  value={sourceId}
-                  onChange={setSourceId}
-                  options={[
-                    { value: '', label: 'All sources' },
-                    ...sourceIds.map((id) => ({ value: id, label: id })),
-                  ]}
-                />
-              )}
-
-              <div className="gen-dialog-topic">
-                <label htmlFor="gen-topic" className="form-label">
-                  What should it cover?
-                </label>
-                <textarea
-                  id="gen-topic"
-                  ref={topicRef}
-                  className="textarea gen-dialog-textarea"
-                  rows={3}
-                  value={topic}
-                  placeholder={EXAMPLE[kind]}
-                  onChange={(event) => setTopic(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                      event.currentTarget.form?.requestSubmit()
-                    }
-                  }}
-                />
-                <span className="form-help">Leave empty for {DEFAULT_SCOPE}.</span>
-              </div>
+          <div className="gen-dialog-body">
+            <div className="gen-dialog-row">
+              <ChoiceGroup
+                name="gen-size"
+                legend={kind === 'quiz' ? 'Number of questions' : 'Number of cards'}
+                value={size}
+                onChange={setSize}
+                options={[
+                  { value: 'fewer', label: `Fewer (${counts.fewer})` },
+                  { value: 'standard', label: 'Standard' },
+                  { value: 'more', label: `More (${counts.more})` },
+                ]}
+              />
+              <ChoiceGroup
+                name="gen-difficulty"
+                legend="Difficulty"
+                value={difficulty}
+                onChange={setDifficulty}
+                options={[
+                  { value: 'easy', label: 'Easy' },
+                  { value: 'medium', label: 'Medium' },
+                  { value: 'hard', label: 'Hard' },
+                ]}
+              />
             </div>
 
-            <footer className="gen-dialog-foot">
-              <Dialog.Close type="button" className="btn btn--ghost">
-                Cancel
-              </Dialog.Close>
-              <Hint label="Generate (Ctrl+Enter)" side="top" align="end">
-                <button type="submit" className="btn btn--primary gen-dialog-submit">
-                  Generate
-                </button>
-              </Hint>
-            </footer>
-          </form>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+            {sourceIds.length > 1 && (
+              <ChoiceGroup
+                name="gen-source"
+                legend="Sources"
+                value={sourceId}
+                onChange={setSourceId}
+                options={[
+                  { value: '', label: 'All sources' },
+                  ...sourceIds.map((id) => ({ value: id, label: id })),
+                ]}
+              />
+            )}
+
+            <div className="gen-dialog-topic">
+              <Label htmlFor="gen-topic" className="form-label">
+                What should it cover?
+              </Label>
+              <Textarea
+                id="gen-topic"
+                ref={topicRef}
+                className="gen-dialog-textarea"
+                rows={3}
+                value={topic}
+                placeholder={EXAMPLE[kind]}
+                onChange={(event) => setTopic(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                    event.currentTarget.form?.requestSubmit()
+                  }
+                }}
+              />
+              <span className="form-help">Leave empty for {DEFAULT_SCOPE}.</span>
+            </div>
+          </div>
+
+          <footer className="gen-dialog-foot">
+            <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
+            <Hint label="Generate (Ctrl+Enter)" side="top" align="end">
+              <Button type="submit" className="gen-dialog-submit">
+                Generate
+              </Button>
+            </Hint>
+          </footer>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }

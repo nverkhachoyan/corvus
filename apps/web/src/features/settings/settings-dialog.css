@@ -1,10 +1,6 @@
 @layer features {
   /* Settings and a notebook's Default model… (M19) */
   .settings-dialog {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
     z-index: 55;
     width: min(440px, calc(100vw - 32px));
     max-height: calc(100dvh - 48px);

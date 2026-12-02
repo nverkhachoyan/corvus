@@ -23,8 +23,7 @@ touch/hover ergonomics, and built explorers intact.
 - [x] **M21: shadcn/ui foundation**: Tailwind CSS v4, `@/*` path aliases across
       Vite/Vitest/TypeScript, `components.json` (`base-nova`), and a token
       bridge from `tokens.css` to shadcn's semantic CSS variables.
-- [ ] **M22: Core shadcn/ui primitives & overlays**
-      ([plan](m22-shadcn-primitives/plan.md)): replace hand-styled Base UI
+- [x] **M22: Core shadcn/ui primitives & overlays**: replace hand-styled Base UI
       wrappers and `primitives.css` controls (buttons, tooltips, alert/modal
       dialogs, menus, popovers, selects, radios, switches, toggles, inputs)
       with shadcn Base UI components.

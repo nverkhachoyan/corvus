@@ -1,8 +1,9 @@
 import './flags.css'
-import { Dialog } from '@base-ui/react/dialog'
 import type { BookFlagDto } from '@corvus/shared'
 import { Flag, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAskBlock, useFixBlock, useSetFlagStatus } from '../../api/books.ts'
 import { bookFigureUrl, bookPageUrl } from '../../api/client.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
@@ -23,36 +24,36 @@ export function PageSheet({
 }) {
   const notebookId = useNotebookId()
   return (
-    <Dialog.Root
+    <Dialog
       open={page !== null}
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="dialog-backdrop" />
-        <Dialog.Popup className="page-sheet">
-          {page !== null && (
-            <>
-              <div className="fix-sheet-head">
-                <Dialog.Title className="fix-sheet-title">PDF page {page}</Dialog.Title>
-                <button type="button" className="btn btn--ghost btn--icon" onClick={onClose}>
-                  <X size={16} aria-hidden="true" />
-                  <span className="sr-only">Close</span>
-                </button>
-              </div>
-              <div className="page-sheet-body">
-                <img
-                  className="page-sheet-img"
-                  src={bookPageUrl(notebookId, bookId, page)}
-                  alt={`PDF page ${page}`}
-                />
-              </div>
-            </>
-          )}
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+      <DialogContent
+        showCloseButton={false}
+        className="page-sheet max-w-none gap-0 p-0 sm:max-w-none"
+      >
+        {page !== null && (
+          <>
+            <div className="fix-sheet-head">
+              <DialogTitle className="fix-sheet-title">PDF page {page}</DialogTitle>
+              <Button type="button" variant="ghost" size="icon-sm" onClick={onClose}>
+                <X size={16} aria-hidden="true" />
+                <span className="sr-only">Close</span>
+              </Button>
+            </div>
+            <div className="page-sheet-body">
+              <img
+                className="page-sheet-img"
+                src={bookPageUrl(notebookId, bookId, page)}
+                alt={`PDF page ${page}`}
+              />
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -93,30 +94,30 @@ export function FixSheet({
   const block = useFixStore((s) => s.block)
   const close = useFixStore((s) => s.close)
   return (
-    <Dialog.Root
+    <Dialog
       open={block !== null}
       onOpenChange={(open) => {
         if (!open) close()
       }}
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="dialog-backdrop" />
-        <Dialog.Popup className="fix-sheet">
-          {block !== null && (
-            // Keyed by block, so each block starts from its own text.
-            <FixBody
-              key={block}
-              bookId={bookId}
-              chapter={chapter}
-              block={block}
-              original={fileText === undefined ? null : blockText(fileText, block)}
-              flags={flags.filter((f) => f.block === block && f.status === 'open')}
-              onDone={close}
-            />
-          )}
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+      <DialogContent
+        showCloseButton={false}
+        className="fix-sheet max-w-none gap-0 p-0 sm:max-w-none"
+      >
+        {block !== null && (
+          // Keyed by block, so each block starts from its own text.
+          <FixBody
+            key={block}
+            bookId={bookId}
+            chapter={chapter}
+            block={block}
+            original={fileText === undefined ? null : blockText(fileText, block)}
+            flags={flags.filter((f) => f.block === block && f.status === 'open')}
+            onDone={close}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -179,12 +180,13 @@ function FixBody({
   return (
     <>
       <header className="fix-sheet-head">
-        <Dialog.Title className="fix-sheet-title">
+        <DialogTitle className="fix-sheet-title">
           Page {pages.map((p) => p.page).join(', ')} of the PDF
-        </Dialog.Title>
-        <button
+        </DialogTitle>
+        <Button
           type="button"
-          className="btn btn--ghost btn--icon"
+          variant="ghost"
+          size="icon-sm"
           aria-label={zoom ? 'Fit the page' : 'Zoom in'}
           aria-pressed={zoom}
           onClick={() => setZoom((z) => !z)}
@@ -194,10 +196,10 @@ function FixBody({
           ) : (
             <ZoomIn size={16} aria-hidden="true" />
           )}
-        </button>
-        <Dialog.Close className="btn btn--ghost btn--icon" aria-label="Close">
+        </Button>
+        <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label="Close" />}>
           <X size={16} aria-hidden="true" />
-        </Dialog.Close>
+        </DialogClose>
       </header>
 
       <div className="fix-sheet-body">
@@ -253,31 +255,30 @@ function FixBody({
 
       <footer className="fix-sheet-actions">
         {seeing.length > 0 && original !== null && (
-          <button
+          <Button
             type="button"
-            className="btn btn--ghost"
+            variant="ghost"
             disabled={busy}
             onClick={() => void askAgent().catch(() => {})}
           >
             {ask.isPending ? 'Asking…' : 'Ask the agent'}
-          </button>
+          </Button>
         )}
-        <button
+        <Button
           type="button"
-          className="btn btn--ghost"
+          variant="ghost"
           disabled={busy || flags.length === 0}
           onClick={() => void acceptAll().catch(() => {})}
         >
           It’s right
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className="btn btn--primary"
           disabled={busy || !changed}
           onClick={() => void save().catch(() => {})}
         >
           {fix.isPending ? 'Saving…' : 'Save fix'}
-        </button>
+        </Button>
       </footer>
     </>
   )

@@ -1,10 +1,11 @@
 import './model-fields.css'
 import { Radio } from '@base-ui/react/radio'
-import { RadioGroup } from '@base-ui/react/radio-group'
-import { Switch } from '@base-ui/react/switch'
 import type { ProviderDto } from '@corvus/shared'
 import { clampChoice, type ModelChoice } from '@corvus/shared/models'
 import { useId } from 'react'
+import { Label } from '@/components/ui/label'
+import { RadioGroup } from '@/components/ui/radio-group'
+import { Switch } from '@/components/ui/switch'
 
 type Choice = { value: string; label: string; note?: string }
 
@@ -134,23 +135,20 @@ export function ModelFields({
       {fastOffered && (
         <div className="mp-section mp-fast">
           <div className="mp-fast-text">
-            <label htmlFor={fastId} className="mp-row-label">
+            <Label htmlFor={fastId} className="mp-row-label">
               Fast mode
-            </label>
+            </Label>
             <span id={`${fastId}-note`} className="mp-row-note">
               {provider.fastModeUnavailable ?? 'Faster output at a higher cost'}
             </span>
           </div>
-          <Switch.Root
+          <Switch
             id={fastId}
             aria-describedby={`${fastId}-note`}
-            className="study-switch"
             checked={value.fastMode}
             disabled={Boolean(provider.fastModeUnavailable)}
             onCheckedChange={(on) => change({ ...value, fastMode: on })}
-          >
-            <Switch.Thumb className="study-switch-thumb" />
-          </Switch.Root>
+          />
         </div>
       )}
       {missing.length > 0 && (

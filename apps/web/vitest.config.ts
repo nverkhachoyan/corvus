@@ -7,6 +7,35 @@ import { defineConfig } from 'vitest/config'
 import { kitCors } from './vite.config.ts'
 
 const srcAlias = { '@': path.resolve(import.meta.dirname, './src') }
+// Pre-bundle UI dependencies so Vite doesn't trigger a mid-run dep reload in browser tests.
+const browserOptimizeDeps = {
+  include: [
+    'react',
+    'react-dom',
+    'react-dom/client',
+    'react/jsx-runtime',
+    'react/jsx-dev-runtime',
+    'class-variance-authority',
+    'clsx',
+    'cn',
+    'tailwind-merge',
+    'lucide-react',
+    '@base-ui/react/alert-dialog',
+    '@base-ui/react/button',
+    '@base-ui/react/collapsible',
+    '@base-ui/react/dialog',
+    '@base-ui/react/menu',
+    '@base-ui/react/popover',
+    '@base-ui/react/radio',
+    '@base-ui/react/radio-group',
+    '@base-ui/react/select',
+    '@base-ui/react/separator',
+    '@base-ui/react/switch',
+    '@base-ui/react/toggle',
+    '@base-ui/react/toggle-group',
+    '@base-ui/react/tooltip',
+  ],
+}
 
 export default defineConfig({
   test: {
@@ -29,6 +58,7 @@ export default defineConfig({
           kitCors(),
         ],
         resolve: { alias: srcAlias },
+        optimizeDeps: browserOptimizeDeps,
         test: {
           name: 'browser',
           // One file at a time: files share one page, and a click in one steals keyboard focus
@@ -48,6 +78,7 @@ export default defineConfig({
         // Wheel input over an explorer and kit layout depend on the engine (ADR-0015).
         plugins: [react(), tailwindcss(), kitCors()],
         resolve: { alias: srcAlias },
+        optimizeDeps: browserOptimizeDeps,
         test: {
           name: 'browser-firefox',
           include: [

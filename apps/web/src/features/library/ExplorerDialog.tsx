@@ -1,8 +1,9 @@
 import './generate-dialog.css'
 import './explorer-dialog.css'
-import { Dialog } from '@base-ui/react/dialog'
 import type { ExplorerSummaryDto } from '@corvus/shared'
 import { MessageSquare, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useDeleteAside } from '../../api/books.ts'
 import { useExplorers } from '../../api/explorers.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
@@ -36,96 +37,102 @@ export function ExplorerDialog({
   }
 
   return (
-    <Dialog.Root
+    <Dialog
       open
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="dialog-backdrop" />
-        <Dialog.Popup className="gen-dialog explorer-dialog">
-          <div className="gen-dialog-form">
-            <header className="gen-dialog-head">
-              <Dialog.Title className="gen-dialog-title">
-                {summary?.title ?? 'Explorer'}
-              </Dialog.Title>
-              <Dialog.Close
-                type="button"
-                className="btn btn--ghost btn--icon gen-dialog-close"
-                aria-label="Close"
-              >
-                <X size={16} aria-hidden="true" />
-              </Dialog.Close>
-            </header>
+      <DialogContent
+        showCloseButton={false}
+        className="gen-dialog explorer-dialog max-w-none gap-0 p-0 sm:max-w-none"
+      >
+        <div className="gen-dialog-form">
+          <header className="gen-dialog-head">
+            <DialogTitle className="gen-dialog-title">{summary?.title ?? 'Explorer'}</DialogTitle>
+            <DialogClose
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="gen-dialog-close"
+                  aria-label="Close"
+                />
+              }
+            >
+              <X size={16} aria-hidden="true" />
+            </DialogClose>
+          </header>
 
-            <div className="gen-dialog-body explorer-dialog-body">
-              <SavedExplorer
-                explorerId={explorerId}
-                pinnable
-                sourceIds={sourceIds}
-                onSelectRef={goTo}
-              />
-              {summary && summary.pins.length > 0 && (
-                <ul className="explorer-dialog-pins" aria-label="Pinned in">
-                  {summary.pins.map((pin) => (
-                    <li key={pin.asideId}>
-                      <button
-                        type="button"
-                        className="explorer-dialog-link"
-                        onClick={() => {
-                          showAside(pin.asideId)
-                          goTo(`${pin.bookId}:${pin.file}#${pin.block}`)
-                        }}
-                      >
-                        {pin.bookId} · {pin.file}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--ghost explorer-dialog-unpin"
-                        disabled={unpin.isPending}
-                        onClick={() => unpin.mutate(pin.asideId)}
-                      >
-                        Unpin
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {unpin.error && (
-                <p className="explorer-dialog-error" role="alert">
-                  {queryErrorMessage(unpin.error, 'Couldn’t unpin it')}
-                </p>
-              )}
-            </div>
-
-            <footer className="gen-dialog-foot explorer-dialog-foot">
-              {summary?.threadId && (
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  onClick={() => {
-                    onClose()
-                    navigate({ view: 'chat', threadId: summary.threadId })
-                  }}
-                >
-                  <MessageSquare size={14} aria-hidden="true" />
-                  <span>Open the chat</span>
-                </button>
-              )}
-              {summary && (
-                <button
-                  type="button"
-                  className="btn btn--ghost btn--danger-hover"
-                  onClick={() => onDelete(summary)}
-                >
-                  Delete
-                </button>
-              )}
-            </footer>
+          <div className="gen-dialog-body explorer-dialog-body">
+            <SavedExplorer
+              explorerId={explorerId}
+              pinnable
+              sourceIds={sourceIds}
+              onSelectRef={goTo}
+            />
+            {summary && summary.pins.length > 0 && (
+              <ul className="explorer-dialog-pins" aria-label="Pinned in">
+                {summary.pins.map((pin) => (
+                  <li key={pin.asideId}>
+                    <button
+                      type="button"
+                      className="explorer-dialog-link"
+                      onClick={() => {
+                        showAside(pin.asideId)
+                        goTo(`${pin.bookId}:${pin.file}#${pin.block}`)
+                      }}
+                    >
+                      {pin.bookId} · {pin.file}
+                    </button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="explorer-dialog-unpin"
+                      disabled={unpin.isPending}
+                      onClick={() => unpin.mutate(pin.asideId)}
+                    >
+                      Unpin
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {unpin.error && (
+              <p className="explorer-dialog-error" role="alert">
+                {queryErrorMessage(unpin.error, 'Couldn’t unpin it')}
+              </p>
+            )}
           </div>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+
+          <footer className="gen-dialog-foot explorer-dialog-foot">
+            {summary?.threadId && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  onClose()
+                  navigate({ view: 'chat', threadId: summary.threadId })
+                }}
+              >
+                <MessageSquare size={14} aria-hidden="true" />
+                <span>Open the chat</span>
+              </Button>
+            )}
+            {summary && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="hover:bg-destructive/10 hover:text-destructive"
+                onClick={() => onDelete(summary)}
+              >
+                Delete
+              </Button>
+            )}
+          </footer>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }

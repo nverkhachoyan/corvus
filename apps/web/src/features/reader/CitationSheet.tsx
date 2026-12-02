@@ -1,5 +1,6 @@
-import { Dialog } from '@base-ui/react/dialog'
 import { PanelLeft, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { sendToChat } from '../../state/draft.ts'
 import { useLayoutStore } from '../../state/layout.ts'
@@ -24,51 +25,53 @@ export function CitationSheet({
   const openFileBrowser = useDialogsStore((s) => s.openFileBrowser)
 
   return (
-    <Dialog.Root
+    <Dialog
       open={refString !== null}
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="dialog-backdrop" />
-        <Dialog.Popup className="citation-sheet">
-          <header className="citation-sheet-head">
-            <Dialog.Title className="citation-sheet-title">Cited source</Dialog.Title>
-            <button
-              type="button"
-              className="btn btn--ghost citation-sheet-dock"
-              onClick={() => {
-                if (refString) openRef(refString)
-                onClose()
-              }}
-            >
-              <PanelLeft size={15} aria-hidden="true" />
-              <span>Open in sidebar</span>
-            </button>
-            <Dialog.Close className="btn btn--ghost btn--icon" aria-label="Close">
-              <X size={16} aria-hidden="true" />
-            </Dialog.Close>
-          </header>
-          {refString !== null && (
-            <FilePanel
-              refString={refString}
-              onGenerate={(kind, ref) => {
-                onClose()
-                openGenerate(kind, ref)
-              }}
-              onAskRef={(ref) => {
-                onClose()
-                sendToChat(`Explain \`${ref}\`: `, { send: false })
-              }}
-              onSelectRef={(ref) => {
-                if (isDirRef(ref)) openFileBrowser(ref)
-                else onChangeRef(ref)
-              }}
-            />
-          )}
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+      <DialogContent
+        showCloseButton={false}
+        className="citation-sheet max-w-none translate-x-0 translate-y-0 gap-0 p-0 sm:max-w-none"
+      >
+        <header className="citation-sheet-head">
+          <DialogTitle className="citation-sheet-title">Cited source</DialogTitle>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="citation-sheet-dock"
+            onClick={() => {
+              if (refString) openRef(refString)
+              onClose()
+            }}
+          >
+            <PanelLeft size={15} aria-hidden="true" />
+            <span>Open in sidebar</span>
+          </Button>
+          <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label="Close" />}>
+            <X size={16} aria-hidden="true" />
+          </DialogClose>
+        </header>
+        {refString !== null && (
+          <FilePanel
+            refString={refString}
+            onGenerate={(kind, ref) => {
+              onClose()
+              openGenerate(kind, ref)
+            }}
+            onAskRef={(ref) => {
+              onClose()
+              sendToChat(`Explain \`${ref}\`: `, { send: false })
+            }}
+            onSelectRef={(ref) => {
+              if (isDirRef(ref)) openFileBrowser(ref)
+              else onChangeRef(ref)
+            }}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }

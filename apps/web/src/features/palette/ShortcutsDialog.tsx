@@ -1,7 +1,8 @@
 import './palette.css'
 import '../library/generate-dialog.css'
-import { Dialog } from '@base-ui/react/dialog'
 import { X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 
 type ShortcutsDialogProps = {
   open: boolean
@@ -50,48 +51,53 @@ const SECTIONS: {
 
 export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
   return (
-    <Dialog.Root
+    <Dialog
       open={open}
       onOpenChange={(next) => {
         if (!next) onClose()
       }}
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="dialog-backdrop" />
-        <Dialog.Popup className="shortcuts-dialog">
-          <header className="gen-dialog-head">
-            <Dialog.Title className="gen-dialog-title">Keyboard shortcuts</Dialog.Title>
-            <Dialog.Close
-              type="button"
-              className="btn btn--ghost btn--icon gen-dialog-close"
-              aria-label="Close"
-            >
-              <X size={16} aria-hidden="true" />
-            </Dialog.Close>
-          </header>
-          <div className="shortcuts-grid">
-            {SECTIONS.map((section) => (
-              <section key={section.title} className="shortcuts-section">
-                <h2 className="section-label">{section.title}</h2>
-                <ul className="shortcuts-list">
-                  {section.items.map((item) => (
-                    <li key={item.label} className="shortcuts-row">
-                      <span>{item.label}</span>
-                      <span className="shortcuts-keys">
-                        {item.keys.map((k) => (
-                          <kbd key={k} className="kbd mono">
-                            {k}
-                          </kbd>
-                        ))}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+      <DialogContent
+        showCloseButton={false}
+        className="shortcuts-dialog max-w-none gap-0 p-0 sm:max-w-none"
+      >
+        <header className="gen-dialog-head">
+          <DialogTitle className="gen-dialog-title">Keyboard shortcuts</DialogTitle>
+          <DialogClose
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="gen-dialog-close"
+                aria-label="Close"
+              />
+            }
+          >
+            <X size={16} aria-hidden="true" />
+          </DialogClose>
+        </header>
+        <div className="shortcuts-grid">
+          {SECTIONS.map((section) => (
+            <section key={section.title} className="shortcuts-section">
+              <h2 className="section-label">{section.title}</h2>
+              <ul className="shortcuts-list">
+                {section.items.map((item) => (
+                  <li key={item.label} className="shortcuts-row">
+                    <span>{item.label}</span>
+                    <span className="shortcuts-keys">
+                      {item.keys.map((k) => (
+                        <kbd key={k} className="kbd mono">
+                          {k}
+                        </kbd>
+                      ))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }

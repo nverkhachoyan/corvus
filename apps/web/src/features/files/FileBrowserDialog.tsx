@@ -1,7 +1,8 @@
-import { Dialog } from '@base-ui/react/dialog'
 import type { ArtifactKind } from '@corvus/shared'
 import { ArrowLeft, FileText, PanelRightOpen, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Hint } from '../../ui/Hint.tsx'
 import { FilePanel } from './FilePanel.tsx'
 
@@ -64,79 +65,84 @@ export function FileBrowserDialog({
   const sourceId = dirRef.slice(0, dirRef.indexOf(':'))
 
   return (
-    <Dialog.Root
+    <Dialog
       open
       onOpenChange={(next) => {
         if (!next) onClose()
       }}
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="dialog-backdrop" />
-        <Dialog.Popup className="browse-dialog" data-pane={pane}>
-          <header className="browse-dialog-head">
-            {pane === 'file' && (
-              <button
-                type="button"
-                className="btn btn--ghost btn--icon browse-dialog-back"
-                aria-label="Back to folder"
-                onClick={() => setPane('list')}
-              >
-                <ArrowLeft size={16} aria-hidden="true" />
-              </button>
+      <DialogContent
+        showCloseButton={false}
+        className="browse-dialog max-w-none gap-0 p-0 sm:max-w-none"
+        data-pane={pane}
+      >
+        <header className="browse-dialog-head">
+          {pane === 'file' && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="browse-dialog-back"
+              aria-label="Back to folder"
+              onClick={() => setPane('list')}
+            >
+              <ArrowLeft size={16} aria-hidden="true" />
+            </Button>
+          )}
+          <DialogTitle className="browse-dialog-title">
+            <span className="mono">{sourceId}</span>
+          </DialogTitle>
+          <div className="browse-dialog-tools">
+            {fileRef !== null && (
+              <Hint label="Show in sidebar" side="bottom">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="browse-dialog-dock"
+                  aria-label="Show in sidebar"
+                  onClick={() => onDock(fileRef)}
+                >
+                  <PanelRightOpen size={16} aria-hidden="true" />
+                </Button>
+              </Hint>
             )}
-            <Dialog.Title className="browse-dialog-title">
-              <span className="mono">{sourceId}</span>
-            </Dialog.Title>
-            <div className="browse-dialog-tools">
-              {fileRef !== null && (
-                <Hint label="Show in sidebar" side="bottom">
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--icon browse-dialog-dock"
-                    aria-label="Show in sidebar"
-                    onClick={() => onDock(fileRef)}
-                  >
-                    <PanelRightOpen size={16} aria-hidden="true" />
-                  </button>
-                </Hint>
-              )}
-              <Dialog.Close className="btn btn--ghost btn--icon" aria-label="Close">
-                <X size={16} aria-hidden="true" />
-              </Dialog.Close>
-            </div>
-          </header>
+            <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label="Close" />}>
+              <X size={16} aria-hidden="true" />
+            </DialogClose>
+          </div>
+        </header>
 
-          <div className="browse-dialog-body">
-            <div className="browse-dialog-list">
+        <div className="browse-dialog-body">
+          <div className="browse-dialog-list">
+            <FilePanel
+              refString={dirRef}
+              activeRef={fileRef}
+              onGenerate={onGenerate}
+              onAskRef={onAskRef}
+              onSelectRef={selectRef}
+            />
+          </div>
+          <div className="browse-dialog-file">
+            {fileRef !== null ? (
               <FilePanel
-                refString={dirRef}
-                activeRef={fileRef}
+                refString={fileRef}
                 onGenerate={onGenerate}
                 onAskRef={onAskRef}
                 onSelectRef={selectRef}
               />
-            </div>
-            <div className="browse-dialog-file">
-              {fileRef !== null ? (
-                <FilePanel
-                  refString={fileRef}
-                  onGenerate={onGenerate}
-                  onAskRef={onAskRef}
-                  onSelectRef={selectRef}
-                />
-              ) : (
-                <div className="browse-dialog-empty">
-                  <FileText size={20} aria-hidden="true" />
-                  <p>Pick a file to read it here.</p>
-                </div>
-              )}
-            </div>
+            ) : (
+              <div className="browse-dialog-empty">
+                <FileText size={20} aria-hidden="true" />
+                <p>Pick a file to read it here.</p>
+              </div>
+            )}
           </div>
-          <span className="sr-only" aria-live="polite">
-            {fileRef ? `Showing ${fileName(fileRef)}` : ''}
-          </span>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </div>
+        <span className="sr-only" aria-live="polite">
+          {fileRef ? `Showing ${fileName(fileRef)}` : ''}
+        </span>
+      </DialogContent>
+    </Dialog>
   )
 }

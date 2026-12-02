@@ -1,8 +1,15 @@
 import './thread-switcher.css'
-import { Dialog } from '@base-ui/react/dialog'
-import { Popover } from '@base-ui/react/popover'
 import { ChevronDown, MessagesSquare, SquarePen, X } from 'lucide-react'
 import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { queryErrorMessage } from '../../api/status.ts'
 import { useThreads } from '../../api/threads.ts'
 import { RAIL_DRAWER_QUERY } from '../../app/breakpoints.ts'
@@ -67,14 +74,20 @@ export function ThreadSwitcher({ activeThreadId, title }: ThreadSwitcherProps) {
     <>
       <div className="switcher-head">
         <span className="switcher-heading">Chats</span>
-        <button type="button" className="btn btn--ghost switcher-new" onClick={() => go(null)}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="switcher-new"
+          onClick={() => go(null)}
+        >
           <SquarePen size={14} aria-hidden="true" />
           New chat
-        </button>
+        </Button>
         {sheet && (
-          <Dialog.Close className="btn btn--ghost btn--icon" aria-label="Close">
+          <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label="Close" />}>
             <X size={16} aria-hidden="true" />
-          </Dialog.Close>
+          </DialogClose>
         )}
       </div>
       <nav className="switcher-list" aria-label="Chats">
@@ -96,33 +109,33 @@ export function ThreadSwitcher({ activeThreadId, title }: ThreadSwitcherProps) {
 
   if (sheet) {
     return (
-      <Dialog.Root open={open} onOpenChange={setOpen}>
-        <Dialog.Trigger
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger
           className={triggerClass}
           aria-label={triggerLabel}
           data-has-title={title !== undefined ? 'true' : undefined}
         >
           {triggerContent}
-        </Dialog.Trigger>
-        <Dialog.Portal>
-          <Dialog.Backdrop className="dialog-backdrop" />
-          <Dialog.Popup className="switcher-sheet">
-            <Dialog.Title className="sr-only">Chats</Dialog.Title>
-            {content}
-          </Dialog.Popup>
-        </Dialog.Portal>
-      </Dialog.Root>
+        </DialogTrigger>
+        <DialogContent
+          showCloseButton={false}
+          className="switcher-sheet top-auto right-0 bottom-0 left-0 max-w-none translate-x-0 translate-y-0 gap-0 rounded-t-2xl rounded-b-none p-0"
+        >
+          <DialogTitle className="sr-only">Chats</DialogTitle>
+          {content}
+        </DialogContent>
+      </Dialog>
     )
   }
 
   const trigger = (
-    <Popover.Trigger className={triggerClass} aria-label={triggerLabel}>
+    <PopoverTrigger className={triggerClass} aria-label={triggerLabel}>
       {triggerContent}
-    </Popover.Trigger>
+    </PopoverTrigger>
   )
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setOpen}>
       {title !== undefined ? (
         trigger
       ) : (
@@ -130,19 +143,15 @@ export function ThreadSwitcher({ activeThreadId, title }: ThreadSwitcherProps) {
           {trigger}
         </Hint>
       )}
-      <Popover.Portal>
-        <Popover.Positioner
-          side="bottom"
-          align={title !== undefined ? 'start' : 'end'}
-          sideOffset={6}
-          className="select-positioner"
-        >
-          <Popover.Popup className="switcher-popup">
-            <Popover.Title className="sr-only">Chats</Popover.Title>
-            {content}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+      <PopoverContent
+        side="bottom"
+        align={title !== undefined ? 'start' : 'end'}
+        sideOffset={6}
+        className="switcher-popup gap-0 p-0"
+      >
+        <PopoverTitle className="sr-only">Chats</PopoverTitle>
+        {content}
+      </PopoverContent>
+    </Popover>
   )
 }

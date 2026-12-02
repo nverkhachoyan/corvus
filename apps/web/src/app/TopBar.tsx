@@ -1,6 +1,7 @@
-import { Toggle } from '@base-ui/react/toggle'
 import { Menu, PanelLeft, PanelRight, Search, SquarePen } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Toggle } from '@/components/ui/toggle'
 import { useBook } from '../api/books.ts'
 import { useThreadDetail, useThreads } from '../api/threads.ts'
 import { ThreadMenu } from '../features/threads/ThreadMenu.tsx'
@@ -73,32 +74,34 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
     <header className="top-bar">
       <div className="top-bar-left">
         {railDrawerMode ? (
-          <button
+          <Button
             ref={(el) => registerLayoutFocusTarget('railToggle', el)}
             type="button"
-            className="btn btn--ghost btn--icon"
+            variant="ghost"
+            size="icon-sm"
             aria-label="Open navigation"
             aria-expanded={railOpen}
             aria-controls="app-left-rail"
             onClick={openRail}
           >
             <Menu size={16} aria-hidden="true" />
-          </button>
+          </Button>
         ) : (
           railCollapsed &&
           !fileOpen && (
             <Hint label="Show sidebar" side="bottom" align="start">
-              <button
+              <Button
                 ref={(el) => registerLayoutFocusTarget('railToggle', el)}
                 type="button"
-                className="btn btn--ghost btn--icon"
+                variant="ghost"
+                size="icon-sm"
                 aria-label="Show sidebar"
                 aria-expanded={false}
                 aria-controls="app-left-rail"
                 onClick={() => collapseRail(false, true)}
               >
                 <PanelLeft size={16} aria-hidden="true" />
-              </button>
+              </Button>
             </Hint>
           )
         )}
@@ -146,9 +149,11 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
       <div className="top-bar-right">
         {route.view !== 'chat' && <ThreadSwitcher activeThreadId={null} />}
         <Hint label="New chat" side="bottom" align="end">
-          <button
+          <Button
             type="button"
-            className="btn btn--ghost btn--icon top-bar-new-chat"
+            variant="ghost"
+            size="icon-sm"
+            className="top-bar-new-chat"
             aria-label="New chat"
             onClick={() => {
               navigate({ view: 'chat', threadId: null })
@@ -156,17 +161,18 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
             }}
           >
             <SquarePen size={16} aria-hidden="true" />
-          </button>
+          </Button>
         </Hint>
         <Hint label="Search chats, library and code (⌘K)" side="bottom" align="end">
-          <button
+          <Button
             type="button"
-            className="btn btn--ghost btn--icon"
+            variant="ghost"
+            size="icon-sm"
             aria-label="Search"
             onClick={() => setPaletteOpen(true)}
           >
             <Search size={16} aria-hidden="true" />
-          </button>
+          </Button>
         </Hint>
         {panelAvailable && (
           <Hint
@@ -178,9 +184,8 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
               ref={(el) => registerLayoutFocusTarget('panelToggle', el)}
               pressed={panelVisible}
               onPressedChange={(open) => showPanel(open)}
-              className={
-                panelVisible ? 'btn btn--ghost btn--icon btn--toggled' : 'btn btn--ghost btn--icon'
-              }
+              size="sm"
+              className="relative"
               aria-label={companion ? 'Study panel' : 'Library panel'}
             >
               <PanelRight size={16} aria-hidden="true" />
