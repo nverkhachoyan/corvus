@@ -1,4 +1,4 @@
-# Milestone 19: Notebook Home
+# Milestone 20: Notebook Home
 
 ## Goal
 
@@ -39,7 +39,7 @@ Corvus's own.
   any other content. A saved chat never shows it again. Opening a notebook,
   **New chat** and the notebook's name in the rail all land here.
 - A `⋯` beside the title holds **Add cover** / **Change cover** /
-  **Remove cover** and **Refresh overview**.
+  **Remove cover**, **Refresh overview** and M19's **Default model**.
 
 ### 2. Cover images (`apps/server/src/notebooks.ts`, `apps/server/src/http/`)
 
@@ -61,9 +61,10 @@ Corvus's own.
   - an uploaded file: its start.
 - **Writing it:** one `complete()` call (text only) asks for three or four
   plain sentences on what the sources cover together, key terms in `**bold**`,
-  nothing that isn't in the input. It goes to the provider picked for chat if
-  it has `complete()`, otherwise the first available one that does. When none
-  does, there's no overview and the header works without it.
+  nothing that isn't in the input. It goes to the notebook's default model
+  (M19's resolution), falling back to the first available provider with
+  `complete()` when the default lacks it. When none has it, there's no
+  overview and the header works without it.
 - **Kept** in a new `notebook_overviews` table: notebook id, text, basis,
   provider, model and time. The basis is the set of source ids plus each
   book's version. It isn't repo file versions, so day-to-day commits don't
