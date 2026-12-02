@@ -107,7 +107,48 @@ function parseAtxHeading(line: string): { level: number; title: string } | null 
   return { level, title }
 }
 
+const CONTENTS_HEADING = /^(table of )?contents$/i
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/
+const MARKER_LINE = /^\s*<!--.*-->\s*$/
+/** The source note Corvus writes under a PDF chapter's title; not the book's words. */
+const EXTRACTION_NOTE = /^> Extracted from .* by Corvus's PDF extractor/
+
+/**
+ * Where a `## Contents` section's link list ends: past the heading, its list items, blank lines
+ * and marker comments. A book's front matter has one (each entry a link and a page), and
+ * indexing it would rank the list above the prose it points to; the prose after it stays.
+ */
+function contentsListEnd(lines: string[], heading: number, end: number): number {
+  let line = heading + 1
+  while (line <= end) {
+    const text = lines[line - 1] ?? ''
+    if (text.trim() !== '' && !LIST_ITEM.test(text) && !MARKER_LINE.test(text)) break
+    line++
+  }
+  return line
+}
+
+/**
+ * Whether a chunk has anything besides headings, blank lines, marker comments and Corvus's own
+ * extraction note: a chapter title over its note would otherwise outrank the chapter's prose.
+ */
+function hasBody(text: string): boolean {
+  return text
+    .split('\n')
+    .some(
+      (line) =>
+        line.trim() !== '' &&
+        !MARKER_LINE.test(line) &&
+        !EXTRACTION_NOTE.test(line) &&
+        !parseAtxHeading(line),
+    )
+}
+
 function chunkMarkdown(lines: string[], maxLines: number): Chunk[] {
+  return chunkMarkdownSections(lines, maxLines).filter((chunk) => hasBody(chunk.text))
+}
+
+function chunkMarkdownSections(lines: string[], maxLines: number): Chunk[] {
   let inFence: { char: string; length: number } | null = null
   const headings: Array<{ line: number; level: number; title: string }> = []
 
@@ -155,10 +196,16 @@ function chunkMarkdown(lines: string[], maxLines: number): Chunk[] {
     ) {
       headingStack.pop()
     }
-    headingStack.push({ level: current.level, title: current.title })
-    const headingPath = headingStack.map((h) => h.title).join(' > ')
     const next = headings[i + 1]
     const sectionEnd = next ? next.line - 1 : lines.length
+    if (CONTENTS_HEADING.test(current.title)) {
+      const parent = headingStack.map((h) => h.title).join(' > ') || null
+      const start = contentsListEnd(lines, current.line, sectionEnd)
+      chunks.push(...windowRange(lines, start, sectionEnd, maxLines, parent))
+      continue
+    }
+    headingStack.push({ level: current.level, title: current.title })
+    const headingPath = headingStack.map((h) => h.title).join(' > ')
     chunks.push(...windowRange(lines, current.line, sectionEnd, maxLines, headingPath))
   }
 
@@ -169,7 +216,7 @@ function chunkMarkdown(lines: string[], maxLines: number): Chunk[] {
  * Bump whenever chunking output changes. Stored versions include it, so the next index run
  * re-chunks every file instead of trusting chunks made by older logic.
  */
-export const CHUNKER_VERSION = 2
+export const CHUNKER_VERSION = 3
 
 const MAX_CODE_HEADING = 120
 

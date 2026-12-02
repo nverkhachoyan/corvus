@@ -235,6 +235,50 @@ describe('search', () => {
   })
 })
 
+describe('book contents lists', () => {
+  it("ranks a chapter's prose above its front matter's contents list", async () => {
+    const dir = await makeTempDir('corvus-search-contents-')
+    await mkdir(join(dir, 'ch13'), { recursive: true })
+    await writeFile(
+      join(dir, 'ch13', '00-front.md'),
+      [
+        '# Chapter 13: Pipes and FIFOs',
+        '',
+        '## Contents',
+        '',
+        '- [Pipe and FIFO basics](#basics) — p. 600',
+        '- [Creating a FIFO from a pipe](#fifo) — p. 610',
+        '- [Pipe and FIFO limits](#limits) — p. 620',
+        '',
+        'This chapter is about passing data between processes.',
+        '',
+      ].join('\n'),
+    )
+    await writeFile(
+      join(dir, 'ch13', '01-basics.md'),
+      [
+        '## Pipe and FIFO basics',
+        '',
+        'A pipe is a one-way channel; a FIFO is a pipe with a name in the filesystem.',
+        '',
+      ].join('\n'),
+    )
+    const db = makeDb()
+    db.prepare('INSERT INTO sources (id, kind, root_path) VALUES (?, ?, ?)').run(
+      'book',
+      'folder',
+      dir,
+    )
+    await indexSource(db, createFolderSource('book', dir))
+
+    const hits = search(db, 'pipe FIFO')
+    expect(hits[0]?.path).toBe('ch13/01-basics.md')
+    // The list (lines 3-8 of the front matter) isn't indexed; the opening prose after it is.
+    const front = hits.filter((h) => h.path === 'ch13/00-front.md')
+    expect(front.map((h) => h.startLine)).toEqual([9])
+  })
+})
+
 describe('column weights', () => {
   it('ranks a heading match above an equal text match (weights must reach ORDER BY)', () => {
     const db = openMemoryDb()

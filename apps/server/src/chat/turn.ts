@@ -1,6 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { ReadingContext } from '@corvus/shared'
 import { buildDigest } from '../agent/digest.ts'
 import { buildSystemPrompt } from '../agent/prompt.ts'
+import { readingHeader } from '../agent/study.ts'
 import { createToolContext } from '../agent/tools.ts'
 import { setArtifactModel } from '../generators/index.ts'
 import type { ChatEvent, ChatHistoryMessage, ChatProvider } from '../providers/types.ts'
@@ -55,6 +57,8 @@ export async function runChatTurn(
     fastMode?: boolean
     /** 'web' when a browser watches the turn: render_explorer then waits for its report. */
     viewer?: 'web'
+    /** What the Reader has open beside the chat; the agent gets it ahead of the message. */
+    reading?: ReadingContext
   } & TurnCallbacks,
 ): Promise<{
   text: string
@@ -110,6 +114,9 @@ export async function runChatTurn(
     lastSeen: thread.lastSeen,
   })
   const system = buildSystemPrompt(digest.text)
+  // The Reader's place goes to the agent with this message only; the thread keeps what was typed.
+  const header = opts?.reading ? await readingHeaderFor(toolCtx, opts.reading) : null
+  const prompt = header ? `${header}\n\n${userText}` : userText
 
   const resumeId = thread.providerSession ?? undefined
 
@@ -144,7 +151,7 @@ export async function runChatTurn(
 
     try {
       for await (const raw of provider.turn({
-        prompt: userText,
+        prompt,
         system,
         history,
         resume: currentResume,
@@ -284,4 +291,12 @@ export async function runChatTurn(
     effort: selectedEffort,
     fastMode: selectedFastMode,
   }
+}
+
+async function readingHeaderFor(
+  ctx: ReturnType<typeof createToolContext>,
+  reading: ReadingContext,
+): Promise<string | null> {
+  const source = await ctx.loadSource(reading.bookId).catch(() => null)
+  return source?.kind === 'book' ? readingHeader(source, reading) : null
 }

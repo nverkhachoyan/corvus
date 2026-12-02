@@ -69,7 +69,9 @@ describe('mcp server (InMemoryTransport)', () => {
       const { tools } = await client.listTools()
       const names = tools.map((t) => t.name).sort()
       expect(names).toEqual([
+        'book_toc',
         'list',
+        'list_annotations',
         'pin_aside',
         'read',
         'recent_changes',
@@ -235,7 +237,9 @@ describe('mcp stdio end-to-end', () => {
     try {
       const { tools } = await client.listTools()
       expect(tools.map((t) => t.name).sort()).toEqual([
+        'book_toc',
         'list',
+        'list_annotations',
         'pin_aside',
         'read',
         'recent_changes',

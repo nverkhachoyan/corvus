@@ -504,7 +504,8 @@ describe('addBook --replace', () => {
     await writeFile(kept, `${before}\n<!-- sentinel -->\n`)
     const result = await addBook(db, { ...base, chapter: '07' })
     expect(result.replaced).toBe(false)
-    expect(result.index).toMatchObject({ added: 2, unchanged: 0, removed: 0 })
+    // Chapter 7's front matter is only its title, which has nothing to index on its own.
+    expect(result.index).toMatchObject({ added: 1, unchanged: 1, removed: 0 })
     const book = await readBook(await loadSource(db, 'bk'))
     expect(book.chapters.map((c) => c.id)).toEqual(['ch06', 'ch07'])
     expect(await readFile(kept, 'utf8')).toContain('<!-- sentinel -->')
@@ -548,7 +549,8 @@ describe('addBookChapters', () => {
     })
     expect(result.chapters).toEqual(['ch06', 'ch07'])
     const listed = (await (await loadSource(db, 'bk')).list()).map((entry) => entry.path)
-    expect(result.index.added).toBe(listed.length)
+    // Every file but chapter 7's front matter, which is only its title.
+    expect(result.index.added).toBe(listed.length - 1)
     expect(result.index.unchanged).toBe(0)
     expect(result.index.removed).toBe(0)
     expect((await readBook(await loadSource(db, 'bk'))).author).toBe('')

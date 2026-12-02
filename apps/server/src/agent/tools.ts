@@ -21,6 +21,7 @@ import { search } from '../index/search.ts'
 import { getSource, listSources, loadSource } from '../registry.ts'
 import type { Changes, Source } from '../sources/index.ts'
 import { formatRef, parseRef, resolveBlock } from '../sources/index.ts'
+import { annotationsText, bookSummary, bookToc } from './study.ts'
 
 export type ToolContext = {
   db: DatabaseSync
@@ -215,6 +216,13 @@ const sourcesTool = defineTool({
     lines.push('Sources:')
     for (const record of records) {
       lines.push(`- ${record.id} (${sourceKindLabel(record.kind)})`)
+      if (record.kind === 'book') {
+        const summary = await ctx
+          .loadSource(record.id)
+          .then((source) => bookSummary(ctx.db, source))
+          .catch(() => null)
+        if (summary) lines.push(summary)
+      }
       const roleRules = record.config.roles
       if (roleRules && roleRules.length > 0) {
         const formatted = roleRules.map((r) => `${r.glob}=${r.role}`).join(', ')
@@ -846,6 +854,66 @@ const pinAsideTool = defineTool({
   },
 })
 
+const bookTocTool = defineTool({
+  name: 'book_toc',
+  description:
+    "A book's outline, so you never need to read book.yaml or a chapter's front matter. Without " +
+    'chapter: its title, author, where the learner last read, and every chapter with printed ' +
+    'pages, section count and how many sections the learner has opened. With chapter (an id like ' +
+    "ch06): that chapter's sections, each with its exact ref to read or cite, printed pages, and " +
+    "how many of the learner's marks and asides are on it.",
+  input: {
+    source: z.string().min(1).describe('The book source id.'),
+    chapter: z.string().min(1).optional().describe('A chapter id from the outline, e.g. ch06.'),
+  },
+  async run(ctx, args) {
+    const record = getSource(ctx.db, args.source)
+    if (record?.kind !== 'book' || record.notebookId !== ctx.notebookId) {
+      throw new Error(`There is no book "${args.source}" in this notebook. Call sources.`)
+    }
+    return bookToc(ctx.db, ctx.notebookId, await ctx.loadSource(args.source), args.chapter)
+  },
+})
+
+const DEFAULT_ANNOTATIONS_LIMIT = 30
+const MAX_ANNOTATIONS_LIMIT = 100
+
+const listAnnotationsTool = defineTool({
+  name: 'list_annotations',
+  description:
+    "The learner's own marks on book paragraphs in this notebook: tags (key, confused, revisit, " +
+    'question or their own) and short notes, in book order. Each comes with its block ref ' +
+    '(source:path#b<id>) to read or cite, its chapter and section, the words they marked (or how ' +
+    'the paragraph starts) and their note. Use it for "what I tagged", "my notes", or to quiz, ' +
+    'explain or build an explorer from passages they marked; read the blocks before relying on them.',
+  input: {
+    source: z.string().min(1).optional().describe('A book source id; all books when omitted.'),
+    tag: z.string().min(1).optional().describe('Only marks with this tag, e.g. confused.'),
+    chapter: z.string().min(1).optional().describe('Only marks in this chapter, e.g. ch06.'),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_ANNOTATIONS_LIMIT)
+      .optional()
+      .describe(`How many to show (default ${DEFAULT_ANNOTATIONS_LIMIT}).`),
+  },
+  async run(ctx, args) {
+    if (args.source !== undefined) {
+      const record = getSource(ctx.db, args.source)
+      if (record?.kind !== 'book' || record.notebookId !== ctx.notebookId) {
+        throw new Error(`There is no book "${args.source}" in this notebook. Call sources.`)
+      }
+    }
+    return annotationsText(ctx.db, ctx.notebookId, ctx.loadSource, {
+      sourceId: args.source,
+      tag: args.tag,
+      chapter: args.chapter,
+      limit: args.limit ?? DEFAULT_ANNOTATIONS_LIMIT,
+    })
+  },
+})
+
 export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   sourcesTool,
   searchTool,
@@ -856,4 +924,6 @@ export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   saveFlashcardsTool,
   renderExplorerTool,
   pinAsideTool,
+  bookTocTool,
+  listAnnotationsTool,
 ]

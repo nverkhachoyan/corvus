@@ -164,6 +164,39 @@ describe('chunkFile', () => {
     })
   })
 
+  describe('contents lists', () => {
+    it('leaves a Contents link list out and keeps the prose after it', () => {
+      const text = [
+        '<!-- b:111111 -->',
+        '# Chapter 13: Pipes',
+        '',
+        "> Extracted from `book.pdf` by Corvus's PDF extractor 0.1.0. Printed pages 599–640.",
+        '',
+        '<!-- b:222222 -->',
+        '## Contents',
+        '',
+        '<!-- b:333333 -->',
+        '- [Pipes and FIFOs](#pipes) — p. 600',
+        '- [FIFO files](#fifo) — p. 610',
+        '',
+        '<!-- source: ch13.pdf | book-page: 599 -->',
+        '<!-- b:444444 -->',
+        'A pipe connects two processes.',
+        '',
+        '## Next',
+        'More.',
+      ].join('\n')
+      const chunks = chunkFile('ch13/00-front.md', text)
+      expect(chunks.map((c) => c.heading)).toEqual([
+        'Chapter 13: Pipes',
+        'Chapter 13: Pipes > Next',
+      ])
+      expect(chunks.some((c) => c.text.includes('[Pipes and FIFOs]'))).toBe(false)
+      const prose = chunks.find((c) => c.text.includes('A pipe connects'))
+      expect(prose?.startLine).toBe(15)
+    })
+  })
+
   describe('code', () => {
     it('produces expected line ranges for small C file with includes, commented func, struct, and tricky syntax', () => {
       const cCode = [

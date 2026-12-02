@@ -1495,6 +1495,14 @@ export function createApp(deps: AppDependencies): Hono {
     model: z.string().optional(),
     effort: z.string().optional(),
     fastMode: z.boolean().optional(),
+    reading: z
+      .object({
+        bookId: z.string().min(1),
+        chapter: z.string().min(1),
+        section: z.string().nullish(),
+        block: z.string().nullish(),
+      })
+      .optional(),
   })
 
   app.post('/api/threads/:id/turn', async (c) => {
@@ -1606,6 +1614,7 @@ export function createApp(deps: AppDependencies): Hono {
           effort: switchingProvider ? (turnReq.effort ?? 'default') : turnReq.effort,
           fastMode: targetFastMode,
           viewer: 'web',
+          reading: turnReq.reading,
           signal,
           onUserMessage: (m) => emit({ type: 'user_message', message: toMessageDto(m) }),
           onEvent: (e) => {

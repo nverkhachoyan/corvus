@@ -479,6 +479,17 @@ export type TurnRequest = {
   model?: string
   effort?: string
   fastMode?: boolean
+  /** Sent from the Reader's side chat (M17): what is open beside it, for the agent. */
+  reading?: ReadingContext
+}
+
+/** The book, chapter and section open in the Reader, and the paragraph in view. */
+export type ReadingContext = {
+  bookId: string
+  chapter: string
+  /** The section's file, e.g. `ch06/01-disks.md`; absent on a chapter's contents page. */
+  section?: string | null
+  block?: string | null
 }
 
 /** Every non-2xx response has this body. */
