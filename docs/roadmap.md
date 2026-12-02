@@ -118,6 +118,68 @@ useful for studying; the off-book prompt says it isn't in the sources.
 - [x] Tests, `docs/design.md`, `docs/ui/chat.md`; accept ADR-0015
 - [ ] Done test checked
 
+### Milestone 12: Books from PDFs
+
+Decision in [ADR-0016](adrs/0016-books-from-pdfs.md); research in
+[research/pdf-ingestion.md](research/pdf-ingestion.md). A PDF goes in, and a
+book in the ADR-0013 layout comes out, with no corrections written for that
+book. A Python extractor on permissively licensed parts applies rules worked
+out from the PDF. An optional agent pass, with a provider the user picks,
+fixes layout under a wording check. The book is added with what is still
+flagged, and the user fixes flagged blocks in the Reader.
+
+**Done test:** on a copy of the data dir, extract
+`pdfs/06-overview-of-filesystems-and-files.pdf` from the study repo and add
+it as `sysprog-pdf`. Diff its `ch06` against `sysprog-book`'s, with block
+markers, the Contents list and editorial lines stripped. It passes when:
+
+- the 13 sections, slugs, titles, printed page ranges and anchors are the
+  same;
+- all 51 headings are at the right level;
+- the 4 tables have the same shape, with no false tables;
+- at least 108 of 112 code blocks are exact, and every one that isn't is
+  flagged;
+- word recall is at least 0.999 and precision at least 0.995;
+- all 9 figures are on the right pages;
+- every other difference is flagged or explained.
+
+Run it again with the agent pass on: no score is lower, and every refused
+edit is listed. On a phone, "Filesystem Structure" reads like
+`sysprog-book`, and a flagged block fixed there keeps its block id and aside
+through a re-extract and `--replace`. A held-out PDF from another publisher
+goes through extract and add, with its flag count and the time to fix them
+recorded.
+
+- [x] ADR-0016 and this milestone; the author's decisions on the extractor
+      stack, the agent pass's default and flags
+- [x] A LICENSE for Corvus (Apache-2.0)
+- [ ] Extractor: `tools/pdf-extract/` from the research prototype, pinned with
+      uv: pypdfium2 glyphs, Heron (ONNX) layout, PyMuPDF only as the
+      fallback; writes the transcription folder, `extract.json` and
+      `flags.json`, with an image of each flagged page
+- [ ] Rules: code font, heading levels (one style, one level), body edge,
+      hyphen vocabulary, merging boxes that share a baseline, page numbers,
+      caption-led figure crops, chapters from the outline, code language
+      tags, inline code in table cells
+- [ ] Checks: glyph accounting per page, second code extraction, captions
+      and figures, heading consistency, page order, code-font coverage,
+      table row widths
+- [ ] Agent pass: image input for harness providers, the provider setting,
+      the wording check with its own tests, figure boxes cropped from the
+      PDF, recorded edits replayed on re-extract
+- [ ] Server and CLI: `corvus book extract` (staging under
+      `<data dir>/ingest/`), `book add` keeping open flags with the book,
+      `origin: pdf` with the PDF in `original/`
+- [ ] Web: flagged blocks marked in the Reader, with the page image and the
+      agent's diff; fix by editing, asking the agent or accepting; fixes saved
+      as overrides, applied with block ids kept and replayed on re-extract
+- [ ] Done-test diff script against `sysprog-book`
+- [ ] Held-out PDF through extract, add and fixing its flags
+- [ ] Tests, `docs/design.md`, `docs/vision.md` (the PDF non-goal),
+      AGENTS.md (Python's scope, the `ingest/` writer), parking-lot entry
+      removed
+- [ ] Done test checked
+
 ## Built without a milestone
 
 After v1: Codex, Gemini and Grok harness providers with a provider picker,
