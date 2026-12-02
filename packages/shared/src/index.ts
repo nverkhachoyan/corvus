@@ -178,6 +178,62 @@ export type CreateAsideRequest = {
 export type CreateAsideResponse = { id: string; bookId: string; block: string; file: string }
 
 /**
+ * GET /api/notebooks/:nb/annotations?source=&chapter=&tag=: the learner's tags and notes on
+ * blocks of a book (M16), in book order within a file, newest file first.
+ */
+export type AnnotationDto = {
+  id: string
+  sourceId: string
+  /** The section file its block is in now (else where it was). */
+  path: string
+  block: string
+  /** Words selected inside the block, or null for the whole block. */
+  quote: string | null
+  tags: string[]
+  /** Short Markdown, or empty. */
+  note: string
+  createdAt: string
+  updatedAt: string
+  /** The block's text changed since, or it is gone. */
+  stale: boolean
+}
+
+/** POST /api/notebooks/:nb/annotations */
+export type CreateAnnotationRequest = {
+  sourceId: string
+  block: string
+  quote?: string | null
+  tags?: string[]
+  note?: string
+}
+
+/** PATCH /api/annotations/:id: only the fields given change. */
+export type UpdateAnnotationRequest = { tags?: string[]; note?: string; quote?: string | null }
+
+/** GET /api/notebooks/:nb/annotations/tags: each tag in use, with how many blocks carry it. */
+export type TagCountDto = { tag: string; count: number }
+
+/**
+ * GET /api/notebooks/:nb/books/:id/progress: where the learner is in each chapter of a book,
+ * most recently read first, the same on every device.
+ */
+export type ReadingProgressDto = {
+  chapter: string
+  /** The section file read last in this chapter. */
+  lastFile: string | null
+  /** The top visible block when it was saved. */
+  block: string | null
+  /** Sections opened, in the order first opened. */
+  opened: string[]
+  /** Scroll offset per section file, in pixels. */
+  scroll: Record<string, number>
+  updatedAt: string
+}
+
+/** PUT /api/notebooks/:nb/books/:id/progress/:chapter: a visit to `file`, or a scroll in it. */
+export type SaveProgressRequest = { file: string; scrollY?: number; block?: string | null }
+
+/**
  * GET /api/notebooks/:nb/books/:id/flags?chapter=ch06: checks the PDF extractor's run failed
  * on a block (or a page) of a book from a PDF (ADR-0016).
  */
