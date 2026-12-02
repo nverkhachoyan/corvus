@@ -1,9 +1,11 @@
 import type { ChatEvent, MessageDto, ProviderDto } from '@corvus/shared'
+import { useBookIds } from '../../api/status.ts'
 import { modelNameForId } from '../../lib/prefs.ts'
 import { expandBareRanges, isParsedRef, splitRefs } from '../../lib/refs.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
+import { AnswerBody } from '../explorer/ExplorerFrame.tsx'
+import { answerTitle, pinPlaces } from '../reader/pin.logic.ts'
 import { ArtifactLinks } from './ArtifactLinks.tsx'
-import { AnswerBody } from './explorer/ExplorerFrame.tsx'
 import { AssistantMessageActions } from './MessageActions.tsx'
 import { ToolCalls } from './ToolCalls.tsx'
 import { type TerminalStatus, type ToolInput, writingLabel } from './turn.logic.ts'
@@ -152,11 +154,26 @@ function StoredActions({
   onQuizCited: (refsText: string) => void
   onRegenerate: (prompt: string) => void
 }) {
+  const bookIds = useBookIds()
+  const openPin = useDialogsStore((s) => s.openPin)
   const shown = expandBareRanges(message.content, sourceIds)
+  const citedRefs = extractCitedRefs(shown, sourceIds)
+  const onPin =
+    pinPlaces(citedRefs, bookIds).length > 0
+      ? () =>
+          openPin({
+            title: answerTitle(message.content),
+            body: shown,
+            refs: citedRefs,
+            explorerId: null,
+            threadId: message.threadId,
+          })
+      : null
   return (
     <AssistantMessageActions
       content={message.content}
-      citedRefs={extractCitedRefs(shown, sourceIds)}
+      citedRefs={citedRefs}
+      onPin={onPin}
       prevUserPrompt={prevUserPrompt}
       modelTag={formatAssistantTag(message.model, message.effort, message.fastMode, providers)}
       streaming={streaming}

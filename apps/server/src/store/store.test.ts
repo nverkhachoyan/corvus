@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -7,11 +7,11 @@ import { describe, expect, it } from 'vitest'
 import { migrate, openDb, openMemoryDb } from './index.ts'
 
 describe('store', () => {
-  it('fresh migrate sets user_version to 13', () => {
+  it('fresh migrate sets user_version to 15', () => {
     const db = new DatabaseSync(':memory:')
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(14)
+    expect(row.user_version).toBe(15)
     db.close()
   })
 
@@ -20,7 +20,7 @@ describe('store', () => {
     migrate(db)
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(14)
+    expect(row.user_version).toBe(15)
     db.close()
   })
 
@@ -123,6 +123,35 @@ describe('store', () => {
     }
   })
 
+  it('0015 drops catalog asides and keeps the rest', () => {
+    const oldDir = mkdtempSync(join(tmpdir(), 'corvus-migrations-'))
+    try {
+      const realDir = new URL('./migrations/', import.meta.url)
+      for (let n = 1; n <= 14; n++) {
+        const name = readdirSync(realDir).find((f) => f.startsWith(String(n).padStart(4, '0')))
+        if (name) copyFileSync(new URL(name, realDir), join(oldDir, name))
+      }
+      const db = new DatabaseSync(':memory:')
+      db.exec('PRAGMA foreign_keys = ON')
+      migrate(db, pathToFileURL(`${oldDir}/`))
+      db.prepare("INSERT INTO sources (id, kind, root_path) VALUES ('bk', 'book', '/b')").run()
+      const insert = db.prepare(
+        `INSERT INTO asides (id, notebook_id, book_id, block_id, scope, kind, title, body,
+           explorer_json, created_at, created_by)
+         VALUES (?, 'default', 'bk', 'b123456', 'paragraph', 'explain', 't', 'b', ?, 'x', 'corvus')`,
+      )
+      insert.run('text', null)
+      insert.run('catalog', '{"name":"disk-geometry","preset":{},"sentence":"s"}')
+
+      migrate(db)
+      const rows = db.prepare('SELECT id, explorer_id, source_thread_id FROM asides').all()
+      expect(rows).toEqual([{ id: 'text', explorer_id: null, source_thread_id: null }])
+      db.close()
+    } finally {
+      rmSync(oldDir, { recursive: true, force: true })
+    }
+  })
+
   it('openDb on a temp dir creates corvus.db', () => {
     const tempDir = mkdtempSync(join(tmpdir(), 'corvus-test-'))
     try {
@@ -131,7 +160,7 @@ describe('store', () => {
       expect(existsSync(dbPath)).toBe(true)
 
       const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-      expect(row.user_version).toBe(14)
+      expect(row.user_version).toBe(15)
 
       const journalMode = db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
       expect(journalMode.journal_mode.toLowerCase()).toBe('wal')

@@ -1,9 +1,11 @@
 import './shell.css'
-import type { ArtifactSummaryDto } from '@corvus/shared'
+import type { ArtifactSummaryDto, ExplorerSummaryDto } from '@corvus/shared'
 import { Outlet } from '@tanstack/react-router'
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import { useArtifacts, useDeleteArtifact } from '../api/artifacts.ts'
+import { useDeleteExplorer, useExplorers } from '../api/explorers.ts'
 import { queryErrorMessage } from '../api/status.ts'
+import { ExplorerDialog } from '../features/library/ExplorerDialog.tsx'
 import { LibraryPanel } from '../features/library/LibraryPanel.tsx'
 import { SidePanel } from '../features/library/SidePanel.tsx'
 import { useResizableWidth } from '../lib/resize.ts'
@@ -49,11 +51,17 @@ export function Shell() {
   const artifactsQuery = useArtifacts()
   const deleteArtifactMutation = useDeleteArtifact()
   const artifacts = artifactsQuery.data ?? []
+  const explorersQuery = useExplorers()
+  const deleteExplorerMutation = useDeleteExplorer()
+  const explorers = explorersQuery.data ?? []
+  const [openExplorerId, setOpenExplorerId] = useState<string | null>(null)
   const artifactsError = deleteArtifactMutation.error
     ? queryErrorMessage(deleteArtifactMutation.error, 'Failed to delete')
-    : artifactsQuery.error
-      ? queryErrorMessage(artifactsQuery.error, 'Failed to load the library')
-      : null
+    : deleteExplorerMutation.error
+      ? queryErrorMessage(deleteExplorerMutation.error, 'Failed to delete')
+      : artifactsQuery.error
+        ? queryErrorMessage(artifactsQuery.error, 'Failed to load the library')
+        : null
   const [unseenArtifacts, setUnseenArtifacts] = useState(false)
   const knownArtifactIdsRef = useRef<ReadonlySet<string> | null>(null)
 
@@ -137,6 +145,28 @@ export function Shell() {
       }
     },
     [deleteArtifactMutation.mutateAsync],
+  )
+
+  const handleDeleteExplorer = useCallback(
+    async (explorer: ExplorerSummaryDto) => {
+      const confirmed = await confirm({
+        title: `Delete "${explorer.title}"?`,
+        description:
+          explorer.pins.length > 0
+            ? 'This will permanently delete the explorer. Asides it was pinned in keep their note.'
+            : 'This will permanently delete the explorer from your library.',
+        confirmLabel: 'Delete',
+        destructive: true,
+      })
+      if (!confirmed) return
+      try {
+        await deleteExplorerMutation.mutateAsync(explorer.id)
+        setOpenExplorerId((open) => (open === explorer.id ? null : open))
+      } catch {
+        // Surfaced through artifactsError.
+      }
+    },
+    [deleteExplorerMutation.mutateAsync],
   )
 
   const panelAvailable = hasLibraryPanel(route)
@@ -249,7 +279,7 @@ export function Shell() {
           )}
           {panelVisible && (
             <SidePanel
-              artifactCount={artifacts.length}
+              artifactCount={artifacts.length + explorers.length}
               unseen={unseenArtifacts}
               resizeHandleProps={drawerMode ? undefined : panelResize.handleProps}
               resizing={panelResize.dragging}
@@ -265,14 +295,26 @@ export function Shell() {
                 onOpenTool={(kind) => openGenerate(kind, '')}
                 onRetry={() => {
                   deleteArtifactMutation.reset()
+                  deleteExplorerMutation.reset()
                   void artifactsQuery.refetch()
+                  void explorersQuery.refetch()
                 }}
+                explorers={explorers}
+                onOpenExplorer={setOpenExplorerId}
+                onDeleteExplorer={(e) => void handleDeleteExplorer(e)}
               />
             </SidePanel>
           )}
         </div>
       </div>
 
+      {openExplorerId !== null && (
+        <ExplorerDialog
+          explorerId={openExplorerId}
+          onDelete={(e) => void handleDeleteExplorer(e)}
+          onClose={() => setOpenExplorerId(null)}
+        />
+      )}
       <DialogHost theme={theme} onSetTheme={setTheme} />
     </div>
   )

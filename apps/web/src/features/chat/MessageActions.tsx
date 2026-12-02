@@ -1,4 +1,4 @@
-import { Check, Copy, ListChecks, Pencil, RotateCw } from 'lucide-react'
+import { Check, Copy, ListChecks, Pencil, Pin, RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { copyToClipboard } from '../../lib/clipboard.ts'
 import { Hint } from '../../ui/Hint.tsx'
@@ -74,6 +74,7 @@ export function AssistantMessageActions({
   modelTag,
   streaming,
   onQuizCited,
+  onPin,
   onRegenerate,
 }: {
   content: string
@@ -82,6 +83,8 @@ export function AssistantMessageActions({
   modelTag: string | null
   streaming: boolean
   onQuizCited: (refsText: string) => void
+  /** Pins the answer onto a book passage it cites; null when it cites none. */
+  onPin: (() => void) | null
   onRegenerate: (prompt: string) => void
 }) {
   return (
@@ -98,6 +101,19 @@ export function AssistantMessageActions({
             >
               <ListChecks size={12} aria-hidden="true" />
               <span>Quiz</span>
+            </button>
+          </Hint>
+        )}
+        {onPin && (
+          <Hint label="Pin to the book passage it cites" side="top">
+            <button
+              type="button"
+              className="msg-action-btn msg-action-btn--labeled"
+              aria-label="Pin answer to book"
+              onClick={onPin}
+            >
+              <Pin size={12} aria-hidden="true" />
+              <span>Pin</span>
             </button>
           </Hint>
         )}

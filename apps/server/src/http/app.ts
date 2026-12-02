@@ -12,9 +12,11 @@ import type {
   BookDto,
   BookFlagDto,
   ChatEvent,
+  CreateAsideResponse,
   CreateNotebookRequest,
   CreateThreadRequest,
   ExplorerError,
+  ExplorerSummaryDto,
   FileDto,
   IndexResultDto,
   ListDto,
@@ -39,7 +41,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
-import { listAsides } from '../asides.ts'
+import { createAside, listAsides, removeAside } from '../asides.ts'
 import { askBlock } from '../book-agent.ts'
 import { agentEditOf, listBookFlags, listEdits, setFlagStatus } from '../book-flags.ts'
 import { BOOK_META_FILE, bookBlocks, overrideBlock, parseBookMeta, readBook } from '../books.ts'
@@ -54,8 +56,10 @@ import {
 import { runChatTurn } from '../chat/turn.ts'
 import {
   boundReport,
+  deleteExplorer,
   getExplorer,
   htmlSha256,
+  listExplorers,
   MAX_EXPLORER_STATE,
   MAX_REPORT_ERRORS,
   recordReport,
@@ -727,6 +731,51 @@ export function createApp(deps: AppDependencies): Hono {
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
     }
+  })
+
+  const CreateAsideSchema = z.object({
+    at: z.string().trim().min(1).max(500),
+    title: z.string().trim().min(1).max(200),
+    body: z.string().trim().min(1).max(20_000),
+    kind: z.enum(['explain', 'update']).optional(),
+    explorerId: z.string().min(1).nullish(),
+    sourceThreadId: z.string().min(1).nullish(),
+  })
+
+  app.post('/api/notebooks/:notebookId/books/:id/asides', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400)
+    }
+    const parsed = CreateAsideSchema.safeParse(body)
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid body' }, 400)
+    }
+    try {
+      const created: CreateAsideResponse = await createAside(deps.db, id, {
+        ...parsed.data,
+        by: 'corvus',
+      })
+      return c.json(created, 201)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+  })
+
+  app.delete('/api/asides/:id', (c) => {
+    if (!removeAside(deps.db, c.req.param('id'))) {
+      return c.json({ error: `Aside not found: ${c.req.param('id')}` }, 404)
+    }
+    return c.json({ ok: true })
   })
 
   app.get('/api/notebooks/:notebookId/books/:id/flags', async (c) => {
@@ -1506,6 +1555,20 @@ export function createApp(deps: AppDependencies): Hono {
       return c.json({ error: `Explorer not found: ${c.req.param('id')}` }, 404)
     }
     return c.json(explorer)
+  })
+
+  app.get('/api/notebooks/:notebookId/explorers', (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const explorers: ExplorerSummaryDto[] = listExplorers(deps.db, notebook.id)
+    return c.json(explorers)
+  })
+
+  app.delete('/api/explorers/:id', (c) => {
+    if (!deleteExplorer(deps.db, c.req.param('id'))) {
+      return c.json({ error: `Explorer not found: ${c.req.param('id')}` }, 404)
+    }
+    return c.json({ ok: true })
   })
 
   app.put('/api/explorers/:id/state', async (c) => {

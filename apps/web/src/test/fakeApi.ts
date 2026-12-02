@@ -7,9 +7,12 @@ import type {
   BlockAnswerDto,
   BookDto,
   BookFlagDto,
+  CreateAsideRequest,
+  CreateAsideResponse,
   CreateNotebookRequest,
   CreateThreadRequest,
   ExplorerDto,
+  ExplorerSummaryDto,
   FileDto,
   FlashcardsPayload,
   IndexResultDto,
@@ -643,6 +646,86 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       }
     }
 
+    if (method === 'POST' && /^\/api\/books\/[^/]+\/asides$/.test(pathname)) {
+      const bookId = decodeURIComponent(pathname.split('/')[3] ?? '')
+      const req = body as CreateAsideRequest
+      const file = req.at.includes(':')
+        ? (req.at.split(':')[1] ?? '').split('#')[0]
+        : [...state.files.values()].find(
+            (f) => f.sourceId === bookId && f.text.includes(`<!-- b:${req.at.slice(1)} -->`),
+          )?.path
+      // A line ref pins to the last block whose marker comes before its line.
+      const line = Number(/#L(\d+)/.exec(req.at)?.[1] ?? 0)
+      const lines = state.files.get(`${bookId}:${file}`)?.text.split('\n') ?? []
+      const markerAbove = lines
+        .slice(0, line)
+        .flatMap((l) => /^<!-- b:([0-9a-f]+) -->$/.exec(l)?.slice(1) ?? [])
+        .at(-1)
+      const block =
+        /(b[0-9a-f]{6,})$/.exec(req.at)?.[1] ?? (markerAbove ? `b${markerAbove}` : undefined)
+      if (!block || !file) return jsonResponse({ error: `${bookId} has no block ${req.at}` }, 400)
+      const explorer = req.explorerId ? state.explorers.get(req.explorerId) : undefined
+      const id = `pin${asides.get(bookId)?.length ?? 0}`
+      const aside: AsideDto = {
+        id,
+        bookId,
+        block,
+        file: file ?? '',
+        scope: 'paragraph',
+        kind: req.kind ?? 'explain',
+        title: req.title,
+        body: req.body,
+        cites: [`${bookId}:${file}#${block}`],
+        outside: [],
+        explorer: explorer
+          ? {
+              id: explorer.id,
+              title: explorer.title,
+              caption: explorer.caption,
+              kitVersion: explorer.kitVersion,
+            }
+          : null,
+        sourceThreadId: req.sourceThreadId ?? null,
+        createdAt: new Date().toISOString(),
+        createdBy: 'corvus',
+        stale: false,
+        missing: false,
+      }
+      asides.set(bookId, [...(asides.get(bookId) ?? []), aside])
+      const created: CreateAsideResponse = { id, bookId, block, file: file ?? '' }
+      return jsonResponse(created, 201)
+    }
+
+    const asideMatch = /^\/api\/asides\/([^/]+)$/.exec(pathname)
+    if (asideMatch && method === 'DELETE') {
+      const id = decodeURIComponent(asideMatch[1] ?? '')
+      for (const [bookId, list] of asides) {
+        asides.set(
+          bookId,
+          list.filter((a) => a.id !== id),
+        )
+      }
+      return jsonResponse({ ok: true })
+    }
+
+    if (method === 'GET' && pathname === '/api/explorers') {
+      const pinned = [...asides.values()].flat()
+      const list: ExplorerSummaryDto[] = [...state.explorers.values()]
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+        .map((e) => ({
+          id: e.id,
+          threadId: e.threadId,
+          title: e.title,
+          caption: e.caption,
+          cites: e.cites,
+          createdAt: e.createdAt,
+          pins: pinned
+            .filter((a) => a.explorer?.id === e.id)
+            .map((a) => ({ asideId: a.id, bookId: a.bookId, block: a.block, file: a.file })),
+        }))
+      return jsonResponse(list)
+    }
+
     if (method === 'POST' && pathname.startsWith('/api/books/')) {
       const [bookId = '', what, id = ''] = decodeURIComponent(
         pathname.slice('/api/books/'.length),
@@ -934,6 +1017,16 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       const explorer = state.explorers.get(decodeURIComponent(explorerMatch[1] ?? ''))
       if (!explorer) return jsonResponse({ error: 'Explorer not found' }, 404)
       if (!explorerMatch[2] && method === 'GET') return jsonResponse(explorer)
+      if (!explorerMatch[2] && method === 'DELETE') {
+        state.explorers.delete(explorer.id)
+        for (const [bookId, list] of asides) {
+          asides.set(
+            bookId,
+            list.map((a) => (a.explorer?.id === explorer.id ? { ...a, explorer: null } : a)),
+          )
+        }
+        return jsonResponse({ ok: true })
+      }
       if (explorerMatch[2] && method === 'PUT') {
         const next =
           typeof body === 'object' && body !== null && 'state' in body ? body.state : null

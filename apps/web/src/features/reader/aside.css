@@ -139,13 +139,50 @@
     margin-right: calc(-1 * var(--reader-wide));
   }
 
-  .aside-body > :not(.aside-explorer),
-  .aside-sentence {
+  .aside-body > :not(.aside-explorer) {
     max-width: calc(100% - var(--reader-wide));
   }
 
-  .aside-sentence {
-    margin: 0 0 8px;
-    color: var(--ink-2);
+  .aside-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+    margin-top: 8px;
+  }
+
+  .aside-foot-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink-3);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .aside-foot-btn {
+      min-height: 44px;
+    }
+  }
+
+  @media (hover: hover) {
+    .aside-foot-btn:hover {
+      color: var(--ink);
+    }
+
+    .aside-foot-btn--danger:hover {
+      color: var(--danger);
+    }
+  }
+
+  .aside-foot-error {
+    color: var(--danger);
+    font-size: var(--text-sm);
   }
 }

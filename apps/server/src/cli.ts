@@ -348,7 +348,7 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
           const flags = [a.kind, a.scope, a.stale ? 'stale' : null, a.missing ? 'missing' : null]
             .filter(Boolean)
             .join(', ')
-          const explorer = a.explorer ? ` · explorer ${a.explorer.name}` : ''
+          const explorer = a.explorer ? ` · explorer ${a.explorer.title}` : ''
           io.out(`${a.id}  ${a.file}#${a.block}  ${a.title} (${flags})${explorer}`)
         }
         return 0

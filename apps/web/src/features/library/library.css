@@ -116,6 +116,21 @@
     gap: 2px;
   }
 
+  .lib-section {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .lib-section-title {
+    margin: 0 6px;
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
   .lib-row {
     position: relative;
     display: flex;

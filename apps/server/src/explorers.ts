@@ -1,7 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import type { ExplorerDto, ExplorerReport, ProvenanceDto } from '@corvus/shared'
+import type {
+  ExplorerDto,
+  ExplorerPinDto,
+  ExplorerReport,
+  ExplorerSummaryDto,
+  ProvenanceDto,
+} from '@corvus/shared'
 import { isKitSpecifier, KIT_VERSION } from '@corvus/shared/kit'
+import { parseRef } from './sources/index.ts'
 
 // Built explorers (ADR-0015): HTML the agent writes with render_explorer, stored in Corvus's
 // own database. The MCP process inserts a row and waits; `corvus serve` writes the browser's
@@ -188,6 +195,69 @@ export function getExplorer(db: DatabaseSync, id: string): ExplorerDto | null {
     report: parseReport(parseJson(row.report_json)),
     createdAt: String(row.created_at),
   }
+}
+
+/** Where an aside's own block was, from the first of its stored cites. */
+function pinnedFile(citesJson: unknown): string {
+  const cites = parseJson(citesJson)
+  const first: unknown = Array.isArray(cites) ? cites[0] : null
+  return isRecord(first) && typeof first.ref === 'string' ? parseRef(first.ref).path : ''
+}
+
+/**
+ * A notebook's saved explorers for the Library, newest first, with the asides that mount them.
+ * One whose render found a problem, or that a later explorer replaces, is left out unless an
+ * aside mounts it.
+ */
+export function listExplorers(db: DatabaseSync, notebookId: string): ExplorerSummaryDto[] {
+  const pins = new Map<string, ExplorerPinDto[]>()
+  const pinRows = db
+    .prepare(
+      `SELECT id, explorer_id, book_id, block_id, cites_json FROM asides
+       WHERE notebook_id = ? AND explorer_id IS NOT NULL ORDER BY created_at, rowid`,
+    )
+    .all(notebookId)
+  for (const row of pinRows) {
+    const explorerId = String(row.explorer_id)
+    const list = pins.get(explorerId) ?? []
+    list.push({
+      asideId: String(row.id),
+      bookId: String(row.book_id),
+      block: String(row.block_id),
+      file: pinnedFile(row.cites_json),
+    })
+    pins.set(explorerId, list)
+  }
+  const rows = db
+    .prepare(
+      `SELECT e.id, e.thread_id, e.title, e.caption, e.cites_json, e.created_at FROM explorers e
+       WHERE e.notebook_id = ?
+         AND ((COALESCE(json_extract(e.report_json, '$.status'), 'ok') = 'ok'
+           AND NOT EXISTS (SELECT 1 FROM explorers r WHERE r.replaces = e.id))
+           OR EXISTS (SELECT 1 FROM asides a WHERE a.explorer_id = e.id))
+       ORDER BY e.created_at DESC, e.rowid DESC`,
+    )
+    .all(notebookId)
+  return rows.map((row) => ({
+    id: String(row.id),
+    threadId: typeof row.thread_id === 'string' ? row.thread_id : null,
+    title: String(row.title),
+    caption: String(row.caption),
+    cites: stringArray(parseJson(row.cites_json)),
+    createdAt: String(row.created_at),
+    pins: pins.get(String(row.id)) ?? [],
+  }))
+}
+
+/** The notebook an explorer belongs to, or null when there is no such explorer. */
+export function explorerNotebook(db: DatabaseSync, id: string): string | null {
+  const row = db.prepare('SELECT notebook_id FROM explorers WHERE id = ?').get(id)
+  return row && typeof row.notebook_id === 'string' ? row.notebook_id : null
+}
+
+/** Deletes an explorer; asides that mounted it keep their note. False when there is none. */
+export function deleteExplorer(db: DatabaseSync, id: string): boolean {
+  return db.prepare('DELETE FROM explorers WHERE id = ?').run(id).changes > 0
 }
 
 /** Saves an explorer's state; false when there is no such explorer. */

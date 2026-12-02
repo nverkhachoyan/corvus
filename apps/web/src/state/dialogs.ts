@@ -1,6 +1,7 @@
 import type { ArtifactKind } from '@corvus/shared'
 import { create } from 'zustand'
 import type { GenerateTool } from '../features/library/GenerateDialog.tsx'
+import type { PinTarget } from '../features/reader/pin.logic.ts'
 
 type DialogsState = {
   paletteOpen: boolean
@@ -8,6 +9,8 @@ type DialogsState = {
   generateTool: GenerateTool | null
   browseRef: string | null
   addSourceOpen: boolean
+  /** An answer or explorer being pinned onto a book. */
+  pinTarget: PinTarget | null
   setPaletteOpen: (open: boolean) => void
   togglePalette: () => void
   setShortcutsOpen: (open: boolean) => void
@@ -17,6 +20,8 @@ type DialogsState = {
   openFileBrowser: (ref: string) => void
   closeFileBrowser: () => void
   setAddSourceOpen: (open: boolean) => void
+  openPin: (target: PinTarget) => void
+  closePin: () => void
 }
 
 const INITIAL_STATE = {
@@ -25,6 +30,7 @@ const INITIAL_STATE = {
   generateTool: null as GenerateTool | null,
   browseRef: null as string | null,
   addSourceOpen: false,
+  pinTarget: null as PinTarget | null,
 }
 
 export const useDialogsStore = create<DialogsState>()((set) => ({
@@ -38,6 +44,8 @@ export const useDialogsStore = create<DialogsState>()((set) => ({
   openFileBrowser: (ref) => set({ browseRef: ref }),
   closeFileBrowser: () => set({ browseRef: null }),
   setAddSourceOpen: (open) => set({ addSourceOpen: open }),
+  openPin: (target) => set({ pinTarget: target }),
+  closePin: () => set({ pinTarget: null }),
 }))
 
 export function resetDialogsStore(): void {

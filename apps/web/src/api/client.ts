@@ -10,10 +10,13 @@ import type {
   BlockFixRequest,
   BookDto,
   BookFlagDto,
+  CreateAsideRequest,
+  CreateAsideResponse,
   CreateNotebookRequest,
   CreateThreadRequest,
   ExplorerDto,
   ExplorerReportRequest,
+  ExplorerSummaryDto,
   FileDto,
   IndexResultDto,
   ListDto,
@@ -171,6 +174,22 @@ export function getAsides(
     inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/asides?${qs.toString()}`),
     { signal },
   )
+}
+
+/** Pins an aside to a block of a book (or the block holding a ref's first line). */
+export function createAside(
+  notebookId: string,
+  bookId: string,
+  body: CreateAsideRequest,
+): Promise<CreateAsideResponse> {
+  return requestJson<CreateAsideResponse>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/asides`),
+    { method: 'POST', body: JSON.stringify(body) },
+  )
+}
+
+export function deleteAside(id: string): Promise<void> {
+  return requestVoid(`/api/asides/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
 /** The URL of a figure in a book, by its path inside the book (`assets/ch06/figure-6-1.png`). */
@@ -371,6 +390,17 @@ export function submitAttempt(id: string, body: SubmitAttemptRequest): Promise<A
 
 export function getExplorer(id: string, signal?: AbortSignal): Promise<ExplorerDto> {
   return requestJson<ExplorerDto>(`/api/explorers/${encodeURIComponent(id)}`, { signal })
+}
+
+export function listExplorers(
+  notebookId: string,
+  signal?: AbortSignal,
+): Promise<ExplorerSummaryDto[]> {
+  return requestJson<ExplorerSummaryDto[]>(inNotebook(notebookId, '/explorers'), { signal })
+}
+
+export function deleteExplorer(id: string): Promise<void> {
+  return requestVoid(`/api/explorers/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
 export function saveExplorerState(id: string, state: unknown): Promise<void> {

@@ -7,6 +7,8 @@ import { create } from 'zustand'
 type AsidesState = {
   open: ReadonlySet<string>
   toggle: (id: string) => void
+  /** Opens one, e.g. an aside just pinned from chat. */
+  show: (id: string) => void
 }
 
 export const useAsidesStore = create<AsidesState>((set) => ({
@@ -18,4 +20,5 @@ export const useAsidesStore = create<AsidesState>((set) => ({
       else next.add(id)
       return { open: next }
     }),
+  show: (id) => set(({ open }) => (open.has(id) ? {} : { open: new Set(open).add(id) })),
 }))

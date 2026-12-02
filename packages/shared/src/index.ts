@@ -128,9 +128,6 @@ export type BookDto = {
   chapters: BookChapterDto[]
 }
 
-/** An explorer's starting parameters, from the catalog's allowed values (ADR-0012, ADR-0013). */
-export type ExplorerPreset = Record<string, string>
-
 /**
  * GET /api/notebooks/:nb/books/:id/asides?chapter=ch06: Corvus's additions to a book, each hung
  * from one of its blocks and never written into it (ADR-0013).
@@ -151,7 +148,10 @@ export type AsideDto = {
   /** The book blocks it cites, its own block first. */
   cites: string[]
   outside: { title: string; url: string; by: string | null }[]
-  explorer: { name: string; preset: ExplorerPreset; sentence: string } | null
+  /** The built explorer it mounts (ADR-0015), or null; gone when the explorer is deleted. */
+  explorer: { id: string; title: string; caption: string; kitVersion: string } | null
+  /** The chat it was pinned from, when there was one and it still exists. */
+  sourceThreadId: string | null
   createdAt: string
   createdBy: string
   /** A block it cites has changed or is gone since it was written. */
@@ -159,6 +159,23 @@ export type AsideDto = {
   /** Its own block is gone: it shows at the top of its section. */
   missing: boolean
 }
+
+/**
+ * POST /api/notebooks/:nb/books/:id/asides: pins an aside to a block. `at` is a block id
+ * (`b5d20aa`) or a ref into the book (`book:ch06/01-x.md#L20-28`), which pins to the block that
+ * holds its first line.
+ */
+export type CreateAsideRequest = {
+  at: string
+  title: string
+  body: string
+  kind?: 'explain' | 'update'
+  explorerId?: string | null
+  sourceThreadId?: string | null
+}
+
+/** Where a new aside was pinned. */
+export type CreateAsideResponse = { id: string; bookId: string; block: string; file: string }
 
 /**
  * GET /api/notebooks/:nb/books/:id/flags?chapter=ch06: checks the PDF extractor's run failed
@@ -354,6 +371,23 @@ export type ExplorerDto = {
   state: unknown
   report: ExplorerReport | null
   createdAt: string
+}
+
+/** Where an explorer is pinned: an aside in a book that mounts it. */
+export type ExplorerPinDto = { asideId: string; bookId: string; block: string; file: string }
+
+/**
+ * GET /api/notebooks/:nb/explorers: the notebook's saved built explorers, newest first, for the
+ * Library. One that rendered with errors or that a later explorer replaced is left out.
+ */
+export type ExplorerSummaryDto = {
+  id: string
+  threadId: string | null
+  title: string
+  caption: string
+  cites: string[]
+  createdAt: string
+  pins: ExplorerPinDto[]
 }
 
 /** PUT /api/explorers/:id/state */

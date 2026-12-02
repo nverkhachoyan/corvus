@@ -1,5 +1,5 @@
-import type { ArtifactKind, ArtifactSummaryDto } from '@corvus/shared'
-import { Layers, ListChecks, Plus, Trash2 } from 'lucide-react'
+import type { ArtifactKind, ArtifactSummaryDto, ExplorerSummaryDto } from '@corvus/shared'
+import { Layers, ListChecks, Plus, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { describeScope, formatScore, KIND_LABEL } from '../../lib/artifacts.ts'
 import { formatShortAge } from '../../lib/time.ts'
 import { Hint } from '../../ui/Hint.tsx'
@@ -16,6 +16,10 @@ type LibraryPanelProps = {
   /** Opens the Generate dialog for a kind. */
   onOpenTool: (kind: ArtifactKind) => void
   onRetry: () => void
+  /** Saved built explorers (ADR-0015), newest first. */
+  explorers: readonly ExplorerSummaryDto[]
+  onOpenExplorer: (explorerId: string) => void
+  onDeleteExplorer: (explorer: ExplorerSummaryDto) => void
 }
 
 const TOOLS = [
@@ -84,6 +88,55 @@ function ArtifactRow({
   )
 }
 
+function describePins(explorer: ExplorerSummaryDto): string {
+  const [first] = explorer.pins
+  if (!first) return 'not pinned'
+  const name = first.file.split('/').at(-1) ?? first.file
+  return explorer.pins.length === 1
+    ? `pinned under ${name}`
+    : `pinned in ${explorer.pins.length} places`
+}
+
+function ExplorerRow({
+  explorer,
+  onOpen,
+  onDelete,
+}: {
+  explorer: ExplorerSummaryDto
+  onOpen: (explorerId: string) => void
+  onDelete: (explorer: ExplorerSummaryDto) => void
+}) {
+  return (
+    <li className="lib-row">
+      <button
+        type="button"
+        className="lib-row-main"
+        title={explorer.title}
+        onClick={() => onOpen(explorer.id)}
+      >
+        <span className="lib-row-icon" aria-hidden="true">
+          <SlidersHorizontal size={15} />
+        </span>
+        <span className="lib-row-title">{explorer.title}</span>
+        <span className="lib-row-meta tabular">
+          <span className="sr-only">Explorer: </span>
+          {describePins(explorer)} · {formatShortAge(explorer.createdAt)}
+        </span>
+      </button>
+      <Hint label="Delete" side="left">
+        <button
+          type="button"
+          className="btn btn--ghost btn--icon btn--danger-hover lib-row-delete"
+          aria-label={`Delete ${explorer.title}`}
+          onClick={() => onDelete(explorer)}
+        >
+          <Trash2 size={13} aria-hidden="true" />
+        </button>
+      </Hint>
+    </li>
+  )
+}
+
 export function LibraryPanel({
   artifacts,
   loading,
@@ -93,6 +146,9 @@ export function LibraryPanel({
   onDelete,
   onOpenTool,
   onRetry,
+  explorers,
+  onOpenExplorer,
+  onDeleteExplorer,
 }: LibraryPanelProps) {
   const sorted = [...artifacts].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
 
@@ -120,8 +176,10 @@ export function LibraryPanel({
           </StateLine>
         ) : loading && artifacts.length === 0 ? (
           <StateLine className="library-state">Loading library…</StateLine>
-        ) : artifacts.length === 0 ? (
-          <StateLine className="library-state">Your quizzes and decks will show up here.</StateLine>
+        ) : artifacts.length === 0 && explorers.length === 0 ? (
+          <StateLine className="library-state">
+            Your quizzes, decks and explorers will show up here.
+          </StateLine>
         ) : (
           <>
             {error && (
@@ -129,17 +187,36 @@ export function LibraryPanel({
                 {error}
               </StateLine>
             )}
-            <ul className="lib-list" aria-label="Quizzes and decks, newest first">
-              {sorted.map((a) => (
-                <ArtifactRow
-                  key={a.id}
-                  artifact={a}
-                  active={a.id === activeArtifactId}
-                  onOpen={onOpen}
-                  onDelete={onDelete}
-                />
-              ))}
-            </ul>
+            {sorted.length > 0 && (
+              <ul className="lib-list" aria-label="Quizzes and decks, newest first">
+                {sorted.map((a) => (
+                  <ArtifactRow
+                    key={a.id}
+                    artifact={a}
+                    active={a.id === activeArtifactId}
+                    onOpen={onOpen}
+                    onDelete={onDelete}
+                  />
+                ))}
+              </ul>
+            )}
+            {explorers.length > 0 && (
+              <section className="lib-section" aria-labelledby="lib-explorers">
+                <h3 id="lib-explorers" className="lib-section-title">
+                  Explorers
+                </h3>
+                <ul className="lib-list" aria-label="Explorers, newest first">
+                  {explorers.map((e) => (
+                    <ExplorerRow
+                      key={e.id}
+                      explorer={e}
+                      onOpen={onOpenExplorer}
+                      onDelete={onDeleteExplorer}
+                    />
+                  ))}
+                </ul>
+              </section>
+            )}
           </>
         )}
       </div>

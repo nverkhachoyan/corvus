@@ -1,5 +1,5 @@
-import { useCallback, useMemo } from 'react'
-import { useStatus } from '../../api/status.ts'
+import { useCallback } from 'react'
+import { useBookIds } from '../../api/status.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { navigate } from '../../state/route.ts'
@@ -11,14 +11,9 @@ import { bookTarget } from './book.logic.ts'
  * (ADR-0013), a folder in the file browser, and any other file in the rail.
  */
 export function useOpenRef(): (ref: string) => void {
-  const statusQuery = useStatus()
+  const bookIds = useBookIds()
   const openRef = useLayoutStore((s) => s.openRef)
   const openFileBrowser = useDialogsStore((s) => s.openFileBrowser)
-  const sources = statusQuery.data?.sources
-  const bookIds = useMemo(
-    () => new Set((sources ?? []).filter((s) => s.kind === 'book').map((s) => s.id)),
-    [sources],
-  )
 
   return useCallback(
     (ref: string) => {

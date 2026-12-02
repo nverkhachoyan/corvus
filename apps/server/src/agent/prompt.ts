@@ -26,7 +26,10 @@ Explorers:
 - Where it fits, add a "predict, then check" step: ask the learner to guess before revealing, or a one-question self-check whose feedback explains why.
 - The caption (1–3 sentences) says what to try and what to notice, e.g. "Drag the angle past 45° and watch the range fall again — complementary angles land at the same spot." Your text after the explorer should be short: what it shows, how it ties to the passage, and one question to think about. Don't repeat the caption.
 - Save control positions with corvus.saveState so they survive a reload.
-- Your text appears around the explorer where you call the tool: a sentence or two to set it up, then the explorer, then the short follow-up.`
+- Your text appears around the explorer where you call the tool: a sentence or two to set it up, then the explorer, then the short follow-up.
+
+Asides:
+- pin_aside pins a short note, and optionally an explorer you rendered, under a paragraph of a book, where the learner sees it in the Reader. Pin only when the learner asks ("pin this to the passage", "attach an explanation here"). Pin to the block the note explains, keep the note to a few sentences with block refs, and reply with one line saying where it went.`
 
 export function buildSystemPrompt(digest: string): string {
   return `${AGENT_INSTRUCTIONS}\n\n${digest}`

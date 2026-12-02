@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { useNotebookId } from '../state/route.ts'
 import { getStatus } from './client.ts'
 import { queryKeys } from './keys.ts'
@@ -17,4 +18,13 @@ export function useStatus() {
     refetchInterval: STATUS_POLL_MS,
     refetchOnWindowFocus: true,
   })
+}
+
+/** The ids of the notebook's books (ADR-0013), from its status. */
+export function useBookIds(): ReadonlySet<string> {
+  const sources = useStatus().data?.sources
+  return useMemo(
+    () => new Set((sources ?? []).filter((s) => s.kind === 'book').map((s) => s.id)),
+    [sources],
+  )
 }

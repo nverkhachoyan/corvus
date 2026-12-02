@@ -1,6 +1,13 @@
 import type { ExplorerDto, ExplorerReportRequest } from '@corvus/shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { getExplorer, reportExplorer, saveExplorerState } from './client.ts'
+import { useNotebookId } from '../state/route.ts'
+import {
+  deleteExplorer,
+  getExplorer,
+  listExplorers,
+  reportExplorer,
+  saveExplorerState,
+} from './client.ts'
 import { queryKeys } from './keys.ts'
 
 /** A built explorer (ADR-0015); null id waits until the tool result names it. */
@@ -31,5 +38,30 @@ export function useReportExplorer() {
   return useMutation({
     mutationFn: ({ threadId, report }: { threadId: string; report: ExplorerReportRequest }) =>
       reportExplorer(threadId, report),
+  })
+}
+
+/** The notebook's saved explorers, for the Library, with where each is pinned. */
+export function useExplorers() {
+  const notebookId = useNotebookId()
+  return useQuery({
+    queryKey: queryKeys.explorers(notebookId),
+    queryFn: ({ signal }) => listExplorers(notebookId, signal),
+    enabled: notebookId !== '',
+  })
+}
+
+/** Deletes a saved explorer; asides that mounted it keep their note. */
+export function useDeleteExplorer() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => deleteExplorer(id),
+    onSuccess: (_data, id) => {
+      queryClient.removeQueries({ queryKey: queryKeys.explorer(id) })
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.explorerLists })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.asideLists })
+    },
   })
 }

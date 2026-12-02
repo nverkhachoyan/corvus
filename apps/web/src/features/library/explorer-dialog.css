@@ -1,0 +1,61 @@
+@layer features {
+  /* A saved explorer from the Library: the Generate dialog's frame, wide enough for the frame. */
+  .explorer-dialog {
+    width: min(760px, calc(100vw - 32px));
+  }
+
+  .explorer-dialog-body {
+    gap: 10px;
+  }
+
+  .explorer-dialog-pins {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .explorer-dialog-pins li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .explorer-dialog-link {
+    flex: 1;
+    min-width: 0;
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--primary);
+    font: inherit;
+    font-size: var(--text-md);
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .explorer-dialog-link {
+      min-height: 44px;
+    }
+  }
+
+  .explorer-dialog-error {
+    margin: 0;
+    color: var(--danger);
+  }
+
+  .explorer-dialog-foot {
+    justify-content: space-between;
+  }
+
+  @media (max-width: 820px) {
+    .explorer-dialog {
+      width: 100%;
+    }
+  }
+}

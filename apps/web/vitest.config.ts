@@ -43,10 +43,10 @@ export default defineConfig({
         test: {
           name: 'browser-firefox',
           include: [
-            'src/features/chat/explorer/explorerScroll.browser.test.tsx',
-            'src/features/chat/explorer/explorerLifecycle.browser.test.tsx',
-            'src/features/chat/explorer/kitCss.browser.test.tsx',
-            'src/features/chat/explorer/explorerContextLoss.browser.test.tsx',
+            'src/features/explorer/explorerScroll.browser.test.tsx',
+            'src/features/explorer/explorerLifecycle.browser.test.tsx',
+            'src/features/explorer/kitCss.browser.test.tsx',
+            'src/features/explorer/explorerContextLoss.browser.test.tsx',
           ],
           setupFiles: ['src/test/browserSetup.ts'],
           browser: {

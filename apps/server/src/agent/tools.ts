@@ -2,9 +2,11 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { ExplorerReport } from '@corvus/shared'
 import { kitModuleLines, MAX_FRAME_HEIGHT } from '@corvus/shared/kit'
 import { z } from 'zod'
+import { createAside } from '../asides.ts'
 import { getThread } from '../chat/threads.ts'
 import {
   checkExplorerHtml,
+  explorerNotebook,
   explorerThread,
   failedAttemptsSince,
   insertExplorer,
@@ -789,6 +791,61 @@ const renderExplorerTool = defineTool({
   },
 })
 
+const pinAsideTool = defineTool({
+  name: 'pin_aside',
+  description:
+    'Pin an aside onto a passage of a book in this notebook: a short note (and optionally a built ' +
+    "explorer) that the learner sees under that paragraph in the Reader. It writes to Corvus's " +
+    'store, never to the book. Only pin when the learner asks for it. block is a block id (b5d20aa) ' +
+    'or a ref into the book (book:ch06/01-x.md#b5d20aa or #L20-28); a line ref pins to the block ' +
+    'holding its first line. body is short Markdown; cite the book with block refs. explorerId is ' +
+    'an explorer you rendered in this notebook (its id from render_explorer).',
+  input: {
+    book: z.string().min(1).describe('The book source id.'),
+    block: z.string().min(1).describe('A block id or a ref into the book.'),
+    title: z.string().trim().min(1).max(120).describe('One line, shown on the aside row.'),
+    body: z.string().trim().min(1).max(4000).describe('The note, in short Markdown.'),
+    kind: z
+      .enum(['explain', 'update'])
+      .optional()
+      .describe('update: the note is newer than the book (e.g. a changed API). Default explain.'),
+    explorerId: z.string().uuid().optional().describe('A built explorer to mount in the aside.'),
+  },
+  readOnly: false,
+  async run(ctx, args) {
+    const record = getSource(ctx.db, args.book)
+    if (record?.kind !== 'book' || record.notebookId !== ctx.notebookId) {
+      throw new Error(`Not pinned: there is no book "${args.book}" in this notebook.`)
+    }
+    if (
+      args.explorerId !== undefined &&
+      explorerNotebook(ctx.db, args.explorerId) !== ctx.notebookId
+    ) {
+      throw new Error(`Not pinned: there is no explorer "${args.explorerId}" in this notebook.`)
+    }
+    const origin = originFor(ctx)
+    let pinned: Awaited<ReturnType<typeof createAside>>
+    try {
+      pinned = await createAside(ctx.db, args.book, {
+        at: args.block,
+        title: args.title,
+        body: args.body,
+        kind: args.kind,
+        explorerId: args.explorerId ?? null,
+        sourceThreadId: origin.threadId,
+        by: 'corvus',
+      })
+    } catch (err) {
+      throw new Error(`Not pinned: ${err instanceof Error ? err.message : String(err)}`)
+    }
+    return (
+      `Pinned aside "${args.title}" (id ${pinned.id}) to ` +
+      `${pinned.bookId}:${pinned.file}#${pinned.block}. The learner sees it under that ` +
+      'paragraph in the Reader.'
+    )
+  },
+})
+
 export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   sourcesTool,
   searchTool,
@@ -798,4 +855,5 @@ export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   saveQuizTool,
   saveFlashcardsTool,
   renderExplorerTool,
+  pinAsideTool,
 ]

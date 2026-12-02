@@ -1,7 +1,10 @@
+import type { CreateAsideRequest } from '@corvus/shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
 import {
   askBookBlock,
+  createAside,
+  deleteAside,
   fixBookBlock,
   getAsides,
   getBook,
@@ -29,6 +32,32 @@ export function useAsides(bookId: string, chapter: string) {
     queryFn: ({ signal }) => getAsides(notebookId, bookId, chapter, signal),
     enabled: notebookId !== '',
     staleTime: 30_000,
+  })
+}
+
+/** Pins an aside; the book's asides and the Library's explorers refresh. */
+export function useCreateAside() {
+  const notebookId = useNotebookId()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ bookId, body }: { bookId: string; body: CreateAsideRequest }) =>
+      createAside(notebookId, bookId, body),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.asideLists })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.explorerLists })
+    },
+  })
+}
+
+/** Removes an aside (an explorer it mounted stays in the Library). */
+export function useDeleteAside() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => deleteAside(id),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.asideLists })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.explorerLists })
+    },
   })
 }
 

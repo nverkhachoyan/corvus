@@ -112,11 +112,8 @@ function aside(overrides: Partial<AsideDto>): AsideDto {
     body: 'A block is one or more sectors ([p. 248](sysprog-book:ch06/01-disks.md#bbbbbbb)).',
     cites: ['sysprog-book:ch06/01-disks.md#bdddddd'],
     outside: [],
-    explorer: {
-      name: 'disk-geometry',
-      preset: { focus: 'geometry', highlight: 'block' },
-      sentence: 'Turn the disk and pick out a block.',
-    },
+    explorer: null,
+    sourceThreadId: null,
     createdAt: '2026-11-29T10:00:00Z',
     createdBy: 'corvus',
     stale: false,
@@ -134,15 +131,13 @@ const ASIDES: AsideDto[] = [
     kind: 'update',
     title: 'Most new disks are SSDs',
     body: 'No platters at all.',
-    explorer: null,
     outside: [{ title: 'SSD primer', url: 'https://example.com/ssd', by: null }],
   }),
   aside({
     id: 'a3',
     block: 'bbbbbbb',
-    title: 'A missing explorer',
+    title: 'A changed passage',
     body: 'Text still shows.',
-    explorer: { name: 'not-in-the-catalog', preset: {}, sentence: 'Nothing to turn.' },
     stale: true,
   }),
 ]
@@ -260,7 +255,7 @@ describe('The Reader on a book', () => {
     await expect.element(bar.getByText('1 / 2 · Contents')).toBeVisible()
   })
 
-  it('shows asides collapsed under their blocks and opens one with its explorer', async () => {
+  it('shows asides collapsed under their blocks and opens one with its note', async () => {
     await page.viewport(1440, 900)
     restoreApi = install()
     window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
@@ -285,34 +280,28 @@ describe('The Reader on a book', () => {
     await expect.element(screen.getByText('newer than the book')).toBeVisible()
     await expect.element(screen.getByText('passage changed')).toBeVisible()
 
-    // Opened: the note, then the explorer, starting from the passage's values.
     await geometry.click()
-    await expect.element(screen.getByText('Turn the disk and pick out a block.')).toBeVisible()
-    const explorer = screen.getByRole('region', { name: 'Disk geometry' })
-    await expect
-      .element(explorer.getByRole('button', { name: 'Block', exact: true }))
-      .toHaveAttribute('aria-pressed', 'true')
-    await explorer.getByRole('button', { name: 'Track', exact: true }).click()
-    await expect
-      .element(explorer.getByRole('button', { name: 'Track', exact: true }))
-      .toHaveAttribute('aria-pressed', 'true')
+    await expect.element(screen.getByText(/A block is one or more sectors/)).toBeVisible()
 
     // A book ref in the note opens the citation sheet, not another page.
     await screen.getByRole('button', { name: 'Open sysprog-book:ch06/01-disks.md#bbbbbbb' }).click()
     await expect.element(screen.getByRole('dialog', { name: 'Cited source' })).toBeVisible()
   })
 
-  it('keeps an aside with an unknown explorer to its text and one line', async () => {
+  it("says when an aside's passage changed, and removes an aside after asking", async () => {
     await page.viewport(390, 844)
     restoreApi = install()
     window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
     const screen = await render(<App />)
-    await screen.getByRole('button', { name: /Corvus A missing explorer/ }).click()
+    await screen.getByRole('button', { name: /Corvus A changed passage/ }).click()
     await expect.element(screen.getByText('Text still shows.')).toBeVisible()
-    await expect
-      .element(screen.getByText("Corvus doesn't have the explorer not-in-the-catalog."))
-      .toBeVisible()
     await expect.element(screen.getByText(/passage has changed/)).toBeVisible()
+
+    await screen.getByRole('button', { name: 'Remove A changed passage' }).click()
+    await screen.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
+    await expect
+      .element(screen.getByRole('button', { name: /Corvus A changed passage/ }))
+      .not.toBeInTheDocument()
   })
 })
 

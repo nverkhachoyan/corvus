@@ -1,14 +1,19 @@
 import './aside.css'
 import type { AsideDto } from '@corvus/shared'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, MessageSquare, Trash2 } from 'lucide-react'
+import { useDeleteAside } from '../../api/books.ts'
+import { queryErrorMessage } from '../../api/status.ts'
 import { useAsidesStore } from '../../state/asides.ts'
+import { confirm } from '../../state/confirm.ts'
+import { navigate } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
-import { ExplorerMount } from '../explorers/ExplorerMount.tsx'
+import { SavedExplorer } from '../explorer/ExplorerFrame.tsx'
 
 /**
  * Corvus's addition to a passage of the book (ADR-0013): a quiet row under its block, labelled
- * Corvus so it never reads as the author's text. Opened, it shows its note, its outside sources
- * and, when it has one, an explorer set to the passage's values.
+ * Corvus so it never reads as the author's text. Opened, it shows its note, its outside sources,
+ * the built explorer it mounts (ADR-0015) in its sandboxed frame, the chat it was pinned from,
+ * and a way to remove it.
  */
 export function Aside({
   aside,
@@ -23,6 +28,19 @@ export function Aside({
   const open = useAsidesStore((s) => s.open.has(aside.id))
   const toggle = useAsidesStore((s) => s.toggle)
   const bodyId = `aside-${aside.id}`
+  const deleteAside = useDeleteAside()
+
+  async function remove(): Promise<void> {
+    const ok = await confirm({
+      title: `Remove “${aside.title}”?`,
+      description: aside.explorer
+        ? 'The aside goes from the book. Its explorer stays in the Library.'
+        : 'The aside goes from the book.',
+      confirmLabel: 'Remove',
+      destructive: true,
+    })
+    if (ok) deleteAside.mutate(aside.id)
+  }
 
   return (
     <aside className="aside" data-kind={aside.kind} data-open={open ? 'true' : undefined}>
@@ -68,10 +86,40 @@ export function Aside({
           )}
           {aside.explorer && (
             <div className="aside-explorer">
-              <p className="aside-sentence">{aside.explorer.sentence}</p>
-              <ExplorerMount name={aside.explorer.name} preset={aside.explorer.preset} />
+              <SavedExplorer
+                explorerId={aside.explorer.id}
+                sourceIds={sourceIds}
+                onSelectRef={onCite}
+              />
             </div>
           )}
+          <div className="aside-foot">
+            {aside.sourceThreadId && (
+              <button
+                type="button"
+                className="aside-foot-btn"
+                onClick={() => navigate({ view: 'chat', threadId: aside.sourceThreadId })}
+              >
+                <MessageSquare size={13} aria-hidden="true" />
+                <span>Open the chat</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="aside-foot-btn aside-foot-btn--danger"
+              aria-label={`Remove ${aside.title}`}
+              disabled={deleteAside.isPending}
+              onClick={() => void remove()}
+            >
+              <Trash2 size={13} aria-hidden="true" />
+              <span>Remove</span>
+            </button>
+            {deleteAside.error && (
+              <span className="aside-foot-error" role="alert">
+                {queryErrorMessage(deleteAside.error, 'Couldn’t remove it')}
+              </span>
+            )}
+          </div>
         </div>
       )}
     </aside>
