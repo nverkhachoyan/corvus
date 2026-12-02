@@ -4,8 +4,10 @@ import { useMemo } from 'react'
 import { useAsides, useBookFlags } from '../../api/books.ts'
 import { bookFigureUrl } from '../../api/client.ts'
 import { useFile } from '../../api/files.ts'
-import { formatRoute, useNotebookId } from '../../state/route.ts'
+import { useReextractChapter } from '../../api/ingest.ts'
+import { formatRoute, navigate, useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
+import { StateLine } from '../../ui/StateLine.tsx'
 import { AsideList } from './Aside.tsx'
 import { bookProgressId, chapterLabel, frontParts, sectionSlug } from './book.logic.ts'
 import { openFlagCounts, pageFlags, reasonSentence } from './flags.logic.ts'
@@ -155,8 +157,35 @@ export function BookContents({
             {toCheck > 0 &&
               ` It was read from a PDF, and ${toCheck} place${toCheck === 1 ? '' : 's'} still need${toCheck === 1 ? 's' : ''} checking against the page.`}
           </p>
+          {book.fromPdf && <ReextractChapter bookId={book.id} chapter={chapter.id} />}
         </article>
       </div>
+    </div>
+  )
+}
+
+/**
+ * A PDF book's chapter can be extracted again (ADR-0018): a job from the book's own PDF, whose
+ * page opens to check the range before the chapter is replaced.
+ */
+function ReextractChapter({ bookId, chapter }: { bookId: string; chapter: string }) {
+  const notebookId = useNotebookId()
+  const reextract = useReextractChapter(notebookId, bookId)
+  return (
+    <div className="book-reextract">
+      <button
+        type="button"
+        className="book-reextract-button"
+        disabled={reextract.isPending}
+        onClick={() =>
+          reextract.mutate(chapter, {
+            onSuccess: (job) => void navigate({ view: 'pdf', jobId: job.id }),
+          })
+        }
+      >
+        {reextract.isPending ? 'Preparing…' : 'Extract this chapter again from the PDF'}
+      </button>
+      {reextract.error && <StateLine error>{reextract.error.message}</StateLine>}
     </div>
   )
 }

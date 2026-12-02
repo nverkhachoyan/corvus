@@ -173,4 +173,62 @@ describe('A book from a PDF (ADR-0018)', () => {
     const screen = await render(<App />)
     await expect.element(screen.getByText(/isn’t waiting any more/)).toBeVisible()
   })
+
+  it('extracts a PDF book’s chapter again from the Reader and replaces it', async () => {
+    await page.viewport(390, 844)
+    api = createFakeApi({
+      sources: [makeSource()],
+      books: { 'the-metamorphosis': BOOK },
+      ingestJobs: [],
+    })
+    api.install()
+    window.location.hash = '#/n/default/read/the-metamorphosis/ch01'
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'Extract this chapter again from the PDF' }).click()
+    await expect
+      .poll(() => window.location.hash)
+      .toBe('#/n/default/books/new/the-metamorphosis-again')
+    await expect
+      .element(screen.getByRole('heading', { name: 'Extract chapter 01 again', level: 1 }))
+      .toBeVisible()
+    await expect.element(screen.getByRole('textbox', { name: 'Chapter 1 number' })).toBeDisabled()
+    expect(screen.container.querySelector('.chapter-add')).toBeNull()
+
+    await screen.getByRole('button', { name: 'Extract the chapter' }).click()
+    const job = api.ingestJobs[0]
+    if (!job) throw new Error('no job')
+    Object.assign(job, {
+      status: 'extracted',
+      extracted: job.chapters,
+      progress: null,
+      summary: {
+        chapters: [{ number: '01', title: 'Chapter 01', blocks: 61, figures: 0 }],
+        flags: 0,
+        seconds: 7,
+      },
+    })
+    await screen.getByRole('button', { name: 'Replace chapter 01' }).click()
+    await expect.poll(() => window.location.hash).toBe('#/n/default/read/the-metamorphosis/ch01')
+  })
+
+  it('lists PDFs waiting to be added in Add source, to open or delete', async () => {
+    await page.viewport(390, 844)
+    api = createFakeApi({
+      ingestJobs: [
+        makeIngestJob({ id: 'a-1', file: 'a.pdf', status: 'extracted', extracted: [] }),
+        makeIngestJob({ id: 'b-2', file: 'b.pdf' }),
+      ],
+    })
+    api.install()
+    window.location.hash = '#/n/default/sources'
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'Add source' }).click()
+    await screen.getByRole('button', { name: 'Book from a PDF' }).click()
+    await expect.element(screen.getByText(/Ready to add ·/)).toBeVisible()
+    await screen.getByRole('button', { name: 'Delete a.pdf' }).click()
+    await expect.element(screen.getByText('a.pdf')).not.toBeInTheDocument()
+    expect(api.ingestJobs.map((j) => j.id)).toEqual(['b-2'])
+    await screen.getByRole('button', { name: /b\.pdf Chapters to review/ }).click()
+    await expect.poll(() => window.location.hash).toBe('#/n/default/books/new/b-2')
+  })
 })

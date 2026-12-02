@@ -212,7 +212,7 @@ ids survive it.
 - [x] Web: "Book from a PDF" in Add source, the job page (chapter review
       with page images, agent option, progress, add), the Reader opening
       after
-- [ ] Web: re-extract from the Reader's contents, unfinished jobs in Add
+- [x] Web: re-extract from the Reader's contents, unfinished jobs in Add
       source
 - [ ] Tests, `docs/design.md`, `docs/ui.md`
 - [ ] Done test checked

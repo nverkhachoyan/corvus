@@ -84,10 +84,10 @@ from upload to the Reader with three chapters.
 
 ## Phase 5: Re-extract and cleanup in the web
 
-- [ ] "Re-extract from the PDF" on a PDF book's chapters in the Reader's
+- [x] "Re-extract from the PDF" on a PDF book's chapters in the Reader's
       contents; the job page in replace mode
 - [x] Unfinished jobs in Add source, with status, age, open and delete
-- [ ] Browser tests
+- [x] Browser tests
 
 **Exit:** `pnpm check` passes; on the copy server, a fixed block's fix and
 block ids survive a re-extract from the UI.
