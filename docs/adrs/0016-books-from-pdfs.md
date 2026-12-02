@@ -1,6 +1,7 @@
 # ADR-0016: Books from PDFs
 
-**Status:** Accepted
+**Status:** Accepted; superseded in part by
+[ADR-0018](0018-books-from-pdfs-in-the-web-app.md) (web upload)
 
 **Date:** 2026-12-01
 

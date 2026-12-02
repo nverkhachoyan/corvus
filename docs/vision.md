@@ -68,7 +68,9 @@ In scope:
   ADR-0013. The learner's sources stay read-only.)
 - Cloning, pulling or webhooks for remote repos.
 - Embeddings or vector search. Lexical search plus tools comes first.
-- Background jobs, or generating content automatically on commit.
+- Background jobs, or generating content automatically on commit. (One
+  exception: a PDF's extraction runs in the background, one job at a time;
+  ADR-0018.)
 - Providers beyond Claude Code. (Codex, Gemini and Grok harnesses were added
   after v1; an API route is still parked.)
 - A mobile app, mind maps, slides, or graphs. (Interactive explorers came

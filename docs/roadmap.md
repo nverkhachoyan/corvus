@@ -186,6 +186,37 @@ recorded.
       removed
 - [x] Done test checked
 
+### Milestone 13: Books from PDFs in the web app
+
+Decision in [ADR-0018](adrs/0018-books-from-pdfs-in-the-web-app.md);
+working plan in [plans/m13-books-from-pdfs-web.md](plans/m13-books-from-pdfs-web.md).
+A PDF uploaded from Add source becomes a book without the CLI: chapters are
+proposed from the outline and corrected by page range, extraction runs in the
+background with its progress shown, and the book opens in the Reader with
+its flags. A chapter of a PDF book can be extracted again from the Reader.
+
+**Done test:** on the copy server, from a phone-width browser, upload the
+Metamorphosis PDF, set its three chapters by page range (4–30, 31–58,
+59–87), add it to a new notebook, and fix or accept its flags in the Reader,
+all without the CLI. A reload during extraction finds the job still running.
+Then re-extract one chapter from the UI, and confirm that a fix and the block
+ids survive it.
+
+- [x] ADR-0018 and this milestone
+- [ ] Extractor: `outline`, `extract --chapters`, progress lines
+- [ ] Server: job state in `job.json`, the one-at-a-time runner with
+      progress, cancel and restart handling, page images, re-extract jobs,
+      7-day cleanup
+- [ ] HTTP: upload (100 MB), job, chapters and options, extract, cancel,
+      add (new notebook too), delete, re-extract
+- [ ] Web: "Book from a PDF" in Add source, the job page (chapter review
+      with page images, agent option, progress, add), the Reader opening
+      after
+- [ ] Web: re-extract from the Reader's contents, unfinished jobs in Add
+      source
+- [ ] Tests, `docs/design.md`, `docs/ui.md`; accept ADR-0018
+- [ ] Done test checked
+
 ## Built without a milestone
 
 After v1: Codex, Gemini and Grok harness providers with a provider picker,
