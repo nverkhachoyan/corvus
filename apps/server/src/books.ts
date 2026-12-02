@@ -15,8 +15,11 @@ import {
   blockOfFlag,
   type ExtractedFlag,
   flagImagePath,
+  listOverrides,
   parseFlagsFile,
   replaceChapterFlags,
+  saveOverride,
+  setBlockFlagsFixed,
 } from './book-flags.ts'
 import { type IndexStats, indexSource } from './index/index.ts'
 import { addSource, getSource, loadSource } from './registry.ts'
@@ -687,6 +690,8 @@ export type AddBookResult = {
   replaced: boolean
   /** Flags the chapter came with: still open, and settled before on the same block. */
   flags: { open: number; settled: number }
+  /** The person's fixes replayed on the new text, and those whose old text wasn't found. */
+  overrides: { applied: number; missed: number }
   /** Of the chapter's old blocks, how many kept their ids (0 for a new chapter). */
   kept: number
   oldBlocks: number
@@ -722,6 +727,8 @@ export async function addBook(
     replace?: boolean
     /** Set when the folder is a PDF extraction job (ADR-0016). */
     pdf?: IngestPdf
+    /** The chapter as it is to be written, instead of reading it from `folder`. */
+    transcription?: Transcription
   },
 ): Promise<AddBookResult> {
   if (!/^\d{2}$/.test(input.chapter)) throw new Error(`--chapter is two digits, e.g. 06`)
@@ -758,15 +765,27 @@ export async function addBook(
   const author = input.author ?? oldMeta?.author
   if (!title || !author) throw new Error('A new book needs --title and --author')
 
-  const transcription = await readTranscription(input.folder, input.chapter)
+  const read = input.transcription ?? (await readTranscription(input.folder, input.chapter))
+  // A person's fixes to this chapter, replayed on the new text (ADR-0016).
+  const overrides = existing && !input.transcription ? listOverrides(db, input.id, chapterId) : []
+  const replayed = applyOverrides(read.text, overrides)
+  const transcription: Transcription = {
+    ...read,
+    text: replayed.text,
+    bytes: overrides.length > 0 ? Buffer.from(replayed.text, 'utf8') : read.bytes,
+    flags: read.flags && shiftFlags(read.flags, replayed.edits),
+  }
+  const origin: NonNullable<BookMeta['origin']> = input.pdf
+    ? { kind: 'pdf', file: input.pdf.file, sha256: input.pdf.sha256 }
+    : input.transcription && oldMeta?.origin
+      ? oldMeta.origin
+      : { kind: 'transcription', folder: input.folder }
   const built = buildBook({
     chapter: input.chapter,
     transcription,
     title,
     author,
-    origin: input.pdf
-      ? { kind: 'pdf', file: input.pdf.file, sha256: input.pdf.sha256 }
-      : { kind: 'transcription', folder: input.folder },
+    origin,
     pdf: input.pdf ? { file: input.pdf.file, data: await readFile(input.pdf.path) } : undefined,
     previous,
   })
@@ -802,18 +821,21 @@ export async function addBook(
         kind: 'book',
         rootPath: root,
       })
-  const flags = replaceChapterFlags(
-    db,
-    input.id,
-    chapterId,
-    (transcription.flags ?? []).map((f) => ({
-      block: blockOfFlag(built.split, f),
-      kind: f.kind,
-      reason: f.reason,
-      pdfPage: f.pdf_page,
-      image: flagImagePath(chapterId, f.image),
-    })),
-  )
+  // A chapter written from its own text (a fix) keeps its flags; an extraction brings new ones.
+  const flags = transcription.flags
+    ? replaceChapterFlags(
+        db,
+        input.id,
+        chapterId,
+        transcription.flags.map((f) => ({
+          block: blockOfFlag(built.split, f),
+          kind: f.kind,
+          reason: f.reason,
+          pdfPage: f.pdf_page,
+          image: flagImagePath(chapterId, f.image),
+        })),
+      )
+    : { open: 0, settled: 0 }
   const index = await indexSource(db, source)
   const parts = [built.split.front, ...built.split.sections]
   return {
@@ -825,6 +847,7 @@ export async function addBook(
     figures: transcription.figures.length,
     replaced: oldChapter !== undefined,
     flags,
+    overrides: { applied: replayed.edits.length, missed: replayed.missed },
     kept: built.kept,
     oldBlocks: previous ? [...previous.values()].reduce((n, l) => n + l.length, 0) : 0,
     index,
@@ -867,4 +890,192 @@ export async function bookBlocks(source: Source): Promise<Map<string, BookBlock>
     }
   }
   return blocks
+}
+
+// ---------------------------------------------------------------------------------------------
+// A person's fixes (ADR-0016)
+
+/** Where an override replaced text: its first line, and its old and new line counts. */
+export type OverrideEdit = { line: number; oldLines: number; newLines: number }
+
+const lineCount = (text: string): number => text.split('\n').length
+
+/**
+ * Applies fixes to a chapter's text, in order. Each replaces its old text where it stands as
+ * whole lines (the first such place); one whose old text isn't there is skipped.
+ */
+export function applyOverrides(
+  text: string,
+  overrides: readonly { oldText: string; newText: string }[],
+): { text: string; edits: OverrideEdit[]; missed: number } {
+  let out = text
+  const edits: OverrideEdit[] = []
+  let missed = 0
+  for (const o of overrides) {
+    const at = findLines(out, o.oldText, 0)
+    if (at < 0) {
+      missed++
+      continue
+    }
+    edits.push({
+      line: lineCount(out.slice(0, at)) - 1,
+      oldLines: lineCount(o.oldText),
+      newLines: lineCount(o.newText),
+    })
+    out = out.slice(0, at) + o.newText + out.slice(at + o.oldText.length)
+  }
+  return { text: out, edits, missed }
+}
+
+/** The offset of `needle` standing as whole lines in `text`, at or after `from`; else -1. */
+function findLines(text: string, needle: string, from: number, nth = 0): number {
+  let seen = 0
+  let at = text.indexOf(needle, from)
+  while (at >= 0) {
+    const startsLine = at === 0 || text[at - 1] === '\n'
+    const end = at + needle.length
+    const endsLine = end === text.length || text[end] === '\n' || text[end] === '\r'
+    if (startsLine && endsLine) {
+      if (seen === nth) return at
+      seen++
+    }
+    at = text.indexOf(needle, at + 1)
+  }
+  return -1
+}
+
+/**
+ * Flags of an extraction moved to the lines they're on once fixes are applied. A flag on text a
+ * fix replaced goes: the person has already fixed that block.
+ */
+export function shiftFlags(
+  flags: readonly ExtractedFlag[],
+  edits: readonly OverrideEdit[],
+): ExtractedFlag[] {
+  const out: ExtractedFlag[] = []
+  for (const f of flags) {
+    let line = f.line
+    let fixed = false
+    if (line !== null) {
+      for (const e of edits) {
+        if (line >= e.line && line < e.line + e.oldLines) fixed = true
+        else if (line >= e.line + e.oldLines) line += e.newLines - e.oldLines
+      }
+    }
+    if (!fixed) out.push({ ...f, line })
+  }
+  return out
+}
+
+/**
+ * A person's fix to one block: the chapter is written again with the block's new text, as
+ * `--replace` writes it, so block ids and asides stay. The fix is kept and replayed on every
+ * re-extraction; the block's flags close as fixed, and its asides take the new text as theirs.
+ */
+export async function overrideBlock(
+  db: DatabaseSync,
+  input: { bookId: string; blockId: string; text: string; booksDir: string },
+): Promise<{ blockIds: string[] }> {
+  const newText = input.text.replace(/\r\n?/g, '\n').replace(/\s+$/, '')
+  if (newText.trim() === '') throw new Error('A fix needs some text')
+  if (/^<!-- b:[0-9a-f]+ -->$/m.test(newText)) throw new Error("A fix can't hold a block marker")
+  const record = getSource(db, input.bookId)
+  if (record?.kind !== 'book') throw new Error(`Unknown book: ${input.bookId}`)
+  const source = await loadSource(db, input.bookId)
+  const meta = parseBookMeta(await source.read(BOOK_META_FILE))
+  const blocks = await bookBlocks(source)
+  const target = blocks.get(input.blockId)
+  if (!target) throw new Error(`No block ${input.blockId} in ${input.bookId}`)
+  const chapter = meta.chapters.find((c) => c.id === target.chapter)
+  if (!chapter) throw new Error(`No chapter ${target.chapter} in ${input.bookId}`)
+
+  // The block's text, and which of the chapter's blocks with that same text it is.
+  let oldText = ''
+  let nth = 0
+  const all: FileBlock[] = []
+  for (const file of [chapter.front, ...chapter.sections.map((s) => s.file)]) {
+    all.push(...fileBlocks(await source.read(file)))
+  }
+  const own = all.find((b) => b.id === input.blockId)
+  if (!own) throw new Error(`No block ${input.blockId} in ${chapter.id}`)
+  oldText = own.block.text.replace(/\n+$/, '')
+  nth = all.filter((b) => b.block.text.replace(/\n+$/, '') === oldText).indexOf(own)
+  if (oldText === newText) throw new Error('The fix is the same as the text')
+
+  const files = await readBookFiles(record.rootPath)
+  const originalFile = files.find((f) => f.path === chapter.original.file)
+  if (!originalFile) throw new Error(`${chapter.original.file} is missing from ${input.bookId}`)
+  const original = Buffer.from(originalFile.data).toString('utf8')
+  const at = findLines(original, oldText, 0, nth)
+  if (at < 0) throw new Error(`The block's text isn't in ${chapter.original.file}`)
+  const text = original.slice(0, at) + newText + original.slice(at + oldText.length)
+
+  const number = chapter.id.slice(2)
+  const inChapter = (prefix: string) =>
+    files
+      .filter((f) => f.path.startsWith(`${prefix}/${chapter.id}/`))
+      .map((f) => ({
+        name: f.path.slice(prefix.length + chapter.id.length + 2),
+        data: Buffer.from(f.data),
+      }))
+  await addBook(db, {
+    id: input.bookId,
+    notebookId: record.notebookId,
+    folder: '',
+    chapter: number,
+    booksDir: input.booksDir,
+    replace: true,
+    transcription: {
+      chapterFile: chapter.original.file.slice('original/'.length),
+      text,
+      bytes: Buffer.from(text, 'utf8'),
+      figures: inChapter('assets'),
+      pageImages: inChapter('flags'),
+    },
+  })
+
+  const after = await bookBlocks(await loadSource(db, input.bookId))
+  const page = pageOf(original, at)
+  saveOverride(db, {
+    bookId: input.bookId,
+    chapter: chapter.id,
+    blockId: input.blockId,
+    pdfPage: page,
+    oldText,
+    newText,
+  })
+  setBlockFlagsFixed(db, input.bookId, input.blockId)
+  const kept = after.get(input.blockId)
+  if (kept) repinAsides(db, input.bookId, input.blockId, kept.hash)
+  return { blockIds: kept ? [kept.id] : [] }
+}
+
+/** The PDF page (full-pdf-page) of the page marker above an offset, if there is one. */
+function pageOf(text: string, offset: number): number | null {
+  const before = text.slice(0, offset)
+  const matches = [...before.matchAll(/full-pdf-page:\s*(\d+)/g)]
+  const last = matches.at(-1)?.[1]
+  return last ? Number(last) : null
+}
+
+/** Asides citing a block take its new text as the text they were written against. */
+function repinAsides(db: DatabaseSync, bookId: string, blockId: string, hash: string): void {
+  const rows = db.prepare('SELECT id, cites_json FROM asides WHERE book_id = ?').all(bookId)
+  const update = db.prepare('UPDATE asides SET cites_json = ? WHERE id = ?')
+  for (const row of rows) {
+    const id = typeof row.id === 'string' ? row.id : ''
+    const json = typeof row.cites_json === 'string' ? row.cites_json : '[]'
+    const cites = z
+      .array(z.object({ ref: z.string(), hash: z.string() }).loose())
+      .parse(JSON.parse(json))
+    let changed = false
+    const next = cites.map((c) => {
+      if (c.ref.startsWith(`${bookId}:`) && c.ref.endsWith(`#${blockId}`) && c.hash !== hash) {
+        changed = true
+        return { ...c, hash }
+      }
+      return c
+    })
+    if (changed) update.run(JSON.stringify(next), id)
+  }
 }

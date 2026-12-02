@@ -158,6 +158,31 @@ export type AsideDto = {
   missing: boolean
 }
 
+/**
+ * GET /api/notebooks/:nb/books/:id/flags?chapter=ch06: checks the PDF extractor's run failed
+ * on a block (or a page) of a book from a PDF (ADR-0016).
+ */
+export type BookFlagDto = {
+  id: string
+  chapter: string
+  /** The block it's on, null for the page as a whole. */
+  block: string | null
+  /** The section file its block is in now; null when it's gone or the flag is on a page. */
+  file: string | null
+  kind: string
+  reason: string
+  /** 1-based page of the PDF. */
+  pdfPage: number
+  /** The page image's path inside the book (`flags/ch06/page-012.png`). */
+  image: string | null
+  status: 'open' | 'accepted' | 'fixed'
+  /** Its block's text has changed since it was flagged. */
+  stale: boolean
+}
+
+/** POST /api/notebooks/:nb/books/:id/blocks/:block/fix: a person's new text for a block. */
+export type BlockFixRequest = { text: string }
+
 export type StatusDto = {
   sources: SourceDto[]
   providers: ProviderDto[]

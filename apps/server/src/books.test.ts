@@ -4,16 +4,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { addAsides, listAsides, parseAsideFile } from './asides.ts'
-import { listBookFlags, setFlagStatus } from './book-flags.ts'
+import { listBookFlags, listOverrides, setFlagStatus } from './book-flags.ts'
 import {
   addBook,
   alignBlocks,
+  applyOverrides,
   assignBlockIds,
   bookBlocks,
   buildBook,
   markBlocks,
+  overrideBlock,
   readBook,
   scanBlocks,
+  shiftFlags,
   slugify,
   splitChapter,
   splitLines,
@@ -516,5 +519,138 @@ describe('addBook from a PDF extraction', () => {
       ['table', 'open'],
       ['hyphen', 'accepted'],
     ])
+  })
+})
+
+describe('applyOverrides and shiftFlags', () => {
+  it('replaces whole lines only, in order, and counts what it misses', () => {
+    const text = 'a\nfoo bar\nb\nfoo\n'
+    const r = applyOverrides(text, [
+      { oldText: 'foo', newText: 'FOO\nFOO' },
+      { oldText: 'nope', newText: 'x' },
+    ])
+    expect(r.text).toBe('a\nfoo bar\nb\nFOO\nFOO\n')
+    expect(r.edits).toEqual([{ line: 3, oldLines: 1, newLines: 2 }])
+    expect(r.missed).toBe(1)
+  })
+
+  it('moves flags below a fix and drops flags on fixed text', () => {
+    const f = (id: string, line: number | null) => ({
+      id,
+      chapter: '06',
+      page: 1,
+      pdf_page: 1,
+      kind: 'k',
+      reason: 'r',
+      block: '',
+      line,
+      image: 'flags/page-001.png',
+    })
+    const out = shiftFlags(
+      [f('above', 1), f('on', 3), f('below', 5), f('page', null)],
+      [{ line: 3, oldLines: 1, newLines: 3 }],
+    )
+    expect(out.map((x) => [x.id, x.line])).toEqual([
+      ['above', 1],
+      ['below', 7],
+      ['page', null],
+    ])
+  })
+})
+
+describe('overrideBlock', () => {
+  async function setup() {
+    const db = openMemoryDb()
+    const folder = await transcriptionFolder()
+    await mkdir(join(folder, 'flags'))
+    await writeFile(join(folder, 'flags', 'page-002.png'), Buffer.from([0x89, 9]))
+    const flags = [
+      {
+        id: 'f1',
+        chapter: '06',
+        page: 2,
+        pdf_page: 2,
+        kind: 'hyphen',
+        reason: 'r',
+        block: '',
+        line: 27,
+        image: 'flags/page-002.png',
+      },
+    ]
+    await writeFile(join(folder, 'flags.json'), JSON.stringify({ version: 1, flags }))
+    const booksDir = join(await tempDir(), 'books')
+    const base = { id: 'bk', notebookId: 'default', folder, chapter: '06', booksDir }
+    await addBook(db, { ...base, title: 'Book', author: 'Author' })
+    const platter = [...(await bookBlocks(await loadSource(db, 'bk'))).values()].find(
+      (b) => b.id === listBookFlags(db, 'bk')[0]?.blockId,
+    )
+    if (!platter) throw new Error('no flagged block')
+    await addAsides(db, 'bk', parseAsideFile(`- block: ${platter.id}\n  title: A\n  body: B.`))
+    return { db, folder, booksDir, base, platter }
+  }
+
+  it('rewrites the block in place: same id, flags fixed, asides still current', async () => {
+    const { db, booksDir, platter } = await setup()
+    await overrideBlock(db, {
+      bookId: 'bk',
+      blockId: platter.id,
+      text: 'A platter is a rigid disk.',
+      booksDir,
+    })
+    const source = await loadSource(db, 'bk')
+    expect(await source.read('ch06/01-disks.md')).toContain(
+      `<!-- b:${platter.id.slice(1)} -->\nA platter is a rigid disk.\n`,
+    )
+    expect(await readFile(join(booksDir, 'bk', 'original', '06-filesystems.md'), 'utf8')).toBe(
+      CHAPTER.replace('A platter is a disk.', 'A platter is a rigid disk.'),
+    )
+    // Figures and page images are still there.
+    expect(existsSync(join(booksDir, 'bk', 'assets', 'ch06', 'figure-6-1.png'))).toBe(true)
+    expect(existsSync(join(booksDir, 'bk', 'flags', 'ch06', 'page-002.png'))).toBe(true)
+    expect(listBookFlags(db, 'bk').map((f) => f.status)).toEqual(['fixed'])
+    expect((await listAsides(db, 'bk')).map((a) => a.stale)).toEqual([false])
+    expect(listOverrides(db, 'bk').map((o) => [o.oldText, o.newText])).toEqual([
+      ['A platter is a disk.', 'A platter is a rigid disk.'],
+    ])
+    await expect(
+      overrideBlock(db, {
+        bookId: 'bk',
+        blockId: platter.id,
+        text: 'A platter is a rigid disk.',
+        booksDir,
+      }),
+    ).rejects.toThrow(/same as the text/)
+    await expect(
+      overrideBlock(db, { bookId: 'bk', blockId: platter.id, text: '<!-- b:abcdef -->', booksDir }),
+    ).rejects.toThrow(/block marker/)
+  })
+
+  it('folds a second fix into the first and replays it on re-extraction', async () => {
+    const { db, booksDir, base, platter } = await setup()
+    await overrideBlock(db, {
+      bookId: 'bk',
+      blockId: platter.id,
+      text: 'A platter is a rigid disk.',
+      booksDir,
+    })
+    await overrideBlock(db, {
+      bookId: 'bk',
+      blockId: platter.id,
+      text: 'A platter is a hard disk.',
+      booksDir,
+    })
+    expect(listOverrides(db, 'bk').map((o) => [o.oldText, o.newText])).toEqual([
+      ['A platter is a disk.', 'A platter is a hard disk.'],
+    ])
+    // The extraction again (same text, same flag): the fix is replayed and its flag dropped.
+    const result = await addBook(db, { ...base, replace: true })
+    expect(result.overrides).toEqual({ applied: 1, missed: 0 })
+    expect(result.flags).toEqual({ open: 0, settled: 0 })
+    const after = await bookBlocks(await loadSource(db, 'bk'))
+    expect(after.has(platter.id)).toBe(true)
+    expect(await (await loadSource(db, 'bk')).read('ch06/01-disks.md')).toContain(
+      'A platter is a hard disk.',
+    )
+    expect((await listAsides(db, 'bk')).map((a) => a.stale)).toEqual([false])
   })
 })

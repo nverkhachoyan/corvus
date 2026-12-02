@@ -9,6 +9,7 @@ import type {
   AsideDto,
   AttemptDto,
   BookDto,
+  BookFlagDto,
   ChatEvent,
   CreateNotebookRequest,
   CreateThreadRequest,
@@ -38,7 +39,8 @@ import { type Context, Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
 import { listAsides } from '../asides.ts'
-import { readBook } from '../books.ts'
+import { listBookFlags, setFlagStatus } from '../book-flags.ts'
+import { bookBlocks, overrideBlock, readBook } from '../books.ts'
 import type { Message, Thread } from '../chat/threads.ts'
 import {
   createThread,
@@ -715,10 +717,90 @@ export function createApp(deps: AppDependencies): Hono {
     }
   })
 
-  app.get('/api/notebooks/:notebookId/books/:id/assets/*', async (c) => {
+  app.get('/api/notebooks/:notebookId/books/:id/flags', async (c) => {
     const notebook = routeNotebook(c)
     if (!notebook) return unknownNotebook(c)
     const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    try {
+      const blocks = await bookBlocks(await loadSource(deps.db, id))
+      const flags: BookFlagDto[] = listBookFlags(deps.db, id, {
+        chapter: c.req.query('chapter') || undefined,
+      }).map((f) => {
+        const block = f.blockId ? blocks.get(f.blockId) : undefined
+        return {
+          id: f.id,
+          chapter: f.chapter,
+          block: f.blockId,
+          file: block?.file ?? null,
+          kind: f.kind,
+          reason: f.reason,
+          pdfPage: f.pdfPage,
+          image: f.image,
+          status: f.status,
+          stale: f.blockHash !== null && block?.hash !== f.blockHash,
+        }
+      })
+      return c.json(flags)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
+    }
+  })
+
+  app.post('/api/notebooks/:notebookId/books/:id/flags/:flagId', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    const body = z
+      .object({ status: z.enum(['open', 'accepted']) })
+      .safeParse(await c.req.json().catch(() => null))
+    if (!body.success) return c.json({ error: 'Expected {"status": "open" | "accepted"}' }, 400)
+    try {
+      const flag = setFlagStatus(deps.db, id, c.req.param('flagId'), body.data.status)
+      return c.json({ id: flag.id, status: flag.status })
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 404)
+    }
+  })
+
+  app.post('/api/notebooks/:notebookId/books/:id/blocks/:block/fix', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    if (!deps.booksDir) return c.json({ error: 'Books are not set up on this server' }, 500)
+    const body = z
+      .object({ text: z.string().max(200_000) })
+      .safeParse(await c.req.json().catch(() => null))
+    if (!body.success) return c.json({ error: 'Expected {"text": "..."}' }, 400)
+    try {
+      const result = await overrideBlock(deps.db, {
+        bookId: id,
+        blockId: c.req.param('block'),
+        text: body.data.text,
+        booksDir: deps.booksDir,
+      })
+      return c.json(result)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+  })
+
+  // A book's figures (assets/) and its flags' page images (flags/).
+  const bookFile = async (c: Context) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id') ?? ''
     const record = getSource(deps.db, id)
     if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
       return c.json({ error: `Unknown book: ${id}` }, 404)
@@ -739,7 +821,9 @@ export function createApp(deps: AppDependencies): Hono {
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 404)
     }
-  })
+  }
+  app.get('/api/notebooks/:notebookId/books/:id/assets/*', bookFile)
+  app.get('/api/notebooks/:notebookId/books/:id/flags/*', bookFile)
 
   app.get('/api/files', async (c) => {
     const refQuery = c.req.query('ref')

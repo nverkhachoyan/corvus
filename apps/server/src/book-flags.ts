@@ -190,3 +190,98 @@ export function setFlagStatus(
   const row = db.prepare('SELECT * FROM book_flags WHERE id = ?').get(flagId)
   return toFlag(rowSchema.parse(row))
 }
+
+/** Closes a block's open flags as fixed: the person changed its text. */
+export function setBlockFlagsFixed(
+  db: DatabaseSync,
+  bookId: string,
+  blockId: string,
+  now: string = new Date().toISOString(),
+): void {
+  db.prepare(
+    `UPDATE book_flags SET status = 'fixed', resolved_at = ?
+     WHERE book_id = ? AND block_id = ? AND status = 'open'`,
+  ).run(now, bookId, blockId)
+}
+
+export type BookOverride = {
+  id: string
+  bookId: string
+  chapter: string
+  blockId: string
+  pdfPage: number | null
+  oldText: string
+  newText: string
+  createdAt: string
+}
+
+const overrideRow = z.object({
+  id: z.string(),
+  book_id: z.string(),
+  chapter: z.string(),
+  block_id: z.string(),
+  pdf_page: z.number().nullable(),
+  old_text: z.string(),
+  new_text: z.string(),
+  created_at: z.string(),
+})
+
+/** A chapter's fixes, oldest first: the order they're replayed in. */
+export function listOverrides(db: DatabaseSync, bookId: string, chapter?: string): BookOverride[] {
+  return db
+    .prepare(
+      `SELECT * FROM book_overrides WHERE book_id = ? AND (? IS NULL OR chapter = ?)
+       ORDER BY created_at, rowid`,
+    )
+    .all(bookId, chapter ?? null, chapter ?? null)
+    .map((r) => {
+      const row = overrideRow.parse(r)
+      return {
+        id: row.id,
+        bookId: row.book_id,
+        chapter: row.chapter,
+        blockId: row.block_id,
+        pdfPage: row.pdf_page,
+        oldText: row.old_text,
+        newText: row.new_text,
+        createdAt: row.created_at,
+      }
+    })
+}
+
+/**
+ * Keeps a fix. A second fix to text an earlier one wrote folds into it, so replaying goes from
+ * the extracted text to the latest in one step.
+ */
+export function saveOverride(
+  db: DatabaseSync,
+  o: Omit<BookOverride, 'id' | 'createdAt'>,
+  now: string = new Date().toISOString(),
+): void {
+  const earlier = listOverrides(db, o.bookId, o.chapter).find((x) => x.newText === o.oldText)
+  if (earlier) {
+    if (earlier.oldText === o.newText) {
+      db.prepare('DELETE FROM book_overrides WHERE id = ?').run(earlier.id)
+    } else {
+      db.prepare('UPDATE book_overrides SET new_text = ?, block_id = ? WHERE id = ?').run(
+        o.newText,
+        o.blockId,
+        earlier.id,
+      )
+    }
+    return
+  }
+  db.prepare(
+    `INSERT INTO book_overrides (id, book_id, chapter, block_id, pdf_page, old_text, new_text, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    `o${randomBytes(6).toString('hex')}`,
+    o.bookId,
+    o.chapter,
+    o.blockId,
+    o.pdfPage,
+    o.oldText,
+    o.newText,
+    now,
+  )
+}

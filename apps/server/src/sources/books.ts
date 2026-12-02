@@ -146,7 +146,7 @@ const FIGURE_TYPES: Readonly<Record<string, string>> = {
   svg: 'image/svg+xml',
 }
 
-/** A figure of a book, from its `assets/` folder, for the Reader to show. */
+/** A figure of a book, from its `assets/` folder, or a flag's page image from `flags/`. */
 export async function readBookFigure(
   root: string,
   path: string,
@@ -154,7 +154,12 @@ export async function readBookFigure(
   const segments = path.split('/')
   const ext = /\.([a-z]+)$/i.exec(path)?.[1]?.toLowerCase() ?? ''
   const type = FIGURE_TYPES[ext]
-  if (segments[0] !== 'assets' || !segments.every((s) => SEGMENT.test(s)) || !type) {
+  const folder = segments[0]
+  if (
+    (folder !== 'assets' && folder !== 'flags') ||
+    !segments.every((s) => SEGMENT.test(s)) ||
+    !type
+  ) {
     throw new Error(`Not a figure of this book: ${path}`)
   }
   return { data: await readFile(await resolveInside(root, path)), type }

@@ -11,6 +11,7 @@ import type {
   ArtifactSummaryDto,
   AttemptDto,
   BookDto,
+  BookFlagDto,
   FileDto,
   IndexResultDto,
   ListDto,
@@ -24,7 +25,7 @@ import type {
   TurnStreamEvent,
 } from '@corvus/shared'
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildBook } from '../books.ts'
+import { addBook, buildBook } from '../books.ts'
 import { addMessage, createThread, getMessages, getThread } from '../chat/threads.ts'
 import { saveGenerated } from '../generators/index.ts'
 import { indexSource } from '../index/indexer.ts'
@@ -394,6 +395,85 @@ describe('HTTP API (app.ts)', () => {
     const del = await app.request('/api/sources/the-book', { method: 'DELETE' })
     expect(del.status).toBe(200)
     expect(existsSync(root)).toBe(false)
+    db.close()
+  })
+
+  it('lists the flags of a book, serves their page images, accepts one and fixes a block', async () => {
+    const db = openMemoryDb()
+    const dataDir = await makeTempDir('corvus-flags-')
+    const booksDir = join(dataDir, 'books')
+    const folder = join(dataDir, 'job')
+    await mkdir(join(folder, 'chapters'), { recursive: true })
+    await mkdir(join(folder, 'flags'))
+    const text = '# Chapter 6: Files\n\nIntro.\n\n## Disks\n\nPlat-ters.\n\nMore.\n'
+    await writeFile(join(folder, 'chapters', '06-files.md'), text)
+    await writeFile(join(folder, 'flags', 'page-003.png'), Buffer.from([0x89, 0x50]))
+    const flag = (id: string, line: number) => ({
+      id,
+      chapter: '06',
+      page: 3,
+      pdf_page: 3,
+      kind: 'hyphen',
+      reason: `r${id}`,
+      block: '',
+      line,
+      image: 'flags/page-003.png',
+    })
+    await writeFile(
+      join(folder, 'flags.json'),
+      JSON.stringify({ version: 1, flags: [flag('1', 6), flag('2', 8)] }),
+    )
+    await addBook(db, {
+      id: 'pdf-book',
+      notebookId: 'default',
+      folder,
+      chapter: '06',
+      title: 'T',
+      author: 'A',
+      booksDir,
+    })
+    const app = createApp({
+      db,
+      providers: [],
+      watchers: new Map(),
+      startWatcher: async () => {},
+      booksDir,
+    })
+    const base = '/api/notebooks/default/books/pdf-book'
+
+    const list = async () =>
+      (await (await app.request(`${base}/flags?chapter=ch06`)).json()) as BookFlagDto[]
+    const flags = await list()
+    expect(flags.map((f) => [f.reason, f.file, f.status, f.stale, f.image])).toEqual([
+      ['r1', 'ch06/01-disks.md', 'open', false, 'flags/ch06/page-003.png'],
+      ['r2', 'ch06/01-disks.md', 'open', false, 'flags/ch06/page-003.png'],
+    ])
+    const image = await app.request(`${base}/flags/ch06/page-003.png`)
+    expect(image.status).toBe(200)
+    expect(image.headers.get('content-type')).toBe('image/png')
+
+    const post = (path: string, body: unknown) =>
+      app.request(`${base}/${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    expect((await post(`flags/${flags[1]?.id}`, { status: 'accepted' })).status).toBe(200)
+    expect((await post(`flags/${flags[1]?.id}`, { status: 'fixed' })).status).toBe(400)
+    expect((await post('flags/fnope', { status: 'accepted' })).status).toBe(404)
+
+    const fixed = await post(`blocks/${flags[0]?.block}/fix`, { text: 'Platters.' })
+    expect(fixed.status).toBe(200)
+    expect(await fixed.json()).toEqual({ blockIds: [flags[0]?.block] })
+    expect((await list()).map((f) => [f.reason, f.status])).toEqual([
+      ['r1', 'fixed'],
+      ['r2', 'accepted'],
+    ])
+    const section = await app.request(
+      `/api/files?ref=${encodeURIComponent('pdf-book:ch06/01-disks.md')}`,
+    )
+    expect(((await section.json()) as FileDto).text).toContain('Platters.')
+    expect((await post(`blocks/${flags[0]?.block}/fix`, { text: '  ' })).status).toBe(400)
     db.close()
   })
 
