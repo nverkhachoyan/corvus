@@ -234,7 +234,9 @@ def _code_line(items: list[tuple[float, float, str]], base: float, step: float) 
     diffs = [b[1] - a[1] for a, b in zip(items, items[1:])
              if len(a[2]) == 1 and 0 < b[1] - a[1] <= step * 1.5]
     adv = statistics.median(diffs) if len(diffs) >= 3 else step
-    line = ' ' * max(0, round((items[0][0] - base) / step)) + items[0][2]
+    # Indent from the glyph origin, the same x the grid reading uses. The ink's left edge
+    # (a side bearing) is not on that grid, and a one-column difference becomes a flag.
+    line = ' ' * max(0, round((items[0][1] - base) / step)) + items[0][2]
     for a, b in zip(items, items[1:]):
         cols = round((b[1] - a[1]) / adv) if len(a[2]) == 1 else len(a[2]) + 1
         line += ' ' * max(0, cols - len(a[2])) + b[2]

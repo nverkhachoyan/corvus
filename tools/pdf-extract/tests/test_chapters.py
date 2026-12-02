@@ -1,6 +1,6 @@
 import pytest
 
-from pdf_extract.extract import Chapter, chapter_list
+from pdf_extract.extract import Chapter, chapter_list, humanize_slug, resolve_chapter_title
 
 
 def test_chapters_in_page_order_with_gaps():
@@ -27,3 +27,19 @@ def test_a_title_is_optional():
 def test_bad_lists_are_refused(items, message):
     with pytest.raises(ValueError, match=message):
         chapter_list(items, 10)
+
+
+def test_slug_bookmarks_read_as_titles():
+    assert humanize_slug('01-core-concepts') == 'Core Concepts'
+    assert humanize_slug('02-fundamentals-of-system-programming') == 'Fundamentals of System Programming'
+    assert humanize_slug('04-low-level-file-i-o') == 'Low Level File I/O'
+    assert humanize_slug('05-file-i-o-and-login-accounting') == 'File I/O and Login Accounting'
+    assert humanize_slug('20-appendix-a-creating-libraries') == 'Appendix A: Creating Libraries'
+    assert humanize_slug('21-appendix-b-unicode-and-utf-8') == 'Appendix B: Unicode and UTF-8'
+
+
+def test_a_slug_yields_to_the_opener_display_title():
+    assert resolve_chapter_title('01-core-concepts', 'Core Concepts') == 'Core Concepts'
+    assert resolve_chapter_title('01-core-concepts', None) == 'Core Concepts'
+    assert resolve_chapter_title('', 'From the page') == 'From the page'
+    assert resolve_chapter_title('Already Human', 'Ignored') == 'Already Human'

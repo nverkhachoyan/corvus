@@ -41,6 +41,18 @@ def test_code_keeps_indent_and_inner_spaces():
     assert code.fenced.startswith('```c\n')
 
 
+def test_code_indent_follows_the_glyph_origin_not_its_ink():
+    """A side bearing moves the ink left of the origin. The column is the origin."""
+    shifted = span('int x;', x=120, y=100, font='Mono', size=8.5, adv=4.25)
+    for ch in shifted.chars:
+        ch.x0 += 2
+        ch.x1 += 2
+    lines = [[span('int main(void)', x=120, y=90, font='Mono', size=8.5, adv=4.25)], [shifted]]
+    code = make_code(lines, fonts(), body_left=120)
+    assert code is not None
+    assert code.text == 'int main(void)\nint x;'
+
+
 def test_code_margin_label_comes_out():
     lines = [[span('main()', x=80, y=100, font='Mono', size=8.1, adv=4.0),
               span('int x = 10;', x=120, y=100, font='Mono', size=8.5, adv=4.25)]]

@@ -51,11 +51,26 @@ def test_table_shape_flags_mostly_empty_columns():
     assert 'column 3' in checks.table_shape(spanned)
 
 
+def test_a_dictionary_word_is_not_an_unsure_hyphen():
+    f = fonts(joined={'only', 'level', 'try'})
+    joins = [('co', 'herent', False), ('coun', 'try', False), ('read', 'only', False),
+             ('kernel', 'level', False), ('re', 'sembles', False), ('re', 'quiring', False)]
+    assert checks.unsure_hyphens(joins, f) == ['readonly', 'kernellevel']
+
+
+def test_sidebar_titles_are_labels_not_sentences():
+    assert checks.sidebar_title('NOTE') and checks.sidebar_title('N O T E')
+    assert checks.sidebar_title('THE SCANF() FUNCTION')
+    assert not checks.sidebar_title('The scanf() function reads input.')
+    assert not checks.sidebar_title('INTRODUCTION')
+
+
 def test_unsure_hyphens_need_a_compound_reading():
     f = fonts(hyphenated={'non-blocking'}, joined={'overlapping', 'filesystem', 'bit'})
     joins = [('file', 'system', False), ('devel', 'opers', False), ('non', 'overlapping', False),
              ('POSIX', 'compliant', False), ('multiple', 'bit', False)]
-    assert checks.unsure_hyphens(joins, f) == ['nonoverlapping', 'posixcompliant', 'multiplebit']
+    # nonoverlapping is a dictionary word, so the line-end hyphen is ordinary hyphenation.
+    assert checks.unsure_hyphens(joins, f) == ['posixcompliant', 'multiplebit']
 
 
 def test_heading_skips():

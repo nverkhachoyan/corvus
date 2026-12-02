@@ -65,9 +65,79 @@ def slugify(title: str) -> str:
     return re.sub(r'[^a-z0-9]+', '-', title.lower().replace('`', '')).strip('-')
 
 
+_SLUG_TITLE = re.compile(r'^\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$')
+_SMALL_WORDS = {'a', 'an', 'the', 'of', 'and', 'or', 'in', 'on', 'for', 'to', 'with', 'from'}
+
+
+def looks_like_slug(title: str) -> bool:
+    """An outline bookmark copied from a filename, such as `01-core-concepts`, or a blank one."""
+    text = title.strip()
+    return text == '' or _SLUG_TITLE.fullmatch(text) is not None
+
+
+def _title_case(text: str) -> str:
+    out = []
+    for i, word in enumerate(text.split()):
+        if word in ('I/O', 'UTF-8'):
+            out.append(word)
+        elif i > 0 and word.lower() in _SMALL_WORDS:
+            out.append(word.lower())
+        else:
+            out.append(word[:1].upper() + word[1:])
+    return ' '.join(out)
+
+
+def humanize_slug(title: str) -> str:
+    """`01-core-concepts` → `Core Concepts`; `20-appendix-a-creating-libraries` →
+    `Appendix A: Creating Libraries`."""
+    rest = re.sub(r'^\d{2}-', '', title.strip().lower())
+    if not rest:
+        return ''
+    rest = re.sub(r'(?<![a-z0-9])i-o(?![a-z0-9])', 'I/O', rest)
+    parts = rest.split('-')
+    tokens: list[str] = []
+    i = 0
+    while i < len(parts):
+        if parts[i] == 'utf' and i + 1 < len(parts) and parts[i + 1] == '8':
+            tokens.append('UTF-8')
+            i += 2
+        else:
+            tokens.append(parts[i])
+            i += 1
+    if tokens and tokens[0] == 'appendix' and len(tokens) >= 2 and re.fullmatch(r'[a-z0-9]{1,2}', tokens[1]):
+        letter = tokens[1].upper()
+        tail = tokens[2:]
+        return f'Appendix {letter}: {_title_case(" ".join(tail))}' if tail else f'Appendix {letter}'
+    return _title_case(' '.join(tokens))
+
+
+def resolve_chapter_title(outline: str, display: str | None) -> str:
+    """A chapter's title: the outline's, unless that is a filename slug or blank, in which case
+    the opener page's display title, or the slug read as words."""
+    outline = outline.strip()
+    shown = re.sub(r'\s+', ' ', display).strip() if display else ''
+    if looks_like_slug(outline):
+        if shown:
+            return shown
+        return humanize_slug(outline) if outline else ''
+    return outline
+
+
+def document_meta(pdf: pdfium.PdfDocument) -> tuple[str | None, str | None]:
+    """The PDF's Title and Author, when the document info sets them."""
+    meta = pdf.get_metadata_dict() or {}
+
+    def clean(key: str) -> str | None:
+        value = str(meta.get(key) or '').strip()
+        return value or None
+
+    return clean('Title'), clean('Author')
+
+
 def outline_chapters(pdf: pdfium.PdfDocument) -> list[Chapter]:
     """Chapters from the PDF's outline: each top-level entry runs to the next one. A title that
-    says "Chapter N" (or "Appendix X") gives the number; otherwise entries are numbered in order."""
+    says "Chapter N" (or "Appendix X") gives the number; otherwise entries are numbered in order.
+    A bookmark that is a filename slug is read as words."""
     entries = []
     for b in pdf.get_toc():
         if b.level != 0:
@@ -75,7 +145,10 @@ def outline_chapters(pdf: pdfium.PdfDocument) -> list[Chapter]:
         dest = b.get_dest()
         index = dest.get_index() if dest is not None else None
         if index is not None:
-            entries.append((b.get_title().strip(), index))
+            title = b.get_title().strip()
+            if looks_like_slug(title) and title:
+                title = humanize_slug(title)
+            entries.append((title, index))
     entries.sort(key=lambda e: e[1])
     if not entries:
         return [Chapter('01', '', 0, len(pdf) - 1)]
@@ -297,6 +370,7 @@ class Extractor:
         flags: list[dict] = []
         figures: list[dict] = []
         page_texts: list[tuple[int, list[Part]]] = []
+        display_bits: list[str] = []
         for index in range(ch.first, ch.last + 1):
             page = self.page(index)
             self._vector_figures(page)
@@ -316,12 +390,23 @@ class Extractor:
                     continue
                 if cls == 'section-header' and self._display_title(page, b, index == ch.first):
                     skipped.add(id(b))
+                    shown = re.sub(r'\s+', ' ', text).strip()
+                    if shown:
+                        display_bits.append(shown)
                     excluded.append({'page': index + 1, 'reason': 'display title, written as the # heading',
                                      'text': text, 'bbox': _r(b.bbox)})
                     continue
-                if cls == 'picture' and ss and not self._drawn(index, b.bbox):
+                if cls == 'picture' and ss and self._shaded_prose(index, b.bbox, ss):
+                    # A frame or a fill behind body text: a sidebar, not a figure.
+                    cls = 'callout'
+                elif cls == 'picture' and ss and not self._drawn(index, b.bbox):
                     # Nothing drawn, only text: a styled label, not a figure.
                     cls = 'text'
+                if cls == 'callout':
+                    md = callout_markdown(rr, fonts)
+                    if md:
+                        parts.append(Part('md', index, b, 'shaded sidebar', md=md, spans=ss))
+                    continue
                 if cls == 'picture':
                     caption = self._caption(page, b)
                     if caption is None and (index == ch.first or b.bbox[2] <= left + 20):
@@ -379,6 +464,11 @@ class Extractor:
                         level = levels.get(st, 4) if st else 4
                         title = re.sub(r'\s+', ' ', ' '.join(raw_text(r) for r in gr)).strip()
                         title = re.sub(r'\b((?:[A-Z] ){2,}[A-Z])\b', lambda m: m.group(1).replace(' ', ''), title)
+                        if checks.sidebar_title(title):
+                            part = Part('md', index, b, 'sidebar label',
+                                        md=callout_markdown(gr, fonts), spans=gspans)
+                            parts.append(part)
+                            continue
                         anchor = slugify(title) or 'section'
                         anchors[anchor] += 1
                         if anchors[anchor] > 1:
@@ -459,7 +549,10 @@ class Extractor:
             page_texts.append((index, kept))
 
         printed = [numbers[i].printed for i in range(ch.first, ch.last + 1) if numbers[i].printed is not None]
-        title = ch.title or (headings[0]['title'] if headings else self.path.stem)
+        display = ' '.join(display_bits).strip()
+        title = resolve_chapter_title(ch.title, display or None)
+        if not title:
+            title = headings[0]['title'] if headings else self.path.stem
         intro = f'# {title}\n\n'
         intro += (f'> Extracted from `{self.path.name}` by Corvus\'s PDF extractor {VERSION}.')
         if printed:
@@ -630,6 +723,29 @@ class Extractor:
             page.boxes = kept
             page.assigned = {b.index: old[id(b)] for b in kept}
 
+    def _shaded_prose(self, index: int, bbox: tuple[float, float, float, float],
+                      spans: list[Span]) -> bool:
+        """A picture box that is body text in a frame or a background fill: a sidebar. An embedded
+        image, a large form (a diagram), or paths that aren't the frame, keeps it a figure."""
+        letters = sum(ch.isalpha() for s in spans for ch in s.text)
+        if letters < 40 or not _reads_as_prose(spans):
+            return False
+        box_area = area(bbox) or 1.0
+        inside = [(t, b) for t, b in self._objects(index)
+                  if intersect(b, bbox) > 0.5 * max(1.0, area(b)) or intersect(b, bbox) > 0.5 * box_area]
+        # A form XObject is a drawing (a directory tree, a diagram), not the sidebar's frame.
+        if any(t == raw.FPDF_PAGEOBJ_IMAGE for t, _ in inside):
+            return False
+        if any(t == raw.FPDF_PAGEOBJ_FORM and (b[2] - b[0]) > 40 and (b[3] - b[1]) > 40
+               for t, b in inside):
+            return False
+        if any(t == raw.FPDF_PAGEOBJ_SHADING and area(b) < 0.4 * box_area for t, b in inside):
+            return False
+        paths = [b for t, b in inside if t == raw.FPDF_PAGEOBJ_PATH]
+        if len(paths) > 12:
+            return False
+        return all(_frame_or_fill(path, bbox) for path in paths)
+
     def _drawn(self, index: int, bbox: tuple[float, float, float, float]) -> bool:
         """Whether the box holds a drawing: an image, or more than a couple of paths (one or two
         are a background or a frame behind text)."""
@@ -663,6 +779,57 @@ class Extractor:
         x0, y0, x1, y1 = max(0, bbox[0] - 3), max(0, bbox[1] - 3), min(w, bbox[2] + 3), min(h, bbox[3] + 3)
         target.parent.mkdir(parents=True, exist_ok=True)
         p.render(scale=2.5, crop=(x0, h - y1, w - x1, y0)).to_pil().save(target)
+
+
+def _reads_as_prose(spans: list[Span]) -> bool:
+    """Body text, not a diagram's labels: a sentence, or one span long enough to be a line of prose."""
+    text = re.sub(r'\s+', ' ', ' '.join(s.text for s in spans)).strip()
+    words = re.findall(r"[A-Za-z']+", text)
+    if len(words) >= 12 and re.search(r'[.?!](?: |$)', text):
+        return True
+    return any(sum(ch.isalpha() for ch in s.text) >= 40 for s in spans)
+
+
+def _frame_or_fill(path: tuple[float, float, float, float],
+                   box: tuple[float, float, float, float]) -> bool:
+    """A path that is the box's fill or a thin edge, not a stroke of a drawing."""
+    pw, ph = path[2] - path[0], path[3] - path[1]
+    bw, bh = max(box[2] - box[0], 1.0), max(box[3] - box[1], 1.0)
+    if pw >= 0.55 * bw and ph >= 0.55 * bh:
+        return True
+    return min(pw, ph) <= 8 and (pw >= 0.45 * bw or ph >= 0.45 * bh)
+
+
+def callout_markdown(rr: list[Row], fonts: Fonts) -> str:
+    """A shaded sidebar as a blockquote. A short all-caps title or a NOTE label is bold, not a
+    heading, so it stays out of the contents."""
+    chunks: list[str] = []
+    buf: list[Row] = []
+
+    def flush() -> None:
+        if buf:
+            text = prose(buf, fonts)
+            if text:
+                chunks.append(text)
+            buf.clear()
+
+    for row in rr:
+        shown = re.sub(r'\s+', ' ', raw_text(row)).strip()
+        if checks.sidebar_title(shown):
+            flush()
+            title = re.sub(r'\b((?:[A-Z] ){2,}[A-Z])\b', lambda m: m.group(1).replace(' ', ''), shown)
+            chunks.append(f'**{title}**')
+        else:
+            buf.append(row)
+    flush()
+    lines: list[str] = []
+    for chunk in chunks:
+        for line in chunk.split('\n'):
+            lines.append(f'> {line}' if line else '>')
+        lines.append('>')
+    if lines and lines[-1] == '>':
+        lines.pop()
+    return '\n'.join(lines)
 
 
 def _r(b: tuple[float, float, float, float]) -> list[float]:

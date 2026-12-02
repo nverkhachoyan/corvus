@@ -5,11 +5,13 @@ where it went, and what it left out and why.
 
 from __future__ import annotations
 
+import gzip
 import re
 import statistics
 import textwrap
 from collections import Counter
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from . import mdscore
 from .glyphs import Span
@@ -134,16 +136,42 @@ def table_shape(md: str) -> str | None:
     return None
 
 
+_WORDS: set[str] | None = None
+
+#: Labels a shaded box sets in capitals, including a spaced-out `N O T E`.
+_CALLOUT_LABELS = {'note', 'tip', 'warning', 'caution', 'important', 'danger'}
+
+
+def english_word(word: str) -> bool:
+    """Whether `word` is in the bundled English wordlist. A tie-breaker for line-end hyphens
+    the PDF itself never prints either joined or hyphenated."""
+    global _WORDS
+    if _WORDS is None:
+        blob = Path(__file__).with_name('en_words.txt.gz').read_bytes()
+        _WORDS = set(gzip.decompress(blob).decode().splitlines())
+    return word.lower() in _WORDS
+
+
+def dictionary_join(left: str, right: str) -> bool:
+    """The line-end hyphen is ordinary hyphenation: `left` + `right` is an English word and
+    the hyphenated form is not (`read-only` and `kernel-level` stay flagged, since neither
+    joined form is a word)."""
+    joined = (left + right).lower()
+    pair = f'{left}-{right}'.lower()
+    return english_word(joined) and not english_word(pair)
+
+
 def unsure_hyphens(joins: list[tuple[str, str, bool]], fonts: Fonts) -> list[str]:
     """Line-end hyphens decided without evidence: the PDF prints neither the joined nor the
     hyphenated form, and the part before the hyphen is a prefix (the PDF hyphenates it within a
     line, or it is a common one, or an acronym) or the part after it is a word of its own
-    elsewhere, so the hyphen may belong to a compound (non-overlapping, POSIX-compliant)."""
+    elsewhere, so the hyphen may belong to a compound (non-overlapping, POSIX-compliant).
+    A joined form the dictionary knows, and the hyphenated form doesn't, is not a flag."""
     out = []
     for left, right, kept in joins:
         pair = f'{left}-{right}'.lower()
         joined = (left + right).lower()
-        if pair in fonts.hyphenated or joined in fonts.joined:
+        if pair in fonts.hyphenated or joined in fonts.joined or dictionary_join(left, right):
             continue
         prefix = left.lower() in _PREFIXES or any(h.startswith(left.lower() + '-') for h in fonts.hyphenated)
         acronym = len(left) > 1 and left.isupper()
@@ -181,6 +209,21 @@ def label_heading(title: str) -> bool:
     return bool(re.fullmatch(r'[A-Z]{3,}', title.strip()))
 
 
+def sidebar_title(text: str) -> bool:
+    """A short line a shaded box uses as its label: `NOTE`, a spaced-out `N O T E`, or an
+    all-caps title such as `THE SCANF() FUNCTION`."""
+    raw_title = re.sub(r'\s+', ' ', text).strip()
+    collapsed = re.sub(r'[^A-Za-z]', '', raw_title).lower()
+    if collapsed in _CALLOUT_LABELS and (raw_title.isupper() or ' ' in raw_title):
+        return True
+    letters = re.sub(r'[^A-Za-z]', '', raw_title)
+    if not letters.isupper() or not (8 <= len(letters) <= 40) or len(raw_title) > 60:
+        return False
+    if raw_title.endswith('.'):
+        return False
+    return raw_title.startswith('THE ') or ' ' in raw_title
+
+
 def heading_skips(levels: list[tuple[int, str]]) -> list[tuple[int, str]]:
     """Headings more than one level below the heading before them."""
     out = []
@@ -216,6 +259,7 @@ def block_pitch(rr: list[Row], fonts: Fonts, pitch: Pitch) -> float:
     return statistics.median(pitch.values()) if pitch else 4.25
 
 
-__all__ = ['Flag', 'Pitch', 'accounting', 'block_pitch', 'check_code', 'chars', 'columns', 'grid_code', 'heading_skips',
-           'display_code', 'label_heading',
-           'mono_outside_code', 'pitch_of', 'rendered', 'rows', 'table_shape', 'unsure_hyphens']
+__all__ = ['Flag', 'Pitch', 'accounting', 'block_pitch', 'check_code', 'chars', 'columns', 'dictionary_join',
+           'grid_code', 'heading_skips', 'display_code', 'english_word', 'label_heading',
+           'mono_outside_code', 'pitch_of', 'rendered', 'rows', 'sidebar_title', 'table_shape',
+           'unsure_hyphens']

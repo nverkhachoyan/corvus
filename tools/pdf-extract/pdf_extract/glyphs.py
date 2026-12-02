@@ -6,6 +6,7 @@ layout model's boxes are.
 from __future__ import annotations
 
 import ctypes
+import math
 import re
 from dataclasses import dataclass, field
 
@@ -62,6 +63,28 @@ def clean(s: str) -> str:
     return s.replace('­', '').replace('￾', '')
 
 
+def effective_size(reported: float, box_height: float, scale: float | None) -> float:
+    """The size a glyph was drawn at. `FPDFText_GetFontSize` is the text-space size, and some
+    PDFs leave it at 1 pt while a text matrix scales the glyph up to a heading. `scale` is that
+    matrix's length; `box_height` is the glyph's rendered box, used when the matrix is missing."""
+    scaled = reported * scale if scale and scale > 0 else None
+    if reported <= 2.0 and scaled is not None and scaled >= 2.0:
+        return round(scaled, 2)
+    if box_height >= 2.0 and reported > 0 and box_height > reported * 1.8:
+        if scaled is not None and scaled >= 2.0 and 0.35 * scaled <= box_height <= 1.25 * scaled:
+            return round(scaled, 2)
+        return round(box_height / 0.7, 2)
+    return reported
+
+
+def _matrix_scale(tp: object, index: int) -> float | None:
+    matrix = raw.FS_MATRIX()
+    if not raw.FPDFText_GetMatrix(tp, index, ctypes.byref(matrix)):
+        return None
+    scale = max(math.hypot(matrix.a, matrix.b), math.hypot(matrix.c, matrix.d))
+    return scale if scale > 1e-3 else None
+
+
 def page_chars(page: pdfium.PdfPage) -> list[tuple[Char, str, float, int]]:
     """Every character of a page in content order, with its font, size and style flags.
     Spaces PDFium generates between words are kept (their font is the previous glyph's)."""
@@ -93,7 +116,9 @@ def page_chars(page: pdfium.PdfPage) -> list[tuple[Char, str, float, int]]:
                                 ctypes.byref(t))
         raw.FPDFText_GetFontInfo(tp, i, buf, 256, ctypes.byref(pflags))
         font = clean_font(buf.value.decode('utf-8', 'replace'))
-        size = raw.FPDFText_GetFontSize(tp, i)
+        reported = raw.FPDFText_GetFontSize(tp, i)
+        box_h = (t.value - b.value) if ch.strip() else 0.0
+        size = effective_size(reported, box_h, _matrix_scale(tp, i))
         weight = raw.FPDFText_GetFontWeight(tp, i)
         style = 0
         if pflags.value & _PDF_ITALIC or _ITALIC_NAME.search(font):

@@ -17,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-from .extract import Chapter, Extractor, chapter_list, outline_chapters
+from .extract import Chapter, Extractor, chapter_list, document_meta, outline_chapters
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -112,7 +112,9 @@ def outline(pdf_path: Path) -> int:
 
     pdf = pdfium.PdfDocument(pdf_path)
     chapters = outline_chapters(pdf)
+    title, author = document_meta(pdf)
     print(json.dumps({'pages': len(pdf), 'outline': any(c.title for c in chapters),
+                      'title': title, 'author': author,
                       'chapters': [{'number': c.number, 'title': c.title, 'first': c.first + 1,
                                     'last': c.last + 1} for c in chapters]}))
     return 0
@@ -160,6 +162,24 @@ def wording_check(pdf_path: Path, old: Path, new: Path, page: int, dpi: int, spa
     return 0
 
 
+def _uncaptioned_crops(job: Path, page: int) -> list[wording.Crop]:
+    """Uncaptioned figure crops on one PDF page, from the extraction record."""
+    record = job / 'extract.json'
+    if not record.exists():
+        return []
+    data = json.loads(record.read_text())
+    crops: list[wording.Crop] = []
+    for chapter in data.get('chapters', []):
+        for fig in chapter.get('figures', []):
+            if fig.get('page') != page or fig.get('caption'):
+                continue
+            box = fig.get('bbox')
+            file = fig.get('file')
+            if isinstance(file, str) and isinstance(box, list) and len(box) == 4:
+                crops.append((file, (float(box[0]), float(box[1]), float(box[2]), float(box[3]))))
+    return crops
+
+
 def agent_check(job: Path, chapter: str, page: int, new_path: Path, dpi: int) -> int:
     """Prints the verdict as JSON. When the edit passes, it also crops the figures it boxed into
     the job's assets and gives the page's Markdown with image links in their place."""
@@ -185,7 +205,8 @@ def agent_check(job: Path, chapter: str, page: int, new_path: Path, dpi: int) ->
     number = re.match(r'chapters/(\d+)-', chapter)
     grid = any(f['kind'] == 'code' and f['pdf_page'] == page
                and number is not None and f['chapter'] == number.group(1) for f in flags)
-    verdict = wording.check(old, new, page_words(pdf[page - 1]), 72 / dpi, spacing_free=grid)
+    verdict = wording.check(old, new, page_words(pdf[page - 1]), 72 / dpi, spacing_free=grid,
+                            crops=_uncaptioned_crops(job, page))
     result = {'ok': verdict.ok, 'reasons': verdict.reasons, 'changed': verdict.changed, 'markdown': None}
     if verdict.ok:
         folder = f'ch{number.group(1) if number else "00"}'

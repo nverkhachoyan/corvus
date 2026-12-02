@@ -63,6 +63,26 @@ def test_text_may_go_into_a_figure_box_that_holds_it():
     assert not v.ok
 
 
+def test_a_captioned_image_cannot_be_dropped():
+    page = PAGE + '\n![Figure 6-1: A disk](../assets/ch01/fig.png)\n'
+    v = wording.check(page, PAGE, PDF, 0.48)
+    assert not v.ok and 'image links changed' in v.reasons
+
+
+def test_an_uncaptioned_crop_may_become_the_words_in_its_box():
+    crop = '![Figure on page 12](../assets/ch01/page-012.png)'
+    page = f'<a id="book-page-12"></a>\n\n{crop}\n'
+    pdf = words('The scanf function reads input.')
+    crops = [('assets/ch01/page-012.png', (70.0, 80.0, 500.0, 120.0))]
+    new = '<a id="book-page-12"></a>\n\nThe scanf function reads input.\n'
+    v = wording.check(page, new, pdf, 0.48, crops=crops)
+    assert v.ok, v.reasons
+    # A box that misses those words does not excuse adding them.
+    missed = [('assets/ch01/page-012.png', (70.0, 200.0, 500.0, 240.0))]
+    v = wording.check(page, new, pdf, 0.48, crops=missed)
+    assert not v.ok and v.reasons[0].startswith('characters added')
+
+
 def test_page_markdown_finds_one_page():
     md = ('# T\n\n<a id="book-page-1"></a>\n<!-- source: x.pdf | chapter-pdf-page: 1 | full-pdf-page: 5 | book-page: 1 -->\n'
           '\nOne.\n\n<a id="book-page-2"></a>\n<!-- source: x.pdf | chapter-pdf-page: 2 | full-pdf-page: 6 | book-page: 2 -->\n'

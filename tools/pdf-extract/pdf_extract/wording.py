@@ -30,11 +30,15 @@ from . import mdscore
 FIGURE = re.compile(r'^FIGURE:\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$', re.M)
 KEEP = re.compile(r'^(?:<a id=.*|<!--.*)$', re.M)
 IMAGE = re.compile(r'!\[[^\]]*\]\([^)]*\)')
+#: An uncaptioned crop the extractor made of a box. Its prose may replace it.
+UNCATEGORIZED_CROP = re.compile(r'^!\[Figure on page \d+\]\([^)]+\)$')
 AMBIG = '*_`|\\'
 
 #: A word of the PDF page: its box in points and its text.
 Word = tuple[float, float, float, float, str]
 Box = tuple[float, float, float, float]
+#: An uncaptioned figure crop: its asset path inside the book, and its box in points.
+Crop = tuple[str, Box]
 
 
 @dataclass
@@ -82,29 +86,70 @@ def inner_spacing(line: str) -> tuple[str, str]:
     return norm(stripped), stripped
 
 
-def check(old: str, new: str, words: list[Word], scale: float, spacing_free: bool = False) -> Verdict:
+def _asset(target: str) -> str:
+    """`../assets/ch01/page.png` → `assets/ch01/page.png`."""
+    path = target.replace('\\', '/')
+    while path.startswith('../') or path.startswith('./'):
+        path = path[3:] if path.startswith('../') else path[2:]
+    return path.lstrip('/')
+
+
+def _dropped_crops(old: str, new: str) -> tuple[str | None, list[str]]:
+    """Image links may only lose uncaptioned figure crops. Returns an error, or the asset
+    paths that were dropped."""
+    old_images, new_images = Counter(IMAGE.findall(old)), Counter(IMAGE.findall(new))
+    if new_images - old_images:
+        return 'image links changed', []
+    dropped = list((old_images - new_images).elements())
+    if any(UNCATEGORIZED_CROP.match(img) is None for img in dropped):
+        return 'image links changed', []
+    paths = []
+    for img in dropped:
+        target = re.search(r'\(([^)\s]+)', img)
+        if target:
+            paths.append(_asset(target.group(1)))
+    return None, paths
+
+
+def _in_box(word: Word, box: Box) -> bool:
+    x0, y0, x1, y1 = box
+    return x0 <= (word[0] + word[2]) / 2 <= x1 and y0 <= (word[1] + word[3]) / 2 <= y1
+
+
+def check(old: str, new: str, words: list[Word], scale: float, spacing_free: bool = False,
+          crops: list[Crop] | None = None) -> Verdict:
     """Whether `new` may replace `old`, the extracted Markdown of a page whose words the PDF
     gives. `scale` is points per pixel of the page image the agent saw. `spacing_free` lets code
-    lines change their inner spacing (the page's code grid was flagged)."""
+    lines change their inner spacing (the page's code grid was flagged). `crops` are uncaptioned
+    figure crops on the page: dropping one may put the PDF's own text from that box in its place."""
     v = Verdict(ok=True, changed=new.strip() != old.strip())
     if KEEP.findall(old) != KEEP.findall(new):
         v.reasons.append('anchor or page lines changed')
-    if IMAGE.findall(old) != IMAGE.findall(new):
-        v.reasons.append('image links changed')
+    image_error, dropped = _dropped_crops(old, new)
+    if image_error:
+        v.reasons.append(image_error)
 
     allowed: Counter[str] = Counter()
     for m in FIGURE.finditer(new):
         x0, y0, x1, y1 = (int(g) * scale for g in m.groups())
         v.figures.append((x0, y0, x1, y1))
-        for a, b, c, d, t in words:
-            if x0 <= (a + c) / 2 <= x1 and y0 <= (b + d) / 2 <= y1:
-                allowed.update(norm(t))
+        for word in words:
+            if _in_box(word, (x0, y0, x1, y1)):
+                allowed.update(norm(word[4]))
+    rescued: Counter[str] = Counter()
+    for path, box in crops or []:
+        if path not in dropped and not any(path.endswith(p) or p.endswith(path) for p in dropped):
+            continue
+        for word in words:
+            if _in_box(word, box):
+                rescued.update(norm(word[4]))
     body = FIGURE.sub('', new)
 
     po, pn = pieces(old), pieces(body)
     so, sn = (re.sub(r'(?<=\w)-(?=\w)', '', ''.join(x)) for x in (po, pn))
     if so != sn:
         missing, extra = Counter(so) - Counter(sn), Counter(sn) - Counter(so)
+        extra -= rescued
         if extra:
             v.reasons.append(f"characters added: {''.join(sorted(extra.elements()))[:40]!r}")
         if missing - allowed:
