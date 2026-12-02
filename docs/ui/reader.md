@@ -70,26 +70,23 @@ of its section.
 
 Opened (the rule turns solid, the row sits on the surface colour): the note,
 a warning line if the passage changed, its outside sources as links, then
-the explorer, if it has one, with one sentence saying what to do above it.
-Book refs in the note open the citation sheet. Asides start collapsed; one
-opened stays open while you move between sections, and a reload closes them.
+the built explorer it mounts, if any. Under them, a quiet row: **Open the
+chat** (when it was pinned from one) and **Remove**, which asks first; an
+explorer it mounted stays in the Library. Book refs in the note open the
+citation sheet. Asides start collapsed; one opened stays open while you move
+between sections, and a reload closes them. One just pinned from chat opens
+when you follow it to the Reader.
 
 ## Explorers
 
-An aside's explorer runs in place, starting from the aside's preset (the passage's values; the
-controls still move): a bordered box on the surface colour with its
-controls (labelled choices of pressed buttons, Back and Next for
-walkthroughs, sliders, plain checkboxes), its diagram, a caption on a soft
-fill that says what it shows now and a muted note on where its numbers come
-from. It loads when the aside opens, with a "Loading the explorer…" line
-first; if it fails, or the catalog has no explorer of that name, one danger
-line replaces it and the aside's text still reads. Explorers lay out by
-their own width (container queries), so a rail or panel beside the Reader
-stacks them like a phone does; the 3D disk stacks its view above its
-controls whenever it has less than 880px. On a Reader pane 1400px or wider,
-an aside with an explorer runs into the empty column right of the text, up
-to 1120px in all, while its words keep the measure. Controls are 40px tall on
-touch. Their state isn't saved.
+An aside's explorer is the same sandboxed frame as in [chat](chat.md#explorers):
+its title, the explorer as tall as its content, the caption and its cited
+refs. It follows a theme switch and keeps its control positions, saved to the
+explorer, so the chat and the Reader start from the same state. It loads when
+the aside opens; if it can't, one line says so and the note still reads. On a
+Reader pane 1400px or wider, an aside with an explorer runs into the empty
+column right of the text, up to 1120px in all, while its words keep the
+measure.
 
 ## Citations
 

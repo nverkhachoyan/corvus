@@ -17,8 +17,8 @@ that previews the cited lines on hover and opens them in the rail on click. A
 bare `#L43` or `#L27-47` after a full ref is read as that file's lines and
 gets a chip too.
 
-Hovering an assistant message reveals Copy, Quiz on cited refs, and
-Regenerate actions, followed by the name of the model that produced it
+Hovering an assistant message reveals Copy, Quiz on cited refs, **Pin** (when
+it cites a book passage) and Regenerate actions, followed by the name of the model that produced it
 (`Opus 5.5 · high`); on touch screens that row is always shown, muted.
 
 Tool calls show as one muted line each (`→ search "load_buf"`), collapsed into
@@ -51,6 +51,15 @@ reloading. Controls inside keep their positions across a reload.
   it is never sent without the learner tapping send.
 - Explorers far from the viewport are unloaded and keep their height, so the
   scroll doesn't jump.
+- A saved explorer that cites a book passage has a quiet **Pin to book** link
+  under its cites, and a "Pinned under 01-disks.md" link for each place it is
+  pinned, which opens that passage in the Reader with the aside open.
+
+**Pin to book** (from an answer or an explorer) opens a small dialog: the
+cited passage (a choice when it cites several), an editable title (the
+explorer's, or the answer's opening sentence), then **Pin**. Once pinned it
+says where and offers **Open in Reader**. The answer's text, or the
+explorer's caption, becomes the aside's note.
 
 When a turn saves a quiz or deck, the answer shows a link row to it (kind
 icon, title, "Take quiz" or "Study"), and it appears at the top of the

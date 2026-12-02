@@ -44,7 +44,7 @@ No queue, no worker process, no separate packages until a second consumer exists
 | `book-flags.ts` | a PDF book's flags, a person's fixes (overrides), agent edits             |
 | `book-agent.ts` | the agent pass over a PDF extraction, asking it about one block           |
 | `ingest.ts`     | PDF jobs from the web: one-at-a-time runner, adding, re-extract           |
-| `asides.ts`     | `corvus aside add\|list\|remove`: checking, storing, staleness            |
+| `asides.ts`     | asides: checking, pinning one or a batch, staleness                       |
 | `explorers.ts`  | built explorers: static checks, storage, render reports                   |
 | `evals/`        | `corvus eval`, the eval runner                                            |
 | `http/`         | routes, SSE streaming, serving the web build                              |
@@ -124,31 +124,28 @@ interface Source {
   Each hangs from one block with a scope (paragraph, section or chapter), a
   kind (`explain`, or `update`: newer than the book), a title, a short
   Markdown note, its book citations stored with each block's text hash (its
-  own block first), outside sources by URL, an optional explorer mount (a
-  catalog name, a preset and one sentence), and when and by whom it was
-  written. `corvus aside add <book> <file.yaml>` adds a batch at the
-  learner's request, checking every entry before writing any: the block
-  exists (and heads a section or chapter for those scopes), every ref
-  resolves, and the explorer and preset pass `checkExplorerPreset`. On read,
-  an aside is **stale** when a block it cites has a new hash or is gone; one
-  whose own block is gone shows at the top of the section it was written in.
-  The files they're added from are kept in the study repo, per book
-  (`corvus-asides/<book>/chNN.yaml`). Removing a book removes its asides.
-- **Explorers** are the
-  interactive pieces an aside mounts. The catalog, `@corvus/shared/explorers`
-  (`packages/shared/src/explorers.ts`), names each one with what it teaches,
-  its topics and the parameters a preset may set (a fixed set of values and a
-  default each); it is plain data, so the server checks aside mounts against
-  it. The web app maps each name to a lazily loaded component in
-  `features/explorers/` (grouped by topic: `disk/`, `storage/`,
-  `filesystem/`, `kernel/`, `stat/`, `mode/`), built on a small kit
-  (`kit/`: `Frame`, `Caption`, `Hint`, `Segmented`, `StepButtons`,
-  `RangeField`, `InlineCode`, lookup helpers), and mounts it with
-  `ExplorerMount`, which starts it from the preset and keeps a failure or an
-  unknown name to one line. A new explorer is a component plus a catalog
-  entry; the type checker requires one for every name. These are _catalog_
-  explorers; the agent's _built_ explorers in chat are under
-  [Built explorers](#built-explorers).
+  own block first), outside sources by URL, an optional built explorer it
+  mounts (`explorer_id`, set to null when the explorer is deleted), the chat
+  it was pinned from (`source_thread_id`), and when and by whom it was
+  written. They are added only at the learner's request, in three ways:
+  - **Pin from the web:** `POST /api/notebooks/:nb/books/:id/asides` with
+    `at` (a block id, or a ref into the book: a line ref pins to the block
+    holding its first line, a whole file to its first block), title, note,
+    kind and optional `explorerId` and `sourceThreadId`;
+    `DELETE /api/asides/:id` removes one.
+  - **`pin_aside`**, the agent's tool, takes the same fields and records the
+    turn's thread.
+  - **`corvus aside add <book> <file.yaml>`** adds a batch of text asides
+    (kept in the study repo as `corvus-asides/<book>/chNN.yaml`);
+    `aside list` and `aside remove` round it out.
+
+  `createAside` and `addAsides` check every entry before writing any: the
+  block exists (and heads a section or chapter for those scopes), every ref
+  in the note resolves, and the explorer and chat belong to the book's
+  notebook. On read (`GET …/asides?chapter=`), an aside is **stale** when a
+  block it cites has a new hash or is gone; one whose own block is gone shows
+  at the top of the section it was written in. Removing a book removes its
+  asides.
 - **Path safety** is enforced once, in `sources/`: refs resolve inside the
   root, `..` is rejected, and symlinks that leave the root are not followed.
 - **Filtering:** `.gitignore`, plus per-source include/ignore globs and a
@@ -308,6 +305,7 @@ write only to Corvus's store.
 | `recent_changes(source?, since?)`         | commits (message + file stats) and uncommitted files            |
 | `save_quiz`, `save_flashcards`            | validates and stores an artifact with provenance                |
 | `render_explorer`                         | checks and stores a built explorer, waits for its render report |
+| `pin_aside`                               | pins a note (and a built explorer) under a book block            |
 
 **MCP server:** `corvus mcp` serves the tools over stdio. On start it runs a
 catch-up index and watches all sources, so a CLI session always sees current
@@ -335,8 +333,16 @@ The agent answers with an interactive page it writes on the spot, called with
   nothing is stored.
 - **Storage:** an `explorers` row per call (HTML, caption, cites and
   provenance, the kit version, `replaces`, the last saved state, the first
-  render report), keyed by notebook and thread. Not an artifact; it stays in
-  chat. API: `GET /api/explorers/:id`, `PUT /api/explorers/:id/state` (≤ 16 KB).
+  render report), keyed by notebook and thread. Not an artifact, but listed
+  in the Library and pinnable onto a book as an [aside](#sources-and-refs).
+  API: `GET /api/explorers/:id`, `PUT /api/explorers/:id/state` (≤ 16 KB),
+  `DELETE /api/explorers/:id`, and `GET /api/notebooks/:nb/explorers` (newest
+  first with where each is pinned, leaving out one whose render failed or
+  that a later one replaces, unless an aside mounts it).
+- **One frame everywhere:** `features/explorer/ExplorerFrame.tsx` mounts an
+  explorer in chat from its tool call (`AnswerBody`) and anywhere else from
+  its id (`SavedExplorer`: a Reader aside, the Library's dialog), with the
+  same sandbox, theme following and saved state.
 - **Self-repair inside the tool call:** the chat turn sets `CORVUS_VIEWER=web`
   and `CORVUS_TURN_STARTED_AT` for `corvus mcp`, and keeps `tool_call id →
   sha256(html)` while it runs. The browser mounts the explorer from the
@@ -363,7 +369,7 @@ The agent answers with an interactive page it writes on the spot, called with
   label, and `<b>`/`<strong>` are 600; v3: in a label made a column, a span or
   div and the slider span the label, so a name/value row spreads out).
 - **Sandbox:** `<iframe sandbox="allow-scripts" srcdoc>` without
-  `allow-same-origin`. `wrap()` (`features/chat/explorer/explorerFrame.logic.ts`)
+  `allow-same-origin`. `wrap()` (`features/explorer/explorerFrame.logic.ts`)
   puts a CSP (`default-src 'none'`, scripts, styles and fonts from the kit
   only, `connect-src 'none'`), the import map, the live theme tokens and a
   bootstrap ahead of the agent's HTML. The frame's `Origin: null` writes are
@@ -451,7 +457,7 @@ artifacts   id, notebook_id, kind, title, scope_json, payload_json, model, creat
 provenance  artifact_id, source_id, path, version
 attempts    id, artifact_id, answers_json, score, created_at
 asides      id, notebook_id, book_id, block_id, scope, kind, title, body, cites_json,
-            outside_json, explorer_json, created_at, created_by
+            outside_json, explorer_id, source_thread_id, created_at, created_by
 book_flags  id, book_id, chapter, block_id, block_hash, kind, reason, pdf_page, image,
             status (open | accepted | fixed), created_at, resolved_at
 book_overrides  id, book_id, chapter, block_id, pdf_page, old_text, new_text, created_at
@@ -489,11 +495,11 @@ the rail in place of the tree, and a right panel holds the **Library**. See
     shortcut listener (`useShortcuts.ts`, `shortcuts.logic.ts`).
   - `api/` — `client.ts`, `sse.ts`, key factory (`keys.ts`), and TanStack Query
     hooks per resource (`notebooks.ts`, `status.ts`, `threads.ts`, `artifacts.ts`, `files.ts`,
-    `search.ts`, `sources.ts`, `books.ts`).
+    `search.ts`, `sources.ts`, `books.ts`, `explorers.ts`, `ingest.ts`).
   - `state/` — small zustand stores for UI state (`layout.ts`, `dialogs.ts`,
     `confirm.ts`, `draft.ts`, `asides.ts`, `flags.ts`) and `route.ts`, the typed adapter over the router.
   - `features/` — one folder per domain (`home/`, `chat/`, `threads/`, `files/`,
-    `library/`, `review/`, `reader/`, `pdf/`, `explorers/`, `sources/`, `palette/`), each holding its
+    `library/`, `review/`, `reader/`, `pdf/`, `explorer/`, `sources/`, `palette/`), each holding its
     components, hooks, co-located CSS, and pure `*.logic.ts` modules.
   - `ui/` — shared primitives (`Markdown`, `HighlightedCode`, `Hint`,
     `StateLine`, `ConfirmDialog`, `ThemeSwitch`).
