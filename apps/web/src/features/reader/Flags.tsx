@@ -30,10 +30,7 @@ export function PageSheet({
         if (!open) onClose()
       }}
     >
-      <DialogContent
-        showCloseButton={false}
-        className="page-sheet max-w-none gap-0 p-0 sm:max-w-none"
-      >
+      <DialogContent showCloseButton={false} className="page-sheet gap-0 p-0">
         {page !== null && (
           <>
             <div className="fix-sheet-head">
@@ -100,10 +97,7 @@ export function FixSheet({
         if (!open) close()
       }}
     >
-      <DialogContent
-        showCloseButton={false}
-        className="fix-sheet max-w-none gap-0 p-0 sm:max-w-none"
-      >
+      <DialogContent showCloseButton={false} className="fix-sheet gap-0 p-0">
         {block !== null && (
           // Keyed by block, so each block starts from its own text.
           <FixBody

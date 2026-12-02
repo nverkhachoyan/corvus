@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { useAnnotations } from '../../api/annotations.ts'
 import { useAsides, useBookFlags, useBookProgress, useSaveProgress } from '../../api/books.ts'
 import { useFile } from '../../api/files.ts'
@@ -267,9 +268,9 @@ export function BookSection({
           </header>
 
           <div className="reader-actions">
-            <button
+            <Button
               type="button"
-              className="btn btn--ghost"
+              variant="ghost"
               onClick={() =>
                 sendToChat('', {
                   send: false,
@@ -279,23 +280,15 @@ export function BookSection({
             >
               <MessageSquare size={15} aria-hidden="true" />
               <span>Ask</span>
-            </button>
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => openGenerate('quiz', ref)}
-            >
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => openGenerate('quiz', ref)}>
               <ListChecks size={15} aria-hidden="true" />
               <span>Quiz</span>
-            </button>
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => openGenerate('flashcards', ref)}
-            >
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => openGenerate('flashcards', ref)}>
               <Layers size={15} aria-hidden="true" />
               <span>Cards</span>
-            </button>
+            </Button>
             <SectionMenu
               noteCount={noteCount}
               showNotes={showNotes}
@@ -376,7 +369,7 @@ export function BookSection({
       <nav className="reader-bar" aria-label="Section navigation">
         {prev ? (
           <a
-            className="btn btn--ghost btn--icon"
+            className={buttonVariants({ variant: 'ghost', size: 'icon' })}
             href={sectionHref(prev.file)}
             aria-label={`Previous: ${prev.title}`}
           >
@@ -390,7 +383,7 @@ export function BookSection({
         </a>
         {next ? (
           <a
-            className="btn btn--ghost btn--icon"
+            className={buttonVariants({ variant: 'ghost', size: 'icon' })}
             href={sectionHref(next.file)}
             aria-label={`Next: ${next.title}`}
           >

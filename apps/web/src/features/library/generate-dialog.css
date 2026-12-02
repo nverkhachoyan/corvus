@@ -149,7 +149,7 @@
       top: auto;
       bottom: 0;
       left: 0;
-      transform: none;
+      translate: none;
       width: 100%;
       max-height: calc(100dvh - 32px);
       border-radius: var(--radius-xl) var(--radius-xl) 0 0;
@@ -179,7 +179,7 @@
       padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
     }
 
-    .gen-dialog-foot .btn {
+    .gen-dialog-foot [data-slot="button"] {
       flex: 1;
       height: 48px;
       font-size: var(--text-lg);

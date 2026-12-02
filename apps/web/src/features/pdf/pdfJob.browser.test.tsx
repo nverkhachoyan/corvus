@@ -133,7 +133,8 @@ describe('A book from a PDF (ADR-0018)', () => {
       .element(screen.getByRole('textbox', { name: 'Title' }))
       .toHaveValue('The Metamorphosis')
     await screen.getByRole('textbox', { name: 'Author' }).fill('Franz Kafka')
-    await screen.getByRole('combobox', { name: 'Notebook' }).selectOptions('A new notebook…')
+    await screen.getByRole('combobox', { name: 'Notebook' }).click()
+    await screen.getByRole('option', { name: 'A new notebook…' }).click()
     await screen.getByRole('textbox', { name: 'New notebook’s name' }).fill('Held out')
     await screen.getByRole('button', { name: 'Advanced' }).click()
     await expect

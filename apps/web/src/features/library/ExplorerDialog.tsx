@@ -43,10 +43,7 @@ export function ExplorerDialog({
         if (!open) onClose()
       }}
     >
-      <DialogContent
-        showCloseButton={false}
-        className="gen-dialog explorer-dialog max-w-none gap-0 p-0 sm:max-w-none"
-      >
+      <DialogContent showCloseButton={false} className="gen-dialog explorer-dialog gap-0 p-0">
         <div className="gen-dialog-form">
           <header className="gen-dialog-head">
             <DialogTitle className="gen-dialog-title">{summary?.title ?? 'Explorer'}</DialogTitle>

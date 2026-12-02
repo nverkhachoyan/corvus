@@ -35,6 +35,7 @@
   .page-sheet {
     position: fixed;
     inset: 4vh 4vw;
+    translate: none;
     z-index: 50;
     display: flex;
     flex-direction: column;
@@ -73,6 +74,7 @@
   .fix-sheet {
     position: fixed;
     inset: 4vh 4vw;
+    translate: none;
     z-index: 50;
     display: flex;
     flex-direction: column;
@@ -269,7 +271,7 @@
   }
 
   @media (max-width: 820px) {
-    .fix-sheet-actions .btn {
+    .fix-sheet-actions [data-slot="button"] {
       flex: 1;
       min-height: 44px;
     }

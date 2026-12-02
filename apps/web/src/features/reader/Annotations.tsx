@@ -1,6 +1,9 @@
 import './annotation.css'
 import type { AnnotationDto } from '@corvus/shared'
 import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import {
   useCreateAnnotation,
   useDeleteAnnotation,
@@ -211,8 +214,8 @@ export function AnnotationEditor({
             #{tag}
           </button>
         ))}
-        <input
-          className="input annotation-typed"
+        <Input
+          className="annotation-typed h-7 w-auto"
           aria-label="Add a tag"
           placeholder="Add a tag"
           value={typed}
@@ -229,9 +232,9 @@ export function AnnotationEditor({
       <label className="sr-only" htmlFor={noteId}>
         Note
       </label>
-      <textarea
+      <Textarea
         id={noteId}
-        className="input annotation-note-input"
+        className="annotation-note-input"
         placeholder="A note, if you like (Markdown)"
         rows={2}
         maxLength={4000}
@@ -245,21 +248,22 @@ export function AnnotationEditor({
       )}
       <div className="annotation-editor-actions">
         {existing && (
-          <button
+          <Button
             type="button"
-            className="btn btn--ghost annotation-remove"
+            variant="ghost"
+            className="annotation-remove"
             disabled={busy}
             onClick={() => void removeMark()}
           >
             Remove
-          </button>
+          </Button>
         )}
-        <button type="button" className="btn btn--ghost" onClick={onClose}>
+        <Button type="button" variant="ghost" onClick={onClose}>
           Cancel
-        </button>
-        <button type="submit" className="btn btn--primary" disabled={busy}>
+        </Button>
+        <Button type="submit" disabled={busy}>
           Save
-        </button>
+        </Button>
       </div>
     </form>
   )

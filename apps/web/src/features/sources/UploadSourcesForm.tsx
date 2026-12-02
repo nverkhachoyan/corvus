@@ -1,6 +1,8 @@
 import './upload-sources-form.css'
 import { FileText, FileUp, X } from 'lucide-react'
 import { type DragEvent, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { useUploadSource } from '../../api/sources.ts'
 import { useStatus } from '../../api/status.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
@@ -215,12 +217,12 @@ export function UploadSourcesForm({ onAdded, onCancel, className, head }: Upload
       </div>
 
       <div className="source-form-actions">
-        <button type="button" className="btn btn--ghost" disabled={submitting} onClick={onCancel}>
+        <Button type="button" variant="ghost" disabled={submitting} onClick={onCancel}>
           Cancel
-        </button>
-        <button type="submit" className="btn btn--primary" disabled={submitting || count === 0}>
+        </Button>
+        <Button type="submit" disabled={submitting || count === 0}>
           {submitLabel}
-        </button>
+        </Button>
       </div>
     </form>
   )
@@ -256,22 +258,24 @@ function UploadRow({
       <span className="upload-row-meta tabular">
         {status === 'uploading' ? 'Adding…' : formatBytes(file.size)}
       </span>
-      <button
+      <Button
         type="button"
-        className="btn btn--ghost btn--icon upload-row-remove"
+        variant="ghost"
+        size="icon-sm"
+        className="upload-row-remove"
         aria-label={`Remove ${name}`}
         disabled={disabled}
         onClick={onRemove}
       >
         <X size={14} aria-hidden="true" />
-      </button>
+      </Button>
       {rejected === null && (
         <label className="upload-row-id" htmlFor={inputId}>
           <span className="upload-row-id-label">ID</span>
-          <input
+          <Input
             id={inputId}
             type="text"
-            className="input mono"
+            className="mono h-7 md:text-sm"
             autoComplete="off"
             autoCapitalize="off"
             autoCorrect="off"

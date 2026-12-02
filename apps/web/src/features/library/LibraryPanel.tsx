@@ -1,5 +1,6 @@
 import type { ArtifactKind, ArtifactSummaryDto, ExplorerSummaryDto } from '@corvus/shared'
 import { Layers, ListChecks, Plus, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { describeScope, formatScore, KIND_LABEL } from '../../lib/artifacts.ts'
 import { formatShortAge } from '../../lib/time.ts'
 import { Hint } from '../../ui/Hint.tsx'
@@ -75,14 +76,16 @@ function ArtifactRow({
         </span>
       </button>
       <Hint label="Delete" side="left">
-        <button
+        <Button
           type="button"
-          className="btn btn--ghost btn--icon btn--danger-hover lib-row-delete"
+          variant="ghost-destructive"
+          size="icon-sm"
+          className="lib-row-delete"
           aria-label={`Delete ${artifact.title}`}
           onClick={() => onDelete(artifact)}
         >
           <Trash2 size={13} aria-hidden="true" />
-        </button>
+        </Button>
       </Hint>
     </li>
   )
@@ -124,14 +127,16 @@ function ExplorerRow({
         </span>
       </button>
       <Hint label="Delete" side="left">
-        <button
+        <Button
           type="button"
-          className="btn btn--ghost btn--icon btn--danger-hover lib-row-delete"
+          variant="ghost-destructive"
+          size="icon-sm"
+          className="lib-row-delete"
           aria-label={`Delete ${explorer.title}`}
           onClick={() => onDelete(explorer)}
         >
           <Trash2 size={13} aria-hidden="true" />
-        </button>
+        </Button>
       </Hint>
     </li>
   )
@@ -156,17 +161,18 @@ export function LibraryPanel({
     <div className="library-panel">
       <div className="lib-tools">
         {TOOLS.map(({ kind, label }) => (
-          <button
+          <Button
             key={kind}
             type="button"
-            className="btn lib-new"
+            variant="outline"
+            className="lib-new"
             aria-haspopup="dialog"
             aria-label={`New ${label.toLowerCase()}`}
             onClick={() => onOpenTool(kind)}
           >
             <Plus size={14} aria-hidden="true" />
             <span>{label}</span>
-          </button>
+          </Button>
         ))}
       </div>
       <div className="library-panel-scroll">

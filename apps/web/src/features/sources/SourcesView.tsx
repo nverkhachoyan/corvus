@@ -2,6 +2,8 @@ import './sources.css'
 import type { IndexResultDto, SourceDto } from '@corvus/shared'
 import { FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { useReindexSource, useRemoveSource } from '../../api/sources.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
@@ -73,15 +75,14 @@ export function SourcesView() {
       <div className="sources-inner">
         <div className="sources-header">
           <h1 className="sources-title">Sources</h1>
-          <button
+          <Button
             type="button"
-            className="btn btn--primary"
             aria-expanded={formOpen}
             onClick={() => setFormOpen((prev) => !prev)}
           >
             <Plus size={14} aria-hidden="true" />
             <span>Add source</span>
-          </button>
+          </Button>
         </div>
 
         {formOpen && (
@@ -144,19 +145,19 @@ export function SourcesView() {
                         <td className="mono cell-id">
                           <span className="cell-id-wrap">
                             <span>{source.id}</span>
-                            <span className="kind-tag">
+                            <Badge variant="outline" className="font-sans text-muted-foreground">
                               {source.kind === 'file' ? 'uploaded' : source.kind}
-                            </span>
+                            </Badge>
                           </span>
                         </td>
                         <td className="mono cell-path" title={source.rootPath}>
                           {source.kind === 'file' ? (
                             <>
-                              <span className="text-muted">Copy of </span>
+                              <span className="text-muted-foreground">Copy of </span>
                               {source.file?.path ?? 'a missing file'}
                             </>
                           ) : source.kind === 'book' ? (
-                            <span className="text-muted">Kept by Corvus</span>
+                            <span className="text-muted-foreground">Kept by Corvus</span>
                           ) : (
                             source.rootPath
                           )}
@@ -169,19 +170,22 @@ export function SourcesView() {
                             <>
                               <span>{source.git.branch ?? 'detached'}</span>
                               {source.git.head && (
-                                <span className="text-muted"> · {source.git.head.slice(0, 7)}</span>
+                                <span className="text-muted-foreground">
+                                  {' '}
+                                  · {source.git.head.slice(0, 7)}
+                                </span>
                               )}
                               {source.git.uncommitted > 0 && (
                                 <span className="git-dirty"> · ±{source.git.uncommitted}</span>
                               )}
                             </>
                           ) : (
-                            <span className="text-muted">—</span>
+                            <span className="text-muted-foreground">—</span>
                           )}
                         </td>
                         <td className="tabular cell-index">
                           {source.files === 1 ? '1 file' : `${source.files} files`}{' '}
-                          <span className="text-muted">
+                          <span className="text-muted-foreground">
                             · {source.chunks === 1 ? '1 chunk' : `${source.chunks} chunks`}
                           </span>
                         </td>
@@ -199,7 +203,7 @@ export function SourcesView() {
                         >
                           {source.kind === 'file' || source.kind === 'book' ? (
                             <span
-                              className="text-muted"
+                              className="text-muted-foreground"
                               title={
                                 source.kind === 'book'
                                   ? 'A book changes only when Corvus writes it'
@@ -225,20 +229,24 @@ export function SourcesView() {
                         <td className="col-actions">
                           <div className="row-actions">
                             <Hint label="Browse" side="top">
-                              <button
+                              <Button
                                 type="button"
-                                className="btn btn--ghost btn--sm row-action"
+                                variant="ghost"
+                                size="sm"
+                                className="row-action"
                                 onClick={() => openFileBrowser(`${source.id}:`)}
                                 aria-label={`Browse ${source.id} files`}
                               >
                                 <FolderOpen size={13} aria-hidden="true" />
                                 <span className="row-action-label">Browse</span>
-                              </button>
+                              </Button>
                             </Hint>
                             <Hint label="Re-index" side="top">
-                              <button
+                              <Button
                                 type="button"
-                                className="btn btn--ghost btn--sm row-action"
+                                variant="ghost"
+                                size="sm"
+                                className="row-action"
                                 disabled={isBusy}
                                 aria-busy={busyAction === 'reindex'}
                                 aria-label={`Re-index ${source.id}`}
@@ -252,12 +260,14 @@ export function SourcesView() {
                                 <span className="row-action-label">
                                   {busyAction === 'reindex' ? 'Re-indexing…' : 'Re-index'}
                                 </span>
-                              </button>
+                              </Button>
                             </Hint>
                             <Hint label="Remove" side="top">
-                              <button
+                              <Button
                                 type="button"
-                                className="btn btn--ghost btn--sm row-action btn--danger-hover"
+                                variant="ghost-destructive"
+                                size="sm"
+                                className="row-action"
                                 disabled={isBusy}
                                 aria-busy={busyAction === 'remove'}
                                 onClick={() => void handleRemove(source.id, source.kind)}
@@ -267,7 +277,7 @@ export function SourcesView() {
                                 <span className="row-action-label">
                                   {busyAction === 'remove' ? 'Removing…' : 'Remove'}
                                 </span>
-                              </button>
+                              </Button>
                             </Hint>
                           </div>
                         </td>

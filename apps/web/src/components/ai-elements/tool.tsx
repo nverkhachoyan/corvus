@@ -56,7 +56,7 @@ export function ToolHeader({ title, state, className }: ToolHeaderProps) {
   return (
     <CollapsibleTrigger
       className={cn(
-        'group/tool flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-muted/60',
+        'group/tool flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-muted/60',
         className,
       )}
     >
@@ -87,7 +87,7 @@ export function ToolContent({ className, ...props }: ToolContentProps) {
   return (
     <CollapsibleContent
       data-slot="tool-content"
-      className={cn('border-t border-border px-3 py-2 text-xs', className)}
+      className={cn('border-t border-border px-3 py-2 text-sm', className)}
       {...props}
     />
   )

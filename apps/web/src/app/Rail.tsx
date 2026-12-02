@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react'
 import type { HTMLAttributes } from 'react'
+import { Button } from '@/components/ui/button'
 import { UNREACHABLE } from '../api/client.ts'
 import { stripRefRange } from '../api/files.ts'
 import { useNotebook } from '../api/notebooks.ts'
@@ -102,26 +103,28 @@ export function Rail({ railDrawerMode, railState, resizeHandleProps, resizing }:
         </Hint>
         <div className="rail-brand-actions">
           {railDrawerMode ? (
-            <button
+            <Button
               ref={(el) => registerLayoutFocusTarget('railClose', el)}
               type="button"
-              className="btn btn--ghost btn--icon"
+              variant="ghost"
+              size="icon-sm"
               aria-label="Close navigation"
               onClick={() => closeRail(true)}
             >
               <X size={16} aria-hidden="true" />
-            </button>
+            </Button>
           ) : (
             <Hint label="Hide sidebar" side="bottom">
-              <button
+              <Button
                 ref={(el) => registerLayoutFocusTarget('railHide', el)}
                 type="button"
-                className="btn btn--ghost btn--icon"
+                variant="ghost"
+                size="icon-sm"
                 aria-label="Hide sidebar"
                 onClick={() => collapseRail(true, true)}
               >
                 <PanelLeftClose size={16} aria-hidden="true" />
-              </button>
+              </Button>
             </Hint>
           )}
         </div>
@@ -156,14 +159,15 @@ export function Rail({ railDrawerMode, railState, resizeHandleProps, resizing }:
               </Hint>
             )}
             <Hint label="Expand" side="bottom" align="end">
-              <button
+              <Button
                 type="button"
-                className="btn btn--ghost btn--icon"
+                variant="ghost"
+                size="icon-sm"
                 aria-label="Expand file"
                 onClick={() => openFileBrowser(fileViewRef ?? fileRef)}
               >
                 <Maximize2 size={15} aria-hidden="true" />
-              </button>
+              </Button>
             </Hint>
           </div>
           <FilePanel
@@ -196,14 +200,16 @@ export function Rail({ railDrawerMode, railState, resizeHandleProps, resizing }:
               Sources
             </h2>
             <Hint label="Manage sources" side="bottom" align="end">
-              <button
+              <Button
                 type="button"
-                className="btn btn--ghost btn--icon rail-section-btn"
+                variant="ghost"
+                size="icon-sm"
+                className="rail-section-btn"
                 aria-label="Manage sources"
                 onClick={manageSources}
               >
                 <Settings2 size={14} aria-hidden="true" />
-              </button>
+              </Button>
             </Hint>
           </div>
           <div className="rail-section-body">
@@ -223,24 +229,28 @@ export function Rail({ railDrawerMode, railState, resizeHandleProps, resizing }:
         <div className="rail-footer">
           <div className="rail-footer-row">
             <Hint label="Settings" side="top" align="start">
-              <button
+              <Button
                 type="button"
-                className="btn btn--ghost btn--icon rail-settings-btn"
+                variant="ghost"
+                size="icon-sm"
+                className="rail-settings-btn"
                 aria-label="Settings"
                 onClick={() => setSettingsOpen(true)}
               >
                 <Settings size={15} aria-hidden="true" />
-              </button>
+              </Button>
             </Hint>
             <Hint label="Keyboard shortcuts (?)" side="top" align="end">
-              <button
+              <Button
                 type="button"
-                className="btn btn--ghost btn--icon rail-shortcuts-btn"
+                variant="ghost"
+                size="icon-sm"
+                className="rail-shortcuts-btn"
                 aria-label="Keyboard shortcuts"
                 onClick={() => setShortcutsOpen(true)}
               >
                 <Keyboard size={14} aria-hidden="true" />
-              </button>
+              </Button>
             </Hint>
           </div>
         </div>

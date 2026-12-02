@@ -1,6 +1,8 @@
 import './chapter-rows.css'
 import { Plus, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { ingestPageUrl } from '../../api/client.ts'
 import { addRow, type ChapterRow, pageOf, removeRow, updateRow } from './pdfJob.logic.ts'
 
@@ -32,8 +34,8 @@ export function ChapterRows({
         {rows.map((row, i) => (
           <li key={row.key} className="chapter-row">
             <div className="chapter-row-head">
-              <input
-                className="input chapter-number tabular"
+              <Input
+                className="chapter-number tabular"
                 inputMode="numeric"
                 maxLength={2}
                 aria-label={`Chapter ${i + 1} number`}
@@ -41,8 +43,8 @@ export function ChapterRows({
                 disabled={disabled || fixed}
                 onChange={(e) => onChange(updateRow(rows, row.key, { number: e.target.value }))}
               />
-              <input
-                className="input chapter-title"
+              <Input
+                className="chapter-title"
                 placeholder="Title"
                 aria-label={`Chapter ${i + 1} title`}
                 value={row.title}
@@ -51,15 +53,17 @@ export function ChapterRows({
                 onChange={(e) => onChange(updateRow(rows, row.key, { title: e.target.value }))}
               />
               {!fixed && (
-                <button
+                <Button
                   type="button"
-                  className="btn btn--ghost btn--icon chapter-remove"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="chapter-remove"
                   aria-label={`Remove chapter ${i + 1}`}
                   disabled={disabled || rows.length === 1}
                   onClick={() => onChange(removeRow(rows, row.key))}
                 >
                   <X size={15} aria-hidden="true" />
-                </button>
+                </Button>
               )}
             </div>
             <div className="chapter-pages">
@@ -86,15 +90,16 @@ export function ChapterRows({
         ))}
       </ol>
       {!fixed && (
-        <button
+        <Button
           type="button"
-          className="btn btn--ghost chapter-add"
+          variant="ghost"
+          className="chapter-add"
           disabled={disabled}
           onClick={() => onChange(addRow(rows, pageCount))}
         >
           <Plus size={14} aria-hidden="true" />
           <span>Add a chapter</span>
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -119,12 +124,14 @@ function PageField({
 }) {
   // Wait for the typing to stop before asking the server to render a page.
   const page = useSettled(pageOf(value, pageCount), 400)
+  const inputId = useId()
   return (
-    <label className="chapter-page">
+    <label className="chapter-page" htmlFor={inputId}>
       <span className="chapter-page-line">
         <span className="chapter-page-caption">{caption}</span>
-        <input
-          className="input chapter-page-input tabular"
+        <Input
+          id={inputId}
+          className="chapter-page-input tabular"
           inputMode="numeric"
           aria-label={label}
           value={value}

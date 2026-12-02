@@ -1,6 +1,8 @@
 import type { BookChapterDto, BookDto } from '@corvus/shared'
+import { cn } from 'cn'
 import { Check } from 'lucide-react'
 import { useMemo } from 'react'
+import { buttonVariants } from '@/components/ui/button'
 import { useAsides, useBookFlags, useBookProgress } from '../../api/books.ts'
 import { bookFigureUrl } from '../../api/client.ts'
 import { useFile } from '../../api/files.ts'
@@ -65,7 +67,7 @@ export function BookContents({
           <div className="reader-contents-actions">
             {(resume ?? first) && (
               <a
-                className="btn btn--primary reader-start"
+                className={cn(buttonVariants({ size: 'lg' }), 'reader-start')}
                 href={sectionHref((resume ?? first)?.file ?? '')}
               >
                 {resume ? `Continue: ${resume.title}` : 'Start reading'}

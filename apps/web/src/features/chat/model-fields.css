@@ -74,6 +74,8 @@
   }
 
   .mp-pill {
+    display: inline-flex;
+    align-items: center;
     min-height: 28px;
     padding: 0 10px;
     border: 1px solid var(--line);

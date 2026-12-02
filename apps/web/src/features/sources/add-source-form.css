@@ -194,7 +194,7 @@
   }
 
   @media (pointer: coarse) {
-    .source-form-actions .btn {
+    .source-form-actions [data-slot="button"] {
       min-height: 44px;
       padding: 0 16px;
     }

@@ -58,10 +58,7 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
         if (!next) onClose()
       }}
     >
-      <DialogContent
-        showCloseButton={false}
-        className="shortcuts-dialog max-w-none gap-0 p-0 sm:max-w-none"
-      >
+      <DialogContent showCloseButton={false} className="shortcuts-dialog gap-0 p-0">
         <header className="gen-dialog-head">
           <DialogTitle className="gen-dialog-title">Keyboard shortcuts</DialogTitle>
           <DialogClose

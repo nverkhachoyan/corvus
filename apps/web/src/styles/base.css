@@ -54,10 +54,6 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .text-muted {
-    color: var(--ink-2);
-  }
-
   /* Small sentence-case heading for a group (Today, Code & notes). No uppercase mono labels. */
   .section-label {
     margin: 0;

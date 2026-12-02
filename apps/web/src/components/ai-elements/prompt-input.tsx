@@ -56,7 +56,7 @@ export function PromptInputTextarea({
       data-slot="prompt-input-textarea"
       rows={1}
       className={cn(
-        'w-full resize-none border-0 bg-transparent px-3.5 pt-3 pb-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-60',
+        'w-full resize-none border-0 bg-transparent px-3.5 pt-3 pb-2 text-base text-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-60',
         className,
       )}
       onKeyDown={handleKeyDown}

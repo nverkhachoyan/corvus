@@ -107,7 +107,7 @@ export function AnswerBody({
   const calls = explorerCalls(events)
   const parts = splitAnswer(text, calls)
   if (parts.length === 0) {
-    return emptyText ? <p className="text-muted">{emptyText}</p> : null
+    return emptyText ? <p className="text-muted-foreground">{emptyText}</p> : null
   }
   // A text part is keyed by the explorer before it, so streaming text doesn't remount it.
   let after = 'start'

@@ -109,8 +109,10 @@
   /* Below 820px the list is a bottom sheet, so the chats sit within a thumb's reach. */
   .switcher-sheet {
     position: fixed;
+    top: auto;
     left: 0;
     right: 0;
+    width: auto;
     bottom: 0;
     z-index: 55;
     max-height: calc(100dvh - 48px);

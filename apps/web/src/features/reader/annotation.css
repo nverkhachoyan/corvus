@@ -149,8 +149,6 @@
 
   .annotation-note-input {
     resize: vertical;
-    font: inherit;
-    font-size: var(--text-md);
   }
 
   .annotation-error {

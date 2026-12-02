@@ -121,8 +121,9 @@
     padding: 0;
   }
 
-  .pdf-add .input,
-  .pdf-agent-fields .input {
+  .pdf-add [data-slot="input"],
+  .pdf-add [data-slot="select-trigger"],
+  .pdf-agent-fields [data-slot="select-trigger"] {
     max-width: 420px;
   }
 
@@ -131,14 +132,6 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
-  }
-
-  @media (pointer: coarse) {
-    .pdf-add .input,
-    .pdf-agent-fields .input {
-      min-height: 40px;
-      font-size: 16px;
-    }
   }
 
   .pdf-progress {
@@ -189,7 +182,7 @@
   }
 
   @media (max-width: 640px) {
-    .pdf-actions .btn--primary {
+    .pdf-actions [data-slot="button"] {
       flex: 1;
       justify-content: center;
     }

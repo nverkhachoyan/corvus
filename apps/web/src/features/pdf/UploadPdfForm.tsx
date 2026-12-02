@@ -3,6 +3,7 @@ import './upload-pdf-form.css'
 import { MAX_PDF_BYTES } from '@corvus/shared/ingest'
 import { BookOpen, FileUp, Trash2, X } from 'lucide-react'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { useDeleteJob, useIngestJobs, useUploadPdf } from '../../api/ingest.ts'
 import { navigate } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
@@ -102,15 +103,17 @@ export function UploadPdfForm({ onDone, onCancel, className, head }: UploadPdfFo
                 ? `${Math.round((100 * sent) / Math.max(1, file.size))}%`
                 : formatBytes(file.size)}
             </span>
-            <button
+            <Button
               type="button"
-              className="btn btn--ghost btn--icon upload-row-remove"
+              variant="ghost"
+              size="icon-sm"
+              className="upload-row-remove"
               aria-label={`Remove ${file.name}`}
               disabled={uploading}
               onClick={() => setFile(null)}
             >
               <X size={14} aria-hidden="true" />
-            </button>
+            </Button>
             {sent !== null && (
               <progress
                 className="pdf-file-progress"
@@ -155,15 +158,16 @@ export function UploadPdfForm({ onDone, onCancel, className, head }: UploadPdfFo
                       {statusLabel(job)} · {ageLabel(job.updatedAt, now)}
                     </span>
                   </button>
-                  <button
+                  <Button
                     type="button"
-                    className="btn btn--ghost btn--icon btn--danger-hover"
+                    variant="ghost-destructive"
+                    size="icon-sm"
                     aria-label={`Delete ${job.file}`}
                     disabled={remove.isPending}
                     onClick={() => remove.mutate(job.id)}
                   >
                     <Trash2 size={14} aria-hidden="true" />
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -173,16 +177,12 @@ export function UploadPdfForm({ onDone, onCancel, className, head }: UploadPdfFo
       </div>
 
       <div className="source-form-actions">
-        <button type="button" className="btn btn--ghost" disabled={uploading} onClick={onCancel}>
+        <Button type="button" variant="ghost" disabled={uploading} onClick={onCancel}>
           Cancel
-        </button>
-        <button
-          type="submit"
-          className="btn btn--primary"
-          disabled={uploading || !file || rejected !== null}
-        >
+        </Button>
+        <Button type="submit" disabled={uploading || !file || rejected !== null}>
           {uploading ? 'Uploading…' : 'Upload'}
-        </button>
+        </Button>
       </div>
     </form>
   )

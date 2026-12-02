@@ -17,13 +17,6 @@
     background: var(--surface-2);
   }
 
-  @media (pointer: coarse) {
-    .home-settings {
-      width: 44px;
-      height: 44px;
-    }
-  }
-
   .home-main {
     max-width: 680px;
     margin: 0 auto;
@@ -143,12 +136,5 @@
     align-items: center;
     gap: 2px;
     flex-shrink: 0;
-  }
-
-  @media (pointer: coarse) {
-    .home-actions .btn--icon {
-      width: 44px;
-      height: 44px;
-    }
   }
 }

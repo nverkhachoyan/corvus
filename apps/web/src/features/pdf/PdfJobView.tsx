@@ -151,13 +151,9 @@ function PdfJob({ job }: { job: IngestJobDto }) {
             <p className="pdf-help">
               {count} {count === 1 ? 'chapter' : 'chapters'} detected from outline
               {' · '}
-              <button
-                type="button"
-                className="btn btn--ghost"
-                onClick={() => setEditingChapters(true)}
-              >
+              <Button type="button" variant="ghost" onClick={() => setEditingChapters(true)}>
                 Edit chapters
-              </button>
+              </Button>
             </p>
           )}
         </section>
@@ -232,14 +228,9 @@ function PdfJob({ job }: { job: IngestJobDto }) {
               {extract.error && <StateLine error>{extract.error.message}</StateLine>}
               {stage !== 'extracted' && (
                 <div className="pdf-actions">
-                  <button
-                    type="button"
-                    className="btn btn--primary"
-                    disabled={extract.isPending}
-                    onClick={startExtract}
-                  >
+                  <Button type="button" disabled={extract.isPending} onClick={startExtract}>
                     {extract.isPending ? 'Starting…' : extractLabel}
-                  </button>
+                  </Button>
                 </div>
               )}
             </>
@@ -258,9 +249,8 @@ function PdfJob({ job }: { job: IngestJobDto }) {
                 </p>
                 {add.error && <StateLine error>{add.error.message}</StateLine>}
                 <div className="pdf-actions">
-                  <button
+                  <Button
                     type="button"
-                    className="btn btn--primary"
                     disabled={add.isPending}
                     onClick={() =>
                       add.mutate(
@@ -282,7 +272,7 @@ function PdfJob({ job }: { job: IngestJobDto }) {
                     }
                   >
                     {add.isPending ? 'Replacing…' : `Replace chapter ${target.chapter}`}
-                  </button>
+                  </Button>
                 </div>
               </>
             ) : (
@@ -308,14 +298,14 @@ function PdfJob({ job }: { job: IngestJobDto }) {
         )}
 
         <footer className="pdf-foot">
-          <button
+          <Button
             type="button"
-            className="btn btn--ghost btn--danger-hover"
+            variant="ghost-destructive"
             disabled={remove.isPending}
             onClick={() => setConfirmDelete(true)}
           >
             Delete this PDF
-          </button>
+          </Button>
           {remove.error && <StateLine error>{remove.error.message}</StateLine>}
         </footer>
       </div>

@@ -29,7 +29,7 @@ export function MessageContent({ children, className, ...props }: MessageContent
     <div
       data-slot="message-content"
       className={cn(
-        'flex max-w-full flex-col gap-2 overflow-hidden text-sm',
+        'flex max-w-full flex-col gap-2 overflow-hidden text-base',
         'group-[.is-user]:rounded-2xl group-[.is-user]:bg-secondary group-[.is-user]:px-4 group-[.is-user]:py-2.5 group-[.is-user]:text-foreground',
         'group-[.is-assistant]:w-full group-[.is-assistant]:text-foreground',
         className,

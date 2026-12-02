@@ -32,25 +32,9 @@
     text-align: center;
   }
 
-  /* 16px keeps iOS from zooming into the field. */
-  @media (pointer: coarse) {
-    .chapter-number {
-      min-height: 40px;
-      font-size: 16px;
-    }
-  }
-
   .chapter-title {
     flex: 1;
     min-width: 0;
-  }
-
-  /* 16px keeps iOS from zooming into the field. */
-  @media (pointer: coarse) {
-    .chapter-title {
-      min-height: 40px;
-      font-size: 16px;
-    }
   }
 
   .chapter-remove {
@@ -88,14 +72,6 @@
     flex: 1;
     min-width: 0;
     max-width: 6em;
-  }
-
-  /* 16px keeps iOS from zooming into the field. */
-  @media (pointer: coarse) {
-    .chapter-page-input {
-      min-height: 40px;
-      font-size: 16px;
-    }
   }
 
   /* A page's image at the size of a thumb: enough to see a chapter title or a blank page. */

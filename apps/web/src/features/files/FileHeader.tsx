@@ -10,6 +10,7 @@ import {
   WrapText,
   X,
 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import type { LineRange } from '../../lib/refs.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { formatLineRangeLabel, lineRangeCount } from './lineSelection.logic.ts'
@@ -108,40 +109,44 @@ export function FileHeader({
         {!isDir && (
           <div className="file-panel-actions">
             <Hint label="Ask about these lines in chat" side="bottom">
-              <button
+              <Button
                 type="button"
-                className="btn btn--ghost btn--icon"
+                variant="ghost"
+                size="icon-sm"
                 aria-label="Ask about these lines in chat"
                 onClick={() => onAskRef(effectiveRef)}
               >
                 <MessageSquarePlus size={15} aria-hidden="true" />
-              </button>
+              </Button>
             </Hint>
             <Hint label="Make a quiz on these lines" side="bottom">
-              <button
+              <Button
                 type="button"
-                className="btn btn--ghost btn--icon"
+                variant="ghost"
+                size="icon-sm"
                 aria-label="Make a quiz on these lines"
                 onClick={() => onGenerate('quiz', effectiveRef)}
               >
                 <ListChecks size={15} aria-hidden="true" />
-              </button>
+              </Button>
             </Hint>
             <Hint label="Make flashcards on these lines" side="bottom">
-              <button
+              <Button
                 type="button"
-                className="btn btn--ghost btn--icon"
+                variant="ghost"
+                size="icon-sm"
                 aria-label="Make flashcards on these lines"
                 onClick={() => onGenerate('flashcards', effectiveRef)}
               >
                 <Layers size={15} aria-hidden="true" />
-              </button>
+              </Button>
             </Hint>
             {isMarkdown && (
               <Hint label={showPreview ? 'Show Markdown source' : 'Show preview'} side="bottom">
-                <button
+                <Button
                   type="button"
-                  className="btn btn--ghost btn--icon"
+                  variant="ghost"
+                  size="icon-sm"
                   aria-label={showPreview ? 'Show Markdown source' : 'Show preview'}
                   onClick={onToggleMarkdownPreview}
                 >
@@ -150,22 +155,21 @@ export function FileHeader({
                   ) : (
                     <BookOpen size={15} aria-hidden="true" />
                   )}
-                </button>
+                </Button>
               </Hint>
             )}
             {!showPreview && (
               <Hint label={wrap ? "Don't wrap long lines" : 'Wrap long lines'} side="bottom">
-                <button
+                <Button
                   type="button"
-                  className={
-                    wrap ? 'btn btn--ghost btn--icon btn--toggled' : 'btn btn--ghost btn--icon'
-                  }
+                  variant="ghost"
+                  size="icon-sm"
                   aria-label="Wrap long lines"
                   aria-pressed={wrap}
                   onClick={onToggleWrap}
                 >
                   <WrapText size={15} aria-hidden="true" />
-                </button>
+                </Button>
               </Hint>
             )}
             <Hint
@@ -173,9 +177,10 @@ export function FileHeader({
               side="bottom"
               align="end"
             >
-              <button
+              <Button
                 type="button"
-                className="btn btn--ghost btn--icon"
+                variant="ghost"
+                size="icon-sm"
                 onClick={onCopyRef}
                 aria-label={
                   copyState === 'copied'
@@ -190,7 +195,7 @@ export function FileHeader({
                 ) : (
                   <Copy size={15} aria-hidden="true" />
                 )}
-              </button>
+              </Button>
             </Hint>
           </div>
         )}
@@ -209,14 +214,16 @@ export function FileHeader({
             </button>
           )}
           {hasSelection && (
-            <button
+            <Button
               type="button"
-              className="btn btn--ghost btn--icon file-panel-range-clear"
+              variant="ghost"
+              size="icon-sm"
+              className="file-panel-range-clear"
               aria-label="Clear line selection"
               onClick={onClearSelection}
             >
               <X size={13} aria-hidden="true" />
-            </button>
+            </Button>
           )}
         </div>
       )}

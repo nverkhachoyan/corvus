@@ -117,7 +117,7 @@ export function GenerateDialog({ tool, sourceIds, onGenerate, onClose }: Generat
       <DialogContent
         ref={popupRef}
         showCloseButton={false}
-        className="gen-dialog max-w-none gap-0 p-0 sm:max-w-none"
+        className="gen-dialog gap-0 p-0"
         // On a touch screen, focusing the text area would raise the keyboard over the choices.
         initialFocus={() =>
           window.matchMedia('(pointer: coarse)').matches ? popupRef.current : topicRef.current

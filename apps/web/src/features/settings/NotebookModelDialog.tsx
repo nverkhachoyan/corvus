@@ -47,11 +47,7 @@ export function NotebookModelDialog({
         if (!next) onClose()
       }}
     >
-      <DialogContent
-        showCloseButton={false}
-        sheet
-        className="settings-dialog max-w-none gap-0 p-0 sm:max-w-none"
-      >
+      <DialogContent showCloseButton={false} sheet className="settings-dialog gap-0 p-0">
         <header className="settings-head">
           <DialogTitle className="settings-title">Default model</DialogTitle>
           <DialogClose

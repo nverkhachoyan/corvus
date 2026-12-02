@@ -2,6 +2,13 @@ import './companion.css'
 import { Maximize2, Plus } from 'lucide-react'
 import { type ReactNode, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useBook, useBookProgress } from '../../api/books.ts'
 import { useThreads } from '../../api/threads.ts'
@@ -113,25 +120,29 @@ function CompanionChat({
   const threadId = useCompanionThread()
   const pickThread = useCompanionStore((s) => s.pickThread)
   const threads = useThreads().data ?? []
+  const threadItems = [
+    { value: '', label: 'New chat' },
+    ...threads.map((t) => ({ value: t.id, label: t.title?.trim() || 'Untitled' })),
+  ]
   return (
     <div className="companion-chat">
       <div className="companion-chat-bar">
-        <label className="sr-only" htmlFor="companion-thread">
-          Side chat
-        </label>
-        <select
-          id="companion-thread"
-          className="input input--select companion-thread"
+        <Select
+          items={threadItems}
           value={threadId ?? ''}
-          onChange={(event) => pickThread(event.target.value || null)}
+          onValueChange={(value) => pickThread(value || null)}
         >
-          <option value="">New chat</option>
-          {threads.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.title?.trim() || 'Untitled'}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger aria-label="Side chat" className="companion-thread">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false} align="start">
+            {threadItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Hint label="New chat" side="bottom">
           <Button
             type="button"

@@ -63,10 +63,7 @@ export function PinDialog({ target, onClose }: { target: PinTarget; onClose: () 
         if (!open) onClose()
       }}
     >
-      <DialogContent
-        showCloseButton={false}
-        className="gen-dialog pin-dialog max-w-none gap-0 p-0 sm:max-w-none"
-      >
+      <DialogContent showCloseButton={false} className="gen-dialog pin-dialog gap-0 p-0">
         <form className="gen-dialog-form" onSubmit={handleSubmit}>
           <header className="gen-dialog-head">
             <DialogTitle className="gen-dialog-title">Pin to book</DialogTitle>

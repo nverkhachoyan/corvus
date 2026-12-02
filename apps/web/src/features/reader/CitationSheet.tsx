@@ -33,7 +33,7 @@ export function CitationSheet({
     >
       <DialogContent
         showCloseButton={false}
-        className="citation-sheet max-w-none translate-x-0 translate-y-0 gap-0 p-0 sm:max-w-none"
+        className="citation-sheet translate-x-0 translate-y-0 gap-0 p-0"
       >
         <header className="citation-sheet-head">
           <DialogTitle className="citation-sheet-title">Cited source</DialogTitle>

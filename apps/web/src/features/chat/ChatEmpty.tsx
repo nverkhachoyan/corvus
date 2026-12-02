@@ -33,12 +33,12 @@ export function ChatEmpty({
         </p>
       )}
       {canChat && !noSources && (
-        <Suggestions className="prompt-list" aria-label="Suggested prompts">
+        <Suggestions className="prompt-list justify-start" aria-label="Suggested prompts">
           {prompts.map((text) => (
             <Suggestion
               key={text}
               suggestion={text}
-              className="prompt-chip"
+              className="min-h-9 text-base text-foreground hover:border-[var(--primary-line)] hover:bg-accent hover:text-foreground pointer-coarse:min-h-11"
               disabled={streaming}
               onClick={onSelectPrompt}
             />

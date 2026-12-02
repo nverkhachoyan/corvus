@@ -3,6 +3,8 @@ import type { NotebookDto } from '@corvus/shared'
 import { Link } from '@tanstack/react-router'
 import { Bird, Plus, Settings } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   useCreateNotebook,
   useDeleteNotebook,
@@ -99,14 +101,16 @@ export function HomeView() {
           <span>Corvus</span>
         </span>
         <Hint label="Settings" side="bottom" align="end">
-          <button
+          <Button
             type="button"
-            className="btn btn--ghost btn--icon home-settings"
+            variant="ghost"
+            size="icon-sm"
+            className="home-settings"
             aria-label="Settings"
             onClick={() => setSettingsOpen(true)}
           >
             <Settings size={16} aria-hidden="true" />
-          </button>
+          </Button>
         </Hint>
       </header>
       {settingsOpen && (
@@ -122,9 +126,9 @@ export function HomeView() {
         <div className="home-head">
           <h1 className="home-title">Notebooks</h1>
           {!creating && (
-            <button
+            <Button
               type="button"
-              className="btn btn--primary home-new"
+              className="home-new"
               onClick={() => {
                 setCreating(true)
                 setNotice(null)
@@ -132,7 +136,7 @@ export function HomeView() {
             >
               <Plus size={14} aria-hidden="true" />
               <span>New notebook</span>
-            </button>
+            </Button>
           )}
         </div>
 
@@ -141,11 +145,10 @@ export function HomeView() {
             <label className="home-create-label" htmlFor="new-notebook-name">
               Name
             </label>
-            <input
+            <Input
               id="new-notebook-name"
               // biome-ignore lint/a11y/noAutofocus: opened on purpose with New notebook
               autoFocus
-              className="input"
               value={newName}
               maxLength={80}
               placeholder="Operating systems"
@@ -158,23 +161,19 @@ export function HomeView() {
               }}
             />
             <div className="home-create-actions">
-              <button
+              <Button
                 type="button"
-                className="btn btn--ghost"
+                variant="ghost"
                 onClick={() => {
                   setCreating(false)
                   setNewName('')
                 }}
               >
                 Cancel
-              </button>
-              <button
-                type="submit"
-                className="btn btn--primary"
-                disabled={!newName.trim() || createMutation.isPending}
-              >
+              </Button>
+              <Button type="submit" disabled={!newName.trim() || createMutation.isPending}>
                 {createMutation.isPending ? 'Creating…' : 'Create'}
-              </button>
+              </Button>
             </div>
           </form>
         )}
@@ -194,10 +193,10 @@ export function HomeView() {
             {notebooks.map((notebook) => (
               <li key={notebook.id} className="home-row">
                 {renamingId === notebook.id ? (
-                  <input
+                  <Input
                     // biome-ignore lint/a11y/noAutofocus: opened on purpose with Rename
                     autoFocus
-                    className="input home-rename"
+                    className="home-rename w-auto md:text-lg"
                     aria-label={`Rename ${notebook.name}`}
                     value={renameValue}
                     maxLength={80}

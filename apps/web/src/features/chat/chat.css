@@ -67,32 +67,6 @@
     gap: 8px;
   }
 
-  .prompt-chip {
-    min-height: 36px;
-    padding: 6px 14px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-pill);
-    background: var(--surface);
-    color: var(--ink);
-    font-size: var(--text-base);
-    cursor: pointer;
-    transition:
-      border-color 120ms ease,
-      background-color 120ms ease;
-  }
-
-  .prompt-chip:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-
-  @media (hover: hover) {
-    .prompt-chip:hover:not(:disabled) {
-      border-color: var(--primary-line);
-      background: var(--primary-soft);
-    }
-  }
-
   .message-row {
     display: flex;
     width: 100%;
@@ -481,10 +455,6 @@
     .msg-action-btn {
       min-width: 40px;
       height: 40px;
-    }
-
-    .prompt-chip {
-      min-height: 44px;
     }
   }
 }

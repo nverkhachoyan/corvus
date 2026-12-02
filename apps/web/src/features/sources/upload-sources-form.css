@@ -166,19 +166,6 @@
     color: var(--ink-2);
   }
 
-  .upload-row-id .input {
-    padding: 4px 8px;
-    font-size: var(--text-sm);
-  }
-
-  @media (pointer: coarse) {
-    .upload-row-id .input {
-      min-height: 40px;
-      /* 16px keeps iOS from zooming into the field. */
-      font-size: var(--text-xl);
-    }
-  }
-
   .upload-row-problem {
     grid-column: 2 / -1;
     font-size: var(--text-sm);

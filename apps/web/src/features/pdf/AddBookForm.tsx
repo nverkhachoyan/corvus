@@ -1,5 +1,14 @@
 import type { IngestAddRequest } from '@corvus/shared/ingest'
 import { type FormEvent, useId, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { useNotebooks } from '../../api/notebooks.ts'
 import { useStatus } from '../../api/status.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
@@ -30,6 +39,10 @@ export function AddBookForm({
 }: AddBookFormProps) {
   const id = useId()
   const notebooks = useNotebooks().data ?? []
+  const notebookItems = [
+    ...notebooks.map((n) => ({ value: n.id, label: n.name })),
+    { value: NEW, label: 'A new notebook…' },
+  ]
   const taken = (useStatus().data?.sources ?? []).map((s) => s.id)
   const [title, setTitle] = useState(() => pdfTitle?.trim() || titleFromFile(file))
   const [author, setAuthor] = useState(() => pdfAuthor?.trim() ?? '')
@@ -67,9 +80,8 @@ export function AddBookForm({
     <form className="pdf-add" onSubmit={submit} noValidate>
       <label className="form-field" htmlFor={`${id}-title`}>
         <span className="form-label">Title</span>
-        <input
+        <Input
           id={`${id}-title`}
-          className="input"
           value={title}
           maxLength={300}
           disabled={busy}
@@ -78,38 +90,47 @@ export function AddBookForm({
       </label>
       <label className="form-field" htmlFor={`${id}-author`}>
         <span className="form-label">Author</span>
-        <input
+        <Input
           id={`${id}-author`}
-          className="input"
           value={author}
           maxLength={300}
           disabled={busy}
           onChange={(e) => setAuthor(e.target.value)}
         />
       </label>
-      <label className="form-field" htmlFor={`${id}-notebook`}>
-        <span className="form-label">Notebook</span>
-        <select
-          id={`${id}-notebook`}
-          className="input"
+      <div className="form-field">
+        <span id={`${id}-notebook-label`} className="form-label">
+          Notebook
+        </span>
+        <Select
+          items={notebookItems}
           value={notebook}
           disabled={busy}
-          onChange={(e) => setNotebook(e.target.value)}
+          onValueChange={(next) => {
+            if (next !== null) setNotebook(next)
+          }}
         >
-          {notebooks.map((n) => (
-            <option key={n.id} value={n.id}>
-              {n.name}
-            </option>
-          ))}
-          <option value={NEW}>A new notebook…</option>
-        </select>
-      </label>
+          <SelectTrigger
+            id={`${id}-notebook`}
+            aria-labelledby={`${id}-notebook-label`}
+            className="w-full"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false} align="start">
+            {notebookItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       {notebook === NEW && (
         <label className="form-field" htmlFor={`${id}-notebook-name`}>
           <span className="form-label">New notebook’s name</span>
-          <input
+          <Input
             id={`${id}-notebook-name`}
-            className="input"
             value={notebookName}
             maxLength={200}
             disabled={busy}
@@ -118,22 +139,22 @@ export function AddBookForm({
         </label>
       )}
       <div className="pdf-advanced">
-        <button
+        <Button
           type="button"
-          className="btn btn--ghost"
+          variant="ghost"
           aria-expanded={advanced}
           onClick={() => setAdvanced((open) => !open)}
         >
           Advanced
-        </button>
+        </Button>
         {advanced && (
           <div className="form-field">
             <label className="form-label" htmlFor={`${id}-book-id`}>
               Source id
             </label>
-            <input
+            <Input
               id={`${id}-book-id`}
-              className="input mono"
+              className="mono"
               value={shownId}
               aria-describedby={`${id}-book-id-help`}
               autoCapitalize="off"
@@ -150,9 +171,9 @@ export function AddBookForm({
       </div>
       {(problem ?? error) && <StateLine error>{problem ?? error}</StateLine>}
       <div className="pdf-actions">
-        <button type="submit" className="btn btn--primary" disabled={busy}>
+        <Button type="submit" disabled={busy}>
           {busy ? 'Adding…' : 'Add the book'}
-        </button>
+        </Button>
       </div>
     </form>
   )

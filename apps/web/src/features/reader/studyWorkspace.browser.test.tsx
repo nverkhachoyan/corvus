@@ -391,7 +391,7 @@ describe('The Reader as a study workspace', () => {
       .element(panel.getByRole('tab', { name: 'Chat' }))
       .toHaveAttribute('aria-selected', 'true')
     const select = panel.getByRole('combobox', { name: 'Side chat' })
-    await expect.element(select).toHaveValue('t1')
+    await expect.element(select).toHaveTextContent('Where am I in the book?')
 
     // Side to centre: Expand opens it in the Chat view, beside the Library.
     await panel.getByRole('button', { name: 'Expand this chat' }).click()
@@ -400,14 +400,20 @@ describe('The Reader as a study workspace', () => {
 
     // Back in the Reader the thread is in the companion again.
     window.location.hash = SECTION
-    await expect.element(panel.getByRole('combobox', { name: 'Side chat' })).toHaveValue('t1')
+    await expect
+      .element(panel.getByRole('combobox', { name: 'Side chat' }))
+      .toHaveTextContent('Where am I in the book?')
 
     // A side chat started with + stays while moving between sections.
     await panel.getByRole('button', { name: 'New side chat' }).click()
-    await expect.element(panel.getByRole('combobox', { name: 'Side chat' })).toHaveValue('')
+    await expect
+      .element(panel.getByRole('combobox', { name: 'Side chat' }))
+      .toHaveTextContent('New chat')
     window.location.hash = '#/n/default/read/sp/ch06/structure'
     await expect.element(screen.getByText('Block groups.')).toBeVisible()
-    await expect.element(panel.getByRole('combobox', { name: 'Side chat' })).toHaveValue('')
+    await expect
+      .element(panel.getByRole('combobox', { name: 'Side chat' }))
+      .toHaveTextContent('New chat')
   })
 
   it('sends the question on screen with a turn from the companion beside Review', async () => {

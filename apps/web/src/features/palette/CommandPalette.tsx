@@ -227,7 +227,7 @@ export function CommandPalette({
     >
       <DialogContent
         showCloseButton={false}
-        className="palette-dialog max-w-none translate-y-0 gap-0 p-0 sm:max-w-none"
+        className="palette-dialog translate-y-0 gap-0 p-0"
         initialFocus={inputRef}
       >
         <DialogTitle className="sr-only">Quick switcher and code search</DialogTitle>

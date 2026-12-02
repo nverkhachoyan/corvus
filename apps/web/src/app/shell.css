@@ -230,19 +230,6 @@
     color: var(--primary);
   }
 
-  .wordmark {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    background: none;
-    border: none;
-    padding: 0;
-    font-size: var(--text-lg);
-    font-weight: 600;
-    letter-spacing: -0.015em;
-    color: var(--ink);
-  }
-
   /* The rail's wordmark is the open notebook's name and leads back home. */
   .rail-home {
     min-width: 0;
@@ -273,17 +260,6 @@
   .rail-home-chevron {
     flex-shrink: 0;
     color: var(--ink-3);
-  }
-
-  .wordmark-mark {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    border-radius: var(--radius-md);
-    background: var(--primary-fill);
-    color: var(--on-primary);
   }
 
   .rail-backdrop {
@@ -443,6 +419,15 @@
     font-weight: 600;
     color: var(--ink);
     flex-shrink: 0;
+  }
+
+  /* A book's title is the one root long enough to need cutting short. */
+  .breadcrumb-book {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .breadcrumb-sep {

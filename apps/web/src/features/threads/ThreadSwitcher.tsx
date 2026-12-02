@@ -1,7 +1,8 @@
 import './thread-switcher.css'
+import { cn } from 'cn'
 import { ChevronDown, MessagesSquare, SquarePen, X } from 'lucide-react'
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import {
   Dialog,
   DialogClose,
@@ -65,7 +66,9 @@ export function ThreadSwitcher({ activeThreadId, title }: ThreadSwitcherProps) {
       </>
     )
   const triggerClass =
-    title !== undefined ? 'switcher-trigger' : 'btn btn--ghost btn--icon switcher-icon-trigger'
+    title !== undefined
+      ? 'switcher-trigger'
+      : cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'switcher-icon-trigger')
   const triggerLabel = `${title !== undefined ? `${title}, switch chat` : 'Switch chat'}${
     elsewhereRunning ? ' (a chat is answering)' : ''
   }`
@@ -119,7 +122,7 @@ export function ThreadSwitcher({ activeThreadId, title }: ThreadSwitcherProps) {
         </DialogTrigger>
         <DialogContent
           showCloseButton={false}
-          className="switcher-sheet top-auto right-0 bottom-0 left-0 max-w-none translate-x-0 translate-y-0 gap-0 rounded-t-2xl rounded-b-none p-0"
+          className="switcher-sheet translate-x-0 translate-y-0 gap-0 p-0"
         >
           <DialogTitle className="sr-only">Chats</DialogTitle>
           {content}

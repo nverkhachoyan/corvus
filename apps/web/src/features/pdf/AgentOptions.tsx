@@ -2,6 +2,13 @@ import type { ProviderDto } from '@corvus/shared'
 import type { IngestAgentOptions } from '@corvus/shared/ingest'
 import type { ModelChoice } from '@corvus/shared/models'
 import { useId } from 'react'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 
 type AgentOptionsProps = {
   /** Providers that take page images. */
@@ -36,6 +43,8 @@ export function AgentOptions({
       : { provider: first.id, model: null, pages: 'flagged' }
     : null
   const provider = providers.find((p) => p.id === value?.provider) ?? first
+  const providerItems = providers.map((p) => ({ value: p.id, label: p.label }))
+  const modelItems = (provider?.models ?? []).map((m) => ({ value: m.id, label: m.label }))
   if (!first) {
     return (
       <p className="pdf-help">
@@ -60,44 +69,63 @@ export function AgentOptions({
       </p>
       {value && provider && (
         <div className="pdf-agent-fields">
-          <label className="form-field" htmlFor={`${id}-provider`}>
-            <span className="form-label">Provider</span>
-            <select
-              id={`${id}-provider`}
-              className="input"
+          <div className="form-field">
+            <span id={`${id}-provider-label`} className="form-label">
+              Provider
+            </span>
+            <Select
+              items={providerItems}
               value={provider.id}
               disabled={disabled}
-              onChange={(e) => onChange({ ...value, provider: e.target.value, model: null })}
+              onValueChange={(next) => {
+                if (next !== null) onChange({ ...value, provider: next, model: null })
+              }}
             >
-              {providers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger
+                id={`${id}-provider`}
+                aria-labelledby={`${id}-provider-label`}
+                className="w-full"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false} align="start">
+                {providerItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           {provider.models.length > 1 && (
-            <label className="form-field" htmlFor={`${id}-model`}>
-              <span className="form-label">Model</span>
-              <select
-                id={`${id}-model`}
-                className="input"
+            <div className="form-field">
+              <span id={`${id}-model-label`} className="form-label">
+                Model
+              </span>
+              <Select
+                items={modelItems}
                 value={value.model ?? 'default'}
                 disabled={disabled}
-                onChange={(e) =>
-                  onChange({
-                    ...value,
-                    model: e.target.value === 'default' ? null : e.target.value,
-                  })
-                }
+                onValueChange={(next) => {
+                  if (next !== null) onChange({ ...value, model: next === 'default' ? null : next })
+                }}
               >
-                {provider.models.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                <SelectTrigger
+                  id={`${id}-model`}
+                  aria-labelledby={`${id}-model-label`}
+                  className="w-full"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false} align="start">
+                  {modelItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           )}
           <fieldset className="pdf-radios" disabled={disabled}>
             <legend className="form-label">Pages</legend>

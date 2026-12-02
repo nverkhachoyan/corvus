@@ -71,11 +71,7 @@ export function FileBrowserDialog({
         if (!next) onClose()
       }}
     >
-      <DialogContent
-        showCloseButton={false}
-        className="browse-dialog max-w-none gap-0 p-0 sm:max-w-none"
-        data-pane={pane}
-      >
+      <DialogContent showCloseButton={false} className="browse-dialog gap-0 p-0" data-pane={pane}>
         <header className="browse-dialog-head">
           {pane === 'file' && (
             <Button
