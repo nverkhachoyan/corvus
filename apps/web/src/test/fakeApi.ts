@@ -5,6 +5,7 @@ import type {
   AsideDto,
   AttemptDto,
   BookDto,
+  BookFlagDto,
   CreateNotebookRequest,
   CreateThreadRequest,
   ExplorerDto,
@@ -380,6 +381,8 @@ export type FakeApiOptions = {
   books?: Record<string, BookDto>
   /** Asides by book id; the fake ignores `?chapter=`. */
   asides?: Record<string, AsideDto[]>
+  /** PDF extraction flags by book id (ADR-0016); the fake ignores `?chapter=`. */
+  flags?: Record<string, BookFlagDto[]>
   directories?: Record<string, ListDto>
   searchHits?: SearchHitDto[]
   /** Built explorers by id (ADR-0015). */
@@ -424,6 +427,9 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   const files = new Map<string, FileDto>(Object.entries(options.files ?? {}))
   const books = new Map<string, BookDto>(Object.entries(options.books ?? {}))
   const asides = new Map<string, AsideDto[]>(Object.entries(options.asides ?? {}))
+  const flags = new Map<string, BookFlagDto[]>(
+    Object.entries(options.flags ?? {}).map(([id, list]) => [id, list.map((f) => ({ ...f }))]),
+  )
   const directories = new Map<string, ListDto>(Object.entries(options.directories ?? {}))
   const searchHits = [...(options.searchHits ?? [])]
   const explorers = new Map<string, ExplorerDto>((options.explorers ?? []).map((e) => [e.id, e]))
@@ -548,9 +554,44 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       }
     }
 
+    if (method === 'POST' && pathname.startsWith('/api/books/')) {
+      const [bookId = '', what, id = ''] = decodeURIComponent(
+        pathname.slice('/api/books/'.length),
+      ).split('/')
+      const list = flags.get(bookId) ?? []
+      if (what === 'flags') {
+        const flag = list.find((f) => f.id === id)
+        const status =
+          typeof body === 'object' && body !== null && 'status' in body ? body.status : null
+        if (!flag || (status !== 'open' && status !== 'accepted')) {
+          return jsonResponse({ error: 'No flag' }, 404)
+        }
+        flag.status = status
+        return jsonResponse({ id: flag.id, status })
+      }
+      if (what === 'blocks' && pathname.endsWith('/fix')) {
+        const text =
+          typeof body === 'object' && body !== null && 'text' in body ? String(body.text) : ''
+        for (const [ref, file] of state.files) {
+          if (!ref.startsWith(`${bookId}:`)) continue
+          const marker = `<!-- b:${id.slice(1)} -->\n`
+          const at = file.text.indexOf(marker)
+          if (at < 0) continue
+          const start = at + marker.length
+          const end = file.text.indexOf('\n\n', start)
+          const next =
+            file.text.slice(0, start) + text + file.text.slice(end < 0 ? file.text.length : end)
+          state.files.set(ref, { ...file, text: next })
+        }
+        for (const f of list) if (f.block === id && f.status === 'open') f.status = 'fixed'
+        return jsonResponse({ blockIds: [id] })
+      }
+    }
+
     if (method === 'GET' && pathname.startsWith('/api/books/')) {
       const rest = decodeURIComponent(pathname.slice('/api/books/'.length))
       if (rest.endsWith('/asides')) return jsonResponse(asides.get(rest.split('/')[0] ?? '') ?? [])
+      if (rest.endsWith('/flags')) return jsonResponse(flags.get(rest.split('/')[0] ?? '') ?? [])
       if (rest.includes('/')) return new Response(new Uint8Array([0x89]), { status: 200 })
       const book = books.get(rest)
       return book ? jsonResponse(book) : jsonResponse({ error: 'Unknown book' }, 404)

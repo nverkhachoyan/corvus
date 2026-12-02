@@ -1567,10 +1567,15 @@ async function runBook(
         open + settled > 0
           ? `, ${open} open flag${open === 1 ? '' : 's'}${settled ? ` (${settled} settled before)` : ''}`
           : ''
+      const { applied, missed } = result.overrides
+      const fixes =
+        applied + missed > 0
+          ? `, ${applied} fix${applied === 1 ? '' : 'es'} replayed${missed ? ` (${missed} no longer match)` : ''}`
+          : ''
       io.out(
         `${result.replaced ? 'Replaced' : 'Added'} ${result.chapter} in book ${result.id}: ` +
           `${result.sections} sections, ${result.blocks} blocks${kept}, ` +
-          `${result.figures} figures${flags}, ${result.index.chunks} chunks indexed (${result.root})`,
+          `${result.figures} figures${flags}${fixes}, ${result.index.chunks} chunks indexed (${result.root})`,
       )
     } catch (err) {
       io.err(err instanceof Error ? err.message : String(err))

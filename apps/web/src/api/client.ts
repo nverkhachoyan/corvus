@@ -5,7 +5,9 @@ import type {
   ArtifactSummaryDto,
   AsideDto,
   AttemptDto,
+  BlockFixRequest,
   BookDto,
+  BookFlagDto,
   CreateNotebookRequest,
   CreateThreadRequest,
   ExplorerDto,
@@ -164,6 +166,49 @@ export function getAsides(
 }
 
 /** The URL of a figure in a book, by its path inside the book (`assets/ch06/figure-6-1.png`). */
+export function getBookFlags(
+  notebookId: string,
+  bookId: string,
+  chapter: string,
+  signal?: AbortSignal,
+): Promise<BookFlagDto[]> {
+  const qs = new URLSearchParams({ chapter })
+  return requestJson<BookFlagDto[]>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/flags?${qs.toString()}`),
+    { signal },
+  )
+}
+
+export function setBookFlagStatus(
+  notebookId: string,
+  bookId: string,
+  flagId: string,
+  status: 'open' | 'accepted',
+): Promise<{ id: string; status: string }> {
+  return requestJson(
+    inNotebook(
+      notebookId,
+      `/books/${encodeURIComponent(bookId)}/flags/${encodeURIComponent(flagId)}`,
+    ),
+    { method: 'POST', body: JSON.stringify({ status }) },
+  )
+}
+
+export function fixBookBlock(
+  notebookId: string,
+  bookId: string,
+  block: string,
+  body: BlockFixRequest,
+): Promise<{ blockIds: string[] }> {
+  return requestJson(
+    inNotebook(
+      notebookId,
+      `/books/${encodeURIComponent(bookId)}/blocks/${encodeURIComponent(block)}/fix`,
+    ),
+    { method: 'POST', body: JSON.stringify(body) },
+  )
+}
+
 export function bookFigureUrl(notebookId: string, bookId: string, path: string): string {
   const encoded = path.split('/').map(encodeURIComponent).join('/')
   return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/${encoded}`)

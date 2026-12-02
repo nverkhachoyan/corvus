@@ -1,7 +1,7 @@
-import type { BookChapterDto, BookDto } from '@corvus/shared'
+import type { BookChapterDto, BookDto, BookFlagDto } from '@corvus/shared'
 import { ArrowLeft, ArrowRight, Layers, ListChecks, MessageSquare } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { useAsides } from '../../api/books.ts'
+import { useAsides, useBookFlags } from '../../api/books.ts'
 import { useFile } from '../../api/files.ts'
 import { queryErrorMessage } from '../../api/status.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
@@ -10,12 +10,14 @@ import { type BookAt, formatRoute, useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { bookProgressId, sectionSlug } from './book.logic.ts'
+import { FixSheet } from './Flags.tsx'
 import { loadProgress, saveProgress } from './progress.ts'
 import { anchorLine, pagesLabel, sectionHeadings, withScroll, withVisit } from './reader.logic.ts'
 import { SectionNav } from './SectionNav.tsx'
 import { takePendingAnchor, useBookMarkdown } from './useBookMarkdown.ts'
 
 const SCROLL_SAVE_MS = 250
+const EMPTY_FLAGS: readonly BookFlagDto[] = []
 
 /** One section of a book, as transcribed, with the way back to the chapter and on. */
 export function BookSection({
@@ -41,7 +43,16 @@ export function BookSection({
   const text = fileQuery.data?.text
   const progressId = bookProgressId(book.id, chapter.id)
   const asides = useAsides(book.id, chapter.id).data
-  const markdown = useBookMarkdown(book, chapter, file, section?.block ?? null, onCite, asides)
+  const flags = useBookFlags(book.id, chapter.id).data ?? EMPTY_FLAGS
+  const markdown = useBookMarkdown(
+    book,
+    chapter,
+    file,
+    section?.block ?? null,
+    onCite,
+    asides,
+    flags,
+  )
   const openGenerate = useDialogsStore((s) => s.openGenerate)
 
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -231,6 +242,8 @@ export function BookSection({
           </nav>
         </article>
       </div>
+
+      <FixSheet bookId={book.id} chapter={chapter.id} fileText={text} flags={flags} />
 
       <nav className="reader-bar" aria-label="Section navigation">
         {prev ? (

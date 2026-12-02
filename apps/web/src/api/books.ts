@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
-import { getAsides, getBook } from './client.ts'
+import { fixBookBlock, getAsides, getBook, getBookFlags, setBookFlagStatus } from './client.ts'
 import { queryKeys } from './keys.ts'
 
 /** A book's chapters and sections (ADR-0013). It changes only when Corvus writes it. */
@@ -22,5 +22,54 @@ export function useAsides(bookId: string, chapter: string) {
     queryFn: ({ signal }) => getAsides(notebookId, bookId, chapter, signal),
     enabled: notebookId !== '',
     staleTime: 30_000,
+  })
+}
+
+/** A chapter's flags from its PDF extraction (ADR-0016): open ones first. */
+export function useBookFlags(bookId: string, chapter: string) {
+  const notebookId = useNotebookId()
+  return useQuery({
+    queryKey: queryKeys.bookFlags(notebookId, bookId, chapter),
+    queryFn: ({ signal }) => getBookFlags(notebookId, bookId, chapter, signal),
+    enabled: notebookId !== '',
+    staleTime: 30_000,
+  })
+}
+
+/** Accepts a flag as it is, or reopens it. */
+export function useSetFlagStatus(bookId: string, chapter: string) {
+  const notebookId = useNotebookId()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { flagId: string; status: 'open' | 'accepted' }) =>
+      setBookFlagStatus(notebookId, bookId, v.flagId, v.status),
+    onSettled: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.bookFlags(notebookId, bookId, chapter),
+      })
+    },
+  })
+}
+
+/** Saves a person's new text for a block; the chapter is written again around it. */
+export function useFixBlock(bookId: string, chapter: string) {
+  const notebookId = useNotebookId()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { block: string; text: string }) =>
+      fixBookBlock(notebookId, bookId, v.block, { text: v.text }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.bookFlags(notebookId, bookId, chapter),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.asides(notebookId, bookId, chapter),
+      })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.book(notebookId, bookId) })
+      void queryClient.invalidateQueries({
+        predicate: (q) =>
+          q.queryKey[0] === 'file' && String(q.queryKey[1]).startsWith(`${bookId}:`),
+      })
+    },
   })
 }

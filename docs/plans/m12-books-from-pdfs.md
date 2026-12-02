@@ -80,15 +80,18 @@ the same job keeps 538 of 538 block ids.
 
 ## 6. Web: fixing flags
 
-- [ ] API: list a chapter's flags, the page image, accept, save an override
-- [ ] Overrides applied as `--replace` applies a chapter (ids kept, asides
+- [x] API: list a chapter's flags, the page image, accept, save an override
+- [x] Overrides applied as `--replace` applies a chapter (ids kept, asides
       re-pinned), replayed by `book add --replace`
-- [ ] Reader: flagged blocks marked; fix view with the page image beside the
-      text, the agent's diff, edit / ask the agent / accept
-- [ ] Logic tests and browser tests
+- [x] Reader: flagged blocks marked; fix view with the page image beside the
+      text; edit or accept (the agent's diff and asking the agent come with
+      phase 7)
+- [x] Logic tests and browser tests
 
 Exit: on the copy server, a flagged block fixed in the Reader keeps its id
-and aside through a re-extract and `--replace`.
+and aside through a re-extract and `--replace`. Met: `b556508` fixed through
+the API on 4322, then `book add --replace` from the job kept 538 of 538 ids,
+the aside and the fix.
 
 ## 7. Agent pass
 

@@ -1,12 +1,14 @@
 import type { BookChapterDto, BookDto } from '@corvus/shared'
 import { Check } from 'lucide-react'
 import { useMemo } from 'react'
-import { useAsides } from '../../api/books.ts'
+import { useAsides, useBookFlags } from '../../api/books.ts'
+import { bookFigureUrl } from '../../api/client.ts'
 import { useFile } from '../../api/files.ts'
 import { formatRoute, useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { AsideList } from './Aside.tsx'
 import { bookProgressId, chapterLabel, frontParts, sectionSlug } from './book.logic.ts'
+import { openFlagCounts, pageFlags, reasonSentence } from './flags.logic.ts'
 import { loadProgress } from './progress.ts'
 import { pagesLabel } from './reader.logic.ts'
 import { useBookMarkdown } from './useBookMarkdown.ts'
@@ -44,6 +46,10 @@ export function BookContents({
   const label = chapterLabel(chapter.title)
   // Chapter asides, and any that hang from the front matter, show on this page.
   const asides = (useAsides(book.id, chapter.id).data ?? []).filter((a) => a.file === chapter.front)
+  const flags = useBookFlags(book.id, chapter.id).data
+  const flagCounts = useMemo(() => openFlagCounts(flags ?? []), [flags])
+  const onPages = useMemo(() => pageFlags(flags ?? []), [flags])
+  const toCheck = [...flagCounts.values()].reduce((n, c) => n + c, 0) + onPages.length
 
   return (
     <div className="reader-scroll">
@@ -98,8 +104,14 @@ export function BookContents({
                   <span className="reader-toc-num tabular">{i + 1}</span>
                   <span className="reader-toc-text">
                     <span className="reader-toc-title">{section.title}</span>
-                    {section.pages && (
-                      <span className="reader-toc-meta">{pagesLabel(section.pages)}</span>
+                    {(section.pages || flagCounts.get(section.file)) && (
+                      <span className="reader-toc-meta">
+                        {section.pages ? pagesLabel(section.pages) : ''}
+                        {section.pages && flagCounts.get(section.file) ? ' · ' : ''}
+                        {flagCounts.get(section.file)
+                          ? `${flagCounts.get(section.file)} to check`
+                          : ''}
+                      </span>
                     )}
                   </span>
                   {opened.has(section.file) && (
@@ -113,9 +125,35 @@ export function BookContents({
             ))}
           </ol>
 
+          {onPages.length > 0 && (
+            <div className="reader-body flag-pages">
+              <h2>Pages to check</h2>
+              <ul>
+                {onPages.map((f) => (
+                  <li key={f.id}>
+                    {f.image ? (
+                      <a
+                        href={bookFigureUrl(notebookId, book.id, f.image)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Page {f.pdfPage} of the PDF
+                      </a>
+                    ) : (
+                      `Page ${f.pdfPage} of the PDF`
+                    )}
+                    : {reasonSentence(f.reason)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <p className="reader-note">
             {book.title}, {book.author}. The text is the book's own, as transcribed; anything Corvus
             adds is marked Corvus.
+            {toCheck > 0 &&
+              ` It was read from a PDF, and ${toCheck} place${toCheck === 1 ? '' : 's'} still need${toCheck === 1 ? 's' : ''} checking against the page.`}
           </p>
         </article>
       </div>

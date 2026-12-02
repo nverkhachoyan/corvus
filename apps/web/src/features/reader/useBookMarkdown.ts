@@ -1,11 +1,13 @@
-import type { AsideDto, BookChapterDto, BookDto } from '@corvus/shared'
-import { createElement, useCallback, useMemo } from 'react'
+import type { AsideDto, BookChapterDto, BookDto, BookFlagDto } from '@corvus/shared'
+import { createElement, Fragment, useCallback, useMemo } from 'react'
 import { bookFigureUrl } from '../../api/client.ts'
 import { useStatus } from '../../api/status.ts'
 import { navigate, useNotebookId } from '../../state/route.ts'
 import type { BookOptions } from '../../ui/Markdown.tsx'
 import { AsideList } from './Aside.tsx'
 import { anchorSection, bookTarget, figurePath, sectionSlug } from './book.logic.ts'
+import { FlagRow } from './Flags.tsx'
+import { openFlagsByBlock } from './flags.logic.ts'
 
 /** An `#anchor` in another section, scrolled to once that section has rendered. */
 let pendingAnchor: string | null = null
@@ -29,6 +31,7 @@ export function useBookMarkdown(
   skipBlock: string | null,
   onCite: (ref: string) => void,
   asides: readonly AsideDto[] = [],
+  flags: readonly BookFlagDto[] = [],
 ) {
   const notebookId = useNotebookId()
   const sources = useStatus().data?.sources
@@ -61,12 +64,22 @@ export function useBookMarkdown(
     return map
   }, [asides, file, skipBlock])
 
+  // Open flags from the PDF extraction show under their block, above its asides (ADR-0016).
+  const flagged = useMemo(() => openFlagsByBlock(flags, file), [flags, file])
+
   const options = useMemo<BookOptions>(
     () => ({
       skipBlock,
-      asideBlocks: new Set(byBlock.keys()),
-      renderAsides: (block) =>
-        createElement(AsideList, { asides: byBlock.get(block) ?? [], sourceIds, onCite }),
+      asideBlocks: new Set([...byBlock.keys(), ...flagged.keys()]),
+      renderAsides: (block) => {
+        const own = flagged.get(block)
+        return createElement(
+          Fragment,
+          null,
+          own ? createElement(FlagRow, { block, flags: own }) : null,
+          createElement(AsideList, { asides: byBlock.get(block) ?? [], sourceIds, onCite }),
+        )
+      },
       resolveImage: (src) => {
         const path = figurePath(file, src)
         return path ? bookFigureUrl(notebookId, book.id, path) : null
@@ -86,7 +99,7 @@ export function useBookMarkdown(
         return true
       },
     }),
-    [skipBlock, byBlock, sourceIds, onCite, file, notebookId, book.id, chapter],
+    [skipBlock, byBlock, flagged, sourceIds, onCite, file, notebookId, book.id, chapter],
   )
 
   return { sourceIds, onSelectRef, options }

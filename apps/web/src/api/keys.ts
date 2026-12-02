@@ -17,4 +17,6 @@ export const queryKeys = {
   book: (notebookId: string, id: string) => ['books', notebookId, id] as const,
   asides: (notebookId: string, bookId: string, chapter: string) =>
     ['asides', notebookId, bookId, chapter] as const,
+  bookFlags: (notebookId: string, bookId: string, chapter: string) =>
+    ['bookFlags', notebookId, bookId, chapter] as const,
 } as const

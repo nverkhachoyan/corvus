@@ -1,4 +1,4 @@
-import type { AsideDto, BookDto } from '@corvus/shared'
+import type { AsideDto, BookDto, BookFlagDto } from '@corvus/shared'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
@@ -303,5 +303,122 @@ describe('The Reader on a book', () => {
       .element(screen.getByText("Corvus doesn't have the explorer not-in-the-catalog."))
       .toBeVisible()
     await expect.element(screen.getByText(/passage has changed/)).toBeVisible()
+  })
+})
+
+describe('Flags of a book from a PDF', () => {
+  let restoreApi: (() => void) | null = null
+
+  afterEach(() => {
+    restoreApi?.()
+    restoreApi = null
+  })
+
+  const flag = (over: Partial<BookFlagDto>): BookFlagDto => ({
+    id: 'f1',
+    chapter: 'ch06',
+    block: 'bdddddd',
+    file: 'ch06/01-disks.md',
+    kind: 'hyphen',
+    reason: 'line-end hyphen: “sectors” decided without the word elsewhere in the PDF',
+    pdfPage: 3,
+    image: 'flags/ch06/page-003.png',
+    status: 'open',
+    stale: false,
+    ...over,
+  })
+
+  function installFlags() {
+    const api = createFakeApi({
+      sources: [
+        makeSource({ id: 'sysprog-book', kind: 'book', git: null, files: 3, watching: false }),
+      ],
+      books: { 'sysprog-book': BOOK },
+      flags: {
+        'sysprog-book': [
+          flag({}),
+          flag({
+            id: 'f2',
+            block: 'bbbbbbb',
+            kind: 'code-font',
+            reason: 'code font as prose',
+            pdfPage: 2,
+            image: 'flags/ch06/page-002.png',
+          }),
+          flag({
+            id: 'f3',
+            block: null,
+            file: null,
+            kind: 'no-text',
+            reason: 'the page has no text layer',
+            pdfPage: 9,
+            image: 'flags/ch06/page-009.png',
+          }),
+        ],
+      },
+      files: {
+        'sysprog-book:ch06/00-front.md': bookFile('ch06/00-front.md', FRONT),
+        'sysprog-book:ch06/01-disks.md': bookFile('ch06/01-disks.md', DISKS),
+        'sysprog-book:ch06/02-structure.md': bookFile('ch06/02-structure.md', STRUCTURE),
+      },
+    })
+    return { api, restore: api.install() }
+  }
+
+  it('counts what is left to check on the contents page', async () => {
+    await page.viewport(390, 844)
+    const { restore } = installFlags()
+    restoreApi = restore
+    window.location.hash = '#/n/default/read/sysprog-book/ch06'
+    const screen = await render(<App />)
+    await expect.element(screen.getByText('pp. 248–249 · 2 to check')).toBeVisible()
+    await expect.element(screen.getByRole('heading', { name: 'Pages to check' })).toBeVisible()
+    await expect.element(screen.getByRole('link', { name: 'Page 9 of the PDF' })).toBeVisible()
+    await expect.element(screen.getByText(/3 places still need checking/)).toBeVisible()
+  })
+
+  it('marks a flagged block, shows its page and saves a fix or accepts it', async () => {
+    await page.viewport(390, 844)
+    const { api, restore } = installFlags()
+    restoreApi = restore
+    window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
+    const screen = await render(<App />)
+
+    const rows = screen.getByRole('button', { name: /Check against page/ })
+    await expect.element(rows.first()).toBeVisible()
+    expect(rows.elements().map((r) => r.textContent)).toEqual([
+      'Check against page 2 of the PDF',
+      'Check against page 3 of the PDF',
+    ])
+
+    // The fix view: the page image, the reason and the block's Markdown.
+    await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
+    const sheet = screen.getByRole('dialog', { name: 'Page 3 of the PDF' })
+    await expect
+      .element(sheet.getByRole('img', { name: 'Page 3 of the PDF' }))
+      .toHaveAttribute('src', '/api/notebooks/default/books/sysprog-book/flags/ch06/page-003.png')
+    await expect.element(sheet.getByText(/Line-end hyphen: “sectors”/)).toBeVisible()
+    const text = sheet.getByRole('textbox', { name: 'The block’s Markdown' })
+    await expect.element(text).toHaveValue('Tracks hold sectors.')
+    await expect.element(sheet.getByRole('button', { name: 'Save fix' })).toBeDisabled()
+    await text.fill('Tracks hold many sectors.')
+    await sheet.getByRole('button', { name: 'Save fix' }).click()
+    await expect.element(screen.getByText('Tracks hold many sectors.')).toBeVisible()
+    expect(
+      api.calls.some((c) => c.method === 'POST' && c.pathname.endsWith('/blocks/bdddddd/fix')),
+    ).toBe(true)
+    await expect
+      .element(screen.getByRole('button', { name: /Check against page 3/ }))
+      .not.toBeInTheDocument()
+
+    // Accepting the other closes its flag without changing the text.
+    await screen.getByRole('button', { name: 'Check against page 2 of the PDF' }).click()
+    await screen.getByRole('button', { name: 'It’s right' }).click()
+    await expect
+      .element(screen.getByRole('button', { name: /Check against page/ }))
+      .not.toBeInTheDocument()
+    expect(api.calls.some((c) => c.method === 'POST' && c.pathname.endsWith('/flags/f2'))).toBe(
+      true,
+    )
   })
 })
