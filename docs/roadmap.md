@@ -4,14 +4,21 @@ Open milestones live in their own folder under `docs/` and are deleted once
 done, with lasting changes folded into [design.md](design.md) and
 [ui.md](ui.md). Unscheduled ideas live in [parking-lot.md](parking-lot.md).
 
-## Current focus: The PDF-to-Study Loop
+## Current focus: Less friction between reading, asking and reviewing
 
-Turn Corvus into a complete local NotebookLM++ study harness: drop any PDF
-book or document into a notebook, get a clean Markdown book quickly, read it
-with a live chat beside you, tag and annotate paragraphs, and pin agent-built
-explorers and answers directly back onto the book.
+One place for chat and a notebook that opens on your next step.
 
-Milestones 14–17 delivered it; no milestone is open now.
+- [ ] **M18: One chat that follows you** ([plan](m18-chat-that-follows-you/plan.md)):
+  the rail is only sources; a companion chat sits beside the Reader and
+  Review, and one thread moves between it and the centre.
+- [ ] **M19: Notebook home** ([plan](m19-notebook-home/plan.md)): a new chat
+  opens on the notebook's title, an optional cover, an overview the agent
+  writes once and keeps, and pick-up rows from your reading, tags, repo and
+  reviews.
+
+The PDF-to-study loop (a PDF in, a clean book out, read with a chat beside
+you, tagged, with explorers pinned onto it) was delivered by milestones
+14–17.
 
 ---
 
