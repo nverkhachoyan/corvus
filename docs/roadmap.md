@@ -27,11 +27,10 @@ touch/hover ergonomics, and built explorers intact.
       wrappers and `primitives.css` controls (buttons, tooltips, alert/modal
       dialogs, menus, popovers, selects, radios, switches, toggles, inputs)
       with shadcn Base UI components.
-- [ ] **M23: AI Elements in chat** ([plan](m23-ai-elements-chat/plan.md)):
-      adopt `Conversation`, `Message`, `PromptInput`, `Suggestions`, `Tool`,
-      and `Shimmer` from AI Elements (adapted to Base UI `render` props and
-      Corvus's `ChatEvent` model), while keeping `ui/Markdown.tsx` and
-      `ExplorerFrame` custom.
+- [x] **M23: AI Elements in chat**: adopt `Conversation`, `Message`,
+      `PromptInput`, `Suggestions`, `Tool`, and `Shimmer` from AI Elements
+      (adapted to Base UI `render` props and Corvus's `ChatEvent` model), while
+      keeping `ui/Markdown.tsx` and `ExplorerFrame` custom.
 - [ ] **M24: Feature views polish & CSS cleanup**
       ([plan](m24-shadcn-feature-views/plan.md)): migrate the remaining feature
       views (`Home`, `Library`/companion `Tabs`, `Sources`, `PDF ingest`,

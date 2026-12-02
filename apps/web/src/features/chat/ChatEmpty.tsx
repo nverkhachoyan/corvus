@@ -1,4 +1,5 @@
 import type { SourceDto } from '@corvus/shared'
+import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
 import { useTags } from '../../api/annotations.ts'
 import { formatRoute, useNotebookId } from '../../state/route.ts'
 import { emptyChat } from './empty.logic.ts'
@@ -32,20 +33,17 @@ export function ChatEmpty({
         </p>
       )}
       {canChat && !noSources && (
-        <ul className="prompt-list" aria-label="Suggested prompts">
+        <Suggestions className="prompt-list" aria-label="Suggested prompts">
           {prompts.map((text) => (
-            <li key={text}>
-              <button
-                type="button"
-                className="prompt-chip"
-                disabled={streaming}
-                onClick={() => onSelectPrompt(text)}
-              >
-                {text}
-              </button>
-            </li>
+            <Suggestion
+              key={text}
+              suggestion={text}
+              className="prompt-chip"
+              disabled={streaming}
+              onClick={onSelectPrompt}
+            />
           ))}
-        </ul>
+        </Suggestions>
       )}
     </div>
   )

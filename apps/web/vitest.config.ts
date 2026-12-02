@@ -20,6 +20,7 @@ const browserOptimizeDeps = {
     'cn',
     'tailwind-merge',
     'lucide-react',
+    'use-stick-to-bottom',
     '@base-ui/react/alert-dialog',
     '@base-ui/react/button',
     '@base-ui/react/collapsible',

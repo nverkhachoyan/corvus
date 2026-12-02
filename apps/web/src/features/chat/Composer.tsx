@@ -1,8 +1,16 @@
 import './composer.css'
 import type { ProviderDto } from '@corvus/shared'
 import { choiceLabel, type ModelChoice } from '@corvus/shared/models'
-import { ArrowUp, ChevronDown, Square, X, Zap } from 'lucide-react'
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { ChevronDown, X, Zap } from 'lucide-react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
+import {
+  PromptInput,
+  PromptInputFooter,
+  PromptInputHeader,
+  PromptInputSubmit,
+  PromptInputTextarea,
+  PromptInputTools,
+} from '@/components/ai-elements/prompt-input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { modelDisplayName } from '../../lib/models.ts'
 import type { ChatContext } from '../../state/draft.ts'
@@ -165,13 +173,6 @@ export function Composer({
     submitText(text)
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault()
-      submitText(text)
-    }
-  }
-
   function handleInputChange(nextValue: string): void {
     setText(nextValue)
     const el = textareaRef.current
@@ -184,90 +185,81 @@ export function Composer({
   return (
     <div className="composer-region">
       <div className="composer-inner">
-        <form className="composer-box" onSubmit={handleSubmit}>
+        <PromptInput className="composer-box" onSubmit={handleSubmit}>
           {context.length > 0 && (
-            <ul className="composer-context" aria-label="Passages with this question">
-              {context.map((c, i) => (
-                <li key={`${c.ref}|${c.quote ?? ''}`} className="composer-chip">
-                  <span className="composer-chip-text">
-                    <span className="composer-chip-label">{c.label}</span>
-                    {c.quote && <span className="composer-chip-quote">“{c.quote}”</span>}
-                  </span>
-                  <button
-                    type="button"
-                    className="composer-chip-remove"
-                    aria-label={`Remove ${c.label}`}
-                    onClick={() => onRemoveContext?.(i)}
-                  >
-                    <X size={12} aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <PromptInputHeader>
+              <ul className="composer-context" aria-label="Passages with this question">
+                {context.map((c, i) => (
+                  <li key={`${c.ref}|${c.quote ?? ''}`} className="composer-chip">
+                    <span className="composer-chip-text">
+                      <span className="composer-chip-label">{c.label}</span>
+                      {c.quote && <span className="composer-chip-quote">“{c.quote}”</span>}
+                    </span>
+                    <button
+                      type="button"
+                      className="composer-chip-remove"
+                      aria-label={`Remove ${c.label}`}
+                      onClick={() => onRemoveContext?.(i)}
+                    >
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </PromptInputHeader>
           )}
           <label className="sr-only" htmlFor="chat-composer-input">
             Ask Corvus about your study sources
           </label>
-          <textarea
+          <PromptInputTextarea
             id="chat-composer-input"
             ref={textareaRef}
             className="composer-textarea"
-            rows={1}
             placeholder="Ask about your code, notes, or recent changes…"
             value={text}
             disabled={streaming}
             onChange={(event) => handleInputChange(event.target.value)}
-            onKeyDown={handleKeyDown}
+            onSubmitKey={() => submitText(text)}
           />
 
-          <div className="composer-bar">
-            {activeProvider && choice ? (
-              <ModelPicker
-                providers={providers}
-                choice={choice}
-                disabled={streaming}
-                onChoose={onChoose}
-                notebookDefault={notebookDefault}
-                onMakeNotebookDefault={onMakeNotebookDefault}
-              />
-            ) : (
-              <span
-                className={
-                  statusLoaded && statusError
-                    ? 'composer-status composer-status--error'
-                    : 'composer-status'
-                }
-                role="status"
-              >
-                {!statusLoaded ? 'Checking providers…' : (statusError ?? 'No agent CLI installed')}
-              </span>
-            )}
+          <PromptInputFooter className="composer-bar">
+            <PromptInputTools>
+              {activeProvider && choice ? (
+                <ModelPicker
+                  providers={providers}
+                  choice={choice}
+                  disabled={streaming}
+                  onChoose={onChoose}
+                  notebookDefault={notebookDefault}
+                  onMakeNotebookDefault={onMakeNotebookDefault}
+                />
+              ) : (
+                <span
+                  className={
+                    statusLoaded && statusError
+                      ? 'composer-status composer-status--error'
+                      : 'composer-status'
+                  }
+                  role="status"
+                >
+                  {!statusLoaded
+                    ? 'Checking providers…'
+                    : (statusError ?? 'No agent CLI installed')}
+                </span>
+              )}
+            </PromptInputTools>
 
             {streaming ? (
               <Hint label="Stop" side="top" align="end">
-                <button
-                  type="button"
-                  className="btn btn--stop composer-send"
-                  onClick={onStop}
-                  aria-label="Stop response"
-                >
-                  <Square size={12} fill="currentColor" aria-hidden="true" />
-                </button>
+                <PromptInputSubmit status="streaming" onStop={onStop} className="composer-send" />
               </Hint>
             ) : (
               <Hint label="Send (Enter)" side="top" align="end">
-                <button
-                  type="submit"
-                  className="btn btn--primary composer-send"
-                  disabled={!canSend}
-                  aria-label="Send message"
-                >
-                  <ArrowUp size={16} aria-hidden="true" />
-                </button>
+                <PromptInputSubmit status="ready" disabled={!canSend} className="composer-send" />
               </Hint>
             )}
-          </div>
-        </form>
+          </PromptInputFooter>
+        </PromptInput>
       </div>
     </div>
   )

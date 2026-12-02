@@ -1,7 +1,7 @@
 import { Check, Copy, ListChecks, Pencil, Pin, RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { MessageAction, MessageActions } from '@/components/ai-elements/message'
 import { copyToClipboard } from '../../lib/clipboard.ts'
-import { Hint } from '../../ui/Hint.tsx'
 
 export function CopyActionButton({
   text,
@@ -27,16 +27,14 @@ export function CopyActionButton({
   }
 
   return (
-    <Hint label={copied ? 'Copied' : label} side="top">
-      <button
-        type="button"
-        className="msg-action-btn"
-        aria-label={copied ? 'Copied' : label}
-        onClick={() => void handleClick()}
-      >
-        {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
-      </button>
-    </Hint>
+    <MessageAction
+      tooltip={copied ? 'Copied' : label}
+      label={copied ? 'Copied' : label}
+      className="msg-action-btn"
+      onClick={() => void handleClick()}
+    >
+      {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+    </MessageAction>
   )
 }
 
@@ -50,20 +48,18 @@ export function UserMessageActions({
   onEdit: () => void
 }) {
   return (
-    <div className="message-actions message-actions--user">
+    <MessageActions className="message-actions message-actions--user">
       <CopyActionButton text={content} label="Copy prompt" />
-      <Hint label="Edit in composer" side="top">
-        <button
-          type="button"
-          className="msg-action-btn"
-          aria-label="Edit prompt in composer"
-          disabled={streaming}
-          onClick={onEdit}
-        >
-          <Pencil size={12} aria-hidden="true" />
-        </button>
-      </Hint>
-    </div>
+      <MessageAction
+        tooltip="Edit in composer"
+        label="Edit prompt in composer"
+        className="msg-action-btn"
+        disabled={streaming}
+        onClick={onEdit}
+      >
+        <Pencil size={12} aria-hidden="true" />
+      </MessageAction>
+    </MessageActions>
   )
 }
 
@@ -89,49 +85,45 @@ export function AssistantMessageActions({
 }) {
   return (
     <div className="message-footer">
-      <div className="message-actions">
+      <MessageActions className="message-actions">
         {content.length > 0 && <CopyActionButton text={content} label="Copy response" />}
         {citedRefs.length > 0 && (
-          <Hint label="Quiz on cited refs" side="top">
-            <button
-              type="button"
-              className="msg-action-btn msg-action-btn--labeled"
-              aria-label="Quiz on cited refs"
-              onClick={() => onQuizCited(citedRefs.slice(0, 6).join(', '))}
-            >
-              <ListChecks size={12} aria-hidden="true" />
-              <span>Quiz</span>
-            </button>
-          </Hint>
+          <MessageAction
+            tooltip="Quiz on cited refs"
+            label="Quiz on cited refs"
+            size="xs"
+            className="msg-action-btn msg-action-btn--labeled"
+            onClick={() => onQuizCited(citedRefs.slice(0, 6).join(', '))}
+          >
+            <ListChecks size={12} aria-hidden="true" />
+            <span>Quiz</span>
+          </MessageAction>
         )}
         {onPin && (
-          <Hint label="Pin to the book passage it cites" side="top">
-            <button
-              type="button"
-              className="msg-action-btn msg-action-btn--labeled"
-              aria-label="Pin answer to book"
-              onClick={onPin}
-            >
-              <Pin size={12} aria-hidden="true" />
-              <span>Pin</span>
-            </button>
-          </Hint>
+          <MessageAction
+            tooltip="Pin to the book passage it cites"
+            label="Pin answer to book"
+            size="xs"
+            className="msg-action-btn msg-action-btn--labeled"
+            onClick={onPin}
+          >
+            <Pin size={12} aria-hidden="true" />
+            <span>Pin</span>
+          </MessageAction>
         )}
         {prevUserPrompt && (
-          <Hint label="Regenerate response" side="top">
-            <button
-              type="button"
-              className="msg-action-btn"
-              aria-label="Regenerate response"
-              disabled={streaming}
-              onClick={() => onRegenerate(prevUserPrompt)}
-            >
-              <RotateCw size={12} aria-hidden="true" />
-            </button>
-          </Hint>
+          <MessageAction
+            tooltip="Regenerate response"
+            label="Regenerate response"
+            className="msg-action-btn"
+            disabled={streaming}
+            onClick={() => onRegenerate(prevUserPrompt)}
+          >
+            <RotateCw size={12} aria-hidden="true" />
+          </MessageAction>
         )}
         {modelTag && <span className="message-model-tag">{modelTag}</span>}
-      </div>
+      </MessageActions>
     </div>
   )
 }

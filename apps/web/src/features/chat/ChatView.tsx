@@ -2,6 +2,12 @@ import { useOpenRef } from '../reader/useOpenRef.ts'
 import './chat.css'
 import type { MessageDto, ReadingContext, ReviewContext } from '@corvus/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useStickToBottomContext } from 'use-stick-to-bottom'
+import {
+  Conversation,
+  ConversationContent,
+  ConversationScrollButton,
+} from '@/components/ai-elements/conversation'
 import { useNotebook } from '../../api/notebooks.ts'
 import { useSetNotebookDefault } from '../../api/settings.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
@@ -26,8 +32,21 @@ import {
 } from './turn.logic.ts'
 import { UserMessage } from './UserMessage.tsx'
 import { useModelSelection } from './useModelSelection.ts'
-import { useStickToBottom } from './useStickToBottom.ts'
 import { useTurn } from './useTurn.ts'
+
+/** Bridges `onSendStart` into `StickToBottom`'s context so sending always scrolls to the bottom. */
+function ConversationScrollBinder({
+  scrollOnSendRef,
+}: {
+  scrollOnSendRef: React.RefObject<() => void>
+}) {
+  const { scrollToBottom } = useStickToBottomContext()
+  scrollOnSendRef.current = () => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    void scrollToBottom({ animation: reducedMotion ? 'instant' : 'smooth' })
+  }
+  return null
+}
 
 function previousUserPrompt(messages: readonly MessageDto[], index: number): string | null {
   for (let i = index - 1; i >= 0; i -= 1) {
@@ -104,17 +123,6 @@ export function ChatView({
   const messages = threadId === null ? turn.pendingMessages : (detail?.messages ?? [])
   const streaming = isTurnStreaming(turn.state)
   const liveText = turnText(turn.state)
-
-  const { scrollContainerRef, endRef, scrollOnSend } = useStickToBottom({
-    threadId,
-    loadedThreadId: detail?.thread.id ?? null,
-    messageCount: messages.length,
-    streaming,
-    liveText,
-    liveEventCount: turnEvents(turn.state).length,
-    isStreamingFor: turn.isStreamingFor,
-  })
-  scrollOnSendRef.current = scrollOnSend
 
   const attachRef = useRef(turn.attach)
   attachRef.current = turn.attach
@@ -242,8 +250,9 @@ export function ChatView({
         {turnAnnouncement(turn.state)}
       </div>
 
-      <div className="chat-scroll" ref={scrollContainerRef}>
-        <div className="chat-column">
+      <Conversation>
+        <ConversationScrollBinder scrollOnSendRef={scrollOnSendRef} />
+        <ConversationContent scrollClassName="chat-scroll" className="chat-column">
           {loading && <StateLine className="chat-state">Loading chat…</StateLine>}
           {loadError && (
             <StateLine className="chat-state" error onRetry={() => void detailQuery.refetch()}>
@@ -261,9 +270,9 @@ export function ChatView({
             />
           )}
           {rows}
-          <div ref={endRef} />
-        </div>
-      </div>
+        </ConversationContent>
+        <ConversationScrollButton />
+      </Conversation>
 
       <Composer
         streaming={streaming}

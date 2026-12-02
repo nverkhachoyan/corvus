@@ -1,4 +1,6 @@
 import type { ChatEvent, MessageDto, ProviderDto } from '@corvus/shared'
+import { Message, MessageContent } from '@/components/ai-elements/message'
+import { Shimmer } from '@/components/ai-elements/shimmer'
 import { useBookIds } from '../../api/status.ts'
 import { modelNameForId } from '../../lib/models.ts'
 import { expandBareRanges, isParsedRef, splitRefs } from '../../lib/refs.ts'
@@ -86,8 +88,8 @@ export function AnswerCard({
   const indicator = writing ?? (turnStreaming && text.length === 0 ? 'Thinking…' : null)
 
   return (
-    <article className="message-row message-row--assistant">
-      <div className={live ? 'message-card message-card--live' : 'message-card'}>
+    <Message from="assistant" className="message-row message-row--assistant">
+      <MessageContent className={live ? 'message-card message-card--live' : 'message-card'}>
         <ToolCalls events={events} live={turnStreaming} />
         <AnswerBody
           text={text}
@@ -102,7 +104,7 @@ export function AnswerCard({
         {indicator !== null && (
           <div className="streaming-indicator">
             <span className="streaming-dot" aria-hidden="true" />
-            <span>{indicator}</span>
+            <Shimmer>{indicator}</Shimmer>
           </div>
         )}
 
@@ -132,8 +134,8 @@ export function AnswerCard({
               : 'Stopped'}
           </div>
         )}
-      </div>
-    </article>
+      </MessageContent>
+    </Message>
   )
 }
 

@@ -1,7 +1,14 @@
-import { Collapsible } from '@base-ui/react/collapsible'
 import type { ChatEvent } from '@corvus/shared'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
+import {
+  Tool,
+  ToolContent,
+  ToolHeader,
+  ToolInput,
+  type ToolState,
+} from '@/components/ai-elements/tool'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 
 type ToolCallsProps = {
   events: readonly ChatEvent[]
@@ -11,8 +18,8 @@ type ToolCallsProps = {
 type ToolCallItem = {
   id: string
   label: string
-  isError: boolean
-  completed: boolean
+  input: unknown
+  state: ToolState
 }
 
 const MCP_CORVUS_PREFIX = 'mcp__corvus__'
@@ -64,15 +71,40 @@ function collectToolCalls(events: readonly ChatEvent[]): ToolCallItem[] {
   for (const event of events) {
     if (event.type === 'tool_call') {
       const result = results.get(event.id)
+      const state: ToolState =
+        result === undefined ? 'running' : result.isError ? 'error' : 'completed'
       items.push({
         id: event.id,
         label: formatToolCall(event.name, event.input),
-        isError: result?.isError ?? false,
-        completed: result !== undefined,
+        input: event.input,
+        state,
       })
     }
   }
   return items
+}
+
+function hasInspectableInput(input: unknown): boolean {
+  if (input === undefined || input === null) return false
+  if (isRecord(input)) return Object.keys(input).length > 0
+  return true
+}
+
+function ToolCallList({ calls }: { calls: readonly ToolCallItem[] }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      {calls.map((call) => (
+        <Tool key={call.id}>
+          <ToolHeader title={call.label} state={call.state} />
+          {hasInspectableInput(call.input) && (
+            <ToolContent>
+              <ToolInput input={call.input} />
+            </ToolContent>
+          )}
+        </Tool>
+      ))}
+    </div>
+  )
 }
 
 export function ToolCalls({ events, live }: ToolCallsProps) {
@@ -84,17 +116,7 @@ export function ToolCalls({ events, live }: ToolCallsProps) {
   if (live) {
     return (
       <section className="tool-calls tool-calls--live" aria-label="Tool activity">
-        {calls.map((call) => (
-          <div
-            key={call.id}
-            className={call.isError ? 'tool-call-line tool-call-line--error' : 'tool-call-line'}
-          >
-            <span className="tool-call-arrow" aria-hidden="true">
-              →
-            </span>
-            <span className="tool-call-text">{call.label}</span>
-          </div>
-        ))}
+        <ToolCallList calls={calls} />
       </section>
     )
   }
@@ -102,28 +124,18 @@ export function ToolCalls({ events, live }: ToolCallsProps) {
   const countLabel = calls.length === 1 ? 'Used 1 tool' : `Used ${calls.length} tools`
 
   return (
-    <Collapsible.Root className="tool-calls" open={expanded} onOpenChange={setExpanded}>
-      <Collapsible.Trigger className="tool-calls-toggle">
+    <Collapsible className="tool-calls" open={expanded} onOpenChange={setExpanded}>
+      <CollapsibleTrigger className="tool-calls-toggle">
         {expanded ? (
           <ChevronDown size={13} aria-hidden="true" />
         ) : (
           <ChevronRight size={13} aria-hidden="true" />
         )}
         <span>{countLabel}</span>
-      </Collapsible.Trigger>
-      <Collapsible.Panel className="tool-calls-list">
-        {calls.map((call) => (
-          <div
-            key={call.id}
-            className={call.isError ? 'tool-call-line tool-call-line--error' : 'tool-call-line'}
-          >
-            <span className="tool-call-arrow" aria-hidden="true">
-              →
-            </span>
-            <span className="tool-call-text">{call.label}</span>
-          </div>
-        ))}
-      </Collapsible.Panel>
-    </Collapsible.Root>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="tool-calls-list">
+        <ToolCallList calls={calls} />
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
