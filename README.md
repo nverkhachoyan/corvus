@@ -57,3 +57,8 @@ the host and open `https://<machine>.<tailnet>.ts.net/` from another device on
 the tailnet; both servers stay bound to loopback.
 
 Contributors and coding agents: read [AGENTS.md](AGENTS.md).
+
+## License
+
+Copyright 2026 Nver Khachoyan. Licensed under the
+[Apache License 2.0](LICENSE).
