@@ -84,53 +84,43 @@ what you are doing (centre), and what it produced (right).
 ```
 ┌ rail 248 ─────────────┬ main ─────────────────────────┬ panel ─────────────────┐
 │ ◆ My notebook ⇅    [◧]│ title ▾ ⋯         [✎] [⌕] [▣] │ Library 2              │
-│ ▾ Sources          [⚙]│                               │ [+ Quiz] [+ Flashcards]│
-│ ▾ ⑂ sysprog main… ±1 ●│  chat or Review               │ ────────────────────── │
-│   ▾ ch6             • │                               │ ☑ Ch.6 (v2)            │
-│     ▤ load_buf.c    M │                               │   8 questions · 13%    │
-│ ───────────────────── │                               │ ▤ Ch.6 notes · 15 cards│
-│ ▾ Chats               │                               │                        │
-│   Today               │                               │                        │
-│    Quiz me on ch.6  ● │  [composer]                   │                        │
+│ [+ Add source        ]│                               │ [+ Quiz] [+ Flashcards]│
+│ Sources            [⚙]│  chat                         │ ────────────────────── │
+│ ▾ ⑂ sysprog main… ±1 ●│                               │ ☑ Ch.6 (v2)            │
+│   ▾ ch6             • │                               │   8 questions · 13%    │
+│     ▤ load_buf.c    M │                               │ ▤ Ch.6 notes · 15 cards│
+│ › ▥ System Programm…  │                               │                        │
+│                       │                               │                        │
+│                       │  [composer]                   │                        │
 │ ◐ ☀ ☾             [⌨] │                               │                        │
 └───────────────────────┴───────────────────────────────┴────────────────────────┘
 ```
 
-The rail shows what Corvus reads, with the chats under it; the chat title
-also switches chats. A file opens in the rail too, in place of the tree:
+The rail shows only what Corvus reads; chats live behind the top bar's chat
+switcher. A file opens in the rail too, in place of the tree:
 
 ```
 ┌ rail 520 ─────────────────────┬ main ─────────────────┬ panel ─────────────┐
 │ ◆ My notebook ⇅            [◧]│ title ▾ ⋯   [✎][⌕][▣] │ Library 2          │
 │ ← Sources                  [⤢]│                       │ [+ Quiz] [+ Cards] │
-│ sysprog / ch6 / load_buf.c  … │  chat or Review       │ ────────────────── │
+│ sysprog / ch6 / load_buf.c  … │  chat                 │ ────────────────── │
 │ L40–72 · 33 lines cited       │                       │ ☑ Ch.6 (v2)        │
 │ 40  static int load_buf(…)    │                       │                    │
 └───────────────────────────────┴───────────────────────┴────────────────────┘
 ```
 
 - **Left rail (248px):** the open notebook's name, which leads back to the
-  [home page](ui/home.md), and a Hide sidebar button, an
-  **Add source** button, then two sections, **Sources** and **Chats**, then the
-  footer. Hidden (`⌘B`), the
-  top bar takes over a Show sidebar button; whether it is hidden is remembered.
-  - Each section has a heading that opens or closes it (a chevron and its
-    name). Above 820px they open independently. With both open each takes its
-    content's height, so Chats sits right under a short source list; once they
-    no longer fit, a section shorter than its share keeps its height and the
-    other scrolls in the rest, and when both overflow they split the height,
-    Sources taking 60% by default, with a hairline handle between them that
-    moves the split (drag, arrow keys, double-click or Home to reset). With
-    one open it takes the whole height and a closed Chats heading sits at the
-    foot of the rail. In the phone's rail drawer only one is open at a time, and
-    opening one closes the other. Which are open and the split are remembered.
-    Each open section scrolls on its own. A closed heading keeps its signal:
-    Sources shows the total `±N`, Chats the pulsing dot while a chat answers.
+  [home page](ui/home.md), and a Hide sidebar button, an **Add source**
+  button, then **Sources**, taking the whole height and scrolling on its own,
+  then the footer. Hidden (`⌘B`), the top bar takes over a Show sidebar
+  button; whether it is hidden is remembered. Chats aren't in the rail: they
+  are one step away from every view in the top bar's chat switcher (or its
+  Chats button), the `⌘K` palette and the companion's chat select.
   - **Add source** is a full-width dashed slot (a plus in the accent colour)
     that opens the Add source dialog, a bottom sheet below 820px, titled "Add a
     source". It holds the same panel as the [Sources page](ui/sources.md). Adding closes
     it and the new sources show up in the tree.
-  - **Sources** has a Manage sources button on its heading (opens the
+  - **Sources** is a plain heading with a Manage sources button (opens the
     Sources page). Each source is a row that says what kind it is, by its icon
     and its secondary line: a git repository has a branch icon (in the accent
     colour), its id, `main 40a0210` and `±N` uncommitted in the warning colour;
@@ -154,7 +144,7 @@ also switches chats. A file opens in the rail too, in place of the tree:
     spoken in words), and folders that contain changes get a small dot. A file
     opens in the rail, in place of the tree (below), on every page. Rows are
     28px, 44px on touch screens.
-  - **An open file** replaces the Add source button, both sections and the
+  - **An open file** replaces the Add source button, Sources and the
     footer (they stay mounted, so the tree keeps its open folders and scroll).
     A bar holds **← Sources**, which goes back to the tree (Esc too), and
     Expand, which opens the file browser; under it, the [file viewer](ui/file.md). The rail then takes its own width, 520px by default, resizable
@@ -170,11 +160,6 @@ also switches chats. A file opens in the rail too, in place of the tree:
   - With no sources the section is one `● Add a source` line (it opens the
     dialog); while the server
     can't be reached, one `● Server offline` line.
-  - **Chats** lists the chats newest first, the same list the title switcher
-    shows (below): day groups, a filter, rename and delete. Between the
-    filter and the newest chat sits a **New chat** row (a pen icon,
-    highlighted like the open chat while a new, unsaved chat is showing).
-    Picking a chat, or New chat, closes the rail drawer on a phone.
   - The footer holds the theme switch (System, Light, Dark) and, on screens
     with a keyboard, a keyboard shortcuts button (`?`).
 - **Top bar (48px):** on Chat, the title is the **chat switcher**: the chat's
@@ -185,28 +170,33 @@ also switches chats. A file opens in the rail too, in place of the tree:
   age (`5m`, `3h`), or a pulsing dot while it answers, with hover/focus
   actions to rename inline or delete (with confirmation); on touch screens
   rows are 44px and have no row actions. A turn keeps running on the server
-  when you leave its chat: the switcher itself then carries the pulsing dot.
+  when you leave its chat: the switcher (or the Chats button) then carries
+  the pulsing dot, on every view.
   A `⋯` menu beside an open chat's title renames it (inline in the bar) or
-  deletes it. On Review the bar reads `Library` and on Sources `Sources`, and
-  a Chats icon button opens the same switcher; the study screen shows the
+  deletes it. On Review the bar reads `Library`, on Sources `Sources` and in
+  the Reader the book's title, and a Chats icon button opens the same
+  switcher; the study screen shows the
   title, and below 820px Review hides the top bar altogether. On the right, a
   New chat button (left out of a phone's chat, where the title needs the room
-  and the switcher and rail both start a chat), a search icon button that opens the command palette (`⌘K`,
+  and the switcher starts a chat), a search icon button that opens the command palette (`⌘K`,
   named in its tooltip only; no key chips in the chrome) and a toggle for the
   right panel (`⌘\`); the panel toggle shows a dot when a quiz or deck was
   saved while the Library was out of sight.
 - **Main pane:** Chat, Review, the Reader or the Sources page. On the Reader
   the top bar reads the book's title.
-- **Right panel** (420px by default, resizable), beside Chat and Review:
-  the [Library](ui/library.md), under a one-line `Library 2` heading; beside
-  the Reader, the [study panel](ui/reader.md#study-panel) (Chat, Notes and
-  Library tabs; the toggle reads "Study panel"). Files open in the
-  rail, not here. Whether the panel is open is remembered.
+- **Right panel** (420px by default, resizable): beside Chat, the
+  [Library](ui/library.md) alone, under a one-line `Library 2` heading (the
+  centre already is the chat); beside the Reader and Review, the
+  **companion**: Chat, Notes (Reader only) and Library tabs, with one chat
+  that follows you (see [Reader](ui/reader.md#companion)); the toggle then
+  reads "Study panel". Files open in the rail, not here. Whether the panel is
+  open is remembered.
 - **Below 1100px** the panel becomes a drawer over the main pane with a
   backdrop: closed by default, opened by the toggle, closed by the backdrop,
   its close button or Esc. **Below 820px** the rail is a drawer too (☰ in the
   top bar, closed again by any change of view), the panel takes the whole
-  screen, and so does a file open in the rail.
+  screen, and so does a file open in the rail. Review hides the top bar there,
+  so its own header has a chat button that opens the companion.
 
 ## Views
 

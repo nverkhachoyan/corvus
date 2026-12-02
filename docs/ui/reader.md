@@ -6,7 +6,7 @@ and the conventions every view follows.
 `#/n/:id/read/:book/:chapter`, `#/n/:id/read/:book/:chapter/:section`,
 optionally ending in a block (`/b7f3a2c`) or lines (`/L12-40`): a book Corvus
 keeps, read one section at a time in the main pane, with the
-[study panel](#study-panel) beside it. `:section` is the
+[companion](#companion) beside it. `:section` is the
 section's slug (`disks-and-disk-partitions`); `#/n/:id/read/:book` opens the
 first chapter. The top bar reads the book's title. The text is the
 transcription, never rewritten. Type: the system font at 17px, 1.65 line
@@ -91,15 +91,25 @@ indented on a thin rule. Pressing the row opens the editor on that mark.
 Marks are yours, stored in Corvus (never in the book), the same on every
 device.
 
-## Study panel
+## Companion
 
-In the Reader the right panel is the study panel, headed by three tabs:
+Beside the Reader (and [Review](review.md#companion)) the right panel is the
+companion, headed by three tabs (the toggle reads "Study panel"):
 
-- **Chat**: a chat that stays beside the book while you move between
-  sections and chapters. A select above it picks which chat (**New chat**
-  first), **+** starts a new one, and **Open in Chat** (once there is a
-  thread) opens it full size. Book refs in its answers open in the Reader
-  beside it.
+- **Chat**: one chat that follows you. A select above it picks which chat
+  (**New chat** first), **+** starts a new one, and **Expand** (once there is
+  a thread; an icon button with its name in the tooltip) opens it in the Chat
+  view. Book refs in its answers open in the Reader beside it. Which chat
+  shows follows one rule (`companion.logic.ts`): the last chat you had open in
+  the Chat view (a new, unsaved one carries over as a new chat), unless you
+  picked or started one in the panel since. Leaving the Chat view for the
+  Reader or Review (a book ref, a quiz card, a chapter row, the palette) shows
+  that chat on the Chat tab; Expand hands it to the Chat view, whose panel is
+  the Library alone, and the next Reader or Review visit gets it back. A chat
+  picked or started here stays while you move between sections, chapters and
+  Review, until the Chat view opens again. The composer doesn't take focus
+  when the panel appears, only after a turn ends, so the page's own keys keep
+  working.
 - **Notes**: your marks on this book in book order. Pills filter by tag
   (`All 3`, `#confused 1`); each entry shows its section, the quoted words,
   its tags and "passage changed" when stale, then its note. Pressing one

@@ -3,8 +3,8 @@
 Part of the [UI direction](../ui.md), which holds the tokens, the layout
 and the conventions every view follows.
 
-`#/n/:id/review/:artifact`, in the main pane with the panel beside it: a focused study
-mode, built first for a phone held in one hand. Every screen has a slim
+`#/n/:id/review/:artifact`, in the main pane with the [companion](#companion)
+beside it: a focused study mode, built first for a phone held in one hand. Every screen has a slim
 header, a scrolling body and a footer that keeps the main action in one
 place, within thumb reach. No uppercase labels, banners or key hints in the
 flow; the shortcuts are listed under `?`. Below 820px Review hides the top
@@ -47,6 +47,19 @@ The end of a pass shows the score once, like a quiz (`7/15`, with "You knew
 every card" only when you did), and lists the cards to go over again, with
 "Review N again". A full pass is saved as an attempt; a "Review N again" round
 is practice and isn't.
+
+## Companion
+
+Beside Review the right panel is the same companion as in the
+[Reader](reader.md#companion), with **Chat** and **Library** tabs (no Notes)
+and the same chat that follows you. Each turn from its chat carries what is on
+screen: the quiz or deck, and the question or card open in a run, with the
+choice you picked and, once checked, the answer and explanation (a card's back
+once turned). So "why is my answer wrong?" needs no more context. Below 820px,
+where Review hides the top bar, a chat button at the right of Review's own
+header (on the cover, a question, a card and results) opens the companion full
+screen on its Chat tab; it carries the pulsing dot while a chat answers.
+Passages and requests handed to the chat from Review go to the companion too.
 
 ## Runs
 

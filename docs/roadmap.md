@@ -9,9 +9,6 @@ done, with lasting changes folded into [design.md](design.md) and
 One place for chat, one choice of agent, and a notebook that opens on your
 next step.
 
-- [ ] **M18: One chat that follows you** ([plan](m18-chat-that-follows-you/plan.md)):
-      the rail is only sources; a companion chat sits beside the Reader and
-      Review, and one thread moves between it and the centre.
 - [ ] **M19: Default models and settings** ([plan](m19-default-models/plan.md)):
       a global default model and a per-notebook override, stored on the server,
       that every device and server job follows; a Settings dialog holds it and
@@ -27,7 +24,7 @@ you, tagged, with explorers pinned onto it) was delivered by milestones
 
 ---
 
-## Shipped foundation (Milestones 0–17)
+## Shipped foundation (Milestones 0–18)
 
 - **Core platform (M0–M5, M8):** Node + SQLite (`node:sqlite` + FTS5 trigram)
   server, local git/folder/uploaded-file sources, incremental chokidar
@@ -61,3 +58,10 @@ you, tagged, with explorers pinned onto it) was delivered by milestones
   lists kept out of search. Checked live with Grok on _System Programming in
   Linux_: it named the open section unprompted, quizzed the three `confused`
   paragraphs through `list_annotations`, and built and pinned an explorer.
+- **One chat that follows you (M18):** the rail holds only sources, with
+  chats one step away in the top bar's switcher, the palette and the
+  companion's select; the companion (Chat, Notes, Library) sits beside the
+  Reader and Review, keeps the thread you were in in the Chat view unless you
+  picked one beside the page, and Expands it back into the centre; Review's
+  side chat sends the question or card on screen with each turn, and a phone
+  opens it from Review's own header.

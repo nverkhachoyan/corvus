@@ -343,13 +343,23 @@ counts, where the learner last read, a summary of their tags, and a pointer to
 `book_toc` for the outline. It goes into the
 system prompt and stays small: messages and stats, no diffs.
 
-**Reading context:** a turn from the Reader's side chat carries `reading`
+**Reading context:** a turn from the companion beside the Reader carries `reading`
 (`{bookId, chapter, section?, block?}`: the section open and the paragraph a
 link landed on or last at the top of the screen). The agent gets a
 "[Currently reading in the Reader…]" header with the book, chapter, section
 ref and paragraph ref ahead of the message; the thread stores only what was
 typed. `sources()` also names each book's title, chapter count and last read
 section.
+
+**Review context:** a turn from the companion beside Review carries `review`
+(`{artifactId, item?, answer?, revealed?}`: the quiz or deck, the question or
+card on screen by its index, the choice picked, and whether it was checked or
+turned). `agent/review.ts` turns it into a "[Currently in Review…]" header
+with the question and its choices, or the card's front, and only what the
+screen shows: the learner's answer, the right one and the explanation once
+checked, a card's back once turned, otherwise a note not to give it away. An
+artifact from another notebook adds nothing. Like the reading header it goes
+with that message only.
 
 **Continuity:** threads and messages are stored by Corvus. A provider's own
 session id is kept on the thread as a resume hint only. Past chats are not
@@ -520,11 +530,11 @@ API DTO types from `packages/shared`. It opens on the home page, a list of
 notebooks; inside a notebook, Chat, Review (quizzes and flashcards),
 the Reader (a book Corvus keeps, a section at a time, with Corvus's asides and your own tags and notes) and Sources fill the main pane;
 a collapsible left rail shows each source as a file tree with its git status
-(a book as a row that expands to its chapters, each opening the Reader) above a Chats section (the top
-bar's title also switches chats); a file, picked in the tree or cited, opens in
-the rail in place of the tree, and a right panel holds the **Library** (in
-the Reader, the **study panel**: a chat beside the book, your notes, and the
-Library). See
+(a book as a row that expands to its chapters, each opening the Reader); chats
+are switched from the top bar's title; a file, picked in the tree or cited,
+opens in the rail in place of the tree, and a right panel holds the
+**Library** (beside the Reader and Review, the **companion**: one chat that
+follows you, your notes in the Reader, and the Library). See
 [ui.md](ui.md).
 
 - **Folders (`apps/web/src/`):**
@@ -557,8 +567,12 @@ Library). See
   turns use a pure reducer over `TurnStreamEvent` (`features/chat/turn.logic.ts`)
   wrapped in `useTurn.ts`, writing completed messages into the thread detail
   cache (`staleTime: Infinity`) and detaching without cancelling the server
-  turn when switching threads. The Reader's side chat is the same `ChatView`,
-  embedded with its own thread (`state/companion.ts`) instead of the route's.
+  turn when switching threads. The companion's chat (beside the Reader and
+  Review) is the same `ChatView`, embedded with its own thread instead of the
+  route's: `state/companion.ts` keeps it by one pure rule
+  (`features/reader/companion.logic.ts`: the last thread open in the Chat
+  view unless one was picked in the panel since), and keeps what Review has on
+  screen (`features/review/reviewContext.logic.ts`) for its turns.
   Passages handed to the chat (`sendToChat` with `context`) ride in the draft
   as `{ref, label, quote}` chips and go into the message as each ref and
   quote before the question (`features/chat/context.logic.ts`). UI state lives in zustand stores (`layout`,
