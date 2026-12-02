@@ -6,8 +6,8 @@ import { navigate, useNotebookId } from '../../state/route.ts'
 import type { BookOptions } from '../../ui/Markdown.tsx'
 import { AsideList } from './Aside.tsx'
 import { anchorSection, bookTarget, figurePath, sectionSlug } from './book.logic.ts'
-import { FlagRow, PagePeek } from './Flags.tsx'
-import { blockPdfPages, openFlagsByBlock } from './flags.logic.ts'
+import { FlagRow } from './Flags.tsx'
+import { openFlagsByBlock } from './flags.logic.ts'
 
 /** An `#anchor` in another section, scrolled to once that section has rendered. */
 let pendingAnchor: string | null = null
@@ -36,8 +36,6 @@ export function useBookMarkdown(
   asides: readonly AsideDto[] = [],
   flags: readonly BookFlagDto[] = [],
   showNotes = false,
-  text = '',
-  onViewPage?: (page: number) => void,
   study?: StudyRows,
 ) {
   const notebookId = useNotebookId()
@@ -74,7 +72,6 @@ export function useBookMarkdown(
   // Open flags from the PDF extraction show under their block, above its asides, once the
   // reader asks for the extraction notes (ADR-0016).
   const flagged = useMemo(() => openFlagsByBlock(flags, file), [flags, file])
-  const pdfPages = useMemo(() => blockPdfPages(text), [text])
 
   const options = useMemo<BookOptions>(
     () => ({
@@ -82,20 +79,15 @@ export function useBookMarkdown(
       asideBlocks: new Set([
         ...byBlock.keys(),
         ...(showNotes ? flagged.keys() : []),
-        ...pdfPages.keys(),
         ...(study?.blocks ?? []),
       ]),
       renderAsides: (block) => {
         const own = showNotes ? flagged.get(block) : undefined
-        const page = pdfPages.get(block)
         return createElement(
           Fragment,
           null,
           study?.blocks.has(block) ? study.render(block) : null,
           own ? createElement(FlagRow, { block, flags: own }) : null,
-          page !== undefined && onViewPage
-            ? createElement(PagePeek, { page, onOpen: onViewPage })
-            : null,
           createElement(AsideList, { asides: byBlock.get(block) ?? [], sourceIds, onCite }),
         )
       },
@@ -123,8 +115,6 @@ export function useBookMarkdown(
       byBlock,
       flagged,
       showNotes,
-      pdfPages,
-      onViewPage,
       study,
       sourceIds,
       onCite,

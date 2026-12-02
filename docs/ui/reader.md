@@ -45,9 +45,9 @@ and previous and next as two bordered cards (one column on a phone).
 - **Extraction notes** stay hidden. When the section has open flags, a ghost
   button reads "2 extraction notes"; pressed, each flagged block shows one
   quiet row, "Check against page N of the PDF", which opens the fix view.
-- **View PDF page**, in the section header when the section names a PDF page
-  and under a block that has one, opens a dialog titled "PDF page N" with
-  that page of the original PDF, rendered the first time it is asked for.
+- **View PDF page**, in the section header when the section names a PDF page,
+  opens a dialog titled "PDF page N" with that page of the original PDF,
+  rendered the first time it is asked for.
 - **`#anchor` links** scroll within the section or open the section that
   holds the anchor.
 

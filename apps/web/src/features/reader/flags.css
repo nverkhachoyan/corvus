@@ -32,32 +32,6 @@
     color: var(--warning);
   }
 
-  /* The original PDF page, under a block or in the section header. */
-  .page-peek {
-    display: block;
-    margin: -0.35em 0 1.1em;
-    padding: 2px 0;
-    border: 0;
-    background: transparent;
-    color: var(--ink-3);
-    font: inherit;
-    font-size: var(--text-sm);
-    text-align: left;
-    cursor: pointer;
-  }
-
-  @media (pointer: coarse) {
-    .page-peek {
-      min-height: 40px;
-    }
-  }
-
-  @media (hover: hover) {
-    .page-peek:hover {
-      color: var(--ink);
-    }
-  }
-
   .page-sheet {
     position: fixed;
     inset: 4vh 4vw;

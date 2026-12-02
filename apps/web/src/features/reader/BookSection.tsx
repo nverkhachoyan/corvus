@@ -118,8 +118,6 @@ export function BookSection({
     asides,
     flags,
     showNotes,
-    text ?? '',
-    setPdfPage,
     study,
   )
   const openGenerate = useDialogsStore((s) => s.openGenerate)

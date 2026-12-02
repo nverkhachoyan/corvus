@@ -12,19 +12,6 @@ import { useNotebookId } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { blockText, type DiffLine, flagPages, lineDiff, reasonSentence } from './flags.logic.ts'
 
-/**
- * A quiet row under a block the PDF extractor's checks flagged (ADR-0016). It says which page to
- * compare with; tapping it opens the fix view.
- */
-/** A quiet control under a block that opens the original PDF page. */
-export function PagePeek({ page, onOpen }: { page: number; onOpen: (page: number) => void }) {
-  return (
-    <button type="button" className="page-peek" onClick={() => onOpen(page)}>
-      View PDF page
-    </button>
-  )
-}
-
 /** The original PDF page, rendered when the reader asks for it. */
 export function PageSheet({
   bookId,
@@ -70,6 +57,10 @@ export function PageSheet({
   )
 }
 
+/**
+ * A quiet row under a block the PDF extractor's checks flagged (ADR-0016). It says which page to
+ * compare with; tapping it opens the fix view.
+ */
 export function FlagRow({ block, flags }: { block: string; flags: readonly BookFlagDto[] }) {
   const open = useFixStore((s) => s.open)
   const pages = flagPages(flags).map((p) => p.page)
