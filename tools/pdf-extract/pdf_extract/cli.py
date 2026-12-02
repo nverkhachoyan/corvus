@@ -1,6 +1,8 @@
 """pdf-extract: a PDF into a transcription folder.
 
     pdf-extract extract <file.pdf> <out-dir> [--pages a-b] [--chapter NN] [--title T]
+    pdf-extract extract <file.pdf> <out-dir> --chapters <chapters.json> [--progress]
+    pdf-extract outline <file.pdf>
     pdf-extract render <file.pdf> <out-dir> --pages 3,5-9 [--dpi 150]
     pdf-extract agent-check <job-dir> <chapter.md> --page N --new <file.md> [--dpi 150]
     pdf-extract wording-check <file.pdf> <old.md> <new.md> --page N [--dpi 150] [--spacing-free]
@@ -15,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-from .extract import Chapter, Extractor, outline_chapters
+from .extract import Chapter, Extractor, chapter_list, outline_chapters
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -27,6 +29,12 @@ def main(argv: list[str] | None = None) -> int:
     ex.add_argument('--pages', help='PDF pages a-b (1-based) as one chapter')
     ex.add_argument('--chapter', help='the chapter number for --pages, e.g. 06')
     ex.add_argument('--title', help='the chapter title for --pages')
+    ex.add_argument('--chapters', type=Path,
+                    help='a JSON list of {number, title, first, last} (1-based PDF pages)')
+    ex.add_argument('--progress', action='store_true',
+                    help='print {"progress": {phase, done, total}} lines on stderr')
+    ol = sub.add_parser('outline', help='page count and proposed chapters, as JSON')
+    ol.add_argument('pdf', type=Path)
     rd = sub.add_parser('render', help='page images, page-NNN.png')
     rd.add_argument('pdf', type=Path)
     rd.add_argument('out', type=Path)
@@ -52,11 +60,24 @@ def main(argv: list[str] | None = None) -> int:
         return wording_check(args.pdf, args.old, args.new, args.page, args.dpi, args.spacing_free)
     if args.command == 'agent-check':
         return agent_check(args.job, args.chapter, args.page, args.new, args.dpi)
+    if args.command == 'outline':
+        return outline(args.pdf)
 
     t0 = time.time()
+    if args.chapters and (args.pages or args.chapter or args.title):
+        print('--chapters takes no --pages, --chapter or --title', file=sys.stderr)
+        return 2
     extractor = Extractor(args.pdf)
+    if args.progress:
+        extractor.on_progress = _print_progress
     chapters = outline_chapters(extractor.pdf)
-    if args.pages:
+    if args.chapters:
+        try:
+            chapters = chapter_list(json.loads(args.chapters.read_text()), len(extractor.pdf))
+        except (ValueError, json.JSONDecodeError) as err:
+            print(f'--chapters: {err}', file=sys.stderr)
+            return 2
+    elif args.pages:
         a, _, b = args.pages.partition('-')
         first, last = int(a) - 1, int(b or a) - 1
         if not 0 <= first <= last < len(extractor.pdf):
@@ -76,6 +97,24 @@ def main(argv: list[str] | None = None) -> int:
                                     'blocks': len(c['blocks']), 'figures': len(c['figures'])}
                                    for c in record['chapters']],
                       'pages': pages, 'flags': record['flags'], 'seconds': round(time.time() - t0, 1)}))
+    return 0
+
+
+def _print_progress(phase: str, done: int, total: int) -> None:
+    print(json.dumps({'progress': {'phase': phase, 'done': done, 'total': total}}),
+          file=sys.stderr, flush=True)
+
+
+def outline(pdf_path: Path) -> int:
+    """Prints the page count and the chapters the outline proposes, with 1-based pages. It reads
+    no page content, so it doesn't load the layout model."""
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(pdf_path)
+    chapters = outline_chapters(pdf)
+    print(json.dumps({'pages': len(pdf), 'outline': any(c.title for c in chapters),
+                      'chapters': [{'number': c.number, 'title': c.title, 'first': c.first + 1,
+                                    'last': c.last + 1} for c in chapters]}))
     return 0
 
 

@@ -202,8 +202,8 @@ all without the CLI. A reload during extraction finds the job still running.
 Then re-extract one chapter from the UI, and confirm that a fix and the block
 ids survive it.
 
-- [x] ADR-0018 and this milestone
-- [ ] Extractor: `outline`, `extract --chapters`, progress lines
+- [x] ADR-0018 and this milestone; the author's OK on its decisions
+- [x] Extractor: `outline`, `extract --chapters`, progress lines
 - [ ] Server: job state in `job.json`, the one-at-a-time runner with
       progress, cancel and restart handling, page images, re-extract jobs,
       7-day cleanup
@@ -214,7 +214,7 @@ ids survive it.
       after
 - [ ] Web: re-extract from the Reader's contents, unfinished jobs in Add
       source
-- [ ] Tests, `docs/design.md`, `docs/ui.md`; accept ADR-0018
+- [ ] Tests, `docs/design.md`, `docs/ui.md`
 - [ ] Done test checked
 
 ## Built without a milestone

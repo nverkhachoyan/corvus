@@ -1,6 +1,6 @@
 # ADR-0018: Books from PDFs in the web app
 
-**Status:** Proposed
+**Status:** Accepted
 
 **Date:** 2026-12-01
 

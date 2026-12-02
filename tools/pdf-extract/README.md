@@ -10,6 +10,10 @@ permissive licences (pypdfium2, onnxruntime, numpy, Pillow, markdown-it-py). The
 Docling's Heron as its official ONNX export (Apache-2.0), downloaded once into
 `~/.cache/corvus/models/`.
 
+Its commands are listed at the top of `pdf_extract/cli.py`. The web app's flow (ADR-0018) uses
+`outline` to propose chapters without the layout model, and `extract --chapters <file.json>
+--progress` to extract a reviewed list of chapters in one run, with progress lines on stderr.
+
 ```sh
 uv sync
 uv run pytest                       # its tests; not part of `pnpm check`

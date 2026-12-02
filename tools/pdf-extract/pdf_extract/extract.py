@@ -17,6 +17,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
@@ -84,6 +85,34 @@ def outline_chapters(pdf: pdfium.PdfDocument) -> list[Chapter]:
         m = re.match(r'(?i)chapter\s+(\d+)', title)
         number = f'{int(m.group(1)):02d}' if m else f'{k + 1:02d}'
         out.append(Chapter(number, title, index, max(index, last)))
+    return out
+
+
+def chapter_list(items: list[dict], page_count: int) -> list[Chapter]:
+    """Chapters given as a list (`extract --chapters`): each `{number, title, first, last}` with
+    1-based PDF pages. Numbers are two digits and distinct; ranges lie inside the PDF and don't
+    overlap. Gaps are allowed. Returned in page order."""
+    if not items:
+        raise ValueError('no chapters given')
+    out: list[Chapter] = []
+    for k, item in enumerate(items, 1):
+        try:
+            number, title = str(item['number']), str(item.get('title') or '')
+            first, last = int(item['first']), int(item['last'])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError(f'chapter {k} needs a number, a first and a last page') from None
+        if not re.fullmatch(r'\d{2}', number):
+            raise ValueError(f'chapter {k}: the number is two digits, e.g. 06, not {number!r}')
+        if not 1 <= first <= last <= page_count:
+            raise ValueError(f'chapter {number}: pages {first}-{last} are outside 1-{page_count}')
+        out.append(Chapter(number, title.strip(), first - 1, last - 1))
+    numbers = [c.number for c in out]
+    if len(set(numbers)) != len(numbers):
+        raise ValueError('chapter numbers repeat')
+    out.sort(key=lambda c: c.first)
+    for a, b in zip(out, out[1:]):
+        if b.first <= a.last:
+            raise ValueError(f'chapters {a.number} and {b.number} overlap')
     return out
 
 
@@ -162,6 +191,8 @@ class Extractor:
         self.pitch: checks.Pitch = {}
         self.page_flags: list[checks.Flag] = []
         self.flagged_pages: set[int] = set()
+        #: Called as (phase, done, total) while a run reads pages and writes chapters.
+        self.on_progress: Callable[[str, int, int], None] = lambda phase, done, total: None
 
     def page(self, index: int) -> Page:
         if index not in self.pages:
@@ -173,7 +204,10 @@ class Extractor:
 
     def run(self, chapters: list[Chapter], out: Path) -> dict:
         indexes = [i for c in chapters for i in range(c.first, c.last + 1)]
-        pages = [self.page(i) for i in indexes]
+        pages = []
+        for k, i in enumerate(indexes, 1):
+            pages.append(self.page(i))
+            self.on_progress('pages', k, len(indexes))
         spans = [p.spans for p in pages]
         fonts = Fonts(mono=rules.mono_fonts(spans))
         texts = ['\n'.join(raw_text(r) for r in rows(p.spans)) for p in pages]
@@ -209,8 +243,9 @@ class Extractor:
             'chapters': [],
         }
         (out / 'chapters').mkdir(parents=True, exist_ok=True)
-        for chapter in chapters:
+        for k, chapter in enumerate(chapters, 1):
             record['chapters'].append(self._chapter(chapter, out, fonts, lefts, levels, numbers))
+            self.on_progress('chapters', k, len(chapters))
         flags = [f for c in record['chapters'] for f in c.pop('flags')]
         for f in self.page_flags:
             ch = next(c for c in chapters if c.first <= f.page <= c.last)

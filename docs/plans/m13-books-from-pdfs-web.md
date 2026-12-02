@@ -10,20 +10,20 @@ servers on 4322 (API) and 5174 (web), never the live one.
 
 - [x] This plan, ADR-0018 (Proposed), the milestone in `docs/roadmap.md`
 - [x] ADR-0016 superseded in part; the vision's background-jobs non-goal
-- [ ] The author's OK on ADR-0018's decisions
+- [x] The author's OK on ADR-0018's decisions
 
 **Exit:** the author has agreed to the decisions, or they are amended here
 and in the ADR.
 
 ## Phase 1: Extractor
 
-- [ ] `pdf-extract outline <file.pdf>`: page count and proposed chapters
+- [x] `pdf-extract outline <file.pdf>`: page count and proposed chapters
       (number, title, first, last), without loading the layout model
-- [ ] `extract --chapters <file.json>`: a list of chapters in one run,
+- [x] `extract --chapters <file.json>`: a list of chapters in one run,
       checked to lie inside the PDF and not overlap
-- [ ] Progress on stderr, one JSON line per page read and per chapter
+- [x] Progress on stderr, one JSON line per page read and per chapter
       written: `{"progress": {"phase": "pages", "done": n, "total": m}}`
-- [ ] Tests for the chapter list and outline proposal
+- [x] Tests for the chapter list and outline proposal
 
 **Exit:** `uv run pytest` passes; `outline` on the Metamorphosis PDF returns
 in under a second; `extract --chapters` with 4–30, 31–58, 59–87 writes three
@@ -96,7 +96,7 @@ block ids survive a re-extract from the UI.
 
 - [ ] `docs/design.md` (Books from PDFs, Data model), `docs/ui.md`,
       AGENTS.md if a rule changes; parking-lot entries for ideas that came up
-- [ ] ADR-0018 Accepted
+- [x] ADR-0018 Accepted
 - [ ] Done test on the copy server at phone width
 
 **Exit:** the roadmap's done test passes and is ticked; this plan is
