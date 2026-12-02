@@ -22,8 +22,8 @@ no rail, no Library panel, no chat.
 └──────────────────────────────────────────────┘
 ```
 
-- **Bar:** the Corvus wordmark and the theme switch, which otherwise lives in
-  the rail footer.
+- **Bar:** the Corvus wordmark and a gear that opens Settings (the default
+  model and the theme), as the rail footer's does inside a notebook.
 - **List:** one row per notebook, most recently used first. The whole row is a
   link to the notebook's new chat (`#/n/:id/chat`). It shows the name, what it
   holds (sources, chats, items in the library, leaving out what's empty) and
@@ -31,11 +31,16 @@ no rail, no Library panel, no chat.
 - **New notebook** opens a name field above the list (Enter creates it, Esc
   cancels). Creating one opens it. Its id is made from the name and shows only
   in URLs.
+- Each row ends in a `⋯` menu: Rename, Default model… and Delete.
 - **Rename** turns the name into a field in place: Enter or leaving it saves,
   Esc cancels.
+- **Default model…** opens a dialog (a bottom sheet below 820px): **Use
+  global default (Claude Code · Opus 5.5)**, naming what it inherits, or
+  **Choose for this notebook**, which shows the composer chip's fields. Each
+  pick saves at once, and new chats in the notebook start on it.
 - **Delete** asks first, saying that the chats, quizzes and decks go and the
   sources are removed from Corvus while repositories and folders stay on disk.
-- Under `(pointer: coarse)` the row's buttons are 44px.
+- Under `(pointer: coarse)` the row's `⋯` and the gear are 44px.
 - A link to a notebook that doesn't exist (`#/n/gone/…`) shows one line saying
   so, with a link to all notebooks.
 

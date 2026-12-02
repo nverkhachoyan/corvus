@@ -102,8 +102,13 @@ server error in the danger colour.
 
 The chip opens one popover: Provider (installed ones only, with a muted "Not
 installed: …" line), Model (with each model's note), Effort (Auto or a level)
-and a Fast mode switch. The provider choice is sticky for new chats; model,
-effort and fast are saved per chat. The text area takes focus again when a
+and a Fast mode switch. A new chat starts on the notebook's default (its own,
+else the global one from Settings, else the first installed provider), and
+the chip changes only the chat it's in, which keeps its choice. When the
+notebook has its own default, a muted line says so ("Notebook default: Grok
+CLI · Grok 4.7"). A quiet last item, **Make this the notebook default**, makes
+the current choice stick for new chats in this notebook; it reads "This is the
+notebook default" when it already is. The text area takes focus again when a
 turn ends. Sending puts each passage's ref and quote before the question and
 clears the chips.
 

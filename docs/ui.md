@@ -15,8 +15,8 @@ context, so only its look and a few patterns carried over. No code was copied.
 ## Tokens
 
 Two themes share one set of variables: light (below) and dark, which redefines
-every token in `styles/tokens.css`. The theme follows the system setting unless the
-rail footer's switch picks Light or Dark; that choice is kept in localStorage
+every token in `styles/tokens.css`. The theme follows the system setting unless
+Settings picks Light or Dark; that choice is kept in localStorage, per browser,
 and applied in `index.html` before first paint. Components never hard-code a
 color; soft fills and borders have their own tokens (`--primary-line`,
 `--danger-soft`, `--warning-line` and so on). In dark mode `--primary` is
@@ -160,8 +160,8 @@ switcher. A file opens in the rail too, in place of the tree:
   - With no sources the section is one `● Add a source` line (it opens the
     dialog); while the server
     can't be reached, one `● Server offline` line.
-  - The footer holds the theme switch (System, Light, Dark) and, on screens
-    with a keyboard, a keyboard shortcuts button (`?`).
+  - The footer holds a gear that opens **Settings** and, on screens with a
+    keyboard, a keyboard shortcuts button (`?`).
 - **Top bar (48px):** on Chat, the title is the **chat switcher**: the chat's
   title (or `New chat`) and a chevron. It opens a popover (a bottom sheet
   below 820px) with a Chats heading, a New chat button, and the chats newest
@@ -212,9 +212,17 @@ Each view has its own spec under [`ui/`](ui/):
 - [Generate dialog](ui/generate.md)
 - [Sources page](ui/sources.md)
 - [Book from a PDF](ui/pdf.md), uploading a PDF and turning it into a book
+- **Settings**, from the rail footer's gear or the home page's: a dialog (a
+  bottom sheet below 820px) with two groups. **Default model** is the
+  composer chip's fields (Provider, Model, Effort, Fast mode), saved as you
+  pick, which every device and server job follows unless a notebook has its
+  own; a muted line notes a fallback ("Grok CLI isn't installed · using
+  Claude Code · Opus 5.5"). **Theme** is System, Light or Dark, just for this
+  browser.
 
 ## Not in the UI
 
-Accounts, avatars, notifications, settings pages, sampling knobs
+Accounts, avatars, notifications, settings pages beyond the one Settings
+dialog, sampling knobs
 (temperature and the like), embeddings or throughput stats, podcasts,
 pagination, and persistent FSRS spaced repetition.

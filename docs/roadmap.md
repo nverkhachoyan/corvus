@@ -9,10 +9,6 @@ done, with lasting changes folded into [design.md](design.md) and
 One place for chat, one choice of agent, and a notebook that opens on your
 next step.
 
-- [ ] **M19: Default models and settings** ([plan](m19-default-models/plan.md)):
-      a global default model and a per-notebook override, stored on the server,
-      that every device and server job follows; a Settings dialog holds it and
-      the theme.
 - [ ] **M20: Notebook home** ([plan](m20-notebook-home/plan.md)): a new chat
       opens on the notebook's title, an optional cover, an overview the agent
       writes once and keeps, and pick-up rows from your reading, tags, repo and
@@ -24,7 +20,7 @@ you, tagged, with explorers pinned onto it) was delivered by milestones
 
 ---
 
-## Shipped foundation (Milestones 0–18)
+## Shipped foundation (Milestones 0–19)
 
 - **Core platform (M0–M5, M8):** Node + SQLite (`node:sqlite` + FTS5 trigram)
   server, local git/folder/uploaded-file sources, incremental chokidar
@@ -65,3 +61,11 @@ you, tagged, with explorers pinned onto it) was delivered by milestones
   picked one beside the page, and Expands it back into the centre; Review's
   side chat sends the question or card on screen with each turn, and a phone
   opens it from Review's own header.
+- **Default models and settings (M19):** one choice of agent (provider, model,
+  effort, fast mode) resolved the same way on the web app and the server: the
+  chat's own, the notebook's default, the global default, then the first
+  installed provider. A Settings dialog behind the rail's gear holds the
+  global default and the theme; a notebook's `⋯` sets its own; the composer's
+  chip changes only its chat, with "Make this the notebook default" to make it
+  stick. The fix view's Ask the agent and the PDF agent pass follow it, and
+  the old per-browser pick moved into the global default once.

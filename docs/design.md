@@ -237,7 +237,8 @@ whatever `CORVUS_PDF_EXTRACT` names; it never imports Python.
   against page N of the PDF". It opens the fix view: the page image beside
   the block's Markdown, with the agent's edit of the page and the draft's
   changes as line diffs. The person edits the block or asks the agent to
-  redo it (`POST …/blocks/:block/ask`: the server checks the page with the
+  redo it (`POST …/blocks/:block/ask`, on the notebook's default model when it
+  takes images: the server checks the page with the
   new block in it, `pdf-extract wording-check`, and returns a proposal), then
   saves the fix (`POST …/blocks/:block/fix`), which `overrideBlock` applies
   as `--replace` does, so ids and asides stay; or accepts the block as it
@@ -489,7 +490,8 @@ Plain SQL with numbered migrations in `store/migrations/`. Built-in
 `node:sqlite`, so there are no native dependencies.
 
 ```text
-notebooks   id, name, created_at
+notebooks   id, name, created_at, default_model_json
+settings    key, value_json (defaultModel: the global default model)
 sources     id, notebook_id, kind, root_path, config_json, last_indexed_at
 chunks      id, source_id, path, start_line, end_line, version, role, text
 chunks_fts  FTS5(text, path) over chunks, tokenize = trigram
@@ -551,13 +553,13 @@ follows you, your notes in the Reader, and the Library). See
   - `state/` — small zustand stores for UI state (`layout.ts`, `dialogs.ts`,
     `confirm.ts`, `draft.ts`, `asides.ts`, `flags.ts`, `companion.ts`) and `route.ts`, the typed adapter over the router.
   - `features/` — one folder per domain (`home/`, `chat/`, `threads/`, `files/`,
-    `library/`, `review/`, `reader/`, `pdf/`, `explorer/`, `sources/`, `palette/`), each holding its
+    `library/`, `review/`, `reader/`, `pdf/`, `explorer/`, `sources/`, `palette/`, `settings/`), each holding its
     components, hooks, co-located CSS, and pure `*.logic.ts` modules.
   - `ui/` — shared primitives (`Markdown`, `HighlightedCode`, `Hint`,
-    `StateLine`, `ConfirmDialog`, `ThemeSwitch`).
+    `StateLine`, `ConfirmDialog`).
   - `styles/` — layered base sheets (`tokens.css`, `base.css`,
     `primitives.css`, `markdown.css`, `syntax.css`).
-  - `lib/` — pure utilities (`refs.ts`, `study.ts`, `prefs.ts`, `highlight.ts`,
+  - `lib/` — pure utilities (`refs.ts`, `study.ts`, `models.ts`, `highlight.ts`,
     `mdx.ts`, `time.ts`, `artifacts.ts`, `resize.ts`, `storage.ts`, `theme.ts`,
     `clipboard.ts`).
   - `test/` — browser test setup and typed fake `fetch` router (`fakeApi.ts`).
@@ -575,7 +577,11 @@ follows you, your notes in the Reader, and the Library). See
   screen (`features/review/reviewContext.logic.ts`) for its turns.
   Passages handed to the chat (`sendToChat` with `context`) ride in the draft
   as `{ref, label, quote}` chips and go into the message as each ref and
-  quote before the question (`features/chat/context.logic.ts`). UI state lives in zustand stores (`layout`,
+  quote before the question (`features/chat/context.logic.ts`). A chat starts
+  on the notebook's resolved default from its status; the chip changes only
+  that chat (`features/chat/useModelSelection.ts`), and the picker's fields
+  (`features/chat/ModelFields.tsx`) are shared with the Settings dialog and a
+  notebook's Default model… (`features/settings/`). UI state lives in zustand stores (`layout`,
   `dialogs`, `confirm`, `draft`, `companion`), persisting existing `corvus.*` localStorage
   keys directly; routing is TanStack Router with hash history: `#/` is the
   home page, and a notebook's views are `#/n/:id/chat/:thread`,
@@ -598,6 +604,28 @@ follows you, your notes in the Reader, and the Library). See
 ## Configuration
 
 Environment variables, read once in `config.ts`: `CORVUS_DATA_DIR` (default
-`./data`) and `CORVUS_PORT` (default 4321). The provider is picked per chat in
-the UI (or with `--provider` on the CLI), defaulting to the first one
-installed. Sources are registered through the CLI or API and stored in SQLite.
+`./data`) and `CORVUS_PORT` (default 4321). Sources are registered through the
+CLI or API and stored in SQLite.
+
+**Default models.** A model choice is the set the composer's chip holds:
+provider, model, effort and fast mode. Which one answers resolves in one order,
+on the web app and the server alike (`resolveModelChoice` in
+`@corvus/shared/models`):
+
+> the chat's own choice → the notebook's default → the global default → the
+> first installed provider (with its default model)
+
+A level whose provider isn't installed is passed over, and the resolved value
+names the levels it skipped, so the UI can say "Grok CLI isn't installed ·
+using Claude Code". A model, effort or fast mode the provider no longer offers
+falls to that provider's default (`clampChoice`). The global default is the
+`defaultModel` row of `settings` (`GET`/`PUT /api/settings`, in
+`apps/server/src/settings.ts`), a notebook's is `notebooks.default_model_json`
+(`PATCH /api/notebooks/:id` with `defaultModel`, or `null` to inherit), and
+`/api/notebooks/:id/status` returns the notebook's resolved default. A thread
+created without a provider starts on it; a chat's own choice is stored on its
+thread. Server jobs that pick a provider themselves follow the same order: the
+fix view's **Ask the agent** takes the notebook's default when it has
+`complete()` (images), else the first available provider that does, and the
+PDF page's agent pass starts on the default when it takes images. The CLI's
+`--provider` and `CORVUS_PROVIDER` still pick for CLI chats.
