@@ -18,6 +18,10 @@ into a milestone in [roadmap.md](roadmap.md) and remove it from here.
 - **Join a block to the one before from the fix view:** a PDF that breaks a
   paragraph in the wrong place leaves two blocks; a fix edits one block at a
   time, so it can't merge two blocks yet.
+- **URLs the PDF line-wrapped:** the extractor can leave a space inside a URL
+  (`https://creativecommons .org/licenses/…` in a figure credit), so the
+  Reader links only its first half. The extractor, or its check, could rejoin
+  them.
 - **Bots:** named presets (instructions, source scope, model, suggested
   prompts) that a chat starts from.
 - **OpenRouter / direct API provider:** run chat turns and PDF image passes

@@ -28,10 +28,12 @@ pages filled in.
 
 ## A section
 
-The chapter's title (a link back to the contents), `Section 3 of 13 · pp.
-253–259`, the section's heading as the page title, ghost **Ask**, **Quiz**
-and **Cards** buttons (Ask hands the section to the side chat as a chip), the text,
-and previous and next as two bordered cards (one column on a phone).
+The chapter as `Chapter 6 · Overview of Filesystems and Files` (a link back
+to the contents), `Section 3 of 13 · pp. 253–259`, the section's heading as
+the page title, ghost **Ask**, **Quiz** and **Cards** buttons (Ask hands the
+section to the side chat as a chip) and a `⋯` menu, the text, and previous
+and next as two bordered cards (one column on a phone); before the first
+section, the previous card is the chapter's contents, under its title.
 
 - **Block markers** (`<!-- b:7f3a2c -->`) are hidden; each block carries
   its id, so a link can land on it.
@@ -40,12 +42,14 @@ and previous and next as two bordered cards (one column on a phone).
   the two halves read as one.
 - **Figures** load from the book's assets, on white so line art reads in
   dark mode, with the caption centred under them.
-- **Extraction notes** stay hidden. When the section has open flags, a ghost
-  button reads "2 extraction notes"; pressed, each flagged block shows one
-  quiet row, "Check against page N of the PDF", which opens the fix view.
-- **View PDF page**, in the section header when the section names a PDF page,
-  opens a dialog titled "PDF page N" with that page of the original PDF,
-  rendered the first time it is asked for.
+- **`⋯` (More section actions)**, after Ask, Quiz and Cards, holds the
+  section's checks against the PDF; it's left out when there are none:
+  - **Show 2 extraction notes** (Hide, once shown), when the section has open
+    flags: each flagged block shows one quiet row, "Check against page N of
+    the PDF", which opens the fix view.
+  - **View PDF page**, when the section names a PDF page, opens a dialog
+    titled "PDF page N" with that page of the original PDF, rendered the
+    first time it is asked for.
 - **`#anchor` links** scroll within the section or open the section that
   holds the anchor.
 

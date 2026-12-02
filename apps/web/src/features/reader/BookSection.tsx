@@ -33,10 +33,11 @@ import {
   passageContext,
 } from './annotate.logic.ts'
 import { BlockActions, type BlockTarget } from './BlockActions.tsx'
-import { sectionSlug } from './book.logic.ts'
+import { chapterLabel, chapterName, sectionSlug } from './book.logic.ts'
 import { FixSheet, PageSheet } from './Flags.tsx'
 import { blockPdfPages, firstPdfPage, openFlagCounts } from './flags.logic.ts'
 import { anchorLine, pagesLabel, sectionHeadings, topBlockId } from './reader.logic.ts'
+import { SectionMenu } from './SectionMenu.tsx'
 import { SectionNav } from './SectionNav.tsx'
 import { type StudyRows, takePendingAnchor, useBookMarkdown } from './useBookMarkdown.ts'
 
@@ -256,7 +257,7 @@ export function BookSection({
         <article className="reader-page book-page-layout" ref={pageRef}>
           <header className="reader-head">
             <a className="reader-kicker reader-kicker-link" href={contentsHref}>
-              {chapter.title}
+              {chapterName(chapter.title)}
             </a>
             <p className="reader-kicker">
               Section {index + 1} of {chapter.sections.length}
@@ -295,27 +296,13 @@ export function BookSection({
               <Layers size={15} aria-hidden="true" />
               <span>Cards</span>
             </button>
-            {noteCount > 0 && (
-              <button
-                type="button"
-                className="btn btn--ghost"
-                aria-pressed={showNotes}
-                onClick={() => setShowNotes((shown) => !shown)}
-              >
-                <span>
-                  {noteCount} extraction {noteCount === 1 ? 'note' : 'notes'}
-                </span>
-              </button>
-            )}
-            {text !== undefined && firstPdfPage(text) !== null && (
-              <button
-                type="button"
-                className="btn btn--ghost"
-                onClick={() => setPdfPage(firstPdfPage(text))}
-              >
-                View PDF page
-              </button>
-            )}
+            <SectionMenu
+              noteCount={noteCount}
+              showNotes={showNotes}
+              onToggleNotes={() => setShowNotes((shown) => !shown)}
+              pdfPage={text === undefined ? null : firstPdfPage(text)}
+              onPdf={setPdfPage}
+            />
           </div>
 
           <div className="reader-body book-body" ref={bodyRef}>
@@ -366,7 +353,7 @@ export function BookSection({
                 <span className="reader-pager-dir">
                   <ArrowLeft size={14} aria-hidden="true" /> Contents
                 </span>
-                <span className="reader-pager-title">{chapter.title}</span>
+                <span className="reader-pager-title">{chapterLabel(chapter.title).title}</span>
               </a>
             )}
             {next && (

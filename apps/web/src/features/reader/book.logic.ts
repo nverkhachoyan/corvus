@@ -404,3 +404,9 @@ export function chapterLabel(title: string): { number: string | null; title: str
   if (slug?.[1] && slug[2]) return { number: String(Number(slug[1])), title: humanizeSlug(slug[2]) }
   return { number: null, title: trimmed }
 }
+
+/** A chapter's name on one line: `Chapter 6 · Overview of Filesystems`, or its title alone. */
+export function chapterName(title: string): string {
+  const label = chapterLabel(title)
+  return label.number ? `Chapter ${label.number} · ${label.title}` : label.title
+}

@@ -4,6 +4,7 @@ import {
   anchorSection,
   bookTarget,
   chapterLabel,
+  chapterName,
   figurePath,
   frontParts,
   markedBlocks,
@@ -247,6 +248,10 @@ describe('paths and labels', () => {
       title: 'Overview of Filesystems',
     })
     expect(chapterLabel('Preface')).toEqual({ number: null, title: 'Preface' })
+    expect(chapterName('06-overview-of-filesystems-and-files')).toBe(
+      'Chapter 6 · Overview of Filesystems and Files',
+    )
+    expect(chapterName('Preface')).toBe('Preface')
     expect(chapterLabel('01-core-concepts')).toEqual({ number: '1', title: 'Core Concepts' })
     expect(chapterLabel('02-fundamentals-of-system-programming')).toEqual({
       number: '2',
