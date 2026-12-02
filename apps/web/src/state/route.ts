@@ -117,8 +117,9 @@ export function formatRoute(route: Route, notebookId: string): string {
 }
 
 /**
- * The right panel sits beside Chat and Review (the Library) and the Reader (the study panel:
- * chat, notes and the Library, M16), not the Sources page or a PDF in the making.
+ * The right panel sits beside Chat (the Library) and beside the Reader and Review (the companion:
+ * chat, notes in the Reader, and the Library; M16, M18), not the Sources page or a PDF in the
+ * making.
  */
 export function hasSidePanel(route: Route): boolean {
   return route.view === 'chat' || route.view === 'review' || route.view === 'book'

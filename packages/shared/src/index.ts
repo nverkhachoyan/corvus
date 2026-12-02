@@ -481,6 +481,8 @@ export type TurnRequest = {
   fastMode?: boolean
   /** Sent from the Reader's side chat (M17): what is open beside it, for the agent. */
   reading?: ReadingContext
+  /** Sent from the companion beside Review (M18): the quiz or deck and what is on screen. */
+  review?: ReviewContext
 }
 
 /** The book, chapter and section open in the Reader, and the paragraph in view. */
@@ -490,6 +492,20 @@ export type ReadingContext = {
   /** The section's file, e.g. `ch06/01-disks.md`; absent on a chapter's contents page. */
   section?: string | null
   block?: string | null
+}
+
+/**
+ * The quiz or deck open in Review and the question or card on screen. Only what the screen shows
+ * goes with it: a question's answer once it was checked, a card's back once it was turned.
+ */
+export type ReviewContext = {
+  artifactId: string
+  /** The question or card on screen, by its index in the artifact; absent on the cover or results. */
+  item?: number | null
+  /** The choice picked on the question on screen, by its index in the question. */
+  answer?: number | null
+  /** The answer is showing: the question was checked, or the card turned. */
+  revealed?: boolean
 }
 
 /** Every non-2xx response has this body. */

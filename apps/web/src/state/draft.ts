@@ -29,8 +29,8 @@ export const useDraftStore = create<DraftState>()((set) => ({
 }))
 
 /**
- * Hands text (and passages) to the chat. In the Reader it goes to the side panel's chat, which
- * opens beside the book; elsewhere to the open chat, or a new one. `send: true` sends it at
+ * Hands text (and passages) to the chat. In the Reader and Review it goes to the companion's
+ * chat, which opens beside them; elsewhere to the open chat, or a new one. `send: true` sends it at
  * once; `send: false` fills the composer for editing.
  */
 export function sendToChat(
@@ -41,12 +41,13 @@ export function sendToChat(
     draft: { id: nextDraftId++, text, send: options.send, context: [...(options.context ?? [])] },
   })
   const layout = useLayoutStore.getState()
-  if (getRoute().view === 'book') {
+  const view = getRoute().view
+  if (view === 'book' || view === 'review') {
     useCompanionStore.getState().setTab('chat')
     layout.showPanel(true)
     return
   }
-  if (getRoute().view !== 'chat') {
+  if (view !== 'chat') {
     navigate({ view: 'chat', threadId: null })
   }
   if (isPanelDrawerViewport()) {

@@ -14,7 +14,9 @@ import {
   writeShufflePref,
 } from '../../lib/study.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
+import { usePublishReview } from '../../state/companion.ts'
 import { DeckCardScreen, DeckResultsScreen } from './DeckScreens.tsx'
+import { deckReviewContext } from './reviewContext.logic.ts'
 import {
   ArtifactDetails,
   BackButton,
@@ -66,6 +68,7 @@ export function DeckStudy({
         : `card:${run.pos}:${run.order[run.pos]}:${run.revealed ? 'back' : 'front'}`
       : 'intro'
   const { bodyRef, setFocusTarget } = useScreenFocus(screenKey)
+  usePublishReview(deckReviewContext(artifactId, run, view === 'run'))
 
   // A pass in progress survives reloads; a finished one is not resumed.
   useEffect(() => {

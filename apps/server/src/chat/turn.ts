@@ -1,10 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { ReadingContext } from '@corvus/shared'
+import type { ReadingContext, ReviewContext } from '@corvus/shared'
 import { buildDigest } from '../agent/digest.ts'
 import { buildSystemPrompt } from '../agent/prompt.ts'
+import { reviewHeader } from '../agent/review.ts'
 import { readingHeader } from '../agent/study.ts'
 import { createToolContext } from '../agent/tools.ts'
-import { setArtifactModel } from '../generators/index.ts'
+import { getArtifact, setArtifactModel } from '../generators/index.ts'
 import type { ChatEvent, ChatHistoryMessage, ChatProvider } from '../providers/types.ts'
 import type { Message } from './threads.ts'
 import { addMessage, getMessages, getThread, updateThread } from './threads.ts'
@@ -59,6 +60,8 @@ export async function runChatTurn(
     viewer?: 'web'
     /** What the Reader has open beside the chat; the agent gets it ahead of the message. */
     reading?: ReadingContext
+    /** What Review has on screen beside the chat (M18); the agent gets it ahead of the message. */
+    review?: ReviewContext
   } & TurnCallbacks,
 ): Promise<{
   text: string
@@ -114,8 +117,13 @@ export async function runChatTurn(
     lastSeen: thread.lastSeen,
   })
   const system = buildSystemPrompt(digest.text)
-  // The Reader's place goes to the agent with this message only; the thread keeps what was typed.
-  const header = opts?.reading ? await readingHeaderFor(toolCtx, opts.reading) : null
+  // The Reader's place, or Review's screen, goes to the agent with this message only; the thread
+  // keeps what was typed.
+  const header = opts?.reading
+    ? await readingHeaderFor(toolCtx, opts.reading)
+    : opts?.review
+      ? reviewHeaderFor(db, thread.notebookId, opts.review)
+      : null
   const prompt = header ? `${header}\n\n${userText}` : userText
 
   const resumeId = thread.providerSession ?? undefined
@@ -291,6 +299,15 @@ export async function runChatTurn(
     effort: selectedEffort,
     fastMode: selectedFastMode,
   }
+}
+
+function reviewHeaderFor(
+  db: DatabaseSync,
+  notebookId: string,
+  review: ReviewContext,
+): string | null {
+  const artifact = getArtifact(db, review.artifactId)
+  return artifact && artifact.notebookId === notebookId ? reviewHeader(artifact, review) : null
 }
 
 async function readingHeaderFor(

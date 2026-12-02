@@ -12,6 +12,7 @@ import { CompanionPanel, CompanionTabs } from '../features/reader/CompanionPanel
 import { useResizableWidth } from '../lib/resize.ts'
 import { useMediaQuery } from '../lib/storage.ts'
 import { useTheme } from '../lib/theme.ts'
+import { useCompanionFollow } from '../state/companion.ts'
 import { confirm } from '../state/confirm.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
 import {
@@ -122,6 +123,7 @@ export function Shell() {
   }, [libraryVisible])
 
   useShortcuts()
+  useCompanionFollow(route)
 
   const handleDeleteArtifact = useCallback(
     async (artifact: Pick<ArtifactSummaryDto, 'id' | 'title' | 'attemptCount'>) => {
@@ -306,10 +308,16 @@ export function Shell() {
               resizeHandleProps={drawerMode ? undefined : panelResize.handleProps}
               resizing={panelResize.dragging}
               onHide={() => showPanel(false, true)}
-              study={route.view === 'book' ? { tabs: <CompanionTabs /> } : undefined}
+              study={
+                route.view === 'book' || route.view === 'review'
+                  ? { tabs: <CompanionTabs view={route.view} /> }
+                  : undefined
+              }
             >
               {route.view === 'book' ? (
-                <CompanionPanel bookId={route.bookId} library={library} />
+                <CompanionPanel place={{ view: 'book', bookId: route.bookId }} library={library} />
+              ) : route.view === 'review' ? (
+                <CompanionPanel place={{ view: 'review' }} library={library} />
               ) : (
                 library
               )}

@@ -12,6 +12,11 @@ import { Hint } from '../../ui/Hint.tsx'
 
 type ComposerProps = {
   streaming: boolean
+  /**
+   * Take focus when it appears. Off beside the Reader and Review (M18), where the page's own
+   * keys (a quiz's 1–6 and Enter) must keep working until you click into the chat.
+   */
+  focusOnMount?: boolean
   providers: readonly ProviderDto[]
   statusLoaded: boolean
   statusError: string | null
@@ -212,6 +217,7 @@ function ModelPicker({
 
 export function Composer({
   streaming,
+  focusOnMount = true,
   providers,
   statusLoaded,
   statusError,
@@ -225,12 +231,15 @@ export function Composer({
   const [text, setText] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
-  // Ready for the next question once a turn ends; skipped on touch screens to keep the keyboard down.
+  // Ready for the next question when it appears (unless told not to) and once a turn ends;
+  // skipped on touch screens to keep the keyboard down.
+  const wasStreamingRef = useRef(false)
   useEffect(() => {
-    if (!streaming && window.matchMedia('(pointer: fine)').matches) {
-      textareaRef.current?.focus()
-    }
-  }, [streaming])
+    const turnEnded = wasStreamingRef.current && !streaming
+    wasStreamingRef.current = streaming
+    if (streaming || !(turnEnded || focusOnMount)) return
+    if (window.matchMedia('(pointer: fine)').matches) textareaRef.current?.focus()
+  }, [streaming, focusOnMount])
 
   useEffect(() => {
     if (!draft) return

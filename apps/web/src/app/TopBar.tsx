@@ -53,6 +53,8 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
   const chatTitle = activeThreadId ? (activeThreadDetailTitle ?? activeThreadListTitle ?? '') : null
 
   const panelAvailable = hasSidePanel(route)
+  // Beside the Reader and Review the panel is the companion (M18); beside Chat, the Library.
+  const companion = route.view === 'book' || route.view === 'review'
   const panelVisible = panelAvailable && panelOpen
 
   function startTopBarRename(): void {
@@ -168,7 +170,7 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
         </Hint>
         {panelAvailable && (
           <Hint
-            label={`${panelVisible ? 'Hide' : 'Show'} ${route.view === 'book' ? 'study panel' : 'Library'}`}
+            label={`${panelVisible ? 'Hide' : 'Show'} ${companion ? 'study panel' : 'Library'}`}
             side="bottom"
             align="end"
           >
@@ -179,7 +181,7 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
               className={
                 panelVisible ? 'btn btn--ghost btn--icon btn--toggled' : 'btn btn--ghost btn--icon'
               }
-              aria-label={route.view === 'book' ? 'Study panel' : 'Library panel'}
+              aria-label={companion ? 'Study panel' : 'Library panel'}
             >
               <PanelRight size={16} aria-hidden="true" />
               {unseenArtifacts && !panelVisible && (

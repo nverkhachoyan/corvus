@@ -26,3 +26,70 @@ export function readingContext(
         : null
   return { bookId: place.bookId, chapter: chapter.id, section: file, block }
 }
+
+export type CompanionTab = 'chat' | 'notes' | 'library'
+
+/** The views the companion sits beside (M18). Beside Chat the panel is the Library alone. */
+export type CompanionView = 'book' | 'review'
+
+/**
+ * Which chat the companion shows (M18): the last chat open in the Chat view, unless one was
+ * picked or started in the panel since. `null` threads are a new, unsaved chat.
+ */
+export type CompanionThreadState = {
+  /** The thread last open in the Chat view. */
+  chatThreadId: string | null
+  /** A thread picked or started in the panel since then, which wins until the next Chat visit. */
+  picked: { threadId: string | null } | null
+  /** The Chat view was open since the companion last showed: show the Chat tab next time. */
+  fromChat: boolean
+}
+
+export const INITIAL_COMPANION_THREAD: CompanionThreadState = {
+  chatThreadId: null,
+  picked: null,
+  fromChat: false,
+}
+
+export function companionThread(state: CompanionThreadState): string | null {
+  return state.picked ? state.picked.threadId : state.chatThreadId
+}
+
+/** The Chat view shows `threadId` (null: a new chat). The companion follows it from now on. */
+export function visitChat(
+  state: CompanionThreadState,
+  threadId: string | null,
+): CompanionThreadState {
+  if (state.chatThreadId === threadId && state.picked === null && state.fromChat) return state
+  return { chatThreadId: threadId, picked: null, fromChat: true }
+}
+
+/** A chat picked in the panel's select, started with its +, or created by its first message. */
+export function pickInPanel(
+  state: CompanionThreadState,
+  threadId: string | null,
+): CompanionThreadState {
+  return { ...state, picked: { threadId } }
+}
+
+/**
+ * The Reader or Review opens with the companion beside it: coming from the Chat view, the Chat
+ * tab shows the thread you were in; otherwise the tab stays as it was.
+ */
+export function enterCompanion(
+  state: CompanionThreadState,
+  tab: CompanionTab,
+): { state: CompanionThreadState; tab: CompanionTab } {
+  if (!state.fromChat) return { state, tab }
+  return { state: { ...state, fromChat: false }, tab: 'chat' }
+}
+
+/** The companion's tabs beside a view: Notes only in the Reader, where it has a book. */
+export function companionTabs(view: CompanionView): readonly CompanionTab[] {
+  return view === 'book' ? ['chat', 'notes', 'library'] : ['chat', 'library']
+}
+
+/** The tab that shows beside a view: one it doesn't have falls back to Chat. */
+export function shownTab(tab: CompanionTab, view: CompanionView): CompanionTab {
+  return companionTabs(view).includes(tab) ? tab : 'chat'
+}

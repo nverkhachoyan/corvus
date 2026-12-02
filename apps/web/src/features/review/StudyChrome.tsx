@@ -2,10 +2,13 @@ import './study-chrome.css'
 import { Collapsible } from '@base-ui/react/collapsible'
 import { Switch } from '@base-ui/react/switch'
 import type { ArtifactDto, ProvenanceDto } from '@corvus/shared'
-import { AlertTriangle, ArrowLeft, ChevronDown, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ChevronDown, MessagesSquare, X } from 'lucide-react'
 import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef } from 'react'
+import { useThreads } from '../../api/threads.ts'
 import { pathWithFolder } from '../../lib/refs.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
+import { useCompanionStore } from '../../state/companion.ts'
+import { useLayoutStore } from '../../state/layout.ts'
 import { RefChip } from '../files/RefChip.tsx'
 
 export type RefProps = {
@@ -34,7 +37,10 @@ export function StudyScreen({
   return (
     <section className="study" aria-label={label}>
       <div className="study-head">
-        <div className="study-col study-head-row">{head}</div>
+        <div className="study-col study-head-row">
+          {head}
+          <StudyChatButton />
+        </div>
       </div>
       <div className="study-body" ref={bodyRef}>
         <div className="study-col study-content">{children}</div>
@@ -45,6 +51,29 @@ export function StudyScreen({
         </div>
       )}
     </section>
+  )
+}
+
+/**
+ * On a phone Review hides the app's top bar, so its own header opens the companion's chat
+ * (M18), with the pulsing dot while a chat answers. Hidden wider, where the top bar has the
+ * panel toggle and the Chats button.
+ */
+function StudyChatButton() {
+  const running = (useThreads().data ?? []).some((t) => t.running)
+  return (
+    <button
+      type="button"
+      className="study-chat"
+      aria-label={`Chat${running ? ' (a chat is answering)' : ''}`}
+      onClick={() => {
+        useCompanionStore.getState().setTab('chat')
+        useLayoutStore.getState().showPanel(true)
+      }}
+    >
+      <MessagesSquare size={20} aria-hidden="true" />
+      {running && <span className="streaming-dot study-chat-dot" aria-hidden="true" />}
+    </button>
   )
 }
 

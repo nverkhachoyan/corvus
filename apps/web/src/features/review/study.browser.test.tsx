@@ -147,4 +147,23 @@ describe('Study flows', () => {
     await screen.getByRole('button', { name: 'Done' }).click()
     await expect.element(screen.getByText(/^Knew 1\/2 · /)).toBeVisible()
   })
+  it('opens the companion full screen over Review from its own header on a phone', async () => {
+    await page.viewport(390, 844)
+    const quiz = makeQuizArtifact({ id: 'q1', title: 'Phone quiz' })
+    const api = createFakeApi({ artifacts: [quiz] })
+    restoreApi = api.install()
+    window.location.hash = '#/review/q1'
+
+    const screen = await render(<App />)
+    await expect.element(screen.getByRole('heading', { name: 'Phone quiz' })).toBeVisible()
+    await screen.getByRole('button', { name: 'Chat', exact: true }).click()
+
+    const panel = screen.getByRole('complementary', { name: 'Study panel' })
+    await expect.element(panel).toBeVisible()
+    expect(panel.element().getBoundingClientRect().width).toBe(390)
+    await expect
+      .element(panel.getByRole('tab', { name: 'Chat' }))
+      .toHaveAttribute('aria-selected', 'true')
+    await expect.element(panel.getByRole('combobox', { name: 'Side chat' })).toBeVisible()
+  })
 })

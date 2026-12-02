@@ -1,6 +1,7 @@
 import type {
   MessageDto,
   ReadingContext,
+  ReviewContext,
   ThreadDetailDto,
   ThreadDto,
   TurnStreamEvent,
@@ -28,6 +29,8 @@ export type TurnSendOptions = {
   fastMode: boolean
   /** What the Reader has open beside a side chat (M17). */
   reading?: ReadingContext | null
+  /** What Review has on screen beside a side chat (M18). */
+  review?: ReviewContext | null
 }
 
 function abortController(ref: { current: AbortController | null }): void {
@@ -263,6 +266,7 @@ export function useTurn(
               effort: sendOptions.effort,
               fastMode: sendOptions.fastMode,
               ...(sendOptions.reading ? { reading: sendOptions.reading } : {}),
+              ...(sendOptions.review ? { review: sendOptions.review } : {}),
             },
             onEvent,
             signal,

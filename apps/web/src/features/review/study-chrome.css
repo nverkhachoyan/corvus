@@ -48,6 +48,51 @@
       color 120ms ease;
   }
 
+  /* Review's own way to the side chat on a phone (M18); the top bar has it wider. */
+  .study-chat {
+    position: relative;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    margin-left: auto;
+    margin-right: -10px;
+    border: none;
+    border-radius: var(--radius-pill);
+    background: none;
+    color: var(--ink-2);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (max-width: 820px) {
+    .study-chat {
+      display: inline-flex;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .study-chat {
+      width: 44px;
+      height: 44px;
+    }
+  }
+
+  @media (hover: hover) {
+    .study-chat:hover {
+      background: var(--surface-3);
+      color: var(--ink);
+    }
+  }
+
+  .study-chat-dot {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+  }
+
   .study-back {
     gap: 6px;
     height: 36px;

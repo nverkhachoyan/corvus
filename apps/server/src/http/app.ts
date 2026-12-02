@@ -1503,6 +1503,14 @@ export function createApp(deps: AppDependencies): Hono {
         block: z.string().nullish(),
       })
       .optional(),
+    review: z
+      .object({
+        artifactId: z.string().min(1),
+        item: z.number().int().min(0).nullish(),
+        answer: z.number().int().min(0).nullish(),
+        revealed: z.boolean().optional(),
+      })
+      .optional(),
   })
 
   app.post('/api/threads/:id/turn', async (c) => {
@@ -1615,6 +1623,7 @@ export function createApp(deps: AppDependencies): Hono {
           fastMode: targetFastMode,
           viewer: 'web',
           reading: turnReq.reading,
+          review: turnReq.review,
           signal,
           onUserMessage: (m) => emit({ type: 'user_message', message: toMessageDto(m) }),
           onEvent: (e) => {

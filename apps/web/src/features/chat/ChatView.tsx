@@ -1,6 +1,6 @@
 import { useOpenRef } from '../reader/useOpenRef.ts'
 import './chat.css'
-import type { MessageDto, ReadingContext } from '@corvus/shared'
+import type { MessageDto, ReadingContext, ReviewContext } from '@corvus/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { useThreadDetail, useThreads } from '../../api/threads.ts'
@@ -35,17 +35,21 @@ function previousUserPrompt(messages: readonly MessageDto[], index: number): str
 }
 
 /**
- * A chat: the Chat view's, from the route, or `embedded` in the Reader's side panel (M16), which
- * keeps its own thread and is told when a new one is created.
+ * A chat: the Chat view's, from the route, or `embedded` in the companion beside the Reader and
+ * Review (M16, M18), which keeps its own thread and is told when a new one is created.
  */
 export function ChatView({
   embedded,
 }: {
   embedded?: {
+    /** The view it sits beside. */
+    beside: 'book' | 'review'
     threadId: string | null
     onThreadCreated: (threadId: string) => void
     /** What the Reader has open beside it, sent with each turn (M17). */
     reading: ReadingContext | null
+    /** What Review has on screen beside it, sent with each turn (M18). */
+    review: ReviewContext | null
   }
 }) {
   const route = useRoute()
@@ -127,9 +131,11 @@ export function ChatView({
         effort: modelSelection.effort,
         fastMode: modelSelection.fastMode,
         reading: embedded?.reading ?? null,
+        review: embedded?.review ?? null,
       }),
     [
       embedded?.reading,
+      embedded?.review,
       modelSelection.activeProvider?.id,
       modelSelection.model,
       modelSelection.effort,
@@ -241,7 +247,7 @@ export function ChatView({
           {isEmpty && (
             <ChatEmpty
               sources={sources}
-              inReader={embedded !== undefined}
+              inReader={embedded?.beside === 'book'}
               canChat={canChat}
               noSources={noSources}
               streaming={streaming}
@@ -255,6 +261,7 @@ export function ChatView({
 
       <Composer
         streaming={streaming}
+        focusOnMount={embedded === undefined}
         providers={providers}
         statusLoaded={statusQuery.isFetched}
         statusError={statusError}

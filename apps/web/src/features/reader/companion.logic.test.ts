@@ -1,6 +1,15 @@
 import type { BookDto, ReadingProgressDto } from '@corvus/shared'
 import { describe, expect, it } from 'vitest'
-import { readingContext } from './companion.logic.ts'
+import {
+  companionTabs,
+  companionThread,
+  enterCompanion,
+  INITIAL_COMPANION_THREAD,
+  pickInPanel,
+  readingContext,
+  shownTab,
+  visitChat,
+} from './companion.logic.ts'
 
 const BOOK: BookDto = {
   id: 'sp',
@@ -69,5 +78,46 @@ describe('readingContext', () => {
     })
     expect(readingContext({ ...at(null), chapter: null }, BOOK, PROGRESS)).toBeNull()
     expect(readingContext(at('disks'), undefined, PROGRESS)).toBeNull()
+  })
+})
+
+describe('the companion thread (M18)', () => {
+  it('follows the last chat open in the Chat view, a new chat included', () => {
+    let state = visitChat(INITIAL_COMPANION_THREAD, 't1')
+    expect(companionThread(state)).toBe('t1')
+    state = visitChat(state, null)
+    expect(companionThread(state)).toBeNull()
+  })
+
+  it('keeps a chat picked or started in the panel until the Chat view opens again', () => {
+    let state = visitChat(INITIAL_COMPANION_THREAD, 't1')
+    state = pickInPanel(state, null)
+    expect(companionThread(state)).toBeNull()
+    state = pickInPanel(state, 't9')
+    expect(companionThread(state)).toBe('t9')
+    // Moving between the Reader and Review keeps the pick.
+    state = enterCompanion(state, 'notes').state
+    expect(companionThread(state)).toBe('t9')
+    // Expand (or any visit to the Chat view) hands the thread back to the rule.
+    state = visitChat(state, 't9')
+    expect(companionThread(state)).toBe('t9')
+    state = visitChat(state, 't2')
+    expect(companionThread(state)).toBe('t2')
+  })
+
+  it('shows the Chat tab once after coming from the Chat view, and leaves the tab alone after', () => {
+    const fromChat = visitChat(INITIAL_COMPANION_THREAD, 't1')
+    const entered = enterCompanion(fromChat, 'library')
+    expect(entered.tab).toBe('chat')
+    expect(enterCompanion(entered.state, 'notes').tab).toBe('notes')
+    expect(enterCompanion(INITIAL_COMPANION_THREAD, 'library').tab).toBe('library')
+  })
+
+  it('has Notes only beside the Reader, and falls back to Chat elsewhere', () => {
+    expect(companionTabs('book')).toEqual(['chat', 'notes', 'library'])
+    expect(companionTabs('review')).toEqual(['chat', 'library'])
+    expect(shownTab('notes', 'review')).toBe('chat')
+    expect(shownTab('library', 'review')).toBe('library')
+    expect(shownTab('notes', 'book')).toBe('notes')
   })
 })

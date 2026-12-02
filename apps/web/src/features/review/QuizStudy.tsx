@@ -12,6 +12,7 @@ import {
   writeShufflePref,
 } from '../../lib/study.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
+import { usePublishReview } from '../../state/companion.ts'
 import { QuestionScreen } from './QuestionScreen.tsx'
 import {
   answersToSubmitOnAdvance,
@@ -21,6 +22,7 @@ import {
   type SaveState,
 } from './quizRun.logic.ts'
 import { ResultsScreen } from './ResultsScreen.tsx'
+import { quizReviewContext } from './reviewContext.logic.ts'
 import {
   ArtifactDetails,
   BackButton,
@@ -78,6 +80,7 @@ export function QuizStudy({
         ? `results:${view.graded.attempt?.id ?? 'run'}`
         : 'intro'
   const { bodyRef, setFocusTarget } = useScreenFocus(screenKey)
+  usePublishReview(quizReviewContext(artifactId, run, view.name === 'run'))
   const feedbackRef = useRef<HTMLDivElement | null>(null)
 
   // Keep the run on disk so a reload, or a phone dropping the tab, resumes it.

@@ -3,50 +3,64 @@ import { Maximize2, Plus } from 'lucide-react'
 import { type ReactNode, useMemo } from 'react'
 import { useBook, useBookProgress } from '../../api/books.ts'
 import { useThreads } from '../../api/threads.ts'
-import { type CompanionTab, useCompanionStore } from '../../state/companion.ts'
+import { useCompanionStore, useCompanionThread } from '../../state/companion.ts'
 import { navigate, useRoute } from '../../state/route.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { ChatView } from '../chat/ChatView.tsx'
-import { readingContext } from './companion.logic.ts'
+import {
+  type CompanionTab,
+  type CompanionView,
+  companionTabs,
+  readingContext,
+  shownTab,
+} from './companion.logic.ts'
 import { NotesPanel } from './NotesPanel.tsx'
 
-const TABS: readonly { id: CompanionTab; label: string }[] = [
-  { id: 'chat', label: 'Chat' },
-  { id: 'notes', label: 'Notes' },
-  { id: 'library', label: 'Library' },
-]
+const TAB_LABELS: Record<CompanionTab, string> = {
+  chat: 'Chat',
+  notes: 'Notes',
+  library: 'Library',
+}
 
-/** The tabs that head the Reader's side panel. */
-export function CompanionTabs() {
-  const tab = useCompanionStore((s) => s.tab)
+/** The tabs that head the companion: Chat, Notes (Reader only) and Library. */
+export function CompanionTabs({ view }: { view: CompanionView }) {
+  const tab = shownTab(
+    useCompanionStore((s) => s.tab),
+    view,
+  )
   const setTab = useCompanionStore((s) => s.setTab)
   return (
     <div className="companion-tabs" role="tablist" aria-label="Study panel">
-      {TABS.map((t) => (
+      {companionTabs(view).map((id) => (
         <button
-          key={t.id}
+          key={id}
           type="button"
           role="tab"
-          id={`companion-tab-${t.id}`}
-          aria-selected={tab === t.id}
+          id={`companion-tab-${id}`}
+          aria-selected={tab === id}
           aria-controls="companion-body"
           className="companion-tab"
-          onClick={() => setTab(t.id)}
+          onClick={() => setTab(id)}
         >
-          {t.label}
+          {TAB_LABELS[id]}
         </button>
       ))}
     </div>
   )
 }
 
+export type CompanionPlace = { view: 'book'; bookId: string } | { view: 'review' }
+
 /**
- * The Reader's side panel (M16): a chat that stays beside the book while you move between
- * sections, your tags and notes on this book, and the Library. Answers' book refs open in the
- * Reader beside it.
+ * The companion beside the Reader and Review (M16, M18): a chat that follows you (the thread you
+ * were in in the Chat view, unless you picked one here), your notes on the book in the Reader,
+ * and the Library. Answers' book refs open in the Reader beside it.
  */
-export function CompanionPanel({ bookId, library }: { bookId: string; library: ReactNode }) {
-  const tab = useCompanionStore((s) => s.tab)
+export function CompanionPanel({ place, library }: { place: CompanionPlace; library: ReactNode }) {
+  const tab = shownTab(
+    useCompanionStore((s) => s.tab),
+    place.view,
+  )
   return (
     <div
       className="companion"
@@ -55,9 +69,13 @@ export function CompanionPanel({ bookId, library }: { bookId: string; library: R
       aria-labelledby={`companion-tab-${tab}`}
     >
       {tab === 'chat' ? (
-        <CompanionChat bookId={bookId} />
-      ) : tab === 'notes' ? (
-        <NotesPanel bookId={bookId} />
+        place.view === 'book' ? (
+          <BookChat bookId={place.bookId} />
+        ) : (
+          <ReviewChat />
+        )
+      ) : tab === 'notes' && place.view === 'book' ? (
+        <NotesPanel bookId={place.bookId} />
       ) : (
         library
       )}
@@ -65,7 +83,7 @@ export function CompanionPanel({ bookId, library }: { bookId: string; library: R
   )
 }
 
-function CompanionChat({ bookId }: { bookId: string }) {
+function BookChat({ bookId }: { bookId: string }) {
   const route = useRoute()
   const book = useBook(bookId).data
   const progress = useBookProgress(bookId).data
@@ -73,20 +91,33 @@ function CompanionChat({ bookId }: { bookId: string }) {
     () => (route.view === 'book' ? readingContext(route, book, progress) : null),
     [route, book, progress],
   )
-  const threadId = useCompanionStore((s) => s.threadId)
-  const setThread = useCompanionStore((s) => s.setThread)
+  return <CompanionChat beside="book" reading={reading} review={null} />
+}
+
+function ReviewChat() {
+  const review = useCompanionStore((s) => s.review)
+  return <CompanionChat beside="review" reading={null} review={review} />
+}
+
+function CompanionChat({
+  beside,
+  reading,
+  review,
+}: Pick<NonNullable<Parameters<typeof ChatView>[0]['embedded']>, 'beside' | 'reading' | 'review'>) {
+  const threadId = useCompanionThread()
+  const pickThread = useCompanionStore((s) => s.pickThread)
   const threads = useThreads().data ?? []
   return (
     <div className="companion-chat">
       <div className="companion-chat-bar">
         <label className="sr-only" htmlFor="companion-thread">
-          Chat beside the book
+          Side chat
         </label>
         <select
           id="companion-thread"
           className="input input--select companion-thread"
           value={threadId ?? ''}
-          onChange={(event) => setThread(event.target.value || null)}
+          onChange={(event) => pickThread(event.target.value || null)}
         >
           <option value="">New chat</option>
           {threads.map((t) => (
@@ -99,18 +130,18 @@ function CompanionChat({ bookId }: { bookId: string }) {
           <button
             type="button"
             className="btn btn--ghost btn--icon"
-            aria-label="New chat beside the book"
-            onClick={() => setThread(null)}
+            aria-label="New side chat"
+            onClick={() => pickThread(null)}
           >
             <Plus size={16} aria-hidden="true" />
           </button>
         </Hint>
         {threadId && (
-          <Hint label="Open in Chat" side="bottom" align="end">
+          <Hint label="Expand" side="bottom" align="end">
             <button
               type="button"
               className="btn btn--ghost btn--icon"
-              aria-label="Open this chat in Chat"
+              aria-label="Expand this chat"
               onClick={() => navigate({ view: 'chat', threadId })}
             >
               <Maximize2 size={15} aria-hidden="true" />
@@ -118,7 +149,7 @@ function CompanionChat({ bookId }: { bookId: string }) {
           </Hint>
         )}
       </div>
-      <ChatView embedded={{ threadId, onThreadCreated: setThread, reading }} />
+      <ChatView embedded={{ beside, threadId, onThreadCreated: pickThread, reading, review }} />
     </div>
   )
 }

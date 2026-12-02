@@ -1,4 +1,11 @@
-import type { AnnotationDto, BookDto, ReadingProgressDto } from '@corvus/shared'
+import type {
+  AnnotationDto,
+  ArtifactDto,
+  BookDto,
+  MessageDto,
+  ReadingProgressDto,
+  ThreadDto,
+} from '@corvus/shared'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
@@ -9,7 +16,9 @@ import {
   type FakeApi,
   makeFile,
   makeMessage,
+  makeQuizArtifact,
   makeSource,
+  makeThread,
   sseResponse,
 } from '../../test/fakeApi.ts'
 
@@ -86,9 +95,15 @@ function install(
     annotations?: AnnotationDto[]
     progress?: ReadingProgressDto[]
     onPostTurn?: () => Response
+    threads?: ThreadDto[]
+    messagesByThread?: Record<string, MessageDto[]>
+    artifacts?: ArtifactDto[]
   } = {},
 ): FakeApi {
   const api = createFakeApi({
+    threads: options.threads,
+    messagesByThread: options.messagesByThread,
+    artifacts: options.artifacts,
     sources: [
       makeSource(),
       makeSource({
@@ -350,5 +365,90 @@ describe('The Reader as a study workspace', () => {
       .element(panel.getByRole('list', { name: 'Passages with this question' }))
       .toBeVisible()
     expect(window.location.hash).toBe(SECTION)
+  })
+  it('follows the chat from the Chat view into the Reader, out again with Expand, and keeps a side chat', async () => {
+    await page.viewport(1440, 900)
+    api = install({
+      threads: [makeThread({ id: 't1', title: 'Where am I in the book?' })],
+      messagesByThread: {
+        t1: [
+          makeMessage({
+            id: 1,
+            threadId: 't1',
+            role: 'assistant',
+            content: 'You are at `sp:ch06/01-disks.md#bbbbbbb`.',
+          }),
+        ],
+      },
+    })
+    window.location.hash = '#/n/default/chat/t1'
+    const screen = await render(<App />)
+
+    // Centre to side: a book ref opens the Reader with the same chat beside it.
+    await screen.getByRole('button', { name: 'Open sp:ch06/01-disks.md#bbbbbbb' }).click()
+    const panel = screen.getByRole('complementary', { name: 'Study panel' })
+    await expect
+      .element(panel.getByRole('tab', { name: 'Chat' }))
+      .toHaveAttribute('aria-selected', 'true')
+    const select = panel.getByRole('combobox', { name: 'Side chat' })
+    await expect.element(select).toHaveValue('t1')
+
+    // Side to centre: Expand opens it in the Chat view, beside the Library.
+    await panel.getByRole('button', { name: 'Expand this chat' }).click()
+    await expect.poll(() => window.location.hash).toBe('#/n/default/chat/t1')
+    await expect.element(screen.getByRole('complementary', { name: 'Library' })).toBeVisible()
+
+    // Back in the Reader the thread is in the companion again.
+    window.location.hash = SECTION
+    await expect.element(panel.getByRole('combobox', { name: 'Side chat' })).toHaveValue('t1')
+
+    // A side chat started with + stays while moving between sections.
+    await panel.getByRole('button', { name: 'New side chat' }).click()
+    await expect.element(panel.getByRole('combobox', { name: 'Side chat' })).toHaveValue('')
+    window.location.hash = '#/n/default/read/sp/ch06/structure'
+    await expect.element(screen.getByText('Block groups.')).toBeVisible()
+    await expect.element(panel.getByRole('combobox', { name: 'Side chat' })).toHaveValue('')
+  })
+
+  it('sends the question on screen with a turn from the companion beside Review', async () => {
+    await page.viewport(1440, 900)
+    const sse = createSseStream()
+    const quiz = makeQuizArtifact({
+      id: 'q1',
+      title: 'Disks quiz',
+      payload: {
+        questions: [
+          {
+            prompt: 'What moves the head?',
+            choices: ['The spindle', 'The actuator arm'],
+            answer: 1,
+            explanation: 'The arm swings the heads.',
+            citations: [],
+          },
+        ],
+      },
+    })
+    api = install({ artifacts: [quiz], onPostTurn: () => sseResponse(sse.stream) })
+    window.location.hash = '#/n/default/review/q1'
+    const screen = await render(<App />)
+
+    await screen.getByRole('button', { name: 'Start quiz' }).click()
+    await screen.getByRole('radio', { name: /The spindle/ }).click()
+    await screen.getByRole('button', { name: 'Check' }).click()
+
+    const panel = screen.getByRole('complementary', { name: 'Study panel' })
+    await expect.element(panel.getByRole('tab', { name: 'Chat' })).toBeVisible()
+    expect(panel.getByRole('tab', { name: 'Notes' }).query()).toBeNull()
+    const input = panel.getByRole('textbox', { name: 'Ask Corvus about your study sources' })
+    await input.fill('Why is my answer wrong?')
+    await panel.getByRole('button', { name: 'Send message' }).click()
+
+    await expect.poll(() => api?.calls.find((c) => c.pathname.endsWith('/turn'))).toBeTruthy()
+    const turn = api.calls.find((c) => c.pathname.endsWith('/turn'))
+    expect(turn?.body).toMatchObject({
+      text: 'Why is my answer wrong?',
+      review: { artifactId: 'q1', item: 0, answer: 0, revealed: true },
+    })
+    sse.close()
   })
 })
