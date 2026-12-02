@@ -45,6 +45,12 @@
     --cat-5: #773ac1;
     --cat-6: #04896a;
 
+    /* Library item kinds, each tied to a categorical hue so a quiz, a deck and an
+       explorer read apart at a glance. Mapped through [data-kind] in base.css. */
+    --kind-quiz: var(--cat-1);
+    --kind-flashcards: var(--cat-3);
+    --kind-explorer: var(--cat-6);
+
     /* Syntax tokens (light surface) */
     --syn-comment: #6e7781;
     --syn-keyword: #7c3aed;

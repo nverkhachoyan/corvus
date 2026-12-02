@@ -424,7 +424,7 @@
 
   .artifact-link-icon {
     flex-shrink: 0;
-    color: var(--primary);
+    color: var(--kind);
   }
 
   .artifact-link-title {

@@ -140,6 +140,10 @@
     color: var(--primary);
   }
 
+  .palette-item-icon[data-kind] {
+    color: var(--kind);
+  }
+
   .palette-item-main {
     flex: 1;
     min-width: 0;

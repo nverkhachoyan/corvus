@@ -22,19 +22,20 @@ color; soft fills and borders have their own tokens (`--primary-line`,
 `--danger-soft`, `--warning-line` and so on). In dark mode `--primary` is
 lighter for legible text, and filled buttons use `--primary-fill`.
 
-| Token                                  | Value                             | Use                                                |
-| -------------------------------------- | --------------------------------- | -------------------------------------------------- |
-| `--bg`                                 | `#FAFBFD`                         | page canvas                                        |
-| `--surface`                            | `#FFFFFF`                         | cards, messages, file view                         |
-| `--surface-2`                          | `#F4F5F8`                         | left rail, composer, metadata strips               |
-| `--ink`                                | `#1E2229`                         | body text                                          |
-| `--ink-2`                              | `#62666D`                         | secondary text, timestamps, paths                  |
-| `--line`                               | `#DEE1E6`                         | 1px hairline borders everywhere                    |
-| `--primary`                            | `#5A5CE3`                         | the single accent: active nav, send, links to refs |
-| `--primary-soft`                       | `#EFF1FF`                         | ref chips, hover fills, selected rows              |
-| `--inverse`                            | `#22262D`                         | code blocks                                        |
-| `--success` / `--warning` / `--danger` | `#217B44` / `#9A6100` / `#BE423F` | status beads only                                  |
-| `--cat-1` … `--cat-6`                  | `#0A8FD1`, `#988710`, …           | series and categories in charts and explorers      |
+| Token                                       | Value                             | Use                                                           |
+| ------------------------------------------- | --------------------------------- | ------------------------------------------------------------- |
+| `--bg`                                      | `#FAFBFD`                         | page canvas                                                   |
+| `--surface`                                 | `#FFFFFF`                         | cards, messages, file view                                    |
+| `--surface-2`                               | `#F4F5F8`                         | left rail, composer, metadata strips                          |
+| `--ink`                                     | `#1E2229`                         | body text                                                     |
+| `--ink-2`                                   | `#62666D`                         | secondary text, timestamps, paths                             |
+| `--line`                                    | `#DEE1E6`                         | 1px hairline borders everywhere                               |
+| `--primary`                                 | `#5A5CE3`                         | the single accent: active nav, send, links to refs            |
+| `--primary-soft`                            | `#EFF1FF`                         | ref chips, hover fills, selected rows                         |
+| `--inverse`                                 | `#22262D`                         | code blocks                                                   |
+| `--success` / `--warning` / `--danger`      | `#217B44` / `#9A6100` / `#BE423F` | status beads only                                             |
+| `--cat-1` … `--cat-6`                       | `#0A8FD1`, `#988710`, …           | series and categories in charts and explorers                 |
+| `--kind-quiz` / `-flashcards` / `-explorer` | `--cat-1` / `--cat-3` / `--cat-6` | library item kinds, via `data-kind` (`--kind`, `--kind-soft`) |
 
 - **Type:** Inter for prose, UI, labels, counts and ages; JetBrains Mono only
   for code, refs, paths, hashes, branch names and tool-call lines. Numbers use

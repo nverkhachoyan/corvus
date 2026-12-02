@@ -287,7 +287,11 @@
     grid-row: span 2;
     margin-top: 1px;
     border-radius: var(--radius-md);
-    background: var(--primary-soft);
-    color: var(--primary);
+    background: var(--kind-soft);
+    color: var(--kind);
+  }
+
+  .lib-new svg {
+    color: var(--kind);
   }
 }

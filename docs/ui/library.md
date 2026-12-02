@@ -10,7 +10,7 @@ The Library lives in the right panel, under a one-line `Library 2` heading.
 At the top, one row of plain buttons, one per kind Corvus can make: **+ Quiz**
 and **+ Flashcards**. Each opens the [Generate dialog](generate.md). New kinds
 get a button only when Corvus can make them (audio, slides and mind maps are
-non-goals). There is no kind filter; the row icon tells them apart.
+non-goals). There is no kind filter; each kind's icon and colour tell them apart.
 
 ## List
 

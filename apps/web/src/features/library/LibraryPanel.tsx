@@ -65,7 +65,7 @@ function ArtifactRow({
         title={`${artifact.title}\n${describeScope(artifact.scope)}${staleFiles > 0 ? `\n${staleFiles} cited file${staleFiles === 1 ? '' : 's'} changed since generation` : ''}`}
         onClick={() => onOpen(artifact.id)}
       >
-        <span className="lib-row-icon" aria-hidden="true">
+        <span className="lib-row-icon" data-kind={artifact.kind} aria-hidden="true">
           <Icon size={15} />
         </span>
         <span className="lib-row-title">{artifact.title}</span>
@@ -117,7 +117,7 @@ function ExplorerRow({
         title={explorer.title}
         onClick={() => onOpen(explorer.id)}
       >
-        <span className="lib-row-icon" aria-hidden="true">
+        <span className="lib-row-icon" data-kind="explorer" aria-hidden="true">
           <SlidersHorizontal size={15} />
         </span>
         <span className="lib-row-title">{explorer.title}</span>
@@ -166,6 +166,7 @@ export function LibraryPanel({
             type="button"
             variant="outline"
             className="lib-new"
+            data-kind={kind}
             aria-haspopup="dialog"
             aria-label={`New ${label.toLowerCase()}`}
             onClick={() => onOpenTool(kind)}

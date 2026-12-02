@@ -273,7 +273,14 @@ export function CommandPalette({
                       onMouseEnter={() => setActiveIndex(index)}
                       onClick={() => runCommand(item.command)}
                     >
-                      <span className="palette-item-icon">{renderPaletteIcon(item.icon)}</span>
+                      <span
+                        className="palette-item-icon"
+                        data-kind={
+                          item.icon === 'quiz' || item.icon === 'flashcards' ? item.icon : undefined
+                        }
+                      >
+                        {renderPaletteIcon(item.icon)}
+                      </span>
                       <span className="palette-item-main">
                         <span className="palette-item-title">{item.title}</span>
                         {subContent && (

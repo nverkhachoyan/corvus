@@ -15,6 +15,7 @@ export function ArtifactLinks({ events }: { events: readonly ChatEvent[] }) {
             key={a.id}
             type="button"
             className="artifact-link"
+            data-kind={a.kind}
             onClick={() => navigate({ view: 'review', artifactId: a.id })}
           >
             <Icon size={16} aria-hidden="true" className="artifact-link-icon" />

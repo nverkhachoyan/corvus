@@ -1,4 +1,21 @@
 @layer base {
+  /* --kind / --kind-soft: the colour of a library item kind (tokens.css). */
+  [data-kind] {
+    --kind-soft: color-mix(in oklab, var(--kind) 13%, var(--surface));
+  }
+
+  [data-kind="quiz"] {
+    --kind: var(--kind-quiz);
+  }
+
+  [data-kind="flashcards"] {
+    --kind: var(--kind-flashcards);
+  }
+
+  [data-kind="explorer"] {
+    --kind: var(--kind-explorer);
+  }
+
   *,
   *::before,
   *::after {
