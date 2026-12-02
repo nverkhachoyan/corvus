@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -425,5 +425,169 @@ rl.on('line', (line) => {
     if (crashEvents[0]?.type === 'done') {
       expect(crashEvents[0].error).toContain('auth expired')
     }
+  })
+
+  it('runs complete() over ACP with image blocks, no MCP servers, profile cleanup, and text accumulation', async () => {
+    const dir = await makeTempDir('corvus-grok-complete-')
+    const workDir = join(dir, 'scratch')
+    const traceFile = join(dir, 'complete-trace.json')
+
+    const fakeBin = await writeFakeCli(
+      dir,
+      'fake-grok-complete',
+      `
+import { readFileSync, writeFileSync } from 'node:fs'
+import { createInterface } from 'node:readline'
+
+const argv = process.argv.slice(2)
+const profileIdx = argv.indexOf('--agent-profile')
+const profileText = profileIdx !== -1 && argv[profileIdx + 1] ? readFileSync(argv[profileIdx + 1], 'utf8') : ''
+const trace = { argv, profileText, cwd: process.cwd(), requests: [] }
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+const rl = createInterface({ input: process.stdin })
+
+rl.on('line', (line) => {
+  if (!line.trim()) return
+  const msg = JSON.parse(line)
+  if (!msg.method) return
+  trace.requests.push({ method: msg.method, params: msg.params })
+  if (msg.method === 'initialize') {
+    send({
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: {
+        protocolVersion: 1,
+        agentCapabilities: {},
+        _meta: { modelState: { currentModelId: 'grok-4.7', availableModels: [] } },
+      },
+    })
+  } else if (msg.method === 'session/new') {
+    send({
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: {
+        sessionId: 'grok-comp-1',
+        models: { currentModelId: 'grok-4.7', availableModels: [] },
+      },
+    })
+  } else if (msg.method === 'session/set_model') {
+    send({ jsonrpc: '2.0', id: msg.id, result: {} })
+  } else if (msg.method === 'session/prompt') {
+    send({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: 'grok-comp-1',
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '<page>\\nClean ' } },
+      },
+    })
+    send({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: 'grok-comp-1',
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'table.\\n</page>' } },
+      },
+    })
+    writeFileSync(${JSON.stringify(traceFile)}, JSON.stringify(trace))
+    send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn', costUsd: 0.004 } })
+  }
+})
+`,
+    )
+
+    const provider = createGrokProvider({ mcp: TEST_MCP, bin: fakeBin, workDir })
+    expect(typeof provider.complete).toBe('function')
+
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0])
+    const result = await provider.complete?.({
+      system: 'Repair page layout strictly.',
+      text: 'The extracted table:',
+      images: [{ mediaType: 'image/jpeg', data: jpegBytes }],
+      model: 'grok-4.7-build-fast',
+    })
+
+    expect(result).toEqual({
+      text: '<page>\nClean table.\n</page>',
+      model: 'grok-4.7-build-fast',
+      costUsd: 0.004,
+    })
+
+    const remainingFiles = await readdir(workDir)
+    expect(remainingFiles.filter((f) => f.startsWith('.corvus-grok-profile-'))).toEqual([])
+
+    const trace = JSON.parse(await readFile(traceFile, 'utf8')) as {
+      argv: string[]
+      profileText: string
+      cwd: string
+      requests: { method: string; params: Record<string, unknown> }[]
+    }
+    expect(trace.cwd).toBe(workDir)
+    expect(trace.argv).toContain('--tools')
+    expect(trace.argv[trace.argv.indexOf('--tools') + 1]).toBe('')
+    expect(trace.argv[trace.argv.indexOf('--model') + 1]).toBe('grok-4.7-build-fast')
+    expect(trace.profileText).toContain('Repair page layout strictly.')
+    expect(trace.profileText).toContain('disallowedTools:')
+
+    const initReq = trace.requests.find((r) => r.method === 'initialize')
+    expect(initReq?.params._meta).toEqual({ clientType: 'extension' })
+
+    const newReq = trace.requests.find((r) => r.method === 'session/new')
+    expect(newReq?.params.mcpServers).toEqual([])
+
+    const promptReq = trace.requests.find((r) => r.method === 'session/prompt')
+    expect(promptReq?.params.prompt).toEqual([
+      {
+        type: 'image',
+        mimeType: 'image/jpeg',
+        data: Buffer.from(jpegBytes).toString('base64'),
+      },
+      { type: 'text', text: 'The extracted table:' },
+    ])
+  })
+
+  it('surfaces non-zero exit / RPC errors and cleans up profile on complete() failure or abort', async () => {
+    const dir = await makeTempDir('corvus-grok-complete-err-')
+    const workDir = join(dir, 'scratch')
+
+    const crashBin = await writeFakeCli(
+      dir,
+      'grok-complete-crash',
+      `process.stderr.write('Insufficient credits on account\\n'); process.exit(1)`,
+    )
+    const crashProvider = createGrokProvider({ mcp: TEST_MCP, bin: crashBin, workDir })
+    await expect(crashProvider.complete?.({ system: 'Sys', text: 'Page' })).rejects.toThrow(
+      /Grok CLI failed:.*Insufficient credits on account/,
+    )
+    expect((await readdir(workDir)).filter((f) => f.startsWith('.corvus-grok-profile-'))).toEqual(
+      [],
+    )
+
+    const hangBin = await writeFakeCli(
+      dir,
+      'grok-complete-hang',
+      `
+import { createInterface } from 'node:readline'
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+const rl = createInterface({ input: process.stdin })
+rl.on('line', (line) => {
+  const msg = JSON.parse(line)
+  if (msg.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } })
+  } else if (msg.method === 'session/new') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'hang-c1' } })
+  }
+})
+`,
+    )
+    const ac = new AbortController()
+    setTimeout(() => ac.abort(), 120)
+    const hangProvider = createGrokProvider({ mcp: TEST_MCP, bin: hangBin, workDir })
+    await expect(
+      hangProvider.complete?.({ system: 'Sys', text: 'Page', signal: ac.signal }),
+    ).rejects.toThrow('Cancelled')
+    expect((await readdir(workDir)).filter((f) => f.startsWith('.corvus-grok-profile-'))).toEqual(
+      [],
+    )
   })
 })

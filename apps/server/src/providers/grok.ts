@@ -4,6 +4,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   AcpRpcError,
+  acpComplete,
   buildAcpMcpServers,
   createAcpClient,
   createAcpUpdateNormalizer,
@@ -20,6 +21,8 @@ import {
 import type {
   ChatEvent,
   ChatProvider,
+  CompleteInput,
+  CompleteResult,
   Detection,
   McpLaunch,
   ModelOption,
@@ -216,6 +219,31 @@ export function createGrokProvider(opts: GrokProviderOptions): ChatProvider {
 
     detect(): Promise<Detection> {
       return execCliVersion(bin, 'Grok CLI')
+    },
+
+    async complete(input: CompleteInput): Promise<CompleteResult> {
+      if (input.signal?.aborted) {
+        throw new Error('Cancelled')
+      }
+      await mkdir(opts.workDir, { recursive: true })
+      const profilePath = join(opts.workDir, `.corvus-grok-profile-${randomUUID()}.md`)
+      await writeFile(profilePath, buildGrokAgentProfile(input.system), 'utf8')
+      try {
+        return await acpComplete(
+          {
+            label: 'Grok CLI',
+            bin,
+            args: buildGrokSpawnArgs({ model: input.model, profilePath }),
+            workDir: opts.workDir,
+            spawnFn: spawnImpl,
+            initMeta: { clientType: 'extension' },
+            cancelMeta: { cancelTrigger: 'ctrl_c' },
+          },
+          input,
+        )
+      } finally {
+        await rm(profilePath, { force: true }).catch(() => {})
+      }
     },
 
     async *turn(input: TurnInput): AsyncIterable<ChatEvent> {

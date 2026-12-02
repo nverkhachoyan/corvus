@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import {
   AcpRpcError,
+  acpComplete,
   buildAcpMcpServers,
   createAcpClient,
   createAcpUpdateNormalizer,
@@ -18,6 +19,8 @@ import {
 import type {
   ChatEvent,
   ChatProvider,
+  CompleteInput,
+  CompleteResult,
   Detection,
   McpLaunch,
   ModelOption,
@@ -137,6 +140,20 @@ export function createGeminiProvider(opts: GeminiProviderOptions): ChatProvider 
 
     detect(): Promise<Detection> {
       return execCliVersion(bin, 'Gemini CLI')
+    },
+
+    complete(input: CompleteInput): Promise<CompleteResult> {
+      return acpComplete(
+        {
+          label: 'Gemini CLI',
+          bin,
+          args: buildGeminiSpawnArgs(input.model),
+          workDir: opts.workDir,
+          spawnFn: spawnImpl,
+          inlineSystem: true,
+        },
+        input,
+      )
     },
 
     async *turn(input: TurnInput): AsyncIterable<ChatEvent> {

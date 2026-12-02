@@ -2,7 +2,15 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { agentPass, askBlock, outline, pngSize, readJobEdits, replyPage } from './book-agent.ts'
+import {
+  agentPass,
+  askBlock,
+  isFatalProviderError,
+  outline,
+  pngSize,
+  readJobEdits,
+  replyPage,
+} from './book-agent.ts'
 import { listBookFlags, parseFlagsFile } from './book-flags.ts'
 import { addBook, keepHyphenFlags, pageSpan, splicePages } from './books.ts'
 import type { ChatProvider, CompleteInput } from './providers/types.ts'
@@ -223,6 +231,231 @@ if (cmd === 'render') {
     expect(result.pages).toBe(1)
     expect(asked).toHaveLength(1)
     expect(asked[0]?.text).toContain('Over all, fine.')
+  })
+
+  async function setupFourPages() {
+    const fourPageChapter = `${CHAPTER}${page(4, 'Fourth page body.')}`
+    const folder = await mkdtemp(join(tmpdir(), 'corvus-agent-4p-'))
+    dirs.push(folder)
+    await mkdir(join(folder, 'chapters'))
+    await mkdir(join(folder, 'pdf'))
+    await writeFile(join(folder, 'chapters', '06-files.md'), fourPageChapter)
+    await writeFile(join(folder, 'pdf', 'book.pdf'), '%PDF-1.7\n')
+    const lineOf = (s: string) =>
+      fourPageChapter.slice(0, fourPageChapter.indexOf(s)).split('\n').length - 1
+    const flags = [
+      { kind: 'table', page: 1, line: lineOf('A dis-'), reason: 'table spacing' },
+      { kind: 'table', page: 2, line: lineOf('a b'), reason: 'a table without rules' },
+      { kind: 'heading', page: 3, line: lineOf('Over all'), reason: 'a heading level skipped' },
+      { kind: 'code', page: 4, line: lineOf('Fourth page'), reason: 'code grid mismatch' },
+    ].map((f, k) => ({
+      id: `f${k}`,
+      chapter: '06',
+      page: f.page,
+      pdf_page: f.page,
+      kind: f.kind,
+      reason: f.reason,
+      block: '',
+      line: f.line,
+      image: `flags/page-00${f.page}.png`,
+    }))
+    await writeFile(join(folder, 'flags.json'), JSON.stringify({ version: 1, flags }))
+    const script = join(folder, 'fake-tools.cjs')
+    await writeFile(script, FAKE)
+    const job: IngestJob = {
+      id: 'files-4p-00000000',
+      folder,
+      pdf: { file: 'book.pdf', sha256: 'a'.repeat(64), path: join(folder, 'pdf', 'book.pdf') },
+      pages: null,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      state: emptyIngestState('2026-12-01T00:00:00.000Z'),
+    }
+    return { job, extractor: { file: process.execPath, args: [script] } }
+  }
+
+  it('classifies fatal quota/auth errors vs transient provider errors', () => {
+    expect(
+      isFatalProviderError('Gemini CLI failed: Resource exhausted: quota exceeded (429)'),
+    ).toBe(true)
+    expect(isFatalProviderError('Rate limit reached for model')).toBe(true)
+    expect(isFatalProviderError('Insufficient credits on account')).toBe(true)
+    expect(isFatalProviderError('Credit balance is too low')).toBe(true)
+    expect(isFatalProviderError('Invalid API key provided')).toBe(true)
+    expect(isFatalProviderError('Login required: run gemini auth')).toBe(true)
+    expect(isFatalProviderError('Out of tokens for billing period')).toBe(true)
+
+    expect(isFatalProviderError('Grok CLI failed: process exited with code 1')).toBe(false)
+    expect(isFatalProviderError('session/prompt timed out after 5000ms')).toBe(false)
+    expect(isFatalProviderError('read ECONNRESET')).toBe(false)
+  })
+
+  it('aborts immediately on a fatal quota error, preserves accepted pages, and records zero fake refusals', async () => {
+    const { job, extractor } = await setupFourPages()
+    const askedPages: number[] = []
+    const quotaProvider: ChatProvider = {
+      id: 'gemini',
+      label: 'Gemini CLI',
+      listModels: async () => [],
+      detect: async () => ({ available: true, detail: '' }),
+      async *turn() {},
+      async complete(input) {
+        const body = /<page>\n([\s\S]*)\n<\/page>/.exec(input.text)?.[1] ?? ''
+        if (body.includes('A dis-')) {
+          askedPages.push(1)
+          return {
+            text: `<page>\n${body.replace('A dis-\nk is round.', 'A disk is round.')}\n</page>`,
+            model: 'gemini-2.5-flash',
+            costUsd: 0.01,
+          }
+        }
+        askedPages.push(2)
+        throw new Error('Gemini CLI failed: Resource exhausted: quota exceeded (429)')
+      },
+    }
+
+    const result = await agentPass({
+      job,
+      provider: quotaProvider,
+      pages: 'flagged',
+      parallel: 1,
+      extractor,
+      now: () => '2026-12-01T00:00:00.000Z',
+    })
+
+    // Aborted on page 2 immediately; pages 3 and 4 were never called.
+    expect(askedPages).toEqual([1, 2])
+    expect(result).toEqual({
+      pages: 4,
+      accepted: 1,
+      unchanged: 0,
+      refused: [],
+      costUsd: 0.01,
+      providerErrors: 1,
+      abortedReason: expect.stringContaining('quota exceeded (429)'),
+    })
+
+    // Page 1's accepted edit is spliced into the chapter and its table flag closed.
+    const chapterText = await readFile(join(job.folder, 'chapters', '06-files.md'), 'utf8')
+    expect(chapterText).toContain('A disk is round.')
+    const keptFlags = parseFlagsFile(await readFile(join(job.folder, 'flags.json'), 'utf8'))
+    expect(keptFlags.map((f) => f.pdf_page)).toEqual([2, 3, 4])
+
+    // edits.json contains ONLY page 1's accepted edit — zero fake refused rows!
+    const edits = await readJobEdits(job)
+    expect(edits).toHaveLength(1)
+    expect(edits[0]).toMatchObject({ pdfPage: 1, status: 'accepted', model: 'gemini-2.5-flash' })
+  })
+
+  it('aborts remaining queue after 2 consecutive non-quota provider errors with zero fake refusals', async () => {
+    const { job, extractor } = await setupFourPages()
+    const askedPages: number[] = []
+    const flakyProvider: ChatProvider = {
+      id: 'grok',
+      label: 'Grok CLI',
+      listModels: async () => [],
+      detect: async () => ({ available: true, detail: '' }),
+      async *turn() {},
+      async complete(input) {
+        const body = /<page>\n([\s\S]*)\n<\/page>/.exec(input.text)?.[1] ?? ''
+        if (body.includes('A dis-')) {
+          askedPages.push(1)
+          return {
+            text: `<page>\n${body.replace('A dis-\nk is round.', 'A disk is round.')}\n</page>`,
+            model: 'grok-4.7',
+            costUsd: 0.02,
+          }
+        }
+        if (body.includes('a b')) {
+          askedPages.push(2)
+          throw new Error('Grok CLI failed: process exited with code 1')
+        }
+        askedPages.push(3)
+        throw new Error('Grok CLI failed: session/prompt timed out after 5000ms')
+      },
+    }
+
+    const result = await agentPass({
+      job,
+      provider: flakyProvider,
+      pages: 'flagged',
+      parallel: 1,
+      extractor,
+      now: () => '2026-12-01T00:00:00.000Z',
+    })
+
+    // Page 4 was skipped after 2 consecutive errors on pages 2 and 3.
+    expect(askedPages).toEqual([1, 2, 3])
+    expect(result).toEqual({
+      pages: 4,
+      accepted: 1,
+      unchanged: 0,
+      refused: [],
+      costUsd: 0.02,
+      providerErrors: 2,
+      abortedReason: expect.stringContaining('2 consecutive provider errors'),
+    })
+
+    const chapterText = await readFile(join(job.folder, 'chapters', '06-files.md'), 'utf8')
+    expect(chapterText).toContain('A disk is round.')
+    const edits = await readJobEdits(job)
+    expect(edits.map((e) => [e.pdfPage, e.status])).toEqual([[1, 'accepted']])
+  })
+
+  it('resets consecutive error count when a page succeeds after a single transient error', async () => {
+    const { job, extractor } = await setupFourPages()
+    const askedPages: number[] = []
+    const transientProvider: ChatProvider = {
+      id: 'gemini',
+      label: 'Gemini CLI',
+      listModels: async () => [],
+      detect: async () => ({ available: true, detail: '' }),
+      async *turn() {},
+      async complete(input) {
+        const body = /<page>\n([\s\S]*)\n<\/page>/.exec(input.text)?.[1] ?? ''
+        if (body.includes('A dis-')) {
+          askedPages.push(1)
+          throw new Error('Transient socket reset (ECONNRESET)')
+        }
+        if (body.includes('a b')) {
+          askedPages.push(2)
+          return {
+            text: `<page>\n${body.replace('a b\n1 2', '| a | b |\n| - | - |\n| 1 | 2 |')}\n</page>`,
+            model: 'gemini-2.5-flash',
+            costUsd: 0.01,
+          }
+        }
+        if (body.includes('Over all')) {
+          askedPages.push(3)
+          throw new Error('process exited with code 1')
+        }
+        askedPages.push(4)
+        return { text: `<page>\n${body}\n</page>`, model: 'gemini-2.5-flash', costUsd: 0.01 }
+      },
+    }
+
+    const result = await agentPass({
+      job,
+      provider: transientProvider,
+      pages: 'flagged',
+      parallel: 1,
+      extractor,
+      now: () => '2026-12-01T00:00:00.000Z',
+    })
+
+    // All 4 pages ran because page 2 reset consecutiveErrors before page 3 failed.
+    expect(askedPages).toEqual([1, 2, 3, 4])
+    expect(result).toEqual({
+      pages: 4,
+      accepted: 1,
+      unchanged: 1,
+      refused: [],
+      costUsd: 0.02,
+      providerErrors: 2,
+      abortedReason: null,
+    })
+
+    const edits = await readJobEdits(job)
+    expect(edits.map((e) => [e.pdfPage, e.status])).toEqual([[2, 'accepted']])
   })
 })
 

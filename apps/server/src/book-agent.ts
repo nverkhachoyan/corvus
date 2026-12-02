@@ -12,7 +12,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
 import { type ExtractedFlag, listBookFlags, parseFlagsFile } from './book-flags.ts'
 import { keepHyphenFlags, locateBlock, pageSpan, shiftFlags, splicePages } from './books.ts'
-import type { ChatProvider } from './providers/types.ts'
+import type { ChatProvider, CompleteResult } from './providers/types.ts'
 import {
   checkBookPage,
   type ExtractorCommand,
@@ -125,6 +125,18 @@ export type AgentPassResult = {
   unchanged: number
   refused: { chapter: string; pdfPage: number; reason: string }[]
   costUsd: number
+  providerErrors?: number
+  abortedReason?: string | null
+}
+
+const MAX_CONSECUTIVE_PROVIDER_ERRORS = 2
+
+const FATAL_PROVIDER_ERROR_RE =
+  /\bquota\b|\brate[-_ ]limit|\b429\b|too many requests|resource[-_ ]exhausted|insufficient[-_ ](?:credits?|funds?|quota)|credit balance|out of credits|\bunauthorized\b|\bunauthenticated\b|\bauthentication\b|\bapi[-_ ]?key\b|\blogin required\b|\bnot logged in\b|\bplease log ?in\b|\bauth[-_ ]?required\b|\bbilling\b|payment required|\bout of tokens\b|\busage limit\b|\bhit your limit\b|(?:http|status|code|error)\s*(?:401|402|403)\b/i
+
+/** Recognizable quota, rate-limit, billing, or authentication errors that won't clear on retry. */
+export function isFatalProviderError(message: string): boolean {
+  return FATAL_PROVIDER_ERROR_RE.test(message)
 }
 
 /** A recorded accepted edit for a page whose extracted text is the same: replayed, not asked. */
@@ -191,40 +203,64 @@ export async function agentPass(input: {
 
   const edits: AgentEdit[] = []
   let done = 0
+  let unchanged = 0
   let costUsd = 0
+  let providerErrors = 0
+  let consecutiveErrors = 0
+  let abortedReason: string | null = null
+  const queue = [...tasks]
+
   const run = async (task: Task): Promise<void> => {
-    const image = await readFile(
-      join(job.folder, 'pages', `page-${String(task.page).padStart(3, '0')}.png`),
-    )
-    const size = pngSize(image)
-    const text = [
-      'Chapter outline:',
-      '',
-      outline(texts.get(task.chapter) ?? ''),
-      '',
-      `Page image size: ${size.width} x ${size.height} pixels.`,
-      '',
-      task.notes.length > 0
-        ? `The extractor's checks found on this page:\n${task.notes.map((n) => `- ${n}`).join('\n')}`
-        : "The extractor's checks found nothing on this page.",
-      '',
-      'Extracted Markdown for this page:',
-      '',
-      `<page>\n${task.oldText}\n</page>`,
-    ].join('\n')
-    const base = {
-      chapter: task.chapter,
-      pdfPage: task.page,
-      provider: provider.id,
-      oldText: task.oldText,
-    }
     try {
-      const reply = await complete({
-        system: AGENT_SYSTEM,
-        text,
-        images: [{ mediaType: 'image/png', data: image }],
-        model: input.model,
-      })
+      const image = await readFile(
+        join(job.folder, 'pages', `page-${String(task.page).padStart(3, '0')}.png`),
+      )
+      const size = pngSize(image)
+      const text = [
+        'Chapter outline:',
+        '',
+        outline(texts.get(task.chapter) ?? ''),
+        '',
+        `Page image size: ${size.width} x ${size.height} pixels.`,
+        '',
+        task.notes.length > 0
+          ? `The extractor's checks found on this page:\n${task.notes.map((n) => `- ${n}`).join('\n')}`
+          : "The extractor's checks found nothing on this page.",
+        '',
+        'Extracted Markdown for this page:',
+        '',
+        `<page>\n${task.oldText}\n</page>`,
+      ].join('\n')
+      const base = {
+        chapter: task.chapter,
+        pdfPage: task.page,
+        provider: provider.id,
+        oldText: task.oldText,
+      }
+      let reply: CompleteResult
+      try {
+        reply = await complete({
+          system: AGENT_SYSTEM,
+          text,
+          images: [{ mediaType: 'image/png', data: image }],
+          model: input.model,
+          signal: input.signal,
+        })
+      } catch (err) {
+        if (input.signal?.aborted) return
+        const reason = err instanceof Error ? err.message : String(err)
+        providerErrors++
+        consecutiveErrors++
+        if (isFatalProviderError(reason)) {
+          abortedReason ??= `Stopped on ${task.chapter} p${task.page}: ${reason}`
+          queue.length = 0
+        } else if (consecutiveErrors >= MAX_CONSECUTIVE_PROVIDER_ERRORS) {
+          abortedReason ??= `Stopped after ${consecutiveErrors} consecutive provider errors (last on ${task.chapter} p${task.page}: ${reason})`
+          queue.length = 0
+        }
+        return
+      }
+      consecutiveErrors = 0
       costUsd += reply.costUsd ?? 0
       const page = replyPage(reply.text)
       if (page === null) {
@@ -251,7 +287,10 @@ export async function agentPass(input: {
           input.extractor,
         ),
       )
-      if (!verdict.changed) return
+      if (!verdict.changed) {
+        unchanged++
+        return
+      }
       edits.push({
         ...base,
         model: reply.model,
@@ -261,26 +300,15 @@ export async function agentPass(input: {
         costUsd: reply.costUsd,
         at: now(),
       })
-    } catch (err) {
-      edits.push({
-        ...base,
-        model: input.model ?? null,
-        status: 'refused',
-        reason: err instanceof Error ? err.message : String(err),
-        newText: '',
-        costUsd: null,
-        at: now(),
-      })
     } finally {
       done++
       input.onPage?.(done, tasks.length)
     }
   }
-  const queue = [...tasks]
   await Promise.all(
     Array.from({ length: Math.min(input.parallel ?? 3, queue.length) }, async () => {
       for (let task = queue.shift(); task; task = queue.shift()) {
-        if (input.signal?.aborted) return
+        if (input.signal?.aborted || abortedReason !== null) return
         await run(task)
       }
     }),
@@ -315,11 +343,13 @@ export async function agentPass(input: {
   return {
     pages: tasks.length,
     accepted,
-    unchanged: tasks.length - edits.length,
+    unchanged,
     refused: edits
       .filter((e) => e.status === 'refused')
       .map((e) => ({ chapter: e.chapter, pdfPage: e.pdfPage, reason: e.reason ?? '' })),
     costUsd,
+    providerErrors,
+    abortedReason,
   }
 }
 

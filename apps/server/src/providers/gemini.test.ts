@@ -369,4 +369,186 @@ rl.on('line', (line) => {
       expect(failEvents[0].error).toContain('gemini auth required')
     }
   })
+
+  it('runs complete() over ACP with image blocks, no MCP servers, streamed text accumulation, and tool rejection', async () => {
+    const dir = await makeTempDir('corvus-gemini-complete-')
+    const workDir = join(dir, 'scratch')
+    const traceFile = join(dir, 'complete-trace.json')
+
+    const fakeBin = await writeFakeCli(
+      dir,
+      'fake-gemini-complete',
+      `
+import { writeFileSync } from 'node:fs'
+import { createInterface } from 'node:readline'
+
+const trace = { argv: process.argv.slice(2), cwd: process.cwd(), requests: [], permReply: null }
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+const rl = createInterface({ input: process.stdin })
+
+let promptId = null
+
+rl.on('line', (line) => {
+  if (!line.trim()) return
+  const msg = JSON.parse(line)
+  if (msg.method) {
+    trace.requests.push({ method: msg.method, params: msg.params })
+    if (msg.method === 'initialize') {
+      send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } })
+    } else if (msg.method === 'session/new') {
+      send({
+        jsonrpc: '2.0',
+        id: msg.id,
+        result: {
+          sessionId: 'gem-comp-1',
+          models: { currentModelId: 'gemini-2.5-flash', availableModels: [] },
+        },
+      })
+    } else if (msg.method === 'session/prompt') {
+      promptId = msg.id
+      // Even a corvus-named tool call must be rejected in complete() mode.
+      send({
+        jsonrpc: '2.0',
+        id: 77,
+        method: 'session/request_permission',
+        params: {
+          toolCall: {
+            toolCallId: 'rogue-1',
+            kind: 'other',
+            title: 'corvus:read',
+            _meta: { 'gemini-cli': { mcp: { server_name: 'corvus', tool_name: 'read' } } },
+          },
+          options: [
+            { optionId: 'proceed_once', kind: 'allow_once', name: 'Allow' },
+            { optionId: 'cancel', kind: 'reject_once', name: 'Reject' },
+          ],
+        },
+      })
+    }
+    return
+  }
+
+  trace.permReply = msg.result ?? msg.error
+  send({
+    jsonrpc: '2.0',
+    method: 'session/update',
+    params: {
+      sessionId: 'gem-comp-1',
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '<page>\\nFixed ' } },
+    },
+  })
+  send({
+    jsonrpc: '2.0',
+    method: 'session/update',
+    params: {
+      sessionId: 'gem-comp-1',
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'layout.\\n</page>' } },
+    },
+  })
+  writeFileSync(${JSON.stringify(traceFile)}, JSON.stringify(trace))
+  send({ jsonrpc: '2.0', id: promptId, result: { stopReason: 'end_turn' } })
+})
+`,
+    )
+
+    const provider = createGeminiProvider({ mcp: TEST_MCP, bin: fakeBin, workDir })
+    expect(typeof provider.complete).toBe('function')
+
+    const imgBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
+    const result = await provider.complete?.({
+      system: 'Repair page layout.',
+      text: 'Extracted page markdown.',
+      images: [{ mediaType: 'image/png', data: imgBytes }],
+      model: 'gemini-2.5-flash',
+    })
+
+    expect(result).toEqual({
+      text: '<page>\nFixed layout.\n</page>',
+      model: 'gemini-2.5-flash',
+      costUsd: null,
+    })
+
+    const trace = JSON.parse(await readFile(traceFile, 'utf8')) as {
+      argv: string[]
+      cwd: string
+      requests: { method: string; params: Record<string, unknown> }[]
+      permReply: unknown
+    }
+    expect(trace.cwd).toBe(workDir)
+    expect(trace.argv).toContain('--model')
+    expect(trace.argv[trace.argv.indexOf('--model') + 1]).toBe('gemini-2.5-flash')
+
+    const newReq = trace.requests.find((r) => r.method === 'session/new')
+    expect(newReq?.params.mcpServers).toEqual([])
+
+    const promptReq = trace.requests.find((r) => r.method === 'session/prompt')
+    expect(promptReq?.params.prompt).toEqual([
+      {
+        type: 'image',
+        mimeType: 'image/png',
+        data: Buffer.from(imgBytes).toString('base64'),
+      },
+      {
+        type: 'text',
+        text: 'System instructions (follow strictly):\nRepair page layout.\n\n---\n\nExtracted page markdown.',
+      },
+    ])
+    expect(trace.permReply).toEqual({ outcome: { outcome: 'selected', optionId: 'cancel' } })
+  })
+
+  it('surfaces ACP quota/process errors and respects AbortSignal in complete()', async () => {
+    const dir = await makeTempDir('corvus-gemini-complete-err-')
+
+    const quotaBin = await writeFakeCli(
+      dir,
+      'gemini-quota',
+      `
+import { createInterface } from 'node:readline'
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+const rl = createInterface({ input: process.stdin })
+rl.on('line', (line) => {
+  const msg = JSON.parse(line)
+  if (msg.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } })
+  } else if (msg.method === 'session/new') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'q-1' } })
+  } else if (msg.method === 'session/prompt') {
+    send({
+      jsonrpc: '2.0',
+      id: msg.id,
+      error: { code: 429, message: 'Resource exhausted: quota exceeded (429)' },
+    })
+  }
+})
+`,
+    )
+    const quotaProvider = createGeminiProvider({ mcp: TEST_MCP, bin: quotaBin, workDir: dir })
+    await expect(quotaProvider.complete?.({ system: 'Sys', text: 'Page' })).rejects.toThrow(
+      /Gemini CLI failed:.*quota exceeded \(429\)/,
+    )
+
+    const hangBin = await writeFakeCli(
+      dir,
+      'gemini-complete-hang',
+      `
+import { createInterface } from 'node:readline'
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+const rl = createInterface({ input: process.stdin })
+rl.on('line', (line) => {
+  const msg = JSON.parse(line)
+  if (msg.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } })
+  } else if (msg.method === 'session/new') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'h-1' } })
+  }
+})
+`,
+    )
+    const ac = new AbortController()
+    setTimeout(() => ac.abort(), 120)
+    const hangProvider = createGeminiProvider({ mcp: TEST_MCP, bin: hangBin, workDir: dir })
+    await expect(
+      hangProvider.complete?.({ system: 'Sys', text: 'Page', signal: ac.signal }),
+    ).rejects.toThrow('Cancelled')
+  })
 })
