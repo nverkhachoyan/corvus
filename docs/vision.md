@@ -2,84 +2,64 @@
 
 ## The idea
 
-NotebookLM-style tools treat sources as frozen uploads. A learner's real study
-material isn't frozen: it lives in a git repository that changes every session,
-with code, notes, workbenches and progress logs.
+Corvus is a local study harness — the NotebookLM idea, expanded further and run
+on your own machine.
 
-Corvus treats that repository as a **live source**. It reads the working tree
-directly, so it sees uncommitted work, and it uses git to know what changed and
-when. On top of that it offers:
+Real studying combines two things: **reference material** (PDF textbooks,
+papers, manuals) and **active work** (notes, code, exercises in a local git
+repository). Corvus brings both into named notebooks:
 
-- an **agent you can chat with** that can search and read your repo and knows
-  what you worked on recently, so you don't need a coding harness just to talk
-  about your studying. It runs on an agent CLI you already have (such as Claude
-  Code) or on an API key;
-- **quizzes and flashcards** generated from exactly the material you choose,
-  each with citations back to the source lines and file versions it used;
-- **books** read in Corvus's Reader, with Corvus's additions kept beside the
-  author's text as asides, never mixed into it
-  ([ADR-0013](adrs/0013-books-and-asides.md));
-- **explorers**: small interactive pieces (sliders, 2D and 3D views,
-  simulations, self-checks) for when moving something makes an idea click.
-  Some are hand-built for a book ([ADR-0012](adrs/0012-explorers-in-the-reader.md));
-  others the agent builds in chat for whatever the learner is studying, tied
-  to the passage they model ([ADR-0015](adrs/0015-built-explorers-in-chat.md)).
+- **PDFs turned into clean Markdown books** that you read in Corvus's Reader,
+  with stable block IDs for tagging paragraphs, taking notes, asking questions
+  while reading, and peeking back at the original PDF page whenever needed;
+- **live local git repositories and uploaded files** read directly from disk,
+  so the agent sees uncommitted work and knows what changed since your last
+  session;
+- **an agent you can chat with** — both standalone and right beside the book
+  you're reading — running through local agent CLIs you already have (Claude
+  Code, Codex, Gemini, Grok) with read-only source tools and exact citations;
+- **interactive explorers** built on the spot by the agent in sandboxed frames
+  (sliders, 2D/3D views, simulations, self-checks) that can live in chat, in
+  the Library, or pinned directly onto the book passage they model;
+- **quizzes and flashcards** generated from any scope — a chapter, your tagged
+  passages, or this week's code — with citations and staleness tracking.
 
-The first user is the author, studying systems programming in C from a git repo
-on a VM. Corvus runs on the same machine as the repo.
+Corvus runs on the learner's own machine (reached locally or over SSH /
+Tailscale).
 
 ## Principles
 
-1. **The repo is the source of truth; Corvus only reads it.** Corvus never
-   writes to a source. Generated content lives in Corvus's own data directory.
-2. **Grounded, with exact citations.** Answers and artifacts cite
-   `source:path#Lstart-end`. Never invent a citation; say when something isn't
-   in the sources.
-3. **Fresh by default.** The agent reads files live from disk and starts every
-   chat knowing what changed since the last one.
-4. **Prove before expanding.** A feature enters v1 only if it helps prove the
-   core loop below. Everything else goes to the [parking lot](parking-lot.md).
-5. **Boring infrastructure.** One process, SQLite, plain modules. Add a layer
-   only when its absence hurts.
+1. **Sources stay read-only.** Corvus never writes inside a learner's repo or
+   folder. Uploaded files, extracted books, annotations, asides, explorers, and
+   artifacts live under Corvus's own data directory.
+2. **Grounded, with exact citations.** Answers, explorers, and artifacts cite
+   `source:path#Lstart-end` or `source:path#b<id>`. Never invent a citation;
+   say plainly when something isn't in the sources.
+3. **Fresh and in context.** Git repos are read live from disk, and the study
+   agent knows what you are reading, what you tagged, and what you changed.
+4. **Boring infrastructure.** One Node process, SQLite (`node:sqlite` + FTS5),
+   plain modules, and one isolated Python tool (`tools/pdf-extract/`) for PDF
+   layout extraction. Add a layer only when its absence hurts.
+5. **Prove before expanding.** Keep the surface tight; unrequested ideas go to
+   the [parking lot](parking-lot.md).
 
-## v1 scope
+## Non-goals
 
-The core loop v1 must prove:
-
-> Point Corvus at a local git repo. Ask it about your current work and get
-> correct, cited answers that reflect what you just did. Generate a quiz or
-> flashcard deck on a chosen scope.
-
-In scope:
-
-- **Sources:** a local git repository (working tree + git history) and
-  standalone Markdown files.
-- **Agent chat** with read-only tools, a workspace digest, and stored threads.
-- **Generation:** quizzes and flashcards, with provenance recorded.
-
-## Non-goals for v1
-
-- URLs, audio or video sources. (PDFs came after v1: ADR-0016 turns one
-  into a book, with no OCR and no model-written words.)
-- Podcasts and TTS (planned for after v1).
-- Accounts or multiple users. Access is over an SSH tunnel or Tailscale.
-- Writing to sources, or making code edits. (Corvus does keep its own copies
-  of uploaded files and its books under its data directory; ADR-0006 and
-  ADR-0013. The learner's sources stay read-only.)
-- Cloning, pulling or webhooks for remote repos.
-- Embeddings or vector search. Lexical search plus tools comes first.
-- Background jobs, or generating content automatically on commit. (One
-  exception: a PDF's extraction runs in the background, one job at a time;
-  ADR-0018.)
-- Providers beyond Claude Code. (Codex, Gemini and Grok harnesses were added
-  after v1; an API route is still parked.)
-- A mobile app, mind maps, slides, or graphs. (Interactive explorers came
-  after v1, hand-built for a book and then built by the agent in chat;
-  ADR-0012 and ADR-0015. A mobile app, mind maps and slides are still out.)
+- Accounts, auth, or multi-user hosting. Access is local, over SSH, or over
+  Tailscale.
+- Editing the learner's repo files. Corvus is a study harness, not a coding
+  editor.
+- Cloning, pulling, or webhooks for remote git repos.
+- OCR for scanned image-only PDFs (for now; born-digital text PDFs first).
+- Embeddings or vector search before lexical FTS5 + agent tools prove
+  insufficient.
+- A native mobile app, slide decks, or mind maps.
 
 ## Measures of success
 
-- Most questions in [`evals/`](../evals/) cite the right files.
-- A fresh chat mentions recent work without being asked.
-- After a week of real study, the author reaches for Corvus instead of a coding
-  harness when they want to talk through their work.
+- Drop in a PDF book or paper and start reading, tagging, and asking questions
+  beside it within minutes, with zero CLI steps.
+- Every question, quiz, flashcard, and interactive explorer cites exact
+  passages and stays linked to the book.
+- After a week of real study, Corvus is the first place you open to read a
+  book, talk through a hard concept, and test yourself.

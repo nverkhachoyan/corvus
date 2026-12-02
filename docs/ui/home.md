@@ -4,7 +4,7 @@ Part of the [UI direction](../ui.md), which holds the tokens, the layout
 and the conventions every view follows.
 
 `#/` is where Corvus opens. It lists the notebooks, each with its own sources,
-chats and library ([ADR-0010](../adrs/0010-notebooks.md)), and nothing else:
+chats and library, and nothing else:
 no rail, no Library panel, no chat.
 
 ```

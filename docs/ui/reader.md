@@ -4,9 +4,8 @@ Part of the [UI direction](../ui.md), which holds the tokens, the layout
 and the conventions every view follows.
 
 `#/n/:id/read/:book/:chapter`, `#/n/:id/read/:book/:chapter/:section`,
-optionally ending in a block (`/b7f3a2c`) or lines (`/L12-40`)
-([ADR-0013](../adrs/0013-books-and-asides.md)): a book Corvus keeps, read one
-section at a time in the main pane with no panel beside it. `:section` is the
+optionally ending in a block (`/b7f3a2c`) or lines (`/L12-40`): a book Corvus
+keeps, read one section at a time in the main pane with no panel beside it. `:section` is the
 section's slug (`disks-and-disk-partitions`); `#/n/:id/read/:book` opens the
 first chapter. The top bar reads the book's title. The text is the
 transcription, never rewritten. Type: the system font at 17px, 1.65 line
@@ -24,7 +23,7 @@ in the accent colour. A muted line names the book and author and says that
 anything Corvus adds is marked Corvus. Under it, for a book added from a PDF,
 a quiet underlined line, **Extract this chapter again from the PDF**, opens
 a re-extract on the [Book from a PDF](pdf.md) page with the chapter's PDF
-pages filled in ([ADR-0018](../adrs/0018-books-from-pdfs-in-the-web-app.md)).
+pages filled in.
 
 ## A section
 
@@ -71,8 +70,7 @@ opened stays open while you move between sections, and a reload closes them.
 
 ## Explorers
 
-An aside's explorer ([ADR-0012](../adrs/0012-explorers-in-the-reader.md))
-runs in place, starting from the aside's preset (the passage's values; the
+An aside's explorer runs in place, starting from the aside's preset (the passage's values; the
 controls still move): a bordered box on the surface colour with its
 controls (labelled choices of pressed buttons, Back and Next for
 walkthroughs, sliders, plain checkboxes), its diagram, a caption on a soft
@@ -84,8 +82,7 @@ their own width (container queries), so a rail or panel beside the Reader
 stacks them like a phone does; the 3D disk stacks its view above its
 controls whenever it has less than 880px. On a Reader pane 1400px or wider,
 an aside with an explorer runs into the empty column right of the text, up
-to 1120px in all, while its words keep the measure
-([ADR-0014](../adrs/0014-wide-explorers.md)). Controls are 40px tall on
+to 1120px in all, while its words keep the measure. Controls are 40px tall on
 touch. Their state isn't saved.
 
 ## Citations

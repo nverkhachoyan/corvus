@@ -97,9 +97,7 @@ what you are doing (centre), and what it produced (right).
 ```
 
 The rail shows what Corvus reads, with the chats under it; the chat title
-also switches chats ([ADR-0005](adrs/0005-sources-rail-thread-switcher.md)).
-A file opens in the rail too, in place of the tree
-([ADR-0007](adrs/0007-files-open-in-the-rail.md)):
+also switches chats. A file opens in the rail too, in place of the tree:
 
 ```
 ┌ rail 520 ─────────────────────┬ main ─────────────────┬ panel ─────────────┐
@@ -138,8 +136,7 @@ A file opens in the rail too, in place of the tree
     colour), its id, `main 40a0210` and `±N` uncommitted in the warning colour;
     a folder has a folder icon, its id and its file count; an uploaded file has
     a document icon, its id and its size, no watcher bead and nothing to
-    expand: the row opens the file; a book Corvus keeps
-    ([ADR-0013](adrs/0013-books-and-asides.md)) has an open-book icon in the
+    expand: the row opens the file; a book Corvus keeps has an open-book icon in the
     accent colour and its title (cut with an ellipsis before anything else
     gives way), no watcher bead, and a chevron: it expands to its chapters,
     one indented row each with the chapter's number and title. A chapter row

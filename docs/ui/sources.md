@@ -23,7 +23,7 @@ the page heading is left to the top bar.
 dialog): a three-way switch, **Upload files** (the default), **Book from a
 PDF** or **Folder or repo**; below 480px they read Files, PDF and Folder.
 
-- **Upload files** ([ADR-0006](../adrs/0006-uploaded-files-as-sources.md)):
+- **Upload files:**
   a dashed drop zone that is also the file picker (on a touch screen it only
   says "Choose Markdown files"); `.md`, `.markdown` or `.mdx`, up to 512 KB
   each. Each picked file gets a row: its name, size, a remove button and an
@@ -32,7 +32,7 @@ PDF** or **Folder or repo**; below 480px they read Files, PDF and Folder.
   "Add N files" uploads them one at a time; a file that fails keeps its row
   with the server's error, and the rest are added. Each file becomes its own
   source.
-- **Book from a PDF** ([ADR-0018](../adrs/0018-books-from-pdfs-in-the-web-app.md)):
+- **Book from a PDF:**
   pick one PDF and upload it; its own page opens to set the chapters. PDFs
   waiting to be added are listed below. See [Book from a PDF](pdf.md).
 - **Folder or repo:** the root path first, then the id, which follows the

@@ -1,7 +1,7 @@
 [project]
 name = "corvus-pdf-extract"
 version = "0.1.0"
-description = "Corvus's PDF extractor: a born-digital PDF in, a transcription folder out (ADR-0016)."
+description = "Corvus's PDF extractor: a born-digital PDF in, a transcription folder out."
 license = "Apache-2.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [

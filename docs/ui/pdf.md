@@ -1,7 +1,6 @@
 # Book from a PDF
 
-[ADR-0018](../adrs/0018-books-from-pdfs-in-the-web-app.md). A PDF becomes a
-book without the CLI. The page is `#/n/<notebook>/books/new/<job>`, inside
+A PDF becomes a book without the CLI. The page is `#/n/<notebook>/books/new/<job>`, inside
 the notebook's shell, with "Book from a PDF" in the top bar and no Library
 panel. It is one quiet column, at most 640px wide, with 16px gutters on a
 phone.

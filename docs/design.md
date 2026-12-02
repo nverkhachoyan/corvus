@@ -1,8 +1,8 @@
 # Design
 
-How Corvus is built today: v1 plus what came after it (more harness
-providers, uploaded files, books and asides, books from PDFs). Scope lives in [vision.md](vision.md).
-Changing a decision recorded in an [ADR](adrs/) requires a new ADR.
+How Corvus is built today: notebooks, live git/folder/file sources, books from
+PDFs, harness providers, quizzes/flashcards, and built explorers. Scope lives
+in [vision.md](vision.md).
 
 ## Shape
 
@@ -27,28 +27,28 @@ No queue, no worker process, no separate packages until a second consumer exists
 
 ## Modules (`apps/server/src/`)
 
-| Module          | Owns                                                                       |
-| --------------- | -------------------------------------------------------------------------- |
-| `sources/`      | `Source` interface, git, folder, file and book sources, refs, path safety  |
-| `store/`        | SQLite connection, migrations                                              |
-| `notebooks.ts`  | notebooks: create, rename, delete with everything in them (ADR-0010)       |
-| `registry.ts`   | registering, loading and removing sources                                  |
-| `index/`        | chunking, FTS5 indexing, incremental re-index, search                      |
-| `watch/`        | chokidar watchers that re-index changed paths                              |
-| `agent/`        | system prompt, workspace digest, tool definitions                          |
-| `generators/`   | quiz and flashcard schemas, citation checks, provenance                    |
-| `providers/`    | harness adapters (Claude Code, Codex, Gemini, Grok), detection, models     |
-| `chat/`         | threads, titles, running a turn through a provider                         |
-| `mcp/`          | `corvus mcp`, the stdio MCP server over the tools                          |
-| `books.ts`      | `corvus book add`: splitting a chapter into a book, keeping ids (ADR-0013) |
-| `book-flags.ts` | a PDF book's flags, a person's fixes (overrides), agent edits (ADR-0016)   |
-| `book-agent.ts` | the agent pass over a PDF extraction, asking it about one block (ADR-0016) |
-| `ingest.ts`     | PDF jobs from the web: one-at-a-time runner, adding, re-extract (ADR-0018) |
-| `asides.ts`     | `corvus aside add\|list\|remove`: checking, storing, staleness (ADR-0013)  |
-| `explorers.ts`  | built explorers: static checks, storage, render reports (ADR-0015)         |
-| `evals/`        | `corvus eval`, the eval runner                                             |
-| `http/`         | routes, SSE streaming, serving the web build                               |
-| `cli.ts`        | the `corvus` command                                                       |
+| Module          | Owns                                                                      |
+| --------------- | ------------------------------------------------------------------------- |
+| `sources/`      | `Source` interface, git, folder, file and book sources, refs, path safety |
+| `store/`        | SQLite connection, migrations                                             |
+| `notebooks.ts`  | notebooks: create, rename, delete with everything in them                 |
+| `registry.ts`   | registering, loading and removing sources                                 |
+| `index/`        | chunking, FTS5 indexing, incremental re-index, search                     |
+| `watch/`        | chokidar watchers that re-index changed paths                             |
+| `agent/`        | system prompt, workspace digest, tool definitions                         |
+| `generators/`   | quiz and flashcard schemas, citation checks, provenance                   |
+| `providers/`    | harness adapters (Claude Code, Codex, Gemini, Grok), detection, models    |
+| `chat/`         | threads, titles, running a turn through a provider                        |
+| `mcp/`          | `corvus mcp`, the stdio MCP server over the tools                         |
+| `books.ts`      | `corvus book add`: splitting a chapter into a book, keeping ids           |
+| `book-flags.ts` | a PDF book's flags, a person's fixes (overrides), agent edits             |
+| `book-agent.ts` | the agent pass over a PDF extraction, asking it about one block           |
+| `ingest.ts`     | PDF jobs from the web: one-at-a-time runner, adding, re-extract           |
+| `asides.ts`     | `corvus aside add\|list\|remove`: checking, storing, staleness            |
+| `explorers.ts`  | built explorers: static checks, storage, render reports                   |
+| `evals/`        | `corvus eval`, the eval runner                                            |
+| `http/`         | routes, SSE streaming, serving the web build                              |
+| `cli.ts`        | the `corvus` command                                                      |
 
 Dependencies point one way: `sources` and `store` know nothing about the agent,
 and `http` and `cli.ts` sit on top of everything else.
@@ -79,14 +79,12 @@ interface Source {
   from `git hash-object`/`git ls-files -s`; history from `git log`/`git diff`
   via `execFile` (never a shell string).
 - **Folder source:** a plain directory.
-- **File source:** an uploaded Markdown file
-  ([ADR-0006](adrs/0006-uploaded-files-as-sources.md)). The server keeps a copy
+- **File source:** an uploaded Markdown file. The server keeps a copy
   at `data/uploads/<id>/<name>` and reads that folder like a folder source
   holding one file; it has no watcher. `sources/uploads.ts` is the only code
   that writes there: it creates the copy on upload and deletes the folder when
   the source is removed.
-- **Book source:** a book Corvus keeps
-  ([ADR-0013](adrs/0013-books-and-asides.md)) at `data/books/<id>/`:
+- **Book source:** a book Corvus keeps at `data/books/<id>/`:
   `book.yaml` (title, author, origin, each chapter's sections with their
   printed pages, heading block ids and anchors), `original/` (byte copies of
   the transcription's chapter files, with their sha256), `chNN/` (the reading
@@ -94,7 +92,7 @@ interface Source {
   --chapter NN` splits a chapter of a transcription folder at its `##`
   headings (`00-front.md` holds the title, contents and opening paragraphs;
   each section is `NN-<slug>.md`; a chapter with none is one section named
-  after it, [ADR-0017](adrs/0017-chapters-without-sections.md)) and writes a
+  after it) and writes a
   marker line, `<!-- b:7f3a2c -->`, above every top-level block. Without the markers the
   files join back to the original byte for byte, which is checked before
   anything is written, along with unique ids and figures that resolve.
@@ -108,7 +106,7 @@ interface Source {
   only code that writes there, a whole book at a time (staged, then renamed
   into place). A ref ending `#b<id>` names a block: tools, the file viewer and
   citation checks resolve it to the lines it holds now.
-- **Books from PDFs** ([ADR-0016](adrs/0016-books-from-pdfs.md)):
+- **Books from PDFs:**
   `corvus book extract <file.pdf> [--pages a-b] [--chapter NN]` copies the
   PDF into a job folder, `data/ingest/<job>/`, and runs the extractor there
   (see [Books from PDFs](#books-from-pdfs)). `sources/books.ts` is the only
@@ -116,7 +114,7 @@ interface Source {
   chapter from it like any transcription, keeps the PDF in `original/` with
   `origin: {kind: pdf, file, sha256}`, and stores the job's flags with their
   page images in `flags/chNN/`.
-- **Asides** ([ADR-0013](adrs/0013-books-and-asides.md)) are Corvus's
+- **Asides** are Corvus's
   additions to a book, rows in the `asides` table, never files in the book.
   Each hangs from one block with a scope (paragraph, section or chapter), a
   kind (`explain`, or `update`: newer than the book), a title, a short
@@ -131,7 +129,7 @@ interface Source {
   whose own block is gone shows at the top of the section it was written in.
   The files they're added from are kept in the study repo, per book
   (`corvus-asides/<book>/chNN.yaml`). Removing a book removes its asides.
-- **Explorers** ([ADR-0012](adrs/0012-explorers-in-the-reader.md)) are the
+- **Explorers** are the
   interactive pieces an aside mounts. The catalog, `@corvus/shared/explorers`
   (`packages/shared/src/explorers.ts`), names each one with what it teaches,
   its topics and the parameters a preset may set (a fixed set of values and a
@@ -157,7 +155,7 @@ interface Source {
 
 ## Books from PDFs
 
-[ADR-0016](adrs/0016-books-from-pdfs.md). Python is used only for the
+Python is used only for the
 extractor, `tools/pdf-extract/`, a uv project on permissively licensed parts:
 pypdfium2 for glyphs and fonts, Heron (ONNX) for layout. The server runs it
 with `execFile`, `uv run --project tools/pdf-extract pdf-extract …`, or
@@ -201,7 +199,7 @@ whatever `CORVUS_PDF_EXTRACT` names; it never imports Python.
   saves the fix (`POST …/blocks/:block/fix`), which `overrideBlock` applies
   as `--replace` does, so ids and asides stay; or accepts the block as it
   is, which closes its flags.
-- **In the web app** ([ADR-0018](adrs/0018-books-from-pdfs-in-the-web-app.md)):
+- **In the web app:**
   `POST /api/ingest` takes a PDF as the request body (at most 100 MB) and
   makes a job whose chapters `pdf-extract outline` proposes from the PDF's
   outline, without the layout model. The person corrects numbers, titles and
@@ -228,7 +226,7 @@ whatever `CORVUS_PDF_EXTRACT` names; it never imports Python.
   code by top-level block (brace matching is enough to start); everything else
   by fixed line windows. Each chunk keeps `ref`, line range, `version` and role.
 - **Search:** one FTS5 table with the `trigram` tokenizer, so identifiers like
-  `st_ino` and `utmp` match. Results are ranked with `bm25`. See ADR-0002.
+  `st_ino` and `utmp` match. Results are ranked with `bm25`.
 - **Incremental:** the watcher (chokidar) reports paths; a path is re-chunked
   only if its version changed. On startup, compare stored versions with the
   tree to catch changes made while Corvus was down.
@@ -237,7 +235,7 @@ whatever `CORVUS_PDF_EXTRACT` names; it never imports Python.
 ## Agent
 
 A chat turn goes to a **provider**, which streams normalized events (text,
-tool call, tool result, done, error) back to the caller. See ADR-0003.
+tool call, tool result, done, error) back to the caller.
 
 - **Harness providers** spawn an installed agent CLI headless (Claude Code
   first; Codex, Gemini and Grok also have adapters). The CLI connects to
@@ -247,7 +245,7 @@ tool call, tool result, done, error) back to the caller. See ADR-0003.
   so its text streams as it is written and a long tool call's input shows as
   `tool_input` progress ("Writing the explorer… 6 KB"), which isn't stored; the
   turn's backlog joins streamed text so a late attach replays a short list.
-- **API providers** (ADR-0003's second kind, through the Vercel AI SDK) are
+- **API providers** (through the Vercel AI SDK) are
   not built; an OpenRouter provider is in the [parking lot](parking-lot.md).
 
 ```ts
@@ -294,8 +292,7 @@ searchable by the agent yet (a parking-lot idea).
 
 ## Built explorers
 
-The agent answers with an interactive page it writes on the spot
-([ADR-0015](adrs/0015-built-explorers-in-chat.md)), called with
+The agent answers with an interactive page it writes on the spot, called with
 `render_explorer(title, caption, html, cites?, replaces?)`.
 
 - **Checks before anything renders** (`explorers.ts`): `html` ≤ 64 KB; no
@@ -393,21 +390,20 @@ scope ─▶ gather context ─▶ structured output (zod) ─▶ validate ─�
 
 ## Notebooks
 
-A notebook is a named workspace with its own sources, chats and library
-([ADR-0010](adrs/0010-notebooks.md)). Source ids stay global, so a ref names
-one file whichever notebook holds it. A chat's tools, digest and search see
-only its notebook: `createToolContext(db, notebookId)` refuses other
-notebooks' sources, and the chat turn passes `CORVUS_NOTEBOOK_ID` to
-`corvus mcp`. Notebook-wide API routes sit under `/api/notebooks/:id/`
-(status, sources, upload, threads, artifacts, search); routes that name one
-item by id stay global. The CLI takes `--notebook`, then `CORVUS_NOTEBOOK`,
-then the only notebook. The 0010 migration put everything from before into
-`default` ("My notebook").
+A notebook is a named workspace with its own sources, chats and library. Source
+ids stay global, so a ref names one file whichever notebook holds it. A chat's
+tools, digest and search see only its notebook: `createToolContext(db,
+notebookId)` refuses other notebooks' sources, and the chat turn passes
+`CORVUS_NOTEBOOK_ID` to `corvus mcp`. Notebook-wide API routes sit under
+`/api/notebooks/:id/` (status, sources, upload, threads, artifacts, search);
+routes that name one item by id stay global. The CLI takes `--notebook`, then
+`CORVUS_NOTEBOOK`, then the only notebook. The 0010 migration put everything
+from before into `default` ("My notebook").
 
 ## Data model
 
 Plain SQL with numbered migrations in `store/migrations/`. Built-in
-`node:sqlite`, so there are no native dependencies (see ADR-0002).
+`node:sqlite`, so there are no native dependencies.
 
 ```text
 notebooks   id, name, created_at
@@ -434,7 +430,7 @@ explorers   id, notebook_id, thread_id, html_sha256, title, caption, html, cites
             created_at
 ```
 
-PDF ingest jobs aren't in the database (ADR-0018): each is a folder under
+PDF ingest jobs aren't in the database: each is a folder under
 `<data dir>/ingest/<job>/` whose `job.json` holds its state (status,
 chapters, the chapters last extracted, agent options, summaries, error,
 re-extract target, timestamps), written only by `sources/books.ts`.
@@ -449,18 +445,11 @@ a collapsible left rail shows each source as a file tree with its git status
 (a book as a row that expands to its chapters, each opening the Reader) above a Chats section (the top
 bar's title also switches chats); a file, picked in the tree or cited, opens in
 the rail in place of the tree, and a right panel holds the **Library**. See
-[ui.md](ui.md), [ADR-0004](adrs/0004-web-app-structure.md),
-[ADR-0005](adrs/0005-sources-rail-thread-switcher.md),
-[ADR-0007](adrs/0007-files-open-in-the-rail.md),
-[ADR-0009](adrs/0009-tanstack-router.md),
-[ADR-0010](adrs/0010-notebooks.md),
-[ADR-0011](adrs/0011-file-based-routes.md) and
-[ADR-0013](adrs/0013-books-and-asides.md).
+[ui.md](ui.md).
 
 - **Folders (`apps/web/src/`):**
   - `routes/` — one file per route, from which `@tanstack/router-plugin`
-    generates `routeTree.gen.ts` ([ADR-0011](adrs/0011-file-based-routes.md)).
-    Each route's component loads on demand.
+    generates `routeTree.gen.ts`. Each route's component loads on demand.
   - `app/` — `App.tsx` (providers only), `router.tsx` (creates the router with
     hash history), `NotebookShell.tsx` and `Shell.tsx` (a notebook's layout),
     `Rail.tsx`, `TopBar.tsx`, `DialogHost.tsx`, `ConfirmHost.tsx`, `queryClient.ts`, `breakpoints.ts`, and the single global
@@ -494,8 +483,7 @@ the rail in place of the tree, and a right panel holds the **Library**. See
   `#/n/:id/review/:artifact`, `#/n/:id/read/:book/:chapter/:section[/:block or
   /Lx-y]` and
   `#/n/:id/sources`. Links from before notebooks redirect into `default`.
-  Views read and change the route through `state/route.ts`
-  ([ADR-0009](adrs/0009-tanstack-router.md)), and notebook-wide query keys
+  Views read and change the route through `state/route.ts`, and notebook-wide query keys
   carry the notebook id.
 - **Styles:** plain CSS co-located beside components in
   `@layer tokens, base, primitives, features;` (with

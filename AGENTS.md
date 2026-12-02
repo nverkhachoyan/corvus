@@ -4,29 +4,27 @@ Instructions for coding agents and contributors. They apply to the whole repo.
 
 ## Before working
 
-- Read `docs/vision.md` (scope and non-goals), `docs/design.md`, and the
-  current milestone in `docs/roadmap.md`.
-- Build what the user asks for. If a milestone is open, its agenda is the
-  default work. Ideas that come up along the way and nobody asked for go to
+- Read `docs/vision.md`, `docs/design.md`, and the open milestones in
+  `docs/roadmap.md`.
+- Build what the user asks for. If a milestone is open, its plan lives in its
+  own folder under `docs/` (for example `docs/m14-clean-pdf-ingest/plan.md`).
+  Ideas that come up along the way and nobody asked for go to
   `docs/parking-lot.md` instead of being built.
-- Changing a decision in `docs/adrs/` requires a new ADR. Check `docs/adrs/`
-  for decisions a change touches. If a request conflicts with one, say so
-  before building; if it goes ahead, write the new ADR in the same commit and
-  mark the old one's status as superseded in part or in full.
-- A large milestone's working plan may live in `docs/plans/` while it is open.
-  Delete it once the milestone is done; its ADR and the roadmap are the
-  history.
+- Keep docs tight: Markdown files document either the **current shape** of
+  Corvus (`docs/vision.md`, `docs/design.md`, `docs/ui.md`, `docs/ui/*.md`) or
+  **planned future work** (`docs/roadmap.md`, active milestone folders,
+  `docs/parking-lot.md`). Delete a milestone's plan folder once it is done and
+  fold any architectural changes into `docs/design.md` and `docs/ui.md`.
 
 ## Rules
 
 - Sources are read-only. No code path may write inside a source root. The two
   exceptions are `apps/server/src/sources/uploads.ts` and
   `apps/server/src/sources/books.ts`, which create and remove Corvus's own
-  copies of uploaded files and its books under the data dir (ADR-0006,
-  ADR-0013). `sources/books.ts` is also the only writer of PDF ingest jobs
-  under `<data dir>/ingest/` (ADR-0016).
+  copies of uploaded files and books under the data dir. `sources/books.ts` is
+  also the only writer of PDF ingest jobs under `<data dir>/ingest/`.
 - Outside `apps/server/src/sources/`, address content by ref
-  (`source:path#Lx-y`), never by absolute path.
+  (`source:path#Lx-y` or `source:path#b<id>`), never by absolute path.
 - Run git with `execFile` and argument arrays, never a shell string.
 - No new workspace package, framework or dependency without a reason the
   current milestone needs. Add a dependency to the narrowest workspace.

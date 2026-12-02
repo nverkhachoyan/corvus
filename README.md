@@ -1,43 +1,41 @@
 # Corvus
 
-Corvus is a personal study notebook that reads a **local git repository** as a
-live source. You keep studying in your own repo (editor, terminal, commits);
-Corvus indexes it, notices what changed, and gives you an agent to chat with
-about your work and to generate quizzes and flashcards from it.
+Corvus is a local study harness — NotebookLM expanded and run on your own
+machine. Each notebook holds **PDF books** (turned into clean, structured
+Markdown books), **uploaded notes**, and **live local git repositories**; on
+top of them Corvus gives you an interactive Reader, grounded agent chat over
+local CLIs (Claude Code, Codex, Gemini, Grok), quizzes, flashcards, and
+agent-built interactive explorers.
 
-**Status:** v1 is complete; work since then is tracked as milestones in
-[the roadmap](docs/roadmap.md) (milestone 10, books and asides, is open). The
-[parking lot](docs/parking-lot.md) holds what might come next.
+**Status:** Active development — see [the roadmap](docs/roadmap.md) for the
+current milestones and [the parking lot](docs/parking-lot.md) for later ideas.
 
 ## Docs
 
-- [Vision](docs/vision.md): what Corvus is, v1 scope, and non-goals.
-- [Design](docs/design.md): architecture, modules, and data model.
-- [Roadmap](docs/roadmap.md): milestones, done tests, and the current agenda.
-- [Parking lot](docs/parking-lot.md): ideas nobody has asked to build yet.
+- [Vision](docs/vision.md): what Corvus is, principles, and scope.
+- [Design](docs/design.md): current architecture, modules, and data model.
 - [UI](docs/ui.md): web UI direction, tokens, layout and conventions, with
   one spec per view in [docs/ui/](docs/ui/).
-- [ADRs](docs/adrs/): decisions that should not be re-argued casually.
-- Plans: a large milestone's working plan sits in `docs/plans/` while it is
-  open and is deleted once done; the ADRs and the roadmap keep the history.
-- [Research](docs/research/): dated notes on how other projects solve a
-  problem, behind some ADRs.
+- [Roadmap](docs/roadmap.md): open milestones and links to their working plans
+  under `docs/m<NN>-*/`.
+- [Parking lot](docs/parking-lot.md): ideas nobody has asked to build yet.
 - [Evals](evals/): real questions that define "works well".
 
 ## Layout
 
 ```text
-apps/server      Node process: sources, index, agent, generators, HTTP
-apps/web        React + Vite web UI
-packages/shared API contract shared by server and web
-docs/           vision, design, UI, roadmap, ADRs, research
-evals/          question sets used to judge retrieval and answers
-data/           runtime state (gitignored): corvus.db, uploads, books
+apps/server        Node process: sources, index, agent, generators, HTTP
+apps/web           React + Vite web UI
+packages/shared    API contract shared by server and web
+tools/pdf-extract  Python PDF-to-Markdown extractor (uv project)
+docs/              current shape (vision, design, UI) and open milestone plans
+evals/             question sets used to judge retrieval and answers
+data/              runtime state (gitignored): corvus.db, uploads, books, ingest
 ```
 
 ## Commands
 
-Requires Node 24+ and pnpm.
+Requires Node 24+ and pnpm (plus Python 3.12 and `uv` for PDF extraction).
 
 ```sh
 pnpm install
