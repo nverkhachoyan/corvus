@@ -171,9 +171,6 @@ label > :is(span, div) {
   align-self: stretch;
   align-content: center;
 }
-label > input[type="range"] {
-  width: 100%;
-}
 
 fieldset {
   display: flex;
@@ -286,6 +283,10 @@ input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
   touch-action: pan-y;
+}
+/* The column-label slider's full width (see label > :is(span, div) above). */
+label > input[type="range"] {
+  width: 100%;
 }
 input[type="range"]::-webkit-slider-runnable-track {
   height: 4px;

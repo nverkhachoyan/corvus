@@ -147,7 +147,6 @@ export function HomeView() {
             </label>
             <Input
               id="new-notebook-name"
-              // biome-ignore lint/a11y/noAutofocus: opened on purpose with New notebook
               autoFocus
               value={newName}
               maxLength={80}
@@ -194,7 +193,6 @@ export function HomeView() {
               <li key={notebook.id} className="home-row">
                 {renamingId === notebook.id ? (
                   <Input
-                    // biome-ignore lint/a11y/noAutofocus: opened on purpose with Rename
                     autoFocus
                     className="home-rename w-auto md:text-lg"
                     aria-label={`Rename ${notebook.name}`}
