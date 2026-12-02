@@ -273,7 +273,8 @@ export function Markdown({
   const components = useMemo<Components>(() => {
     const wrap =
       <Tag extends 'p' | 'li' | 'td' | 'th' | 'blockquote' | 'em' | 'strong' | 'del'>(tag: Tag) =>
-      ({ children, ...rest }: ComponentPropsWithoutRef<Tag>) => {
+      // react-markdown passes its syntax node too; it isn't a DOM attribute.
+      ({ children, node: _node, ...rest }: ComponentPropsWithoutRef<Tag> & { node?: unknown }) => {
         const Element = tag as 'p'
         return (
           <Element {...(rest as ComponentPropsWithoutRef<'p'>)}>
@@ -315,7 +316,7 @@ export function Markdown({
           </InsidePreContext.Provider>
         )
       },
-      code(props) {
+      code({ node: _node, ...props }) {
         return (
           <CodeBlockAwareCode
             {...props}
