@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./explorers": "./src/explorers.ts",
-    "./kit": "./src/kit.ts"
+    "./kit": "./src/kit.ts",
+    "./ingest": "./src/ingest.ts"
   }
 }

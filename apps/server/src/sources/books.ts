@@ -10,21 +10,12 @@
  */
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import {
-  copyFile,
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rename,
-  rm,
-  stat,
-  writeFile,
-} from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { MAX_PDF_BYTES } from '@corvus/shared/ingest'
 import { z } from 'zod'
 import { DEFAULT_MAX_FILE_BYTES } from './files.ts'
 import { createFolderSource } from './folder.ts'
@@ -220,6 +211,8 @@ export type IngestJob = {
   pdf: IngestPdf
   pages: string | null
   createdAt: string
+  /** Where the job is (ADR-0018). A job the CLI made reads as extracted. */
+  state: IngestState
 }
 
 const summarySchema = z.object({
@@ -240,10 +233,55 @@ const summarySchema = z.object({
 /** What the extractor prints when it's done. */
 export type ExtractSummary = z.infer<typeof summarySchema>
 
+const chapterSchema = z.object({
+  number: z.string().regex(/^\d{2}$/),
+  title: z.string().max(200),
+  first: z.number().int().min(1),
+  last: z.number().int().min(1),
+})
+
+const stateSchema = z.object({
+  status: z.enum(['ready', 'extracting', 'extracted', 'failed']),
+  pageCount: z.number().int().min(0),
+  outline: z.boolean(),
+  chapters: z.array(chapterSchema),
+  extracted: z.array(chapterSchema).nullable(),
+  agent: z
+    .object({
+      provider: z.string().min(1),
+      model: z.string().nullable(),
+      pages: z.enum(['flagged', 'all']),
+    })
+    .nullable(),
+  summary: summarySchema.nullable(),
+  agentSummary: z
+    .object({
+      pages: z.number(),
+      accepted: z.number(),
+      unchanged: z.number(),
+      refused: z.number(),
+      costUsd: z.number(),
+    })
+    .nullable(),
+  error: z.string().nullable(),
+  target: z
+    .object({
+      book: z.string().min(1),
+      chapter: z.string().regex(/^\d{2}$/),
+      notebookId: z.string().nullable(),
+    })
+    .nullable(),
+  updatedAt: z.string(),
+})
+
+/** A job's state in its `job.json`; `sources/books.ts` is its only writer. */
+export type IngestState = z.infer<typeof stateSchema>
+
 const jobSchema = z.object({
   pdf: z.object({ file: z.string().regex(SEGMENT), sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
   pages: z.string().nullable(),
   createdAt: z.string(),
+  state: stateSchema.optional(),
 })
 
 /** The command that runs the extractor: `uv run …` unless CORVUS_PDF_EXTRACT names another. */
@@ -262,9 +300,39 @@ function jobFolder(dataDir: string, id: string): string {
   return join(ingestDirFor(dataDir), id)
 }
 
+/** The largest PDF a job takes from an upload (ADR-0018). */
+export { MAX_PDF_BYTES }
+
+/** Checks the bytes are a PDF and makes a job folder holding Corvus's copy. */
+async function newJobFolder(
+  dataDir: string,
+  name: string,
+  bytes: Uint8Array,
+): Promise<{ id: string; folder: string; pdf: IngestPdf }> {
+  if (Buffer.from(bytes.subarray(0, 5)).toString('latin1') !== '%PDF-') {
+    throw new Error(`Not a PDF: ${name}`)
+  }
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  const stem = basename(name.replaceAll('\\', '/'))
+    .replace(/\.pdf$/i, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  const id = `${stem.slice(0, 40).replace(/-+$/, '') || 'pdf'}-${randomUUID().slice(0, 8)}`
+  const folder = jobFolder(dataDir, id)
+  await mkdir(folder, { recursive: true })
+  const plain = basename(name.replaceAll('\\', '/'))
+  const file = SEGMENT.test(plain) && /\.pdf$/i.test(plain) ? plain : `${stem || 'book'}.pdf`
+  const copy = join(folder, 'pdf', file)
+  await mkdir(dirname(copy))
+  await writeFile(copy, bytes, { flag: 'wx' })
+  return { id, folder, pdf: { file, sha256, path: copy } }
+}
+
 /**
- * Extracts a PDF into a new job folder under `<data dir>/ingest/`. The PDF is only read; the job
- * keeps its own copy, which `book add` puts in the book's `original/`. A failed run leaves no job.
+ * Extracts a PDF into a new job folder under `<data dir>/ingest/` (the CLI's `book extract`).
+ * The PDF is only read; the job keeps its own copy, which `book add` puts in the book's
+ * `original/`. A failed run leaves no job.
  */
 export async function extractPdf(input: {
   dataDir: string
@@ -279,44 +347,25 @@ export async function extractPdf(input: {
   const bytes = await readFile(pdfPath)
   if (bytes.subarray(0, 5).toString('latin1') !== '%PDF-')
     throw new Error(`Not a PDF: ${input.pdf}`)
-  const sha256 = createHash('sha256').update(bytes).digest('hex')
-  const stem = basename(pdfPath)
-    .replace(/\.pdf$/i, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-  const id = `${stem.replace(/^-+|-+$/g, '').slice(0, 40) || 'pdf'}-${randomUUID().slice(0, 8)}`
-  const folder = jobFolder(input.dataDir, id)
-  await mkdir(folder, { recursive: true })
+  const { id, folder, pdf } = await newJobFolder(input.dataDir, basename(pdfPath), bytes)
   try {
-    const file = SEGMENT.test(basename(pdfPath)) ? basename(pdfPath) : `${stem || 'book'}.pdf`
-    const copy = join(folder, 'pdf', file)
-    await mkdir(dirname(copy))
-    await copyFile(pdfPath, copy)
-    const cmd = input.extractor ?? defaultExtractor()
-    const args = [...cmd.args, 'extract', copy, folder]
+    const args = ['extract', pdf.path, folder]
     if (input.pages) args.push('--pages', input.pages)
     if (input.chapter) args.push('--chapter', input.chapter)
     if (input.title) args.push('--title', input.title)
-    let stdout: string
-    try {
-      ;({ stdout } = await execFileAsync(cmd.file, args, { maxBuffer: 64 * 1024 * 1024 }))
-    } catch (err) {
-      const stderr = err && typeof err === 'object' && 'stderr' in err ? String(err.stderr) : ''
-      const tail = stderr.trim().split('\n').slice(-5).join('\n')
-      if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {
-        throw new Error(`Can't run ${cmd.file}: book extract needs uv and Python 3.12 (ADR-0016)`)
-      }
-      throw new Error(`The extractor failed${tail ? `:\n${tail}` : ''}`)
+    const summary = parseSummary(await runExtractor(input.extractor ?? defaultExtractor(), args))
+    const createdAt = new Date().toISOString()
+    const chapters = await chaptersOfFolder(folder, summary)
+    const state: IngestState = {
+      ...emptyIngestState(createdAt),
+      status: 'extracted',
+      pageCount: await pageCountOf(folder),
+      chapters,
+      extracted: chapters,
+      summary,
     }
-    const summary = parseSummary(stdout)
-    const job: IngestJob = {
-      id,
-      folder,
-      pdf: { file, sha256, path: copy },
-      pages: input.pages ?? null,
-      createdAt: new Date().toISOString(),
-    }
-    await writeFile(join(folder, 'job.json'), `${JSON.stringify(job, null, 1)}\n`)
+    const job: IngestJob = { id, folder, pdf, pages: input.pages ?? null, createdAt, state }
+    await writeJobJson(job)
     return { job, summary }
   } catch (err) {
     await rm(folder, { recursive: true, force: true })
@@ -324,8 +373,107 @@ export async function extractPdf(input: {
   }
 }
 
+/** A job state before anything has happened to it. */
+export function emptyIngestState(at: string): IngestState {
+  return {
+    status: 'ready',
+    pageCount: 0,
+    outline: false,
+    chapters: [],
+    extracted: null,
+    agent: null,
+    summary: null,
+    agentSummary: null,
+    error: null,
+    target: null,
+    updatedAt: at,
+  }
+}
+
+const outlineSchema = z.object({
+  pages: z.number().int().min(1),
+  outline: z.boolean(),
+  chapters: z.array(chapterSchema),
+})
+
+/**
+ * A job from an uploaded PDF (ADR-0018), ready for its chapters to be reviewed: the extractor's
+ * `outline` proposes them without reading the pages. A PDF it can't open leaves no job.
+ */
+export async function createIngestJob(input: {
+  dataDir: string
+  name: string
+  bytes: Uint8Array
+  target?: IngestState['target']
+  extractor?: ExtractorCommand
+}): Promise<IngestJob> {
+  if (input.bytes.byteLength > MAX_PDF_BYTES) {
+    throw new Error(`${input.name} is larger than ${MAX_PDF_BYTES / 1024 / 1024} MB`)
+  }
+  const { id, folder, pdf } = await newJobFolder(input.dataDir, input.name, input.bytes)
+  try {
+    const out = outlineSchema.parse(
+      JSON.parse(
+        lastLine(await runExtractor(input.extractor ?? defaultExtractor(), ['outline', pdf.path])),
+      ),
+    )
+    const createdAt = new Date().toISOString()
+    const job: IngestJob = {
+      id,
+      folder,
+      pdf,
+      pages: null,
+      createdAt,
+      state: {
+        ...emptyIngestState(createdAt),
+        pageCount: out.pages,
+        outline: out.outline,
+        chapters: out.chapters,
+        target: input.target ?? null,
+      },
+    }
+    await writeJobJson(job)
+    return job
+  } catch (err) {
+    await rm(folder, { recursive: true, force: true })
+    throw err instanceof z.ZodError || err instanceof SyntaxError
+      ? new Error(`The extractor's outline is malformed: ${err.message.slice(0, 200)}`)
+      : err
+  }
+}
+
+async function writeJobJson(job: IngestJob): Promise<void> {
+  const data = { pdf: { file: job.pdf.file, sha256: job.pdf.sha256 }, pages: job.pages }
+  const text = `${JSON.stringify({ ...data, createdAt: job.createdAt, state: job.state }, null, 1)}\n`
+  // Written whole and renamed into place, so a reader never sees half a file.
+  const tmp = join(job.folder, `job.json.${randomUUID().slice(0, 8)}`)
+  await writeFile(tmp, text)
+  await rename(tmp, join(job.folder, 'job.json'))
+}
+
+/** Changes a job's state; `updatedAt` is set. Returns the job as written. */
+export async function updateIngestJob(
+  dataDir: string,
+  id: string,
+  change: Partial<IngestState>,
+): Promise<IngestJob> {
+  const job = await readIngestJob(dataDir, id)
+  const state = stateSchema.parse({
+    ...job.state,
+    ...change,
+    updatedAt: new Date().toISOString(),
+  })
+  const next = { ...job, state }
+  await writeJobJson(next)
+  return next
+}
+
+function lastLine(stdout: string): string {
+  return stdout.trim().split('\n').at(-1) ?? ''
+}
+
 function parseSummary(stdout: string): ExtractSummary {
-  const last = stdout.trim().split('\n').at(-1) ?? ''
+  const last = lastLine(stdout)
   let value: unknown
   try {
     value = JSON.parse(last)
@@ -338,7 +486,161 @@ function parseSummary(stdout: string): ExtractSummary {
   return parsed.data
 }
 
-/** A job by id, as `extractPdf` left it. */
+const progressSchema = z.object({
+  progress: z.object({
+    phase: z.enum(['pages', 'chapters']),
+    done: z.number(),
+    total: z.number(),
+  }),
+})
+
+/**
+ * Runs the extractor with argument arrays and returns its stdout. Progress lines on stderr
+ * (`{"progress": …}`) go to `onProgress` as they come and stay out of an error's message.
+ */
+function runExtractor(
+  cmd: ExtractorCommand,
+  args: string[],
+  opts: {
+    signal?: AbortSignal
+    onProgress?: (p: z.infer<typeof progressSchema>['progress']) => void
+  } = {},
+): Promise<string> {
+  return new Promise((resolvePromise, reject) => {
+    let pending = ''
+    const child = execFile(
+      cmd.file,
+      [...cmd.args, ...args],
+      { maxBuffer: 64 * 1024 * 1024, signal: opts.signal },
+      (err, stdout, stderr) => {
+        if (!err) return resolvePromise(stdout)
+        if (opts.signal?.aborted) return reject(new Error('Cancelled'))
+        if ('code' in err && err.code === 'ENOENT') {
+          return reject(
+            new Error(`Can't run ${cmd.file}: book extract needs uv and Python 3.12 (ADR-0016)`),
+          )
+        }
+        const tail = String(stderr)
+          .split('\n')
+          .filter((l) => l.trim() && !l.startsWith('{"progress"'))
+          .slice(-5)
+          .join('\n')
+        reject(new Error(`The extractor failed${tail ? `:\n${tail}` : ''}`))
+      },
+    )
+    const onProgress = opts.onProgress
+    if (!onProgress) return
+    child.stderr?.on('data', (chunk: Buffer | string) => {
+      pending += String(chunk)
+      const lines = pending.split('\n')
+      pending = lines.pop() ?? ''
+      for (const line of lines) {
+        if (!line.startsWith('{"progress"')) continue
+        try {
+          const parsed = progressSchema.safeParse(JSON.parse(line))
+          if (parsed.success) onProgress(parsed.data.progress)
+        } catch {
+          // Not a progress line after all.
+        }
+      }
+    })
+  })
+}
+
+/** What a run writes into a job folder; a new run replaces all of it. */
+const RUN_OUTPUTS: readonly string[] = [
+  'chapters',
+  'assets',
+  'flags',
+  'pages',
+  'agent',
+  'extract.json',
+  'flags.json',
+  'edits.json',
+]
+
+/**
+ * Extracts a job's chapters in one run (ADR-0018) into a fresh folder inside the job, and swaps
+ * its output in only when it succeeds, so a failed or cancelled run keeps the last one.
+ */
+export async function runJobExtraction(input: {
+  job: IngestJob
+  chapters: readonly IngestState['chapters'][number][]
+  signal?: AbortSignal
+  onProgress?: (p: { phase: 'pages' | 'chapters'; done: number; total: number }) => void
+  extractor?: ExtractorCommand
+}): Promise<ExtractSummary> {
+  const { job } = input
+  const run = join(job.folder, `run-${randomUUID().slice(0, 8)}`)
+  await mkdir(run)
+  try {
+    const list = join(run, 'chapters.json')
+    await writeFile(list, JSON.stringify(input.chapters))
+    const out = join(run, 'out')
+    const stdout = await runExtractor(
+      input.extractor ?? defaultExtractor(),
+      ['extract', job.pdf.path, out, '--chapters', list, '--progress'],
+      { signal: input.signal, onProgress: input.onProgress },
+    )
+    const summary = parseSummary(stdout)
+    for (const name of RUN_OUTPUTS) {
+      await rm(join(job.folder, name), { recursive: true, force: true })
+      try {
+        await rename(join(out, name), join(job.folder, name))
+      } catch (err) {
+        if (!(err instanceof Error && 'code' in err && err.code === 'ENOENT')) throw err
+      }
+    }
+    return summary
+  } finally {
+    await rm(run, { recursive: true, force: true })
+  }
+}
+
+/** The 1-based PDF pages a chapter's Markdown covers, from its page markers. */
+export function pdfPageRange(text: string): { first: number; last: number } | null {
+  const pages = [...text.matchAll(/full-pdf-page: (\d+)/g)].map((m) => Number(m[1]))
+  if (pages.length === 0) return null
+  return { first: Math.min(...pages), last: Math.max(...pages) }
+}
+
+/** A job folder's chapters as written, for a job made before chapters were kept in its state. */
+async function chaptersOfFolder(
+  folder: string,
+  summary?: ExtractSummary,
+): Promise<IngestState['chapters']> {
+  let names: string[]
+  try {
+    names = (await readdir(join(folder, 'chapters'))).filter((n) => /^\d{2}-.*\.md$/.test(n))
+  } catch {
+    return []
+  }
+  const out: IngestState['chapters'] = []
+  for (const name of names.sort()) {
+    const number = name.slice(0, 2)
+    const text = await readFile(join(folder, 'chapters', name), 'utf8')
+    const range = pdfPageRange(text)
+    if (!range) continue
+    const title =
+      summary?.chapters.find((c) => c.number === number)?.title ??
+      /^# (.+)$/m.exec(text)?.[1]?.trim() ??
+      ''
+    out.push({ number, title: title.slice(0, 200), ...range })
+  }
+  return out
+}
+
+async function pageCountOf(folder: string): Promise<number> {
+  try {
+    const record: unknown = JSON.parse(await readFile(join(folder, 'extract.json'), 'utf8'))
+    const parsed = z.object({ source: z.object({ pages: z.number() }) }).safeParse(record)
+    return parsed.success ? parsed.data.source.pages : 0
+  } catch {
+    return 0
+  }
+}
+
+/** A job by id. A job the CLI made before ADR-0018 gets a state read from its folder. */
 export async function readIngestJob(dataDir: string, id: string): Promise<IngestJob> {
   const folder = jobFolder(dataDir, id)
   let text: string
@@ -348,12 +650,91 @@ export async function readIngestJob(dataDir: string, id: string): Promise<Ingest
     throw new Error(`No extraction job ${id} in ${ingestDirFor(dataDir)}`)
   }
   const job = jobSchema.parse(JSON.parse(text))
-  return { ...job, id, folder, pdf: { ...job.pdf, path: join(folder, 'pdf', job.pdf.file) } }
+  const pdf = { ...job.pdf, path: join(folder, 'pdf', job.pdf.file) }
+  let state = job.state
+  if (!state) {
+    const chapters = await chaptersOfFolder(folder)
+    state = {
+      ...emptyIngestState(job.createdAt),
+      status: 'extracted',
+      pageCount: await pageCountOf(folder),
+      chapters,
+      extracted: chapters,
+    }
+  }
+  return { pdf, pages: job.pages, createdAt: job.createdAt, id, folder, state }
+}
+
+/** Every job under `<data dir>/ingest/`, newest first. Folders that aren't jobs are skipped. */
+export async function listIngestJobs(dataDir: string): Promise<IngestJob[]> {
+  let names: string[]
+  try {
+    names = await readdir(ingestDirFor(dataDir))
+  } catch {
+    return []
+  }
+  const jobs: IngestJob[] = []
+  for (const name of names) {
+    if (!JOB.test(name)) continue
+    try {
+      jobs.push(await readIngestJob(dataDir, name))
+    } catch {
+      // Not a job, or one being written.
+    }
+  }
+  return jobs.sort((a, b) => b.state.updatedAt.localeCompare(a.state.updatedAt))
 }
 
 /** Deletes a job folder. */
 export async function removeIngestJob(dataDir: string, id: string): Promise<void> {
   await rm(jobFolder(dataDir, id), { recursive: true, force: true })
+}
+
+/**
+ * On a server's start (ADR-0018): a job still marked extracting was cut off by a restart and
+ * becomes failed; jobs not updated for `maxAgeMs` are deleted. Returns what changed.
+ */
+export async function settleIngestJobs(
+  dataDir: string,
+  opts: { maxAgeMs: number; now?: Date },
+): Promise<{ interrupted: string[]; removed: string[] }> {
+  const now = (opts.now ?? new Date()).getTime()
+  const interrupted: string[] = []
+  const removed: string[] = []
+  for (const job of await listIngestJobs(dataDir)) {
+    if (now - Date.parse(job.state.updatedAt) > opts.maxAgeMs) {
+      await removeIngestJob(dataDir, job.id)
+      removed.push(job.id)
+    } else if (job.state.status === 'extracting') {
+      await updateIngestJob(dataDir, job.id, {
+        status: 'failed',
+        error: 'Interrupted by a server restart',
+      })
+      interrupted.push(job.id)
+    }
+  }
+  return { interrupted, removed }
+}
+
+/** A small image of one PDF page for the chapter review, rendered once into `thumbs/`. */
+export async function jobPageImage(
+  job: IngestJob,
+  page: number,
+  extractor?: ExtractorCommand,
+): Promise<Buffer> {
+  if (!Number.isInteger(page) || page < 1 || (job.state.pageCount && page > job.state.pageCount)) {
+    throw new Error(`No page ${page} in ${job.pdf.file}`)
+  }
+  const file = join(job.folder, 'thumbs', `page-${String(page).padStart(3, '0')}.png`)
+  try {
+    return await readFile(file)
+  } catch {
+    await runExtractorTool(
+      ['render', job.pdf.path, join(job.folder, 'thumbs'), '--pages', String(page), '--dpi', '40'],
+      extractor,
+    )
+    return await readFile(file)
+  }
 }
 
 /** Writes a file inside a job folder (the agent pass's pages, the chapter it edited). */

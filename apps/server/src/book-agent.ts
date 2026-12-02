@@ -145,6 +145,8 @@ export async function agentPass(input: {
   extractor?: ExtractorCommand
   parallel?: number
   onPage?: (done: number, total: number) => void
+  /** Stops the pass between pages; it then throws and writes nothing to the job. */
+  signal?: AbortSignal
   now?: () => string
 }): Promise<AgentPassResult> {
   const { job, provider } = input
@@ -277,9 +279,13 @@ export async function agentPass(input: {
   const queue = [...tasks]
   await Promise.all(
     Array.from({ length: Math.min(input.parallel ?? 3, queue.length) }, async () => {
-      for (let task = queue.shift(); task; task = queue.shift()) await run(task)
+      for (let task = queue.shift(); task; task = queue.shift()) {
+        if (input.signal?.aborted) return
+        await run(task)
+      }
     }),
   )
+  if (input.signal?.aborted) throw new Error('Cancelled')
 
   // Accepted pages go into their chapters; flags on them close, the rest move with the lines.
   // A line-end hyphen is wording, which the agent can't settle either: its flag stays open.

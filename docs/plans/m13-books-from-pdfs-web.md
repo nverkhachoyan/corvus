@@ -31,17 +31,17 @@ chapters and prints progress.
 
 ## Phase 2: Jobs on the server
 
-- [ ] `sources/books.ts`: create a job from uploaded bytes, read and write
+- [x] `sources/books.ts`: create a job from uploaded bytes, read and write
       `job.json` state (status, chapters, options, summary, error, target,
       timestamps), list jobs, clear a job's output before a re-run, delete
       jobs older than 7 days; CLI jobs read as `extracted`
 - [ ] `ingest.ts`: the runner, one job at a time; extract with progress read
       from stderr, then the optional agent pass; cancel; on start, mark
       `extracting` jobs failed
-- [ ] Page images for the review: render on request, cached in the job
-- [ ] Re-extract: a job from a PDF book's `original/`, with the chapter's
+- [x] Page images for the review: render on request, cached in the job
+- [x] Re-extract: a job from a PDF book's `original/`, with the chapter's
       range from its page markers and the target set
-- [ ] Unit tests with a fake extractor
+- [x] Unit tests with a fake extractor
 
 **Exit:** `pnpm check` passes; the runner's tests cover progress, refusal of
 a second job, cancel, restart, and a re-run replacing the output only on

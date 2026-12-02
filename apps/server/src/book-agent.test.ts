@@ -6,6 +6,7 @@ import { agentPass, askBlock, outline, pngSize, readJobEdits, replyPage } from '
 import { listBookFlags, parseFlagsFile } from './book-flags.ts'
 import { addBook, keepHyphenFlags, pageSpan, splicePages } from './books.ts'
 import type { ChatProvider, CompleteInput } from './providers/types.ts'
+import { emptyIngestState } from './sources/books.ts'
 import type { IngestJob } from './sources/index.ts'
 import { openMemoryDb } from './store/index.ts'
 
@@ -148,6 +149,7 @@ if (cmd === 'render') {
       pdf: { file: 'book.pdf', sha256: 'a'.repeat(64), path: join(folder, 'pdf', 'book.pdf') },
       pages: null,
       createdAt: '2026-12-01T00:00:00.000Z',
+      state: emptyIngestState('2026-12-01T00:00:00.000Z'),
     }
     return { job, extractor: { file: process.execPath, args: [script] } }
   }
