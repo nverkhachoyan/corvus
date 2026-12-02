@@ -1,12 +1,16 @@
 """pdf-extract: a PDF into a transcription folder.
 
     pdf-extract extract <file.pdf> <out-dir> [--pages a-b] [--chapter NN] [--title T]
+    pdf-extract render <file.pdf> <out-dir> --pages 3,5-9 [--dpi 150]
+    pdf-extract agent-check <job-dir> <chapter.md> --page N --new <file.md> [--dpi 150]
+    pdf-extract wording-check <file.pdf> <old.md> <new.md> --page N [--dpi 150] [--spacing-free]
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -23,7 +27,31 @@ def main(argv: list[str] | None = None) -> int:
     ex.add_argument('--pages', help='PDF pages a-b (1-based) as one chapter')
     ex.add_argument('--chapter', help='the chapter number for --pages, e.g. 06')
     ex.add_argument('--title', help='the chapter title for --pages')
+    rd = sub.add_parser('render', help='page images, page-NNN.png')
+    rd.add_argument('pdf', type=Path)
+    rd.add_argument('out', type=Path)
+    rd.add_argument('--pages', required=True, help='1-based pages: 3,5-9')
+    rd.add_argument('--dpi', type=int, default=150)
+    ac = sub.add_parser('agent-check', help="the wording check on an agent's page")
+    ac.add_argument('job', type=Path)
+    ac.add_argument('chapter', help="the chapter's file in the job, chapters/NN-slug.md")
+    ac.add_argument('--page', type=int, required=True, help='1-based PDF page')
+    ac.add_argument('--new', type=Path, required=True, help="the agent's Markdown for the page")
+    ac.add_argument('--dpi', type=int, default=150, help='of the image the agent saw')
+    wc = sub.add_parser('wording-check', help='the wording check on one page, old against new')
+    wc.add_argument('pdf', type=Path)
+    wc.add_argument('old', type=Path, help="the page's Markdown now")
+    wc.add_argument('new', type=Path, help='the Markdown proposed for it')
+    wc.add_argument('--page', type=int, required=True, help='1-based PDF page')
+    wc.add_argument('--dpi', type=int, default=150, help='of the image the agent saw')
+    wc.add_argument('--spacing-free', action='store_true', help="the page's code grid was flagged")
     args = ap.parse_args(argv)
+    if args.command == 'render':
+        return render(args.pdf, args.out, args.pages, args.dpi)
+    if args.command == 'wording-check':
+        return wording_check(args.pdf, args.old, args.new, args.page, args.dpi, args.spacing_free)
+    if args.command == 'agent-check':
+        return agent_check(args.job, args.chapter, args.page, args.new, args.dpi)
 
     t0 = time.time()
     extractor = Extractor(args.pdf)
@@ -48,6 +76,97 @@ def main(argv: list[str] | None = None) -> int:
                                     'blocks': len(c['blocks']), 'figures': len(c['figures'])}
                                    for c in record['chapters']],
                       'pages': pages, 'flags': record['flags'], 'seconds': round(time.time() - t0, 1)}))
+    return 0
+
+
+def _pages(spec: str) -> list[int]:
+    out: list[int] = []
+    for part in spec.split(','):
+        a, _, b = part.partition('-')
+        out.extend(range(int(a), int(b or a) + 1))
+    return sorted(set(out))
+
+
+def render(pdf_path: Path, out: Path, spec: str, dpi: int) -> int:
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(pdf_path)
+    out.mkdir(parents=True, exist_ok=True)
+    for n in _pages(spec):
+        if not 1 <= n <= len(pdf):
+            print(f'page {n} is outside 1-{len(pdf)}', file=sys.stderr)
+            return 2
+        target = out / f'page-{n:03d}.png'
+        if not target.exists():
+            pdf[n - 1].render(scale=dpi / 72).to_pil().save(target)
+    print(json.dumps({'pages': _pages(spec)}))
+    return 0
+
+
+def wording_check(pdf_path: Path, old: Path, new: Path, page: int, dpi: int, spacing_free: bool) -> int:
+    """Prints the verdict on one page as JSON, without writing anything."""
+    import pypdfium2 as pdfium
+
+    from . import wording
+    from .glyphs import page_words
+
+    pdf = pdfium.PdfDocument(pdf_path)
+    if not 1 <= page <= len(pdf):
+        print(f'no page {page} in {pdf_path.name}', file=sys.stderr)
+        return 2
+    verdict = wording.check(old.read_text(), new.read_text(), page_words(pdf[page - 1]), 72 / dpi,
+                            spacing_free=spacing_free)
+    print(json.dumps({'ok': verdict.ok, 'reasons': verdict.reasons, 'changed': verdict.changed,
+                      'figures': len(verdict.figures)}))
+    return 0
+
+
+def agent_check(job: Path, chapter: str, page: int, new_path: Path, dpi: int) -> int:
+    """Prints the verdict as JSON. When the edit passes, it also crops the figures it boxed into
+    the job's assets and gives the page's Markdown with image links in their place."""
+    import pypdfium2 as pdfium
+
+    from . import wording
+    from .glyphs import page_words
+
+    pdfs = sorted((job / 'pdf').glob('*.pdf'))
+    if len(pdfs) != 1:
+        print(f'expected one PDF in {job / "pdf"}', file=sys.stderr)
+        return 2
+    pdf = pdfium.PdfDocument(pdfs[0])
+    text = (job / chapter).read_text()
+    span = wording.page_markdown(text, page)
+    if span is None or not 1 <= page <= len(pdf):
+        print(f'no page {page} in {chapter}', file=sys.stderr)
+        return 2
+    old = text[span[0]:span[1]]
+    new = new_path.read_text()
+    flags_file = job / 'flags.json'
+    flags = json.loads(flags_file.read_text())['flags'] if flags_file.exists() else []
+    number = re.match(r'chapters/(\d+)-', chapter)
+    grid = any(f['kind'] == 'code' and f['pdf_page'] == page
+               and number is not None and f['chapter'] == number.group(1) for f in flags)
+    verdict = wording.check(old, new, page_words(pdf[page - 1]), 72 / dpi, spacing_free=grid)
+    result = {'ok': verdict.ok, 'reasons': verdict.reasons, 'changed': verdict.changed, 'markdown': None}
+    if verdict.ok:
+        folder = f'ch{number.group(1) if number else "00"}'
+        k = 0
+
+        def crop(m: re.Match[str]) -> str:
+            nonlocal k
+            k += 1
+            box = verdict.figures[k - 1]
+            name = f'page-{page:03d}-agent-figure-{k}.png'
+            target = job / 'assets' / folder / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            p = pdf[page - 1]
+            scale = 2.5
+            img = p.render(scale=scale).to_pil()
+            img.crop(tuple(round(v * scale) for v in box)).save(target)
+            return f'![Figure on page {page}](../assets/{folder}/{name})'
+
+        result['markdown'] = wording.FIGURE.sub(crop, new)
+    print(json.dumps(result, ensure_ascii=False))
     return 0
 
 
