@@ -10,16 +10,16 @@ One place for chat, one choice of agent, and a notebook that opens on your
 next step.
 
 - [ ] **M18: One chat that follows you** ([plan](m18-chat-that-follows-you/plan.md)):
-  the rail is only sources; a companion chat sits beside the Reader and
-  Review, and one thread moves between it and the centre.
+      the rail is only sources; a companion chat sits beside the Reader and
+      Review, and one thread moves between it and the centre.
 - [ ] **M19: Default models and settings** ([plan](m19-default-models/plan.md)):
-  a global default model and a per-notebook override, stored on the server,
-  that every device and server job follows; a Settings dialog holds it and
-  the theme.
+      a global default model and a per-notebook override, stored on the server,
+      that every device and server job follows; a Settings dialog holds it and
+      the theme.
 - [ ] **M20: Notebook home** ([plan](m20-notebook-home/plan.md)): a new chat
-  opens on the notebook's title, an optional cover, an overview the agent
-  writes once and keeps, and pick-up rows from your reading, tags, repo and
-  reviews.
+      opens on the notebook's title, an optional cover, an overview the agent
+      writes once and keeps, and pick-up rows from your reading, tags, repo and
+      reviews.
 
 The PDF-to-study loop (a PDF in, a clean book out, read with a chat beside
 you, tagged, with explorers pinned onto it) was delivered by milestones
