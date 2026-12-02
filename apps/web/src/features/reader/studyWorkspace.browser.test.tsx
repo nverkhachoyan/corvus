@@ -151,6 +151,9 @@ describe('The Reader as a study workspace', () => {
     await expect
       .element(panel.getByRole('tab', { name: 'Chat' }))
       .toHaveAttribute('aria-selected', 'true')
+    await expect
+      .element(panel.getByRole('heading', { name: 'Ask about what you’re reading.' }))
+      .toBeVisible()
 
     await screen.getByText('Tracks hold sectors.').hover()
     const actions = screen.getByRole('toolbar', { name: 'Paragraph actions' })
@@ -169,6 +172,10 @@ describe('The Reader as a study workspace', () => {
     }
     expect(asked).toContain('About `sp:ch06/01-disks.md#bdddddd` (Disks · p. 249 · ¶ bdddddd):')
     expect(asked).toContain('Why sectors?')
+    // The turn says what the Reader has open (M17).
+    expect(turn?.body).toMatchObject({
+      reading: { bookId: 'sp', chapter: 'ch06', section: 'ch06/01-disks.md' },
+    })
     await expect.element(chips).not.toBeInTheDocument()
     await expect.element(panel.getByText(/Why sectors\?/)).toBeVisible()
 
@@ -300,6 +307,26 @@ describe('The Reader as a study workspace', () => {
     scroller.dispatchEvent(new Event('scroll'))
     await expect.poll(() => api?.progress.get('sp')?.[0]?.scroll['ch06/01-disks.md']).toBe(900)
     expect(api.progress.get('sp')?.[0]?.block).toMatch(/^bf/)
+  })
+
+  it('suggests book prompts, with no code wording, in a notebook of books', async () => {
+    await page.viewport(1440, 900)
+    api = install()
+    api.sources.splice(0, 1)
+    window.location.hash = '#/n/default/chat'
+    const screen = await render(<App />)
+    await expect
+      .element(
+        screen.getByRole('heading', {
+          name: 'Ask about your book, your tagged passages, or ask for an explorer.',
+        }),
+      )
+      .toBeVisible()
+    const prompts = screen.getByRole('list', { name: 'Suggested prompts' })
+    await expect
+      .element(prompts.getByRole('button', { name: 'Walk me through Chapter 1' }))
+      .toBeVisible()
+    expect(prompts.element().textContent).not.toMatch(/code|repo/i)
   })
 
   it('opens the chat as a sheet over the book on a phone', async () => {

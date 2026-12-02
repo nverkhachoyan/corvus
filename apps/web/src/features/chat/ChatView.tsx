@@ -1,6 +1,6 @@
 import { useOpenRef } from '../reader/useOpenRef.ts'
 import './chat.css'
-import type { MessageDto } from '@corvus/shared'
+import type { MessageDto, ReadingContext } from '@corvus/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { useThreadDetail, useThreads } from '../../api/threads.ts'
@@ -41,7 +41,12 @@ function previousUserPrompt(messages: readonly MessageDto[], index: number): str
 export function ChatView({
   embedded,
 }: {
-  embedded?: { threadId: string | null; onThreadCreated: (threadId: string) => void }
+  embedded?: {
+    threadId: string | null
+    onThreadCreated: (threadId: string) => void
+    /** What the Reader has open beside it, sent with each turn (M17). */
+    reading: ReadingContext | null
+  }
 }) {
   const route = useRoute()
   const threadId = embedded ? embedded.threadId : route.view === 'chat' ? route.threadId : null
@@ -121,8 +126,10 @@ export function ChatView({
         model: modelSelection.model,
         effort: modelSelection.effort,
         fastMode: modelSelection.fastMode,
+        reading: embedded?.reading ?? null,
       }),
     [
+      embedded?.reading,
       modelSelection.activeProvider?.id,
       modelSelection.model,
       modelSelection.effort,
@@ -233,6 +240,8 @@ export function ChatView({
           )}
           {isEmpty && (
             <ChatEmpty
+              sources={sources}
+              inReader={embedded !== undefined}
               canChat={canChat}
               noSources={noSources}
               streaming={streaming}

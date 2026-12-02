@@ -1,27 +1,30 @@
+import type { SourceDto } from '@corvus/shared'
+import { useTags } from '../../api/annotations.ts'
 import { formatRoute, useNotebookId } from '../../state/route.ts'
+import { emptyChat } from './empty.logic.ts'
 
-const SUGGESTED_PROMPTS = [
-  'Where am I?',
-  'What did I do this week?',
-  'Review my latest code',
-  "Quiz me on this week's work",
-] as const
-
+/** An empty chat: a heading and prompts suited to the notebook's sources (M17). */
 export function ChatEmpty({
+  sources,
+  inReader,
   canChat,
   noSources,
   streaming,
   onSelectPrompt,
 }: {
+  sources: readonly SourceDto[]
+  inReader: boolean
   canChat: boolean
   noSources: boolean
   streaming: boolean
   onSelectPrompt: (text: string) => void
 }) {
   const notebookId = useNotebookId()
+  const hasMarks = (useTags().data ?? []).length > 0
+  const { heading, prompts } = emptyChat(sources, { hasMarks, inReader })
   return (
     <div className="chat-empty">
-      <h1 className="chat-empty-heading">Ask about your repo, notes, or latest work.</h1>
+      <h1 className="chat-empty-heading">{heading}</h1>
       {noSources && (
         <p className="chat-empty-note">
           No sources yet. <a href={formatRoute({ view: 'sources' }, notebookId)}>Add one</a> so
@@ -30,7 +33,7 @@ export function ChatEmpty({
       )}
       {canChat && !noSources && (
         <ul className="prompt-list" aria-label="Suggested prompts">
-          {SUGGESTED_PROMPTS.map((text) => (
+          {prompts.map((text) => (
             <li key={text}>
               <button
                 type="button"

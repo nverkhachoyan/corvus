@@ -1,4 +1,10 @@
-import type { MessageDto, ThreadDetailDto, ThreadDto, TurnStreamEvent } from '@corvus/shared'
+import type {
+  MessageDto,
+  ReadingContext,
+  ThreadDetailDto,
+  ThreadDto,
+  TurnStreamEvent,
+} from '@corvus/shared'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import {
@@ -20,6 +26,8 @@ export type TurnSendOptions = {
   model: string
   effort: string
   fastMode: boolean
+  /** What the Reader has open beside a side chat (M17). */
+  reading?: ReadingContext | null
 }
 
 function abortController(ref: { current: AbortController | null }): void {
@@ -254,6 +262,7 @@ export function useTurn(
               model: sendOptions.model,
               effort: sendOptions.effort,
               fastMode: sendOptions.fastMode,
+              ...(sendOptions.reading ? { reading: sendOptions.reading } : {}),
             },
             onEvent,
             signal,

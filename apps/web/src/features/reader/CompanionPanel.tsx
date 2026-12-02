@@ -1,11 +1,13 @@
 import './companion.css'
 import { Maximize2, Plus } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useMemo } from 'react'
+import { useBook, useBookProgress } from '../../api/books.ts'
 import { useThreads } from '../../api/threads.ts'
 import { type CompanionTab, useCompanionStore } from '../../state/companion.ts'
-import { navigate } from '../../state/route.ts'
+import { navigate, useRoute } from '../../state/route.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { ChatView } from '../chat/ChatView.tsx'
+import { readingContext } from './companion.logic.ts'
 import { NotesPanel } from './NotesPanel.tsx'
 
 const TABS: readonly { id: CompanionTab; label: string }[] = [
@@ -53,7 +55,7 @@ export function CompanionPanel({ bookId, library }: { bookId: string; library: R
       aria-labelledby={`companion-tab-${tab}`}
     >
       {tab === 'chat' ? (
-        <CompanionChat />
+        <CompanionChat bookId={bookId} />
       ) : tab === 'notes' ? (
         <NotesPanel bookId={bookId} />
       ) : (
@@ -63,7 +65,14 @@ export function CompanionPanel({ bookId, library }: { bookId: string; library: R
   )
 }
 
-function CompanionChat() {
+function CompanionChat({ bookId }: { bookId: string }) {
+  const route = useRoute()
+  const book = useBook(bookId).data
+  const progress = useBookProgress(bookId).data
+  const reading = useMemo(
+    () => (route.view === 'book' ? readingContext(route, book, progress) : null),
+    [route, book, progress],
+  )
   const threadId = useCompanionStore((s) => s.threadId)
   const setThread = useCompanionStore((s) => s.setThread)
   const threads = useThreads().data ?? []
@@ -109,7 +118,7 @@ function CompanionChat() {
           </Hint>
         )}
       </div>
-      <ChatView embedded={{ threadId, onThreadCreated: setThread }} />
+      <ChatView embedded={{ threadId, onThreadCreated: setThread, reading }} />
     </div>
   )
 }
