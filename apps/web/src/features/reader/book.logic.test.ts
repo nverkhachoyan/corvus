@@ -175,6 +175,29 @@ describe('markedBlocks and frontParts', () => {
       intro: 'In Chapter 1, we introduced files.\n\nWe begin with disks.',
     })
   })
+
+  it('joins an opening paragraph the printed page split', () => {
+    const split = [
+      '<!-- b:555555 -->',
+      'We cover the idea of an *environment list*, which is',
+      '',
+      '<a id="book-page-248"></a>',
+      '<!-- source: ch06.pdf | book-page: 248 -->',
+      '',
+      '<!-- b:666666 -->',
+      'a set of variables.',
+      '',
+      '<!-- b:777777 -->',
+      'Next, disks',
+      '',
+      '<!-- b:888888 -->',
+      'stay apart without a page turn.',
+    ].join('\n')
+    expect(frontParts(split).intro).toBe(
+      'We cover the idea of an *environment list*, which is a set of variables.\n\n' +
+        'Next, disks\n\nstay apart without a page turn.',
+    )
+  })
 })
 
 describe('bookTarget', () => {

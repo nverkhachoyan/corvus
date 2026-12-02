@@ -18,7 +18,7 @@ Opened by a chapter's row in the rail. `<book title> · pp. 247–310`, then
 the chapter number on a small line above its title, a primary **Start
 reading** or **Continue: <section>** button, the book's own opening
 paragraphs (the chapter's front matter without its title and contents
-list), any chapter asides, then the sections as a numbered list, each with
+list; a paragraph the printed page split reads as one), any chapter asides, then the sections as a numbered list, each with
 its printed pages, a check mark once opened, and the last one read numbered
 in the accent colour. A muted line names the book and author and says that
 anything Corvus adds is marked Corvus. Under it, for a book added from a PDF,

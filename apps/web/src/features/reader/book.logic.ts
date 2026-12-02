@@ -206,19 +206,33 @@ export function remarkBook(options?: {
   }
 }
 
-/** The blocks of a reading-copy file, each with its id and text, in order. */
-export function markedBlocks(text: string): { id: string; text: string }[] {
-  const blocks: { id: string; text: string }[] = []
-  let current: { id: string; lines: string[] } | null = null
+/**
+ * The blocks of a reading-copy file, each with its id and text, in order. `afterPage` says a
+ * printed page turned since the block before it.
+ */
+export function markedBlocks(text: string): { id: string; text: string; afterPage: boolean }[] {
+  const blocks: { id: string; text: string; afterPage: boolean }[] = []
+  let current: { id: string; lines: string[]; afterPage: boolean } | null = null
+  let turned = false
   const close = () => {
-    if (current) blocks.push({ id: current.id, text: current.lines.join('\n').trimEnd() })
+    if (current) {
+      blocks.push({
+        id: current.id,
+        text: current.lines.join('\n').trimEnd(),
+        afterPage: current.afterPage,
+      })
+    }
     current = null
   }
   for (const line of text.split('\n')) {
     const id = MARKER.exec(line)?.[1]
     if (id) {
       close()
-      current = { id: `b${id}`, lines: [] }
+      current = { id: `b${id}`, lines: [], afterPage: turned }
+      turned = false
+    } else if (PAGE.test(line.trim())) {
+      close()
+      turned = true
     } else if (current && (/^<a id="/.test(line) || /^<!--/.test(line))) {
       close()
     } else if (current) {
@@ -228,6 +242,12 @@ export function markedBlocks(text: string): { id: string; text: string }[] {
   close()
   return blocks
 }
+
+/** Plain paragraph text, not a heading, list, quote, table, figure, code or HTML. */
+const isProse = (text: string): boolean => text !== '' && !/^([#>|!<`*+-]|\d+[.)] )/.test(text)
+
+/** Whether paragraph text stops mid-sentence, as `runsOn` reads a parsed paragraph. */
+const stopsMidSentence = (text: string): boolean => !/[.!?:;)\]"”’']$/.test(text.trimEnd())
 
 /**
  * The chapter's front matter as its contents page shows it: the transcription's source note
@@ -247,6 +267,18 @@ export function frontParts(text: string): { note: string | null; intro: string }
     inContents = false
     if (note === null && intro.length === 0 && block.text.startsWith('>')) {
       note = block.text
+      continue
+    }
+    // A paragraph the printed page split reads as one, as it does in a section.
+    const last = intro.at(-1)
+    if (
+      block.afterPage &&
+      last !== undefined &&
+      isProse(last) &&
+      isProse(block.text) &&
+      stopsMidSentence(last)
+    ) {
+      intro[intro.length - 1] = `${last} ${block.text}`
       continue
     }
     intro.push(block.text)
