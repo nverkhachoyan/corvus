@@ -11,28 +11,6 @@ book or document into a notebook, get a clean Markdown book quickly, read it
 with a live chat beside you, tag and annotate paragraphs, and pin agent-built
 explorers and answers directly back onto the book.
 
-### Milestone 16: Active Reader — side-by-side chat, tagging, and synced progress
-
-Working plan:
-[m16-reader-study-workspace/plan.md](m16-reader-study-workspace/plan.md)
-
-Stop kicking the reader out of the book to ask a question. Put a live study
-companion panel beside the Reader, make every paragraph (`data-block`)
-interactive with Ask / Tag / Note / Build Explorer / View PDF actions, and
-move reading progress from `localStorage` into SQLite.
-
-- [ ] Server & DB: `annotations` and `reading_progress` tables, migrations,
-      CRUD APIs, and block-ID preservation across chapter re-extraction
-- [ ] Reader layout: toggleable side-by-side Study Companion panel
-      (`Chat | Notes | Library`) on desktop and sheet on mobile, keeping book
-      scroll intact
-- [ ] Reader interactions: per-block action gutter + text-selection popover
-      (`Ask`, `Tag / Note`, `Explore`, `View PDF page`)
-- [ ] Context chips in chat composer (`Section · p. N · #block` + quote) and
-      in-place Reader scrolling when clicking book citations in side-chat
-- [ ] Notes & Tags view: filter/jump by tag across a book or notebook
-- [ ] Done test checked
-
 ### Milestone 17: Book-native agent context, navigation, and study flows
 
 Working plan: [m17-book-native-agent/plan.md](m17-book-native-agent/plan.md)
@@ -53,7 +31,7 @@ source-aware empty states and prompts, and cleaner FTS indexing.
 
 ---
 
-## Shipped foundation (Milestones 0–15)
+## Shipped foundation (Milestones 0–16)
 
 - **Core platform (M0–M5, M8):** Node + SQLite (`node:sqlite` + FTS5 trigram)
   server, local git/folder/uploaded-file sources, incremental chokidar
@@ -75,3 +53,8 @@ source-aware empty states and prompts, and cleaner FTS indexing.
   chat answer, an explorer card, the Library or the `pin_aside` tool), run in
   the Reader in the same sandboxed frame with their saved state, and are
   listed, unpinned and deleted in the Library.
+- **Active Reader (M16):** the Reader's study panel (a chat beside the book,
+  your notes by tag, the Library), a toolbar on every paragraph and selection
+  (Ask, Tag, Explore, PDF page), passages as chips in the composer, tags and
+  notes on blocks with quoted words lit, and reading progress kept in SQLite
+  so every device resumes in the same place.

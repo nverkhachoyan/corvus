@@ -75,7 +75,9 @@ composer says why.
 
 ## Composer
 
-The composer is one bordered box at the bottom: the text area, then one line
+The composer is one bordered box at the bottom: passages handed over from the
+Reader as removable chips above the text area (`Disks · p. 249 · ¶ bdddddd`,
+with any selected words quoted under it), the text area, then one line
 with a single **model chip** and a round send button that becomes stop while
 a turn runs. The chip reads `Opus 5.5`, plus the effort and a bolt for fast
 mode when set, and the provider's name when more than one is installed; in
@@ -86,7 +88,8 @@ The chip opens one popover: Provider (installed ones only, with a muted "Not
 installed: …" line), Model (with each model's note), Effort (Auto or a level)
 and a Fast mode switch. The provider choice is sticky for new chats; model,
 effort and fast are saved per chat. The text area takes focus again when a
-turn ends.
+turn ends. Sending puts each passage's ref and quote before the question and
+clears the chips.
 
 ## Titles
 

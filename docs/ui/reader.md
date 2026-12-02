@@ -5,7 +5,8 @@ and the conventions every view follows.
 
 `#/n/:id/read/:book/:chapter`, `#/n/:id/read/:book/:chapter/:section`,
 optionally ending in a block (`/b7f3a2c`) or lines (`/L12-40`): a book Corvus
-keeps, read one section at a time in the main pane with no panel beside it. `:section` is the
+keeps, read one section at a time in the main pane, with the
+[study panel](#study-panel) beside it. `:section` is the
 section's slug (`disks-and-disk-partitions`); `#/n/:id/read/:book` opens the
 first chapter. The top bar reads the book's title. The text is the
 transcription, never rewritten. Type: the system font at 17px, 1.65 line
@@ -29,7 +30,7 @@ pages filled in.
 
 The chapter's title (a link back to the contents), `Section 3 of 13 · pp.
 253–259`, the section's heading as the page title, ghost **Ask**, **Quiz**
-and **Cards** buttons (Ask puts the section's ref in the composer), the text,
+and **Cards** buttons (Ask hands the section to the side chat as a chip), the text,
 and previous and next as two bordered cards (one column on a phone).
 
 - **Block markers** (`<!-- b:7f3a2c -->`) are hidden; each block carries
@@ -56,6 +57,53 @@ of the text, which stays centred in the pane: the chapter number and title
 accent tint and opened to its `##` and `###` headings on a thin line, the
 one being read marked as you scroll. On a phone a bar at the foot holds
 previous, `3 / 13 · Contents` and next.
+
+## Paragraph actions
+
+Every paragraph (block) has a small toolbar just above its top right corner:
+shown on the one under the pointer, on the one tapped on a touch screen, and
+on the one holding a text selection. It reads **Ask**, **Tag** (**Highlight
+& tag** with words selected), **Explore** and, when the block has a PDF page,
+**PDF**.
+
+- **Ask** opens the side chat (the sheet on a phone) and puts the passage in
+  the composer as a chip, `Disks · p. 249 · ¶ bdddddd`, with the selected
+  words under it in quotes. What you typed stays.
+- **Explore** sends "Build an interactive explorer for this passage" (or
+  for the selected words) to the side chat with the same chip.
+- **Tag** opens an editor right under the paragraph: one-tap `#key`,
+  `#confused`, `#revisit` and `#question`, a typed tag (Enter adds it), a
+  short Markdown note, and **Cancel** and **Save** (**Remove** on an
+  existing mark). Saving with no tag and no note removes the mark.
+- **PDF** opens the PDF page dialog.
+
+## Your tags and notes
+
+A paragraph you marked has a thin amber rule in the left margin; words a mark
+was made on are softly lit and underlined. Under the paragraph, each mark is
+one quiet row of amber `#tag` chips (or `note`), the quoted words in italics
+and "passage changed" when the paragraph changed since; its note follows,
+indented on a thin rule. Pressing the row opens the editor on that mark.
+Marks are yours, stored in Corvus (never in the book), the same on every
+device.
+
+## Study panel
+
+In the Reader the right panel is the study panel, headed by three tabs:
+
+- **Chat**: a chat that stays beside the book while you move between
+  sections and chapters. A select above it picks which chat (**New chat**
+  first), **+** starts a new one, and **Open in Chat** (once there is a
+  thread) opens it full size. Book refs in its answers open in the Reader
+  beside it.
+- **Notes**: your marks on this book in book order. Pills filter by tag
+  (`All 3`, `#confused 1`); each entry shows its section, the quoted words,
+  its tags and "passage changed" when stale, then its note. Pressing one
+  opens its paragraph in the Reader and tints it.
+- **Library**: the [Library](library.md).
+
+Hiding and showing it works like the Library panel; below 1100px it is a
+drawer over the page, which keeps the Reader's place.
 
 ## Asides
 
@@ -99,6 +147,6 @@ tints it briefly.
 
 ## Progress
 
-The browser remembers, per book chapter, the last section read, the scroll
-position of each section, and which were opened; a section reopens where you
-left it.
+Corvus remembers, per book chapter, the last section read, the scroll
+position of each section, and which were opened, the same on every device; a
+section reopens where you left it (a link to a block or lines wins).

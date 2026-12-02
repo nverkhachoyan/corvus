@@ -196,9 +196,11 @@ also switches chats. A file opens in the rail too, in place of the tree:
   right panel (`⌘\`); the panel toggle shows a dot when a quiz or deck was
   saved while the Library was out of sight.
 - **Main pane:** Chat, Review, the Reader or the Sources page. On the Reader
-  the top bar reads the book's title, and the right panel is hidden.
-- **Right panel** (420px by default, resizable), beside Chat and Review only:
-  the [Library](ui/library.md), under a one-line `Library 2` heading. Files open in the
+  the top bar reads the book's title.
+- **Right panel** (420px by default, resizable), beside Chat and Review:
+  the [Library](ui/library.md), under a one-line `Library 2` heading; beside
+  the Reader, the [study panel](ui/reader.md#study-panel) (Chat, Notes and
+  Library tabs; the toggle reads "Study panel"). Files open in the
   rail, not here. Whether the panel is open is remembered.
 - **Below 1100px** the panel becomes a drawer over the main pane with a
   backdrop: closed by default, opened by the toggle, closed by the backdrop,

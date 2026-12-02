@@ -45,6 +45,7 @@ No queue, no worker process, no separate packages until a second consumer exists
 | `book-agent.ts` | the agent pass over a PDF extraction, asking it about one block           |
 | `ingest.ts`     | PDF jobs from the web: one-at-a-time runner, adding, re-extract           |
 | `asides.ts`     | asides: checking, pinning one or a batch, staleness                       |
+| `annotations.ts`| the learner's tags and notes on blocks, reading progress                  |
 | `explorers.ts`  | built explorers: static checks, storage, render reports                   |
 | `evals/`        | `corvus eval`, the eval runner                                            |
 | `http/`         | routes, SSE streaming, serving the web build                              |
@@ -146,6 +147,23 @@ interface Source {
   block it cites has a new hash or is gone; one whose own block is gone shows
   at the top of the section it was written in. Removing a book removes its
   asides.
+- **Annotations** are the learner's own marks on a book, rows in the
+  `annotations` table: tags (trimmed, lower case, no `#`, at most 12) and a
+  short Markdown note on one block, optionally on words selected in it
+  (`quote`). Each keeps its block's text hash, so one whose passage changed
+  reads as **stale**, like an aside. `GET /api/notebooks/:nb/annotations`
+  (filters `source`, `chapter`, `tag`) lists them by book, then in block
+  order; `POST` creates one, `PATCH`/`DELETE /api/annotations/:id` change or
+  remove it, and `GET …/annotations/tags` counts the tags in use.
+- **Reading progress** is kept per book and chapter in `reading_progress`, so
+  every device resumes in the same place: the chapter's last section, the
+  sections opened, each section's scroll offset and the block at the top of
+  the screen. `GET /api/notebooks/:nb/books/:id/progress` lists a book's
+  chapters, most recently read first; `PUT …/progress/:chapter` with
+  `{file, scrollY?, block?}` records a visit or a scroll (400 when the file
+  isn't in that chapter). The Reader saves on opening a section and, debounced,
+  on scroll, and lands where the server says once the saved progress has
+  loaded.
 - **Path safety** is enforced once, in `sources/`: refs resolve inside the
   root, `..` is rejected, and symlinks that leave the root are not followed.
 - **Filtering:** `.gitignore`, plus per-source include/ignore globs and a
@@ -305,7 +323,7 @@ write only to Corvus's store.
 | `recent_changes(source?, since?)`         | commits (message + file stats) and uncommitted files            |
 | `save_quiz`, `save_flashcards`            | validates and stores an artifact with provenance                |
 | `render_explorer`                         | checks and stores a built explorer, waits for its render report |
-| `pin_aside`                               | pins a note (and a built explorer) under a book block            |
+| `pin_aside`                               | pins a note (and a built explorer) under a book block           |
 
 **MCP server:** `corvus mcp` serves the tools over stdio. On start it runs a
 catch-up index and watches all sources, so a CLI session always sees current
@@ -458,6 +476,10 @@ provenance  artifact_id, source_id, path, version
 attempts    id, artifact_id, answers_json, score, created_at
 asides      id, notebook_id, book_id, block_id, scope, kind, title, body, cites_json,
             outside_json, explorer_id, source_thread_id, created_at, created_by
+annotations id, notebook_id, source_id, path, block_id, block_hash, quote, tags_json, note,
+            created_at, updated_at
+reading_progress  notebook_id, book_id, chapter, section, block_id, scroll_json,
+            visited_json, updated_at; primary key (book_id, chapter)
 book_flags  id, book_id, chapter, block_id, block_hash, kind, reason, pdf_page, image,
             status (open | accepted | fixed), created_at, resolved_at
 book_overrides  id, book_id, chapter, block_id, pdf_page, old_text, new_text, created_at
@@ -479,11 +501,13 @@ them, timestamps), written only by `sources/books.ts`.
 React 19 + Vite SPA in `apps/web`, built and served by `apps/server`, sharing
 API DTO types from `packages/shared`. It opens on the home page, a list of
 notebooks; inside a notebook, Chat, Review (quizzes and flashcards),
-the Reader (a book Corvus keeps, a section at a time, with Corvus's asides) and Sources fill the main pane;
+the Reader (a book Corvus keeps, a section at a time, with Corvus's asides and your own tags and notes) and Sources fill the main pane;
 a collapsible left rail shows each source as a file tree with its git status
 (a book as a row that expands to its chapters, each opening the Reader) above a Chats section (the top
 bar's title also switches chats); a file, picked in the tree or cited, opens in
-the rail in place of the tree, and a right panel holds the **Library**. See
+the rail in place of the tree, and a right panel holds the **Library** (in
+the Reader, the **study panel**: a chat beside the book, your notes, and the
+Library). See
 [ui.md](ui.md).
 
 - **Folders (`apps/web/src/`):**
@@ -495,9 +519,10 @@ the rail in place of the tree, and a right panel holds the **Library**. See
     shortcut listener (`useShortcuts.ts`, `shortcuts.logic.ts`).
   - `api/` — `client.ts`, `sse.ts`, key factory (`keys.ts`), and TanStack Query
     hooks per resource (`notebooks.ts`, `status.ts`, `threads.ts`, `artifacts.ts`, `files.ts`,
-    `search.ts`, `sources.ts`, `books.ts`, `explorers.ts`, `ingest.ts`).
+    `search.ts`, `sources.ts`, `books.ts`, `explorers.ts`, `ingest.ts`,
+    `annotations.ts`).
   - `state/` — small zustand stores for UI state (`layout.ts`, `dialogs.ts`,
-    `confirm.ts`, `draft.ts`, `asides.ts`, `flags.ts`) and `route.ts`, the typed adapter over the router.
+    `confirm.ts`, `draft.ts`, `asides.ts`, `flags.ts`, `companion.ts`) and `route.ts`, the typed adapter over the router.
   - `features/` — one folder per domain (`home/`, `chat/`, `threads/`, `files/`,
     `library/`, `review/`, `reader/`, `pdf/`, `explorer/`, `sources/`, `palette/`), each holding its
     components, hooks, co-located CSS, and pure `*.logic.ts` modules.
@@ -515,8 +540,12 @@ the rail in place of the tree, and a right panel holds the **Library**. See
   turns use a pure reducer over `TurnStreamEvent` (`features/chat/turn.logic.ts`)
   wrapped in `useTurn.ts`, writing completed messages into the thread detail
   cache (`staleTime: Infinity`) and detaching without cancelling the server
-  turn when switching threads. UI state lives in zustand stores (`layout`,
-  `dialogs`, `confirm`, `draft`), persisting existing `corvus.*` localStorage
+  turn when switching threads. The Reader's side chat is the same `ChatView`,
+  embedded with its own thread (`state/companion.ts`) instead of the route's.
+  Passages handed to the chat (`sendToChat` with `context`) ride in the draft
+  as `{ref, label, quote}` chips and go into the message as each ref and
+  quote before the question (`features/chat/context.logic.ts`). UI state lives in zustand stores (`layout`,
+  `dialogs`, `confirm`, `draft`, `companion`), persisting existing `corvus.*` localStorage
   keys directly; routing is TanStack Router with hash history: `#/` is the
   home page, and a notebook's views are `#/n/:id/chat/:thread`,
   `#/n/:id/review/:artifact`, `#/n/:id/read/:book/:chapter/:section[/:block or
