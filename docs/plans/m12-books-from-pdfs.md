@@ -38,8 +38,8 @@ the done-test diff.
 
 - [x] Merge layout boxes that share a baseline
 - [x] Page numbers: `/PageLabels`, else footer numbers fitted to pages
-- [ ] Chapters from the outline; `--pages` overrides
-- [ ] Caption-led figure crops (vector figures too)
+- [x] Chapters from the outline; `--pages` overrides
+- [x] Caption-led figure crops (vector figures too)
 - [x] Tables from glyph columns inside table boxes; inline code in cells
 - [x] Code language tags; callout markers as one line after the block
 

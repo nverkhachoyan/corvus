@@ -41,3 +41,12 @@ def test_printed_pages_prefer_labels():
 def test_body_lefts_by_parity():
     lines = [(0, 'Body', 120.0)] * 3 + [(1, 'Body', 80.0)] * 3 + [(1, 'Code', 60.0)] * 5
     assert rules.body_lefts(lines, 'Body') == {0: 120.0, 1: 80.0}
+
+
+def test_boxes_cut_on_one_line_are_merged():
+    from pdf_extract.layout import Box, merge_same_line
+    a = Box('code', (120, 100, 300, 110), 0.9, 'code')
+    b = Box('code', (310, 100, 420, 110), 0.8, 'code')
+    c = Box('code', (120, 130, 300, 140), 0.9, 'code')
+    out = merge_same_line([a, b, c])
+    assert [x.bbox for x in out] == [(120, 100, 420, 110), (120, 130, 300, 140)]

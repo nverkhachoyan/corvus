@@ -115,6 +115,7 @@ def clean_boxes(boxes: list[Box]) -> list[Box]:
     confident one, or inside a picture or table (whose text belongs to it). Sorts the rest top
     to bottom, then left to right."""
     kept: list[Box] = []
+    boxes = [b for b in boxes if not _is_sidebar(b, boxes)]
     wrappers = [b for b in boxes if b.cls in ('picture', 'table')]
     for b in sorted(boxes, key=lambda b: -b.confidence):
         a = area(b.bbox) or 1.0
@@ -130,7 +131,47 @@ def clean_boxes(boxes: list[Box]) -> list[Box]:
                        and area(w.bbox) > a for w in wrappers)
         if not drop:
             kept.append(b)
+    kept = merge_same_line(kept)
     kept.sort(key=lambda b: (round(b.bbox[1]), b.bbox[0]))
     for i, b in enumerate(kept):
         b.index = i
     return kept
+
+
+def _is_sidebar(b: Box, boxes: list[Box]) -> bool:
+    """A picture with no caption next to it that holds two or more blocks of text is a boxed
+    sidebar: its blocks are read, not cropped."""
+    if b.cls != 'picture':
+        return False
+    a = area(b.bbox) or 1.0
+    inner = [x for x in boxes if x.cls in ('text', 'section-header', 'list-item', 'code')
+             and intersect(x.bbox, b.bbox) > 0.8 * (area(x.bbox) or 1.0)]
+    captioned = any(x.cls == 'caption' and (0 <= x.bbox[1] - b.bbox[3] < 40 or 0 <= b.bbox[1] - x.bbox[3] < 40)
+                    and min(x.bbox[2], b.bbox[2]) > max(x.bbox[0], b.bbox[0]) for x in boxes)
+    return len(inner) >= 2 and not captioned and sum(area(x.bbox) for x in inner) > 0.3 * a
+
+
+def merge_same_line(boxes: list[Box]) -> list[Box]:
+    """Boxes of one class side by side on the same lines (most of the shorter one's height
+    shared, less than 24 pt apart) are one box: the model sometimes cuts a line in two."""
+    out = list(boxes)
+    changed = True
+    while changed:
+        changed = False
+        for i, a in enumerate(out):
+            for b in out[i + 1:]:
+                if a.cls != b.cls or a.cls in ('picture', 'table', 'page-footer', 'page-header'):
+                    continue
+                shared = min(a.bbox[3], b.bbox[3]) - max(a.bbox[1], b.bbox[1])
+                shorter = min(a.bbox[3] - a.bbox[1], b.bbox[3] - b.bbox[1])
+                gap = max(a.bbox[0], b.bbox[0]) - min(a.bbox[2], b.bbox[2])
+                if shorter > 0 and shared > 0.6 * shorter and 0 <= gap < 24:
+                    a.bbox = (min(a.bbox[0], b.bbox[0]), min(a.bbox[1], b.bbox[1]),
+                              max(a.bbox[2], b.bbox[2]), max(a.bbox[3], b.bbox[3]))
+                    a.confidence = max(a.confidence, b.confidence)
+                    out.remove(b)
+                    changed = True
+                    break
+            if changed:
+                break
+    return out

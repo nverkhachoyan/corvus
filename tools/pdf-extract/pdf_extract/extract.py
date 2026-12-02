@@ -242,6 +242,7 @@ class Extractor:
         page_texts: list[tuple[int, list[Part]]] = []
         for index in range(ch.first, ch.last + 1):
             page = self.page(index)
+            self._vector_figures(page)
             left = lefts[index % 2]
             fonts.margin_x = left - 1.5
             parts: list[Part] = []
@@ -263,9 +264,9 @@ class Extractor:
                     cls = 'text'
                 if cls == 'picture':
                     caption = self._caption(page, b)
-                    if caption is None and index == ch.first:
-                        excluded.append({'page': index + 1, 'reason': 'chapter opener ornament',
-                                         'text': text, 'bbox': _r(b.bbox)})
+                    if caption is None and (index == ch.first or b.bbox[2] <= left + 20):
+                        why = 'chapter opener ornament' if index == ch.first else 'margin ornament'
+                        excluded.append({'page': index + 1, 'reason': why, 'text': text, 'bbox': _r(b.bbox)})
                         continue
                     name = f'page-{index + 1:03d}-figure-{b.index}.png'
                     self._crop(index, b.bbox, out / 'assets' / assets / name)
@@ -331,7 +332,8 @@ class Extractor:
                 prev = merged[-1] if merged else None
                 if part.kind == 'code' and prev and prev.kind == 'code' and prev.box and part.box \
                         and part.box.bbox[1] - prev.box.bbox[3] < 18:
-                    prev.rows.extend(part.rows)
+                    # Regrouped by baseline, so a line split across two boxes comes back whole.
+                    prev.rows = rows([x for r in prev.rows + part.rows for x in r])
                     prev.box = Box(prev.box.cls, (min(prev.box.bbox[0], part.box.bbox[0]), prev.box.bbox[1],
                                                   max(prev.box.bbox[2], part.box.bbox[2]), part.box.bbox[3]),
                                    prev.box.confidence, prev.box.label, prev.box.index)
@@ -404,6 +406,54 @@ class Extractor:
         self._objs[index] = out
         return out
 
+    def _vector_figures(self, page: Page) -> None:
+        """A caption with no picture above it, over a drawing the layout model read as text or
+        a table: the drawing becomes a picture. Boxes above the caption join it while they hold
+        drawn paths; the crop is their union with the drawn objects between them and the
+        caption."""
+        objects = self._objects(page.index)
+        if not objects:
+            return
+        pictures = [b for b in page.boxes if b.cls == 'picture']
+        taken = {id(c) for p in pictures if (c := self._caption_box(page, p)) is not None}
+        for cap in [b for b in page.boxes if b.cls == 'caption' and id(b) not in taken]:
+            above = sorted((b for b in page.boxes if b.bbox[3] <= cap.bbox[1] + 2 and b is not cap
+                            and b.cls not in ('page-footer', 'page-header', 'caption')),
+                           key=lambda b: -b.bbox[3])
+            says_figure = re.match(r'(?i)(fig\.|figure)\s', self._box_text(page, cap)) is not None
+            joined: list[Box] = []
+            for b in above:
+                touching = [o for o in objects if intersect(o[1], b.bbox) > 0]
+                covered = any(t != raw.FPDF_PAGEOBJ_PATH and intersect(o, b.bbox) > 0.5 * area(b.bbox)
+                              for t, o in touching)
+                if b.cls == 'picture' or not (len(touching) >= 3 or covered or (says_figure and b.cls == 'table')):
+                    break
+                joined.append(b)
+            top = above[len(joined)].bbox[3] if len(joined) < len(above) else 0.0
+            band = (min([cap.bbox[0]] + [b.bbox[0] for b in joined]) - 72, top,
+                    max([cap.bbox[2]] + [b.bbox[2] for b in joined]) + 72, cap.bbox[1])
+            drawn = [o for _, o in objects if intersect(o, band) > 0.8 * max(1.0, area(o))
+                     and o[2] - o[0] < 600]
+            if len(drawn) < 3 and not joined:
+                continue
+            parts = drawn + [b.bbox for b in joined]
+            bbox = (min(p[0] for p in parts), min(p[1] for p in parts),
+                    max(p[2] for p in parts), max(p[3] for p in parts))
+            figure = Box('picture', bbox, 0.0, 'caption-led drawing', 0)
+            spans = [x for b in joined for x in page.assigned[b.index]]
+            for b in page.boxes:
+                if b not in joined and b.cls != 'caption' and intersect(b.bbox, bbox) > 0.8 * (area(b.bbox) or 1):
+                    joined.append(b)
+                    spans += page.assigned[b.index]
+            kept = [b for b in page.boxes if b not in joined] + [figure]
+            old = {id(b): page.assigned[b.index] for b in page.boxes if b not in joined}
+            old[id(figure)] = spans
+            kept.sort(key=lambda b: (round(b.bbox[1]), b.bbox[0]))
+            for i, b in enumerate(kept):
+                b.index = i
+            page.boxes = kept
+            page.assigned = {b.index: old[id(b)] for b in kept}
+
     def _drawn(self, index: int, bbox: tuple[float, float, float, float]) -> bool:
         """Whether the box holds a drawing: an image, or more than a couple of paths (one or two
         are a background or a frame behind text)."""
@@ -416,15 +466,20 @@ class Extractor:
         return [b for t, b in self._objects(index) if t == raw.FPDF_PAGEOBJ_PATH
                 and b[3] - b[1] > 6 and b[2] - b[0] > 6 and intersect(b, bbox) > 0.9 * area(b)]
 
-    def _caption(self, page: Page, picture: Box) -> str | None:
-        """The caption box nearest below the picture, else nearest above."""
+    def _caption_box(self, page: Page, picture: Box) -> Box | None:
+        """The caption box nearest below the picture, else nearest above, within 60 pt."""
         caps = [b for b in page.boxes if b.cls == 'caption']
-        below = [b for b in caps if b.bbox[1] >= picture.bbox[1]]
-        pick = min(below, key=lambda b: b.bbox[1] - picture.bbox[3], default=None) or \
-            min(caps, key=lambda b: picture.bbox[1] - b.bbox[3], default=None)
-        if pick is None:
-            return None
-        return re.sub(r'\s+', ' ', ' '.join(raw_text(r) for r in rows(page.assigned[pick.index]))).strip() or None
+        below = [b for b in caps if 0 <= b.bbox[1] - picture.bbox[3] + 4 < 60]
+        above = [b for b in caps if 0 <= picture.bbox[1] - b.bbox[3] + 4 < 60]
+        return min(below, key=lambda b: b.bbox[1] - picture.bbox[3], default=None) or \
+            min(above, key=lambda b: picture.bbox[1] - b.bbox[3], default=None)
+
+    def _box_text(self, page: Page, box: Box) -> str:
+        return re.sub(r'\s+', ' ', ' '.join(raw_text(r) for r in rows(page.assigned[box.index]))).strip()
+
+    def _caption(self, page: Page, picture: Box) -> str | None:
+        pick = self._caption_box(page, picture)
+        return self._box_text(page, pick) or None if pick is not None else None
 
     def _crop(self, index: int, bbox: tuple[float, float, float, float], target: Path) -> None:
         p = self.pdf[index]
