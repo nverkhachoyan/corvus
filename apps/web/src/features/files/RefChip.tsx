@@ -1,9 +1,12 @@
 import { type ReactNode, useMemo, useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { parseRefLineRange, useFile } from '../../api/files.ts'
 import { highlightCodeLines, languageFromPath, languageLabel } from '../../lib/highlight.ts'
 import { shortRefLabel } from '../../lib/refs.ts'
 import { HighlightedHtml } from '../../ui/HighlightedCode.tsx'
+import { type BlockRef, blockChipLabel, blockPreview, blockRef } from './refChip.logic.ts'
 
 const MAX_PREVIEW_LINES = 10
 
@@ -84,6 +87,42 @@ function RefPreviewContent({ refString }: { refString: string }) {
   )
 }
 
+const BLOCK_PLUGINS = [remarkGfm]
+
+/** A book paragraph's hover: its section and page, then the paragraph as it reads. */
+function BlockPreviewContent({ refString, block }: { refString: string; block: BlockRef }) {
+  const preview = useBlockPreview(refString, block)
+  const fileQuery = useFile(refString)
+  const where = [preview?.section, preview?.page != null ? `p. ${preview.page}` : null]
+    .filter(Boolean)
+    .join(' · ')
+
+  return (
+    <div className="ref-preview">
+      <div className="ref-preview-head">
+        <span className="ref-preview-path">{where || block.path}</span>
+      </div>
+      {fileQuery.isError ? (
+        <div className="ref-preview-state">Preview unavailable</div>
+      ) : !preview ? (
+        <div className="ref-preview-state">Loading paragraph…</div>
+      ) : preview.text === null ? (
+        <div className="ref-preview-state">This paragraph is no longer in the section.</div>
+      ) : (
+        <div className="ref-preview-prose markdown">
+          <ReactMarkdown remarkPlugins={BLOCK_PLUGINS}>{preview.text}</ReactMarkdown>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The section, page and text of a book paragraph, read through the shared file cache. */
+function useBlockPreview(refString: string, block: BlockRef | null) {
+  const file = useFile(block ? refString : null).data
+  return useMemo(() => (file && block ? blockPreview(file.text, block.block) : null), [file, block])
+}
+
 type RefChipProps = {
   refString: string
   active: boolean
@@ -98,7 +137,10 @@ type RefChipProps = {
   title?: string
 }
 
-/** Clickable citation chip with a lazy, syntax-highlighted hover preview. */
+/**
+ * Clickable citation chip with a lazy hover preview: highlighted lines for a file, the paragraph
+ * itself for a book block, whose chip is labelled by its section and page.
+ */
 export function RefChip({
   refString,
   active,
@@ -109,9 +151,17 @@ export function RefChip({
   title,
 }: RefChipProps) {
   const [open, setOpen] = useState(false)
-  const chipClass = ['ref-chip', active ? 'ref-chip--active' : '', className ?? '']
+  const block = useMemo(() => blockRef(refString), [refString])
+  const preview = useBlockPreview(refString, label === undefined ? block : null)
+  const chipClass = [
+    'ref-chip',
+    block ? 'ref-chip--book' : '',
+    active ? 'ref-chip--active' : '',
+    className ?? '',
+  ]
     .filter(Boolean)
     .join(' ')
+  const shown = label ?? (block ? blockChipLabel(block, preview) : shortRefLabel(refString))
 
   return (
     <Tooltip open={open} onOpenChange={setOpen}>
@@ -130,7 +180,7 @@ export function RefChip({
           />
         }
       >
-        <span className="ref-chip-text">{label ?? shortRefLabel(refString)}</span>
+        <span className="ref-chip-text">{shown}</span>
         {trailing}
       </TooltipTrigger>
       <TooltipContent
@@ -138,9 +188,14 @@ export function RefChip({
         align="start"
         sideOffset={8}
         showArrow={false}
-        className="ref-preview-popup block max-w-none bg-popover p-0 text-popover-foreground"
+        className="ref-preview-popup block w-[min(460px,calc(100vw-24px))] max-w-none bg-popover p-0 text-popover-foreground"
       >
-        {open && <RefPreviewContent refString={refString} />}
+        {open &&
+          (block ? (
+            <BlockPreviewContent refString={refString} block={block} />
+          ) : (
+            <RefPreviewContent refString={refString} />
+          ))}
       </TooltipContent>
     </Tooltip>
   )

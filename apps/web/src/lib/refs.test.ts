@@ -209,6 +209,31 @@ describe('expandBareRanges', () => {
   })
 })
 
+describe('expandBareRanges with book blocks', () => {
+  const sources = ['book']
+
+  it('expands a bare block to the last book ref before it', () => {
+    expect(
+      expandBareRanges(
+        'Start at book:ch06/09-statx.md#bb416e2, then `#b4cbbea` and #ba4ae5c.',
+        sources,
+      ),
+    ).toBe(
+      'Start at book:ch06/09-statx.md#bb416e2, then `book:ch06/09-statx.md#b4cbbea` and book:ch06/09-statx.md#ba4ae5c.',
+    )
+    expect(expandBareRanges('In book:ch06/09-statx.md the key one is #b4cbbea.', sources)).toBe(
+      'In book:ch06/09-statx.md the key one is book:ch06/09-statx.md#b4cbbea.',
+    )
+  })
+
+  it('leaves a bare block with no book ref before it', () => {
+    expect(expandBareRanges('In view at #b4cbbea.', sources)).toBe('In view at #b4cbbea.')
+    expect(expandBareRanges('book:src/main.c#L4 then #b4cbbea', sources)).toBe(
+      'book:src/main.c#L4 then #b4cbbea',
+    )
+  })
+})
+
 describe('pathWithFolder', () => {
   it('keeps the file name and its folder', () => {
     expect(pathWithFolder('exercises/chapter06/README.md')).toBe('chapter06/README.md')

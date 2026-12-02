@@ -15,7 +15,11 @@ none, and one-click Copy). Every `source:path#Lx-y` ref becomes a tinted mono
 chip (no icon; inline code is a plain soft fill, so the two never look alike)
 that previews the cited lines on hover and opens them in the rail on click. A
 bare `#L43` or `#L27-47` after a full ref is read as that file's lines and
-gets a chip too.
+gets a chip too. A book paragraph's ref (`source:ch06/…md#b4cbbea`) becomes a
+sans chip named by its section and printed page (`The statx() System Call ·
+p. 281`) that previews the paragraph itself on hover and opens the Reader at
+it on click; a bare `#b4cbbea` after a book ref is read as a paragraph of that
+section.
 
 Hovering an assistant message reveals Copy, Quiz on cited refs, **Pin** (when
 it cites a book passage) and Regenerate actions, followed by the name of the model that produced it

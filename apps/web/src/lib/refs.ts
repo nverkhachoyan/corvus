@@ -172,16 +172,21 @@ export function shortRefLabel(ref: string): string {
 
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/
 const BARE_RANGE_RE = /(?<![\w/.:#-])#L([1-9]\d*)(?:-L?([1-9]\d*))?(?![\w-])/g
+const BARE_BLOCK_RE = /(?<![\w/.:#-])#(b[0-9a-f]{6,})(?![\w-])/g
+/** A book section's file (`ch06/09-the-statx-system-call.md`), whose blocks a bare `#b…` names. */
+const BOOK_FILE_RE = /^ch\d+\/.+\.md$/
 
 /**
- * Agents often cite a file once in full and then write only `#L43` or `#L27-47` for later lines.
- * Expands each bare range to the most recent full ref before it, so it becomes a chip too.
- * Text inside fenced code blocks is left alone, and a bare range with no ref before it stays.
+ * Agents often cite a file once in full and then write only `#L43` or `#L27-47` for later lines,
+ * or `#b7f3a2c` for later paragraphs of a book. Expands each bare range to the most recent full
+ * ref before it, and each bare block to the most recent book ref, so it becomes a chip too.
+ * Text inside fenced code blocks is left alone, and a bare fragment with no ref before it stays.
  */
 export function expandBareRanges(text: string, sourceIds: Iterable<string>): string {
-  if (!text.includes('#L')) return text
+  if (!text.includes('#L') && !text.includes('#b')) return text
   const ids = Array.from(sourceIds)
   let base: string | null = null
+  let blockBase: string | null = null
   let fence: string | null = null
   const out: string[] = []
 
@@ -202,15 +207,19 @@ export function expandBareRanges(text: string, sourceIds: Iterable<string>): str
     for (const segment of splitRefs(line, ids)) {
       if (isParsedRef(segment)) {
         base = formatCanonicalRef(segment.sourceId, segment.path, null)
+        if (segment.block || BOOK_FILE_RE.test(segment.path)) blockBase = base
         expanded += segment.ref
         continue
       }
       const current: string | null = base
-      expanded += current
+      const currentBook: string | null = blockBase
+      let piece = current
         ? segment.replace(BARE_RANGE_RE, (match, start: string, end: string | undefined) =>
             end !== undefined && Number(end) < Number(start) ? match : `${current}${match}`,
           )
         : segment
+      if (currentBook) piece = piece.replace(BARE_BLOCK_RE, (match) => `${currentBook}${match}`)
+      expanded += piece
     }
     out.push(expanded)
   }

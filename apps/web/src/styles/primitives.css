@@ -90,6 +90,10 @@
       border-color 120ms ease;
   }
 
+  .ref-chip--book {
+    font-family: var(--font-sans);
+  }
+
   .ref-chip-text {
     min-width: 0;
     overflow: hidden;

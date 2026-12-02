@@ -342,6 +342,23 @@
     color: var(--ink-2);
   }
 
+  .ref-preview-prose {
+    padding: 8px 12px;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    max-height: 220px;
+    overflow: hidden;
+    mask-image: linear-gradient(to bottom, black 180px, transparent 220px);
+  }
+
+  .ref-preview-prose > :first-child {
+    margin-top: 0;
+  }
+
+  .ref-preview-prose > :last-child {
+    margin-bottom: 0;
+  }
+
   .ref-preview-code {
     display: table;
     width: 100%;
