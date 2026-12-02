@@ -14,6 +14,31 @@ next step.
       writes once and keeps, and pick-up rows from your reading, tags, repo and
       reviews.
 
+## Next: shadcn/ui (Base UI) & AI Elements
+
+Move the web app onto Tailwind CSS v4, shadcn/ui (`base-nova` on `@base-ui/react`),
+and Vercel AI Elements for the chat surface, keeping Corvus's existing tokens,
+touch/hover ergonomics, and built explorers intact.
+
+- [x] **M21: shadcn/ui foundation**: Tailwind CSS v4, `@/*` path aliases across
+      Vite/Vitest/TypeScript, `components.json` (`base-nova`), and a token
+      bridge from `tokens.css` to shadcn's semantic CSS variables.
+- [ ] **M22: Core shadcn/ui primitives & overlays**
+      ([plan](m22-shadcn-primitives/plan.md)): replace hand-styled Base UI
+      wrappers and `primitives.css` controls (buttons, tooltips, alert/modal
+      dialogs, menus, popovers, selects, radios, switches, toggles, inputs)
+      with shadcn Base UI components.
+- [ ] **M23: AI Elements in chat** ([plan](m23-ai-elements-chat/plan.md)):
+      adopt `Conversation`, `Message`, `PromptInput`, `Suggestions`, `Tool`,
+      and `Shimmer` from AI Elements (adapted to Base UI `render` props and
+      Corvus's `ChatEvent` model), while keeping `ui/Markdown.tsx` and
+      `ExplorerFrame` custom.
+- [ ] **M24: Feature views polish & CSS cleanup**
+      ([plan](m24-shadcn-feature-views/plan.md)): migrate the remaining feature
+      views (`Home`, `Library`/companion `Tabs`, `Sources`, `PDF ingest`,
+      `Review`, `Reader` chrome, `CommandPalette`), prune legacy CSS, and
+      update docs.
+
 The PDF-to-study loop (a PDF in, a clean book out, read with a chat beside
 you, tagged, with explorers pinned onto it) was delivered by milestones
 14–17.
