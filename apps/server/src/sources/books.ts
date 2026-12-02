@@ -1,9 +1,9 @@
 /**
  * Books Corvus keeps (ADR-0013): a chapter transcription split into sections, under
  * `<data dir>/books/<id>/`. Besides uploads.ts, this is the one
- * module allowed to write inside a source root, and only there. A book is written whole: into a
- * temporary folder first, then renamed into place, so a failed or interrupted write never leaves
- * half a book behind.
+ * module allowed to write inside a source root, and only there. A new book is written whole:
+ * into a temporary folder first, then renamed into place, so a failed write never leaves half a
+ * book behind. A chapter added to a book that exists is written in place, file by file.
  *
  * It also owns `<data dir>/ingest/` (ADR-0016): one folder per PDF extraction, which the
  * extractor writes in the transcription layout `book add` reads.
@@ -32,7 +32,7 @@ export const BOOK_ROLES: { glob: string; role: Role }[] = [{ glob: 'ch*/*.md', r
  * The metadata, the byte copies of the transcription and the page images of flags stay out of
  * the index and the rail.
  */
-export const BOOK_IGNORE: readonly string[] = ['book.yaml', 'original/**', 'flags/**']
+export const BOOK_IGNORE: readonly string[] = ['book.yaml', 'original/**', 'flags/**', 'pages/**']
 
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
@@ -100,6 +100,60 @@ export async function writeBook(
     if (previous) await rm(previous, { recursive: true, force: true })
   } catch (err) {
     await rm(staging, { recursive: true, force: true })
+    throw err
+  }
+  return root
+}
+
+/**
+ * Writes files into a book that already exists, then removes `remove`. Each file is staged as a
+ * dot-file in its own directory and renamed into place, so a reader never sees half a file.
+ * `book.yaml` is never removed. Nothing is removed that this call also writes.
+ */
+export async function writeBookChapter(
+  booksDir: string,
+  id: string,
+  files: readonly BookFile[],
+  remove: readonly string[] = [],
+): Promise<string> {
+  const errors = checkBookFiles(files)
+  if (errors.length > 0) throw new Error(errors.join('\n'))
+  const root = join(resolve(booksDir), id)
+  assertBookRoot(booksDir, root)
+  try {
+    await stat(root)
+  } catch {
+    throw new Error(`No book folder for ${id}`)
+  }
+  const writing = new Set(files.map((file) => file.path))
+  const dropping: string[] = []
+  for (const path of remove) {
+    if (path === 'book.yaml') throw new Error('book.yaml stays with the book')
+    if (!path.split('/').every((segment) => SEGMENT.test(segment))) {
+      throw new Error(`Invalid file path: ${path}`)
+    }
+    if (!writing.has(path)) dropping.push(path)
+  }
+  const staged: { tmp: string; target: string }[] = []
+  try {
+    for (const file of files) {
+      const target = join(root, ...file.path.split('/'))
+      await mkdir(dirname(target), { recursive: true })
+      const tmp = join(dirname(target), `.tmp-${randomUUID()}`)
+      await writeFile(tmp, file.data, { flag: 'wx' })
+      staged.push({ tmp, target })
+    }
+    for (const item of staged) {
+      await rename(item.tmp, item.target)
+      item.tmp = ''
+    }
+    for (const path of dropping) {
+      await rm(join(root, ...path.split('/')), { force: true })
+    }
+  } catch (err) {
+    await Promise.all(
+      staged.filter((item) => item.tmp).map((item) => rm(item.tmp, { force: true })),
+    )
     throw err
   }
   return root
@@ -176,6 +230,7 @@ export async function readBookFiles(root: string): Promise<BookFile[]> {
   async function walk(dir: string, prefix: string): Promise<void> {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue
+      if (prefix === '' && entry.name === 'pages') continue
       const path = prefix ? `${prefix}/${entry.name}` : entry.name
       const full = join(dir, entry.name)
       if (entry.isDirectory()) await walk(full, path)
@@ -184,6 +239,55 @@ export async function readBookFiles(root: string): Promise<BookFile[]> {
   }
   await walk(resolve(root), '')
   return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+}
+
+/** Every file path in a book, page-image cache left out. Dot-files are skipped. */
+export async function listBookPaths(root: string): Promise<string[]> {
+  const paths: string[] = []
+  async function walk(dir: string, prefix: string): Promise<void> {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue
+      if (prefix === '' && entry.name === 'pages') continue
+      const path = prefix ? `${prefix}/${entry.name}` : entry.name
+      const full = join(dir, entry.name)
+      if (entry.isDirectory()) await walk(full, path)
+      else if (entry.isFile()) paths.push(path)
+    }
+  }
+  await walk(resolve(root), '')
+  return paths.sort()
+}
+
+/**
+ * One page of the PDF kept in `original/`, rendered on demand and cached under `pages/`.
+ * An empty cache file is rendered again. The extractor's error (a page the PDF hasn't) throws.
+ */
+export async function renderBookPage(
+  root: string,
+  pdfFile: string,
+  page: number,
+  extractor?: ExtractorCommand,
+): Promise<Buffer> {
+  if (!Number.isInteger(page) || page < 1) throw new Error(`No page ${page}`)
+  if (!SEGMENT.test(pdfFile)) throw new Error(`Invalid PDF name: ${pdfFile}`)
+  const name = `page-${String(page).padStart(3, '0')}.png`
+  const file = join(resolve(root), 'pages', name)
+  const cached = await readFile(file).catch(() => null)
+  if (cached && cached.length > 0) return cached
+  if (cached) await rm(file, { force: true })
+  await runExtractorTool(
+    [
+      'render',
+      join(resolve(root), 'original', pdfFile),
+      join(resolve(root), 'pages'),
+      '--pages',
+      String(page),
+    ],
+    extractor,
+  )
+  const data = await readFile(file)
+  if (data.length === 0) throw new Error(`No page ${page}`)
+  return data
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -244,6 +348,9 @@ const stateSchema = z.object({
   status: z.enum(['ready', 'extracting', 'extracted', 'failed']),
   pageCount: z.number().int().min(0),
   outline: z.boolean(),
+  /** PDF document info. Absent on a job written before metadata was kept. */
+  pdfTitle: z.string().nullable().optional(),
+  pdfAuthor: z.string().nullable().optional(),
   chapters: z.array(chapterSchema),
   extracted: z.array(chapterSchema).nullable(),
   agent: z
@@ -379,6 +486,8 @@ export function emptyIngestState(at: string): IngestState {
     status: 'ready',
     pageCount: 0,
     outline: false,
+    pdfTitle: null,
+    pdfAuthor: null,
     chapters: [],
     extracted: null,
     agent: null,
@@ -393,6 +502,8 @@ export function emptyIngestState(at: string): IngestState {
 const outlineSchema = z.object({
   pages: z.number().int().min(1),
   outline: z.boolean(),
+  title: z.string().nullable().optional(),
+  author: z.string().nullable().optional(),
   chapters: z.array(chapterSchema),
 })
 
@@ -428,6 +539,8 @@ export async function createIngestJob(input: {
         ...emptyIngestState(createdAt),
         pageCount: out.pages,
         outline: out.outline,
+        pdfTitle: out.title?.trim() || null,
+        pdfAuthor: out.author?.trim() || null,
         chapters: out.chapters,
         target: input.target ?? null,
       },

@@ -26,6 +26,10 @@ export type IngestJobDto = {
   id: string
   /** The PDF's file name. */
   file: string
+  /** Title from the PDF's document metadata, if present. */
+  pdfTitle?: string | null
+  /** Author from the PDF's document metadata, if present. */
+  pdfAuthor?: string | null
   pageCount: number
   /** Whether the PDF has an outline the chapters were proposed from. */
   outline: boolean
@@ -69,7 +73,7 @@ export type IngestExtractRequest = {
 export type IngestAddRequest = {
   bookId: string
   title: string
-  author: string
+  author?: string
   notebookId?: string
   notebookName?: string
 }

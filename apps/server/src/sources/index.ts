@@ -13,14 +13,17 @@ export {
   type IngestJob,
   type IngestPdf,
   ingestDirFor,
+  listBookPaths,
   readBookFigure,
   readBookFiles,
   readIngestJob,
   removeBook,
   removeIngestJob,
+  renderBookPage,
   renderJobPages,
   runExtractorTool,
   writeBook,
+  writeBookChapter,
   writeJobFile,
 } from './books.ts'
 export { createFolderSource } from './folder.ts'

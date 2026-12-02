@@ -14,6 +14,7 @@ import {
 } from './book-flags.ts'
 import {
   addBook,
+  addBookChapters,
   alignBlocks,
   applyOverrides,
   assignBlockIds,
@@ -346,12 +347,12 @@ describe('addBook', () => {
     expect(existsSync(root)).toBe(false)
   })
 
-  it('needs a title and author, a two-digit chapter and a chapter that exists', async () => {
+  it('needs a title, a two-digit chapter and a chapter that exists', async () => {
     const db = openMemoryDb()
     const folder = await transcriptionFolder()
     const booksDir = join(await tempDir(), 'books')
     const base = { id: 'b', notebookId: 'default', folder, booksDir }
-    await expect(addBook(db, { ...base, chapter: '06' })).rejects.toThrow(/--title and --author/)
+    await expect(addBook(db, { ...base, chapter: '06' })).rejects.toThrow(/--title/)
     await expect(addBook(db, { ...base, chapter: '6', title: 't', author: 'a' })).rejects.toThrow(
       /two digits/,
     )
@@ -498,12 +499,59 @@ describe('addBook --replace', () => {
     const booksDir = join(await tempDir(), 'books')
     const base = { id: 'bk', notebookId: 'default', folder, booksDir }
     await addBook(db, { ...base, chapter: '06', title: 'Book', author: 'Author' })
+    const kept = join(booksDir, 'bk', 'ch06', '01-disks.md')
+    const before = await readFile(kept, 'utf8')
+    await writeFile(kept, `${before}\n<!-- sentinel -->\n`)
     const result = await addBook(db, { ...base, chapter: '07' })
     expect(result.replaced).toBe(false)
+    expect(result.index).toMatchObject({ added: 2, unchanged: 0, removed: 0 })
     const book = await readBook(await loadSource(db, 'bk'))
     expect(book.chapters.map((c) => c.id)).toEqual(['ch06', 'ch07'])
+    expect(await readFile(kept, 'utf8')).toContain('<!-- sentinel -->')
     expect(existsSync(join(booksDir, 'bk', 'assets', 'ch06', 'figure-6-1.png'))).toBe(true)
     expect(existsSync(join(booksDir, 'bk', 'original', '06-filesystems.md'))).toBe(true)
+  })
+
+  it('allows an empty author', async () => {
+    const db = openMemoryDb()
+    const folder = await transcriptionFolder()
+    const booksDir = join(await tempDir(), 'books')
+    await addBook(db, {
+      id: 'bk',
+      notebookId: 'default',
+      folder,
+      chapter: '06',
+      title: 'Book',
+      author: '',
+      booksDir,
+    })
+    expect((await readBook(await loadSource(db, 'bk'))).author).toBe('')
+  })
+})
+
+describe('addBookChapters', () => {
+  it('writes every chapter once and indexes the reading copy once', async () => {
+    const db = openMemoryDb()
+    const folder = await transcriptionFolder()
+    await writeFile(
+      join(folder, 'chapters', '07-dirs.md'),
+      '# Chapter 7: Dirs\n\n## Trees\n\nRoots.\n',
+    )
+    const booksDir = join(await tempDir(), 'books')
+    const result = await addBookChapters(db, {
+      id: 'bk',
+      notebookId: 'default',
+      folder,
+      chapters: ['07', '06'],
+      title: 'Book',
+      booksDir,
+    })
+    expect(result.chapters).toEqual(['ch06', 'ch07'])
+    const listed = (await (await loadSource(db, 'bk')).list()).map((entry) => entry.path)
+    expect(result.index.added).toBe(listed.length)
+    expect(result.index.unchanged).toBe(0)
+    expect(result.index.removed).toBe(0)
+    expect((await readBook(await loadSource(db, 'bk'))).author).toBe('')
   })
 })
 

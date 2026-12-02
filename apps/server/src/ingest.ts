@@ -18,7 +18,7 @@ import {
 } from '@corvus/shared/ingest'
 import { agentPass, readJobEdits } from './book-agent.ts'
 import { listEdits, listOverrides } from './book-flags.ts'
-import { addBook, BOOK_META_FILE, parseBookMeta } from './books.ts'
+import { addBook, addBookChapters, BOOK_META_FILE, parseBookMeta } from './books.ts'
 import { createNotebook, deleteNotebook, getNotebook } from './notebooks.ts'
 import type { ChatProvider } from './providers/types.ts'
 import {
@@ -221,6 +221,8 @@ export function ingestJobDto(job: IngestJob, progress: IngestProgress | null): I
   return {
     id: job.id,
     file: job.pdf.file,
+    pdfTitle: s.pdfTitle ?? null,
+    pdfAuthor: s.pdfAuthor ?? null,
     pageCount: s.pageCount,
     outline: s.outline,
     status: s.status,
@@ -299,7 +301,7 @@ export async function addJobBook(
 
   const { bookId, title, author } = input.request
   if (!BOOK_ID.test(bookId)) throw new Error(`A book id is lowercase letters, digits and -`)
-  if (!title.trim() || !author.trim()) throw new Error('A book needs a title and an author')
+  if (!title.trim()) throw new Error('A book needs a title')
   let notebookId = input.request.notebookId
   let madeNotebook = false
   if (input.request.notebookName?.trim()) {
@@ -310,25 +312,21 @@ export async function addJobBook(
   }
   try {
     assertNewSourceId(db, bookId, notebookId)
-    const chapters: string[] = []
-    let flags = 0
-    for (const chapter of [...state.extracted].sort((a, b) => a.first - b.first)) {
-      const result = await addBook(db, {
-        id: bookId,
-        notebookId,
-        folder: job.folder,
-        chapter: chapter.number,
-        title: title.trim(),
-        author: author.trim(),
-        booksDir: input.dirs.booksDir,
-        pdf: job.pdf,
-        edits,
-      })
-      chapters.push(result.chapter)
-      flags += flagsOf(result)
-    }
+    const added = await addBookChapters(db, {
+      id: bookId,
+      notebookId,
+      folder: job.folder,
+      chapters: [...state.extracted]
+        .sort((a, b) => a.first - b.first)
+        .map((chapter) => chapter.number),
+      title: title.trim(),
+      author: (author ?? '').trim(),
+      booksDir: input.dirs.booksDir,
+      pdf: job.pdf,
+      edits,
+    })
     await removeIngestJob(input.dataDir, job.id)
-    return { notebookId, bookId, chapters, flags }
+    return { notebookId, bookId, chapters: added.chapters, flags: added.flags }
   } catch (err) {
     if (getSource(db, bookId)?.notebookId === notebookId) {
       await deleteSource(db, bookId, input.dirs).catch(() => {})

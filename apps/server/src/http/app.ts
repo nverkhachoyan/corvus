@@ -42,7 +42,7 @@ import { z } from 'zod'
 import { listAsides } from '../asides.ts'
 import { askBlock } from '../book-agent.ts'
 import { agentEditOf, listBookFlags, listEdits, setFlagStatus } from '../book-flags.ts'
-import { bookBlocks, overrideBlock, readBook } from '../books.ts'
+import { BOOK_META_FILE, bookBlocks, overrideBlock, parseBookMeta, readBook } from '../books.ts'
 import type { Message, Thread } from '../chat/threads.ts'
 import {
   createThread,
@@ -85,7 +85,12 @@ import {
   loadSource,
   removeSource,
 } from '../registry.ts'
-import { BOOK_ROLES, type ExtractorCommand, readBookFigure } from '../sources/books.ts'
+import {
+  BOOK_ROLES,
+  type ExtractorCommand,
+  readBookFigure,
+  renderBookPage,
+} from '../sources/books.ts'
 import { isEnoent } from '../sources/files.ts'
 import { parseRef, resolveBlock } from '../sources/refs.ts'
 import type { Ref, Source, SourceConfig } from '../sources/types.ts'
@@ -848,6 +853,29 @@ export function createApp(deps: AppDependencies): Hono {
       return c.json(dto)
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+  })
+
+  app.get('/api/notebooks/:notebookId/books/:id/pages/:page', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    const page = Number(c.req.param('page').replace(/\.png$/, ''))
+    try {
+      const meta = parseBookMeta(await (await loadSource(deps.db, id)).read(BOOK_META_FILE))
+      const pdfFile = meta.origin?.kind === 'pdf' ? meta.origin.file : null
+      if (!pdfFile) return c.json({ error: `No page ${page} in ${id}` }, 404)
+      const image = await renderBookPage(record.rootPath, pdfFile, page, deps.ingest?.extractor)
+      return c.body(new Uint8Array(image), 200, {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'private, max-age=86400',
+      })
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 404)
     }
   })
 

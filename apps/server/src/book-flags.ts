@@ -131,6 +131,8 @@ export function replaceChapterFlags(
     image: string | null
   }[],
   now: string = new Date().toISOString(),
+  /** When false, the caller already holds the transaction. Nested BEGIN is not used. */
+  ownTransaction = true,
 ): { open: number; settled: number } {
   const closed = new Map<string, { status: FlagStatus; at: string | null }>()
   for (const f of listBookFlags(db, bookId, { chapter })) {
@@ -140,7 +142,7 @@ export function replaceChapterFlags(
   }
   let open = 0
   let settled = 0
-  db.exec('BEGIN')
+  if (ownTransaction) db.exec('BEGIN')
   try {
     db.prepare('DELETE FROM book_flags WHERE book_id = ? AND chapter = ?').run(bookId, chapter)
     const insert = db.prepare(
@@ -167,9 +169,9 @@ export function replaceChapterFlags(
         was?.at ?? null,
       )
     }
-    db.exec('COMMIT')
+    if (ownTransaction) db.exec('COMMIT')
   } catch (err) {
-    db.exec('ROLLBACK')
+    if (ownTransaction) db.exec('ROLLBACK')
     throw err
   }
   return { open, settled }

@@ -48,7 +48,7 @@ const extractSchema = z.object({
 const addSchema = z.object({
   bookId: z.string(),
   title: z.string().max(300),
-  author: z.string().max(300),
+  author: z.string().max(300).optional(),
   notebookId: z.string().optional(),
   notebookName: z.string().max(200).optional(),
 })
@@ -161,7 +161,7 @@ export function ingestRoutes(deps: {
     if (!job) return c.json({ error: `Unknown job: ${c.req.param('job')}` }, 404)
     const body = addSchema.safeParse(await c.req.json().catch(() => null))
     if (!body.success) {
-      return c.json({ error: 'Expected {"bookId", "title", "author", "notebookId"?}' }, 400)
+      return c.json({ error: 'Expected {"bookId", "title", "notebookId"?}' }, 400)
     }
     try {
       const result: IngestAddResult = await addJobBook(deps.db, {
