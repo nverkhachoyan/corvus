@@ -157,6 +157,10 @@ describe('The Reader as a study workspace', () => {
 
     await screen.getByText('Tracks hold sectors.').hover()
     const actions = screen.getByRole('toolbar', { name: 'Paragraph actions' })
+    // The printed page shows on the button that opens the PDF page.
+    await expect
+      .element(actions.getByRole('button', { name: 'View PDF page 271' }))
+      .toHaveTextContent('p. 249')
     await actions.getByRole('button', { name: 'Ask' }).click()
 
     const chips = panel.getByRole('list', { name: 'Passages with this question' })

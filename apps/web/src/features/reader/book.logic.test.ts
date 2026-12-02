@@ -49,7 +49,7 @@ describe('remarkBook', () => {
     const nodes = transform(SECTION)
     expect(nodes.map((n) => [n.type, n.data?.hName ?? null, n.data?.hProperties ?? null])).toEqual([
       ['paragraph', 'span', { className: ['book-anchor'], dataAnchor: 'book-page-248' }],
-      ['paragraph', 'div', { className: ['book-page'], dataPage: '248', ariaLabel: 'Page 248' }],
+      ['paragraph', 'span', { className: ['book-page'], dataPage: '248' }],
       ['paragraph', 'span', { className: ['book-anchor'], dataAnchor: 'disks' }],
       ['heading', null, { dataBlock: 'baaaaaa' }],
       ['paragraph', null, { dataBlock: 'bbbbbbb' }],

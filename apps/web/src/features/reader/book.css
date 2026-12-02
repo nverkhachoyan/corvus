@@ -26,34 +26,8 @@
     scroll-margin-top: 24px;
   }
 
-  /* The printed page that starts here: a quiet number in the left margin when there is room,
-     else a small line of its own. */
-  .book-body .book-page {
-    margin: 0.4em 0;
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-    user-select: none;
-  }
-
-  .book-body .book-page::before {
-    content: "p. ";
-  }
-
-  @container (min-width: 1000px) {
-    .book-body .book-page {
-      position: absolute;
-      left: -5em;
-      width: 3.6em;
-      margin: 0.35em 0 0;
-      text-align: right;
-    }
-  }
-
   /* A paragraph the printed page splits: the transcription has two paragraphs, read as one. The
-     page number sits in the margin beside the line where the page turns, or in the line on a
-     narrow screen. */
+     page marker between the halves stays hidden. */
   .book-body .book-runs-on,
   .book-body .book-continued,
   .book-body .book-turn {
@@ -69,25 +43,6 @@
     content: "";
     display: block;
     margin-bottom: 1em;
-  }
-
-  .book-body .book-page.book-turn {
-    margin: 0 0.35em 0 0;
-    padding: 0 0.3em;
-    border-radius: var(--radius-sm);
-    background: var(--surface-2);
-    font-size: 0.7em;
-    vertical-align: 0.15em;
-  }
-
-  @container (min-width: 1000px) {
-    .book-body .book-page.book-turn {
-      margin: 0;
-      padding: 0;
-      background: none;
-      font-size: var(--text-sm);
-      vertical-align: baseline;
-    }
   }
 
   /* Figures: the book's own art, on white so its black lines read in the dark theme too. */

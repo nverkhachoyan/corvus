@@ -35,11 +35,9 @@ and previous and next as two bordered cards (one column on a phone).
 
 - **Block markers** (`<!-- b:7f3a2c -->`) are hidden; each block carries
   its id, so a link can land on it.
-- **Printed page numbers** sit in the left margin as a quiet `p. 249` when
-  the page is wide enough, and on a line of their own on a phone. Where a
-  page turn splits a paragraph mid-sentence, the two halves read as one and
-  the number sits beside the line where the page turns (in the line, as a
-  small tag, on a phone).
+- **Printed page numbers** stay out of the text; a paragraph's actions show
+  the page it starts on. Where a page turn splits a paragraph mid-sentence,
+  the two halves read as one.
 - **Figures** load from the book's assets, on white so line art reads in
   dark mode, with the caption centred under them.
 - **Extraction notes** stay hidden. When the section has open flags, a ghost
@@ -64,7 +62,9 @@ Every paragraph (block) has a small toolbar just above its top right corner:
 shown on the one under the pointer, on the one tapped on a touch screen, and
 on the one holding a text selection. It reads **Ask**, **Tag** (**Highlight
 & tag** with words selected), **Explore** and, when the block has a PDF page,
-**PDF**.
+a page button: the printed page it starts on (`p. 249`), or **PDF** in a book
+without page numbers. With page numbers but no PDF page, the page shows as
+quiet text instead.
 
 - **Ask** opens the side chat (the sheet on a phone) and puts the passage in
   the composer as a chip, `Disks · p. 249 · ¶ bdddddd`, with the selected
@@ -75,7 +75,7 @@ on the one holding a text selection. It reads **Ask**, **Tag** (**Highlight
   `#confused`, `#revisit` and `#question`, a typed tag (Enter adds it), a
   short Markdown note, and **Cancel** and **Save** (**Remove** on an
   existing mark). Saving with no tag and no note removes the mark.
-- **PDF** opens the PDF page dialog.
+- The page button opens the PDF page dialog.
 
 ## Your tags and notes
 

@@ -213,4 +213,14 @@
       color: var(--ink);
     }
   }
+
+  /* The printed page, when there's no PDF page to open. */
+  .block-page {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 8px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
 }

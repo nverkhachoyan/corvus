@@ -210,16 +210,17 @@ describe('The Reader on a book', () => {
     await expect.element(reader.getByText('pp. 248–249')).toBeVisible()
     await reader.getByRole('link', { name: 'Start reading' }).click()
 
-    // The section: markers hidden, its heading as the title, page numbers, the figure.
+    // The section: markers and page numbers hidden, its heading as the title, the figure.
     expect(window.location.hash).toBe('#/n/default/read/sysprog-book/ch06/disks')
     await expect.element(reader.getByRole('heading', { name: 'Disks', level: 1 })).toBeVisible()
     await expect.element(reader.getByText('Tracks hold sectors.')).toBeVisible()
     const body = reader.element().querySelector('.reader-body')
     expect(body?.textContent).not.toContain('b:')
     expect(body?.querySelectorAll('h2')).toHaveLength(0)
-    expect([...(body?.querySelectorAll('.book-page') ?? [])].map((p) => p.textContent)).toEqual([
-      '248',
-      '249',
+    const pages = [...(body?.querySelectorAll('.book-page') ?? [])]
+    expect(pages.map((p) => [p.getAttribute('data-page'), p.textContent])).toEqual([
+      ['248', ''],
+      ['249', ''],
     ])
     expect(body?.querySelector('[data-block="bdddddd"]')?.textContent).toBe('Tracks hold sectors.')
     expect(body?.querySelector('img')?.getAttribute('src')).toBe(

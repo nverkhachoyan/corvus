@@ -11,6 +11,8 @@ type Props = {
   /** What the toolbar is placed in (positioned). */
   pageRef: RefObject<HTMLElement | null>
   pdfPage: (block: string) => number | undefined
+  /** The printed page a block starts on, if the book has page numbers. */
+  bookPage: (block: string) => number | undefined
   onAsk: (target: BlockTarget) => void
   onTag: (target: BlockTarget) => void
   onExplore: (target: BlockTarget) => void
@@ -28,7 +30,16 @@ function blockOf(body: HTMLElement, node: Node | null): HTMLElement | null {
  * A small toolbar on one paragraph of a section (M16): shown on the paragraph under the pointer,
  * the one tapped, or the one words are selected in, whose words it then carries along.
  */
-export function BlockActions({ bodyRef, pageRef, pdfPage, onAsk, onTag, onExplore, onPdf }: Props) {
+export function BlockActions({
+  bodyRef,
+  pageRef,
+  pdfPage,
+  bookPage,
+  onAsk,
+  onTag,
+  onExplore,
+  onPdf,
+}: Props) {
   const [target, setTarget] = useState<BlockTarget | null>(null)
   const [top, setTop] = useState(0)
 
@@ -96,6 +107,7 @@ export function BlockActions({ bodyRef, pageRef, pdfPage, onAsk, onTag, onExplor
 
   if (!target) return null
   const page = pdfPage(target.block)
+  const printed = bookPage(target.block)
   const act = (run: (t: BlockTarget) => void) => () => {
     run(target)
     setTarget(null)
@@ -133,8 +145,11 @@ export function BlockActions({ bodyRef, pageRef, pdfPage, onAsk, onTag, onExplor
           onClick={act(() => onPdf(page))}
         >
           <FileText size={14} aria-hidden="true" />
-          <span>PDF</span>
+          <span>{printed !== undefined ? `p. ${printed}` : 'PDF'}</span>
         </button>
+      )}
+      {page === undefined && printed !== undefined && (
+        <span className="block-page">p. {printed}</span>
       )}
     </div>
   )

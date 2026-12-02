@@ -7,7 +7,8 @@ import type { BookAt, LineSpan } from '../../state/route.ts'
  * (`<!-- source: … book-page: 249 -->`) and `<a id>` anchors. As a remark plugin this:
  *
  * - drops each block marker and puts `data-block="b7f3a2c"` on the block after it
- * - turns each page marker into a quiet printed page number
+ * - turns each page marker into an empty element that marks where the printed page turns (the
+ *   page number shows in a paragraph's actions, not in the text)
  * - turns each anchor line into an empty element `#anchor` links can scroll to
  * - leaves out one block, the section's heading, which the Reader shows as the page title (a
  *   section of a chapter with no `##` headings opens on a paragraph, which stays)
@@ -56,11 +57,8 @@ function anchorIds(node: MdNode): string[] | null {
 
 const pageNode = (page: string): MdNode => ({
   type: 'paragraph',
-  data: {
-    hName: 'div',
-    hProperties: { className: ['book-page'], dataPage: page, ariaLabel: `Page ${page}` },
-  },
-  children: [{ type: 'text', value: page }],
+  data: { hName: 'span', hProperties: { className: ['book-page'], dataPage: page } },
+  children: [],
 })
 
 const anchorNode = (id: string): MdNode => ({
@@ -69,7 +67,7 @@ const anchorNode = (id: string): MdNode => ({
   children: [],
 })
 
-/** The root's children with markers, page numbers and anchors rewritten. */
+/** The root's children with markers, page markers and anchors rewritten. */
 export function bookChildren(
   children: readonly MdNode[],
   skipBlock: string | null,
@@ -175,7 +173,7 @@ function addClass(node: MdNode, name: string): void {
 /**
  * The transcription closes a paragraph where the printed page turns and opens a new one after
  * the page marker. When the first stops mid-sentence and the next is a paragraph, both are
- * marked to read as one (`book-runs-on`, `book-continued`), and the page number and anchors
+ * marked to read as one (`book-runs-on`, `book-continued`), and the page marker and anchors
  * between them sit in the line (`book-turn`). Each keeps its own block id.
  */
 function joinPageTurns(nodes: MdNode[]): void {

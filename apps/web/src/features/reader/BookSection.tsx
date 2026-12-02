@@ -341,6 +341,7 @@ export function BookSection({
               bodyRef={bodyRef}
               pageRef={pageRef}
               pdfPage={(block) => pdfPages.get(block)}
+              bookPage={(block) => bookPages.get(block)}
               onAsk={(target) => sendToChat('', { send: false, context: [passage(target)] })}
               onTag={(target) => setEdit({ ...target, id: null })}
               onExplore={(target) =>
