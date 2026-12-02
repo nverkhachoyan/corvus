@@ -27,29 +27,29 @@ No queue, no worker process, no separate packages until a second consumer exists
 
 ## Modules (`apps/server/src/`)
 
-| Module          | Owns                                                                      |
-| --------------- | ------------------------------------------------------------------------- |
-| `sources/`      | `Source` interface, git, folder, file and book sources, refs, path safety |
-| `store/`        | SQLite connection, migrations                                             |
-| `notebooks.ts`  | notebooks: create, rename, delete with everything in them                 |
-| `registry.ts`   | registering, loading and removing sources                                 |
-| `index/`        | chunking, FTS5 indexing, incremental re-index, search                     |
-| `watch/`        | chokidar watchers that re-index changed paths                             |
-| `agent/`        | system prompt, workspace digest, tool definitions                         |
-| `generators/`   | quiz and flashcard schemas, citation checks, provenance                   |
-| `providers/`    | harness adapters (Claude Code, Codex, Gemini, Grok), detection, models    |
-| `chat/`         | threads, titles, running a turn through a provider                        |
-| `mcp/`          | `corvus mcp`, the stdio MCP server over the tools                         |
-| `books.ts`      | `corvus book add`: splitting a chapter into a book, keeping ids           |
-| `book-flags.ts` | a PDF book's flags, a person's fixes (overrides), agent edits             |
-| `book-agent.ts` | the agent pass over a PDF extraction, asking it about one block           |
-| `ingest.ts`     | PDF jobs from the web: one-at-a-time runner, adding, re-extract           |
-| `asides.ts`     | asides: checking, pinning one or a batch, staleness                       |
-| `annotations.ts`| the learner's tags and notes on blocks, reading progress                  |
-| `explorers.ts`  | built explorers: static checks, storage, render reports                   |
-| `evals/`        | `corvus eval`, the eval runner                                            |
-| `http/`         | routes, SSE streaming, serving the web build                              |
-| `cli.ts`        | the `corvus` command                                                      |
+| Module           | Owns                                                                      |
+| ---------------- | ------------------------------------------------------------------------- |
+| `sources/`       | `Source` interface, git, folder, file and book sources, refs, path safety |
+| `store/`         | SQLite connection, migrations                                             |
+| `notebooks.ts`   | notebooks: create, rename, delete with everything in them                 |
+| `registry.ts`    | registering, loading and removing sources                                 |
+| `index/`         | chunking, FTS5 indexing, incremental re-index, search                     |
+| `watch/`         | chokidar watchers that re-index changed paths                             |
+| `agent/`         | system prompt, workspace digest, tool definitions                         |
+| `generators/`    | quiz and flashcard schemas, citation checks, provenance                   |
+| `providers/`     | harness adapters (Claude Code, Codex, Gemini, Grok), detection, models    |
+| `chat/`          | threads, titles, running a turn through a provider                        |
+| `mcp/`           | `corvus mcp`, the stdio MCP server over the tools                         |
+| `books.ts`       | `corvus book add`: splitting a chapter into a book, keeping ids           |
+| `book-flags.ts`  | a PDF book's flags, a person's fixes (overrides), agent edits             |
+| `book-agent.ts`  | the agent pass over a PDF extraction, asking it about one block           |
+| `ingest.ts`      | PDF jobs from the web: one-at-a-time runner, adding, re-extract           |
+| `asides.ts`      | asides: checking, pinning one or a batch, staleness                       |
+| `annotations.ts` | the learner's tags and notes on blocks, reading progress                  |
+| `explorers.ts`   | built explorers: static checks, storage, render reports                   |
+| `evals/`         | `corvus eval`, the eval runner                                            |
+| `http/`          | routes, SSE streaming, serving the web build                              |
+| `cli.ts`         | the `corvus` command                                                      |
 
 Dependencies point one way: `sources` and `store` know nothing about the agent,
 and `http` and `cli.ts` sit on top of everything else.
@@ -272,6 +272,10 @@ whatever `CORVUS_PDF_EXTRACT` names; it never imports Python.
 - **Chunking:** Markdown by heading (keeping the heading path); C and other
   code by top-level block (brace matching is enough to start); everything else
   by fixed line windows. Each chunk keeps `ref`, line range, `version` and role.
+  A `## Contents` link list (a book chapter's front matter has one) is left
+  out, though prose after it is kept, and so is a Markdown chunk with nothing
+  but headings, marker comments and Corvus's PDF extraction note, so a search
+  lands on the chapter's prose instead of its outline.
 - **Search:** one FTS5 table with the `trigram` tokenizer, so identifiers like
   `st_ino` and `utmp` match. Results are ranked with `bm25`.
 - **Incremental:** the watcher (chokidar) reports paths; a path is re-chunked
@@ -314,16 +318,18 @@ interface ChatProvider {
 server (and, later, to an API provider's tool loop). All are read-only on sources; `save_*` tools
 write only to Corvus's store.
 
-| Tool                                      | Returns                                                         |
-| ----------------------------------------- | --------------------------------------------------------------- |
-| `sources()`                               | registered sources and what their roles mean                    |
-| `search(query, roles?, sources?, limit?)` | ranked chunks with refs and snippets                            |
-| `read(ref)`                               | live file text, line-numbered, capped in size                   |
-| `list(ref)`                               | directory entries                                               |
-| `recent_changes(source?, since?)`         | commits (message + file stats) and uncommitted files            |
-| `save_quiz`, `save_flashcards`            | validates and stores an artifact with provenance                |
-| `render_explorer`                         | checks and stores a built explorer, waits for its render report |
-| `pin_aside`                               | pins a note (and a built explorer) under a book block           |
+| Tool                                                | Returns                                                          |
+| --------------------------------------------------- | ---------------------------------------------------------------- |
+| `sources()`                                         | registered sources and what their roles mean                     |
+| `search(query, roles?, sources?, limit?)`           | ranked chunks with refs and snippets                             |
+| `read(ref)`                                         | live file text, line-numbered, capped in size                    |
+| `list(ref)`                                         | directory entries                                                |
+| `recent_changes(source?, since?)`                   | commits (message + file stats) and uncommitted files             |
+| `save_quiz`, `save_flashcards`                      | validates and stores an artifact with provenance                 |
+| `render_explorer`                                   | checks and stores a built explorer, waits for its render report  |
+| `pin_aside`                                         | pins a note (and a built explorer) under a book block            |
+| `book_toc(source, chapter?)`                        | a book's chapters, or one chapter's sections with refs and marks |
+| `list_annotations(source?, tag?, chapter?, limit?)` | the learner's tags and notes with block refs                     |
 
 **MCP server:** `corvus mcp` serves the tools over stdio. On start it runs a
 catch-up index and watches all sources, so a CLI session always sees current
@@ -331,8 +337,19 @@ work. It also lets a coding harness in the study repo use Corvus directly.
 
 **Workspace digest:** built in code at the start of each thread, with no model
 call. It holds commits since the thread's last-seen SHA, uncommitted files, and
-the newest progress notes (files with the `progress` role). It goes into the
+the newest progress notes (files with the `progress` role). A book gets a few
+lines however long it is (`agent/study.ts`): title, author, chapter and section
+counts, where the learner last read, a summary of their tags, and a pointer to
+`book_toc` for the outline. It goes into the
 system prompt and stays small: messages and stats, no diffs.
+
+**Reading context:** a turn from the Reader's side chat carries `reading`
+(`{bookId, chapter, section?, block?}`: the section open and the paragraph a
+link landed on or last at the top of the screen). The agent gets a
+"[Currently reading in the Reader…]" header with the book, chapter, section
+ref and paragraph ref ahead of the message; the thread stores only what was
+typed. `sources()` also names each book's title, chapter count and last read
+section.
 
 **Continuity:** threads and messages are stored by Corvus. A provider's own
 session id is kept on the thread as a resume hint only. Past chats are not

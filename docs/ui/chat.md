@@ -67,9 +67,25 @@ icon, title, "Take quiz" or "Study"), and it appears at the top of the
 
 ## Empty chat
 
-An empty chat shows a heading and four suggested prompts as plain chips
-("Where am I?", "What did I do this week?", "Review my latest code", "Quiz me
-on this week's work"). With no sources yet, the chips give way to one line
+An empty chat shows a heading and four suggested prompts as plain chips, chosen
+from what the notebook holds (`features/chat/empty.logic.ts`):
+
+- **A repository or folder:** "Ask about your repo, notes, or latest work."
+  with "Where am I?", "What did I do this week?", "Review my latest code" and
+  "Quiz me on this week's work".
+- **Books (and uploads), no repository:** "Ask about your book, your tagged
+  passages, or ask for an explorer." with "Walk me through Chapter 1", "Quiz me
+  on what I've read so far", "Review my tagged passages" (once anything is
+  tagged; before that, "Where did I leave off?") and "Build an interactive
+  explorer for a hard concept". No code wording.
+- **Uploads only:** "Ask about your documents." with summary, explanation,
+  quiz and flashcard prompts.
+- **A repository and a book:** the repository's first two prompts, then the
+  book's quiz, then tagged passages or latest code.
+- **Beside the Reader:** "Ask about what you're reading." with prompts about
+  the open section.
+
+With no sources yet, the chips give way to one line
 linking to Sources; with no agent CLI installed they are hidden, and the
 composer says why.
 

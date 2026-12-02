@@ -11,27 +11,11 @@ book or document into a notebook, get a clean Markdown book quickly, read it
 with a live chat beside you, tag and annotate paragraphs, and pin agent-built
 explorers and answers directly back onto the book.
 
-### Milestone 17: Book-native agent context, navigation, and study flows
-
-Working plan: [m17-book-native-agent/plan.md](m17-book-native-agent/plan.md)
-
-Make the chat agent feel like a tutor reading the exact same book beside you:
-clean TOC navigation, visibility into your tags/notes and reading position,
-source-aware empty states and prompts, and cleaner FTS indexing.
-
-- [ ] Agent tools: `book_toc(source, chapter?)` and
-      `list_annotations(source?, tag?, chapter?)`
-- [ ] Turn context: pass active Reader location (book, chapter, section,
-      attached block/quote) and trim `bookDigest` for large books
-- [ ] Source-aware UX: adapt `ChatEmpty` prompts and `AGENT_INSTRUCTIONS` to
-      the notebook's actual source mix (books, uploaded files, git repos)
-- [ ] Index hygiene: exclude generated `## Contents` link lists from FTS5
-      chunks so search lands on prose
-- [ ] Done test checked
+Milestones 14–17 delivered it; no milestone is open now.
 
 ---
 
-## Shipped foundation (Milestones 0–16)
+## Shipped foundation (Milestones 0–17)
 
 - **Core platform (M0–M5, M8):** Node + SQLite (`node:sqlite` + FTS5 trigram)
   server, local git/folder/uploaded-file sources, incremental chokidar
@@ -58,3 +42,10 @@ source-aware empty states and prompts, and cleaner FTS indexing.
   (Ask, Tag, Explore, PDF page), passages as chips in the composer, tags and
   notes on blocks with quoted words lit, and reading progress kept in SQLite
   so every device resumes in the same place.
+- **Book-native agent (M17):** `book_toc` and `list_annotations` tools, a
+  few-line book digest with where the learner last read and what they tagged,
+  the Reader's place sent with side-chat turns, prompts and instructions that
+  fit the notebook's mix of books, documents and repositories, and contents
+  lists kept out of search. Checked live with Grok on _System Programming in
+  Linux_: it named the open section unprompted, quizzed the three `confused`
+  paragraphs through `list_annotations`, and built and pinned an explorer.
