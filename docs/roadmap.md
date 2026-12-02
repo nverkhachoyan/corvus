@@ -120,7 +120,8 @@ useful for studying; the off-book prompt says it isn't in the sources.
 
 ### Milestone 12: Books from PDFs
 
-Decision in [ADR-0016](adrs/0016-books-from-pdfs.md); research in
+Decision in [ADR-0016](adrs/0016-books-from-pdfs.md); working plan in
+[plans/m12-books-from-pdfs.md](plans/m12-books-from-pdfs.md); research in
 [research/pdf-ingestion.md](research/pdf-ingestion.md). A PDF goes in, and a
 book in the ADR-0013 layout comes out, with no corrections written for that
 book. A Python extractor on permissively licensed parts applies rules worked

@@ -1,0 +1,104 @@
+# Milestone 12 working plan: books from PDFs
+
+Delete this file when the milestone is done ([AGENTS.md](../../AGENTS.md)).
+Decision: [ADR-0016](../adrs/0016-books-from-pdfs.md); research:
+[research/pdf-ingestion.md](../research/pdf-ingestion.md). The prototype
+(`~/Projects/corvus-pdf-research/`) is ported, not copied.
+
+Every run writes to a scratch dir or a copy of the data dir, never `data/`.
+The study repo is only read.
+
+## 1. Done-test diff
+
+- [ ] `tools/pdf-extract/` project skeleton: Python 3.12, `pyproject.toml`,
+      `uv.lock`, pytest
+- [ ] `donetest.py`: candidate (book folder or chapter Markdown) against
+      `sysprog-book`'s `ch06`, markers, Contents and editorial lines
+      stripped; scores each bar of the done test, lists every other
+      difference and whether a flag covers it
+- [ ] Tests for the scorer's parts
+
+Exit: `sysprog-book` against itself passes every bar; the research's
+`heron-generic` output scores as the research says (104/112 code).
+
+## 2. Extractor core
+
+- [ ] Glyphs from pypdfium2 as spans (font, size, flags, bbox, origin)
+- [ ] Heron ONNX layout: render, run, threshold, overlap clean-up, sort
+- [ ] Rules ported: code font, heading styles, body edge, hyphen
+      vocabulary, mono headers to text, mostly-code tables to code
+- [ ] Markdown: prose with emphasis and inline code, code blocks, lists,
+      headings with anchors, page markers, front matter with a source note
+- [ ] Writes `chapters/NN-<slug>.md`, `assets/chNN/`, `extract.json`
+
+Exit: ch06 through the extractor scores near the research's Heron run on
+the done-test diff.
+
+## 3. Rules
+
+- [ ] Merge layout boxes that share a baseline
+- [ ] Page numbers: `/PageLabels`, else footer numbers fitted to pages
+- [ ] Chapters from the outline; `--pages` overrides
+- [ ] Caption-led figure crops (vector figures too)
+- [ ] Tables from glyph columns inside table boxes; inline code in cells
+- [ ] Code language tags; callout markers as one line after the block
+
+Exit: on the done-test diff, sections, headings, tables, figures and words
+meet their bars; code at least 108/112.
+
+## 4. Checks and flags
+
+- [ ] Glyph accounting per page against `extract.json`'s exclusions
+- [ ] Second code extraction (words rebuilt by pitch) against each block
+- [ ] Captions and figures; heading consistency (one style, one level; no
+      skipped level); page order; code-font spans outside code; table rows
+- [ ] `flags.json` (block text, page, line, reason) and a PNG of each
+      flagged page
+
+Exit: every inexact code block and every other difference in the diff is
+flagged or explained.
+
+## 5. Server and CLI
+
+- [ ] `sources/books.ts` owns `<data dir>/ingest/<job>/`
+- [ ] `corvus book extract <file.pdf> [--pages a-b] [--book <id>]`:
+      execFile `uv run`, prints the job folder and flag count
+- [ ] `book add` from a job: flags kept (DB rows, page images in the book),
+      `origin: {kind: pdf, file, sha256}`, the PDF in `original/`
+- [ ] Migration: `book_flags`, `book_overrides`, `book_edits`
+- [ ] Tests
+
+Exit: on a data-dir copy, extract and add `sysprog-pdf`; the done-test diff
+passes on the book.
+
+## 6. Web: fixing flags
+
+- [ ] API: list a chapter's flags, the page image, accept, save an override
+- [ ] Overrides applied as `--replace` applies a chapter (ids kept, asides
+      re-pinned), replayed by `book add --replace`
+- [ ] Reader: flagged blocks marked; fix view with the page image beside the
+      text, the agent's diff, edit / ask the agent / accept
+- [ ] Logic tests and browser tests
+
+Exit: on the copy server, a flagged block fixed in the Reader keeps its id
+and aside through a re-extract and `--replace`.
+
+## 7. Agent pass
+
+- [ ] Image input for harness providers (Claude Code first)
+- [ ] Provider setting for the pass: none (default), a provider, flagged
+      pages or the whole book
+- [ ] Wording check (`llm_eval.py` ported) with its own tests
+- [ ] Figure boxes cropped from the PDF
+- [ ] Accepted edits recorded and replayed on re-extract; refused edits
+      listed
+- [ ] Ask the agent from the fix view
+
+Exit: the done-test diff with the pass on scores no lower, and every refused
+edit is listed.
+
+## 8. Held-out PDF, docs, done test
+
+- [ ] A held-out PDF (from the author) through extract, add and fixing
+- [ ] `docs/design.md`, `docs/vision.md`, AGENTS.md, parking lot
+- [ ] Done test checked; this plan deleted
