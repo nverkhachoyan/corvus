@@ -23,12 +23,15 @@ Instructions for coding agents and contributors. They apply to the whole repo.
   exceptions are `apps/server/src/sources/uploads.ts` and
   `apps/server/src/sources/books.ts`, which create and remove Corvus's own
   copies of uploaded files and its books under the data dir (ADR-0006,
-  ADR-0013).
+  ADR-0013). `sources/books.ts` is also the only writer of PDF ingest jobs
+  under `<data dir>/ingest/` (ADR-0016).
 - Outside `apps/server/src/sources/`, address content by ref
   (`source:path#Lx-y`), never by absolute path.
 - Run git with `execFile` and argument arrays, never a shell string.
 - No new workspace package, framework or dependency without a reason the
   current milestone needs. Add a dependency to the narrowest workspace.
+- Python only in `tools/pdf-extract/` (the PDF extractor, a uv project). The
+  server runs it with `execFile` and reads its JSON; nothing imports it.
 - Strict TypeScript: no `any`, no unsafe casts. Node runs `.ts` directly, so
   use erasable syntax only (no enums or parameter properties) and import with
   `.ts` extensions.
@@ -47,6 +50,7 @@ Instructions for coding agents and contributors. They apply to the whole repo.
 ```sh
 pnpm check      # must pass before a commit
 pnpm dev
+cd tools/pdf-extract && uv run pytest   # the extractor's tests
 ```
 
 ## Commits

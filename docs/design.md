@@ -1,7 +1,7 @@
 # Design
 
 How Corvus is built today: v1 plus what came after it (more harness
-providers, uploaded files, books and asides). Scope lives in [vision.md](vision.md).
+providers, uploaded files, books and asides, books from PDFs). Scope lives in [vision.md](vision.md).
 Changing a decision recorded in an [ADR](adrs/) requires a new ADR.
 
 ## Shape
@@ -17,34 +17,37 @@ One Node process on the machine that holds the study repo. It binds to
                        │        generators          index (FTS5)      │
                        │            │                 │               │
                        │            └──────▶ store ◀──┘               │
-                       └── data/corvus.db, data/uploads/, data/books/  ┘
-                                     │
-                       agent CLIs, reaching the tools via `corvus mcp`
+                       └── data/corvus.db, uploads/, books/, ingest/ ┘
+                                     │               │
+                       agent CLIs, reaching the  tools/pdf-extract (Python,
+                       tools via `corvus mcp`    run with uv via execFile)
 ```
 
 No queue, no worker process, no separate packages until a second consumer exists.
 
 ## Modules (`apps/server/src/`)
 
-| Module         | Owns                                                                       |
-| -------------- | -------------------------------------------------------------------------- |
-| `sources/`     | `Source` interface, git, folder, file and book sources, refs, path safety  |
-| `store/`       | SQLite connection, migrations                                              |
-| `notebooks.ts` | notebooks: create, rename, delete with everything in them (ADR-0010)       |
-| `registry.ts`  | registering, loading and removing sources                                  |
-| `index/`       | chunking, FTS5 indexing, incremental re-index, search                      |
-| `watch/`       | chokidar watchers that re-index changed paths                              |
-| `agent/`       | system prompt, workspace digest, tool definitions                          |
-| `generators/`  | quiz and flashcard schemas, citation checks, provenance                    |
-| `providers/`   | harness adapters (Claude Code, Codex, Gemini, Grok), detection, models     |
-| `chat/`        | threads, titles, running a turn through a provider                         |
-| `mcp/`         | `corvus mcp`, the stdio MCP server over the tools                          |
-| `books.ts`     | `corvus book add`: splitting a chapter into a book, keeping ids (ADR-0013) |
-| `asides.ts`    | `corvus aside add\|list\|remove`: checking, storing, staleness (ADR-0013)  |
-| `explorers.ts` | built explorers: static checks, storage, render reports (ADR-0015)         |
-| `evals/`       | `corvus eval`, the eval runner                                             |
-| `http/`        | routes, SSE streaming, serving the web build                               |
-| `cli.ts`       | the `corvus` command                                                       |
+| Module          | Owns                                                                       |
+| --------------- | -------------------------------------------------------------------------- |
+| `sources/`      | `Source` interface, git, folder, file and book sources, refs, path safety  |
+| `store/`        | SQLite connection, migrations                                              |
+| `notebooks.ts`  | notebooks: create, rename, delete with everything in them (ADR-0010)       |
+| `registry.ts`   | registering, loading and removing sources                                  |
+| `index/`        | chunking, FTS5 indexing, incremental re-index, search                      |
+| `watch/`        | chokidar watchers that re-index changed paths                              |
+| `agent/`        | system prompt, workspace digest, tool definitions                          |
+| `generators/`   | quiz and flashcard schemas, citation checks, provenance                    |
+| `providers/`    | harness adapters (Claude Code, Codex, Gemini, Grok), detection, models     |
+| `chat/`         | threads, titles, running a turn through a provider                         |
+| `mcp/`          | `corvus mcp`, the stdio MCP server over the tools                          |
+| `books.ts`      | `corvus book add`: splitting a chapter into a book, keeping ids (ADR-0013) |
+| `book-flags.ts` | a PDF book's flags, a person's fixes (overrides), agent edits (ADR-0016)   |
+| `book-agent.ts` | the agent pass over a PDF extraction, asking it about one block (ADR-0016) |
+| `asides.ts`     | `corvus aside add\|list\|remove`: checking, storing, staleness (ADR-0013)  |
+| `explorers.ts`  | built explorers: static checks, storage, render reports (ADR-0015)         |
+| `evals/`        | `corvus eval`, the eval runner                                             |
+| `http/`         | routes, SSE streaming, serving the web build                               |
+| `cli.ts`        | the `corvus` command                                                       |
 
 Dependencies point one way: `sources` and `store` know nothing about the agent,
 and `http` and `cli.ts` sit on top of everything else.
@@ -103,6 +106,14 @@ interface Source {
   only code that writes there, a whole book at a time (staged, then renamed
   into place). A ref ending `#b<id>` names a block: tools, the file viewer and
   citation checks resolve it to the lines it holds now.
+- **Books from PDFs** ([ADR-0016](adrs/0016-books-from-pdfs.md)):
+  `corvus book extract <file.pdf> [--pages a-b] [--chapter NN]` copies the
+  PDF into a job folder, `data/ingest/<job>/`, and runs the extractor there
+  (see [Books from PDFs](#books-from-pdfs)). `sources/books.ts` is the only
+  code that writes a job. `book add <id> --job <job> --chapter NN` adds a
+  chapter from it like any transcription, keeps the PDF in `original/` with
+  `origin: {kind: pdf, file, sha256}`, and stores the job's flags with their
+  page images in `flags/chNN/`.
 - **Asides** ([ADR-0013](adrs/0013-books-and-asides.md)) are Corvus's
   additions to a book, rows in the `asides` table, never files in the book.
   Each hangs from one block with a scope (paragraph, section or chapter), a
@@ -141,6 +152,53 @@ interface Source {
   `progress`), so search can tell book text from your own code. They're
   stored in SQLite (a book's are fixed);
   a manifest file inside the study repo is a parking-lot idea.
+
+## Books from PDFs
+
+[ADR-0016](adrs/0016-books-from-pdfs.md). Python is used only for the
+extractor, `tools/pdf-extract/`, a uv project on permissively licensed parts:
+pypdfium2 for glyphs and fonts, Heron (ONNX) for layout. The server runs it
+with `execFile`, `uv run --project tools/pdf-extract pdf-extract …`, or
+whatever `CORVUS_PDF_EXTRACT` names; it never imports Python.
+
+- **`extract`** writes a transcription folder (`chapters/`, `assets/`),
+  `extract.json`, and `flags.json`: every check that failed, with its
+  chapter, PDF page, block line and reason, and a 150 dpi image of each
+  flagged page under `flags/`. Rules work from the PDF itself: the code font,
+  one heading level per style, the body's edges, the PDF's own hyphenated
+  words, page numbers, caption-led figure crops, chapters from the outline.
+  Checks are the second opinion: glyph accounting per page, a second code
+  extraction on the font's grid, captions and figures, heading levels, page
+  order, code font in prose, table row widths, unsure line-end hyphens.
+- **The agent pass** (`book extract --agent <provider>[:<model>]
+  [--agent-pages flagged|all] [--book <id>]`) is off unless asked for. A
+  provider with `complete()` (Claude Code; a one-shot request with page
+  images) gets each page's image, the chapter's outline, the checks' notes
+  and the page's Markdown, and returns Markdown. `pdf-extract agent-check`
+  decides each page with the wording check (`wording.py`): layout may
+  change, wording may not; characters that can be markup move only toward
+  the PDF's count; a `FIGURE: x0 y0 x1 y1` box may take the words inside it
+  and is cropped from the PDF; a code line keeps its inner spacing unless
+  its page's code grid was flagged. Accepted pages go into the job and close
+  their flags, except line-end hyphens, which the agent can't settle either.
+  Every edit is recorded in the job's `edits.json`, and `book add` keeps
+  them in `book_edits`; `book edits <id> [--refused]` lists them.
+- **Replay on re-extraction:** `book add --replace` from a new job first
+  replays recorded accepted edits on pages whose extracted text is the same,
+  then a person's fixes (`book_overrides`) where their old text still
+  stands; a fix made on the extractor's text wins over the agent's edit of
+  its page. `--book <id>` on `book extract` skips the agent for pages either
+  covers. Flags move with the lines; a closed flag stays closed while its
+  kind and block hash match.
+- **Fixing in the Reader:** a flagged block shows one quiet line, "Check
+  against page N of the PDF". It opens the fix view: the page image beside
+  the block's Markdown, with the agent's edit of the page and the draft's
+  changes as line diffs. The person edits the block or asks the agent to
+  redo it (`POST …/blocks/:block/ask`: the server checks the page with the
+  new block in it, `pdf-extract wording-check`, and returns a proposal), then
+  saves the fix (`POST …/blocks/:block/fix`), which `overrideBlock` applies
+  as `--replace` does, so ids and asides stay; or accepts the block as it
+  is, which closes its flags.
 
 ## Index
 
@@ -344,6 +402,11 @@ provenance  artifact_id, source_id, path, version
 attempts    id, artifact_id, answers_json, score, created_at
 asides      id, notebook_id, book_id, block_id, scope, kind, title, body, cites_json,
             outside_json, explorer_json, created_at, created_by
+book_flags  id, book_id, chapter, block_id, block_hash, kind, reason, pdf_page, image,
+            status (open | accepted | fixed), created_at, resolved_at
+book_overrides  id, book_id, chapter, block_id, pdf_page, old_text, new_text, created_at
+book_edits  id, book_id, chapter, pdf_page, provider, model, status (accepted | refused),
+            reason, old_text, new_text, created_at
 explorers   id, notebook_id, thread_id, html_sha256, title, caption, html, cites_json,
             provenance_json, kit_version, replaces, state_json, report_json, model,
             created_at
@@ -379,7 +442,7 @@ the rail in place of the tree, and a right panel holds the **Library**. See
     hooks per resource (`notebooks.ts`, `status.ts`, `threads.ts`, `artifacts.ts`, `files.ts`,
     `search.ts`, `sources.ts`, `books.ts`).
   - `state/` — small zustand stores for UI state (`layout.ts`, `dialogs.ts`,
-    `confirm.ts`, `draft.ts`, `asides.ts`) and `route.ts`, the typed adapter over the router.
+    `confirm.ts`, `draft.ts`, `asides.ts`, `flags.ts`) and `route.ts`, the typed adapter over the router.
   - `features/` — one folder per domain (`home/`, `chat/`, `threads/`, `files/`,
     `library/`, `review/`, `reader/`, `explorers/`, `sources/`, `palette/`), each holding its
     components, hooks, co-located CSS, and pure `*.logic.ts` modules.

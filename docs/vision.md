@@ -59,8 +59,8 @@ In scope:
 
 ## Non-goals for v1
 
-- PDFs, URLs, audio or video sources. (PDF ingestion is a known quantity;
-  it isn't what v1 needs to prove.)
+- URLs, audio or video sources. (PDFs came after v1: ADR-0016 turns one
+  into a book, with no OCR and no model-written words.)
 - Podcasts and TTS (planned for after v1).
 - Accounts or multiple users. Access is over an SSH tunnel or Tailscale.
 - Writing to sources, or making code edits. (Corvus does keep its own copies

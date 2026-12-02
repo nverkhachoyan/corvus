@@ -118,5 +118,5 @@ wins over the agent's edit of its page.
 ## 8. Held-out PDF, docs, done test
 
 - [ ] A held-out PDF (from the author) through extract, add and fixing
-- [ ] `docs/design.md`, `docs/vision.md`, AGENTS.md, parking lot
+- [x] `docs/design.md`, `docs/vision.md`, AGENTS.md, parking lot
 - [ ] Done test checked; this plan deleted
