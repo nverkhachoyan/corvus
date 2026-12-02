@@ -17,6 +17,10 @@ ideas at the bottom of the right section with one line on why they matter.
   section (ADR-0017). An agent could pick split points between paragraphs,
   with plain labels kept in `book.yaml` ("Chapter I · 1 of 4", or the first
   words), adding no words to the text.
+- **Join a block to the one before from the fix view:** a PDF that breaks a
+  paragraph in the wrong place leaves two blocks; a fix edits one, so it
+  can't join them (the held-out PDF's two dash flags were accepted as
+  printed).
 - **The agent proposes asides:** a `propose_aside` tool, Keep or Dismiss
   under the paragraph, and a question asked about a paragraph saved on its
   block for search. ADR-0013 writes asides by hand until then.

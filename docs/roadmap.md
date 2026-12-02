@@ -120,8 +120,8 @@ useful for studying; the off-book prompt says it isn't in the sources.
 
 ### Milestone 12: Books from PDFs
 
-Decision in [ADR-0016](adrs/0016-books-from-pdfs.md); working plan in
-[plans/m12-books-from-pdfs.md](plans/m12-books-from-pdfs.md); research in
+Decisions in [ADR-0016](adrs/0016-books-from-pdfs.md) and
+[ADR-0017](adrs/0017-chapters-without-sections.md); research in
 [research/pdf-ingestion.md](research/pdf-ingestion.md). A PDF goes in, and a
 book in the ADR-0013 layout comes out, with no corrections written for that
 book. A Python extractor on permissively licensed parts applies rules worked
@@ -175,11 +175,16 @@ recorded.
       agent's diff; fix by editing, asking the agent or accepting; fixes saved
       as overrides, applied with block ids kept and replayed on re-extract
 - [x] Done-test diff script against `sysprog-book`
-- [ ] Held-out PDF through extract, add and fixing its flags
+- [x] Held-out PDF through extract, add and fixing its flags: Kafka's _The
+      Metamorphosis_ (InfoBooks), 84 pages in 3 chapters, extracted in 23 s
+      and added in 0.7 s with 2 flags, both settled with "It's right" in a
+      tap each. It needed chapters without sections
+      ([ADR-0017](adrs/0017-chapters-without-sections.md)) and an escaped
+      dash at a paragraph's start
 - [x] Tests, `docs/design.md`, `docs/vision.md` (the PDF non-goal),
       AGENTS.md (Python's scope, the `ingest/` writer), parking-lot entry
       removed
-- [ ] Done test checked
+- [x] Done test checked
 
 ## Built without a milestone
 
