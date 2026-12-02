@@ -7,11 +7,11 @@ import { describe, expect, it } from 'vitest'
 import { migrate, openDb, openMemoryDb } from './index.ts'
 
 describe('store', () => {
-  it('fresh migrate sets user_version to 17', () => {
+  it('fresh migrate sets user_version to 18', () => {
     const db = new DatabaseSync(':memory:')
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(17)
+    expect(row.user_version).toBe(18)
     db.close()
   })
 
@@ -20,7 +20,7 @@ describe('store', () => {
     migrate(db)
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(17)
+    expect(row.user_version).toBe(18)
     db.close()
   })
 
@@ -191,6 +191,30 @@ describe('store', () => {
     }
   })
 
+  it('0018 adds the settings table and an unset notebook default, keeping notebooks', () => {
+    const oldDir = mkdtempSync(join(tmpdir(), 'corvus-migrations-'))
+    try {
+      const realDir = new URL('./migrations/', import.meta.url)
+      for (let n = 1; n <= 17; n++) {
+        const name = readdirSync(realDir).find((f) => f.startsWith(String(n).padStart(4, '0')))
+        if (name) copyFileSync(new URL(name, realDir), join(oldDir, name))
+      }
+      const db = new DatabaseSync(':memory:')
+      migrate(db, pathToFileURL(`${oldDir}/`))
+      db.prepare("INSERT INTO notebooks (id, name, created_at) VALUES ('os', 'OS', 't0')").run()
+
+      migrate(db)
+      expect(db.prepare('SELECT id, default_model_json FROM notebooks ORDER BY id').all()).toEqual([
+        { id: 'default', default_model_json: null },
+        { id: 'os', default_model_json: null },
+      ])
+      expect(db.prepare('SELECT COUNT(*) AS n FROM settings').get()).toEqual({ n: 0 })
+      db.close()
+    } finally {
+      rmSync(oldDir, { recursive: true, force: true })
+    }
+  })
+
   it('openDb on a temp dir creates corvus.db', () => {
     const tempDir = mkdtempSync(join(tmpdir(), 'corvus-test-'))
     try {
@@ -199,7 +223,7 @@ describe('store', () => {
       expect(existsSync(dbPath)).toBe(true)
 
       const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-      expect(row.user_version).toBe(17)
+      expect(row.user_version).toBe(18)
 
       const journalMode = db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
       expect(journalMode.journal_mode.toLowerCase()).toBe('wal')

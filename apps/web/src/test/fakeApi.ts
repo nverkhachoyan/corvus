@@ -26,6 +26,7 @@ import type {
   ReadingProgressDto,
   SaveProgressRequest,
   SearchHitDto,
+  SettingsDto,
   SourceDto,
   StatusDto,
   SubmitAttemptRequest,
@@ -35,6 +36,7 @@ import type {
   TurnStreamEvent,
   UpdateAnnotationRequest,
   UpdateNotebookRequest,
+  UpdateSettingsRequest,
   UpdateThreadRequest,
   UploadSourceRequest,
 } from '@corvus/shared'
@@ -44,6 +46,7 @@ import type {
   IngestExtractRequest,
   IngestJobDto,
 } from '@corvus/shared/ingest'
+import { type ModelChoice, resolveModelChoice } from '@corvus/shared/models'
 
 export type RecordedCall = {
   method: string
@@ -196,6 +199,7 @@ export function makeNotebook(overrides: Partial<NotebookDto> = {}): NotebookDto 
     chats: 0,
     artifacts: 0,
     updatedAt: '2026-11-28T09:05:00.000Z',
+    defaultModel: null,
     ...overrides,
   }
 }
@@ -408,6 +412,8 @@ export function makeIngestJob(overrides: Partial<IngestJobDto> = {}): IngestJobD
 export type FakeApiOptions = {
   /** Defaults to one `default` notebook; every notebook serves the same sources and chats. */
   notebooks?: NotebookDto[]
+  /** The global default model (M19); none by default. */
+  globalDefault?: ModelChoice | null
   sources?: SourceDto[]
   providers?: ProviderDto[]
   threads?: ThreadDto[]
@@ -442,6 +448,7 @@ export type FakeApiOptions = {
 
 export type FakeApi = {
   notebooks: NotebookDto[]
+  globalDefault: ModelChoice | null
   sources: SourceDto[]
   providers: ProviderDto[]
   threads: ThreadDto[]
@@ -492,6 +499,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
 
   const api: FakeApi = {
     notebooks,
+    globalDefault: options.globalDefault ?? null,
     sources,
     providers,
     threads,
@@ -647,9 +655,14 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       if (rest === undefined) {
         if (method === 'PATCH') {
           const req = (body ?? {}) as UpdateNotebookRequest
-          const renamed = { ...(state.notebooks[index] ?? makeNotebook()), name: req.name.trim() }
-          state.notebooks[index] = renamed
-          return jsonResponse(renamed)
+          const current = state.notebooks[index] ?? makeNotebook()
+          const updated = {
+            ...current,
+            name: req.name?.trim() ?? current.name,
+            defaultModel: req.defaultModel === undefined ? current.defaultModel : req.defaultModel,
+          }
+          state.notebooks[index] = updated
+          return jsonResponse(updated)
         }
         if (method === 'DELETE') {
           state.notebooks.splice(index, 1)
@@ -884,7 +897,31 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     }
 
     if (method === 'GET' && pathname === '/api/status') {
-      const dto: StatusDto = { sources: state.sources, providers: state.providers }
+      const own = state.notebooks.find((nb) => nb.id === nestedNotebook)?.defaultModel ?? null
+      const dto: StatusDto = {
+        sources: state.sources,
+        providers: state.providers,
+        defaultModel: resolveModelChoice(
+          [
+            own ? { level: 'notebook', choice: own } : null,
+            state.globalDefault ? { level: 'global', choice: state.globalDefault } : null,
+          ],
+          state.providers,
+        ),
+      }
+      return jsonResponse(dto)
+    }
+
+    if (pathname === '/api/settings' && (method === 'GET' || method === 'PUT')) {
+      if (method === 'PUT') state.globalDefault = (body as UpdateSettingsRequest).defaultModel
+      const global = state.globalDefault
+      const dto: SettingsDto = {
+        defaultModel: global,
+        resolved: resolveModelChoice(
+          [global ? { level: 'global', choice: global } : null],
+          state.providers,
+        ),
+      }
       return jsonResponse(dto)
     }
 

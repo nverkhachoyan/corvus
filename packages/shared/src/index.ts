@@ -3,6 +3,8 @@
  * `import type`, so nothing here exists at runtime.
  */
 
+import type { ModelChoice, ResolvedModel } from './models.ts'
+
 /** What a file is to the learner. A book's files are reference (ADR-0013). */
 export type Role = 'reference' | 'work' | 'progress'
 
@@ -55,13 +57,25 @@ export type NotebookDto = {
   artifacts: number
   /** Newest message, chat, quiz or deck in it; createdAt when it has none. */
   updatedAt: string
+  /** The notebook's own default model (M19); null inherits the global default. */
+  defaultModel: ModelChoice | null
 }
 
 /** POST /api/notebooks. Without an id, one is made from the name. */
 export type CreateNotebookRequest = { name: string; id?: string }
 
 /** PATCH /api/notebooks/:id */
-export type UpdateNotebookRequest = { name: string }
+export type UpdateNotebookRequest = { name?: string; defaultModel?: ModelChoice | null }
+
+/** GET and PUT /api/settings (M19). A PUT sends `defaultModel` only. */
+export type SettingsDto = {
+  /** The global default model; null is the first installed provider. */
+  defaultModel: ModelChoice | null
+  /** The global default as it resolves against what is installed now. */
+  resolved: ResolvedModel | null
+}
+
+export type UpdateSettingsRequest = { defaultModel: ModelChoice | null }
 
 export type SourceDto = {
   id: string
@@ -278,6 +292,8 @@ export type BlockAnswerDto = {
 export type StatusDto = {
   sources: SourceDto[]
   providers: ProviderDto[]
+  /** What a new chat in this notebook starts on: notebook default → global → first installed. */
+  defaultModel: ResolvedModel | null
 }
 
 export type ProviderDto = {

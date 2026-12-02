@@ -29,6 +29,7 @@ import type {
   ReadingProgressDto,
   Role,
   SearchHitDto,
+  SettingsDto,
   SourceDto,
   StatusDto,
   TagCountDto,
@@ -37,6 +38,7 @@ import type {
   TurnRequest,
   TurnStreamEvent,
   UpdateNotebookRequest,
+  UpdateSettingsRequest,
   UpdateThreadRequest,
   UploadSourceRequest,
 } from '@corvus/shared'
@@ -104,6 +106,15 @@ import {
   loadSource,
   removeSource,
 } from '../registry.ts'
+import {
+  getGlobalDefault,
+  getNotebookDefault,
+  ModelChoiceSchema,
+  resolveGlobalDefault,
+  resolveNotebookDefault,
+  setGlobalDefault,
+  setNotebookDefault,
+} from '../settings.ts'
 import {
   BOOK_ROLES,
   type ExtractorCommand,
@@ -251,6 +262,7 @@ export function createApp(deps: AppDependencies): Hono {
       chats: count('SELECT COUNT(*) AS count FROM threads WHERE notebook_id = ?'),
       artifacts: count('SELECT COUNT(*) AS count FROM artifacts WHERE notebook_id = ?'),
       updatedAt: at ?? notebook.createdAt,
+      defaultModel: getNotebookDefault(deps.db, notebook.id),
     }
   }
 
@@ -420,9 +432,19 @@ export function createApp(deps: AppDependencies): Hono {
     }
   })
 
-  const UpdateNotebookSchema = z.object({
-    name: z.string().trim().min(1, 'A notebook needs a name').max(80, 'Name is too long'),
-  })
+  const UpdateNotebookSchema = z
+    .object({
+      name: z
+        .string()
+        .trim()
+        .min(1, 'A notebook needs a name')
+        .max(80, 'Name is too long')
+        .optional(),
+      defaultModel: ModelChoiceSchema.nullable().optional(),
+    })
+    .refine((b) => b.name !== undefined || b.defaultModel !== undefined, {
+      message: 'Expected a name or a defaultModel',
+    })
 
   app.patch('/api/notebooks/:notebookId', async (c) => {
     if (!routeNotebook(c)) return unknownNotebook(c)
@@ -437,8 +459,11 @@ export function createApp(deps: AppDependencies): Hono {
       return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request body' }, 400)
     }
     const reqData: UpdateNotebookRequest = parsed.data
-    const renamed = renameNotebook(deps.db, c.req.param('notebookId'), reqData.name)
-    return renamed ? c.json(buildNotebookDto(renamed)) : unknownNotebook(c)
+    const id = c.req.param('notebookId')
+    if (reqData.defaultModel !== undefined) setNotebookDefault(deps.db, id, reqData.defaultModel)
+    const updated =
+      reqData.name !== undefined ? renameNotebook(deps.db, id, reqData.name) : routeNotebook(c)
+    return updated ? c.json(buildNotebookDto(updated)) : unknownNotebook(c)
   })
 
   app.delete('/api/notebooks/:notebookId', async (c) => {
@@ -484,8 +509,34 @@ export function createApp(deps: AppDependencies): Hono {
     const status: StatusDto = {
       sources: sourceDtos,
       providers,
+      defaultModel: resolveNotebookDefault(deps.db, notebook.id, providers),
     }
     return c.json(status)
+  })
+
+  // GET and PUT /api/settings: the global default model (M19)
+  async function buildSettingsDto(): Promise<SettingsDto> {
+    return {
+      defaultModel: getGlobalDefault(deps.db),
+      resolved: resolveGlobalDefault(deps.db, await getDetectedProviders()),
+    }
+  }
+
+  app.get('/api/settings', async (c) => c.json(await buildSettingsDto()))
+
+  const UpdateSettingsSchema = z.object({ defaultModel: ModelChoiceSchema.nullable() })
+
+  app.put('/api/settings', async (c) => {
+    const parsed = UpdateSettingsSchema.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) {
+      return c.json(
+        { error: 'Expected {"defaultModel": {provider, model, effort, fastMode} | null}' },
+        400,
+      )
+    }
+    const reqData: UpdateSettingsRequest = parsed.data
+    setGlobalDefault(deps.db, reqData.defaultModel)
+    return c.json(await buildSettingsDto())
   })
 
   // 2. GET /api/providers
@@ -1012,16 +1063,27 @@ export function createApp(deps: AppDependencies): Hono {
       return c.json({ error: 'Expected {"provider"?: "...", "model"?: "..."}' }, 400)
     const seeing = deps.providers.filter((p) => p.complete)
     let provider: ChatProvider | undefined
+    let model = body.data.model
     if (body.data.provider) {
       provider = seeing.find((p) => p.id === body.data.provider)
       if (!provider) {
         return c.json({ error: `Provider '${body.data.provider}' can't take page images` }, 400)
       }
     } else {
-      try {
-        provider = await pickProvider(seeing)
-      } catch {
-        return c.json({ error: 'No provider that takes page images is available' }, 400)
+      // The notebook's default when it takes images (M19), else the first that does.
+      const choice = resolveNotebookDefault(
+        deps.db,
+        notebook.id,
+        await getDetectedProviders(),
+      )?.choice
+      provider = seeing.find((p) => p.id === choice?.provider)
+      if (provider) model ??= choice?.model
+      else {
+        try {
+          provider = await pickProvider(seeing)
+        } catch {
+          return c.json({ error: 'No provider that takes page images is available' }, 400)
+        }
       }
     }
     try {
@@ -1029,7 +1091,7 @@ export function createApp(deps: AppDependencies): Hono {
         bookId: id,
         blockId: c.req.param('block'),
         provider,
-        model: body.data.model && body.data.model !== 'default' ? body.data.model : undefined,
+        model: model && model !== 'default' ? model : undefined,
       })
       const dto: BlockAnswerDto = {
         ok: answer.ok,
@@ -1363,7 +1425,12 @@ export function createApp(deps: AppDependencies): Hono {
       return c.json({ error: parseResult.error.issues[0]?.message ?? 'Invalid body' }, 400)
     }
 
-    const reqData: CreateThreadRequest = parseResult.data
+    let reqData: CreateThreadRequest = parseResult.data
+    if (!reqData.provider) {
+      // Without a provider, a new chat starts on the notebook's resolved default (M19).
+      const resolved = resolveNotebookDefault(deps.db, notebook.id, await getDetectedProviders())
+      if (resolved) reqData = { ...resolved.choice, ...reqData, provider: resolved.choice.provider }
+    }
     let chosenProvider: ChatProvider | undefined
     if (reqData.provider) {
       chosenProvider = deps.providers.find((p) => p.id === reqData.provider)
