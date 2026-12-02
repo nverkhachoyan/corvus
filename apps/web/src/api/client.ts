@@ -5,6 +5,8 @@ import type {
   ArtifactSummaryDto,
   AsideDto,
   AttemptDto,
+  BlockAnswerDto,
+  BlockAskRequest,
   BlockFixRequest,
   BookDto,
   BookFlagDto,
@@ -191,6 +193,22 @@ export function setBookFlagStatus(
       `/books/${encodeURIComponent(bookId)}/flags/${encodeURIComponent(flagId)}`,
     ),
     { method: 'POST', body: JSON.stringify({ status }) },
+  )
+}
+
+/** The agent redoes a block from its page image; a proposal under the wording check. */
+export function askBookBlock(
+  notebookId: string,
+  bookId: string,
+  block: string,
+  body: BlockAskRequest,
+): Promise<BlockAnswerDto> {
+  return requestJson(
+    inNotebook(
+      notebookId,
+      `/books/${encodeURIComponent(bookId)}/blocks/${encodeURIComponent(block)}/ask`,
+    ),
+    { method: 'POST', body: JSON.stringify(body) },
   )
 }
 

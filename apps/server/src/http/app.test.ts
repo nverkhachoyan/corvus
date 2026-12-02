@@ -25,6 +25,7 @@ import type {
   TurnStreamEvent,
 } from '@corvus/shared'
 import { afterEach, describe, expect, it } from 'vitest'
+import { saveEdits } from '../book-flags.ts'
 import { addBook, buildBook } from '../books.ts'
 import { addMessage, createThread, getMessages, getThread } from '../chat/threads.ts'
 import { saveGenerated } from '../generators/index.ts'
@@ -474,6 +475,27 @@ describe('HTTP API (app.ts)', () => {
     )
     expect(((await section.json()) as FileDto).text).toContain('Platters.')
     expect((await post(`blocks/${flags[0]?.block}/fix`, { text: '  ' })).status).toBe(400)
+
+    // The agent pass's edit of the page comes with its flags; asking needs a provider that sees.
+    expect(flags[0]?.agentEdit).toBeNull()
+    saveEdits(db, 'pdf-book', [
+      {
+        chapter: 'ch06',
+        pdfPage: 3,
+        provider: 'claude-code',
+        model: 'sonnet',
+        status: 'accepted',
+        reason: null,
+        oldText: 'a',
+        newText: 'b',
+        at: '2026-12-01T00:00:00.000Z',
+      },
+    ])
+    expect((await list())[0]?.agentEdit).toEqual({ model: 'sonnet', oldText: 'a', newText: 'b' })
+    const ask = await post(`blocks/${flags[0]?.block}/ask`, {})
+    expect(ask.status).toBe(400)
+    expect(await ask.json()).toEqual({ error: 'No provider that takes page images is available' })
+    expect((await post(`blocks/${flags[0]?.block}/ask`, { provider: 'codex' })).status).toBe(400)
     db.close()
   })
 

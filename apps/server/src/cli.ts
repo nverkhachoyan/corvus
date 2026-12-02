@@ -6,7 +6,8 @@ import type { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { addAsides, listAsides, parseAsideFile, removeAside } from './asides.ts'
-import { listBookFlags } from './book-flags.ts'
+import { agentPass, readJobEdits } from './book-agent.ts'
+import { listBookFlags, listEdits, listOverrides } from './book-flags.ts'
 import { addBook } from './books.ts'
 import { createThread, getThread, listThreads, updateThread } from './chat/threads.ts'
 import { runChatTurn } from './chat/turn.ts'
@@ -63,8 +64,10 @@ Commands:
   source list
   source remove <id>
   book extract <file.pdf> [--pages <a-b>] [--chapter <NN>] [--title <t>]
+               [--agent <provider>[:<model>]] [--agent-pages flagged|all] [--book <id>]
   book add <id> (<folder> | --job <job>) --chapter <NN> [--title <t>] [--author <a>] [--replace]
   book flags <id> [--chapter <chNN>] [--all]
+  book edits <id> [--chapter <chNN>] [--refused]
   aside add <book> <file.yaml>
   aside list <book> [--chapter <chNN>]
   aside remove <id>
@@ -1476,8 +1479,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 }
 
 const BOOK_USAGE = `Usage: corvus book extract <file.pdf> [--pages <a-b>] [--chapter <NN>] [--title <t>]
+              [--agent <provider>[:<model>]] [--agent-pages flagged|all] [--book <id>]
        corvus book add <id> (<folder> | --job <job>) --chapter <NN> [--title <t>] [--author <a>] [--replace]
-       corvus book flags <id> [--chapter <chNN>] [--all]`
+       corvus book flags <id> [--chapter <chNN>] [--all]
+       corvus book edits <id> [--chapter <chNN>] [--refused]`
 
 async function runBook(
   argv: string[],
@@ -1494,6 +1499,10 @@ async function runBook(
     job: { type: 'string' },
     pages: { type: 'string' },
     all: { type: 'boolean' },
+    agent: { type: 'string' },
+    'agent-pages': { type: 'string' },
+    book: { type: 'string' },
+    refused: { type: 'boolean' },
   } as const
   let parsed: ReturnType<typeof parseArgs<{ options: typeof options; allowPositionals: true }>>
   try {
@@ -1530,6 +1539,30 @@ async function runBook(
       for (const c of summary.chapters) {
         io.out(`  ${c.number}  ${c.title}: ${c.blocks} blocks, ${c.figures} figures`)
       }
+      if (values.agent) {
+        const [providerId = '', model] = values.agent.split(':')
+        const provider = await resolveProvider(io, providerId)
+        if (!provider.complete) throw new Error(`${provider.label} can't take page images`)
+        const pages = values['agent-pages'] === 'all' ? 'all' : 'flagged'
+        const recorded = values.book
+          ? listEdits(db, values.book).filter((e) => e.status === 'accepted')
+          : []
+        const pass = await agentPass({
+          job,
+          provider,
+          model,
+          pages,
+          recorded,
+          fixed: values.book ? listOverrides(db, values.book) : [],
+          onPage: (done, total) => io.err(`  agent: page ${done} of ${total}`),
+        })
+        io.out(
+          `Agent pass (${provider.label}${model ? `, ${model}` : ''}, ${pages} pages): ` +
+            `${pass.pages} pages, ${pass.accepted} edited, ${pass.unchanged} unchanged, ` +
+            `${pass.refused.length} refused, $${pass.costUsd.toFixed(2)}`,
+        )
+        for (const r of pass.refused) io.out(`  refused ${r.chapter} p${r.pdfPage}: ${r.reason}`)
+      }
       io.out(`Add a chapter with: corvus book add <id> --job ${job.id} --chapter <NN>`)
     } catch (err) {
       io.err(err instanceof Error ? err.message : String(err))
@@ -1560,6 +1593,7 @@ async function runBook(
         booksDir: booksDirFor(dataDir()),
         replace: values.replace === true,
         pdf: job?.pdf,
+        edits: job ? await readJobEdits(job) : undefined,
       })
       const kept = result.replaced ? `, ${result.kept} of ${result.oldBlocks} block ids kept` : ''
       const { open, settled } = result.flags
@@ -1569,9 +1603,12 @@ async function runBook(
           : ''
       const { applied, missed } = result.overrides
       const fixes =
-        applied + missed > 0
+        (applied + missed > 0
           ? `, ${applied} fix${applied === 1 ? '' : 'es'} replayed${missed ? ` (${missed} no longer match)` : ''}`
-          : ''
+          : '') +
+        (result.agentEdits > 0
+          ? `, ${result.agentEdits} agent edit${result.agentEdits === 1 ? '' : 's'} replayed`
+          : '')
       io.out(
         `${result.replaced ? 'Replaced' : 'Added'} ${result.chapter} in book ${result.id}: ` +
           `${result.sections} sections, ${result.blocks} blocks${kept}, ` +
@@ -1600,6 +1637,25 @@ async function runBook(
       )
     }
     if (flags.length === 0) io.out('No open flags')
+    return 0
+  }
+
+  if (sub === 'edits') {
+    const [id] = positionals
+    if (positionals.length !== 1 || !id) {
+      io.err(BOOK_USAGE)
+      return 2
+    }
+    const edits = listEdits(db, id, values.chapter).filter(
+      (e) => values.refused !== true || e.status === 'refused',
+    )
+    for (const e of edits) {
+      const by = `${e.provider}${e.model ? ` ${e.model}` : ''}`
+      io.out(
+        `${e.chapter} p${e.pdfPage}  ${e.status}  ${by}  ${e.at.slice(0, 10)}${e.reason ? `: ${e.reason}` : ''}`,
+      )
+    }
+    if (edits.length === 0) io.out('No agent edits')
     return 0
   }
 

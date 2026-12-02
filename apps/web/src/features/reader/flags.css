@@ -162,6 +162,66 @@
     outline-offset: 1px;
   }
 
+  /* A diff: the fix against the block, or the agent's edit of the page. */
+  .fix-diff {
+    flex-shrink: 0;
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
+
+  .fix-diff summary {
+    padding: 4px 0;
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .fix-diff summary {
+      padding: 10px 0;
+    }
+  }
+
+  .fix-diff-lines {
+    max-height: 30vh;
+    margin: 4px 0 0;
+    overflow: auto;
+    padding: 6px 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .fix-diff-line {
+    display: block;
+    padding: 0 10px 0 0;
+  }
+
+  .fix-diff-line[data-kind="del"] {
+    background: var(--danger-soft);
+    color: var(--ink);
+  }
+
+  .fix-diff-line[data-kind="add"] {
+    background: var(--success-soft);
+    color: var(--ink);
+  }
+
+  .fix-diff-sign {
+    display: inline-block;
+    width: 1.6em;
+    color: var(--ink-3);
+    text-align: center;
+    user-select: none;
+  }
+
+  .fix-diff-none {
+    margin: 4px 0 0;
+  }
+
   .fix-sheet-actions {
     display: flex;
     flex-shrink: 0;

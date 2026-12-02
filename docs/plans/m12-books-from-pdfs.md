@@ -95,17 +95,25 @@ the aside and the fix.
 
 ## 7. Agent pass
 
-- [ ] Image input for harness providers (Claude Code first)
-- [ ] Provider setting for the pass: none (default), a provider, flagged
-      pages or the whole book
-- [ ] Wording check (`llm_eval.py` ported) with its own tests
-- [ ] Figure boxes cropped from the PDF
-- [ ] Accepted edits recorded and replayed on re-extract; refused edits
-      listed
-- [ ] Ask the agent from the fix view
+- [x] Image input for harness providers (Claude Code first)
+- [x] Provider setting for the pass: none (default), a provider, flagged
+      pages or the whole book (`book extract --agent`, `--agent-pages`)
+- [x] Wording check (`llm_eval.py` ported) with its own tests
+- [x] Figure boxes cropped from the PDF
+- [x] Accepted edits recorded and replayed on re-extract; refused edits
+      listed (`book edits --refused`)
+- [x] Ask the agent from the fix view, and the agent's edit of the page as a
+      diff there
 
 Exit: the done-test diff with the pass on scores no lower, and every refused
-edit is listed.
+edit is listed. Met: Claude Code (Sonnet) on the 9 flagged pages edited 8,
+refused none, $0.10; every bar still passes, words up to 0.9999 / 1.0000.
+The first run lowered two scores, which led to two rules: a code line keeps
+its inner spacing unless the page's code grid is flagged, and hyphen flags
+stay open through an agent edit (the agent can't settle a line-end hyphen
+either). A re-extract with `--book` asked one page and replayed 7 edits and
+the person's fix with 545 of 545 ids kept; a fix made on the extractor's text
+wins over the agent's edit of its page.
 
 ## 8. Held-out PDF, docs, done test
 

@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { addAsides, listAsides, parseAsideFile } from './asides.ts'
-import { listBookFlags, listOverrides, setFlagStatus } from './book-flags.ts'
+import {
+  listBookFlags,
+  listEdits,
+  listOverrides,
+  saveEdits,
+  saveOverride,
+  setFlagStatus,
+} from './book-flags.ts'
 import {
   addBook,
   alignBlocks,
@@ -14,10 +21,12 @@ import {
   buildBook,
   markBlocks,
   overrideBlock,
+  pageSpan,
   readBook,
   scanBlocks,
   shiftFlags,
   slugify,
+  splicePages,
   splitChapter,
   splitLines,
   stripMarkers,
@@ -519,6 +528,82 @@ describe('addBook from a PDF extraction', () => {
       ['table', 'open'],
       ['hyphen', 'accepted'],
     ])
+  })
+})
+
+describe('agent edits in addBook', () => {
+  // Pages keyed as a full-PDF extraction keys them.
+  const extracted = CHAPTER.replaceAll('chapter-pdf-page', 'full-pdf-page')
+  const span = pageSpan(extracted, 3)
+  const oldText = span ? extracted.slice(span.start, span.end) : ''
+  const edit = {
+    chapter: 'ch06',
+    pdfPage: 3,
+    provider: 'claude-code',
+    model: 'sonnet',
+    status: 'accepted' as const,
+    reason: null,
+    oldText,
+    newText: oldText.replace('Still disks, on the next page.', 'Still disks,\non the next page.'),
+    at: '2026-12-01T00:00:00.000Z',
+  }
+
+  async function setup() {
+    const db = openMemoryDb()
+    const folder = await transcriptionFolder(splicePages(extracted, [edit]).text)
+    const booksDir = join(await tempDir(), 'books')
+    const base = { id: 'bk', notebookId: 'default', folder, chapter: '06', booksDir }
+    const refused = { ...edit, pdfPage: 4, status: 'refused' as const, reason: 'words changed' }
+    await addBook(db, { ...base, title: 'Book', author: 'Author', edits: [edit, refused] })
+    // The next extraction gives the extractor's text again.
+    await writeFile(join(folder, 'chapters', '06-filesystems.md'), extracted)
+    const original = () => readFile(join(booksDir, 'bk', 'original', '06-filesystems.md'), 'utf8')
+    return { db, base, original }
+  }
+
+  it('keeps the edits and replays accepted ones on a re-extraction', async () => {
+    const { db, base, original } = await setup()
+    expect(listEdits(db, 'bk').map((e) => [e.pdfPage, e.status])).toEqual([
+      [3, 'accepted'],
+      [4, 'refused'],
+    ])
+    const result = await addBook(db, { ...base, replace: true })
+    expect(result.agentEdits).toBe(1)
+    expect(await original()).toContain('Still disks,\non the next page.')
+  })
+
+  it("doesn't replay an edit over a fix made on the extractor's text", async () => {
+    const { db, base, original } = await setup()
+    const fix = { bookId: 'bk', chapter: 'ch06', blockId: 'b0', pdfPage: 3 }
+    saveOverride(db, {
+      ...fix,
+      oldText: 'Still disks, on the next page.',
+      newText: 'Still disks, on the next page!',
+    })
+    const result = await addBook(db, { ...base, replace: true })
+    expect(result.agentEdits).toBe(0)
+    expect(result.overrides).toEqual({ applied: 1, missed: 0 })
+    expect(await original()).toContain('Still disks, on the next page!')
+  })
+
+  it('replays an edit, then a fix made on its text', async () => {
+    const { db, base, original } = await setup()
+    const fix = { bookId: 'bk', chapter: 'ch06', blockId: 'b0', pdfPage: 3 }
+    saveOverride(db, { ...fix, oldText: 'on the next page.', newText: 'on the next page!' })
+    const result = await addBook(db, { ...base, replace: true })
+    expect(result).toMatchObject({ agentEdits: 1, overrides: { applied: 1, missed: 0 } })
+    expect(await original()).toContain('Still disks,\non the next page!')
+  })
+
+  it('saves an edit once, and a newer accepted edit of a page replaces the older', async () => {
+    const { db } = await setup()
+    saveEdits(db, 'bk', [edit])
+    saveEdits(db, 'bk', [{ ...edit, newText: 'newer', at: '2026-12-02T00:00:00.000Z' }])
+    expect(listEdits(db, 'bk').map((e) => [e.pdfPage, e.status, e.newText === 'newer'])).toEqual([
+      [3, 'accepted', true],
+      [4, 'refused', false],
+    ])
+    expect(listEdits(db, 'bk', 'ch07')).toEqual([])
   })
 })
 

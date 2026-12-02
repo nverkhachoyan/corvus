@@ -165,13 +165,13 @@ recorded.
 - [x] Checks: glyph accounting per page, second code extraction, captions
       and figures, heading consistency, page order, code-font coverage,
       table row widths
-- [ ] Agent pass: image input for harness providers, the provider setting,
+- [x] Agent pass: image input for harness providers, the provider setting,
       the wording check with its own tests, figure boxes cropped from the
       PDF, recorded edits replayed on re-extract
 - [x] Server and CLI: `corvus book extract` (staging under
       `<data dir>/ingest/`), `book add` keeping open flags with the book,
       `origin: pdf` with the PDF in `original/`
-- [ ] Web: flagged blocks marked in the Reader, with the page image and the
+- [x] Web: flagged blocks marked in the Reader, with the page image and the
       agent's diff; fix by editing, asking the agent or accepting; fixes saved
       as overrides, applied with block ids kept and replayed on re-extract
 - [x] Done-test diff script against `sysprog-book`

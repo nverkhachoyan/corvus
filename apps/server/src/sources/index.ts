@@ -4,6 +4,7 @@ export {
   type BookFile,
   booksDirFor,
   checkBookFiles,
+  checkBookPage,
   createBookSource,
   defaultExtractor,
   type ExtractorCommand,
@@ -17,7 +18,10 @@ export {
   readIngestJob,
   removeBook,
   removeIngestJob,
+  renderJobPages,
+  runExtractorTool,
   writeBook,
+  writeJobFile,
 } from './books.ts'
 export { createFolderSource } from './folder.ts'
 export { createGitSource } from './git.ts'

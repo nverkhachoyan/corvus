@@ -10,7 +10,18 @@
  */
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
@@ -343,4 +354,90 @@ export async function readIngestJob(dataDir: string, id: string): Promise<Ingest
 /** Deletes a job folder. */
 export async function removeIngestJob(dataDir: string, id: string): Promise<void> {
   await rm(jobFolder(dataDir, id), { recursive: true, force: true })
+}
+
+/** Writes a file inside a job folder (the agent pass's pages, the chapter it edited). */
+export async function writeJobFile(
+  job: IngestJob,
+  path: string,
+  data: string | Uint8Array,
+): Promise<string> {
+  const segments = path.split('/')
+  if (!segments.every((seg) => SEGMENT.test(seg))) throw new Error(`Invalid job path: ${path}`)
+  const target = join(job.folder, ...segments)
+  await mkdir(dirname(target), { recursive: true })
+  await writeFile(target, data)
+  return target
+}
+
+/** Runs one of the extractor's other commands on a job and returns its JSON output. */
+export async function runExtractorTool(
+  args: string[],
+  extractor: ExtractorCommand = defaultExtractor(),
+): Promise<unknown> {
+  let stdout: string
+  try {
+    ;({ stdout } = await execFileAsync(extractor.file, [...extractor.args, ...args], {
+      maxBuffer: 64 * 1024 * 1024,
+    }))
+  } catch (err) {
+    const stderr = err && typeof err === 'object' && 'stderr' in err ? String(err.stderr) : ''
+    throw new Error(
+      `pdf-extract ${args[0]} failed: ${stderr.trim().split('\n').slice(-3).join('\n')}`,
+    )
+  }
+  return JSON.parse(stdout.trim().split('\n').at(-1) ?? 'null')
+}
+
+const wordingSchema = z.object({
+  ok: z.boolean(),
+  reasons: z.array(z.string()),
+  changed: z.boolean(),
+  figures: z.number(),
+})
+
+/**
+ * The wording check (ADR-0016) on one page of a book added from a PDF, against the PDF kept in
+ * its `original/`. The two versions of the page go through a temporary folder, not the book.
+ */
+export async function checkBookPage(input: {
+  bookRoot: string
+  pdfFile: string
+  page: number
+  oldText: string
+  newText: string
+  spacingFree?: boolean
+  extractor?: ExtractorCommand
+}): Promise<z.infer<typeof wordingSchema>> {
+  if (!SEGMENT.test(input.pdfFile)) throw new Error(`Invalid PDF name: ${input.pdfFile}`)
+  const dir = await mkdtemp(join(tmpdir(), 'corvus-wording-'))
+  try {
+    await writeFile(join(dir, 'old.md'), input.oldText)
+    await writeFile(join(dir, 'new.md'), input.newText)
+    const args = [
+      'wording-check',
+      join(input.bookRoot, 'original', input.pdfFile),
+      join(dir, 'old.md'),
+      join(dir, 'new.md'),
+      '--page',
+      String(input.page),
+      ...(input.spacingFree ? ['--spacing-free'] : []),
+    ]
+    return wordingSchema.parse(await runExtractorTool(args, input.extractor))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+/** Renders PDF pages of a job into `pages/page-NNN.png` at 150 dpi. */
+export async function renderJobPages(
+  job: IngestJob,
+  pages: readonly number[],
+  extractor?: ExtractorCommand,
+): Promise<void> {
+  if (pages.length === 0) return
+  await runExtractorTool(
+    ['render', job.pdf.path, join(job.folder, 'pages'), '--pages', pages.join(',')],
+    extractor,
+  )
 }

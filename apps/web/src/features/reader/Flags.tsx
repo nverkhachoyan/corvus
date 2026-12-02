@@ -3,13 +3,14 @@ import { Dialog } from '@base-ui/react/dialog'
 import type { BookFlagDto } from '@corvus/shared'
 import { Flag, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { useState } from 'react'
-import { useFixBlock, useSetFlagStatus } from '../../api/books.ts'
+import { useAskBlock, useFixBlock, useSetFlagStatus } from '../../api/books.ts'
 import { bookFigureUrl } from '../../api/client.ts'
-import { queryErrorMessage } from '../../api/status.ts'
+import { queryErrorMessage, useStatus } from '../../api/status.ts'
+import { readModelPrefs } from '../../lib/prefs.ts'
 import { useFixStore } from '../../state/flags.ts'
 import { useNotebookId } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
-import { blockText, flagPages, reasonSentence } from './flags.logic.ts'
+import { blockText, type DiffLine, flagPages, lineDiff, reasonSentence } from './flags.logic.ts'
 
 /**
  * A quiet row under a block the PDF extractor's checks flagged (ADR-0016). It says which page to
@@ -29,8 +30,9 @@ export function FlagRow({ block, flags }: { block: string; flags: readonly BookF
 }
 
 /**
- * The fix view: the PDF page beside the block's Markdown. The reader can edit the block, which
- * saves a fix the book keeps through re-extraction, or accept it as it is.
+ * The fix view: the PDF page beside the block's Markdown, and the agent pass's edit of the page
+ * if it made one. The reader can edit the block or ask the agent to redo it, then save the fix
+ * the book keeps through re-extraction, or accept the block as it is.
  */
 export function FixSheet({
   bookId,
@@ -92,12 +94,39 @@ function FixBody({
   const notebookId = useNotebookId()
   const [draft, setDraft] = useState(original ?? '')
   const [zoom, setZoom] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
   const fix = useFixBlock(bookId, chapter)
   const accept = useSetFlagStatus(bookId, chapter)
+  const ask = useAskBlock(bookId)
+  const providers = useStatus().data?.providers ?? []
+  const seeing = providers.filter((p) => p.available && p.images)
   const pages = flagPages(flags)
-  const busy = fix.isPending || accept.isPending
-  const error = fix.error ?? accept.error
+  const busy = fix.isPending || accept.isPending || ask.isPending
+  const error = fix.error ?? accept.error ?? ask.error
   const changed = original !== null && draft.trim() !== '' && draft !== original
+  const agentEdit = flags.find((f) => f.agentEdit)?.agentEdit ?? null
+
+  async function askAgent(): Promise<void> {
+    setNote(null)
+    // The provider picked for chat, when it takes images; otherwise the server picks one.
+    const prefs = readModelPrefs()
+    const preferred = seeing.find((p) => p.id === prefs.provider)
+    const answer = await ask.mutateAsync({
+      block,
+      provider: preferred?.id,
+      model: preferred ? prefs.model : undefined,
+    })
+    if (!answer.ok) {
+      setNote(
+        `The agent’s version changed the wording, so it isn’t used: ${answer.reasons.join('; ')}.`,
+      )
+    } else if (!answer.changed) {
+      setNote('The agent left the block as it is.')
+    } else {
+      setDraft(answer.text)
+      setNote('The agent’s version is in the editor. Check it against the page, then save it.')
+    }
+  }
 
   async function acceptAll(): Promise<void> {
     for (const f of flags) await accept.mutateAsync({ flagId: f.id, status: 'accepted' })
@@ -163,15 +192,38 @@ function FixBody({
               onChange={(e) => setDraft(e.target.value)}
             />
           )}
+          {note && <StateLine className="fix-state">{note}</StateLine>}
           {error && (
             <StateLine className="fix-state" error>
               {queryErrorMessage(error, 'Could not save')}
             </StateLine>
           )}
+          {changed && original !== null && (
+            <details className="fix-diff" open>
+              <summary>What the fix changes</summary>
+              <Diff lines={lineDiff(original, draft)} />
+            </details>
+          )}
+          {agentEdit && (
+            <details className="fix-diff">
+              <summary>What the agent changed on this page</summary>
+              <Diff lines={lineDiff(agentEdit.oldText, agentEdit.newText)} />
+            </details>
+          )}
         </div>
       </div>
 
       <footer className="fix-sheet-actions">
+        {seeing.length > 0 && original !== null && (
+          <button
+            type="button"
+            className="btn btn--ghost"
+            disabled={busy}
+            onClick={() => void askAgent().catch(() => {})}
+          >
+            {ask.isPending ? 'Asking…' : 'Ask the agent'}
+          </button>
+        )}
         <button
           type="button"
           className="btn btn--ghost"
@@ -190,5 +242,25 @@ function FixBody({
         </button>
       </footer>
     </>
+  )
+}
+
+/** Lines removed and added, with a little context; a sign in the gutter for each. */
+function Diff({ lines }: { lines: readonly DiffLine[] }) {
+  if (lines.length === 0) return <p className="fix-diff-none">No change.</p>
+  return (
+    <pre className="fix-diff-lines">
+      {lines.map((l, k) => (
+        // Lines repeat, so their place is their key.
+        // biome-ignore lint/suspicious/noArrayIndexKey: a diff's lines have no other identity
+        <span key={k} className="fix-diff-line" data-kind={l.kind}>
+          <span className="fix-diff-sign" aria-hidden="true">
+            {l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}
+          </span>
+          {l.text || ' '}
+          {'\n'}
+        </span>
+      ))}
+    </pre>
   )
 }

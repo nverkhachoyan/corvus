@@ -716,6 +716,9 @@ writeFileSync(join(out, 'flags', 'page-001.png'), 'png')
 writeFileSync(join(out, 'flags.json'), JSON.stringify({ version: 1, flags: [{ id: 'f1', chapter: '06',
   page: 1, pdf_page: 1, kind: 'hyphen', reason: 'unsure hyphen', block: 'A dis-k.', line: 4,
   image: 'flags/page-001.png' }] }))
+writeFileSync(join(out, 'edits.json'), JSON.stringify({ edits: [{ chapter: 'ch06', pdfPage: 1,
+  provider: 'claude-code', model: 'sonnet', status: 'refused', reason: 'characters added: x',
+  oldText: 'a', newText: 'b', costUsd: 0.01, at: '2026-12-01T10:00:00.000Z' }] }))
 console.log(JSON.stringify({ chapters: [{ number: '06', title: 'Files', file: 'chapters/06-files.md',
   blocks: 3, figures: 0 }], pages: 1, flags: 1, seconds: 0.2 }))
 `,
@@ -758,6 +761,12 @@ console.log(JSON.stringify({ chapters: [{ number: '06', title: 'Files', file: 'c
     const flags = await run('book', 'flags', 'pdfbook')
     expect(flags.out).toEqual([
       expect.stringMatching(/^f[0-9a-f]{12} {2}ch06 p1 {2}b[0-9a-f]{6,} {2}hyphen: unsure hyphen$/),
+    ])
+    expect((await run('book', 'edits', 'pdfbook', '--refused')).out).toEqual([
+      'ch06 p1  refused  claude-code sonnet  2026-12-01: characters added: x',
+    ])
+    expect((await run('book', 'edits', 'pdfbook', '--chapter', 'ch07')).out).toEqual([
+      'No agent edits',
     ])
     expect((await run('book', 'add', 'x', 'folder', '--job', job, '--chapter', '06')).code).toBe(2)
     expect((await run('book', 'extract', pdf, '--pages', 'all')).code).toBe(2)

@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
-import { fixBookBlock, getAsides, getBook, getBookFlags, setBookFlagStatus } from './client.ts'
+import {
+  askBookBlock,
+  fixBookBlock,
+  getAsides,
+  getBook,
+  getBookFlags,
+  setBookFlagStatus,
+} from './client.ts'
 import { queryKeys } from './keys.ts'
 
 /** A book's chapters and sections (ADR-0013). It changes only when Corvus writes it. */
@@ -52,6 +59,15 @@ export function useSetFlagStatus(bookId: string, chapter: string) {
 }
 
 /** Saves a person's new text for a block; the chapter is written again around it. */
+/** Asks the agent to redo a block; nothing is saved, so nothing to refetch. */
+export function useAskBlock(bookId: string) {
+  const notebookId = useNotebookId()
+  return useMutation({
+    mutationFn: (v: { block: string; provider?: string; model?: string }) =>
+      askBookBlock(notebookId, bookId, v.block, { provider: v.provider, model: v.model }),
+  })
+}
+
 export function useFixBlock(bookId: string, chapter: string) {
   const notebookId = useNotebookId()
   const queryClient = useQueryClient()

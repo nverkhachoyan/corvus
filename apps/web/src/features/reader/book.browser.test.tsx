@@ -3,7 +3,16 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { App } from '../../app/App.tsx'
-import { createFakeApi, makeFile, makeMessage, makeSource, makeThread } from '../../test/fakeApi.ts'
+import { useFixStore } from '../../state/flags.ts'
+import {
+  createFakeApi,
+  type FakeApiOptions,
+  makeFile,
+  makeMessage,
+  makeProvider,
+  makeSource,
+  makeThread,
+} from '../../test/fakeApi.ts'
 
 const FRONT = [
   '<!-- b:111111 -->',
@@ -312,6 +321,8 @@ describe('Flags of a book from a PDF', () => {
   afterEach(() => {
     restoreApi?.()
     restoreApi = null
+    // The fix view's open block is app state; a test that leaves it open mustn't open it later.
+    useFixStore.getState().close()
   })
 
   const flag = (over: Partial<BookFlagDto>): BookFlagDto => ({
@@ -325,18 +336,20 @@ describe('Flags of a book from a PDF', () => {
     image: 'flags/ch06/page-003.png',
     status: 'open',
     stale: false,
+    agentEdit: null,
     ...over,
   })
 
-  function installFlags() {
+  function installFlags(extra: Partial<FakeApiOptions> = {}, first: Partial<BookFlagDto> = {}) {
     const api = createFakeApi({
+      ...extra,
       sources: [
         makeSource({ id: 'sysprog-book', kind: 'book', git: null, files: 3, watching: false }),
       ],
       books: { 'sysprog-book': BOOK },
       flags: {
         'sysprog-book': [
-          flag({}),
+          flag(first),
           flag({
             id: 'f2',
             block: 'bbbbbbb',
@@ -420,5 +433,56 @@ describe('Flags of a book from a PDF', () => {
     expect(api.calls.some((c) => c.method === 'POST' && c.pathname.endsWith('/flags/f2'))).toBe(
       true,
     )
+  })
+
+  it('asks the agent to redo a block and shows what the fix and the agent changed', async () => {
+    await page.viewport(390, 844)
+    const { restore } = installFlags({
+      providers: [makeProvider({ images: true })],
+      blockAnswers: {
+        bdddddd: { ok: true, changed: true, reasons: [], text: 'Tracks hold\nsectors.' },
+        bbbbbbb: { ok: false, changed: true, reasons: ['characters added: “x”'], text: 'x' },
+      },
+    })
+    restoreApi = restore
+    window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
+    const screen = await render(<App />)
+
+    await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
+    const sheet = screen.getByRole('dialog', { name: 'Page 3 of the PDF' })
+    await sheet.getByRole('button', { name: 'Ask the agent' }).click()
+    const text = sheet.getByRole('textbox', { name: 'The block’s Markdown' })
+    await expect.element(text).toHaveValue('Tracks hold\nsectors.')
+    await expect.element(sheet.getByText(/agent’s version is in the editor/)).toBeVisible()
+    await expect.element(sheet.getByText('What the fix changes')).toBeVisible()
+    await expect.element(sheet.getByRole('button', { name: 'Save fix' })).toBeEnabled()
+    await sheet.getByRole('button', { name: 'Close' }).click()
+
+    // A refused answer leaves the block as it is and says why.
+    await screen.getByRole('button', { name: 'Check against page 2 of the PDF' }).click()
+    const other = screen.getByRole('dialog', { name: 'Page 2 of the PDF' })
+    await other.getByRole('button', { name: 'Ask the agent' }).click()
+    await expect.element(other.getByText(/changed the wording, so it isn’t used/)).toBeVisible()
+    await expect.element(other.getByRole('button', { name: 'Save fix' })).toBeDisabled()
+  })
+
+  it('shows the agent pass’s edit of the page, and no ask without a provider that sees', async () => {
+    await page.viewport(390, 844)
+    const agentEdit = {
+      model: 'sonnet',
+      oldText: 'Tracks.\n\n|a|b|\n',
+      newText: 'Tracks.\n\n| a | b |\n',
+    }
+    const { restore } = installFlags({}, { agentEdit })
+    restoreApi = restore
+    window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
+    const sheet = screen.getByRole('dialog', { name: 'Page 3 of the PDF' })
+    await expect.element(sheet.getByRole('textbox')).toBeVisible()
+    expect(sheet.getByRole('button', { name: 'Ask the agent' }).elements()).toHaveLength(0)
+    await sheet.getByText('What the agent changed on this page').click()
+    await expect.element(sheet.getByText('| a | b |', { exact: false })).toBeVisible()
+    await expect.element(sheet.getByText('|a|b|', { exact: false })).toBeVisible()
   })
 })

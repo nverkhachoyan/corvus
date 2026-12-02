@@ -54,7 +54,30 @@ export interface ChatProvider {
   detect(): Promise<Detection>
   /** Must always end with exactly one `done` event, including on failure or abort. */
   turn(input: TurnInput): AsyncIterable<ChatEvent>
+  /**
+   * A one-shot request that may carry images (the PDF agent pass, ADR-0016). Providers that
+   * can't send images leave it out.
+   */
+  complete?(input: CompleteInput): Promise<CompleteResult>
 }
 
 /** How a harness CLI should start Corvus's MCP server. */
 export type McpLaunch = { command: string; args: string[]; env: Record<string, string> }
+
+/** One request with no tools, no MCP and no session: a system prompt, text and images. */
+export type CompleteInput = {
+  system: string
+  text: string
+  /** PNG or JPEG bytes, sent before the text. */
+  images?: { mediaType: 'image/png' | 'image/jpeg'; data: Uint8Array }[]
+  model?: string
+  signal?: AbortSignal
+  timeoutMs?: number
+}
+
+export type CompleteResult = {
+  text: string
+  /** The model that answered, when the provider says. */
+  model: string | null
+  costUsd: number | null
+}

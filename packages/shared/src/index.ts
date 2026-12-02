@@ -178,10 +178,27 @@ export type BookFlagDto = {
   status: 'open' | 'accepted' | 'fixed'
   /** Its block's text has changed since it was flagged. */
   stale: boolean
+  /** The agent pass's accepted edit of its page, as the page's Markdown before and after. */
+  agentEdit: { model: string | null; oldText: string; newText: string } | null
 }
 
 /** POST /api/notebooks/:nb/books/:id/blocks/:block/fix: a person's new text for a block. */
 export type BlockFixRequest = { text: string }
+
+/**
+ * POST /api/notebooks/:nb/books/:id/blocks/:block/ask: the agent redoes a block from its page
+ * image. The provider must take images; without one, the first available that does.
+ */
+export type BlockAskRequest = { provider?: string; model?: string }
+
+/** The agent's block, under the wording check; a proposal, nothing is saved. */
+export type BlockAnswerDto = {
+  ok: boolean
+  /** Why the wording check refused it. */
+  reasons: string[]
+  changed: boolean
+  text: string
+}
 
 export type StatusDto = {
   sources: SourceDto[]
@@ -196,6 +213,8 @@ export type ProviderDto = {
   models: ModelOptionDto[]
   /** Why fast mode can't be used with this provider at all, when the provider knows. */
   fastModeUnavailable?: string
+  /** It takes page images (the PDF agent pass, ADR-0016). */
+  images?: boolean
 }
 
 /**

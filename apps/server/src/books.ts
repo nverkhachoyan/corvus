@@ -12,12 +12,15 @@ import type { BookDto } from '@corvus/shared'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import { z } from 'zod'
 import {
+  type BookEditInput,
   blockOfFlag,
   type ExtractedFlag,
   flagImagePath,
+  listEdits,
   listOverrides,
   parseFlagsFile,
   replaceChapterFlags,
+  saveEdits,
   saveOverride,
   setBlockFlagsFixed,
 } from './book-flags.ts'
@@ -692,6 +695,8 @@ export type AddBookResult = {
   flags: { open: number; settled: number }
   /** The person's fixes replayed on the new text, and those whose old text wasn't found. */
   overrides: { applied: number; missed: number }
+  /** The agent's recorded edits replayed on pages whose extracted text is the same. */
+  agentEdits: number
   /** Of the chapter's old blocks, how many kept their ids (0 for a new chapter). */
   kept: number
   oldBlocks: number
@@ -729,6 +734,8 @@ export async function addBook(
     pdf?: IngestPdf
     /** The chapter as it is to be written, instead of reading it from `folder`. */
     transcription?: Transcription
+    /** The agent pass's edits from the job, kept with the book (ADR-0016). */
+    edits?: readonly BookEditInput[]
   },
 ): Promise<AddBookResult> {
   if (!/^\d{2}$/.test(input.chapter)) throw new Error(`--chapter is two digits, e.g. 06`)
@@ -766,14 +773,46 @@ export async function addBook(
   if (!title || !author) throw new Error('A new book needs --title and --author')
 
   const read = input.transcription ?? (await readTranscription(input.folder, input.chapter))
-  // A person's fixes to this chapter, replayed on the new text (ADR-0016).
-  const overrides = existing && !input.transcription ? listOverrides(db, input.id, chapterId) : []
-  const replayed = applyOverrides(read.text, overrides)
+  // The agent's accepted edits recorded for this chapter, then a person's fixes, replayed on
+  // the new text where it is still what they changed (ADR-0016).
+  // A person's fix wins: an agent edit isn't replayed over a fix made on the extractor's text.
+  const fresh = existing !== null && !input.transcription
+  const overrides = fresh ? listOverrides(db, input.id, chapterId) : []
+  const recorded = fresh
+    ? listEdits(db, input.id, chapterId).filter(
+        (e) =>
+          e.status === 'accepted' &&
+          !overrides.some(
+            (o) =>
+              o.pdfPage === e.pdfPage &&
+              e.oldText.includes(o.oldText) &&
+              !e.newText.includes(o.oldText),
+          ),
+      )
+    : []
+  const agent = splicePages(read.text, recorded)
+  const replayed = applyOverrides(agent.text, overrides)
+  const changedText = agent.applied > 0 || replayed.edits.length > 0
+  // Figures an agent boxed come from the book, where they were cropped the first time.
+  const figureNames = new Set(read.figures.map((f) => f.name))
+  const carried = oldFiles
+    .filter((f) => f.path.startsWith(`assets/${chapterId}/`) && f.path.includes('-agent-figure-'))
+    .map((f) => ({ name: f.path.slice(`assets/${chapterId}/`.length), data: Buffer.from(f.data) }))
+    .filter((f) => !figureNames.has(f.name) && replayed.text.includes(f.name))
   const transcription: Transcription = {
     ...read,
     text: replayed.text,
-    bytes: overrides.length > 0 ? Buffer.from(replayed.text, 'utf8') : read.bytes,
-    flags: read.flags && shiftFlags(read.flags, replayed.edits),
+    bytes: changedText ? Buffer.from(replayed.text, 'utf8') : read.bytes,
+    figures: [...read.figures, ...carried],
+    flags:
+      read.flags &&
+      shiftFlags(
+        [
+          ...shiftFlags(read.flags, agent.edits),
+          ...keepHyphenFlags(read.flags, agent.text, agent.edits),
+        ],
+        replayed.edits,
+      ),
   }
   const origin: NonNullable<BookMeta['origin']> = input.pdf
     ? { kind: 'pdf', file: input.pdf.file, sha256: input.pdf.sha256 }
@@ -836,6 +875,11 @@ export async function addBook(
         })),
       )
     : { open: 0, settled: 0 }
+  saveEdits(
+    db,
+    input.id,
+    (input.edits ?? []).filter((e) => e.chapter === chapterId),
+  )
   const index = await indexSource(db, source)
   const parts = [built.split.front, ...built.split.sections]
   return {
@@ -848,6 +892,7 @@ export async function addBook(
     replaced: oldChapter !== undefined,
     flags,
     overrides: { applied: replayed.edits.length, missed: replayed.missed },
+    agentEdits: agent.applied,
     kept: built.kept,
     oldBlocks: previous ? [...previous.values()].reduce((n, l) => n + l.length, 0) : 0,
     index,
@@ -968,6 +1013,103 @@ export function shiftFlags(
 }
 
 /**
+ * The hyphen flags inside an agent's edited spans: a line-end hyphen is wording, which the agent
+ * can't settle either, so they stay open, moved to the block of the new text that holds their
+ * word (the reason quotes it), or to the span's first line.
+ */
+export function keepHyphenFlags(
+  flags: readonly ExtractedFlag[],
+  text: string,
+  edits: readonly OverrideEdit[],
+): ExtractedFlag[] {
+  const lines = text.split('\n')
+  const squash = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  const out: ExtractedFlag[] = []
+  for (const f of flags) {
+    if (f.kind !== 'hyphen' || f.line === null) continue
+    // Edits apply in turn, each in the text the ones before it left, as in shiftFlags.
+    let line = f.line
+    for (const e of edits) {
+      if (line >= e.line && line < e.line + e.oldLines) {
+        const word = squash(/“([^”]+)”/.exec(f.reason)?.[1] ?? '')
+        let at = e.line
+        for (let i = e.line; word && i < e.line + e.newLines; i++) {
+          if (squash(lines[i] ?? '').includes(word)) {
+            at = i
+            break
+          }
+        }
+        while (at > e.line && (lines[at - 1] ?? '').trim() !== '') at--
+        out.push({ ...f, line: at })
+        break
+      }
+      if (line >= e.line + e.oldLines) line += e.newLines - e.oldLines
+    }
+  }
+  return out
+}
+
+/** Where a block of a book is in its chapter's `original/` transcription. */
+export type BlockPlace = {
+  rootPath: string
+  notebookId: string
+  meta: BookMeta
+  chapter: BookMeta['chapters'][number]
+  files: BookFile[]
+  /** The chapter's original transcription. */
+  original: string
+  /** The block's text, without trailing newlines. */
+  oldText: string
+  /** Its offset in `original`. */
+  at: number
+  /** The PDF page it starts on, for a book from a PDF. */
+  page: number | null
+}
+
+export async function locateBlock(
+  db: DatabaseSync,
+  bookId: string,
+  blockId: string,
+): Promise<BlockPlace> {
+  const record = getSource(db, bookId)
+  if (record?.kind !== 'book') throw new Error(`Unknown book: ${bookId}`)
+  const source = await loadSource(db, bookId)
+  const meta = parseBookMeta(await source.read(BOOK_META_FILE))
+  const target = (await bookBlocks(source)).get(blockId)
+  if (!target) throw new Error(`No block ${blockId} in ${bookId}`)
+  const chapter = meta.chapters.find((c) => c.id === target.chapter)
+  if (!chapter) throw new Error(`No chapter ${target.chapter} in ${bookId}`)
+
+  // The block's text, and which of the chapter's blocks with that same text it is.
+  const all: FileBlock[] = []
+  for (const file of [chapter.front, ...chapter.sections.map((s) => s.file)]) {
+    all.push(...fileBlocks(await source.read(file)))
+  }
+  const own = all.find((b) => b.id === blockId)
+  if (!own) throw new Error(`No block ${blockId} in ${chapter.id}`)
+  const oldText = own.block.text.replace(/\n+$/, '')
+  const nth = all.filter((b) => b.block.text.replace(/\n+$/, '') === oldText).indexOf(own)
+
+  const files = await readBookFiles(record.rootPath)
+  const originalFile = files.find((f) => f.path === chapter.original.file)
+  if (!originalFile) throw new Error(`${chapter.original.file} is missing from ${bookId}`)
+  const original = Buffer.from(originalFile.data).toString('utf8')
+  const at = findLines(original, oldText, 0, nth)
+  if (at < 0) throw new Error(`The block's text isn't in ${chapter.original.file}`)
+  return {
+    rootPath: record.rootPath,
+    notebookId: record.notebookId,
+    meta,
+    chapter,
+    files,
+    original,
+    oldText,
+    at,
+    page: pageOf(original, at),
+  }
+}
+
+/**
  * A person's fix to one block: the chapter is written again with the block's new text, as
  * `--replace` writes it, so block ids and asides stay. The fix is kept and replayed on every
  * re-extraction; the block's flags close as fixed, and its asides take the new text as theirs.
@@ -979,35 +1121,12 @@ export async function overrideBlock(
   const newText = input.text.replace(/\r\n?/g, '\n').replace(/\s+$/, '')
   if (newText.trim() === '') throw new Error('A fix needs some text')
   if (/^<!-- b:[0-9a-f]+ -->$/m.test(newText)) throw new Error("A fix can't hold a block marker")
-  const record = getSource(db, input.bookId)
-  if (record?.kind !== 'book') throw new Error(`Unknown book: ${input.bookId}`)
-  const source = await loadSource(db, input.bookId)
-  const meta = parseBookMeta(await source.read(BOOK_META_FILE))
-  const blocks = await bookBlocks(source)
-  const target = blocks.get(input.blockId)
-  if (!target) throw new Error(`No block ${input.blockId} in ${input.bookId}`)
-  const chapter = meta.chapters.find((c) => c.id === target.chapter)
-  if (!chapter) throw new Error(`No chapter ${target.chapter} in ${input.bookId}`)
-
-  // The block's text, and which of the chapter's blocks with that same text it is.
-  let oldText = ''
-  let nth = 0
-  const all: FileBlock[] = []
-  for (const file of [chapter.front, ...chapter.sections.map((s) => s.file)]) {
-    all.push(...fileBlocks(await source.read(file)))
-  }
-  const own = all.find((b) => b.id === input.blockId)
-  if (!own) throw new Error(`No block ${input.blockId} in ${chapter.id}`)
-  oldText = own.block.text.replace(/\n+$/, '')
-  nth = all.filter((b) => b.block.text.replace(/\n+$/, '') === oldText).indexOf(own)
+  const { notebookId, chapter, files, original, oldText, at, page } = await locateBlock(
+    db,
+    input.bookId,
+    input.blockId,
+  )
   if (oldText === newText) throw new Error('The fix is the same as the text')
-
-  const files = await readBookFiles(record.rootPath)
-  const originalFile = files.find((f) => f.path === chapter.original.file)
-  if (!originalFile) throw new Error(`${chapter.original.file} is missing from ${input.bookId}`)
-  const original = Buffer.from(originalFile.data).toString('utf8')
-  const at = findLines(original, oldText, 0, nth)
-  if (at < 0) throw new Error(`The block's text isn't in ${chapter.original.file}`)
   const text = original.slice(0, at) + newText + original.slice(at + oldText.length)
 
   const number = chapter.id.slice(2)
@@ -1020,7 +1139,7 @@ export async function overrideBlock(
       }))
   await addBook(db, {
     id: input.bookId,
-    notebookId: record.notebookId,
+    notebookId,
     folder: '',
     chapter: number,
     booksDir: input.booksDir,
@@ -1035,7 +1154,6 @@ export async function overrideBlock(
   })
 
   const after = await bookBlocks(await loadSource(db, input.bookId))
-  const page = pageOf(original, at)
   saveOverride(db, {
     bookId: input.bookId,
     chapter: chapter.id,
@@ -1078,4 +1196,53 @@ function repinAsides(db: DatabaseSync, bookId: string, blockId: string, hash: st
     })
     if (changed) update.run(JSON.stringify(next), id)
   }
+}
+
+/**
+ * Where one PDF page's Markdown is in a chapter the extractor wrote: from after its page
+ * comment to the next page's anchor, or the end (as `pdf-extract`'s page_markdown).
+ */
+export function pageSpan(text: string, pdfPage: number): { start: number; end: number } | null {
+  const marks = [...text.matchAll(/^<!-- source: .*?full-pdf-page: (\d+) .*?-->\n/gm)]
+  for (let k = 0; k < marks.length; k++) {
+    const m = marks[k]
+    if (!m || Number(m[1]) !== pdfPage) continue
+    const start = (m.index ?? 0) + m[0].length
+    const next = marks[k + 1]
+    let end = text.length
+    if (next) {
+      // The next page's anchor, when it's the line right above its comment, starts that page.
+      const at = next.index ?? text.length
+      const anchor = text.lastIndexOf('\n<a id=', at)
+      const oneLine = anchor >= start && !text.slice(anchor + 1, at - 1).includes('\n')
+      end = oneLine ? anchor + 1 : at
+    }
+    return { start, end }
+  }
+  return null
+}
+
+/**
+ * Pages of a chapter replaced by new text where their text is still the old: an agent's
+ * accepted edits, or recorded ones replayed. Returns where lines changed, for moving flags.
+ */
+export function splicePages(
+  text: string,
+  pages: readonly { pdfPage: number; oldText: string; newText: string }[],
+): { text: string; edits: OverrideEdit[]; applied: number } {
+  let out = text
+  const edits: OverrideEdit[] = []
+  let applied = 0
+  for (const p of [...pages].sort((a, b) => a.pdfPage - b.pdfPage)) {
+    const span = pageSpan(out, p.pdfPage)
+    if (!span || out.slice(span.start, span.end) !== p.oldText) continue
+    edits.push({
+      line: out.slice(0, span.start).split('\n').length - 1,
+      oldLines: p.oldText.split('\n').length,
+      newLines: p.newText.split('\n').length,
+    })
+    out = out.slice(0, span.start) + p.newText + out.slice(span.end)
+    applied++
+  }
+  return { text: out, edits, applied }
 }

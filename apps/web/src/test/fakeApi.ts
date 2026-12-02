@@ -4,6 +4,7 @@ import type {
   ArtifactSummaryDto,
   AsideDto,
   AttemptDto,
+  BlockAnswerDto,
   BookDto,
   BookFlagDto,
   CreateNotebookRequest,
@@ -383,6 +384,8 @@ export type FakeApiOptions = {
   asides?: Record<string, AsideDto[]>
   /** PDF extraction flags by book id (ADR-0016); the fake ignores `?chapter=`. */
   flags?: Record<string, BookFlagDto[]>
+  /** What the agent answers when asked to redo a block, by block id. */
+  blockAnswers?: Record<string, BlockAnswerDto>
   directories?: Record<string, ListDto>
   searchHits?: SearchHitDto[]
   /** Built explorers by id (ADR-0015). */
@@ -568,6 +571,10 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         }
         flag.status = status
         return jsonResponse({ id: flag.id, status })
+      }
+      if (what === 'blocks' && pathname.endsWith('/ask')) {
+        const answer = options.blockAnswers?.[id]
+        return answer ? jsonResponse(answer) : jsonResponse({ error: 'No answer' }, 400)
       }
       if (what === 'blocks' && pathname.endsWith('/fix')) {
         const text =

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   blockText,
   flagPages,
+  lineDiff,
   openFlagCounts,
   openFlagsByBlock,
   pageFlags,
@@ -20,6 +21,7 @@ const flag = (over: Partial<BookFlagDto>): BookFlagDto => ({
   image: 'flags/ch06/page-004.png',
   status: 'open',
   stale: false,
+  agentEdit: null,
   ...over,
 })
 
@@ -60,5 +62,20 @@ describe('flags logic', () => {
     ])
     expect(reasonSentence('line-end hyphen: “bitmask”')).toBe('Line-end hyphen: “bitmask”')
     expect(reasonSentence('a table')).toBe('A table.')
+  })
+
+  it('diffs lines, keeping one line of context around each change', () => {
+    expect(lineDiff('a\nb\nc\nd\ne\nf\ng\n', 'a\nB\nc\nd\ne\nf\nG\n')).toEqual([
+      { kind: 'same', text: 'a' },
+      { kind: 'del', text: 'b' },
+      { kind: 'add', text: 'B' },
+      { kind: 'same', text: 'c' },
+      { kind: 'same', text: '…' },
+      { kind: 'same', text: 'f' },
+      { kind: 'del', text: 'g' },
+      { kind: 'add', text: 'G' },
+    ])
+    expect(lineDiff('same\n', 'same')).toEqual([])
+    expect(lineDiff('x', 'x\ny', 0)).toEqual([{ kind: 'add', text: 'y' }])
   })
 })

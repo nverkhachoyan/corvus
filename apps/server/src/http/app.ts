@@ -8,6 +8,7 @@ import type {
   ArtifactSummaryDto,
   AsideDto,
   AttemptDto,
+  BlockAnswerDto,
   BookDto,
   BookFlagDto,
   ChatEvent,
@@ -39,7 +40,8 @@ import { type Context, Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
 import { listAsides } from '../asides.ts'
-import { listBookFlags, setFlagStatus } from '../book-flags.ts'
+import { askBlock } from '../book-agent.ts'
+import { agentEditOf, listBookFlags, listEdits, setFlagStatus } from '../book-flags.ts'
 import { bookBlocks, overrideBlock, readBook } from '../books.ts'
 import type { Message, Thread } from '../chat/threads.ts'
 import {
@@ -247,6 +249,7 @@ export function createApp(deps: AppDependencies): Hono {
           detail: detection.detail,
           models: [...models],
         }
+        if (provider.complete) dto.images = true
         if (fastModeReason) {
           dto.fastModeUnavailable = fastModeReason
         }
@@ -727,6 +730,7 @@ export function createApp(deps: AppDependencies): Hono {
     }
     try {
       const blocks = await bookBlocks(await loadSource(deps.db, id))
+      const edits = listEdits(deps.db, id).filter((e) => e.status === 'accepted')
       const flags: BookFlagDto[] = listBookFlags(deps.db, id, {
         chapter: c.req.query('chapter') || undefined,
       }).map((f) => {
@@ -742,6 +746,7 @@ export function createApp(deps: AppDependencies): Hono {
           image: f.image,
           status: f.status,
           stale: f.blockHash !== null && block?.hash !== f.blockHash,
+          agentEdit: agentEditOf(edits, f.chapter, f.pdfPage),
         }
       })
       return c.json(flags)
@@ -791,6 +796,52 @@ export function createApp(deps: AppDependencies): Hono {
         booksDir: deps.booksDir,
       })
       return c.json(result)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+  })
+
+  app.post('/api/notebooks/:notebookId/books/:id/blocks/:block/ask', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    const body = z
+      .object({ provider: z.string().optional(), model: z.string().optional() })
+      .safeParse(await c.req.json().catch(() => ({})))
+    if (!body.success)
+      return c.json({ error: 'Expected {"provider"?: "...", "model"?: "..."}' }, 400)
+    const seeing = deps.providers.filter((p) => p.complete)
+    let provider: ChatProvider | undefined
+    if (body.data.provider) {
+      provider = seeing.find((p) => p.id === body.data.provider)
+      if (!provider) {
+        return c.json({ error: `Provider '${body.data.provider}' can't take page images` }, 400)
+      }
+    } else {
+      try {
+        provider = await pickProvider(seeing)
+      } catch {
+        return c.json({ error: 'No provider that takes page images is available' }, 400)
+      }
+    }
+    try {
+      const answer = await askBlock(deps.db, {
+        bookId: id,
+        blockId: c.req.param('block'),
+        provider,
+        model: body.data.model && body.data.model !== 'default' ? body.data.model : undefined,
+      })
+      const dto: BlockAnswerDto = {
+        ok: answer.ok,
+        reasons: answer.reasons,
+        changed: answer.changed,
+        text: answer.text,
+      }
+      return c.json(dto)
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
     }

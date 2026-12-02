@@ -285,3 +285,119 @@ export function saveOverride(
     now,
   )
 }
+
+/** An agent pass's edit of one page, as a job records it. */
+export type BookEditInput = {
+  chapter: string
+  pdfPage: number
+  provider: string
+  model: string | null
+  status: 'accepted' | 'refused'
+  reason: string | null
+  oldText: string
+  newText: string
+  at: string
+}
+
+export type BookEdit = BookEditInput & { id: string }
+
+const editRow = z.object({
+  id: z.string(),
+  chapter: z.string(),
+  pdf_page: z.number(),
+  provider: z.string(),
+  model: z.string().nullable(),
+  status: z.enum(['accepted', 'refused']),
+  reason: z.string().nullable(),
+  old_text: z.string(),
+  new_text: z.string(),
+  created_at: z.string(),
+})
+
+/** A book's agent edits, by chapter and page; optionally one chapter's. */
+export function listEdits(db: DatabaseSync, bookId: string, chapter?: string): BookEdit[] {
+  return db
+    .prepare(
+      `SELECT * FROM book_edits WHERE book_id = ? AND (? IS NULL OR chapter = ?)
+       ORDER BY chapter, pdf_page, created_at, rowid`,
+    )
+    .all(bookId, chapter ?? null, chapter ?? null)
+    .map((r) => {
+      const row = editRow.parse(r)
+      return {
+        id: row.id,
+        chapter: row.chapter,
+        pdfPage: row.pdf_page,
+        provider: row.provider,
+        model: row.model,
+        status: row.status,
+        reason: row.reason,
+        oldText: row.old_text,
+        newText: row.new_text,
+        at: row.created_at,
+      }
+    })
+}
+
+/**
+ * Keeps an agent pass's edits. A later accepted edit of a page replaces the earlier one for the
+ * same extracted text, so replaying uses the latest; the same edit twice is kept once.
+ */
+export function saveEdits(db: DatabaseSync, bookId: string, edits: readonly BookEditInput[]): void {
+  if (edits.length === 0) return
+  const existing = listEdits(db, bookId)
+  const insert = db.prepare(
+    `INSERT INTO book_edits (id, book_id, chapter, pdf_page, provider, model, status, reason,
+       old_text, new_text, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+  const drop = db.prepare('DELETE FROM book_edits WHERE id = ?')
+  for (const e of edits) {
+    const same = existing.find(
+      (x) =>
+        x.chapter === e.chapter &&
+        x.pdfPage === e.pdfPage &&
+        x.oldText === e.oldText &&
+        x.newText === e.newText &&
+        x.status === e.status,
+    )
+    if (same) continue
+    if (e.status === 'accepted') {
+      for (const x of existing) {
+        if (
+          x.status === 'accepted' &&
+          x.chapter === e.chapter &&
+          x.pdfPage === e.pdfPage &&
+          x.oldText === e.oldText
+        ) {
+          drop.run(x.id)
+        }
+      }
+    }
+    insert.run(
+      `e${randomBytes(6).toString('hex')}`,
+      bookId,
+      e.chapter,
+      e.pdfPage,
+      e.provider,
+      e.model,
+      e.status,
+      e.reason,
+      e.oldText,
+      e.newText,
+      e.at,
+    )
+  }
+}
+
+/** The latest accepted agent edit of a page, as the fix view shows it. */
+export function agentEditOf(
+  edits: readonly BookEdit[],
+  chapter: string,
+  pdfPage: number,
+): { model: string | null; oldText: string; newText: string } | null {
+  const edit = edits
+    .filter((e) => e.status === 'accepted' && e.chapter === chapter && e.pdfPage === pdfPage)
+    .at(-1)
+  return edit ? { model: edit.model, oldText: edit.oldText, newText: edit.newText } : null
+}

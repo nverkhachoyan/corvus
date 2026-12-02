@@ -27,6 +27,8 @@ export type {
   ChatEvent,
   ChatHistoryMessage,
   ChatProvider,
+  CompleteInput,
+  CompleteResult,
   Detection,
   McpLaunch,
   ModelOption,

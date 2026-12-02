@@ -773,3 +773,93 @@ describe('provider registry', () => {
     )
   })
 })
+
+describe('Claude Code complete()', () => {
+  async function fakeClaude(reply: string) {
+    const dir = await makeTempDir('corvus-claude-complete-')
+    const bin = join(dir, 'claude')
+    const log = join(dir, 'log.json')
+    await writeFile(
+      bin,
+      `#!/usr/bin/env node
+let input = ''
+process.stdin.on('data', (d) => { input += d })
+process.stdin.on('end', () => {
+  require('node:fs').writeFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), input, claudecode: process.env.CLAUDECODE ?? null }))
+  console.log(JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-sonnet-5-5' }))
+  console.log(${JSON.stringify(reply)})
+})
+`,
+    )
+    await chmod(bin, 0o755)
+    return { bin, dir, log }
+  }
+
+  it('sends the images and text as stream-json with no tools and returns the result', async () => {
+    const { bin, dir, log } = await fakeClaude(
+      JSON.stringify({
+        type: 'result',
+        is_error: false,
+        result: '<page>ok</page>',
+        total_cost_usd: 0.02,
+      }),
+    )
+    const provider = createClaudeCodeProvider({
+      bin,
+      workDir: dir,
+      mcp: { command: 'x', args: [], env: {} },
+    })
+    process.env.CLAUDECODE = '1'
+    let result: Awaited<ReturnType<NonNullable<ChatProvider['complete']>>>
+    try {
+      result = await (provider.complete?.({
+        system: 'Fix the page.',
+        text: 'The page:',
+        images: [{ mediaType: 'image/png', data: new Uint8Array([1, 2, 3]) }],
+        model: 'sonnet',
+      }) ?? Promise.reject(new Error('no complete')))
+    } finally {
+      delete process.env.CLAUDECODE
+    }
+    expect(result).toEqual({ text: '<page>ok</page>', model: 'claude-sonnet-5-5', costUsd: 0.02 })
+    const seen = JSON.parse(await readFile(log, 'utf8'))
+    expect(seen.claudecode).toBeNull()
+    expect(seen.args).toEqual(
+      expect.arrayContaining([
+        '-p',
+        '--tools',
+        '',
+        '--strict-mcp-config',
+        '--no-session-persistence',
+        '--input-format',
+        'stream-json',
+      ]),
+    )
+    expect(
+      seen.args.slice(
+        seen.args.indexOf('--system-prompt'),
+        seen.args.indexOf('--system-prompt') + 2,
+      ),
+    ).toEqual(['--system-prompt', 'Fix the page.'])
+    expect(seen.args.slice(-2)).toEqual(['--model', 'sonnet'])
+    const message = JSON.parse(seen.input)
+    expect(message.message.content).toEqual([
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AQID' } },
+      { type: 'text', text: 'The page:' },
+    ])
+  })
+
+  it('fails with the result text when Claude Code reports an error', async () => {
+    const { bin, dir } = await fakeClaude(
+      JSON.stringify({ type: 'result', is_error: true, result: 'Credit balance is too low' }),
+    )
+    const provider = createClaudeCodeProvider({
+      bin,
+      workDir: dir,
+      mcp: { command: 'x', args: [], env: {} },
+    })
+    await expect(provider.complete?.({ system: 's', text: 't' })).rejects.toThrow(
+      'Claude Code failed: Credit balance is too low',
+    )
+  })
+})
