@@ -21,7 +21,10 @@ paragraphs (the chapter's front matter without its title and contents
 list), any chapter asides, then the sections as a numbered list, each with
 its printed pages, a check mark once opened, and the last one read numbered
 in the accent colour. A muted line names the book and author and says that
-anything Corvus adds is marked Corvus.
+anything Corvus adds is marked Corvus. Under it, for a book added from a PDF,
+a quiet underlined line, **Extract this chapter again from the PDF**, opens
+a re-extract on the [Book from a PDF](pdf.md) page with the chapter's PDF
+pages filled in ([ADR-0018](../adrs/0018-books-from-pdfs-in-the-web-app.md)).
 
 ## A section
 

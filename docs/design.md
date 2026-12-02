@@ -43,6 +43,7 @@ No queue, no worker process, no separate packages until a second consumer exists
 | `books.ts`      | `corvus book add`: splitting a chapter into a book, keeping ids (ADR-0013) |
 | `book-flags.ts` | a PDF book's flags, a person's fixes (overrides), agent edits (ADR-0016)   |
 | `book-agent.ts` | the agent pass over a PDF extraction, asking it about one block (ADR-0016) |
+| `ingest.ts`     | PDF jobs from the web: one-at-a-time runner, adding, re-extract (ADR-0018) |
 | `asides.ts`     | `corvus aside add\|list\|remove`: checking, storing, staleness (ADR-0013)  |
 | `explorers.ts`  | built explorers: static checks, storage, render reports (ADR-0015)         |
 | `evals/`        | `corvus eval`, the eval runner                                             |
@@ -200,6 +201,26 @@ whatever `CORVUS_PDF_EXTRACT` names; it never imports Python.
   saves the fix (`POST …/blocks/:block/fix`), which `overrideBlock` applies
   as `--replace` does, so ids and asides stay; or accepts the block as it
   is, which closes its flags.
+- **In the web app** ([ADR-0018](adrs/0018-books-from-pdfs-in-the-web-app.md)):
+  `POST /api/ingest` takes a PDF as the request body (at most 100 MB) and
+  makes a job whose chapters `pdf-extract outline` proposes from the PDF's
+  outline, without the layout model. The person corrects numbers, titles and
+  first and last pages, with page images rendered on request
+  (`GET /api/ingest/:job/pages/:n`, 40 dpi, kept in the job's `thumbs/`).
+  `POST …/extract` runs `extract --chapters <file.json> --progress` in the
+  background, in one run so the rules span the chapters, then the optional
+  agent pass. `ingest.ts` runs one job per server: a second start is a 409
+  naming the running one, a cancel kills the extractor, and progress lines on
+  stderr are kept in memory and merged into `GET /api/ingest/:job`, which the
+  page polls every second. A run writes into its own folder inside the job and
+  replaces the last run's output only when it succeeds. `POST …/add` adds every
+  chapter with `addBook` (into a new notebook if asked; a half-added book is
+  removed again) and deletes the job. `POST /api/notebooks/:nb/books/:id/
+  chapters/:ch/reextract` makes a job from the PDF in the book's `original/`,
+  with the chapter's range from its `full-pdf-page` markers; adding it
+  replaces the chapter as `--replace` does. On start, the server fails jobs
+  still marked extracting ("Interrupted by a server restart") and deletes jobs
+  not updated for 7 days.
 
 ## Index
 
@@ -412,6 +433,11 @@ explorers   id, notebook_id, thread_id, html_sha256, title, caption, html, cites
             provenance_json, kit_version, replaces, state_json, report_json, model,
             created_at
 ```
+
+PDF ingest jobs aren't in the database (ADR-0018): each is a folder under
+`<data dir>/ingest/<job>/` whose `job.json` holds its state (status,
+chapters, the chapters last extracted, agent options, summaries, error,
+re-extract target, timestamps), written only by `sources/books.ts`.
 
 ## Web
 

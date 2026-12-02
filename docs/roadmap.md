@@ -188,8 +188,7 @@ recorded.
 
 ### Milestone 13: Books from PDFs in the web app
 
-Decision in [ADR-0018](adrs/0018-books-from-pdfs-in-the-web-app.md);
-working plan in [plans/m13-books-from-pdfs-web.md](plans/m13-books-from-pdfs-web.md).
+Decision in [ADR-0018](adrs/0018-books-from-pdfs-in-the-web-app.md).
 A PDF uploaded from Add source becomes a book without the CLI: chapters are
 proposed from the outline and corrected by page range, extraction runs in the
 background with its progress shown, and the book opens in the Reader with
@@ -214,8 +213,15 @@ ids survive it.
       after
 - [x] Web: re-extract from the Reader's contents, unfinished jobs in Add
       source
-- [ ] Tests, `docs/design.md`, `docs/ui.md`
-- [ ] Done test checked
+- [x] Tests, `docs/design.md`, `docs/ui.md` and `docs/ui/pdf.md`
+- [x] Done test checked 2026-12-01 on the copy server at 390px, without
+      the CLI: the PDF uploaded, its outline's five junk chapters cut to
+      three set by page range (4–30, 31–58, 59–87), extracted in 22 s with
+      2 flags (the same as the CLI), still running after a reload, added to
+      a new notebook, its flags settled in the Reader (one fixed, one
+      accepted). Chapter III extracted again from the Reader kept all 72
+      block ids, byte-identical files and the fix; the fixed block's flag
+      went with the replayed fix, the accepted one stayed accepted
 
 ## Built without a milestone
 

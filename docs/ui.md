@@ -222,6 +222,7 @@ Each view has its own spec under [`ui/`](ui/):
 - [Command palette and shortcuts](ui/palette.md)
 - [Generate dialog](ui/generate.md)
 - [Sources page](ui/sources.md)
+- [Book from a PDF](ui/pdf.md), uploading a PDF and turning it into a book
 
 ## Not in the UI
 

@@ -21,6 +21,13 @@ ideas at the bottom of the right section with one line on why they matter.
   paragraph in the wrong place leaves two blocks; a fix edits one, so it
   can't join them (the held-out PDF's two dash flags were accepted as
   printed).
+- **A PDF's title and author from its metadata:** the add form takes its
+  title from the file name, which on a phone can be an id
+  (`874902f3-….pdf`); the PDF's own Title and Author fields would be a better
+  first guess.
+- **A page image you can open:** the chapter review's page images are
+  thumbs; tapping one could show the page full width, to read a chapter
+  title that the thumb only hints at.
 - **The agent proposes asides:** a `propose_aside` tool, Keep or Dismiss
   under the paragraph, and a question asked about a paragraph saved on its
   block for search. ADR-0013 writes asides by hand until then.
