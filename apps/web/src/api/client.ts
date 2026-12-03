@@ -350,10 +350,6 @@ export function listProviders(signal?: AbortSignal): Promise<ProviderDto[]> {
   return requestJson<ProviderDto[]>('/api/providers', { signal })
 }
 
-export function listSources(notebookId: string, signal?: AbortSignal): Promise<SourceDto[]> {
-  return requestJson<SourceDto[]>(inNotebook(notebookId, '/sources'), { signal })
-}
-
 export function addSource(notebookId: string, body: AddSourceRequest): Promise<SourceDto> {
   return requestJson<SourceDto>(inNotebook(notebookId, '/sources'), {
     method: 'POST',

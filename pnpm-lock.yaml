@@ -236,9 +236,6 @@ importers:
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
-      clsx:
-        specifier: ^2.1.1
-        version: 2.1.1
       cn:
         specifier: ^0.5.2
         version: 0.5.2
@@ -260,9 +257,6 @@ importers:
       remark-gfm:
         specifier: 4.0.1
         version: 4.0.1
-      tailwind-merge:
-        specifier: ^3.7.2
-        version: 3.7.2
       three:
         specifier: 0.187.0
         version: 0.187.0
@@ -2739,9 +2733,6 @@ packages:
     engines: {node: '>=10.0.0'}
     os: [darwin, linux, win32, freebsd, openbsd, netbsd, sunos, android]
     hasBin: true
-
-  tailwind-merge@3.7.2:
-    resolution: {integrity: sha512-iChEpEKqfjoBSXyv5GskXgJ6KaXqRyeOTpnP2U+Kjj2JPEAp2w5VKaHtV2VziHdOvFJXnEpV0rTh/uMsZxBAgg==}
 
   tailwindcss@4.3.5:
     resolution: {integrity: sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ==}
@@ -5667,8 +5658,6 @@ snapshots:
       inline-style-parser: 0.2.9
 
   systeminformation@5.33.31: {}
-
-  tailwind-merge@3.7.2: {}
 
   tailwindcss@4.3.5: {}
 

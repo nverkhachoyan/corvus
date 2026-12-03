@@ -581,10 +581,10 @@ follows you, your notes in the Reader, and the Library). See
     `library/`, `review/`, `reader/`, `pdf/`, `explorer/`, `sources/`, `palette/`, `settings/`), each holding its
     components, hooks, co-located CSS, and pure `*.logic.ts` modules.
   - `components/ui/` — shadcn/ui Base UI (`base-nova`) primitives
-    (`button`, `badge`, `card`, `collapsible`, `dialog`, `alert-dialog`,
+    (`button`, `badge`, `collapsible`, `dialog`, `alert-dialog`,
     `dropdown-menu`, `input`, `kbd`, `label`, `popover`, `progress`,
-    `radio-group`, `select`, `separator`, `switch`, `tabs`, `textarea`,
-    `toggle`, `toggle-group`, `tooltip`).
+    `radio-group`, `select`, `switch`, `tabs`, `textarea`, `toggle`,
+    `toggle-group`, `tooltip`), with `cn` from shadcn's `cn` package.
   - `components/ai-elements/` — AI Elements chat primitives (`conversation`,
     `message`, `prompt-input`, `shimmer`, `suggestion`, `tool`) adapted to
     Base UI and Corvus's `ChatEvent` model.
