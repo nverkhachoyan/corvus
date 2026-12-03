@@ -2,7 +2,7 @@ import type { BookChapterDto, BookSectionDto } from '@corvus/shared'
 import type { BookAt, LineSpan } from '../../state/route.ts'
 
 /**
- * A book section's Markdown as the Reader shows it (ADR-0013). The reading copy holds a marker
+ * A book section's Markdown as the Reader shows it. The reading copy holds a marker
  * line above each block (`<!-- b:7f3a2c -->`), the transcription's page markers
  * (`<!-- source: … book-page: 249 -->`) and `<a id>` anchors. As a remark plugin this:
  *

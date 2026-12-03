@@ -15,7 +15,7 @@ export type SearchHit = {
 }
 
 export type SearchOptions = {
-  /** Only this notebook's sources (ADR-0010). */
+  /** Only this notebook's sources. */
   notebookId?: string
   sourceIds?: string[]
   roles?: Role[]

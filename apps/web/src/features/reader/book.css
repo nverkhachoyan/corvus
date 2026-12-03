@@ -1,5 +1,5 @@
 @layer features {
-  /* A book read as transcribed (ADR-0013). The Reader's type and layout come from reader.css;
+  /* A book read as transcribed. The Reader's type and layout come from reader.css;
      these are the pieces only a book has: printed page numbers, anchors and figures. */
 
   .book-chapter-num {

@@ -12,7 +12,7 @@ import {
 
 export type SourceKind = 'git' | 'folder' | 'file' | 'book'
 
-/** Corvus's own folders that some sources live in (ADR-0006, ADR-0013). */
+/** Corvus's own folders that some sources live in. */
 export type OwnedDirs = { uploadsDir: string; booksDir: string }
 
 export type SourceRecord = {
@@ -60,7 +60,7 @@ export async function addSource(
 }
 
 /**
- * Source ids are global, so a ref names one file in any notebook (ADR-0010). Throws when the id
+ * Source ids are global, so a ref names one file in any notebook. Throws when the id
  * is taken, naming the notebook that has it if it's another one.
  */
 export function assertNewSourceId(db: DatabaseSync, id: string, notebookId: string): void {

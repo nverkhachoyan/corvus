@@ -15,7 +15,7 @@ import {
 } from './client.ts'
 import { queryKeys } from './keys.ts'
 
-/** A book's chapters and sections (ADR-0013). It changes only when Corvus writes it. */
+/** A book's chapters and sections. It changes only when Corvus writes it. */
 export function useBook(id: string | null) {
   const notebookId = useNotebookId()
   return useQuery({
@@ -115,7 +115,7 @@ export function useDeleteAside() {
   })
 }
 
-/** A chapter's flags from its PDF extraction (ADR-0016): open ones first. */
+/** A chapter's flags from its PDF extraction: open ones first. */
 export function useBookFlags(bookId: string, chapter: string) {
   const notebookId = useNotebookId()
   return useQuery({

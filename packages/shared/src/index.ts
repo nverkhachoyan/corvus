@@ -5,7 +5,7 @@
 
 import type { ModelChoice, ResolvedModel } from './models.ts'
 
-/** What a file is to the learner. A book's files are reference (ADR-0013). */
+/** What a file is to the learner. A book's files are reference. */
 export type Role = 'reference' | 'work' | 'progress'
 
 /** Streamed chat events (same shape the providers emit). */
@@ -67,7 +67,7 @@ export type TurnStreamEvent =
   | { type: 'assistant_message'; message: MessageDto }
   | { type: 'error'; error: string }
 
-/** A named workspace with its own sources, chats and library (ADR-0010). */
+/** A named workspace with its own sources, chats and library. */
 export type NotebookDto = {
   id: string
   name: string
@@ -104,7 +104,7 @@ export type SourceDto = {
   id: string
   /**
    * `file` is an uploaded file: Corvus keeps a copy, and `file` names it. `book` is a book
-   * Corvus keeps: a transcription split into sections, never rewritten (ADR-0013).
+   * Corvus keeps: a transcription split into sections, never rewritten.
    */
   kind: 'git' | 'folder' | 'file' | 'book'
   rootPath: string
@@ -155,19 +155,19 @@ export type BookChapterDto = {
   sections: BookSectionDto[]
 }
 
-/** GET /api/notebooks/:nb/books/:id: a book Corvus keeps (ADR-0013), from its `book.yaml`. */
+/** GET /api/notebooks/:nb/books/:id: a book Corvus keeps, from its `book.yaml`. */
 export type BookDto = {
   id: string
   title: string
   author: string
-  /** Added from a PDF (ADR-0016), so a chapter can be extracted again (ADR-0018). */
+  /** Added from a PDF, so a chapter can be extracted again. */
   fromPdf: boolean
   chapters: BookChapterDto[]
 }
 
 /**
  * GET /api/notebooks/:nb/books/:id/asides?chapter=ch06: Corvus's additions to a book, each hung
- * from one of its blocks and never written into it (ADR-0013).
+ * from one of its blocks and never written into it.
  */
 export type AsideDto = {
   id: string
@@ -185,7 +185,7 @@ export type AsideDto = {
   /** The book blocks it cites, its own block first. */
   cites: string[]
   outside: { title: string; url: string; by: string | null }[]
-  /** The built explorer it mounts (ADR-0015), or null; gone when the explorer is deleted. */
+  /** The built explorer it mounts, or null; gone when the explorer is deleted. */
   explorer: { id: string; title: string; caption: string; kitVersion: string } | null
   /** The chat it was pinned from, when there was one and it still exists. */
   sourceThreadId: string | null
@@ -272,7 +272,7 @@ export type SaveProgressRequest = { file: string; scrollY?: number; block?: stri
 
 /**
  * GET /api/notebooks/:nb/books/:id/flags?chapter=ch06: checks the PDF extractor's run failed
- * on a block (or a page) of a book from a PDF (ADR-0016).
+ * on a block (or a page) of a book from a PDF.
  */
 export type BookFlagDto = {
   id: string
@@ -327,7 +327,7 @@ export type ProviderDto = {
   models: ModelOptionDto[]
   /** Why fast mode can't be used with this provider at all, when the provider knows. */
   fastModeUnavailable?: string
-  /** It takes page images (the PDF agent pass, ADR-0016). */
+  /** It takes page images (the PDF agent pass). */
   images?: boolean
 }
 
@@ -431,7 +431,7 @@ export type MessageDto = {
 
 export type ThreadDetailDto = { thread: ThreadDto; messages: MessageDto[] }
 
-/** One problem a built explorer hit while it first rendered (ADR-0015). */
+/** One problem a built explorer hit while it first rendered. */
 export type ExplorerError = {
   /** `error`, `rejection`, `csp` or `resource`. */
   kind: string

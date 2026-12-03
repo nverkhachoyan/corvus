@@ -1,5 +1,5 @@
 /**
- * Books Corvus keeps (ADR-0013). A chapter transcription is split at its `##` headings into a
+ * Books Corvus keeps. A chapter transcription is split at its `##` headings into a
  * reading copy, never rewritten. Each top-level block gets a marker line, `<!-- b:7f3a2c -->`,
  * naming it for asides. Removing the markers and joining the files gives back the original byte
  * for byte, and `addBook` checks that before it writes anything.
@@ -341,7 +341,7 @@ export function splitChapter(chapterId: string, text: string): SplitChapter {
     previousEnd = block.end
   }
   // A chapter with no `##` headings (a novel's) is one section: its body, from the first block
-  // after the title, the source note and the contents (ADR-0017).
+  // after the title, the source note and the contents.
   if (starts.length === 0) {
     let k = 0
     while (k < blocks.length) {
@@ -916,11 +916,11 @@ export async function addBook(
     author?: string
     booksDir: string
     replace?: boolean
-    /** Set when the folder is a PDF extraction job (ADR-0016). */
+    /** Set when the folder is a PDF extraction job. */
     pdf?: IngestPdf
     /** The chapter as it is to be written, instead of reading it from `folder`. */
     transcription?: Transcription
-    /** The agent pass's edits from the job, kept with the book (ADR-0016). */
+    /** The agent pass's edits from the job, kept with the book. */
     edits?: readonly BookEditInput[]
   },
 ): Promise<AddBookResult> {
@@ -1178,7 +1178,7 @@ export async function bookBlocks(source: Source): Promise<Map<string, BookBlock>
 }
 
 // ---------------------------------------------------------------------------------------------
-// A person's fixes (ADR-0016)
+// A person's fixes
 
 /** Where an override replaced text: its first line, and its old and new line counts. */
 export type OverrideEdit = { line: number; oldLines: number; newLines: number }

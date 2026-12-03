@@ -271,7 +271,7 @@ describe('explorer routes', () => {
     expect((await app.request(`${BASE}/api/explorers/missing`)).status).toBe(404)
   })
 
-  // The boundary ADR-0015 rests on: an explorer runs in an opaque-origin frame, so anything
+  // The boundary explorers rest on: an explorer runs in an opaque-origin frame, so anything
   // it sends carries Origin: null. Writes from it are refused; only the kit is CORS-readable.
   it('refuses writes from an explorer frame and opens CORS on the kit only', async () => {
     const { db, thread } = setup()

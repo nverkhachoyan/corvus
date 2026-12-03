@@ -163,7 +163,7 @@ export function BookContents({
 }
 
 /**
- * A PDF book's chapter can be extracted again (ADR-0018): a job from the book's own PDF, whose
+ * A PDF book's chapter can be extracted again: a job from the book's own PDF, whose
  * page opens to check the range before the chapter is replaced.
  */
 function ReextractChapter({ bookId, chapter }: { bookId: string; chapter: string }) {

@@ -9,7 +9,7 @@ import { BookContents } from './BookContents.tsx'
 import { BookSection } from './BookSection.tsx'
 import { CitationSheet } from './CitationSheet.tsx'
 
-/** The Reader on a book Corvus keeps (ADR-0013): a chapter's contents or one section. */
+/** The Reader on a book Corvus keeps: a chapter's contents or one section. */
 export function BookView({
   bookId,
   chapter,

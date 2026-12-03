@@ -8,7 +8,7 @@ import { bookTarget } from './book.logic.ts'
 
 /**
  * Opens a ref where it belongs: a book's section in the Reader at the cited block or lines
- * (ADR-0013), a folder in the file browser, and any other file in the rail.
+ *, a folder in the file browser, and any other file in the rail.
  */
 export function useOpenRef(): (ref: string) => void {
   const bookIds = useBookIds()

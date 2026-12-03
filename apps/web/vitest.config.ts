@@ -76,7 +76,7 @@ export default defineConfig({
         },
       },
       {
-        // Wheel input over an explorer and kit layout depend on the engine (ADR-0015).
+        // Wheel input over an explorer and kit layout depend on the engine.
         plugins: [react(), tailwindcss(), kitCors()],
         resolve: { alias: srcAlias },
         optimizeDeps: browserOptimizeDeps,

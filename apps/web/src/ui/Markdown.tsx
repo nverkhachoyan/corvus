@@ -36,7 +36,7 @@ type MarkdownProps = {
    * Null keeps it an ordinary link that opens in a new tab.
    */
   resolveLinkRef?: (href: string) => string | null
-  /** Render a book section (ADR-0013): markers hidden, page numbers, figures, anchors. */
+  /** Render a book section: markers hidden, page numbers, figures, anchors. */
   book?: BookOptions
 }
 
@@ -47,7 +47,7 @@ export type BookOptions = {
   resolveImage: (src: string) => string | null
   /** An `#anchor` link that isn't on this page; true when it was handled. */
   onAnchorLink: (anchor: string) => boolean
-  /** Blocks with asides (ADR-0013), and what to show under each. */
+  /** Blocks with asides, and what to show under each. */
   asideBlocks: ReadonlySet<string>
   renderAsides: (block: string) => ReactNode
 }

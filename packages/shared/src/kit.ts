@@ -1,5 +1,5 @@
 /**
- * The explorer kit (ADR-0015): the libraries a built explorer may import, served by Corvus under
+ * The explorer kit: the libraries a built explorer may import, served by Corvus under
  * `/kit/<version>/`. Plain data, read by the kit build (which checks the installed versions and
  * writes `manifest.json` with hashes), by the web app's import map, and by the server's
  * render_explorer description, so what the agent is told is what's served.
@@ -68,7 +68,7 @@ export const KIT_MODULES: readonly KitModule[] = [
 
 /**
  * The tallest a built explorer's frame gets. Below it the frame is exactly as tall as its
- * content; past it the rest is cut off and reported as an error (ADR-0015). Told to the agent.
+ * content; past it the rest is cut off and reported as an error. Told to the agent.
  */
 export const MAX_FRAME_HEIGHT = 2000
 

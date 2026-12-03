@@ -10,9 +10,9 @@ import { Markdown } from '../../ui/Markdown.tsx'
 import { SavedExplorer } from '../explorer/ExplorerFrame.tsx'
 
 /**
- * Corvus's addition to a passage of the book (ADR-0013): a quiet row under its block, labelled
+ * Corvus's addition to a passage of the book: a quiet row under its block, labelled
  * Corvus so it never reads as the author's text. Opened, it shows its note, its outside sources,
- * the built explorer it mounts (ADR-0015) in its sandboxed frame, the chat it was pinned from,
+ * the built explorer it mounts in its sandboxed frame, the chat it was pinned from,
  * and a way to remove it.
  */
 export function Aside({

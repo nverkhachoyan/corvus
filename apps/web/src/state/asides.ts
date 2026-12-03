@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
 /**
- * Which asides are open (ADR-0013). Asides start collapsed; one opened stays open while you move
+ * Which asides are open. Asides start collapsed; one opened stays open while you move
  * between sections, and a reload closes them all again.
  */
 type AsidesState = {

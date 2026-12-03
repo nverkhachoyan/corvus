@@ -1,4 +1,4 @@
-"""Rules worked out from each PDF, never written for one book (ADR-0016). Each comes from a
+"""Rules worked out from each PDF, never written for one book. Each comes from a
 measurement of the PDF itself: which font is the code font, how heading styles rank, where body
 text starts, which hyphens are part of words, and how PDF pages map to printed pages.
 """

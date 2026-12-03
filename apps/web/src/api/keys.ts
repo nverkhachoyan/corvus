@@ -1,4 +1,4 @@
-// Notebook-wide lists carry the notebook id; items fetched by their global id don't (ADR-0010).
+// Notebook-wide lists carry the notebook id; items fetched by their global id don't.
 // The prefix keys (`statuses`, `threadLists`, `artifactLists`) match every notebook's entry.
 export const queryKeys = {
   notebooks: ['notebooks'] as const,
@@ -29,7 +29,7 @@ export const queryKeys = {
   progress: (notebookId: string, bookId: string) => ['progress', notebookId, bookId] as const,
   bookFlags: (notebookId: string, bookId: string, chapter: string) =>
     ['bookFlags', notebookId, bookId, chapter] as const,
-  // PDF ingest jobs belong to the server, not a notebook (ADR-0018).
+  // PDF ingest jobs belong to the server, not a notebook.
   ingestJobs: ['ingest', 'list'] as const,
   ingestJob: (id: string) => ['ingest', id] as const,
 } as const

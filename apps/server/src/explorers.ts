@@ -10,7 +10,7 @@ import type {
 import { isKitSpecifier, KIT_VERSION } from '@corvus/shared/kit'
 import { parseRef } from './sources/index.ts'
 
-// Built explorers (ADR-0015): HTML the agent writes with render_explorer, stored in Corvus's
+// Built explorers: HTML the agent writes with render_explorer, stored in Corvus's
 // own database. The MCP process inserts a row and waits; `corvus serve` writes the browser's
 // render report onto it. SQLite (WAL) is the channel between the two processes.
 

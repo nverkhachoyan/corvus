@@ -16,7 +16,7 @@ import { type PinTarget, pinPlaces } from './pin.logic.ts'
 import { useOpenRef } from './useOpenRef.ts'
 
 /**
- * Pins an answer or a built explorer onto the book passage it cites, as an aside (ADR-0013):
+ * Pins an answer or a built explorer onto the book passage it cites, as an aside:
  * pick the passage when it cites more than one, adjust the title, pin. Once pinned it offers
  * the way to the passage in the Reader.
  */

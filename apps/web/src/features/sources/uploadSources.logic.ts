@@ -1,6 +1,6 @@
 import { suggestSourceId } from './addSourceForm.logic.ts'
 
-/** What the server accepts as an upload (ADR-0006). */
+/** What the server accepts as an upload. */
 export const UPLOAD_EXTENSIONS = ['.md', '.markdown', '.mdx'] as const
 export const MAX_UPLOAD_BYTES = 512 * 1024
 /** For the file picker's `accept`. */

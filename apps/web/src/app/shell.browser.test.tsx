@@ -18,7 +18,7 @@ describe('Shell layout, shortcuts and Esc', () => {
     restoreApi = api.install()
 
     const screen = await render(<App />)
-    // Route components load on demand (ADR-0011): wait for the shell before reading the rail.
+    // Route components load on demand: wait for the shell before reading the rail.
     await expect.element(screen.getByRole('button', { name: 'Hide sidebar' })).toBeVisible()
     const rail = document.getElementById('app-left-rail')
     expect(rail).not.toBeNull()

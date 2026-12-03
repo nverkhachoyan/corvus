@@ -5,10 +5,10 @@ export type Route =
   | { view: 'chat'; threadId: string | null }
   | { view: 'sources' }
   | { view: 'review'; artifactId: string }
-  /** A book from a PDF in the making (ADR-0018): an ingest job's chapters, progress and add. */
+  /** A book from a PDF in the making: an ingest job's chapters, progress and add. */
   | { view: 'pdf'; jobId: string }
   /**
-   * A book in the Reader (ADR-0013): a chapter's contents (`section` null; no chapter opens the
+   * A book in the Reader: a chapter's contents (`section` null; no chapter opens the
    * first) or one section by its slug, at a block or cited lines.
    */
   | {

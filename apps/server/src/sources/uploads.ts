@@ -1,5 +1,5 @@
 /**
- * Corvus's own copies of uploaded files (ADR-0006). This is the one module allowed to write
+ * Corvus's own copies of uploaded files. This is the one module allowed to write
  * inside a source root, and only under `<data dir>/uploads/<id>/`.
  */
 import { mkdir, rm, writeFile } from 'node:fs/promises'

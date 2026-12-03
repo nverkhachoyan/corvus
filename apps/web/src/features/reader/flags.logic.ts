@@ -2,7 +2,7 @@ import type { BookFlagDto } from '@corvus/shared'
 import { markedBlocks } from './book.logic.ts'
 
 /**
- * Open flags of one section file, by block (ADR-0016). The section's own heading isn't drawn as
+ * Open flags of one section file, by block. The section's own heading isn't drawn as
  * a block, so its flags go under the page title, where its asides go too.
  */
 export function openFlagsByBlock(

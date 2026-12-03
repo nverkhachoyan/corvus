@@ -1,5 +1,5 @@
 /**
- * Asides (ADR-0013): Corvus's additions to a book, rows in corvus.db hung from one of its blocks
+ * Asides: Corvus's additions to a book, rows in corvus.db hung from one of its blocks
  * and never written into it. An aside is added only at the learner's request (a CLI batch, a pin
  * from chat or the pin_aside tool), so adding one is the confirmation. Every entry of a batch is
  * checked before any is written: its block exists, every ref it cites resolves, and a built

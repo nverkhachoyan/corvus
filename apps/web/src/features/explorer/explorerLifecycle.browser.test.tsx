@@ -12,7 +12,7 @@ import {
   sseResponse,
 } from '../../test/fakeApi.ts'
 
-// When an explorer's frame mounts and unmounts (ADR-0015): a stored explorer mounts within about
+// When an explorer's frame mounts and unmounts: a stored explorer mounts within about
 // one screen of the chat's visible area and unmounts beyond it, and a live explorer keeps its
 // frame when its turn ends and the stored message takes the live answer's place.
 

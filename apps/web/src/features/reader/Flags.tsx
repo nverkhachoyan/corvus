@@ -55,7 +55,7 @@ export function PageSheet({
 }
 
 /**
- * A quiet row under a block the PDF extractor's checks flagged (ADR-0016). It says which page to
+ * A quiet row under a block the PDF extractor's checks flagged. It says which page to
  * compare with; tapping it opens the fix view.
  */
 export function FlagRow({ block, flags }: { block: string; flags: readonly BookFlagDto[] }) {

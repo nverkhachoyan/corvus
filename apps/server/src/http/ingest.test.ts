@@ -47,7 +47,7 @@ const CHAPTERS = [
   { number: '02', title: 'Two', first: 5, last: 9 },
 ]
 
-describe('ingest HTTP (ADR-0018)', () => {
+describe('ingest HTTP', () => {
   it('uploads, extracts, adds to a new notebook, and re-extracts a chapter', async () => {
     const { app, runner, json } = await setup()
     const refused = await app.request('/api/ingest?name=a.pdf', { method: 'POST', body: 'hello' })

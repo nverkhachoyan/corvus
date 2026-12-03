@@ -1,5 +1,5 @@
 /**
- * The agent pass over a PDF extraction (ADR-0016). A provider that takes images gets each page
+ * The agent pass over a PDF extraction. A provider that takes images gets each page
  * to fix, as its image and its extracted Markdown, and returns Markdown. The wording check
  * (`pdf-extract agent-check`) decides each page: layout may change, wording may not. An accepted
  * page goes into the job's chapter and its flags close; a refused one keeps the extractor's

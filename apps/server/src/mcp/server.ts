@@ -9,7 +9,7 @@ import type { Watcher } from '../watch/index.ts'
 import { watchSource } from '../watch/index.ts'
 
 export type RunMcpStdioOptions = {
-  /** The notebook whose sources the tools see (ADR-0010). */
+  /** The notebook whose sources the tools see. */
   notebookId: string
   signal?: AbortSignal
   origin?: ToolContext['origin']

@@ -27,7 +27,7 @@ export function pdfRejectReason(name: string, size: number): string | null {
 }
 
 /**
- * Book from a PDF (ADR-0018): upload a PDF, then review its chapters on the job's own page.
+ * Book from a PDF: upload a PDF, then review its chapters on the job's own page.
  * Below, the PDFs still waiting to be added, to open again or delete.
  */
 export function UploadPdfForm({ onDone, onCancel, className, head }: UploadPdfFormProps) {

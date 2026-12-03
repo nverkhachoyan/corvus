@@ -17,7 +17,7 @@ type ChapterRowsProps = {
 }
 
 /**
- * The chapters to extract (ADR-0018): each with a number, a title and its first and last PDF
+ * The chapters to extract: each with a number, a title and its first and last PDF
  * page, with a small image of both pages so a wrong range shows at a glance.
  */
 export function ChapterRows({

@@ -55,7 +55,7 @@ export type TurnEnd = { status: TerminalStatus; error: string | null }
 /**
  * One assistant answer: the running turn's, or a stored message. A turn and the message it is
  * stored as render through this one component under the same key, so its explorers keep their
- * frames when the turn ends (ADR-0015).
+ * frames when the turn ends.
  */
 export function AnswerCard({
   text,

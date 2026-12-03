@@ -66,7 +66,7 @@ function sessionStore(): Storage | null {
   }
 }
 
-/** Explorers still marked as rendering when this page loaded: they froze it (ADR-0015). */
+/** Explorers still marked as rendering when this page loaded: they froze it. */
 let frozenAtLoad: Set<string> | null = null
 function frozeLastTime(key: string): boolean {
   if (frozenAtLoad === null) {
@@ -86,7 +86,7 @@ function currentTokens(): Record<string, string> {
 }
 
 /**
- * An answer's text with its built explorers (ADR-0015) placed where the agent called them.
+ * An answer's text with its built explorers placed where the agent called them.
  * `liveThreadId` is set while the turn runs: each explorer then reports how it rendered, which
  * render_explorer is waiting for.
  */

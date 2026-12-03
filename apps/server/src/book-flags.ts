@@ -1,5 +1,5 @@
 /**
- * Flags of a book from a PDF (ADR-0016): checks the extractor's run failed, each on a block of
+ * Flags of a book from a PDF: checks the extractor's run failed, each on a block of
  * the reading copy (or on a page), with an image of its PDF page in the book. Rows in corvus.db,
  * so closing one doesn't rewrite the book. Re-adding a chapter replaces its flags; a flag the
  * user had closed stays closed when the same check fails on the same unchanged block.

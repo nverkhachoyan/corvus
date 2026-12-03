@@ -12,7 +12,7 @@ import {
 } from './client.ts'
 import { queryKeys } from './keys.ts'
 
-/** How often a job is fetched while it extracts (ADR-0018). */
+/** How often a job is fetched while it extracts. */
 export const INGEST_POLL_MS = 1_000
 
 /** The server's PDF jobs, newest first; polled while one extracts. */

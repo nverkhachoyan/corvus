@@ -17,7 +17,7 @@ type SidePanelProps = {
   study?: { tabs: ReactNode }
 }
 
-/** The right-hand panel beside the main view: the Library. Files open in the rail (ADR-0007). */
+/** The right-hand panel beside the main view: the Library. Files open in the rail. */
 export function SidePanel({
   artifactCount,
   unseen,

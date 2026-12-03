@@ -26,7 +26,7 @@ type UploadSourcesFormProps = {
 
 let nextKey = 0
 
-/** Pick or drop Markdown files; each becomes its own source, a copy Corvus keeps (ADR-0006). */
+/** Pick or drop Markdown files; each becomes its own source, a copy Corvus keeps. */
 export function UploadSourcesForm({ onAdded, onCancel, className, head }: UploadSourcesFormProps) {
   const [picked, setPicked] = useState<PickedFile[]>([])
   const [dragging, setDragging] = useState(false)

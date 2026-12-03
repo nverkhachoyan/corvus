@@ -1,5 +1,5 @@
 /**
- * The contract every chat provider implements (ADR-0003). Harness providers spawn an installed
+ * The contract every chat provider implements. Harness providers spawn an installed
  * agent CLI that reaches Corvus tools over MCP; API providers (later) run the tool loop in-process.
  */
 
@@ -55,7 +55,7 @@ export interface ChatProvider {
   /** Must always end with exactly one `done` event, including on failure or abort. */
   turn(input: TurnInput): AsyncIterable<ChatEvent>
   /**
-   * A one-shot request that may carry images (the PDF agent pass, ADR-0016). Providers that
+   * A one-shot request that may carry images (the PDF agent pass). Providers that
    * can't send images leave it out.
    */
   complete?(input: CompleteInput): Promise<CompleteResult>

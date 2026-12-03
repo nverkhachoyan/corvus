@@ -106,7 +106,7 @@ export async function runEvalSet(
     onResult?: (r: EvalResult) => void
   } = {},
 ): Promise<EvalResult[]> {
-  // Questions are asked in the notebook that holds the set's source (ADR-0010).
+  // Questions are asked in the notebook that holds the set's source.
   const notebookId = getSource(db, set.source)?.notebookId ?? opts.notebookId
   if (!notebookId) throw new Error(`Unknown source: ${set.source}`)
   const results: EvalResult[] = []

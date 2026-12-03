@@ -1,5 +1,5 @@
 /**
- * PDF ingest jobs in the web app (ADR-0018): the DTOs the server and the web app share, and the
+ * PDF ingest jobs in the web app: the DTOs the server and the web app share, and the
  * check on a chapter list that both run.
  */
 
@@ -19,7 +19,7 @@ export type IngestStatus = 'ready' | 'extracting' | 'extracted' | 'failed'
 /** Where a running job is: reading pages, writing chapters, or the agent pass's pages. */
 export type IngestProgress = { phase: 'pages' | 'chapters' | 'agent'; done: number; total: number }
 
-/** A re-extract of one chapter of a book (ADR-0018): adding replaces that chapter. */
+/** A re-extract of one chapter of a book: adding replaces that chapter. */
 export type IngestTarget = { book: string; chapter: string; notebookId: string | null }
 
 export type IngestJobDto = {

@@ -44,7 +44,7 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
   }
 
   // Corvus's own copies (uploads, books) change only when Corvus writes them, so they need no
-  // watcher (ADR-0006, ADR-0008).
+  // watcher.
   const sources = listAllSources(db).filter((s) => s.kind !== 'file' && s.kind !== 'book')
   for (const s of sources) {
     try {
@@ -65,7 +65,7 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
   const webDistPath = fileURLToPath(new URL('../../../web/dist', import.meta.url))
   const webDist = serveWeb && existsSync(webDistPath) ? webDistPath : undefined
 
-  // Jobs a restart cut off fail, and stale ones go (ADR-0018).
+  // Jobs a restart cut off fail, and stale ones go.
   const settled = await settleIngestJobs(opts.dataDir, { maxAgeMs: STALE_JOB_MS }).catch(
     (err: unknown) => {
       opts.log(`ingest: ${err instanceof Error ? err.message : String(err)}`)

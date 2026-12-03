@@ -1,5 +1,5 @@
 /**
- * Books from PDFs in the web app (ADR-0018): the runner that extracts one job at a time in the
+ * Books from PDFs in the web app: the runner that extracts one job at a time in the
  * background, adding a job's chapters as a book, and jobs that re-extract a chapter of a book.
  * Every write to a job or a book goes through `sources/books.ts` and `addBook`.
  */
@@ -38,7 +38,7 @@ import {
   updateIngestJob,
 } from './sources/books.ts'
 
-/** Jobs not updated for this long are deleted when the server starts (ADR-0018). */
+/** Jobs not updated for this long are deleted when the server starts. */
 export const STALE_JOB_MS = 7 * 24 * 60 * 60 * 1000
 
 /** Another job is extracting; one runs at a time. */
@@ -250,7 +250,7 @@ export function ingestJobDto(job: IngestJob, progress: IngestProgress | null): I
 const BOOK_ID = /^[a-z0-9][a-z0-9-]*$/
 
 /**
- * Adds an extracted job as a book (ADR-0018): every chapter in page order into a new book, or,
+ * Adds an extracted job as a book: every chapter in page order into a new book, or,
  * for a re-extract, its one chapter in place of the book's (as `--replace`). Deletes the job.
  * A new book that fails part-way is removed again, and so is a notebook made for it.
  */
@@ -336,7 +336,7 @@ export async function addJobBook(
 }
 
 /**
- * A job that extracts one chapter of a PDF book again (ADR-0018), from the PDF in the book's
+ * A job that extracts one chapter of a PDF book again, from the PDF in the book's
  * `original/`, with the chapter's PDF pages read from its page markers.
  */
 export async function createReextractJob(

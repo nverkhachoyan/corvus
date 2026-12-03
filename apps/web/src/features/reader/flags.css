@@ -1,5 +1,5 @@
 @layer features {
-  /* A flagged block (ADR-0016): one quiet line under it, no colour strip. */
+  /* A flagged block: one quiet line under it, no colour strip. */
   .flag-row {
     display: flex;
     align-items: center;

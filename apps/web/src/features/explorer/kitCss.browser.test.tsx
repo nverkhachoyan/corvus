@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
-// corvus.css lays out plain HTML in a built explorer (ADR-0015). These load one kit version's
+// corvus.css lays out plain HTML in a built explorer. These load one kit version's
 // sheet in a same-origin frame, so its layout can be measured directly.
 
 const frames: HTMLIFrameElement[] = []

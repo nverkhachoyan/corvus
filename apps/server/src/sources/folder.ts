@@ -14,7 +14,7 @@ import type { Entry, LineRange, Source, SourceConfig } from './types.ts'
 export type FolderSourceOptions = {
   /**
    * Refuse to read paths `list()` would leave out. Default true. Books turn it off: Corvus
-   * reads its own `book.yaml` and `original/` copy, which their listing hides (ADR-0013).
+   * reads its own `book.yaml` and `original/` copy, which their listing hides.
    */
   readOnlyListed?: boolean
 }

@@ -7,7 +7,7 @@ import { App } from '../../app/App.tsx'
 import { createFakeApi, makeMessage, makeThread } from '../../test/fakeApi.ts'
 
 // A frame whose WebGL context is lost (Chromium keeps 16 across all frames and drops the oldest)
-// is a blank canvas. Corvus puts it away with a note and reloads it on a tap (ADR-0015).
+// is a blank canvas. Corvus puts it away with a note and reloads it on a tap.
 
 /** Draws with WebGL; on its first run it saves that, then loses its context. */
 const LOSES_ONCE = `<canvas id="c" style="width:100%;height:120px"></canvas>

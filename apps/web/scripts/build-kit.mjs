@@ -1,4 +1,4 @@
-// Builds the explorer kit (ADR-0015) into public/kit/<version>/, for every version in
+// Builds the explorer kit into public/kit/<version>/, for every version in
 // packages/shared/src/kit.ts's KIT_VERSIONS: ESM bundles of three, d3, Observable Plot and
 // KaTeX, three's addons, KaTeX's stylesheet and fonts, Corvus's fonts, the version's own
 // kit/<version>/corvus.css, and a manifest.json (specifier → file, version, sha256). Built

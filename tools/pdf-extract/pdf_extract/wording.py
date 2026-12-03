@@ -1,4 +1,4 @@
-"""The wording check for an agent's edit of a page (ADR-0016): layout may change, wording may not.
+"""The wording check for an agent's edit of a page: layout may change, wording may not.
 
 Ported from the research's llm_eval.py. Both versions are parsed as Markdown, so markup isn't
 text, and compared without whitespace:

@@ -75,7 +75,7 @@ export function localOnly(): MiddlewareHandler {
 }
 
 /**
- * The explorer kit (`/kit/*`, ADR-0015) is loaded by built explorers, which run in sandboxed
+ * The explorer kit (`/kit/*`) is loaded by built explorers, which run in sandboxed
  * frames with an opaque origin (`Origin: null`). Their module scripts and fonts are CORS
  * requests, so the kit, and only the kit, is readable from any origin. It holds nothing but
  * public library code.

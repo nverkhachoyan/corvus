@@ -134,7 +134,7 @@ async function requestVoid(url: string, init?: RequestInit): Promise<void> {
   }
 }
 
-/** The base of a notebook's nested routes (ADR-0010). */
+/** The base of a notebook's nested routes. */
 function inNotebook(notebookId: string, path: string): string {
   return `/api/notebooks/${encodeURIComponent(notebookId)}${path}`
 }
@@ -585,7 +585,7 @@ async function readTurnStream(
   }
 }
 
-// Books from PDFs (ADR-0018) ----------------------------------------------------------------
+// Books from PDFs ----------------------------------------------------------------
 
 /**
  * Uploads a PDF as the request body and returns its new job. Uses XHR, not fetch, so a phone

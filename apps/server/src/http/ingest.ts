@@ -1,5 +1,5 @@
 /**
- * HTTP for books from PDFs in the web app (ADR-0018): upload a PDF as a job, extract it in the
+ * HTTP for books from PDFs in the web app: upload a PDF as a job, extract it in the
  * background, watch its progress, review its pages, add it as a book, re-extract a chapter.
  */
 

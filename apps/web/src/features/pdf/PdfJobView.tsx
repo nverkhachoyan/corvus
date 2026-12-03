@@ -29,7 +29,7 @@ import {
   summaryLine,
 } from './pdfJob.logic.ts'
 
-/** A book from a PDF in the making (ADR-0018): chapters, extraction, then adding the book. */
+/** A book from a PDF in the making: chapters, extraction, then adding the book. */
 export function PdfJobView({ jobId }: { jobId: string }) {
   const query = useIngestJob(jobId)
   if (query.data) return <PdfJob key={query.data.id} job={query.data} />

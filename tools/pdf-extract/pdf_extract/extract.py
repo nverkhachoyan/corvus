@@ -1,4 +1,4 @@
-"""A PDF into a transcription folder (ADR-0013's layout, ADR-0016's extractor).
+"""A PDF into a transcription folder, in the layout `corvus book add` reads.
 
     <out>/chapters/NN-<slug>.md   one per chapter, `# title` first, `##` sections
     <out>/assets/chNN/*.png       figure crops

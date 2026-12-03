@@ -4,7 +4,7 @@ export type EscapeState = {
   panelDrawerMode: boolean
   railDrawerMode: boolean
   railOpen: boolean
-  /** A file is open in the rail (ADR-0007). */
+  /** A file is open in the rail. */
   fileOpen: boolean
 }
 

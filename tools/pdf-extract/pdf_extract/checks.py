@@ -1,4 +1,4 @@
-"""Checks that need no accepted copy (ADR-0016). Each failure is a flag on a block: its page,
+"""Checks that need no accepted copy. Each failure is a flag on a block: its page,
 what was checked and what didn't hold. They run on the extractor's own record of every glyph,
 where it went, and what it left out and why.
 """

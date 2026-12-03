@@ -25,7 +25,7 @@ import { annotationsText, bookSummary, bookToc } from './study.ts'
 
 export type ToolContext = {
   db: DatabaseSync
-  /** The notebook the tools see; other notebooks' sources are unknown to them (ADR-0010). */
+  /** The notebook the tools see; other notebooks' sources are unknown to them. */
   notebookId: string
   /** Opens one of the notebook's sources; any other id fails as unknown. */
   loadSource: (id: string) => Promise<Source>

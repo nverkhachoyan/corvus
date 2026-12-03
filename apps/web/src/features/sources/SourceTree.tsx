@@ -118,7 +118,7 @@ export function SourceTree({
 }
 
 /**
- * A book (ADR-0013): its row expands to its chapters, and a chapter opens the Reader at its
+ * A book: its row expands to its chapters, and a chapter opens the Reader at its
  * contents page. The chapter being read is highlighted.
  */
 function BookSourceNode({

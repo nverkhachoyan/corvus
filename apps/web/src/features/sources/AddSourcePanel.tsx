@@ -22,7 +22,7 @@ type AddSourcePanelProps = {
 }
 
 /**
- * Adding a source: upload Markdown files, turn a PDF into a book (ADR-0018), or point at a folder
+ * Adding a source: upload Markdown files, turn a PDF into a book, or point at a folder
  * or git repo on the server.
  */
 export function AddSourcePanel({ onAdded, onCancel, className, head }: AddSourcePanelProps) {

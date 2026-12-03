@@ -7,7 +7,7 @@ import {
   MAX_FRAME_HEIGHT,
 } from '@corvus/shared/kit'
 
-// Built explorers (ADR-0015): agent-written HTML run in <iframe sandbox="allow-scripts" srcdoc>.
+// Built explorers: agent-written HTML run in <iframe sandbox="allow-scripts" srcdoc>.
 // wrap() turns that HTML into a whole document whose CSP and bootstrap come before any agent
 // markup. The frame talks to the host over JSON-RPC 2.0 notifications on postMessage, named
 // after MCP Apps where the meaning matches.

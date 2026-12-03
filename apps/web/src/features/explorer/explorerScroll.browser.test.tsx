@@ -13,7 +13,7 @@ import {
   sseResponse,
 } from '../../test/fakeApi.ts'
 
-// An explorer is never a scroll container (ADR-0015): its frame is exactly as tall as its
+// An explorer is never a scroll container: its frame is exactly as tall as its
 // content and can't scroll, so a wheel or a swipe over it scrolls the chat. These run real input
 // (Playwright's mouse wheel, and Chromium's touch scroll gesture) through the sandboxed frame.
 

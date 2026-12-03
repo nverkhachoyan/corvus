@@ -3,7 +3,7 @@ import type { LineRange, Ref, Source } from './types.ts'
 const SOURCE_ID_RE = /^[a-z0-9][a-z0-9-]*$/
 // Accepts `#L10-20` and the GitHub-style `#L10-L20` that models often write.
 const RANGE_FRAGMENT_RE = /^L([1-9]\d*)(?:-L?([1-9]\d*))?$/
-// A block of a book (ADR-0013): `#b7f3a2c`.
+// A block of a book: `#b7f3a2c`.
 const BLOCK_FRAGMENT_RE = /^b[0-9a-f]{6,}$/
 
 function validateRange(range: LineRange): void {

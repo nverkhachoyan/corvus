@@ -1,1 +1,1 @@
-"""Corvus PDF extractor (ADR-0016)."""
+"""Corvus PDF extractor."""

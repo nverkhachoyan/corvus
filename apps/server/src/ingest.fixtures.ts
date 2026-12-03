@@ -1,4 +1,4 @@
-/** Test fixtures for PDF ingest jobs (ADR-0018). */
+/** Test fixtures for PDF ingest jobs. */
 
 /**
  * Stands in for the Python extractor. `outline` proposes one chapter over 10 pages; `extract

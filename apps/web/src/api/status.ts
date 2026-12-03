@@ -20,7 +20,7 @@ export function useStatus() {
   })
 }
 
-/** The ids of the notebook's books (ADR-0013), from its status. */
+/** The ids of the notebook's books, from its status. */
 export function useBookIds(): ReadonlySet<string> {
   const sources = useStatus().data?.sources
   return useMemo(

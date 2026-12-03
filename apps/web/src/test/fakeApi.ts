@@ -427,15 +427,15 @@ export type FakeApiOptions = {
   annotations?: AnnotationDto[]
   /** Reading progress by book id (M16). */
   progress?: Record<string, ReadingProgressDto[]>
-  /** PDF extraction flags by book id (ADR-0016); the fake ignores `?chapter=`. */
+  /** PDF extraction flags by book id; the fake ignores `?chapter=`. */
   flags?: Record<string, BookFlagDto[]>
   /** What the agent answers when asked to redo a block, by block id. */
   blockAnswers?: Record<string, BlockAnswerDto>
   directories?: Record<string, ListDto>
   searchHits?: SearchHitDto[]
-  /** Built explorers by id (ADR-0015). */
+  /** Built explorers by id. */
   explorers?: ExplorerDto[]
-  /** PDF ingest jobs (ADR-0018). Extracting sets a job `extracting`; tests move it on. */
+  /** PDF ingest jobs. Extracting sets a job `extracting`; tests move it on. */
   ingestJobs?: IngestJobDto[]
   onPostTurn?: (
     threadId: string,

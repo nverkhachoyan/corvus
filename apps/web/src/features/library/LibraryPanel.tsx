@@ -17,7 +17,7 @@ type LibraryPanelProps = {
   /** Opens the Generate dialog for a kind. */
   onOpenTool: (kind: ArtifactKind) => void
   onRetry: () => void
-  /** Saved built explorers (ADR-0015), newest first. */
+  /** Saved built explorers, newest first. */
   explorers: readonly ExplorerSummaryDto[]
   onOpenExplorer: (explorerId: string) => void
   onDeleteExplorer: (explorer: ExplorerSummaryDto) => void

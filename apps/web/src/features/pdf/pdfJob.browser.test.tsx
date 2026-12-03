@@ -55,7 +55,7 @@ function install(): FakeApi {
   return api
 }
 
-describe('A book from a PDF (ADR-0018)', () => {
+describe('A book from a PDF', () => {
   let api: FakeApi | null = null
 
   afterEach(() => {

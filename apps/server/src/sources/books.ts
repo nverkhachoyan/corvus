@@ -1,11 +1,11 @@
 /**
- * Books Corvus keeps (ADR-0013): a chapter transcription split into sections, under
+ * Books Corvus keeps: a chapter transcription split into sections, under
  * `<data dir>/books/<id>/`. Besides uploads.ts, this is the one
  * module allowed to write inside a source root, and only there. A new book is written whole:
  * into a temporary folder first, then renamed into place, so a failed write never leaves half a
  * book behind. A chapter added to a book that exists is written in place, file by file.
  *
- * It also owns `<data dir>/ingest/` (ADR-0016): one folder per PDF extraction, which the
+ * It also owns `<data dir>/ingest/`: one folder per PDF extraction, which the
  * extractor writes in the transcription layout `book add` reads.
  */
 import { execFile } from 'node:child_process'
@@ -297,7 +297,7 @@ export async function renderBookPage(
 }
 
 // ---------------------------------------------------------------------------------------------
-// PDF extraction jobs (ADR-0016)
+// PDF extraction jobs
 
 const execFileAsync = promisify(execFile)
 
@@ -321,7 +321,7 @@ export type IngestJob = {
   pdf: IngestPdf
   pages: string | null
   createdAt: string
-  /** Where the job is (ADR-0018). A job the CLI made reads as extracted. */
+  /** Where the job is. A job the CLI made reads as extracted. */
   state: IngestState
 }
 
@@ -413,7 +413,7 @@ function jobFolder(dataDir: string, id: string): string {
   return join(ingestDirFor(dataDir), id)
 }
 
-/** The largest PDF a job takes from an upload (ADR-0018). */
+/** The largest PDF a job takes from an upload. */
 export { MAX_PDF_BYTES }
 
 /** Checks the bytes are a PDF and makes a job folder holding Corvus's copy. */
@@ -514,7 +514,7 @@ const outlineSchema = z.object({
 })
 
 /**
- * A job from an uploaded PDF (ADR-0018), ready for its chapters to be reviewed: the extractor's
+ * A job from an uploaded PDF, ready for its chapters to be reviewed: the extractor's
  * `outline` proposes them without reading the pages. A PDF it can't open leaves no job.
  */
 export async function createIngestJob(input: {
@@ -635,9 +635,7 @@ function runExtractor(
         if (!err) return resolvePromise(stdout)
         if (opts.signal?.aborted) return reject(new Error('Cancelled'))
         if ('code' in err && err.code === 'ENOENT') {
-          return reject(
-            new Error(`Can't run ${cmd.file}: book extract needs uv and Python 3.12 (ADR-0016)`),
-          )
+          return reject(new Error(`Can't run ${cmd.file}: book extract needs uv and Python 3.12`))
         }
         const tail = String(stderr)
           .split('\n')
@@ -679,7 +677,7 @@ const RUN_OUTPUTS: readonly string[] = [
 ]
 
 /**
- * Extracts a job's chapters in one run (ADR-0018) into a fresh folder inside the job, and swaps
+ * Extracts a job's chapters in one run into a fresh folder inside the job, and swaps
  * its output in only when it succeeds, so a failed or cancelled run keeps the last one.
  */
 export async function runJobExtraction(input: {
@@ -759,7 +757,7 @@ async function pageCountOf(folder: string): Promise<number> {
   }
 }
 
-/** A job by id. A job the CLI made before ADR-0018 gets a state read from its folder. */
+/** A job by id. A job the CLI made before web ingest existed gets a state read from its folder. */
 export async function readIngestJob(dataDir: string, id: string): Promise<IngestJob> {
   const folder = jobFolder(dataDir, id)
   let text: string
@@ -810,7 +808,7 @@ export async function removeIngestJob(dataDir: string, id: string): Promise<void
 }
 
 /**
- * On a server's start (ADR-0018): a job still marked extracting was cut off by a restart and
+ * On a server's start: a job still marked extracting was cut off by a restart and
  * becomes failed; jobs not updated for `maxAgeMs` are deleted. Returns what changed.
  */
 export async function settleIngestJobs(
@@ -897,7 +895,7 @@ const wordingSchema = z.object({
 })
 
 /**
- * The wording check (ADR-0016) on one page of a book added from a PDF, against the PDF kept in
+ * The wording check on one page of a book added from a PDF, against the PDF kept in
  * its `original/`. The two versions of the page go through a temporary folder, not the book.
  */
 export async function checkBookPage(input: {

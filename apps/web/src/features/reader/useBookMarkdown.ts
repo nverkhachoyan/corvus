@@ -70,7 +70,7 @@ export function useBookMarkdown(
   }, [asides, file, skipBlock])
 
   // Open flags from the PDF extraction show under their block, above its asides, once the
-  // reader asks for the extraction notes (ADR-0016).
+  // reader asks for the extraction notes.
   const flagged = useMemo(() => openFlagsByBlock(flags, file), [flags, file])
 
   const options = useMemo<BookOptions>(

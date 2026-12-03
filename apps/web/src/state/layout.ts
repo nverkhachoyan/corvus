@@ -152,7 +152,7 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
     }
   },
 
-  // Files open in the rail, beside the sources they come from (ADR-0007).
+  // Files open in the rail, beside the sources they come from.
   openRef: (ref) => {
     const railDrawerMode = isRailDrawerViewport()
     set((state) => ({

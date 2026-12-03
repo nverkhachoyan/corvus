@@ -8,7 +8,7 @@ export type ParsedRef = {
   sourceId: string
   path: string
   range: LineRange | null
-  /** A block of a book (ADR-0013), e.g. `b5d20aa`. */
+  /** A block of a book, e.g. `b5d20aa`. */
   block?: string
 }
 

@@ -112,7 +112,7 @@ export async function runChatTurn(
   const userMessage = addMessage(db, threadId, { role: 'user', content: userText })
   await opts?.onUserMessage?.(userMessage)
 
-  // The digest covers the thread's notebook only (ADR-0010).
+  // The digest covers the thread's notebook only.
   const toolCtx = createToolContext(db, thread.notebookId)
   const digest = await buildDigest(db, thread.notebookId, toolCtx.loadSource, {
     lastSeen: thread.lastSeen,
@@ -171,7 +171,7 @@ export async function runChatTurn(
         mcpEnv,
         signal: opts?.signal,
       })) {
-        // Where a call or thinking sat in the answer, so it renders at that point (ADR-0015), and
+        // Where a call or thinking sat in the answer, so it renders at that point, and
         // how long tools and thinking took (M25).
         for (const event of stamp(raw, text.length)) {
           if (

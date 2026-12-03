@@ -22,7 +22,7 @@ import { SettingsDialog } from '../settings/SettingsDialog.tsx'
 import { notebookActivity, notebookContents } from './home.logic.ts'
 import { NotebookMenu } from './NotebookMenu.tsx'
 
-/** `#/`: the notebooks, each with its own sources, chats and library (ADR-0010). */
+/** `#/`: the notebooks, each with its own sources, chats and library. */
 export function HomeView() {
   const [theme, setTheme] = useTheme()
   const notebooksQuery = useNotebooks()

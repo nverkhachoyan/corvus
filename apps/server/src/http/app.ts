@@ -141,12 +141,12 @@ export type AppDependencies = {
   startWatcher: (id: string) => Promise<void>
   /** Where uploaded files are copied (`<data dir>/uploads`); without it, uploads are refused. */
   uploadsDir?: string
-  /** Where books Corvus keeps live (ADR-0013); removing a book deletes its folder. */
+  /** Where books Corvus keeps live; removing a book deletes its folder. */
   booksDir?: string
   webDist?: string
   /** Running chat turns; pass one to cancel them on shutdown. */
   turns?: TurnRegistry
-  /** PDF ingest jobs (ADR-0018): the data dir they live in and the runner that extracts them. */
+  /** PDF ingest jobs: the data dir they live in and the runner that extracts them. */
   ingest?: { dataDir: string; runner: IngestRunner; extractor?: ExtractorCommand }
 }
 
@@ -419,7 +419,7 @@ export function createApp(deps: AppDependencies): Hono {
     })
   }
 
-  // 0. Notebooks (ADR-0010)
+  // 0. Notebooks
   app.get('/api/notebooks', (c) => {
     const notebooks = listNotebooks(deps.db).map(buildNotebookDto)
     notebooks.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -680,7 +680,7 @@ export function createApp(deps: AppDependencies): Hono {
     text: z.string(),
   })
 
-  // An uploaded Markdown file becomes a source of kind 'file' holding Corvus's copy (ADR-0006).
+  // An uploaded Markdown file becomes a source of kind 'file' holding Corvus's copy.
   app.post('/api/notebooks/:notebookId/sources/upload', async (c) => {
     const notebook = routeNotebook(c)
     if (!notebook) return unknownNotebook(c)
@@ -1750,7 +1750,7 @@ export function createApp(deps: AppDependencies): Hono {
     return streamTurnEvents(c, id)
   })
 
-  // Built explorers (ADR-0015). The browser reports how a render_explorer call rendered while
+  // Built explorers. The browser reports how a render_explorer call rendered while
   // the turn runs; the tool, in the MCP process, waits for that report on the row.
   const ExplorerReportSchema = z.object({
     toolCallId: z.string().min(1).max(200),
@@ -2014,7 +2014,7 @@ export function createApp(deps: AppDependencies): Hono {
     return c.json(attempt, 201)
   })
 
-  // Books from PDFs in the web app (ADR-0018).
+  // Books from PDFs in the web app.
   if (deps.ingest) {
     app.route(
       '/',

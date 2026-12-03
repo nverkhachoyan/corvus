@@ -38,7 +38,7 @@ type RailProps = {
 
 /**
  * The left rail: what Corvus reads (M18: chats live in the top bar's switcher), and the file a source tree row or a cited ref opened, shown
- * in place of the tree beside the sources it comes from (ADR-0007).
+ * in place of the tree beside the sources it comes from.
  */
 export function Rail({ railDrawerMode, railState, resizeHandleProps, resizing }: RailProps) {
   const notebookId = useNotebookId()

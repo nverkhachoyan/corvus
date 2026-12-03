@@ -1,5 +1,5 @@
 @layer features {
-  /* Home: the notebook list (ADR-0010) */
+  /* Home: the notebook list */
   .home {
     height: 100%;
     overflow-y: auto;

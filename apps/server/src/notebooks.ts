@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { OwnedDirs } from './registry.ts'
 import { deleteSource, listSources } from './registry.ts'
 
-/** A named workspace with its own sources, chats and library (ADR-0010). */
+/** A named workspace with its own sources, chats and library. */
 export type Notebook = { id: string; name: string; createdAt: string }
 
 /** The notebook the 0010 migration moved everything into. */

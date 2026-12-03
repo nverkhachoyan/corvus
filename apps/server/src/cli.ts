@@ -114,7 +114,7 @@ export function takeNotebookFlag(argv: readonly string[]): {
 }
 
 /**
- * The notebook a command works in (ADR-0010): the first id given, else the only notebook.
+ * The notebook a command works in: the first id given, else the only notebook.
  * Throws with the notebooks to choose from when that's ambiguous.
  */
 export function resolveNotebook(db: DatabaseSync, ...candidates: (string | undefined)[]): string {
@@ -1026,7 +1026,7 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
       io.err('Usage: corvus mcp')
       return 2
     }
-    // Set per turn by Corvus's chat turn: the thread's notebook scopes the tools (ADR-0010).
+    // Set per turn by Corvus's chat turn: the thread's notebook scopes the tools.
     const notebookId = notebook(process.env.CORVUS_NOTEBOOK_ID)
     if (!notebookId) return 1
     try {

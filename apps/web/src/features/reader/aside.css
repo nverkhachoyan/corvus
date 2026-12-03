@@ -1,5 +1,5 @@
 @layer features {
-  /* An aside (ADR-0013): Corvus's words under the author's, kept visibly apart. A thin accent
+  /* An aside: Corvus's words under the author's, kept visibly apart. A thin accent
      rule and a small "Corvus" label, quiet until opened. */
   .aside-list {
     display: flex;

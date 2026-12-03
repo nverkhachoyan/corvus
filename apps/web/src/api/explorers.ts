@@ -10,7 +10,7 @@ import {
 } from './client.ts'
 import { queryKeys } from './keys.ts'
 
-/** A built explorer (ADR-0015); null id waits until the tool result names it. */
+/** A built explorer; null id waits until the tool result names it. */
 export function useExplorer(id: string | null) {
   return useQuery({
     queryKey: queryKeys.explorer(id ?? ''),

@@ -1,5 +1,5 @@
 /*
- * corvus.css: makes plain HTML in a built explorer look like Corvus (ADR-0015).
+ * corvus.css: makes plain HTML in a built explorer look like Corvus.
  * The host inlines the live theme tokens (--bg, --ink, --primary, …) on :root before this
  * runs, so nothing here hard-codes a colour. Mobile first: 390px wide, touch.
  */

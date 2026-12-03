@@ -21,7 +21,7 @@ type AgentOptionsProps = {
 }
 
 /**
- * The optional agent pass (ADR-0016): off unless asked for. An agent fixes the layout of hard
+ * The optional agent pass: off unless asked for. An agent fixes the layout of hard
  * pages from their images; a wording check refuses any change to the words.
  */
 export function AgentOptions({

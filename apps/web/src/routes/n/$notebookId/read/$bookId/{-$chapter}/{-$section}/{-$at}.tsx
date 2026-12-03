@@ -3,7 +3,7 @@ import { BookView } from '../../../../../../../features/reader/BookView.tsx'
 import { parseBookAt } from '../../../../../../../state/route.ts'
 
 /**
- * The Reader (ADR-0013): a book's chapter contents, a section, or a section at a block or cited
+ * The Reader: a book's chapter contents, a section, or a section at a block or cited
  * lines. Without a chapter it opens the book's first.
  */
 export const Route = createFileRoute('/n/$notebookId/read/$bookId/{-$chapter}/{-$section}/{-$at}')({

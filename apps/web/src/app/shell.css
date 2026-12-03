@@ -27,7 +27,7 @@
     }
   }
 
-  /* A file open in the rail (ADR-0007) fills a phone's drawer, like a page of its own. */
+  /* A file open in the rail fills a phone's drawer, like a page of its own. */
   @media (max-width: 820px) {
     .left-rail[data-mode="file"] {
       width: 100vw;
