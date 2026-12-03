@@ -123,8 +123,8 @@ drawer over the page, which keeps the Reader's place.
 
 Corvus's additions hang under the block they belong to, never inside the
 author's text. Collapsed, an aside is one quiet row: a thin accent rule on
-the left, a chevron, a small uppercase **CORVUS** label and the title. An
-`update` aside (newer than the book) has an amber rule and label and a
+the left, a chevron, a small **Corvus** label in the accent colour and the
+title. An `update` aside (newer than the book) has an amber rule and label and a
 "newer than the book" tag; one whose passage changed since it was written
 has a "passage changed" tag. A section aside sits under the page title; a
 chapter aside on the contents page; an aside whose block is gone, at the top

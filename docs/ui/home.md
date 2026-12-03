@@ -8,15 +8,15 @@ chats and library, and nothing else:
 no rail, no Library panel, no chat.
 
 ```
-┌ ◆ Corvus ───────────────────────────── ◐ ☀ ☾ ┐
+┌ ◆ Corvus ───────────────────────────────── ⚙ ┐
 │                                              │
 │  Notebooks                   [+ New notebook]│
 │  ┌──────────────────────────────────────────┐│
-│  │ Systems programming               [✎] [🗑]││
+│  │ Systems programming                    ⋯ ││
 │  │ 3 sources · 26 chats · 2 in the library  ││
 │  │ Active 2h ago                            ││
 │  ├──────────────────────────────────────────┤│
-│  │ Operating systems                 [✎] [🗑]││
+│  │ Operating systems                      ⋯ ││
 │  │ Empty · Created just now                 ││
 │  └──────────────────────────────────────────┘│
 └──────────────────────────────────────────────┘

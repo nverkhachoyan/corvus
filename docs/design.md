@@ -31,6 +31,8 @@ No queue, no worker process, no separate packages until a second consumer exists
 | ---------------- | ------------------------------------------------------------------------- |
 | `sources/`       | `Source` interface, git, folder, file and book sources, refs, path safety |
 | `store/`         | SQLite connection, migrations                                             |
+| `config.ts`      | the data dir and port from the environment                                |
+| `settings.ts`    | global settings: the default model, Show thinking                         |
 | `notebooks.ts`   | notebooks: create, rename, delete with everything in them                 |
 | `registry.ts`    | registering, loading and removing sources                                 |
 | `index/`         | chunking, FTS5 indexing, incremental re-index, search                     |
@@ -47,6 +49,7 @@ No queue, no worker process, no separate packages until a second consumer exists
 | `asides.ts`      | asides: checking, pinning one or a batch, staleness                       |
 | `annotations.ts` | the learner's tags and notes on blocks, reading progress                  |
 | `explorers.ts`   | built explorers: static checks, storage, render reports                   |
+| `format.ts`      | line-numbered text for the `read` tool and the CLI                        |
 | `evals/`         | `corvus eval`, the eval runner                                            |
 | `http/`          | routes, SSE streaming, serving the web build                              |
 | `cli.ts`         | the `corvus` command                                                      |
@@ -518,8 +521,8 @@ Plain SQL with numbered migrations in `store/migrations/`. Built-in
 notebooks   id, name, created_at, default_model_json
 settings    key, value_json (defaultModel: the global default model; showThinking)
 sources     id, notebook_id, kind, root_path, config_json, last_indexed_at
-chunks      id, source_id, path, start_line, end_line, version, role, text
-chunks_fts  FTS5(text, path) over chunks, tokenize = trigram
+chunks      id, source_id, path, start_line, end_line, version, role, heading, text
+chunks_fts  FTS5(text, path, heading) over chunks, tokenize = trigram
 threads     id, notebook_id, title, created_at, last_seen_sha, last_seen_json, provider,
             provider_session, model, effort, fast_mode
 messages    id, thread_id, role, content, tool_calls_json, events_json, model,
@@ -574,7 +577,7 @@ follows you, your notes in the Reader, and the Library). See
   - `api/` — `client.ts`, `sse.ts`, key factory (`keys.ts`), and TanStack Query
     hooks per resource (`notebooks.ts`, `status.ts`, `threads.ts`, `artifacts.ts`, `files.ts`,
     `search.ts`, `sources.ts`, `books.ts`, `explorers.ts`, `ingest.ts`,
-    `annotations.ts`).
+    `annotations.ts`, `settings.ts`).
   - `state/` — small zustand stores for UI state (`layout.ts`, `dialogs.ts`,
     `confirm.ts`, `draft.ts`, `asides.ts`, `flags.ts`, `companion.ts`) and `route.ts`, the typed adapter over the router.
   - `features/` — one folder per domain (`home/`, `chat/`, `threads/`, `files/`,
@@ -640,10 +643,13 @@ follows you, your notes in the Reader, and the Library). See
   tooltips 80. Each element's breakpoint, `(pointer: coarse)`, and `(hover: hover)` rules sit
   beside its base rule; shell states use `data-*` attributes (`data-rail`,
   `data-panel`, `data-view`, `data-resizing`, `data-active`).
-- **Tests:** two Vitest projects (`apps/web/vitest.config.ts`): `unit` in Node
-  (`*.test.ts`, including pure `*.logic.test.ts` suites) and `browser` in
+- **Tests:** three Vitest projects (`apps/web/vitest.config.ts`): `unit` in Node
+  (`*.test.ts`, including pure `*.logic.test.ts` suites), `browser` in
   Playwright Chromium (`*.browser.test.tsx`, covering shell layout/focus/Esc,
-  chat streaming, study flows, and file line selection against `test/fakeApi.ts`).
+  chat streaming, study flows, and file line selection against `test/fakeApi.ts`),
+  and `browser-firefox`, which runs the four explorer suites (scroll,
+  lifecycle, kit CSS, context loss) again in Firefox. The 16-context test is
+  Chromium's limit, so it is skipped there.
 
 ## Configuration
 

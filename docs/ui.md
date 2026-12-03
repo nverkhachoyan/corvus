@@ -93,7 +93,7 @@ what you are doing (centre), and what it produced (right).
 │ › ▥ System Programm…  │                               │                        │
 │                       │                               │                        │
 │                       │  [composer]                   │                        │
-│ ◐ ☀ ☾             [⌨] │                               │                        │
+│ ⚙                 [⌨] │                               │                        │
 └───────────────────────┴───────────────────────────────┴────────────────────────┘
 ```
 

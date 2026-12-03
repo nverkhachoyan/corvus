@@ -15,7 +15,7 @@ non-goals). There is no kind filter; each kind's icon and colour tell them apart
 ## List
 
 Below, one list of quizzes and decks, newest first, then an **Explorers**
-section (a small uppercase heading) with the notebook's saved built
+section (a small sentence-case heading) with the notebook's saved built
 explorers, newest first; one that rendered with errors or was revised is left
 out. Nothing is grouped by the chat that made it.
 
