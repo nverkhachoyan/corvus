@@ -1,24 +1,22 @@
 # Evals
 
-Real questions that define "works well". Each set targets one source repo and
-lists what a good answer must cite. Milestone 1 ran the search side by hand;
-since milestone 2, `corvus eval` asks the agent each question.
+Question sets used to check retrieval quality and grounded answers. Each file
+targets one source repository and lists the files a good answer must cite.
 
 ## Format
 
 ```yaml
-source: sysprog # source id the refs below belong to
+source: sysprog # source id for the refs below
 questions:
   - id: short-kebab-id
-    q: The question as you'd really ask it.
-    cites: [path/or/glob] # a good answer cites at least one of these
-    tool: recent_changes # optional: a tool the agent should use
-    note: optional hint for whoever judges the answer
+    q: Question text as a user would ask it.
+    cites: [path/or/glob] # answer must cite at least one matching path
+    tool: recent_changes # optional: tool the agent must call
+    note: optional hint for manual review
 ```
 
-`cites` paths are relative to the source root and may use globs. Questions
-should be ones the author would actually ask; replace any that stop being true
-as the study repo moves on.
+`cites` paths are relative to the source root and support globs. Keep questions
+realistic and update them as the target study repository changes.
 
 ## Running
 
@@ -27,13 +25,13 @@ pnpm corvus eval evals/sysprog.yaml [--provider <id>] [--only <id>]... \
   [--out <report.md>] [--keep-threads]
 ```
 
-Each question runs in a new chat. It passes when the answer cites at least one
-of its `cites` paths and, if `tool` is set, used that tool; a question with no
-`cites` is left for a human to judge. Each chat is deleted once judged (the
-report keeps the answer) unless `--keep-threads` is given.
+Each question runs in a fresh chat thread. It passes if the answer cites at
+least one matching `cites` path and calls `tool` when specified. Questions
+without `cites` are left for manual judgment. Threads are deleted after scoring
+unless `--keep-threads` is passed (the report still keeps the answers).
 
 ## Sets
 
-- [`sysprog.yaml`](sysprog.yaml): the author's systems-programming study repo.
+- [`sysprog.yaml`](sysprog.yaml): systems-programming study repository.
 
-Results of each run are kept in [`results/`](results/).
+Historical run logs live in [`results/`](results/).

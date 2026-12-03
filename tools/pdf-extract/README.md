@@ -1,22 +1,27 @@
 # pdf-extract
 
-Corvus's PDF extractor. A born-digital PDF goes in; a transcription folder in
-the layout `corvus book add` reads comes out, with `extract.json` and
-`flags.json`. Corvus runs it with `uv run`; Corvus itself starts and serves
-without Python.
+PDF-to-Markdown extractor for Corvus. Converts born-digital PDFs into a
+transcription directory that `corvus book add` consumes, along with `extract.json`
+and `flags.json`. Corvus invokes it via `uv run` through `execFile`; the main
+server starts and runs without Python installed.
 
-Python 3.12 and [uv](https://docs.astral.sh/uv/). Dependencies are pinned in
-`uv.lock`, all under permissive licences (pypdfium2, onnxruntime, numpy,
-Pillow, markdown-it-py). The layout model is Docling's Heron as its official
-ONNX export (Apache-2.0), downloaded once into `~/.cache/corvus/models/`.
+## Requirements
 
-Its commands are listed at the top of `pdf_extract/cli.py`. The web app uses
-`outline` to propose chapters without the layout model, and `extract --chapters
-<file.json> --progress` to extract a reviewed list of chapters in one run, with
-progress lines on stderr.
+- Python 3.12 (`>=3.12,<3.13`) and [uv](https://docs.astral.sh/uv/)
+- Locked dependencies in `uv.lock` (pypdfium2, onnxruntime, numpy, Pillow,
+  markdown-it-py)
+- Layout model: Docling's Heron official ONNX export (Apache-2.0), downloaded on
+  first use into `~/.cache/corvus/models/`
+
+## Usage
+
+Commands are documented at the top of `pdf_extract/cli.py`. The web app uses
+`outline` to propose chapters without loading the layout model, and
+`extract --chapters <file.json> --progress` to extract a reviewed chapter list
+in one pass with progress updates on stderr.
 
 ```sh
 uv sync
-uv run pytest                       # its tests; not part of `pnpm check`
+uv run pytest                                                # unit tests (not part of pnpm check)
 uv run python -m pdf_extract.donetest <book-or-chapter.md>   # diff against a reference chapter
 ```

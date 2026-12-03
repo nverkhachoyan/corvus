@@ -1,13 +1,11 @@
 # Home page
 
-Part of the [UI direction](../ui.md), which holds the tokens, the layout
-and the conventions every view follows.
+Shared tokens, layout, and conventions are in [ui.md](../ui.md).
 
-`#/` is where Corvus opens. It lists the notebooks, each with its own sources,
-chats and library, and nothing else:
-no rail, no Library panel, no chat.
+`#/` is the entry route. It displays only the top bar and the notebook list (no
+rail, panel, or chat).
 
-```
+```text
 ┌ ◆ Corvus ───────────────────────────────── ⚙ ┐
 │                                              │
 │  Notebooks                   [+ New notebook]│
@@ -22,27 +20,24 @@ no rail, no Library panel, no chat.
 └──────────────────────────────────────────────┘
 ```
 
-- **Bar:** the Corvus wordmark and a gear that opens Settings (the default
-  model and the theme), as the rail footer's does inside a notebook.
-- **List:** one row per notebook, most recently used first. The whole row is a
-  link to the notebook's new chat (`#/n/:id/chat`). It shows the name, what it
-  holds (sources, chats, items in the library, leaving out what's empty) and
-  when it was last used, or created if nothing has happened in it yet.
-- **New notebook** opens a name field above the list (Enter creates it, Esc
-  cancels). Creating one opens it. Its id is made from the name and shows only
-  in URLs.
-- Each row ends in a `⋯` menu: Rename, Default model… and Delete.
-- **Rename** turns the name into a field in place: Enter or leaving it saves,
-  Esc cancels.
-- **Default model…** opens a dialog (a bottom sheet below 820px): **Use
-  global default (Claude Code · Opus 5.5)**, naming what it inherits, or
-  **Choose for this notebook**, which shows the composer chip's fields. Each
-  pick saves at once, and new chats in the notebook start on it.
-- **Delete** asks first, saying that the chats, quizzes and decks go and the
-  sources are removed from Corvus while repositories and folders stay on disk.
-- Under `(pointer: coarse)` the row's `⋯` and the gear are 44px.
-- A link to a notebook that doesn't exist (`#/n/gone/…`) shows one line saying
-  so, with a link to all notebooks.
+- **Top bar:** Corvus wordmark and Settings gear button (same dialog as inside a
+  notebook).
+- **Notebook list:** sorted by most recently used. Each row links to
+  `#/n/:id/chat`, showing the name, non-zero counts (sources, chats, library
+  items), and last active time (or creation time if unused).
+- **New notebook:** opens an inline name input above the list (`Enter` creates
+  and opens the notebook, `Esc` cancels). IDs are slugified from the name and
+  appear only in URLs.
+- **Row `⋯` menu:**
+  - **Rename:** inline input (`Enter` or blur saves, `Esc` cancels).
+  - **Default model…:** dialog (bottom sheet below 820px) choosing between
+    **Use global default** (showing the inherited provider/model) or **Choose
+    for this notebook** (same fields as the composer chip, saved immediately).
+  - **Delete:** confirmation noting that chats and library items are removed
+    while git repos and folders on disk are untouched.
+- **Touch & missing routes:** under `(pointer: coarse)`, the row `⋯` button and
+  gear are 44px. Unknown notebook routes (`#/n/gone/…`) display a single-line
+  message with a link back to `#/`.
 
-Inside a notebook, the rail's wordmark is the notebook's name with an
-up-down chevron, and it leads back here.
+Inside a notebook, the rail header shows the notebook name with an up-down
+chevron that navigates back to `#/`.

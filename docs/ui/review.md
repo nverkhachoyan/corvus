@@ -1,68 +1,56 @@
 # Review
 
-Part of the [UI direction](../ui.md), which holds the tokens, the layout
-and the conventions every view follows.
+Shared tokens, layout, and conventions are in [ui.md](../ui.md).
 
-`#/n/:id/review/:artifact`, in the main pane with the [companion](#companion)
-beside it: a focused study mode, built first for a phone held in one hand. Every screen has a slim
-header, a scrolling body and a footer that keeps the main action in one
-place, within thumb reach. No uppercase labels, banners or key hints in the
-flow; the shortcuts are listed under `?`. Below 820px Review hides the top
-bar.
+Route: `#/n/:id/review/:artifact`, rendered in the main pane beside the
+[companion](#companion). Designed for single-handed mobile use with a slim
+header, scrolling body, and fixed footer keeping the primary button in one
+place. Below 820px, Review hides the global top bar.
 
 ## Cover
 
-Kind and count, the title, and where you stand (last score, or for a deck how
-many you knew last time, `Knew 7/15 · 19h ago`, or the question or card you
-stopped at), with Start, Resume or "Practice N missed" in the footer. A
-changed or missing cited file shows one quiet notice with Regenerate.
+Shows artifact kind, item count, title, and current standing (latest score,
+cards known such as `Knew 7/15 · 19h ago`, or resume position), with **Start**,
+**Resume**, or **Practice N missed** in the footer. Stale/missing cited files
+show a notice with **Regenerate**.
 
-Below sit a Shuffle switch (answers for a quiz, cards for a deck; remembered
-per browser) and a collapsed **Details** row with what it covers, the cited
-files (named with their folder, `chapter06/README.md`) and their saved short
-versions (`changed` or `missing` against the live tree), age, the model by
-name (`Opus 5.5`) and a link to its chat, past attempts, which open as a
-results review, and Delete.
+Below the header sit a **Shuffle** toggle (persisted per browser) and a
+collapsible **Details** section showing scope, cited files with versions
+(`changed` / `missing` status), age, model label, chat link, past attempts
+(clickable to review), and **Delete**.
 
 ## Quiz
 
-One question at a time under a close button, a progress bar and `3/8`.
-Choices are plain rows with a radio circle (no letter badges). Pick an answer
-(tap, `1`–`6` or `A`–`F`); **Check** marks it right or wrong (the circle
-becomes ✓ or ✗) and shows the explanation and its citations; **Continue**
-moves on (`Enter` does both). "I don't know" shows the answer and counts it as
-missed.
+One question at a time under a close button, progress bar, and `3/8` counter.
+Choices render as radio rows selectable by click/tap, `1`–`6`, or `A`–`F`.
+**Check** marks right/wrong (`✓` / `✗`) and reveals the explanation and
+citations; **Continue** advances (`Enter` triggers both). **I don't know**
+reveals the answer and counts as missed.
 
-Results show the score once (`6/8`, with "All correct" only when it is), a
-tap-to-expand review of each question (your answer, the answer and why), and
-"Retake N missed", a practice round that is not saved as an attempt.
+Results display the score (`6/8`), expandable per-question review, and **Retake
+N missed** (an unrecorded practice round).
 
 ## Flashcards
 
-One card at a time. Tapping the card, Show answer or `Space` reveals the back
-under the front; **Again** or **Got it** (`1`, `2`) rates it and moves on, and
-`←`/`→` step through.
+One card at a time. Tapping the card, clicking **Show answer**, or pressing
+`Space` reveals the back. **Again** (`1`) or **Got it** (`2`) rates and
+advances; `←`/`→` navigate cards.
 
-The end of a pass shows the score once, like a quiz (`7/15`, with "You knew
-every card" only when you did), and lists the cards to go over again, with
-"Review N again". A full pass is saved as an attempt; a "Review N again" round
-is practice and isn't.
+End-of-pass summary shows the score (`7/15`), lists missed cards, and offers
+**Review N again** (practice only, not saved as an attempt; full passes save an
+attempt).
 
 ## Companion
 
-Beside Review the right panel is the same companion as in the
-[Reader](reader.md#companion), with **Chat** and **Library** tabs (no Notes)
-and the same chat that follows you. Each turn from its chat carries what is on
-screen: the quiz or deck, and the question or card open in a run, with the
-choice you picked and, once checked, the answer and explanation (a card's back
-once turned). So "why is my answer wrong?" needs no more context. Below 820px,
-where Review hides the top bar, a chat button at the right of Review's own
-header (on the cover, a question, a card and results) opens the companion full
-screen on its Chat tab; it carries the pulsing dot while a chat answers.
-Passages and requests handed to the chat from Review go to the companion too.
+Uses the same companion panel as the [Reader](reader.md#companion) with **Chat**
+and **Library** tabs (no Notes). Each chat turn sends the active Review item
+state (question/choices or card front, plus answer/explanation or card back only
+after checking/revealing) so questions like `"why is my answer wrong?"` work
+without extra explanation. Below 820px, Review's header includes a chat button
+(with active-turn indicator) that opens the companion full-screen on the Chat
+tab.
 
 ## Runs
 
-A run in progress is kept in the browser, so a reload or a phone dropping the
-tab resumes it from the cover. Leaving returns to the chat or page you were on
-before opening it.
+In-progress runs persist in browser storage so reloads resume from the cover.
+Closing Review returns to the previous page or chat.

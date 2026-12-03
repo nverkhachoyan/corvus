@@ -1,40 +1,32 @@
 # Sources page
 
-Part of the [UI direction](../ui.md), which holds the tokens, the layout
-and the conventions every view follows.
+Shared tokens, layout, and conventions are in [ui.md](../ui.md).
 
-`#/n/:id/sources` is where a notebook's sources are added, re-indexed and removed; the rail only
-browses them. The right panel is hidden here.
+Route: `#/n/:id/sources`. Manages adding, re-indexing, and removing sources for
+the active notebook (the rail only browses them). The right panel is hidden.
 
 ## Table
 
-Columns: id, kind, root path, branch and HEAD, file and chunk counts, last
-indexed, watcher, and actions (Browse, Re-index, Remove as icon buttons with
-tooltips). An uploaded file shows as kind `uploaded`, "Copy of <name>" for its
-path, and `—` for the watcher.
+Columns: ID, kind, root path, git branch/HEAD, file and chunk counts, last
+indexed time, watcher status, and icon actions (**Browse**, **Re-index**,
+**Remove** with tooltips). Uploaded files show kind `uploaded`, `"Copy of
+<name>"` as path, and `—` for watcher.
 
-Below 820px each source is a card with labelled 40px action buttons, lines
-that don't apply to its kind left out and "Indexed 5m ago" spelled out, and
-the page heading is left to the top bar.
+Below 820px, each source renders as a card with labeled 40px action buttons,
+omitting irrelevant fields; the top bar serves as the page heading.
 
 ## Add panel
 
-"Add source" opens the add panel (the same panel as the rail's Add source
-dialog): a three-way switch, **Upload files** (the default), **Book from a
-PDF** or **Folder or repo**; below 480px they read Files, PDF and Folder.
+Opened via **Add source** (shared with the rail dialog). Three-way selector:
+**Upload files** (default), **Book from a PDF**, or **Folder or repo** (short
+labels `Files` / `PDF` / `Folder` below 480px).
 
-- **Upload files:**
-  a dashed drop zone that is also the file picker (on a touch screen it only
-  says "Choose Markdown files"); `.md`, `.markdown` or `.mdx`, up to 512 KB
-  each. Each picked file gets a row: its name, size, a remove button and an
-  ID taken from the file name, with `-2`, `-3`… when that id is taken. A file
-  that can't be uploaded is struck through with the reason and skipped.
-  "Add N files" uploads them one at a time; a file that fails keeps its row
-  with the server's error, and the rest are added. Each file becomes its own
-  source.
-- **Book from a PDF:**
-  pick one PDF and upload it; its own page opens to set the chapters. PDFs
-  waiting to be added are listed below. See [Book from a PDF](pdf.md).
-- **Folder or repo:** the root path first, then the id, which follows the
-  folder's name (slugged) until it is edited; kind, ignore globs and role
-  globs sit under More options.
+- **Upload files:** drag-and-drop zone / file picker for `.md`, `.markdown`, or
+  `.mdx` files up to 512 KB each. Each valid file gets a row with size, remove
+  button, and auto-deduplicated source ID; invalid files show struck-through
+  with a reason and are skipped. **Add N files** uploads sequentially, keeping
+  failed rows visible with their server error.
+- **Book from a PDF:** upload a PDF and review chapters; pending jobs appear
+  below. See [Book from a PDF](pdf.md).
+- **Folder or repo:** root path and auto-slugged source ID; kind, ignore globs,
+  and role globs sit under **More options**.

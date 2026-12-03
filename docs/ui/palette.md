@@ -1,11 +1,9 @@
 # Command palette and shortcuts
 
-Part of the [UI direction](../ui.md), which holds the tokens, the layout
-and the conventions every view follows.
+Shared tokens, layout, and conventions are in [ui.md](../ui.md).
 
-`⌘K` opens a quick switcher across chats, library items, actions, and live
-FTS5 trigram code search across all registered sources. Snippets from
-Markdown files drop their markup and read in the sans face; shortcuts such as
-`Alt+N` show only where there is a keyboard.
-
-`?` opens the keyboard shortcut reference.
+- `⌘K` opens the command palette across chats, library items, actions, and live
+  FTS5 trigram search across all registered sources. Markdown snippets strip
+  formatting and render in sans-serif; keyboard hints (e.g., `Alt+N`) appear
+  only when a keyboard is present.
+- `?` opens the keyboard shortcut reference dialog.

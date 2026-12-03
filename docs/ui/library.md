@@ -1,37 +1,30 @@
 # Library
 
-Part of the [UI direction](../ui.md), which holds the tokens, the layout
-and the conventions every view follows.
+Shared tokens, layout, and conventions are in [ui.md](../ui.md).
 
-The Library lives in the right panel, under a one-line `Library 2` heading.
+The Library lives in the right panel under a `Library <count>` heading (the
+count includes saved explorers).
 
-## Make buttons
+## Creation buttons
 
-At the top, one row of plain buttons, one per kind Corvus can make: **+ Quiz**
-and **+ Flashcards**. Each opens the [Generate dialog](generate.md). New kinds
-get a button only when Corvus can make them (audio, slides and mind maps are
-non-goals). There is no kind filter; each kind's icon and colour tell them apart.
+A top row with **+ Quiz** and **+ Flashcards**, each opening the
+[Generate dialog](generate.md). There is no kind filter; icons and kind colors
+distinguish quizzes, flashcard decks, and explorers.
 
 ## List
 
-Below, one list of quizzes and decks, newest first, then an **Explorers**
-section (a small sentence-case heading) with the notebook's saved built
-explorers, newest first; one that rendered with errors or was revised is left
-out. Nothing is grouped by the chat that made it.
+Quizzes and flashcard decks appear newest-first in one ungrouped list, followed
+by an **Explorers** section (newest-first, excluding failed or replaced
+explorers).
 
-Each row shows its kind's icon, title (two lines at most), item count, last
-quiz score as right out of total (`6/8`, the form used everywhere) or "not
-taken" (a deck: its card count, then `knew 7/15` once studied), age, and
-"· sources changed" in the warning colour when any cited source file has
-changed on disk since generation; hovering shows the scope.
-
-An explorer row shows a sliders icon, its title, where it is pinned
-("pinned under 01-disks.md", "pinned in 2 places" or "not pinned") and its
-age. It opens a dialog with the explorer running, **Pin to book** when it
-cites a book passage, each place it is pinned (opens that passage in the
-Reader, with **Unpin**), **Open the chat** and **Delete**.
-
-A quiz or deck row opens [Review](review.md), and the one under review is highlighted.
-Delete sits on each row (shown on hover or focus) and asks first; touch
-screens have no delete in the list, only in Review's Details. The empty state
-is one sentence. The heading's count includes explorers.
+- **Quiz / deck row:** kind icon, title (up to 2 lines), item count, latest
+  result (`6/8`, `not taken`, or `knew 7/15`), age, and `· sources changed` in
+  warning color when any cited file changed on disk. Hovering shows the scope.
+  Clicking opens [Review](review.md) and highlights the active row. Hover/focus
+  reveals Delete with confirmation (on touch screens, Delete lives inside
+  Review's Details).
+- **Explorer row:** sliders icon, title, pin summary (`pinned under
+  01-disks.md`, `pinned in 2 places`, or `not pinned`), and age. Clicking opens
+  a dialog displaying the running explorer with **Pin to book** (when citing a
+  book), links to pinned passages with **Unpin**, **Open the chat**, and
+  **Delete**.
