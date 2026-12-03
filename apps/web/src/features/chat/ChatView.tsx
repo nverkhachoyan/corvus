@@ -203,6 +203,7 @@ export function ChatView({
         message={message}
         streaming={streaming}
         onEdit={handleEditPrompt}
+        onSelectRef={onSelectRef}
       />
     ) : (
       <AnswerCard

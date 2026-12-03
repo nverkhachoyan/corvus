@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contextPrompt, mergeContext } from './context.logic.ts'
+import { contextPrompt, mergeContext, splitContextPrompt } from './context.logic.ts'
 
 const disks = { ref: 'bk:ch06/01-disks.md#bdddddd', label: 'Disks · p. 248', quote: null }
 
@@ -26,5 +26,30 @@ describe('contextPrompt', () => {
         'Why?',
       ].join('\n'),
     )
+  })
+})
+
+describe('splitContextPrompt', () => {
+  const passages = [
+    {
+      ref: 'book:ch06/01-disks.md#b5d20aa',
+      label: 'Disks · p. 248 · ¶ b5d20aa',
+      quote: 'a platter',
+    },
+    { ref: 'book:ch06/02-fs.md#b111111', label: 'Filesystems · ¶ b111111', quote: null },
+  ]
+
+  it('reads back what contextPrompt wrote', () => {
+    const sent = contextPrompt(passages, 'Why two?\n\nAnd how?')
+    expect(splitContextPrompt(sent)).toEqual({ context: passages, text: 'Why two?\n\nAnd how?' })
+  })
+
+  it('leaves a message without passages, or with nothing after them, as it is', () => {
+    expect(splitContextPrompt('About `x` is a word.')).toEqual({
+      context: [],
+      text: 'About `x` is a word.',
+    })
+    const only = 'About `book:ch06/01-disks.md#b5d20aa` (Disks):'
+    expect(splitContextPrompt(only)).toEqual({ context: [], text: only })
   })
 })

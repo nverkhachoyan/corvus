@@ -90,7 +90,12 @@ export function AnswerCard({
   return (
     <Message from="assistant" className="message-row message-row--assistant">
       <MessageContent className={live ? 'message-card message-card--live' : 'message-card'}>
-        <ToolCalls events={events} live={turnStreaming} />
+        <ToolCalls
+          events={events}
+          live={turnStreaming}
+          sourceIds={sourceIds}
+          onSelectRef={onSelectRef}
+        />
         <AnswerBody
           text={text}
           events={events}

@@ -25,8 +25,14 @@ Hovering an assistant message reveals Copy, Quiz on cited refs, **Pin** (when
 it cites a book passage) and Regenerate actions, followed by the name of the model that produced it
 (`Opus 5.5 · high`); on touch screens that row is always shown, muted.
 
-Tool calls show as one muted line each (`→ search "load_buf"`), collapsed into
-"Used 5 tools" once the answer arrives. A failed turn ends with one line,
+Tool calls show as one row each, in words with an icon: a verb, what it acted
+on and what came back (`Searched “statx birth time” · 5 hits`, `Read The
+statx() System Call · p. 279`, `Saved a quiz “Chapter 6” · 8 questions`).
+Expanding a row shows the tool's result, with its refs as chips and search
+matches marked; quizzes, cards and explorers show it only when they failed,
+and tools Corvus doesn't know show their name and parameters. Once the answer
+arrives they collapse into one summary line (`Searched 2 · read 5 · saved a
+quiz`, with `· 1 failed` in the danger colour). A failed turn ends with one line,
 `Failed: <reason>`, in the danger colour (`Stopped` when interrupted).
 
 ### Explorers
@@ -114,7 +120,8 @@ CLI · Grok 4.7"). A quiet last item, **Make this the notebook default**, makes
 the current choice stick for new chats in this notebook; it reads "This is the
 notebook default" when it already is. The text area takes focus again when a
 turn ends. Sending puts each passage's ref and quote before the question and
-clears the chips.
+clears the chips; the sent bubble reads them back as passage chips (with the
+quote beside each) above the question.
 
 ## Titles
 

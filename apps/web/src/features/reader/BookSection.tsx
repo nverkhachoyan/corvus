@@ -143,6 +143,8 @@ export function BookSection({
   // was left (from the server, so every device resumes there), else its top. Once per place:
   // saving progress changes the cached offset, which mustn't move the page again.
   const landedRef = useRef<string | null>(null)
+  /** The cited block's selector, so a re-render that replaces its node keeps it lit. */
+  const citedRef = useRef<string | null>(null)
   const savedScrollRef = useRef(savedScroll)
   savedScrollRef.current = savedScroll
   useLayoutEffect(() => {
@@ -152,6 +154,7 @@ export function BookSection({
     if (landedRef.current === place) return
     if (!at && !progressLoaded) return
     landedRef.current = place
+    citedRef.current = null
     let target: HTMLElement | null = null
     if (at && 'block' in at) {
       target = el.querySelector<HTMLElement>(`.reader-body [data-block="${CSS.escape(at.block)}"]`)
@@ -166,6 +169,9 @@ export function BookSection({
     if (target) {
       target.scrollIntoView({ block: 'center' })
       target.classList.add('reader-cited')
+      citedRef.current = target.dataset.block
+        ? `[data-block="${CSS.escape(target.dataset.block)}"]`
+        : `[data-line="${CSS.escape(target.dataset.line ?? '')}"]`
       return
     }
     const anchor = takePendingAnchor()
@@ -178,6 +184,14 @@ export function BookSection({
     }
     el.scrollTop = savedScrollRef.current ?? 0
   }, [file, text, at, progressLoaded])
+
+  // Asides or marks arriving later can re-render the section and replace the cited node.
+  useLayoutEffect(() => {
+    const selector = citedRef.current
+    if (!selector) return
+    const target = scrollRef.current?.querySelector<HTMLElement>(`.reader-body ${selector}`)
+    if (target && !target.classList.contains('reader-cited')) target.classList.add('reader-cited')
+  })
 
   useEffect(
     () => () => {

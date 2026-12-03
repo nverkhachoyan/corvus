@@ -54,7 +54,12 @@ describe('Chat streaming', () => {
     })
     sse.send({
       type: 'event',
-      event: { type: 'tool_result', id: 'tc1', output: '1 hit', isError: false },
+      event: {
+        type: 'tool_result',
+        id: 'tc1',
+        output: 'sysprog:src/io.c#L4-9  [work]\n  …«load_buf»…',
+        isError: false,
+      },
     })
     sse.send({
       type: 'event',
@@ -66,8 +71,8 @@ describe('Chat streaming', () => {
     })
 
     // Live tool lines appear while streaming
-    await expect.element(screen.getByText('search "load_buf"')).toBeVisible()
-    await expect.element(screen.getByText('read sysprog:src/io.c')).toBeVisible()
+    await expect.element(screen.getByText('Searched “load_buf” · 1 hit')).toBeVisible()
+    await expect.element(screen.getByText('Read io.c')).toBeVisible()
 
     // Text streams incrementally
     sse.send({ type: 'event', event: { type: 'text', text: 'It fills the buffer ' } })
@@ -99,8 +104,8 @@ describe('Chat streaming', () => {
     sse.send({ type: 'assistant_message', message: storedAssistant })
     sse.close()
 
-    // Tools collapse into "Used 2 tools" and model tag appears on the stored message
-    await expect.element(screen.getByRole('button', { name: 'Used 2 tools' })).toBeVisible()
+    // Tools collapse into a summary and model tag appears on the stored message
+    await expect.element(screen.getByRole('button', { name: 'Searched 1 · read 1' })).toBeVisible()
     await expect.element(screen.getByText('Opus 5.5 · high')).toBeVisible()
     await expect.element(screen.getByRole('button', { name: 'Send message' })).toBeVisible()
   })

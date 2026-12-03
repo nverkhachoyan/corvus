@@ -6,7 +6,7 @@ import {
   WrenchIcon,
   XCircleIcon,
 } from 'lucide-react'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 
@@ -25,8 +25,14 @@ export function Tool({ className, ...props }: ToolProps) {
 }
 
 export type ToolHeaderProps = {
-  title: string
+  title: ReactNode
   state: ToolState
+  /** Shown before the title; a wrench by default. */
+  icon?: ReactNode
+  /** Set the title in the mono face, as a raw tool name reads best. */
+  mono?: boolean
+  /** False when there is nothing to expand, which hides the chevron. */
+  expandable?: boolean
   className?: string
 }
 
@@ -51,7 +57,14 @@ const STATE_META: Record<
   },
 }
 
-export function ToolHeader({ title, state, className }: ToolHeaderProps) {
+export function ToolHeader({
+  title,
+  state,
+  icon,
+  mono = true,
+  expandable = true,
+  className,
+}: ToolHeaderProps) {
   const { label, icon: StatusIcon, tone } = STATE_META[state]
   return (
     <CollapsibleTrigger
@@ -61,8 +74,10 @@ export function ToolHeader({ title, state, className }: ToolHeaderProps) {
       )}
     >
       <span className="flex min-w-0 items-center gap-2">
-        <WrenchIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="truncate font-mono text-foreground">{title}</span>
+        {icon ?? (
+          <WrenchIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        )}
+        <span className={cn('truncate text-foreground', mono && 'font-mono')}>{title}</span>
       </span>
       <span className="flex shrink-0 items-center gap-1.5">
         <Badge variant="secondary" className="gap-1 px-1.5 py-0 text-[11px] font-normal">
@@ -73,7 +88,10 @@ export function ToolHeader({ title, state, className }: ToolHeaderProps) {
           <span>{label}</span>
         </Badge>
         <ChevronDownIcon
-          className="size-3.5 text-muted-foreground transition-transform group-data-[panel-open]/tool:rotate-180"
+          className={cn(
+            'size-3.5 text-muted-foreground transition-transform group-data-[panel-open]/tool:rotate-180',
+            !expandable && 'invisible',
+          )}
           aria-hidden="true"
         />
       </span>

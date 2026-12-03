@@ -6,7 +6,7 @@ import { parseRefLineRange, useFile } from '../../api/files.ts'
 import { highlightCodeLines, languageFromPath, languageLabel } from '../../lib/highlight.ts'
 import { shortRefLabel } from '../../lib/refs.ts'
 import { HighlightedHtml } from '../../ui/HighlightedCode.tsx'
-import { type BlockRef, blockChipLabel, blockPreview, blockRef } from './refChip.logic.ts'
+import { type BookRef, bookChipLabel, bookPreview, bookRef } from './refChip.logic.ts'
 
 const MAX_PREVIEW_LINES = 10
 
@@ -87,11 +87,11 @@ function RefPreviewContent({ refString }: { refString: string }) {
   )
 }
 
-const BLOCK_PLUGINS = [remarkGfm]
+const BOOK_PLUGINS = [remarkGfm]
 
-/** A book paragraph's hover: its section and page, then the paragraph as it reads. */
-function BlockPreviewContent({ refString, block }: { refString: string; block: BlockRef }) {
-  const preview = useBlockPreview(refString, block)
+/** A book ref's hover: its section and page, then the passage as it reads. */
+function BookPreviewContent({ refString, book }: { refString: string; book: BookRef }) {
+  const preview = useBookPreview(refString, book)
   const fileQuery = useFile(refString)
   const where = [preview?.section, preview?.page != null ? `p. ${preview.page}` : null]
     .filter(Boolean)
@@ -100,27 +100,37 @@ function BlockPreviewContent({ refString, block }: { refString: string; block: B
   return (
     <div className="ref-preview">
       <div className="ref-preview-head">
-        <span className="ref-preview-path">{where || block.path}</span>
+        <span className="ref-preview-path">{where || book.path}</span>
       </div>
       {fileQuery.isError ? (
         <div className="ref-preview-state">Preview unavailable</div>
       ) : !preview ? (
-        <div className="ref-preview-state">Loading paragraph…</div>
+        <div className="ref-preview-state">Loading passage…</div>
       ) : preview.text === null ? (
-        <div className="ref-preview-state">This paragraph is no longer in the section.</div>
+        <div className="ref-preview-state">This passage is no longer in the section.</div>
       ) : (
         <div className="ref-preview-prose markdown">
-          <ReactMarkdown remarkPlugins={BLOCK_PLUGINS}>{preview.text}</ReactMarkdown>
+          <ReactMarkdown remarkPlugins={BOOK_PLUGINS}>{preview.text}</ReactMarkdown>
         </div>
       )}
     </div>
   )
 }
 
-/** The section, page and text of a book paragraph, read through the shared file cache. */
-function useBlockPreview(refString: string, block: BlockRef | null) {
-  const file = useFile(block ? refString : null).data
-  return useMemo(() => (file && block ? blockPreview(file.text, block.block) : null), [file, block])
+/** The section, page and text of a book ref, read through the shared file cache. */
+function useBookPreview(refString: string, book: BookRef | null) {
+  const file = useFile(book ? refString : null).data
+  return useMemo(() => (file && book ? bookPreview(file.text, book) : null), [file, book])
+}
+
+/**
+ * How a ref reads in a sentence: `The statx() System Call · p. 281` for a book (once its section
+ * is read), `main.c:4-9` for any other file.
+ */
+export function useRefLabel(refString: string): string {
+  const book = useMemo(() => bookRef(refString), [refString])
+  const preview = useBookPreview(refString, book)
+  return book ? bookChipLabel(book, preview) : shortRefLabel(refString)
 }
 
 type RefChipProps = {
@@ -139,7 +149,7 @@ type RefChipProps = {
 
 /**
  * Clickable citation chip with a lazy hover preview: highlighted lines for a file, the paragraph
- * itself for a book block, whose chip is labelled by its section and page.
+ * itself for a book ref, whose chip is labelled by its section and page.
  */
 export function RefChip({
   refString,
@@ -151,17 +161,17 @@ export function RefChip({
   title,
 }: RefChipProps) {
   const [open, setOpen] = useState(false)
-  const block = useMemo(() => blockRef(refString), [refString])
-  const preview = useBlockPreview(refString, label === undefined ? block : null)
+  const book = useMemo(() => bookRef(refString), [refString])
+  const preview = useBookPreview(refString, label === undefined ? book : null)
   const chipClass = [
     'ref-chip',
-    block ? 'ref-chip--book' : '',
+    book ? 'ref-chip--book' : '',
     active ? 'ref-chip--active' : '',
     className ?? '',
   ]
     .filter(Boolean)
     .join(' ')
-  const shown = label ?? (block ? blockChipLabel(block, preview) : shortRefLabel(refString))
+  const shown = label ?? (book ? bookChipLabel(book, preview) : shortRefLabel(refString))
 
   return (
     <Tooltip open={open} onOpenChange={setOpen}>
@@ -191,8 +201,8 @@ export function RefChip({
         className="ref-preview-popup block w-[min(460px,calc(100vw-24px))] max-w-none bg-popover p-0 text-popover-foreground"
       >
         {open &&
-          (block ? (
-            <BlockPreviewContent refString={refString} block={block} />
+          (book ? (
+            <BookPreviewContent refString={refString} book={book} />
           ) : (
             <RefPreviewContent refString={refString} />
           ))}

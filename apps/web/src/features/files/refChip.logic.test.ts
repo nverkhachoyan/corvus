@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockChipLabel, blockPreview, blockRef } from './refChip.logic.ts'
+import { bookChipLabel, bookPreview, bookRef } from './refChip.logic.ts'
 
 const FILE = [
   '<a id="the-statx-system-call"></a>',
@@ -7,7 +7,7 @@ const FILE = [
   '<!-- b:b416e2 -->',
   '## The `statx()` System Call',
   '',
-  '<!-- book-page: 281 -->',
+  '<!-- source: x.pdf | full-pdf-page: 281 | book-page: 281 -->',
   '',
   '<!-- b:a4ae5c -->',
   'The `statx()` man page informs us that it is an extended version of `stat()`.',
@@ -16,51 +16,67 @@ const FILE = [
   'Let us examine the prototype.',
   '',
 ].join('\n')
+const PATH = 'ch06/09-the-statx-system-call.md'
 
-describe('blockRef', () => {
-  it('reads a book paragraph ref', () => {
-    expect(blockRef('book:ch06/09-the-statx-system-call.md#ba4ae5c')).toEqual({
-      path: 'ch06/09-the-statx-system-call.md',
-      block: 'ba4ae5c',
+describe('bookRef', () => {
+  it('reads a paragraph, a line range or a whole section', () => {
+    expect(bookRef(`book:${PATH}#ba4ae5c`)).toEqual({ path: PATH, block: 'ba4ae5c', lines: null })
+    expect(bookRef(`book:${PATH}#L9-12`)).toEqual({
+      path: PATH,
+      block: null,
+      lines: { start: 9, end: 12 },
     })
+    expect(bookRef(`book:${PATH}`)).toEqual({ path: PATH, block: null, lines: null })
   })
 
-  it('ignores line refs and files outside a book', () => {
-    expect(blockRef('book:ch06/09-the-statx-system-call.md#L4-9')).toBeNull()
-    expect(blockRef('sysprog:src/main.c#L4')).toBeNull()
-    expect(blockRef('notes:README.md#ba4ae5c')).toBeNull()
+  it('ignores files outside a book and malformed fragments', () => {
+    expect(bookRef('sysprog:src/main.c#L4')).toBeNull()
+    expect(bookRef('notes:README.md#ba4ae5c')).toBeNull()
+    expect(bookRef(`book:${PATH}#L9-2`)).toBeNull()
   })
 })
 
-describe('blockPreview', () => {
+describe('bookPreview', () => {
   it('finds the section title, the printed page and the paragraph', () => {
-    expect(blockPreview(FILE, 'ba4ae5c')).toEqual({
+    expect(bookPreview(FILE, { path: PATH, block: 'ba4ae5c', lines: null })).toEqual({
       section: 'The statx() System Call',
       page: 281,
       text: 'The `statx()` man page informs us that it is an extended version of `stat()`.',
     })
   })
 
-  it('has no text for a block the file no longer holds', () => {
-    expect(blockPreview(FILE, 'b000000').text).toBeNull()
-  })
-})
-
-describe('blockChipLabel', () => {
-  const ref = { path: 'ch06/09-the-statx-system-call.md', block: 'ba4ae5c' }
-
-  it('names the section from its file before it is read', () => {
-    expect(blockChipLabel(ref, null)).toBe('The statx system call')
+  it('reads cited lines without their markers, on the page they sit on', () => {
+    expect(bookPreview(FILE, { path: PATH, block: null, lines: { start: 8, end: 12 } })).toEqual({
+      section: 'The statx() System Call',
+      page: 281,
+      text: 'The `statx()` man page informs us that it is an extended version of `stat()`.\n\nLet us examine the prototype.',
+    })
   })
 
-  it('names the section and page once it is read', () => {
-    expect(blockChipLabel(ref, blockPreview(FILE, 'ba4ae5c'))).toBe(
-      'The statx() System Call · p. 281',
+  it('opens a whole section on its first paragraph', () => {
+    expect(bookPreview(FILE, { path: PATH, block: null, lines: null }).text).toBe(
+      'The `statx()` man page informs us that it is an extended version of `stat()`.',
     )
   })
 
+  it('has no text for a block the file no longer holds', () => {
+    expect(bookPreview(FILE, { path: PATH, block: 'b000000', lines: null }).text).toBeNull()
+  })
+})
+
+describe('bookChipLabel', () => {
+  const ref = { path: PATH, block: 'ba4ae5c', lines: null }
+
+  it('names the section from its file before it is read', () => {
+    expect(bookChipLabel(ref, null)).toBe('The statx system call')
+  })
+
+  it('names the section and page once it is read', () => {
+    expect(bookChipLabel(ref, bookPreview(FILE, ref))).toBe('The statx() System Call · p. 281')
+  })
+
   it('shortens a long section title', () => {
-    const label = blockChipLabel(ref, {
+    const label = bookChipLabel(ref, {
       section: 'Retrieving File Status Information With the Extended Interface',
       page: null,
       text: null,

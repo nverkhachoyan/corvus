@@ -99,6 +99,35 @@
     word-break: break-word;
   }
 
+  .message-passages {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0 0 8px;
+    padding: 0;
+    list-style: none;
+    white-space: normal;
+  }
+
+  .message-passage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    min-width: 0;
+  }
+
+  .message-passage .ref-chip {
+    background: var(--surface);
+  }
+
+  .message-passage-quote {
+    min-width: 0;
+    font-size: var(--text-sm);
+    font-style: italic;
+    color: var(--ink-2);
+  }
+
   .message-card {
     width: 100%;
     min-width: 0;
@@ -209,6 +238,49 @@
       background: var(--surface-2);
       color: var(--ink);
     }
+  }
+
+  .tool-calls-failed {
+    color: var(--danger);
+  }
+
+  .tool-output {
+    max-height: 240px;
+    overflow: auto;
+    padding: 6px 8px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    line-height: 1.6;
+    color: var(--ink-2);
+    overscroll-behavior: contain;
+  }
+
+  .tool-output--error {
+    color: var(--danger);
+  }
+
+  .tool-output-line {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    min-height: 1lh;
+  }
+
+  .tool-output-line .ref-chip {
+    font-size: var(--text-xs);
+  }
+
+  .tool-output-match {
+    background: var(--primary-soft);
+    color: var(--ink);
+    border-radius: 2px;
+  }
+
+  .tool-output-more {
+    margin-top: 4px;
+    font-family: var(--font-sans);
+    color: var(--ink-3);
   }
 
   .tool-calls-list {
