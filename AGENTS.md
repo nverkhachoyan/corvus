@@ -1,72 +1,72 @@
 # AGENTS.md
 
-Instructions for coding agents and contributors. They apply to the whole repo.
+Repo conventions and technical invariants for coding agents and contributors.
 
-## Before working
+## Core invariants
 
-- Read `docs/vision.md`, `docs/design.md`, and the open milestones in
-  `docs/roadmap.md`.
-- Build what the user asks for. If a milestone is open, its plan lives in its
-  own folder under `docs/` (for example `docs/m15-unified-explorers-and-asides/plan.md`).
-  Ideas that come up along the way and nobody asked for go to
-  `docs/parking-lot.md` instead of being built.
-- Keep docs tight: Markdown files document either the **current shape** of
-  Corvus (`docs/vision.md`, `docs/design.md`, `docs/ui.md`, `docs/ui/*.md`) or
-  **planned future work** (`docs/roadmap.md`, active milestone folders,
-  `docs/parking-lot.md`). Delete a milestone's plan folder once it is done and
-  fold any architectural changes into `docs/design.md` and `docs/ui.md`.
+- **Sources are read-only.** Never write inside a user's source root. The only
+  exceptions manage Corvus's own copies under the data directory:
+  `apps/server/src/sources/uploads.ts` (uploaded files) and
+  `apps/server/src/sources/books.ts` (extracted books and PDF ingest jobs under
+  `<data dir>/ingest/`).
+- **Use refs outside `sources/`.** Outside `apps/server/src/sources/`, address
+  content by ref (`source:path#Lx-y` or `source:path#b<id>`), never by absolute
+  filesystem path.
+- **No shell strings for subprocesses.** Run `git` and the Python extractor via
+  `execFile` with argument arrays.
+- **Python stays in `tools/pdf-extract/`.** It is an isolated `uv` project; the
+  server invokes it as a CLI and parses its JSON output.
+- **Strict, erasable TypeScript.** No `any` and no unsafe casts. Node executes
+  `.ts` files directly, so stick to erasable syntax (no `enum`, no parameter
+  properties) and include `.ts` extensions on relative imports.
+- **Keep dependencies scoped.** Add a package to the narrowest workspace that
+  needs it.
 
-## Rules
+## Web conventions (`apps/web`)
 
-- Sources are read-only. No code path may write inside a source root. The two
-  exceptions are `apps/server/src/sources/uploads.ts` and
-  `apps/server/src/sources/books.ts`, which create and remove Corvus's own
-  copies of uploaded files and books under the data dir. `sources/books.ts` is
-  also the only writer of PDF ingest jobs under `<data dir>/ingest/`.
-- Outside `apps/server/src/sources/`, address content by ref
-  (`source:path#Lx-y` or `source:path#b<id>`), never by absolute path.
-- Run git with `execFile` and argument arrays, never a shell string.
-- No new workspace package, framework or dependency without a reason the
-  current milestone needs. Add a dependency to the narrowest workspace.
-- Python only in `tools/pdf-extract/` (the PDF extractor, a uv project). The
-  server runs it with `execFile` and reads its JSON; nothing imports it.
-- Strict TypeScript: no `any`, no unsafe casts. Node runs `.ts` directly, so
-  use erasable syntax only (no enums or parameter properties) and import with
-  `.ts` extensions.
-
-## Web (`apps/web`)
-
-- Use Tailwind CSS v4 and shadcn/ui (`base-nova` on `@base-ui/react`)
-  components from `src/components/ui/` and AI Elements from
-  `src/components/ai-elements/`. Prefer Base UI's `render` prop composition
+- Styling and primitives: Tailwind CSS v4, shadcn/ui (`base-nova` on
+  `@base-ui/react`) in `src/components/ui/`, and AI Elements in
+  `src/components/ai-elements/`. Use Base UI's `render` prop for composition
   (never Radix `asChild`).
-- Put any feature-specific CSS beside its component, with breakpoint,
-  `(pointer: coarse)` and `(hover: hover)` rules right after each element's
+- Co-locate feature CSS with its component, placing breakpoint,
+  `(pointer: coarse)`, and `(hover: hover)` rules right after each element's
   base rule.
-- Read and mutate server data only through `api/` query hooks.
-- Keep cross-component UI state in `state/` stores.
-- Extract non-trivial component logic into `*.logic.ts` with unit tests beside
-  it.
+- Access and mutate server data through `api/` TanStack Query hooks; keep
+  cross-component UI state in `state/` Zustand stores.
+- Extract non-trivial component logic into `*.logic.ts` modules with co-located
+  unit tests.
 
-## Commands
+## Planning and GitHub workflow
+
+Planned work, bugs, milestones, and follow-up ideas live on GitHub rather than
+in Markdown files. Use the `gh` CLI when coordinating work:
+
+- **Issues (`gh issue`):** file bugs, tasks, or follow-up ideas spotted during
+  implementation so unrelated work stays out of the current diff.
+- **Milestones & Projects:** group multi-step features under a GitHub Milestone
+  (and Project board when active) and reference issue numbers (`Closes #123` or
+  `Refs #123`) in PRs and commits.
+- **Pull requests (`gh pr`):** keep PRs focused and link the issue(s) they
+  address.
+- **Docs:** read `docs/design.md` or `docs/ui/` as needed for context, and
+  update them when architecture, data models, or UI behavior change.
+
+## Verification
 
 ```sh
-pnpm check      # must pass before a commit
-pnpm dev
-cd tools/pdf-extract && uv run pytest   # the extractor's tests
+pnpm check                              # Biome, typecheck, and all workspace tests (must pass before committing)
+pnpm dev                                # Local API (:4321) + Vite (:5173)
+cd tools/pdf-extract && uv run pytest   # PDF extractor tests (no model download)
 ```
 
-CI (`.github/workflows/`) runs `pnpm check` on every pull request and push to
-`main`, under `xvfb-run` with Playwright's Chromium and Firefox (the explorer
-suites need WebGL, which headless Firefox gets only with a display).
-`pdf-extract.yml` runs the extractor's tests only when `tools/pdf-extract/`
-or `apps/server/src/books.ts` changes (its donetest tests call the server's
-chapter splitter with node); they need no model download.
+CI runs `pnpm check` under `xvfb-run` (Chromium + Firefox WebGL) on PRs and
+pushes to `main`, and runs `pytest` when `tools/pdf-extract/` or
+`apps/server/src/books.ts` changes.
 
-## Commits
+## Commits and branches
 
-- Small Conventional Commits (`feat(index): ...`, `docs: ...`).
-- Tick roadmap agenda items in the same commit that finishes them.
-- No AI attribution lines in commit messages.
-- Once a branch is fast-forwarded or merged into `main`, delete it (locally and
-  on the remote, if pushed) unless it is still needed for something else.
+- Small Conventional Commits (`feat(reader): ...`, `fix(ingest): ...`,
+  `docs: ...`).
+- No AI attribution lines or `Co-Authored-By` trailers in commits.
+- Delete branches (locally and on remote) once merged or fast-forwarded into
+  `main`.
