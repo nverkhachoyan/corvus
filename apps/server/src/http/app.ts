@@ -109,11 +109,13 @@ import {
 import {
   getGlobalDefault,
   getNotebookDefault,
+  getShowThinking,
   ModelChoiceSchema,
   resolveGlobalDefault,
   resolveNotebookDefault,
   setGlobalDefault,
   setNotebookDefault,
+  setShowThinking,
 } from '../settings.ts'
 import {
   BOOK_ROLES,
@@ -519,23 +521,33 @@ export function createApp(deps: AppDependencies): Hono {
     return {
       defaultModel: getGlobalDefault(deps.db),
       resolved: resolveGlobalDefault(deps.db, await getDetectedProviders()),
+      showThinking: getShowThinking(deps.db),
     }
   }
 
   app.get('/api/settings', async (c) => c.json(await buildSettingsDto()))
 
-  const UpdateSettingsSchema = z.object({ defaultModel: ModelChoiceSchema.nullable() })
+  const UpdateSettingsSchema = z
+    .object({
+      defaultModel: ModelChoiceSchema.nullable().optional(),
+      showThinking: z.boolean().optional(),
+    })
+    .refine((v) => v.defaultModel !== undefined || v.showThinking !== undefined)
 
   app.put('/api/settings', async (c) => {
     const parsed = UpdateSettingsSchema.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) {
       return c.json(
-        { error: 'Expected {"defaultModel": {provider, model, effort, fastMode} | null}' },
+        {
+          error:
+            'Expected {"defaultModel"?: {provider, model, effort, fastMode} | null, "showThinking"?: boolean}',
+        },
         400,
       )
     }
     const reqData: UpdateSettingsRequest = parsed.data
-    setGlobalDefault(deps.db, reqData.defaultModel)
+    if (reqData.defaultModel !== undefined) setGlobalDefault(deps.db, reqData.defaultModel)
+    if (reqData.showThinking !== undefined) setShowThinking(deps.db, reqData.showThinking)
     return c.json(await buildSettingsDto())
   })
 

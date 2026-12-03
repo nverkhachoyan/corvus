@@ -4,7 +4,14 @@ import { X } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { useProviders, useSetGlobalDefault, useSettings } from '../../api/settings.ts'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
+import {
+  useProviders,
+  useSetGlobalDefault,
+  useSetShowThinking,
+  useSettings,
+} from '../../api/settings.ts'
 import type { ThemePreference } from '../../lib/theme.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { ChoiceList, ModelFields } from '../chat/ModelFields.tsx'
@@ -17,8 +24,9 @@ const THEMES: { value: ThemePreference; label: string }[] = [
 ]
 
 /**
- * Settings (M19): the global default model, which every device and server job follows, and the
- * theme, which stays per browser. A bottom sheet on a phone.
+ * Settings (M19): the global default model, which every device and server job follows, whether
+ * answers show the model's thinking (M25, also global), and the theme, which stays per browser.
+ * A bottom sheet on a phone.
  */
 export function SettingsDialog({
   theme,
@@ -32,6 +40,7 @@ export function SettingsDialog({
   const settings = useSettings()
   const providers = useProviders().data ?? []
   const setGlobal = useSetGlobalDefault()
+  const setShowThinking = useSetShowThinking()
   // What was just picked, until the server answers.
   const [picked, setPicked] = useState<ModelChoice | null>(null)
   const shown =
@@ -90,6 +99,27 @@ export function SettingsDialog({
             )}
             {note && <p className="settings-help">{note}</p>}
             {setGlobal.error && <StateLine error>{setGlobal.error.message}</StateLine>}
+          </section>
+          <section className="settings-group" aria-labelledby="settings-answers">
+            <h2 id="settings-answers" className="settings-group-title">
+              Answers
+            </h2>
+            <div className="settings-switch">
+              <div className="settings-switch-text">
+                <Label htmlFor="settings-show-thinking">Show thinking</Label>
+                <span id="settings-show-thinking-note" className="settings-help">
+                  The model's reasoning, in a short block you can expand. Kept either way.
+                </span>
+              </div>
+              <Switch
+                id="settings-show-thinking"
+                aria-describedby="settings-show-thinking-note"
+                checked={settings.data?.showThinking ?? true}
+                disabled={!settings.data}
+                onCheckedChange={(on) => setShowThinking.mutate(on)}
+              />
+            </div>
+            {setShowThinking.error && <StateLine error>{setShowThinking.error.message}</StateLine>}
           </section>
           <section className="settings-group" aria-labelledby="settings-theme">
             <h2 id="settings-theme" className="settings-group-title">

@@ -14,6 +14,7 @@ import {
 import { z } from 'zod'
 
 const GLOBAL_KEY = 'defaultModel'
+const SHOW_THINKING_KEY = 'showThinking'
 
 export const ModelChoiceSchema = z.object({
   provider: z.string().min(1),
@@ -46,6 +47,19 @@ export function setGlobalDefault(db: DatabaseSync, choice: ModelChoice | null): 
     `INSERT INTO settings (key, value_json) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json`,
   ).run(GLOBAL_KEY, JSON.stringify(choice))
+}
+
+/** Whether answers show the model's reasoning (M25); on unless turned off. */
+export function getShowThinking(db: DatabaseSync): boolean {
+  const row = db.prepare('SELECT value_json FROM settings WHERE key = ?').get(SHOW_THINKING_KEY)
+  return row?.value_json !== 'false'
+}
+
+export function setShowThinking(db: DatabaseSync, show: boolean): void {
+  db.prepare(
+    `INSERT INTO settings (key, value_json) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json`,
+  ).run(SHOW_THINKING_KEY, JSON.stringify(show))
 }
 
 export function getNotebookDefault(db: DatabaseSync, notebookId: string): ModelChoice | null {

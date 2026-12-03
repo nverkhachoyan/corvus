@@ -118,6 +118,6 @@ error.
       turn shows `Thought for Ns`, collapsed, in the right place.
 - [x] Tool rows show durations; the summary shows the turn's total.
 - [x] A failed or stopped turn marks the running tool and names it.
-- [ ] **Show thinking** in Settings hides and restores the blocks.
+- [x] **Show thinking** in Settings hides and restores the blocks.
 - [ ] `docs/ui/chat.md` and `docs/design.md` describe the result; `pnpm check`
       passes.

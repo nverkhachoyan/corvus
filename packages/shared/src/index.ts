@@ -88,15 +88,17 @@ export type CreateNotebookRequest = { name: string; id?: string }
 /** PATCH /api/notebooks/:id */
 export type UpdateNotebookRequest = { name?: string; defaultModel?: ModelChoice | null }
 
-/** GET and PUT /api/settings (M19). A PUT sends `defaultModel` only. */
+/** GET and PUT /api/settings (M19). A PUT sends the fields it changes. */
 export type SettingsDto = {
   /** The global default model; null is the first installed provider. */
   defaultModel: ModelChoice | null
   /** The global default as it resolves against what is installed now. */
   resolved: ResolvedModel | null
+  /** Whether answers show the model's reasoning (M25); it is stored either way. */
+  showThinking: boolean
 }
 
-export type UpdateSettingsRequest = { defaultModel: ModelChoice | null }
+export type UpdateSettingsRequest = { defaultModel?: ModelChoice | null; showThinking?: boolean }
 
 export type SourceDto = {
   id: string

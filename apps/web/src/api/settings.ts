@@ -1,4 +1,4 @@
-import type { NotebookDto } from '@corvus/shared'
+import type { NotebookDto, SettingsDto } from '@corvus/shared'
 import type { ModelChoice } from '@corvus/shared/models'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
@@ -22,6 +22,25 @@ export function useSetGlobalDefault() {
     onSuccess: (settings) => queryClient.setQueryData(queryKeys.settings, settings),
     // Every notebook's resolved default can change with it.
     onSettled: () => void queryClient.invalidateQueries({ queryKey: queryKeys.statuses }),
+  })
+}
+
+/** Whether answers show the model's reasoning (M25); on until the settings say otherwise. */
+export function useShowThinking(): boolean {
+  return useSettings().data?.showThinking ?? true
+}
+
+export function useSetShowThinking() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (showThinking: boolean) => putSettings({ showThinking }),
+    onMutate: (showThinking) => {
+      queryClient.setQueryData<SettingsDto>(queryKeys.settings, (prev) =>
+        prev ? { ...prev, showThinking } : prev,
+      )
+    },
+    onSuccess: (settings) => queryClient.setQueryData(queryKeys.settings, settings),
+    onError: () => void queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
   })
 }
 

@@ -87,4 +87,30 @@
     gap: 4px;
     margin-top: 4px;
   }
+
+  .settings-switch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 4px;
+    padding: 0 6px;
+  }
+
+  @media (pointer: coarse) {
+    .settings-switch {
+      min-height: 44px;
+    }
+  }
+
+  .settings-switch-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .settings-switch-text .settings-help {
+    padding: 0;
+  }
 }

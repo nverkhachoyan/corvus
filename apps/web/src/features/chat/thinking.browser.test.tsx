@@ -139,4 +139,47 @@ describe('Visible reasoning', () => {
     await screen.getByRole('button', { name: /Read 1/ }).click()
     await expect.element(screen.getByText('Failed', { exact: true })).toBeVisible()
   })
+
+  it('hides and restores past thinking from Settings, keeping the answer', async () => {
+    await page.viewport(1440, 900)
+    const api = createFakeApi({
+      threads: [makeThread({ id: 't1', title: 'Past thinking' })],
+      messagesByThread: {
+        t1: [
+          makeMessage({ id: 1, threadId: 't1', role: 'user', content: 'Why?' }),
+          makeMessage({
+            id: 2,
+            threadId: 't1',
+            role: 'assistant',
+            content: 'Because.',
+            events: [{ type: 'thinking', text: 'Weigh it.', at: 0, durationMs: 3000 }],
+          }),
+        ],
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/chat/t1'
+    const screen = await render(<App />)
+    await expect.element(screen.getByRole('button', { name: 'Thought for 3s' })).toBeVisible()
+
+    await screen.getByRole('button', { name: 'Settings' }).click()
+    const dialog = screen.getByRole('dialog', { name: 'Settings' })
+    const toggle = dialog.getByRole('switch', { name: 'Show thinking' })
+    await expect.element(toggle).toBeChecked()
+    await toggle.click()
+    await expect.element(toggle).not.toBeChecked()
+    expect(api.calls.some((c) => c.method === 'PUT' && c.pathname === '/api/settings')).toBe(true)
+    await userEvent.keyboard('{Escape}')
+    await expect.element(dialog).not.toBeInTheDocument()
+    await expect.element(screen.getByText('Because.')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Thought for 3s' }).query()).toBeNull()
+
+    await screen.getByRole('button', { name: 'Settings' }).click()
+    await screen
+      .getByRole('dialog', { name: 'Settings' })
+      .getByRole('switch', { name: 'Show thinking' })
+      .click()
+    await userEvent.keyboard('{Escape}')
+    await expect.element(screen.getByRole('button', { name: 'Thought for 3s' })).toBeVisible()
+  })
 })

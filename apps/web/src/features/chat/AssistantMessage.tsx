@@ -1,6 +1,7 @@
 import type { ChatEvent, MessageDto, ProviderDto } from '@corvus/shared'
 import { Message, MessageContent } from '@/components/ai-elements/message'
 import { Shimmer } from '@/components/ai-elements/shimmer'
+import { useShowThinking } from '../../api/settings.ts'
 import { useBookIds } from '../../api/status.ts'
 import { modelNameForId } from '../../lib/models.ts'
 import { expandBareRanges, isParsedRef, splitRefs } from '../../lib/refs.ts'
@@ -86,7 +87,7 @@ export function AnswerCard({
 }) {
   const openGenerate = useDialogsStore((s) => s.openGenerate)
   const turnStreaming = live?.streaming ?? false
-  const showThinking = true
+  const showThinking = useShowThinking()
   const thinking = showThinking ? thinkingSegments(events) : []
   const lastThinking = thinking[thinking.length - 1]
   // The segment still streaming: the last one, not yet closed, while the turn runs.

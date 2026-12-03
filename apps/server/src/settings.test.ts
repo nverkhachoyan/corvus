@@ -192,6 +192,24 @@ describe('settings over HTTP', () => {
     db.close()
   })
 
+  it('turns Show thinking off and on without touching the default model (M25)', async () => {
+    const { db, app } = setup()
+    const put = (body: unknown) =>
+      app.request('/api/settings', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    expect((await json<SettingsDto>(app.request('/api/settings'))).showThinking).toBe(true)
+    await put({ defaultModel: choice('two', 'big', 'high') })
+    const off = await json<SettingsDto>(put({ showThinking: false }))
+    expect(off.showThinking).toBe(false)
+    expect(off.defaultModel).toEqual(choice('two', 'big', 'high'))
+    expect((await json<SettingsDto>(put({ showThinking: true }))).showThinking).toBe(true)
+    expect((await put({})).status).toBe(400)
+    db.close()
+  })
+
   it("sets a notebook's default and starts its new chats on it", async () => {
     const { db, app } = setup()
     const patch = (body: unknown) =>
