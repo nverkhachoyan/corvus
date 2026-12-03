@@ -1,0 +1,12 @@
+# One pull-deploy pass; triggered by corvus-deploy.timer.
+[Unit]
+Description=Deploy Corvus from origin/main when CI has passed
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=@REPO@
+Environment=CORVUS_DATA_DIR=@DATA_DIR@
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=-%h/.config/corvus/deploy.env
+ExecStart=@REPO@/scripts/deploy/pull-deploy.sh

@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# Pull-based deploy for a single Corvus host (run by corvus-deploy.timer).
+#
+# Each run: fetch origin/main; if it moved and its CI checks passed, back up the database,
+# fast-forward, install, build, restart corvus.service, and health-check it. A failed health
+# check rolls back to the previous commit (restoring the database if a migration ran) and the
+# bad commit is remembered so it is not retried until main moves again.
+#
+# Environment (all optional):
+#   CORVUS_REPO      checkout to deploy           (default: the repo this script lives in)
+#   CORVUS_DATA_DIR  data directory               (default: ~/.local/share/corvus)
+#   CORVUS_PORT      port corvus.service binds    (default: 4321)
+#   CORVUS_BRANCH    branch to follow             (default: main)
+#   GH_TOKEN         GitHub token, only to lift the anonymous API rate limit
+#   FORCE=1          deploy even if origin/main is already deployed or CI hasn't passed
+set -euo pipefail
+
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+repo=${CORVUS_REPO:-$(cd "$script_dir/../.." && pwd)}
+data_dir=${CORVUS_DATA_DIR:-$HOME/.local/share/corvus}
+port=${CORVUS_PORT:-4321}
+branch=${CORVUS_BRANCH:-main}
+service=corvus.service
+state_dir=$data_dir/deploy
+backups_dir=$data_dir/backups
+keep_backups=5
+
+log() { printf '%s\n' "$*"; }
+die() { log "error: $*"; exit 1; }
+
+# Tools come from mise (node, pnpm, uv); agent CLIs live in ~/.local/bin.
+export PATH=$HOME/.local/bin:$PATH
+if command -v mise >/dev/null; then eval "$(mise env -C "$repo" -s bash)"; fi
+for tool in git node pnpm curl; do command -v "$tool" >/dev/null || die "$tool not found"; done
+
+mkdir -p "$state_dir" "$backups_dir"
+exec 9>"$state_dir/lock"
+flock -n 9 || { log "another deploy is running"; exit 0; }
+
+cd "$repo"
+git fetch --quiet origin "$branch"
+current=$(git rev-parse HEAD)
+target=$(git rev-parse "origin/$branch")
+short=${target:0:7}
+
+if [[ $current == "$target" && ${FORCE:-} != 1 ]]; then exit 0; fi
+if [[ -f $state_dir/failed && $(<"$state_dir/failed") == "$target" && ${FORCE:-} != 1 ]]; then
+  exit 0 # already failed on this commit; wait for main to move
+fi
+[[ -z $(git status --porcelain --untracked-files=no) ]] || die "checkout has local changes"
+git merge-base --is-ancestor "$current" "$target" || die "$short is not a fast-forward of HEAD"
+
+# --- CI gate --------------------------------------------------------------------------------
+gh_repo=$(git remote get-url origin | sed -E 's#^(https://github.com/|git@github.com:)##; s#\.git$##')
+
+ci_status() {
+  local auth=()
+  [[ -n ${GH_TOKEN:-} ]] && auth=(-H "Authorization: Bearer $GH_TOKEN")
+  curl -fsS --max-time 20 "${auth[@]}" -H 'Accept: application/vnd.github+json' \
+    "https://api.github.com/repos/$gh_repo/commits/$1/check-runs?per_page=100" |
+    node -e '
+      let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+        const runs = JSON.parse(s).check_runs ?? []
+        // CI is the required workflow (its job is "check"); others (pdf-extract) are path-filtered.
+        if (!runs.some((r) => r.name === "check")) return console.log("pending")
+        if (runs.some((r) => r.status !== "completed")) return console.log("pending")
+        const ok = ["success", "skipped", "neutral"]
+        console.log(runs.every((r) => ok.includes(r.conclusion)) ? "success" : "failure")
+      })'
+}
+
+if [[ ${FORCE:-} != 1 ]]; then
+  status=$(ci_status "$target") || { log "could not read CI status for $short; retrying later"; exit 0; }
+  case $status in
+    pending) log "CI still running on $short; waiting"; exit 0 ;;
+    failure) log "CI failed on $short; not deploying"; echo "$target" >"$state_dir/failed"; exit 0 ;;
+  esac
+fi
+
+# --- Deploy ---------------------------------------------------------------------------------
+db=$data_dir/corvus.db
+
+user_version() {
+  [[ -f $db ]] || { echo 0; return; }
+  node -e '
+    const { DatabaseSync } = require("node:sqlite")
+    const db = new DatabaseSync(process.argv[1], { readOnly: true })
+    console.log(db.prepare("PRAGMA user_version").get().user_version)' "$db"
+}
+
+backup_db() {
+  [[ -f $db ]] || return 0
+  local out
+  out=$backups_dir/deploy-before-$short-$(date +%Y%m%d-%H%M%S).db
+  node -e '
+    const { DatabaseSync } = require("node:sqlite")
+    const db = new DatabaseSync(process.argv[1], { readOnly: true })
+    db.prepare("VACUUM INTO ?").run(process.argv[2])' "$db" "$out"
+  # Keep only the newest deploy backups (manual backups are left alone).
+  # shellcheck disable=SC2012 # our own file names, no odd characters
+  ls -1t "$backups_dir"/deploy-before-*.db 2>/dev/null | tail -n +$((keep_backups + 1)) | xargs -r rm --
+  echo "$out"
+}
+
+# Chained with && because set -e does not apply inside a function called from an `if`.
+build() {
+  pnpm install --frozen-lockfile --prefer-offline &&
+    pnpm build &&
+    if command -v uv >/dev/null; then (cd tools/pdf-extract && uv sync --frozen --quiet); fi
+}
+
+healthy() {
+  for _ in $(seq 1 30); do
+    curl -fsS --max-time 2 "http://127.0.0.1:$port/api/settings" >/dev/null 2>&1 && return 0
+    sleep 1
+  done
+  return 1
+}
+
+log "deploying $short: $(git log -1 --format=%s "$target")"
+version_before=$(user_version)
+backup=$(backup_db)
+[[ -n $backup ]] && log "backed up database to $backup"
+
+if git merge --ff-only --quiet "$target" && build && systemctl --user restart "$service" && healthy; then
+  rm -f "$state_dir/failed"
+  echo "$target" >"$state_dir/deployed"
+  log "deployed $short (schema v$version_before -> v$(user_version))"
+  exit 0
+fi
+
+# --- Roll back ------------------------------------------------------------------------------
+log "deploy of $short failed; rolling back to ${current:0:7}"
+echo "$target" >"$state_dir/failed"
+systemctl --user stop "$service" || true
+git reset --hard --quiet "$current"
+if [[ -n $backup && $(user_version) != "$version_before" ]]; then
+  log "schema changed during the failed deploy; restoring $backup"
+  rm -f "$db-wal" "$db-shm"
+  cp -- "$backup" "$db"
+fi
+if ! { build && systemctl --user start "$service" && healthy; }; then
+  die "rollback to ${current:0:7} is unhealthy too"
+fi
+die "rolled back to ${current:0:7}; see journalctl --user -u $service"

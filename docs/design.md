@@ -7,7 +7,8 @@ lives in [vision.md](vision.md); web UI behavior lives in [ui.md](ui.md).
 
 Corvus runs as a single Node process on the machine holding your study
 repositories. It binds to `127.0.0.1` and is accessed locally, over SSH port
-forwarding, or through Tailscale.
+forwarding, or through Tailscale. The always-on deployment and its pull-based
+deploys are described in [deploy.md](deploy.md).
 
 `http/guard.ts` protects local API endpoints from cross-site requests:
 

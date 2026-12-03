@@ -1,0 +1,19 @@
+# Corvus server. Installed to ~/.config/systemd/user/ by scripts/deploy/install.sh,
+# which fills in @REPO@ and @DATA_DIR@.
+[Unit]
+Description=Corvus study server
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@REPO@
+Environment=CORVUS_DATA_DIR=@DATA_DIR@
+Environment=CORVUS_PORT=4321
+# mise provides node; agent CLIs (claude, codex) are found in ~/.local/bin.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/mise exec -- node apps/server/src/cli.ts serve
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

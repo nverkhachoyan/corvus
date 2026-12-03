@@ -56,3 +56,14 @@ this sequence before adding a migration file.
 5. **Update docs and verify:**
    - Update the `Data model` schema summary in `docs/design.md`.
    - Run `pnpm check`.
+
+## Deployed database
+
+Pushing to `main` deploys to the always-on host (see `docs/deploy.md`), where
+the migration runs unattended on startup. Before pushing a migration:
+
+- Test it against a copy of the deployed database
+  (`scp akademos:.local/share/corvus/corvus.db /tmp/`), not only the local one.
+- Prefer additive changes (new tables/columns with defaults). A failed deploy
+  rolls back the code and restores the pre-deploy backup, but any writes made
+  between the migration and the rollback are lost.

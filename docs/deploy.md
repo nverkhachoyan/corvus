@@ -1,0 +1,70 @@
+# Deploy
+
+Corvus runs on one always-on host (a homelab VM) and is reached over Tailscale.
+The host deploys itself from GitHub: a systemd timer pulls `main`, and deploys a
+commit only once its CI run has passed. Nothing needs inbound access to the host.
+
+## Layout on the host
+
+| What           | Where                                              |
+| -------------- | -------------------------------------------------- |
+| Checkout       | `~/projects/corvus` (deploy target, keep clean)    |
+| Data directory | `~/.local/share/corvus` (`CORVUS_DATA_DIR`)        |
+| Study sources  | e.g. `~/study/system-programming`                  |
+| Deploy state   | `<data dir>/deploy/` (`deployed`, `failed`)        |
+| DB backups     | `<data dir>/backups/deploy-before-*.db` (newest 5) |
+| Units          | `~/.config/systemd/user/corvus*.{service,timer}`   |
+
+Tools come from mise (`node` 24, `pnpm`, `uv`). Agent CLIs (`claude`, `codex`)
+are installed in `~/.local/bin` and logged in once, as the same user.
+
+## How a deploy works
+
+`corvus-deploy.timer` runs [`scripts/deploy/pull-deploy.sh`](../scripts/deploy/pull-deploy.sh)
+every two minutes:
+
+1. `git fetch origin main`; stop if nothing moved.
+2. Read the commit's check runs from the GitHub API. Wait while CI is running;
+   skip the commit if any check failed (it is recorded in `deploy/failed` and not
+   retried until `main` moves).
+3. Back up `corvus.db` with `VACUUM INTO`.
+4. Fast-forward, `pnpm install --frozen-lockfile`, `pnpm build`, `uv sync`.
+5. Restart `corvus.service`, which applies pending migrations on startup.
+6. Poll `GET /api/settings` for 30 s. If it never answers, reset to the previous
+   commit, restore the backup if the schema version changed, rebuild, and restart.
+
+## Pushing safely
+
+Every push to `main` is a deploy, so:
+
+- Run `pnpm check` before pushing. CI gates the deploy, but a red `main` still
+  blocks every later deploy until it is fixed.
+- Migrations are forward-only and run unattended on the host. Follow the
+  `corvus-sqlite-migration` skill, and test a new migration against a copy of the
+  deployed database: `scp akademos:.local/share/corvus/corvus.db /tmp/`.
+- A rollback restores the pre-deploy backup only when the schema version
+  changed, so prefer additive migrations that older code can still run against.
+
+## Operating
+
+```sh
+journalctl --user -u corvus-deploy -n 50     # deploy log
+journalctl --user -u corvus -f               # server log
+systemctl --user start corvus-deploy         # deploy now instead of waiting
+FORCE=1 scripts/deploy/pull-deploy.sh        # redeploy, ignoring CI and state
+scripts/deploy/install.sh                    # (re)install units after editing them
+```
+
+The UI is published to the tailnet with
+`tailscale serve --bg --https=8443 http://127.0.0.1:4321`, at
+`https://<host>.<tailnet>.ts.net:8443`.
+
+## First-time setup
+
+1. Install mise tools and agent CLIs; log in to the CLIs.
+2. `git clone https://github.com/nverkhachoyan/corvus ~/projects/corvus`, then
+   `pnpm install --frozen-lockfile && pnpm build`.
+3. Copy an existing data directory if you have one: snapshot `corvus.db` with
+   `VACUUM INTO`, rewrite `sources.root_path` for the new locations, and rsync
+   `books/`, `uploads/`, and `ingest/` alongside it.
+4. `scripts/deploy/install.sh`, then `tailscale serve` as above.
