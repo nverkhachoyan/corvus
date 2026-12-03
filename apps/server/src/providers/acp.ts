@@ -20,12 +20,6 @@ import {
 } from './process.ts'
 import type { ChatEvent, CompleteInput, CompleteResult, McpLaunch, ModelOption } from './types.ts'
 
-export type JsonRpcError = {
-  code: number
-  message: string
-  data?: unknown
-}
-
 export class AcpRpcError extends Error {
   readonly code: number
   readonly data?: unknown
@@ -474,12 +468,6 @@ export function createCorvusAcpServerRequestHandler(
 
     throw new AcpRpcError(-32601, `Unsupported client method: ${method}`)
   }
-}
-
-export type AcpToolUpdateInfo = {
-  id: string
-  name: string
-  input: unknown
 }
 
 function extractToolNameAndInput(update: Record<string, unknown>): {
