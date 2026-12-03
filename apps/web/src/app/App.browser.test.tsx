@@ -21,7 +21,10 @@ describe('App smoke', () => {
 
     const screen = await render(<App />)
 
-    await expect.element(screen.getByText('My notebook')).toBeVisible()
+    // The empty chat opens with the notebook home (M20): its title, then the prompts.
+    await expect
+      .element(screen.getByRole('heading', { level: 1, name: 'My notebook' }))
+      .toBeVisible()
     await expect.element(screen.getByText('Where am I?')).toBeVisible()
     // Chats sit behind the top bar's switcher (M18), not in the rail.
     await screen.getByRole('button', { name: 'New chat, switch chat' }).click()

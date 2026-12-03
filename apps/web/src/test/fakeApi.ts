@@ -21,6 +21,8 @@ import type {
   ListDto,
   MessageDto,
   NotebookDto,
+  NotebookHomeDto,
+  NotebookOverviewDto,
   ProviderDto,
   QuizPayload,
   ReadingProgressDto,
@@ -413,6 +415,10 @@ export function makeIngestJob(overrides: Partial<IngestJobDto> = {}): IngestJobD
 export type FakeApiOptions = {
   /** Defaults to one `default` notebook; every notebook serves the same sources and chats. */
   notebooks?: NotebookDto[]
+  /** The notebook home's overview (M20); none and unavailable by default. */
+  overview?: NotebookOverviewDto
+  /** The notebook home's rows and prompts (M20); empty by default. */
+  home?: NotebookHomeDto
   /** The global default model (M19); none by default. */
   globalDefault?: ModelChoice | null
   sources?: SourceDto[]
@@ -449,6 +455,8 @@ export type FakeApiOptions = {
 
 export type FakeApi = {
   notebooks: NotebookDto[]
+  overview: NotebookOverviewDto
+  home: NotebookHomeDto
   globalDefault: ModelChoice | null
   showThinking: boolean
   sources: SourceDto[]
@@ -501,6 +509,14 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
 
   const api: FakeApi = {
     notebooks,
+    overview: options.overview ?? {
+      text: null,
+      writing: false,
+      stale: false,
+      available: false,
+      createdAt: null,
+    },
+    home: options.home ?? { rows: [], suggestions: [] },
     globalDefault: options.globalDefault ?? null,
     showThinking: true,
     sources,
@@ -897,6 +913,24 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       if (rest.includes('/')) return new Response(new Uint8Array([0x89]), { status: 200 })
       const book = books.get(rest)
       return book ? jsonResponse(book) : jsonResponse({ error: 'Unknown book' }, 404)
+    }
+
+    if (method === 'GET' && pathname === '/api/overview') return jsonResponse(state.overview)
+    if (method === 'POST' && pathname === '/api/overview/refresh') {
+      state.overview = { ...state.overview, writing: true }
+      return jsonResponse(state.overview, 202)
+    }
+    if (method === 'GET' && pathname === '/api/home') return jsonResponse(state.home)
+    if (pathname === '/api/cover' && (method === 'POST' || method === 'DELETE')) {
+      const index = state.notebooks.findIndex((nb) => nb.id === nestedNotebook)
+      const current = state.notebooks[index] ?? makeNotebook()
+      const updated: NotebookDto = {
+        ...current,
+        coverUrl:
+          method === 'POST' ? `/api/notebooks/${encodeURIComponent(current.id)}/cover?v=1` : null,
+      }
+      if (index >= 0) state.notebooks[index] = updated
+      return jsonResponse(updated)
     }
 
     if (method === 'GET' && pathname === '/api/status') {

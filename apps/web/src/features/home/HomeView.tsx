@@ -215,11 +215,16 @@ export function HomeView() {
                     to="/n/$notebookId/chat/{-$threadId}"
                     params={{ notebookId: notebook.id }}
                   >
-                    <span className="home-name">{notebook.name}</span>
-                    <span className="home-meta">
-                      <span>{notebookContents(notebook)}</span>
-                      <span className="home-meta-time" title={notebook.updatedAt}>
-                        {notebookActivity(notebook)}
+                    {notebook.coverUrl && (
+                      <img className="home-thumb" src={notebook.coverUrl} alt="" loading="lazy" />
+                    )}
+                    <span className="home-text">
+                      <span className="home-name">{notebook.name}</span>
+                      <span className="home-meta">
+                        <span>{notebookContents(notebook)}</span>
+                        <span className="home-meta-time" title={notebook.updatedAt}>
+                          {notebookActivity(notebook)}
+                        </span>
                       </span>
                     </span>
                   </Link>

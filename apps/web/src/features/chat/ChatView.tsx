@@ -112,6 +112,17 @@ export function ChatView({
     onSendStart: () => scrollOnSendRef.current(),
     onThreadCreated: embedded?.onThreadCreated,
   })
+  // The notebook home tops a new chat (M20). Once its first message creates the thread, the
+  // header stays above that thread for as long as this view shows it; saved chats opened later
+  // never show it.
+  const [homeThread, setHomeThread] = useState<string | null>(null)
+  const [prevThreadId, setPrevThreadId] = useState(threadId)
+  if (prevThreadId !== threadId) {
+    setPrevThreadId(threadId)
+    setHomeThread(prevThreadId === null && threadId !== null && turn.isBusy() ? threadId : null)
+  }
+  const showHome = !embedded && (threadId === null || threadId === homeThread)
+
   const modelSelection = useModelSelection({
     providers,
     defaultModel: statusQuery.data?.defaultModel ?? null,
@@ -260,8 +271,11 @@ export function ChatView({
               {loadError}
             </StateLine>
           )}
-          {isEmpty && (
+          {(isEmpty || (showHome && !loading && !loadError)) && (
             <ChatEmpty
+              home={showHome}
+              notebook={notebook}
+              started={!isEmpty}
               sources={sources}
               inReader={embedded?.beside === 'book'}
               canChat={canChat}

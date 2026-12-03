@@ -43,6 +43,7 @@ There is no background job queue or separate worker process.
 | `config.ts`      | Data directory and port from environment variables                        |
 | `settings.ts`    | Global settings (default model, `showThinking`)                           |
 | `notebooks.ts`   | Notebook CRUD and cascade deletion                                        |
+| `notebook-*.ts`  | Notebook home: cover images, cached overview, pick-up rows and prompts    |
 | `registry.ts`    | Source registration, loading, and removal                                 |
 | `index/`         | Chunking, FTS5 indexing, incremental re-index, and search                 |
 | `watch/`         | Chokidar file watchers for incremental re-indexing                        |
@@ -372,13 +373,50 @@ Notebook-scoped routes live under `/api/notebooks/:id/`; single-item routes stay
 top-level by item ID. The CLI resolves the notebook from `--notebook`,
 `CORVUS_NOTEBOOK`, or the sole existing notebook.
 
+### Notebook home
+
+The empty chat opens on a notebook home (see [chat](ui/chat.md#notebook-home)),
+backed by three pieces of server state:
+
+- **Cover (`notebook-cover.ts`):** one optional PNG, JPEG or WebP (≤ 5 MB,
+  sniffed from its bytes) per notebook at `<data dir>/notebooks/<id>/cover.<ext>`,
+  never in a source. `POST|GET|DELETE /api/notebooks/:id/cover`; the image is the
+  raw request body. `NotebookDto.coverUrl` carries a `?v=<version>` that changes
+  with each upload, so the image is served `immutable`. Deleting a notebook
+  removes its folder.
+- **Overview (`notebook-overview.ts`):** 3–4 plain sentences with key terms in
+  `**bold**`, written by one tool-free `complete()` call from a server-built
+  digest (a book's title, author and outline; a repo or folder's README start,
+  top level and recent commit subjects; an upload's opening), a few KB per
+  source. It is written with the notebook's resolved default model when that
+  provider has `complete()`, else the first available one that does; with none,
+  `available` is false and the home leaves it out. Its `basis` is the sorted
+  source ids plus each book's `book.yaml` version, deliberately not repo file
+  versions, so routine commits never rewrite it. `GET /api/notebooks/:id/overview`
+  returns `{text, writing, stale, available}` and starts at most one background
+  write per notebook when the overview is missing or stale (a failed write waits
+  5 minutes before retrying the same basis); `POST …/overview/refresh` rewrites
+  it on demand.
+- **Pick-up rows (`notebook-home.ts`):** `GET /api/notebooks/:id/home` returns
+  at most four rows, empty kinds left out: **continue** (latest
+  `reading_progress`: `Continue: Ch. 6 §9 The statx() System Call`, with
+  sections opened), **tagged** (passages tagged `confused`, `question` or
+  `revisit`, the most used tag, with the book holding most of them), **repo**
+  (git sources with uncommitted work or commits in the last 7 days, up to two),
+  and **review** (a quiz or deck last taken over 3 days ago, else the newest
+  never taken, else one whose cited files changed). Each row brings a suggested
+  prompt (`Quiz me on §9 …`, `Explain my #confused passages`, `Walk me through
+  my changes in sysprog`); the web app fills the chips up to four with the
+  source-kind prompts from `features/chat/empty.logic.ts`.
+
 ## Data model
 
 SQLite via built-in `node:sqlite` (no native addon), managed by numbered SQL
 migrations in `apps/server/src/store/migrations/`.
 
 ```text
-notebooks         id, name, created_at, default_model_json
+notebooks         id, name, created_at, default_model_json, cover_file, cover_version
+notebook_overviews notebook_id, text, basis, provider, model, created_at
 settings          key, value_json (defaultModel, showThinking)
 sources           id, notebook_id, kind, root_path, config_json, last_indexed_at
 chunks            id, source_id, path, start_line, end_line, version, role, heading, text
@@ -411,7 +449,8 @@ explorers         id, notebook_id, thread_id, html_sha256, title, caption, html,
 ```
 
 PDF ingest jobs live on disk under `<data dir>/ingest/<job>/job.json` rather
-than in SQLite, written only by `sources/books.ts`.
+than in SQLite, written only by `sources/books.ts`. Notebook cover images live
+under `<data dir>/notebooks/<id>/`.
 
 ## Web
 
@@ -432,8 +471,8 @@ specifications.
   `shortcuts.logic.ts`).
 - `api/` — `client.ts`, `sse.ts`, query key factory (`keys.ts`), and TanStack
   Query hooks per resource (`annotations`, `artifacts`, `books`, `explorers`,
-  `files`, `ingest`, `notebooks`, `search`, `settings`, `sources`, `status`,
-  `threads`).
+  `files`, `home`, `ingest`, `notebooks`, `search`, `settings`, `sources`,
+  `status`, `threads`).
 - `state/` — Zustand stores (`layout`, `dialogs`, `confirm`, `draft`, `asides`,
   `flags`, `companion`) plus `route.ts` (typed router adapter).
 - `features/` — domain folders (`chat`, `explorer`, `files`, `home`, `library`,

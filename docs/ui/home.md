@@ -10,9 +10,9 @@ rail, panel, or chat).
 │                                              │
 │  Notebooks                   [+ New notebook]│
 │  ┌──────────────────────────────────────────┐│
-│  │ Systems programming                    ⋯ ││
-│  │ 3 sources · 26 chats · 2 in the library  ││
-│  │ Active 2h ago                            ││
+│  │ ▧ Systems programming                  ⋯ ││
+│  │ ▧ 3 sources · 26 chats · 2 in the library││
+│  │   Active 2h ago                          ││
 │  ├──────────────────────────────────────────┤│
 │  │ Operating systems                      ⋯ ││
 │  │ Empty · Created just now                 ││
@@ -24,7 +24,10 @@ rail, panel, or chat).
   notebook).
 - **Notebook list:** sorted by most recently used. Each row links to
   `#/n/:id/chat`, showing the name, non-zero counts (sources, chats, library
-  items), and last active time (or creation time if unused).
+  items), and last active time (or creation time if unused). A notebook with a
+  cover shows a small thumbnail (56×40) before its name; removing the cover
+  returns the row to the plain title. Covers are set from the `⋯` menu on the
+  [notebook home](chat.md#notebook-home).
 - **New notebook:** opens an inline name input above the list (`Enter` creates
   and opens the notebook, `Esc` cancels). IDs are slugified from the name and
   appear only in URLs.

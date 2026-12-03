@@ -96,6 +96,8 @@ export function useAddJob(id: string) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.ingestJobs })
       void queryClient.invalidateQueries({ queryKey: queryKeys.notebooks })
       void queryClient.invalidateQueries({ queryKey: queryKeys.status(result.notebookId) })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.overview(result.notebookId) })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.home(result.notebookId) })
       void queryClient.invalidateQueries({ queryKey: ['books', result.notebookId, result.bookId] })
       void queryClient.invalidateQueries({
         queryKey: ['bookFlags', result.notebookId, result.bookId],

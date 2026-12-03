@@ -23,6 +23,8 @@ import type {
   IndexResultDto,
   ListDto,
   NotebookDto,
+  NotebookHomeDto,
+  NotebookOverviewDto,
   ProviderDto,
   ReadingProgressDto,
   Role,
@@ -159,6 +161,39 @@ export function updateNotebook(id: string, body: UpdateNotebookRequest): Promise
 
 export function deleteNotebook(id: string): Promise<void> {
   return requestVoid(`/api/notebooks/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+/** Sets the notebook's cover image (PNG, JPEG or WebP, up to 5 MB). */
+export function uploadCover(notebookId: string, file: Blob): Promise<NotebookDto> {
+  return requestJson<NotebookDto>(inNotebook(notebookId, '/cover'), {
+    method: 'POST',
+    body: file,
+    headers: { 'Content-Type': file.type || 'application/octet-stream' },
+  })
+}
+
+export function removeCover(notebookId: string): Promise<NotebookDto> {
+  return requestJson<NotebookDto>(inNotebook(notebookId, '/cover'), { method: 'DELETE' })
+}
+
+export function getNotebookOverview(
+  notebookId: string,
+  signal?: AbortSignal,
+): Promise<NotebookOverviewDto> {
+  return requestJson<NotebookOverviewDto>(inNotebook(notebookId, '/overview'), { signal })
+}
+
+export function refreshNotebookOverview(notebookId: string): Promise<NotebookOverviewDto> {
+  return requestJson<NotebookOverviewDto>(inNotebook(notebookId, '/overview/refresh'), {
+    method: 'POST',
+  })
+}
+
+export function getNotebookHome(
+  notebookId: string,
+  signal?: AbortSignal,
+): Promise<NotebookHomeDto> {
+  return requestJson<NotebookHomeDto>(inNotebook(notebookId, '/home'), { signal })
 }
 
 export function getSettings(signal?: AbortSignal): Promise<SettingsDto> {

@@ -335,11 +335,7 @@ describe('The Reader as a study workspace', () => {
     window.location.hash = '#/n/default/chat'
     const screen = await render(<App />)
     await expect
-      .element(
-        screen.getByRole('heading', {
-          name: 'Ask about your book, your tagged passages, or ask for an explorer.',
-        }),
-      )
+      .element(screen.getByRole('heading', { level: 1, name: 'My notebook' }))
       .toBeVisible()
     const prompts = screen.getByRole('list', { name: 'Suggested prompts' })
     await expect

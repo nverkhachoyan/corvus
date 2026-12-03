@@ -1,0 +1,239 @@
+@layer features {
+  /* The notebook home at the top of an empty chat (M20) */
+  .nb-home {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .nb-title-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .nb-title {
+    margin: 0;
+    min-width: 0;
+    font-size: var(--text-4xl);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .nb-menu {
+    flex-shrink: 0;
+    color: var(--ink-2);
+  }
+  @media (pointer: coarse) {
+    .nb-menu {
+      width: 44px;
+      height: 44px;
+    }
+  }
+
+  /* Cover banner: short, so the rows below stay above the fold on a phone. */
+  .nb-cover {
+    position: relative;
+    height: 120px;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    background: var(--surface-3);
+  }
+  @media (min-width: 821px) {
+    .nb-cover {
+      height: 200px;
+    }
+  }
+
+  .nb-cover-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .nb-cover-title {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 28px 8px 10px 14px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0));
+  }
+
+  .nb-cover-title .nb-title {
+    color: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  }
+
+  .nb-cover-menu .nb-menu {
+    color: #ffffff;
+  }
+  @media (hover: hover) {
+    .nb-cover-menu .nb-menu:hover {
+      background: rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+    }
+  }
+
+  .nb-meta {
+    margin: -4px 0 0;
+    font-size: var(--text-md);
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .nb-overview {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .nb-overview-text {
+    margin: 0;
+    font-size: var(--text-lg);
+    line-height: 1.55;
+    color: var(--ink);
+  }
+  /* Three lines on a phone; the rest is a tap away. */
+  @media (max-width: 820px) {
+    .nb-overview-text:not([data-expanded]) {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      overflow: hidden;
+    }
+  }
+
+  .nb-overview-text strong {
+    font-weight: 600;
+  }
+
+  .nb-overview-more {
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: var(--text-md);
+    color: var(--primary);
+    cursor: pointer;
+  }
+  @media (pointer: coarse) {
+    .nb-overview-more {
+      min-height: 32px;
+    }
+  }
+  /* The whole text is shown on wide screens, so there is nothing to toggle. */
+  @media (min-width: 821px) {
+    .nb-overview-more {
+      display: none;
+    }
+  }
+
+  .nb-overview-pending {
+    margin: 0;
+    font-size: var(--text-base);
+    color: var(--ink-3);
+  }
+
+  /* Pick-up rows */
+  .nb-rows {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    overflow: hidden;
+  }
+
+  .nb-rows > li + li {
+    border-top: 1px solid var(--line);
+  }
+
+  .nb-row {
+    width: 100%;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px 9px 12px;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    .nb-row:hover {
+      background: var(--surface-2);
+    }
+  }
+
+  .nb-row:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+
+  .nb-row-icon {
+    flex-shrink: 0;
+    color: var(--ink-2);
+  }
+
+  .nb-row-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .nb-row-label {
+    font-size: var(--text-base);
+    font-weight: 500;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nb-row-detail {
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .nb-row-progress {
+    flex-shrink: 0;
+    width: 36px;
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-3);
+    overflow: hidden;
+  }
+
+  .nb-row-progress > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--primary);
+  }
+
+  .nb-row-chevron {
+    flex-shrink: 0;
+    color: var(--ink-3);
+  }
+}

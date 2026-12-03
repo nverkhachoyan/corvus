@@ -1,8 +1,8 @@
 import './annotation.css'
-import { useState } from 'react'
 import { useAnnotations } from '../../api/annotations.ts'
 import { useBook } from '../../api/books.ts'
 import { queryErrorMessage } from '../../api/status.ts'
+import { useCompanionStore } from '../../state/companion.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { placeLabel, tagCounts } from './notes.logic.ts'
@@ -13,12 +13,15 @@ import { useOpenRef } from './useOpenRef.ts'
  * in the Reader, beside this panel.
  */
 export function NotesPanel({ bookId }: { bookId: string }) {
-  const [tag, setTag] = useState<string | null>(null)
+  const pickedTag = useCompanionStore((s) => s.notesTag)
+  const setTag = useCompanionStore((s) => s.setNotesTag)
   const query = useAnnotations({ source: bookId })
   const book = useBook(bookId).data
   const openRef = useOpenRef()
   const all = query.data ?? []
   const tags = tagCounts(all)
+  // A tag picked elsewhere (the notebook home) that this book doesn't use filters nothing.
+  const tag = pickedTag && tags.some((t) => t.tag === pickedTag) ? pickedTag : null
   const shown = tag ? all.filter((a) => a.tags.includes(tag)) : all
 
   if (query.error) {

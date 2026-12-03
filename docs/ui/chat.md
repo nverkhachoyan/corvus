@@ -72,10 +72,59 @@ When a turn saves a quiz or flashcard deck, the answer displays a link row
 (`Take quiz` / `Study`) and the item immediately appears at the top of the
 [Library](library.md).
 
-## Empty chat
+## Notebook home
 
-Empty chats show a heading and four suggested prompt chips selected by
-`features/chat/empty.logic.ts` based on the notebook's sources:
+A new, unsaved chat in the Chat view opens on the notebook home, directly above
+the composer:
+
+```text
+┌──────────────────────────────────────────────┐
+│ [cover banner, title overlaid]             ⋯ │  only with a cover
+│ Systems programming                        ⋯ │  plain title otherwise
+│ 3 sources · Created Nov 20, 2026             │
+│ Your notebook pairs System Programming in    │
+│ Linux with your sysprog exercises. It covers │
+│ file I/O, inodes and the statx() call…  More │
+│ ┌──────────────────────────────────────────┐ │
+│ │ ▢ Continue: Ch. 6 §9 The statx() Sys… ▬ › │ │
+│ │ # 3 passages tagged #confused          › │ │
+│ │ ⑂ sysprog: 2 uncommitted · 3 commits…  › │ │
+│ │ ▤ Quiz "Ch. 6 (v2)" · last taken 4d ago › │ │
+│ └──────────────────────────────────────────┘ │
+│ (Quiz me on §9 …) (Explain my #confused …)   │
+│ [composer]                                   │
+└──────────────────────────────────────────────┘
+```
+
+1. **Cover banner** (only when one was uploaded): 120px tall on phones, 200px
+   wider than 820px, with the title over a dark fade. No placeholder image or
+   icon otherwise.
+2. **Title and metadata:** the notebook name and `3 sources · Created …`.
+3. **Overview:** the cached overview with key terms in bold. Below 820px it is
+   clamped to 3 lines; tapping it or **More** expands it. While the first one is
+   written it reads `Writing an overview…` (muted); a stale one stays visible
+   while the new one is written. With no `complete()` provider it is left out.
+4. **Pick-up rows** (up to 4, from `GET /api/notebooks/:id/home`), each one tap:
+   **Continue** opens the Reader where you left off (with a small bar for
+   sections opened), **tagged** opens the Reader with the Notes tab filtered to
+   the tag, **repo** opens the source in the rail, and **review** opens Review.
+   Rows are at least 44px tall.
+5. **Suggestion chips:** prompts from the notebook's state first, then the
+   source-kind prompts below, four in all; then the composer.
+
+The `⋯` menu beside the title holds **Add cover…** / **Change cover…**,
+**Remove cover**, **Refresh overview** and **Default model…**.
+
+Once the first message is sent, the header stays as the top of the new thread
+(without rows or chips) and scrolls away with it; saved chats opened later never
+show it. On a phone (390px), the title, the 3-line overview and the first rows
+fit on the first screen.
+
+## Empty chat prompts
+
+The source-kind prompts come from `features/chat/empty.logic.ts`, based on the
+notebook's sources (beside the Reader they show under a heading instead of the
+notebook home):
 
 - **Repository or folder:** repo status, weekly work, code review, and quiz
   prompts.

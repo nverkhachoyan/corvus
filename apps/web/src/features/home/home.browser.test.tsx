@@ -76,4 +76,21 @@ describe('Home', () => {
     await screen.getByRole('link', { name: 'All notebooks' }).click()
     await expect.poll(() => window.location.hash).toBe('#/')
   })
+
+  it('shows a cover thumbnail on a notebook that has one', async () => {
+    await page.viewport(390, 844)
+    window.location.hash = '#/'
+    const api = createFakeApi({
+      notebooks: [
+        makeNotebook({ id: 'a', name: 'With cover', coverUrl: '/api/notebooks/a/cover?v=1' }),
+        makeNotebook({ id: 'b', name: 'Plain' }),
+      ],
+    })
+    restoreApi = api.install()
+    const screen = await render(<App />)
+    await expect.element(screen.getByRole('link', { name: /Plain/ })).toBeVisible()
+    const thumbs = document.querySelectorAll<HTMLImageElement>('.home-thumb')
+    expect(thumbs).toHaveLength(1)
+    expect(thumbs[0]?.getAttribute('src')).toBe('/api/notebooks/a/cover?v=1')
+  })
 })

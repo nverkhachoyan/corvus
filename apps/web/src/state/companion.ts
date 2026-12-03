@@ -33,12 +33,18 @@ type CompanionState = {
   /** The Reader or Review opened, with the companion beside it. */
   enter: () => void
   setReview: (review: ReviewContext | null) => void
+  /** The tag the Notes tab filters by; null shows every note. */
+  notesTag: string | null
+  setNotesTag: (tag: string | null) => void
+  /** Shows the Notes tab filtered to `tag` next time the Reader opens (the notebook home, M20). */
+  openNotes: (tag: string) => void
 }
 
 const INITIAL = {
   tab: 'chat' as CompanionTab,
   thread: INITIAL_COMPANION_THREAD,
   review: null as ReviewContext | null,
+  notesTag: null as string | null,
 }
 
 export const useCompanionStore = create<CompanionState>()((set) => ({
@@ -52,6 +58,10 @@ export const useCompanionStore = create<CompanionState>()((set) => ({
       return next.state === s.thread ? s : { thread: next.state, tab: next.tab }
     }),
   setReview: (review) => set({ review }),
+  setNotesTag: (notesTag) => set({ notesTag }),
+  // Not coming "from chat" keeps entering the Reader from switching the tab back to Chat.
+  openNotes: (tag) =>
+    set((s) => ({ tab: 'notes', notesTag: tag, thread: { ...s.thread, fromChat: false } })),
 }))
 
 /** The chat the companion shows. */
