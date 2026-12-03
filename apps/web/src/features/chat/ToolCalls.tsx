@@ -28,16 +28,20 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { isParsedRef, splitRefs } from '../../lib/refs.ts'
 import { RefChip, useRefLabel } from '../files/RefChip.tsx'
 import { bookRef } from '../files/refChip.logic.ts'
+import { toolDurationLabel, turnDurationLabel } from './thinking.logic.ts'
 import {
   describeToolCall,
   type ToolDescription,
   type ToolKind,
   toolCallsSummary,
 } from './toolCalls.logic.ts'
+import type { TerminalStatus } from './turn.logic.ts'
 
 type ToolCallsProps = {
   events: readonly ChatEvent[]
   live: boolean
+  /** How the turn ended, when it failed or was stopped: a call still running ended with it. */
+  terminal: TerminalStatus | null
   sourceIds: readonly string[]
   onSelectRef: (ref: string) => void
 }
@@ -47,6 +51,9 @@ type ToolCallItem = {
   input: unknown
   output: string | null
   state: ToolState
+  /** Set when the turn failed or stopped while this call ran. */
+  ended: TerminalStatus | null
+  durationMs: number | undefined
   description: ToolDescription
 }
 
@@ -68,11 +75,18 @@ const ICONS: Record<ToolKind, LucideIcon> = {
 /** How much of a tool result is shown; the rest is cut. */
 const MAX_OUTPUT_CHARS = 6000
 
-function collectToolCalls(events: readonly ChatEvent[]): ToolCallItem[] {
-  const results = new Map<string, { output: string; isError: boolean }>()
+function collectToolCalls(
+  events: readonly ChatEvent[],
+  terminal: TerminalStatus | null,
+): ToolCallItem[] {
+  const results = new Map<string, { output: string; isError: boolean; durationMs?: number }>()
   for (const event of events) {
     if (event.type === 'tool_result') {
-      results.set(event.id, { output: event.output, isError: event.isError })
+      results.set(event.id, {
+        output: event.output,
+        isError: event.isError,
+        durationMs: event.durationMs,
+      })
     }
   }
 
@@ -80,13 +94,24 @@ function collectToolCalls(events: readonly ChatEvent[]): ToolCallItem[] {
   for (const event of events) {
     if (event.type !== 'tool_call') continue
     const result = results.get(event.id)
+    const ended = result === undefined ? terminal : null
     const state: ToolState =
-      result === undefined ? 'running' : result.isError ? 'error' : 'completed'
+      result === undefined
+        ? ended === 'failed'
+          ? 'error'
+          : ended === 'interrupted'
+            ? 'stopped'
+            : 'running'
+        : result.isError
+          ? 'error'
+          : 'completed'
     items.push({
       id: event.id,
       input: event.input,
       output: result?.output ?? null,
       state,
+      ended,
+      durationMs: result?.durationMs,
       description: describeToolCall(
         event.name,
         event.input,
@@ -105,14 +130,30 @@ function RefTitle({ refString }: { refString: string }) {
   return <span className={book ? undefined : 'font-mono'}>{label}</span>
 }
 
-function ToolTitle({ description }: { description: ToolDescription }) {
+/** What a step did, in words (`Read The statx() System Call`), for the failed turn's line. */
+export function ToolStepName({ events, id }: { events: readonly ChatEvent[]; id: string }) {
+  const call = events.find(
+    (e): e is Extract<ChatEvent, { type: 'tool_call' }> => e.type === 'tool_call' && e.id === id,
+  )
+  if (!call) return null
+  const description = describeToolCall(call.name, call.input, null, false)
+  return <ToolTitle description={{ ...description, detail: null }} plain />
+}
+
+function ToolTitle({
+  description,
+  plain = false,
+}: {
+  description: ToolDescription
+  plain?: boolean
+}) {
   const { verb, target, detail } = description
   let shown: ReactNode = null
   if (target?.kind === 'ref') shown = <RefTitle refString={target.ref} />
   else if (target?.kind === 'text') shown = target.text
   return (
     <>
-      <span className="text-muted-foreground">{verb}</span>
+      <span className={plain ? undefined : 'text-muted-foreground'}>{verb}</span>
       {shown !== null && <> {shown}</>}
       {detail && <span className="text-muted-foreground"> · {detail}</span>}
     </>
@@ -209,6 +250,8 @@ function ToolCallRow({
         mono={description.kind === 'other'}
         expandable={expandable}
         state={call.state}
+        stateLabel={call.ended === 'failed' ? 'Failed' : undefined}
+        duration={toolDurationLabel(call.durationMs)}
       />
       {expandable && (
         <ToolContent className="space-y-2">
@@ -245,9 +288,9 @@ function ToolCallList({
   )
 }
 
-export function ToolCalls({ events, live, sourceIds, onSelectRef }: ToolCallsProps) {
+export function ToolCalls({ events, live, terminal, sourceIds, onSelectRef }: ToolCallsProps) {
   const [expanded, setExpanded] = useState(false)
-  const calls = collectToolCalls(events)
+  const calls = collectToolCalls(events, terminal)
 
   if (calls.length === 0) return null
 
@@ -260,7 +303,9 @@ export function ToolCalls({ events, live, sourceIds, onSelectRef }: ToolCallsPro
   }
 
   const failed = calls.filter((c) => c.state === 'error').length
-  const summary = toolCallsSummary(calls.map((c) => c.description.kind))
+  const total = turnDurationLabel(events)
+  const kinds = toolCallsSummary(calls.map((c) => c.description.kind))
+  const summary = total ? `${kinds} · ${total}` : kinds
 
   return (
     <Collapsible className="tool-calls" open={expanded} onOpenChange={setExpanded}>

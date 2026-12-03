@@ -82,7 +82,7 @@ describe('turnReducer', () => {
     expect(finished).toEqual({
       status: 'done',
       text: 'Hello world',
-      events: [toolCall, toolResult],
+      events: [toolCall, toolResult, { type: 'done', status: 'completed' }],
       announced: true,
       messageId: 2,
     })
@@ -113,7 +113,7 @@ describe('turnReducer', () => {
     expect(afterMessage).toEqual({
       status: 'failed',
       text: 'partial answer',
-      events: [],
+      events: [{ type: 'done', status: 'failed', error: 'Rate limited' }],
       error: 'Rate limited',
       messageId: 2,
     })
@@ -133,7 +133,7 @@ describe('turnReducer', () => {
     expect(state).toEqual({
       status: 'interrupted',
       text: 'partial',
-      events: [],
+      events: [{ type: 'done', status: 'interrupted' }],
       error: null,
       messageId: 2,
     })
@@ -152,7 +152,7 @@ describe('turnReducer', () => {
     expect(ended).toEqual({
       status: 'done',
       text: 'buffered',
-      events: [],
+      events: [{ type: 'done', status: 'completed' }],
       announced: false,
       messageId: null,
     })
@@ -166,7 +166,7 @@ describe('turnReducer', () => {
     expect(afterLateMessage).toEqual({
       status: 'done',
       text: 'buffered',
-      events: [],
+      events: [{ type: 'done', status: 'completed' }],
       announced: true,
       messageId: 2,
     })

@@ -1,4 +1,5 @@
 import type { ChatEvent, MessageDto, TurnStreamEvent } from '@corvus/shared'
+import { appendLiveEvent } from './thinking.logic.ts'
 
 export type TerminalStatus = 'failed' | 'interrupted'
 
@@ -85,7 +86,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
           messageId: null,
         }
       }
-      if (state.text.length > 0 || state.events.length > 0) {
+      if (state.text.length > 0 || state.events.some((e) => e.type !== 'done')) {
         return {
           status: 'done',
           text: state.text,
@@ -172,9 +173,16 @@ function applyStreamEvent(state: TurnState, streamEvent: TurnStreamEvent): TurnS
       if (ev.type === 'tool_result') {
         return { ...state, events: [...state.events, ev] }
       }
-      if (ev.type === 'done' && (ev.status === 'failed' || ev.status === 'interrupted')) {
+      if (ev.type === 'thinking') {
+        return { ...state, events: appendLiveEvent(state.events, ev) }
+      }
+      if (ev.type === 'done') {
+        // Kept for the turn's duration in the tool summary.
+        const events = [...state.events, ev]
+        if (ev.status === 'completed') return { ...state, events }
         return {
           ...state,
+          events,
           terminal: {
             status: ev.status,
             error: ev.error ?? state.terminal?.error ?? null,

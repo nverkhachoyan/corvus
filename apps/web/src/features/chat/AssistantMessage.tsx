@@ -9,7 +9,9 @@ import { AnswerBody } from '../explorer/ExplorerFrame.tsx'
 import { answerTitle, pinPlaces } from '../reader/pin.logic.ts'
 import { ArtifactLinks } from './ArtifactLinks.tsx'
 import { AssistantMessageActions } from './MessageActions.tsx'
-import { ToolCalls } from './ToolCalls.tsx'
+import { ThinkingBlock } from './ThinkingBlock.tsx'
+import { ToolCalls, ToolStepName } from './ToolCalls.tsx'
+import { thinkingSegments, unfinishedToolCallId } from './thinking.logic.ts'
 import { type TerminalStatus, type ToolInput, writingLabel } from './turn.logic.ts'
 
 function formatAssistantTag(
@@ -84,8 +86,16 @@ export function AnswerCard({
 }) {
   const openGenerate = useDialogsStore((s) => s.openGenerate)
   const turnStreaming = live?.streaming ?? false
+  const showThinking = true
+  const thinking = showThinking ? thinkingSegments(events) : []
+  const lastThinking = thinking[thinking.length - 1]
+  // The segment still streaming: the last one, not yet closed, while the turn runs.
+  const liveThinking =
+    turnStreaming && lastThinking && lastThinking.durationMs === null ? lastThinking.key : null
   const writing = turnStreaming && live?.writing ? writingLabel(live.writing) : null
-  const indicator = writing ?? (turnStreaming && text.length === 0 ? 'Thinking…' : null)
+  const indicator =
+    writing ?? (turnStreaming && text.length === 0 && liveThinking === null ? 'Thinking…' : null)
+  const failedStep = terminal !== null ? unfinishedToolCallId(events) : null
 
   return (
     <Message from="assistant" className="message-row message-row--assistant">
@@ -93,12 +103,22 @@ export function AnswerCard({
         <ToolCalls
           events={events}
           live={turnStreaming}
+          terminal={terminal?.status ?? null}
           sourceIds={sourceIds}
           onSelectRef={onSelectRef}
         />
         <AnswerBody
           text={text}
           events={events}
+          thinking={thinking}
+          renderThinking={(segment) => (
+            <ThinkingBlock
+              segment={segment}
+              live={segment.key === liveThinking}
+              sourceIds={sourceIds}
+              onSelectRef={onSelectRef}
+            />
+          )}
           liveThreadId={turnStreaming ? (live?.threadId ?? null) : null}
           emptyText={message ? 'No text in this answer.' : undefined}
           sourceIds={sourceIds}
@@ -134,9 +154,14 @@ export function AnswerCard({
             }
             role={terminal.status === 'failed' ? 'alert' : 'status'}
           >
-            {terminal.status === 'failed'
-              ? `Failed${terminal.error ? `: ${terminal.error}` : ''}`
-              : 'Stopped'}
+            {terminal.status === 'failed' ? 'Failed' : 'Stopped'}
+            {failedStep !== null && (
+              <>
+                {' during '}
+                <ToolStepName events={events} id={failedStep} />
+              </>
+            )}
+            {terminal.status === 'failed' && terminal.error ? `: ${terminal.error}` : ''}
           </div>
         )}
       </MessageContent>

@@ -1,7 +1,7 @@
 import './explorer.css'
 import type { ChatEvent, ExplorerError, ExplorerReport } from '@corvus/shared'
 import { Pin } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   useExplorer,
   useExplorers,
@@ -27,6 +27,7 @@ import {
   frameHeight,
   hostContextMessage,
   markMounting,
+  type PlacedThinking,
   parseFrameMessage,
   readMarkers,
   readTokens,
@@ -89,9 +90,11 @@ function currentTokens(): Record<string, string> {
  * `liveThreadId` is set while the turn runs: each explorer then reports how it rendered, which
  * render_explorer is waiting for.
  */
-export function AnswerBody({
+export function AnswerBody<T extends PlacedThinking>({
   text,
   events,
+  thinking = [],
+  renderThinking,
   liveThreadId,
   emptyText,
   sourceIds,
@@ -99,23 +102,34 @@ export function AnswerBody({
 }: {
   text: string
   events: readonly ChatEvent[]
+  /** The model's reasoning, placed where it thought (M25); rendered by `renderThinking`. */
+  thinking?: readonly T[]
+  renderThinking?: (segment: T) => ReactNode
   liveThreadId: string | null
   /** Shown when there is neither text nor an explorer. */
   emptyText?: string
 } & RefProps) {
   const activeRef = useLayoutStore((s) => s.fileRef)
   const calls = explorerCalls(events)
-  const parts = splitAnswer(text, calls)
+  const parts = splitAnswer(text, calls, renderThinking ? thinking : [])
   if (parts.length === 0) {
     return emptyText ? <p className="text-muted-foreground">{emptyText}</p> : null
   }
-  // A text part is keyed by the explorer before it, so streaming text doesn't remount it.
+  // A text part is keyed by the explorer or thinking before it, so streaming text doesn't
+  // remount it.
   let after = 'start'
   const keyed = parts.map((part) => {
-    const key = part.kind === 'text' ? `text-${after}` : part.call.toolCallId
-    if (part.kind === 'explorer') after = part.call.toolCallId
+    const own =
+      part.kind === 'explorer'
+        ? part.call.toolCallId
+        : part.kind === 'thinking'
+          ? part.segment.key
+          : null
+    const key = own ?? `text-${after}`
+    if (own !== null) after = own
     return { part, key }
   })
+  const onlyThinking = parts.every((part) => part.kind === 'thinking')
   return (
     <>
       {keyed.map(({ part, key }) =>
@@ -127,6 +141,8 @@ export function AnswerBody({
             activeRef={activeRef}
             onSelectRef={onSelectRef}
           />
+        ) : part.kind === 'thinking' ? (
+          <Fragment key={key}>{renderThinking?.(part.segment)}</Fragment>
         ) : (
           <ExplorerSlot
             key={key}
@@ -138,6 +154,7 @@ export function AnswerBody({
           />
         ),
       )}
+      {onlyThinking && emptyText && <p className="text-muted-foreground">{emptyText}</p>}
     </>
   )
 }

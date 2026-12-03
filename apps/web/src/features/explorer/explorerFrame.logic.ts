@@ -434,6 +434,8 @@ export type ExplorerCall = {
   replaces: string | null
   /** Offset in the answer's text where the call was made; null for old messages. */
   at: number | null
+  /** Position of the call in the turn's events, to order it against thinking at the same offset. */
+  seq?: number
   /**
    * pending: no result yet; failed: the result was an error (it didn't render cleanly);
    * replaced: a later explorer in the answer fixes or revises it.
@@ -451,7 +453,7 @@ function isRenderExplorer(name: string): boolean {
 export function explorerCalls(events: readonly ChatEvent[]): ExplorerCall[] {
   const calls: ExplorerCall[] = []
   const byId = new Map<string, ExplorerCall>()
-  for (const event of events) {
+  for (const [seq, event] of events.entries()) {
     if (event.type === 'tool_call' && isRenderExplorer(event.name)) {
       const input = isRecord(event.input) ? event.input : {}
       if (typeof input.html !== 'string') continue
@@ -466,6 +468,7 @@ export function explorerCalls(events: readonly ChatEvent[]): ExplorerCall[] {
           : [],
         replaces: typeof input.replaces === 'string' ? input.replaces : null,
         at: typeof event.at === 'number' ? event.at : null,
+        seq,
         status: 'pending',
       }
       calls.push(call)
@@ -484,28 +487,43 @@ export function explorerCalls(events: readonly ChatEvent[]): ExplorerCall[] {
   return calls
 }
 
-export type AnswerPart =
+/** A stretch of the model's reasoning to place in the answer (see `thinkingSegments`). */
+export type PlacedThinking = { key: string; at: number | null; seq: number }
+
+export type AnswerPart<T extends PlacedThinking = PlacedThinking> =
   | { kind: 'text'; text: string }
   | { kind: 'explorer'; call: ExplorerCall; index: number }
+  | { kind: 'thinking'; segment: T }
 
 /**
- * An answer's text split at its explorers' offsets, so each explorer renders where the agent
- * called it. Explorers without an offset (older messages) go after the text.
+ * An answer's text split at its explorers' and thinking segments' offsets, so each renders where
+ * the agent called it or thought. Explorers without an offset (older messages) go after the
+ * text; thinking without one goes first. At the same offset they keep the turn's order.
  */
-export function splitAnswer(text: string, calls: readonly ExplorerCall[]): AnswerPart[] {
-  const placed = calls
-    .map((call, index) => ({
-      call,
-      index,
-      at: call.at === null ? text.length : Math.min(Math.max(call.at, 0), text.length),
-    }))
-    .sort((a, b) => a.at - b.at || a.index - b.index)
-  const parts: AnswerPart[] = []
+export function splitAnswer<T extends PlacedThinking = PlacedThinking>(
+  text: string,
+  calls: readonly ExplorerCall[],
+  thinking: readonly T[] = [],
+): AnswerPart<T>[] {
+  const clamp = (at: number) => Math.min(Math.max(at, 0), text.length)
+  const placed: { at: number; seq: number; part: AnswerPart<T> }[] = [
+    ...calls.map((call, index) => ({
+      at: call.at === null ? text.length : clamp(call.at),
+      seq: call.seq ?? Number.MAX_SAFE_INTEGER - calls.length + index,
+      part: { kind: 'explorer' as const, call, index },
+    })),
+    ...thinking.map((segment) => ({
+      at: segment.at === null ? 0 : clamp(segment.at),
+      seq: segment.seq,
+      part: { kind: 'thinking' as const, segment },
+    })),
+  ].sort((a, b) => a.at - b.at || a.seq - b.seq)
+  const parts: AnswerPart<T>[] = []
   let from = 0
-  for (const { call, index, at } of placed) {
+  for (const { at, part } of placed) {
     const chunk = text.slice(from, at)
     if (chunk.trim()) parts.push({ kind: 'text', text: chunk })
-    parts.push({ kind: 'explorer', call, index })
+    parts.push(part)
     from = at
   }
   const rest = text.slice(from)

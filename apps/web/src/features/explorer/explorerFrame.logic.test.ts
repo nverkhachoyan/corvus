@@ -227,6 +227,7 @@ describe('explorerCalls', () => {
         cites: [],
         replaces: null,
         at: null,
+        seq: 1,
         status: 'failed',
       },
       {
@@ -238,6 +239,7 @@ describe('explorerCalls', () => {
         cites: [],
         replaces: null,
         at: null,
+        seq: 3,
         status: 'pending',
       },
     ])
@@ -314,21 +316,50 @@ describe('explorer placement', () => {
     const text = 'Here it is.Drag the slider.'
     const calls = explorerCalls([call('a', 11), result('a', id1)])
     const parts = splitAnswer(text, calls)
-    expect(parts.map((p) => (p.kind === 'text' ? p.text : `[${p.call.toolCallId}]`))).toEqual([
-      'Here it is.',
-      '[a]',
-      'Drag the slider.',
-    ])
+    expect(
+      parts.map((p) =>
+        p.kind === 'text'
+          ? p.text
+          : p.kind === 'explorer'
+            ? `[${p.call.toolCallId}]`
+            : `{${p.segment.key}}`,
+      ),
+    ).toEqual(['Here it is.', '[a]', 'Drag the slider.'])
   })
 
   it('puts explorers without an offset after the text, in call order', () => {
     const calls = explorerCalls([call('a', undefined), call('b', 0)])
     const parts = splitAnswer('Text.', calls)
-    expect(parts.map((p) => (p.kind === 'text' ? p.text : `[${p.call.toolCallId}]`))).toEqual([
-      '[b]',
-      'Text.',
-      '[a]',
-    ])
+    expect(
+      parts.map((p) =>
+        p.kind === 'text'
+          ? p.text
+          : p.kind === 'explorer'
+            ? `[${p.call.toolCallId}]`
+            : `{${p.segment.key}}`,
+      ),
+    ).toEqual(['[b]', 'Text.', '[a]'])
+  })
+
+  it('places thinking at its offset, in turn order against explorers there', () => {
+    const text = 'Here it is.Done.'
+    const calls = explorerCalls([call('a', 11), result('a', id1)])
+    const thinking = [
+      { key: 'start', at: 0, seq: -1 },
+      { key: 'before', at: 11, seq: -1 },
+      { key: 'after', at: 11, seq: 5 },
+      { key: 'old', at: null, seq: -2 },
+    ]
+    const parts = splitAnswer(text, calls, thinking)
+    expect(
+      parts.map((p) =>
+        p.kind === 'text'
+          ? p.text
+          : p.kind === 'explorer'
+            ? `[${p.call.toolCallId}]`
+            : `{${p.segment.key}}`,
+      ),
+    ).toEqual(['{old}', '{start}', 'Here it is.', '{before}', '[a]', '{after}', 'Done.'])
   })
 
   it('marks an explorer replaced when a later one names it', () => {

@@ -114,10 +114,10 @@ error.
 - [x] Claude Code, Codex and ACP providers emit `thinking` events, with tests.
 - [x] Reasoning is stored as merged, capped segments and survives reload; old
       messages load unchanged.
-- [ ] The live Thinking block streams and stays short on a phone; a finished
+- [x] The live Thinking block streams and stays short on a phone; a finished
       turn shows `Thought for Ns`, collapsed, in the right place.
-- [ ] Tool rows show durations; the summary shows the turn's total.
-- [ ] A failed or stopped turn marks the running tool and names it.
+- [x] Tool rows show durations; the summary shows the turn's total.
+- [x] A failed or stopped turn marks the running tool and names it.
 - [ ] **Show thinking** in Settings hides and restores the blocks.
 - [ ] `docs/ui/chat.md` and `docs/design.md` describe the result; `pnpm check`
       passes.
