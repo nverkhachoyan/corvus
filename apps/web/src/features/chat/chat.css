@@ -290,31 +290,6 @@
     gap: 3px;
   }
 
-  .tool-call-line {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-    font-family: var(--font-mono);
-    font-variant-ligatures: none;
-    font-size: var(--text-sm);
-    color: var(--ink-2);
-    min-width: 0;
-  }
-
-  .tool-call-line--error {
-    color: var(--danger);
-  }
-
-  .tool-call-arrow {
-    flex-shrink: 0;
-  }
-
-  .tool-call-text {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   /* Streaming indicator & terminal status */
   .streaming-indicator {
     display: inline-flex;
@@ -357,10 +332,6 @@
   }
 
   /* Inline Ref Hover Preview */
-  .ref-preview-positioner {
-    z-index: 75;
-    pointer-events: none;
-  }
 
   .ref-preview-popup {
     width: min(460px, calc(100vw - 24px));
