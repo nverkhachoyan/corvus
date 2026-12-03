@@ -104,7 +104,9 @@ describe('Shell layout, shortcuts and Esc', () => {
     await menuBtn.click()
     await expect.element(menuBtn).toHaveAttribute('aria-expanded', 'true')
     const drawer = screen.getByRole('complementary', { name: 'Navigation' })
-    await expect.element(drawer.getByRole('heading', { name: 'Sources' })).toBeVisible()
+    const sourcesHeading = drawer.getByRole('heading', { name: 'Sources' })
+    await expect.element(sourcesHeading).toBeVisible()
+    await sourcesHeading.click()
     expect(drawer.getByRole('button', { name: /^Chapter 6 review/ }).query()).toBeNull()
     await userEvent.keyboard('{Escape}')
     await expect.element(menuBtn).toHaveAttribute('aria-expanded', 'false')
@@ -210,6 +212,9 @@ describe('Shell layout, shortcuts and Esc', () => {
     const menuBtn = screen.getByRole('button', { name: 'Open navigation' })
     await menuBtn.click()
     await expect.element(menuBtn).toHaveAttribute('aria-expanded', 'true')
+    // Move the pointer off the top-left corner, where the opened rail's "All notebooks"
+    // link sits under it and would otherwise open its tooltip and consume the next Esc.
+    await screen.getByRole('heading', { name: 'Sources' }).click()
 
     await userEvent.keyboard('{Control>}k{/Control}')
     await expect
