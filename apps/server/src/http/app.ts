@@ -44,6 +44,7 @@ import type {
 } from '@corvus/shared'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
 import {
@@ -229,10 +230,25 @@ function renderExplorerHtml(event: ChatEvent): string | null {
   return null
 }
 
+/**
+ * The most a request body may hold, PDF uploads aside (`MAX_PDF_BYTES`, checked by their own
+ * route). The largest real bodies are an uploaded Markdown file (512 KB of text, JSON-escaped)
+ * and a chat turn with its passages, far under this.
+ */
+export const MAX_REQUEST_BYTES = 4 * 1024 * 1024
+
 export function createApp(deps: AppDependencies): Hono {
   const app = new Hono()
   app.use('*', localOnly())
   app.use('/kit/*', kitCors())
+  const requestLimit = bodyLimit({
+    maxSize: MAX_REQUEST_BYTES,
+    onError: (c) =>
+      c.json({ error: `Request body is larger than ${MAX_REQUEST_BYTES / 1024 / 1024} MB` }, 413),
+  })
+  app.use('/api/*', (c, next) =>
+    c.req.method === 'POST' && c.req.path === '/api/ingest' ? next() : requestLimit(c, next),
+  )
 
   /** The `:notebookId` of a nested route, or null when there is no such notebook. */
   function routeNotebook(c: Context): Notebook | null {

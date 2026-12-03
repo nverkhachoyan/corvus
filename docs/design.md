@@ -9,6 +9,13 @@ in [vision.md](vision.md).
 One Node process on the machine that holds the study repo. It binds to
 `127.0.0.1` and is reached over an SSH tunnel or Tailscale.
 
+The API guards against pages on other sites (`http/guard.ts`): a request's
+Host must be a loopback name or a `*.ts.net` name (no DNS rebinding), and a
+write with an Origin must be same-origin, or a loopback name standing in for
+another on the same port, so a page from another local server can't write.
+Clients with no Origin (curl, the CLI) pass. Request bodies are capped at
+4 MB, except a PDF upload's own 100 MB.
+
 ```text
  Browser ──HTTP/SSE──▶ ┌──────────────── apps/server ────────────────┐
                        │ http ──▶ agent ──tools──▶ sources ◀── watcher│

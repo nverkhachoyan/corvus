@@ -54,6 +54,14 @@ describe('ingest HTTP (ADR-0018)', () => {
     expect(refused.status).toBe(400)
     expect(await refused.json()).toEqual({ error: 'Not a PDF: a.pdf' })
 
+    // The API's general body limit leaves PDF uploads to their own, larger one.
+    const big = await app.request('/api/ingest?name=big.pdf', {
+      method: 'POST',
+      body: 'x'.repeat(5 * 1024 * 1024),
+    })
+    expect(big.status).toBe(400)
+    expect(await big.json()).toEqual({ error: 'Not a PDF: big.pdf' })
+
     const up = await app.request('/api/ingest?name=Kafka.pdf', {
       method: 'POST',
       headers: { 'Content-Type': 'application/pdf' },

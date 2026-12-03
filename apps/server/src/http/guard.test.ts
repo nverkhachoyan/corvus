@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
 import { openMemoryDb } from '../store/index.ts'
-import { createApp } from './app.ts'
+import { createApp, MAX_REQUEST_BYTES } from './app.ts'
 import { isAllowedHostname, localOnly } from './guard.ts'
 
 function guardedApp(): Hono {
@@ -82,6 +82,25 @@ describe('localOnly guard', () => {
     expect(cli.status).toBe(200)
   })
 
+  it('lets a loopback name stand in for another on the same port, and nothing more', async () => {
+    const app = guardedApp()
+    const alias = await app.request('http://127.0.0.1:5173/api/ping', {
+      method: 'POST',
+      headers: { Origin: 'http://localhost:5173' },
+    })
+    expect(alias.status).toBe(200)
+    const otherLocalServer = await app.request('http://127.0.0.1:4321/api/ping', {
+      method: 'POST',
+      headers: { Origin: 'http://localhost:3000' },
+    })
+    expect(otherLocalServer.status).toBe(403)
+    const loopbackOriginOnTailnet = await app.request('https://box.tail1234.ts.net/api/ping', {
+      method: 'POST',
+      headers: { Origin: 'http://127.0.0.1:443' },
+    })
+    expect(loopbackOriginOnTailnet.status).toBe(403)
+  })
+
   it('refuses a write from another tailnet host', async () => {
     const app = guardedApp()
     const res = await app.request('https://box.tail1234.ts.net/api/ping', {
@@ -104,6 +123,19 @@ describe('createApp uses the guard', () => {
     expect(res.status).toBe(403)
     const list = (await (await app.request('/api/notebooks')).json()) as { name: string }[]
     expect(list.map((n) => n.name)).not.toContain('pwned')
+  })
+
+  it('refuses a request body over the limit with a 413', async () => {
+    const db = openMemoryDb()
+    const app = createApp({ db, providers: [], watchers: new Map(), startWatcher: async () => {} })
+    const res = await app.request('http://127.0.0.1:4321/api/notebooks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'x'.repeat(MAX_REQUEST_BYTES) }),
+    })
+    expect(res.status).toBe(413)
+    const list = (await (await app.request('/api/notebooks')).json()) as { name: string }[]
+    expect(list.map((n) => n.name)).toEqual(['My notebook'])
   })
 
   it('refuses a file read sent with a foreign Host', async () => {

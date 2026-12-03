@@ -30,12 +30,19 @@ function parseOrigin(origin: string): URL | null {
   }
 }
 
+/** Ports as URL writes them: the default port is the empty string. */
+function portOf(url: URL): string {
+  return url.port || (url.protocol === 'https:' ? '443' : '80')
+}
+
 /**
  * Refuse requests a page on another site could make. Every request needs an allowed Host. A
  * write (any method but GET, HEAD and OPTIONS) that carries an Origin must come from the same
- * origin as the request, or from loopback (the Vite dev server); one marked
- * `Sec-Fetch-Site: cross-site` is refused too. Clients that send no Origin, like curl and the
- * CLI, are let through.
+ * origin as the request (the Vite dev server's proxy keeps the browser's Host, so its writes
+ * are same-origin too). The one allowance: a loopback name standing in for another on the same
+ * port (`localhost:5173` against `127.0.0.1:5173`). A page served by some other local server,
+ * on another port, can't write. One marked `Sec-Fetch-Site: cross-site` is refused too. Clients
+ * that send no Origin, like curl and the CLI, are let through.
  */
 export function localOnly(): MiddlewareHandler {
   return async (c, next) => {
@@ -52,8 +59,12 @@ export function localOnly(): MiddlewareHandler {
       if (originHeader !== undefined) {
         const origin = parseOrigin(originHeader)
         const sameOrigin = origin !== null && origin.host === url.host
-        const loopback = origin !== null && isLoopbackHostname(origin.hostname)
-        if (!sameOrigin && !loopback) {
+        const loopbackAlias =
+          origin !== null &&
+          isLoopbackHostname(origin.hostname) &&
+          isLoopbackHostname(url.hostname) &&
+          portOf(origin) === portOf(url)
+        if (!sameOrigin && !loopbackAlias) {
           return c.json({ error: `Origin not allowed: ${originHeader}` }, 403)
         }
       }
