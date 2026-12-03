@@ -22,12 +22,12 @@ you, tagged, with explorers pinned onto it) was delivered by milestones
 
 ## Shipped foundation (Milestones 0–19, 21–25)
 
-- **Core platform (M0–M5, M8):** Node + SQLite (`node:sqlite` + FTS5 trigram)
+- **Core platform (M0–M6, M8):** Node + SQLite (`node:sqlite` + FTS5 trigram)
   server, local git/folder/uploaded-file sources, incremental chokidar
   indexing, harness providers (Claude Code, Codex, Gemini, Grok) over
   `corvus mcp`, quizzes and flashcards with provenance, TanStack Router +
   React 19 web UI, and multi-notebook workspaces.
-- **Books, PDFs & Built Explorers (M10–M13):** Markdown book sources with
+- **Books, PDFs & Built Explorers (M7, M9–M13):** Markdown book sources with
   stable block IDs (`#b<id>`), the Reader, `tools/pdf-extract/` (pypdfium2 +
   Heron ONNX), web PDF upload + background extraction, and sandboxed
   agent-built interactive explorers (`render_explorer` + `/kit/`).
