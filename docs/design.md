@@ -287,7 +287,7 @@ whatever `CORVUS_PDF_EXTRACT` names; it never imports Python.
 ## Agent
 
 A chat turn goes to a **provider**, which streams normalized events (text,
-tool call, tool result, done, error) back to the caller.
+thinking, tool call, tool result, done, error) back to the caller.
 
 - **Harness providers** spawn an installed agent CLI headless (Claude Code
   first; Codex, Gemini and Grok also have adapters). The CLI connects to
@@ -310,6 +310,18 @@ tool call, tool result, done, error) back to the caller.
   - Gemini and Codex weren't installed when this was built, so their
     mappings follow the protocols and haven't been checked against a real
     turn.
+  - A provider or model that sends no reasoning simply shows no block.
+- **What Corvus adds as events pass through `chat/turn.ts`**
+  (`chat/events.ts`): `at` (the answer's text length) on thinking and tool
+  calls, `startedAt` on a tool call and `durationMs` on its result. A thinking
+  segment ends at the next text, tool call or `done`; Corvus then sends an
+  empty `thinking` delta carrying the segment's `durationMs`. The turn's
+  backlog joins thinking deltas like text.
+- **What a message keeps** (`events_json`): tool calls and results, thinking
+  merged into one event per segment (cut at 20 KB with a marker), and the
+  turn's `done` with its duration. Reasoning is never sent back as history and
+  is never part of the message's text, so Copy, Pin and Quiz on cited refs
+  ignore it. Older messages have none and load unchanged.
 - **API providers** (through the Vercel AI SDK) are
   not built; an OpenRouter provider is in the [parking lot](parking-lot.md).
 
@@ -504,7 +516,7 @@ Plain SQL with numbered migrations in `store/migrations/`. Built-in
 
 ```text
 notebooks   id, name, created_at, default_model_json
-settings    key, value_json (defaultModel: the global default model)
+settings    key, value_json (defaultModel: the global default model; showThinking)
 sources     id, notebook_id, kind, root_path, config_json, last_indexed_at
 chunks      id, source_id, path, start_line, end_line, version, role, text
 chunks_fts  FTS5(text, path) over chunks, tokenize = trigram

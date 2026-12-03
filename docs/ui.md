@@ -214,12 +214,13 @@ Each view has its own spec under [`ui/`](ui/):
 - [Sources page](ui/sources.md)
 - [Book from a PDF](ui/pdf.md), uploading a PDF and turning it into a book
 - **Settings**, from the rail footer's gear or the home page's: a dialog (a
-  bottom sheet below 820px) with two groups. **Default model** is the
+  bottom sheet below 820px) with three groups. **Default model** is the
   composer chip's fields (Provider, Model, Effort, Fast mode), saved as you
   pick, which every device and server job follows unless a notebook has its
   own; a muted line notes a fallback ("Grok CLI isn't installed · using
-  Claude Code · Opus 5.5"). **Theme** is System, Light or Dark, just for this
-  browser.
+  Claude Code · Opus 5.5"). **Answers** has a **Show thinking** switch (on,
+  for every device) for the [Thinking blocks](ui/chat.md#thinking).
+  **Theme** is System, Light or Dark, just for this browser.
 
 ## Not in the UI
 

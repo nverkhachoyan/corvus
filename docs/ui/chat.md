@@ -27,13 +27,35 @@ it cites a book passage) and Regenerate actions, followed by the name of the mod
 
 Tool calls show as one row each, in words with an icon: a verb, what it acted
 on and what came back (`Searched “statx birth time” · 5 hits`, `Read The
-statx() System Call · p. 279`, `Saved a quiz “Chapter 6” · 8 questions`).
+statx() System Call · p. 279`, `Saved a quiz “Chapter 6” · 8 questions`), and
+on the right, muted, how long it took once that's over half a second (`1.2s`).
 Expanding a row shows the tool's result, with its refs as chips and search
 matches marked; quizzes, cards and explorers show it only when they failed,
 and tools Corvus doesn't know show their name and parameters. Once the answer
 arrives they collapse into one summary line (`Searched 2 · read 5 · saved a
-quiz`, with `· 1 failed` in the danger colour). A failed turn ends with one line,
-`Failed: <reason>`, in the danger colour (`Stopped` when interrupted).
+quiz · 18s`, ending with the turn's total, and `· 1 failed` in the danger
+colour). A failed turn ends with one line, `Failed: <reason>`, in the danger
+colour (`Stopped` when interrupted). If a tool was still running, its row
+says Failed or Stopped instead of spinning, and the line names it (`Failed
+during Read The statx() System Call: <reason>`).
+
+### Thinking
+
+The model's reasoning (Claude's summary of it, Grok's thoughts) sits in the
+answer where the model thought, between paragraphs and explorers, so a turn
+that thinks, searches, thinks again and answers shows two Thinking blocks and
+one tool summary above them.
+
+- **While it streams:** a muted "Thinking" label with a slow shimmer over the
+  reasoning's last few lines in smaller, muted text (three on a phone, four
+  on a wider screen, faded at the top), so it never pushes the answer off the
+  screen. Tapping it shows the rest. Until any reasoning or text arrives the
+  answer shows "Thinking…" as before.
+- **Once over:** one muted line, `Thought for 14s`, with a chevron. Expanding
+  it shows the whole reasoning as Markdown, with refs as chips.
+- **Show thinking** in Settings (on by default, for every device) hides the
+  blocks everywhere. They are still stored, so turning it back on shows past
+  turns too.
 
 ### Explorers
 

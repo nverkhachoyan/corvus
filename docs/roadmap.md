@@ -13,10 +13,6 @@ next step.
       opens on the notebook's title, an optional cover, an overview the agent
       writes once and keeps, and pick-up rows from your reading, tags, repo and
       reviews.
-- [ ] **M25: Visible reasoning** ([plan](m25-visible-reasoning/plan.md)): the
-      model's thinking streams into a short, collapsible block in the answer
-      (`Thought for 14s` afterwards), tool rows show how long they took, and a
-      failed turn names the step it failed on.
 
 The PDF-to-study loop (a PDF in, a clean book out, read with a chat beside
 you, tagged, with explorers pinned onto it) was delivered by milestones
@@ -24,7 +20,7 @@ you, tagged, with explorers pinned onto it) was delivered by milestones
 
 ---
 
-## Shipped foundation (Milestones 0–19, 21–24)
+## Shipped foundation (Milestones 0–19, 21–25)
 
 - **Core platform (M0–M5, M8):** Node + SQLite (`node:sqlite` + FTS5 trigram)
   server, local git/folder/uploaded-file sources, incremental chokidar
@@ -81,3 +77,12 @@ you, tagged, with explorers pinned onto it) was delivered by milestones
   `Tool`, `Shimmer`) in `src/components/ai-elements/` powering the chat
   surface while keeping `ui/Markdown.tsx` and sandboxed `ExplorerFrame`s
   intact.
+- **Visible reasoning (M25):** the model's reasoning streams as `thinking`
+  events (Claude Code with `--thinking-display summarized`, Grok and Gemini
+  over ACP, Codex's reasoning summaries) into a short Thinking block placed
+  where it thought, collapsing to `Thought for 14s`. It is stored as merged
+  segments capped at 20 KB, and can be hidden with **Show thinking** in
+  Settings. Tool rows show their durations, the summary shows the turn's
+  total, and a failed or stopped turn marks the running tool and names it.
+  Recorded against real Claude Code and Grok turns; Codex and Gemini follow
+  their protocols, unchecked.
