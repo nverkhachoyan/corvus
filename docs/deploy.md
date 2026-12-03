@@ -55,9 +55,9 @@ FORCE=1 scripts/deploy/pull-deploy.sh        # redeploy, ignoring CI and state
 scripts/deploy/install.sh                    # (re)install units after editing them
 ```
 
-The UI is published to the tailnet with
-`tailscale serve --bg --https=8443 http://127.0.0.1:4321`, at
-`https://<host>.<tailnet>.ts.net:8443`.
+The UI is published to the tailnet on the host's default HTTPS port with
+`tailscale serve --bg --https=443 http://127.0.0.1:4321`, at
+`https://<host>.<tailnet>.ts.net`.
 
 ## First-time setup
 
