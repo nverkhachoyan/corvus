@@ -4,6 +4,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
 import { createIngestRunner, STALE_JOB_MS } from '../ingest.ts'
+import { notebooksDirFor } from '../notebook-cover.ts'
 import { defaultMcpLaunch, listProviders } from '../providers/index.ts'
 import { listAllSources, loadSource } from '../registry.ts'
 import { booksDirFor, settleIngestJobs } from '../sources/books.ts'
@@ -88,6 +89,7 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     startWatcher,
     uploadsDir: uploadsDirFor(opts.dataDir),
     booksDir: booksDirFor(opts.dataDir),
+    notebooksDir: notebooksDirFor(opts.dataDir),
     webDist,
   })
 

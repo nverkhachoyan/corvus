@@ -200,6 +200,7 @@ export function makeNotebook(overrides: Partial<NotebookDto> = {}): NotebookDto 
     artifacts: 0,
     updatedAt: '2026-11-28T09:05:00.000Z',
     defaultModel: null,
+    coverUrl: null,
     ...overrides,
   }
 }

@@ -80,6 +80,76 @@ export type NotebookDto = {
   updatedAt: string
   /** The notebook's own default model (M19); null inherits the global default. */
   defaultModel: ModelChoice | null
+  /** The cover image's versioned URL (M20), or null when it has none. */
+  coverUrl: string | null
+}
+
+/** The largest cover image POST /api/notebooks/:id/cover takes (M20). */
+export const MAX_COVER_BYTES = 5 * 1024 * 1024
+
+/** GET /api/notebooks/:id/overview (M20): a short model-written overview of the sources. */
+export type NotebookOverviewDto = {
+  /** The overview: 3–4 plain sentences with key terms in **bold**; null before the first one. */
+  text: string | null
+  /** An overview is being written now. */
+  writing: boolean
+  /** The sources (or a book's version) changed since `text` was written. */
+  stale: boolean
+  /** False when no installed provider can write one; the home leaves it out. */
+  available: boolean
+  createdAt: string | null
+}
+
+/** One "pick up where you left off" row on the notebook home (M20). */
+export type PickUpRowDto =
+  | {
+      kind: 'continue'
+      /** "Continue: Ch. 6 §9 The statx() System Call" */
+      label: string
+      /** "4 of 12 sections opened" */
+      detail: string | null
+      bookId: string
+      chapter: string
+      /** The section's slug, or null for the chapter's contents. */
+      section: string | null
+      block: string | null
+      /** Sections of the chapter opened so far, 0–1. */
+      progress: number
+    }
+  | {
+      kind: 'tagged'
+      /** "3 passages tagged #confused" */
+      label: string
+      detail: string | null
+      tag: string
+      count: number
+      /** The book with most of them, opened with its notes filtered to the tag. */
+      bookId: string
+    }
+  | {
+      kind: 'repo'
+      /** "sysprog: 2 uncommitted · 3 commits this week" */
+      label: string
+      detail: string | null
+      sourceId: string
+      uncommitted: number
+      commitsThisWeek: number
+    }
+  | {
+      kind: 'review'
+      /** 'Quiz "Ch. 6 (v2)" · last taken 4d ago' */
+      label: string
+      detail: string | null
+      artifactId: string
+      reason: 'new' | 'due' | 'stale'
+    }
+
+/** GET /api/notebooks/:id/home (M20): pick-up rows and suggested prompts from the notebook's state. */
+export type NotebookHomeDto = {
+  /** At most 4, most useful first. */
+  rows: PickUpRowDto[]
+  /** Prompts for the chat's suggestion chips; empty when nothing in particular applies. */
+  suggestions: string[]
 }
 
 /** POST /api/notebooks. Without an id, one is made from the name. */

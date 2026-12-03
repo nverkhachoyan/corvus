@@ -87,6 +87,8 @@ import { addAttempt, deleteArtifact, getArtifact, listArtifacts } from '../gener
 import { indexSource } from '../index/indexer.ts'
 import { search } from '../index/search.ts'
 import type { IngestRunner } from '../ingest.ts'
+import { coverUrl, getCover, removeNotebookDir } from '../notebook-cover.ts'
+import { createOverviewService } from '../notebook-overview.ts'
 import type { Notebook } from '../notebooks.ts'
 import {
   createNotebook,
@@ -131,6 +133,7 @@ import { checkUpload, removeUpload, writeUpload } from '../sources/uploads.ts'
 import type { Watcher } from '../watch/index.ts'
 import { kitCors, localOnly } from './guard.ts'
 import { ingestRoutes } from './ingest.ts'
+import { notebookHomeRoutes } from './notebook-home.ts'
 import type { TurnRegistry } from './turns.ts'
 import { createTurnRegistry } from './turns.ts'
 
@@ -143,6 +146,8 @@ export type AppDependencies = {
   uploadsDir?: string
   /** Where books Corvus keeps live; removing a book deletes its folder. */
   booksDir?: string
+  /** Where notebooks' own files (cover images) live; without it, covers are refused. */
+  notebooksDir?: string
   webDist?: string
   /** Running chat turns; pass one to cancel them on shutdown. */
   turns?: TurnRegistry
@@ -246,8 +251,11 @@ export function createApp(deps: AppDependencies): Hono {
     onError: (c) =>
       c.json({ error: `Request body is larger than ${MAX_REQUEST_BYTES / 1024 / 1024} MB` }, 413),
   })
+  // PDF and cover uploads have their own, larger limits on their routes.
+  const ownLimit = (path: string) =>
+    path === '/api/ingest' || /^\/api\/notebooks\/[^/]+\/cover$/.test(path)
   app.use('/api/*', (c, next) =>
-    c.req.method === 'POST' && c.req.path === '/api/ingest' ? next() : requestLimit(c, next),
+    c.req.method === 'POST' && ownLimit(c.req.path) ? next() : requestLimit(c, next),
   )
 
   /** The `:notebookId` of a nested route, or null when there is no such notebook. */
@@ -281,6 +289,7 @@ export function createApp(deps: AppDependencies): Hono {
       artifacts: count('SELECT COUNT(*) AS count FROM artifacts WHERE notebook_id = ?'),
       updatedAt: at ?? notebook.createdAt,
       defaultModel: getNotebookDefault(deps.db, notebook.id),
+      coverUrl: coverUrl(notebook.id, getCover(deps.db, notebook.id)),
     }
   }
 
@@ -511,6 +520,7 @@ export function createApp(deps: AppDependencies): Hono {
         uploadsDir: deps.uploadsDir ?? '',
         booksDir: deps.booksDir ?? '',
       })
+      if (deps.notebooksDir) await removeNotebookDir(deps.notebooksDir, notebook.id)
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
     }
@@ -2013,6 +2023,27 @@ export function createApp(deps: AppDependencies): Hono {
     }
     return c.json(attempt, 201)
   })
+
+  // The notebook home (M20): cover, overview, pick-up rows.
+  const overview = createOverviewService({
+    db: deps.db,
+    providers: deps.providers,
+    detected: getDetectedProviders,
+    log: (line) => console.error(line),
+  })
+  app.route(
+    '/',
+    notebookHomeRoutes({
+      db: deps.db,
+      notebooksDir: deps.notebooksDir,
+      overview,
+      notebookDto: (id) => {
+        const notebook = getNotebook(deps.db, id)
+        if (!notebook) throw new Error(`Notebook not found: ${id}`)
+        return buildNotebookDto(notebook)
+      },
+    }),
+  )
 
   // Books from PDFs in the web app.
   if (deps.ingest) {

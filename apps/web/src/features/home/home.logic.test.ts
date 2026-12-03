@@ -14,6 +14,7 @@ function notebook(overrides: Partial<NotebookDto> = {}): NotebookDto {
     artifacts: 0,
     updatedAt: '2026-11-20T12:00:00.000Z',
     defaultModel: null,
+    coverUrl: null,
     ...overrides,
   }
 }
