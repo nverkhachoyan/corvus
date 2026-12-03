@@ -1,0 +1,52 @@
+name: pdf-extract
+
+# The extractor is a separate uv project; its tests run only when it (or the chapter splitter
+# its donetest tests call, apps/server/src/books.ts) changes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - tools/pdf-extract/**
+      - apps/server/src/books.ts
+      - .github/workflows/pdf-extract.yml
+  pull_request:
+    paths:
+      - tools/pdf-extract/**
+      - apps/server/src/books.ts
+      - .github/workflows/pdf-extract.yml
+
+concurrency:
+  group: pdf-extract-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pdf-extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # test_donetest.py runs apps/server/src/books.ts with node, so it needs the server's
+      # dependencies.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile --filter @corvus/server...
+
+      # setup-uv publishes no moving major tag (no v10), so this pins the full version.
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          enable-cache: true
+          cache-dependency-glob: tools/pdf-extract/uv.lock
+
+      # The tests use small synthetic inputs; none loads the layout model, so nothing is
+      # downloaded beyond the locked dependencies and Python 3.12.
+      - run: uv run --locked pytest
+        working-directory: tools/pdf-extract

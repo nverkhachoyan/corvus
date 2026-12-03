@@ -56,6 +56,13 @@ pnpm dev
 cd tools/pdf-extract && uv run pytest   # the extractor's tests
 ```
 
+CI (`.github/workflows/`) runs `pnpm check` on every pull request and push to
+`main`, under `xvfb-run` with Playwright's Chromium and Firefox (the explorer
+suites need WebGL, which headless Firefox gets only with a display).
+`pdf-extract.yml` runs the extractor's tests only when `tools/pdf-extract/`
+or `apps/server/src/books.ts` changes (its donetest tests call the server's
+chapter splitter with node); they need no model download.
+
 ## Commits
 
 - Small Conventional Commits (`feat(index): ...`, `docs: ...`).
