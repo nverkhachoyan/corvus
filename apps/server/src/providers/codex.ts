@@ -259,6 +259,53 @@ function extractCodexMcpResult(item: Record<string, unknown>): {
   }
 }
 
+export type CodexReasoningState = {
+  /** Reasoning items whose summary streamed as deltas, with the summary part last seen. */
+  streamed: Map<string, number>
+}
+
+export function createCodexReasoningState(): CodexReasoningState {
+  return { streamed: new Map() }
+}
+
+/**
+ * Reasoning summaries as `thinking` events: `item/reasoning/summaryTextDelta` while they stream
+ * (a new summary part starts a new paragraph), else the `reasoning` item's summary on
+ * `item/completed`. Raw reasoning text (`item/reasoning/textDelta`) isn't shown.
+ */
+export function codexReasoningEvents(
+  method: string,
+  params: Record<string, unknown>,
+  state: CodexReasoningState,
+): ChatEvent[] {
+  if (method === 'item/reasoning/summaryTextDelta') {
+    const delta = typeof params.delta === 'string' ? params.delta : ''
+    const itemId = typeof params.itemId === 'string' ? params.itemId : ''
+    const part = typeof params.summaryIndex === 'number' ? params.summaryIndex : 0
+    const last = state.streamed.get(itemId)
+    state.streamed.set(itemId, part)
+    if (delta.length === 0) return []
+    const text = last !== undefined && last !== part ? `\n\n${delta}` : delta
+    return [{ type: 'thinking', text }]
+  }
+  if (method === 'item/completed' && isRecord(params.item) && params.item.type === 'reasoning') {
+    const item = params.item
+    if (typeof item.id === 'string' && state.streamed.has(item.id)) return []
+    const parts = Array.isArray(item.summary)
+      ? item.summary.flatMap((part) =>
+          typeof part === 'string'
+            ? [part]
+            : isRecord(part) && typeof part.text === 'string'
+              ? [part.text]
+              : [],
+        )
+      : []
+    const text = parts.filter((part) => part.length > 0).join('\n\n')
+    return text.length > 0 ? [{ type: 'thinking', text }] : []
+  }
+  return []
+}
+
 export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
   const bin = opts.bin ?? 'codex'
   const spawnImpl = opts.spawnFn ?? spawn
@@ -306,6 +353,7 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
       const streamedItemIds = new Set<string>()
       const emittedToolCalls = new Set<string>()
       const emittedToolResults = new Set<string>()
+      const reasoning = createCodexReasoningState()
 
       let resolveTurnDone!: (result: {
         status: 'completed' | 'interrupted' | 'failed'
@@ -340,6 +388,12 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
           onServerRequest: handleCodexServerRequest,
           onNotification: (method, params) => {
             if (!isRecord(params)) return
+
+            const thinking = codexReasoningEvents(method, params, reasoning)
+            if (thinking.length > 0 || method === 'item/reasoning/summaryTextDelta') {
+              for (const event of thinking) queue.push(event)
+              return
+            }
 
             if (method === 'turn/started') {
               if (isRecord(params.turn)) {
@@ -549,6 +603,8 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
           if (requestedModel) turnParams.model = requestedModel
           if (input.effort && input.effort !== 'default') turnParams.effort = input.effort
           if (input.fastMode) turnParams.serviceTier = 'fast'
+          // Ask for reasoning summaries (`model_reasoning_summary`); a model without them sends none.
+          turnParams.summary = 'auto'
 
           const turnStartResult = await client.request('turn/start', turnParams, THREAD_TIMEOUT_MS)
           if (isRecord(turnStartResult) && isRecord(turnStartResult.turn)) {

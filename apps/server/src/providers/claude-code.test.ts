@@ -124,7 +124,7 @@ writeLine({
   message: {
     role: 'assistant',
     content: [
-      { type: 'thinking', thinking: 'internal thought should be ignored' },
+      { type: 'thinking', thinking: 'Search the notes first.' },
       { type: 'text', text: 'Let me search your notes.' },
       {
         type: 'tool_use',
@@ -215,6 +215,7 @@ setTimeout(() => {
     expect(recordedArgv[recordedArgv.indexOf('--output-format') + 1]).toBe('stream-json')
     expect(recordedArgv).toContain('--verbose')
     expect(recordedArgv).toContain('--include-partial-messages')
+    expect(recordedArgv[recordedArgv.indexOf('--thinking-display') + 1]).toBe('summarized')
     expect(recordedArgv).toContain('--strict-mcp-config')
     expect(recordedArgv[recordedArgv.indexOf('--tools') + 1]).toBe('')
     expect(recordedArgv[recordedArgv.indexOf('--allowedTools') + 1]).toBe('mcp__corvus__*')
@@ -251,6 +252,7 @@ setTimeout(() => {
     expect(events).toEqual([
       { type: 'session', sessionId: firstEvent.sessionId },
       { type: 'model', model: 'claude-opus-5-5' },
+      { type: 'thinking', text: 'Search the notes first.' },
       { type: 'text', text: 'Let me search your notes.' },
       {
         type: 'tool_call',

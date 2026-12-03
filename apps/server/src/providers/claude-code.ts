@@ -63,6 +63,8 @@ export type StreamState = {
    * `assistant` block that repeats it.
    */
   streamedText: string
+  /** The same for thinking: reasoning streamed as `thinking_delta`s, repeated by `assistant`. */
+  streamedThinking: string
   /** Tool calls being written, by content block index in the current message. */
   toolInputs: Map<number, { id: string; name: string; chars: number; emitted: number }>
 }
@@ -75,6 +77,7 @@ export function createStreamState(): StreamState {
     reportedModel: undefined,
     modelEmitted: false,
     streamedText: '',
+    streamedThinking: '',
     toolInputs: new Map(),
   }
 }
@@ -108,6 +111,15 @@ function parseStreamEvent(event: Record<string, unknown>, state: StreamState): C
       state.streamedText += delta.text
       return [{ type: 'text', text: delta.text }]
     }
+    // Empty unless the CLI runs with `--thinking-display summarized`.
+    if (
+      delta?.type === 'thinking_delta' &&
+      typeof delta.thinking === 'string' &&
+      delta.thinking.length > 0
+    ) {
+      state.streamedThinking += delta.thinking
+      return [{ type: 'thinking', text: delta.thinking }]
+    }
     const tool = state.toolInputs.get(index)
     if (tool && delta?.type === 'input_json_delta' && typeof delta.partial_json === 'string') {
       tool.chars += delta.partial_json.length
@@ -124,19 +136,26 @@ function parseStreamEvent(event: Record<string, unknown>, state: StreamState): C
   return []
 }
 
-/** The part of a complete text block that partial-message deltas haven't already emitted. */
-function unstreamedText(text: string, state: StreamState): string {
-  const streamed = state.streamedText
+/**
+ * The part of a complete text (or thinking) block that partial-message deltas haven't already
+ * emitted.
+ */
+function unstreamed(
+  text: string,
+  state: StreamState,
+  key: 'streamedText' | 'streamedThinking',
+): string {
+  const streamed = state[key]
   if (streamed.length === 0) return text
   if (text.startsWith(streamed)) {
-    state.streamedText = ''
+    state[key] = ''
     return text.slice(streamed.length)
   }
   if (streamed.startsWith(text)) {
-    state.streamedText = streamed.slice(text.length)
+    state[key] = streamed.slice(text.length)
     return ''
   }
-  state.streamedText = ''
+  state[key] = ''
   return text
 }
 
@@ -254,9 +273,15 @@ export function parseNdjsonLine(line: string, state: StreamState): ChatEvent[] {
     for (const block of content) {
       if (!isRecord(block) || typeof block.type !== 'string') continue
       if (block.type === 'text' && typeof block.text === 'string') {
-        const text = unstreamedText(block.text, state)
+        const text = unstreamed(block.text, state, 'streamedText')
         if (text.length > 0) {
           events.push({ type: 'text', text })
+        }
+      } else if (block.type === 'thinking' && typeof block.thinking === 'string') {
+        // `redacted_thinking` blocks carry no readable text and emit nothing.
+        const text = unstreamed(block.thinking, state, 'streamedThinking')
+        if (text.length > 0) {
+          events.push({ type: 'thinking', text })
         }
       } else if (
         block.type === 'tool_use' &&
@@ -494,6 +519,9 @@ export function createClaudeCodeProvider(opts: ClaudeCodeProviderOptions): ChatP
         'stream-json',
         '--verbose',
         '--include-partial-messages',
+        // Without it, thinking blocks arrive with empty text (display "updates").
+        '--thinking-display',
+        'summarized',
         '--mcp-config',
         mcpConfig,
         '--strict-mcp-config',

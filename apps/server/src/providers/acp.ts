@@ -576,11 +576,13 @@ export function createAcpUpdateNormalizer(): AcpUpdateNormalizer {
       const update = isRecord(params.update) ? params.update : params
       const kind = typeof update.sessionUpdate === 'string' ? update.sessionUpdate : ''
 
-      if (kind === 'agent_message_chunk') {
+      if (kind === 'agent_message_chunk' || kind === 'agent_thought_chunk') {
         const content = update.content
         if (isRecord(content) && content.type === 'text' && typeof content.text === 'string') {
           if (content.text.length > 0) {
-            return [{ type: 'text', text: content.text }]
+            return [
+              { type: kind === 'agent_message_chunk' ? 'text' : 'thinking', text: content.text },
+            ]
           }
         }
         return []

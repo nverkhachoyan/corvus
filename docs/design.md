@@ -297,6 +297,19 @@ tool call, tool result, done, error) back to the caller.
   so its text streams as it is written and a long tool call's input shows as
   `tool_input` progress ("Writing the explorer… 6 KB"), which isn't stored; the
   turn's backlog joins streamed text so a late attach replays a short list.
+- **Reasoning** streams as `thinking` events where the provider sends it
+  (fixtures of real turns in `apps/server/src/providers/fixtures/`):
+  - **Claude Code** sends thinking only with `--thinking-display
+    summarized` (a hidden flag; without it the blocks arrive empty), so the
+    text is Claude's summary of its reasoning, not the raw reasoning.
+    Redacted thinking emits nothing.
+  - **Grok** sends `agent_thought_chunk` updates over ACP, mapped as they
+    arrive. **Gemini** shares the same ACP mapping.
+  - **Codex** maps `item/reasoning/summaryTextDelta` and asks for summaries
+    with `summary: 'auto'` on `turn/start`.
+  - Gemini and Codex weren't installed when this was built, so their
+    mappings follow the protocols and haven't been checked against a real
+    turn.
 - **API providers** (through the Vercel AI SDK) are
   not built; an OpenRouter provider is in the [parking lot](parking-lot.md).
 

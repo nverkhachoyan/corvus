@@ -14,6 +14,18 @@ export type ChatEvent =
   /** The model the provider actually runs, as it reports it (e.g. `claude-opus-5-5`). */
   | { type: 'model'; model: string }
   | { type: 'text'; text: string }
+  /**
+   * The model's reasoning (often a summary of it), streamed as deltas. Never part of the answer's
+   * text and never sent back as history. Stored merged into segments (M25).
+   */
+  | {
+      type: 'thinking'
+      text: string
+      /** Length of the answer's text when the segment began; set by Corvus, not providers. */
+      at?: number
+      /** How long the segment lasted, until the next text or tool call; set by Corvus on storing. */
+      durationMs?: number
+    }
   | {
       type: 'tool_call'
       id: string
@@ -21,8 +33,17 @@ export type ChatEvent =
       input: unknown
       /** Length of the answer's text when the call was made; set by Corvus, not providers. */
       at?: number
+      /** When Corvus saw the call (epoch ms); set by Corvus, not providers. */
+      startedAt?: number
     }
-  | { type: 'tool_result'; id: string; output: string; isError: boolean }
+  | {
+      type: 'tool_result'
+      id: string
+      output: string
+      isError: boolean
+      /** Time since the matching `tool_call`; set by Corvus, not providers. */
+      durationMs?: number
+    }
   /**
    * How much of a tool call's input the model has written so far, before the call itself arrives;
    * for progress only, and never stored. Providers that can't tell don't send it.

@@ -17,7 +17,7 @@ points at the step that failed.
 - The tool rows became readable (Searched "…" · 5 hits, Read The statx() System
   Call · p. 279). Reasoning and timing are what's left of how the answer came
   together, and they belong in the same place.
-- Studying means checking an explanation. Seeing *why* the agent picked a
+- Studying means checking an explanation. Seeing _why_ the agent picked a
   passage or ruled something out helps you trust the answer, or catch it
   when it's wrong.
 
@@ -31,11 +31,11 @@ rather than raw, may need a flag, or may be missing on some models. Settle
 that here, and leave a provider without reasoning as it is: no block, no
 error.
 
-| Provider (file)                 | Where reasoning comes from                                                                                                       |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Claude Code (`claude-code.ts`)  | `stream_event` → `content_block_start` with a `thinking` block, then `content_block_delta` `thinking_delta`; complete `assistant` messages carry `thinking` blocks |
-| Codex (`codex.ts`)              | `item/reasoning/summaryTextDelta` (and `item/completed` with a `reasoning` item); may need `model_reasoning_summary` set on the turn |
-| Gemini, Grok (`acp.ts`)         | `session/update` with `sessionUpdate: 'agent_thought_chunk'`                                                                     |
+| Provider (file)                | Where reasoning comes from                                                                                                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Claude Code (`claude-code.ts`) | `stream_event` → `content_block_start` with a `thinking` block, then `content_block_delta` `thinking_delta`; complete `assistant` messages carry `thinking` blocks |
+| Codex (`codex.ts`)             | `item/reasoning/summaryTextDelta` (and `item/completed` with a `reasoning` item); may need `model_reasoning_summary` set on the turn                               |
+| Gemini, Grok (`acp.ts`)        | `session/update` with `sessionUpdate: 'agent_thought_chunk'`                                                                                                       |
 
 ### 1. A `thinking` chat event (`packages/shared/src/index.ts`, `apps/server/src/providers/`)
 
@@ -103,15 +103,15 @@ error.
 
 ## Out of scope
 
-- Asking for *more* reasoning: effort already covers that (M19).
+- Asking for _more_ reasoning: effort already covers that (M19).
 - Showing reasoning in the PDF agent pass or the fix view's Ask the agent.
 - Searching or quizzing on reasoning text.
 
 ## Done when
 
-- [ ] Each provider's real reasoning shape is recorded as a fixture, and the
+- [x] Each provider's real reasoning shape is recorded as a fixture, and the
       ones that send none are noted in `docs/design.md`.
-- [ ] Claude Code, Codex and ACP providers emit `thinking` events, with tests.
+- [x] Claude Code, Codex and ACP providers emit `thinking` events, with tests.
 - [ ] Reasoning is stored as merged, capped segments and survives reload; old
       messages load unchanged.
 - [ ] The live Thinking block streams and stays short on a phone; a finished
