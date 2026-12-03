@@ -13,6 +13,10 @@ next step.
       opens on the notebook's title, an optional cover, an overview the agent
       writes once and keeps, and pick-up rows from your reading, tags, repo and
       reviews.
+- [ ] **M25: Visible reasoning** ([plan](m25-visible-reasoning/plan.md)): the
+      model's thinking streams into a short, collapsible block in the answer
+      (`Thought for 14s` afterwards), tool rows show how long they took, and a
+      failed turn names the step it failed on.
 
 The PDF-to-study loop (a PDF in, a clean book out, read with a chat beside
 you, tagged, with explorers pinned onto it) was delivered by milestones
