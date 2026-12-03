@@ -8,5 +8,7 @@ Type=oneshot
 WorkingDirectory=@REPO@
 Environment=CORVUS_DATA_DIR=@DATA_DIR@
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# Never let mise install missing tools from the global config at startup.
+Environment=MISE_EXEC_AUTO_INSTALL=false
 EnvironmentFile=-%h/.config/corvus/deploy.env
 ExecStart=@REPO@/scripts/deploy/pull-deploy.sh

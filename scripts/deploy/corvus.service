@@ -11,6 +11,8 @@ Environment=CORVUS_DATA_DIR=@DATA_DIR@
 Environment=CORVUS_PORT=4321
 # mise provides node; agent CLIs (claude, codex) are found in ~/.local/bin.
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# Never let mise install missing tools from the global config at startup.
+Environment=MISE_EXEC_AUTO_INSTALL=false
 ExecStart=/usr/bin/mise exec -- node apps/server/src/cli.ts serve
 Restart=on-failure
 RestartSec=5

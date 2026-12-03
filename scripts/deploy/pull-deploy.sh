@@ -29,7 +29,7 @@ log() { printf '%s\n' "$*"; }
 die() { log "error: $*"; exit 1; }
 
 # Tools come from mise (node, pnpm, uv); agent CLIs live in ~/.local/bin.
-export PATH=$HOME/.local/bin:$PATH
+export PATH=$HOME/.local/bin:$PATH MISE_EXEC_AUTO_INSTALL=false
 if command -v mise >/dev/null; then eval "$(mise env -C "$repo" -s bash)"; fi
 for tool in git node pnpm curl; do command -v "$tool" >/dev/null || die "$tool not found"; done
 
