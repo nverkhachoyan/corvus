@@ -32,10 +32,11 @@ export const OVERVIEW_SYSTEM = [
   'repositories or folders (README start, top-level files, recent commit subjects) and uploaded',
   'documents (their opening).',
   '',
-  'Write 3 or 4 plain sentences on what the sources cover together and how they fit, for the',
-  'learner who added them. Put 3 to 6 key terms in **bold**. Ground every claim strictly in the',
-  'digest: never guess at content it does not show. No heading, no list, no preamble, no',
-  'closing offer; second person is fine. Reply with the overview text only.',
+  'Write 3 or 4 plain sentences, under 90 words in all, on what the sources cover together and',
+  'how they fit, for the learner who added them. Put 3 to 6 key terms in **bold**; use no other',
+  'formatting (no italics, no backticks, no links). Ground every claim strictly in the digest:',
+  'never guess at content it does not show. No heading, no list, no preamble, no closing offer;',
+  'second person is fine. Reply with the overview text only.',
 ].join('\n')
 
 export type StoredOverview = {
@@ -197,6 +198,9 @@ export function cleanOverview(reply: string): string {
   text = text.replace(/^#+\s.*\n+/, '').trim()
   text = text.replace(/^"([\s\S]*)"$/, '$1').trim()
   text = text.replace(/\s*\n\s*/g, ' ')
+  // Only **bold** is shown as such: other emphasis and code marks would show as stray symbols.
+  text = text.replace(/`([^`]*)`/g, '$1')
+  text = text.replace(/(?<![*\w])[*_]([^*_]+)[*_](?![*\w])/g, '$1')
   if (text.length > MAX_OVERVIEW_CHARS) {
     const cut = text.slice(0, MAX_OVERVIEW_CHARS)
     const end = cut.lastIndexOf('. ')

@@ -229,6 +229,9 @@ describe('notebook overview', () => {
       'Line one. Line two.',
     )
     expect(cleanOverview('"Quoted."')).toBe('Quoted.')
+    expect(cleanOverview('Read *The Book* on `statx()` and **inodes**, in snake_case_names.')).toBe(
+      'Read The Book on statx() and **inodes**, in snake_case_names.',
+    )
     expect(cleanOverview(`${'A sentence here. '.repeat(100)}`).length).toBeLessThanOrEqual(1200)
   })
 })
