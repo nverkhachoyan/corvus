@@ -91,6 +91,27 @@ describe('chat/threads', () => {
     db.close()
   })
 
+  it('reloads thinking segments, and old messages without them unchanged (M25)', () => {
+    const db = openMemoryDb()
+    const thread = createThread(db, { notebookId: 'default' })
+    const old = addMessage(db, thread.id, {
+      role: 'assistant',
+      content: 'Before M25.',
+      events: [{ type: 'tool_call', id: 'c', name: 'read', input: {}, at: 3 }],
+    })
+    const events = [
+      { type: 'thinking' as const, text: 'Check the book.', at: 0, durationMs: 1400 },
+      { type: 'tool_call' as const, id: 'd', name: 'read', input: {}, at: 0, startedAt: 5 },
+      { type: 'tool_result' as const, id: 'd', output: 'ok', isError: false, durationMs: 800 },
+      { type: 'done' as const, status: 'completed' as const, durationMs: 4000 },
+    ]
+    addMessage(db, thread.id, { role: 'assistant', content: 'After.', events })
+    const [first, second] = getMessages(db, thread.id)
+    expect(first).toEqual(old)
+    expect(second?.events).toEqual(events)
+    db.close()
+  })
+
   it('adds and retrieves messages with events', () => {
     const db = openMemoryDb()
     const thread = createThread(db, { notebookId: 'default' })

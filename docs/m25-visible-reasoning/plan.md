@@ -112,7 +112,7 @@ error.
 - [x] Each provider's real reasoning shape is recorded as a fixture, and the
       ones that send none are noted in `docs/design.md`.
 - [x] Claude Code, Codex and ACP providers emit `thinking` events, with tests.
-- [ ] Reasoning is stored as merged, capped segments and survives reload; old
+- [x] Reasoning is stored as merged, capped segments and survives reload; old
       messages load unchanged.
 - [ ] The live Thinking block streams and stays short on a phone; a finished
       turn shows `Thought for Ns`, collapsed, in the right place.

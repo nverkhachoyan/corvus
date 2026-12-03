@@ -37,3 +37,23 @@ describe('bufferEvent', () => {
     expect(backlog).toEqual([input('a', 1024), input('b', 0)])
   })
 })
+
+describe('bufferEvent thinking', () => {
+  const think = (t: string, durationMs?: number): TurnStreamEvent => ({
+    type: 'event',
+    event: {
+      type: 'thinking',
+      text: t,
+      at: 0,
+      ...(durationMs === undefined ? {} : { durationMs }),
+    },
+  })
+
+  it('joins a segment and its closing duration, and starts a new one after it', () => {
+    const backlog: TurnStreamEvent[] = []
+    for (const event of [think('Look '), think('it up.'), think('', 1200), think('Next.')]) {
+      bufferEvent(backlog, event)
+    }
+    expect(backlog).toEqual([think('Look it up.', 1200), think('Next.')])
+  })
+})

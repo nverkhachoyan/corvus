@@ -228,6 +228,7 @@ describe('explorer routes', () => {
       id: 'toolu_1',
       output: 'errors',
       isError: false,
+      durationMs: expect.any(Number),
     })
 
     // The turn is over: reports are no longer accepted.

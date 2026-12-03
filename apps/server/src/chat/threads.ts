@@ -56,6 +56,15 @@ function isChatEvent(value: unknown): value is ChatEvent {
       return 'model' in value && typeof value.model === 'string'
     case 'text':
       return 'text' in value && typeof value.text === 'string'
+    case 'thinking':
+      return (
+        'text' in value &&
+        typeof value.text === 'string' &&
+        (!('at' in value) || value.at === undefined || typeof value.at === 'number') &&
+        (!('durationMs' in value) ||
+          value.durationMs === undefined ||
+          typeof value.durationMs === 'number')
+      )
     case 'tool_call':
       return (
         'id' in value &&

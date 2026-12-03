@@ -179,6 +179,8 @@ describe('chat/turn', () => {
     const provider = new FakeChatProvider()
 
     provider.scriptedResponses.push(async function* () {
+      yield { type: 'thinking', text: 'Search ' }
+      yield { type: 'thinking', text: 'first.' }
       yield { type: 'text', text: 'I will search.' }
       yield {
         type: 'tool_call',
@@ -207,10 +209,36 @@ describe('chat/turn', () => {
     const asstMsg = messages[1]
     expect(asstMsg?.role).toBe('assistant')
     expect(asstMsg?.content).toBe('I will search. Found it!')
+    // Reasoning is stored for display, never counted as the answer's text.
     expect(asstMsg?.events).toEqual([
+      { type: 'thinking', text: 'Search first.', at: 0, durationMs: expect.any(Number) },
       // `at` is where the call sat in the text: after "I will search."
-      { type: 'tool_call', id: 'tc-1', name: 'search', input: { query: 'test' }, at: 14 },
-      { type: 'tool_result', id: 'tc-1', output: 'found 1 hit', isError: false },
+      {
+        type: 'tool_call',
+        id: 'tc-1',
+        name: 'search',
+        input: { query: 'test' },
+        at: 14,
+        startedAt: expect.any(Number),
+      },
+      {
+        type: 'tool_result',
+        id: 'tc-1',
+        output: 'found 1 hit',
+        isError: false,
+        durationMs: expect.any(Number),
+      },
+      { type: 'done', status: 'completed' },
+    ])
+    // The next turn's history carries the text only.
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'Again.' }
+      yield { type: 'done', status: 'completed' }
+    })
+    await runChatTurn(db, provider, thread.id, 'And again?')
+    expect(provider.calls[1]?.history).toEqual([
+      { role: 'user', content: 'Search something' },
+      { role: 'assistant', content: 'I will search. Found it!' },
     ])
     db.close()
   })

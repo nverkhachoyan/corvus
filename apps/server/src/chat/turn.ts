@@ -7,6 +7,7 @@ import { readingHeader } from '../agent/study.ts'
 import { createToolContext } from '../agent/tools.ts'
 import { getArtifact, setArtifactModel } from '../generators/index.ts'
 import type { ChatEvent, ChatHistoryMessage, ChatProvider } from '../providers/types.ts'
+import { createEventStamper, storedEvents } from './events.ts'
 import type { Message } from './threads.ts'
 import { addMessage, getMessages, getThread, updateThread } from './threads.ts'
 import { titleFromText } from './title.ts'
@@ -156,6 +157,7 @@ export async function runChatTurn(
     let status: 'completed' | 'interrupted' | 'failed' = 'completed'
     let error: string | undefined
     let reportedModel: string | undefined
+    const stamp = createEventStamper()
 
     try {
       for await (const raw of provider.turn({
@@ -169,36 +171,38 @@ export async function runChatTurn(
         mcpEnv,
         signal: opts?.signal,
       })) {
-        // Where the call sat in the answer, so an explorer renders at that point (ADR-0015).
-        const event: ChatEvent = raw.type === 'tool_call' ? { ...raw, at: text.length } : raw
-        if (
-          event.type === 'done' &&
-          event.status === 'failed' &&
-          currentResume &&
-          isSessionNotFoundError(event.error)
-        ) {
-          return {
-            text,
-            events,
-            status: 'failed',
-            error: event.error,
-            sessionNotFound: true,
-            reportedModel,
+        // Where a call or thinking sat in the answer, so it renders at that point (ADR-0015), and
+        // how long tools and thinking took (M25).
+        for (const event of stamp(raw, text.length)) {
+          if (
+            event.type === 'done' &&
+            event.status === 'failed' &&
+            currentResume &&
+            isSessionNotFoundError(event.error)
+          ) {
+            return {
+              text,
+              events,
+              status: 'failed',
+              error: event.error,
+              sessionNotFound: true,
+              reportedModel,
+            }
           }
-        }
 
-        await opts?.onEvent?.(event)
-        events.push(event)
+          await opts?.onEvent?.(event)
+          events.push(event)
 
-        if (event.type === 'text') {
-          text += event.text
-        } else if (event.type === 'session') {
-          updateThread(db, threadId, { providerSession: event.sessionId })
-        } else if (event.type === 'model') {
-          reportedModel = event.model
-        } else if (event.type === 'done') {
-          status = event.status
-          error = event.error
+          if (event.type === 'text') {
+            text += event.text
+          } else if (event.type === 'session') {
+            updateThread(db, threadId, { providerSession: event.sessionId })
+          } else if (event.type === 'model') {
+            reportedModel = event.model
+          } else if (event.type === 'done') {
+            status = event.status
+            error = event.error
+          }
         }
       }
     } catch (err) {
@@ -213,9 +217,13 @@ export async function runChatTurn(
           reportedModel,
         }
       }
-      const doneEvent: ChatEvent = { type: 'done', status: 'failed', error: errMsg }
-      await opts?.onEvent?.(doneEvent)
-      events.push(doneEvent)
+      for (const doneEvent of stamp(
+        { type: 'done', status: 'failed', error: errMsg },
+        text.length,
+      )) {
+        await opts?.onEvent?.(doneEvent)
+        events.push(doneEvent)
+      }
       return {
         text,
         events,
@@ -253,7 +261,8 @@ export async function runChatTurn(
   const artifactTitle = autoTitled ? savedArtifactTitle(result.events) : null
   if (artifactTitle) updateThread(db, threadId, { title: titleFromText(artifactTitle) })
 
-  const toolEvents = result.events.filter((e) => e.type === 'tool_call' || e.type === 'tool_result')
+  // Thinking is kept for display only: never sent back as history, never part of the text.
+  const toolEvents = storedEvents(result.events)
 
   if (result.status === 'completed') {
     const assistantMessage = addMessage(db, threadId, {

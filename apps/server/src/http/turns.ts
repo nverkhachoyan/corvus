@@ -1,4 +1,4 @@
-import type { TurnStreamEvent } from '@corvus/shared'
+import type { ChatEvent, TurnStreamEvent } from '@corvus/shared'
 
 type Listener = (event: TurnStreamEvent) => void
 
@@ -40,7 +40,7 @@ export type TurnRegistry = {
 }
 
 /**
- * Adds an event to a turn's backlog. Text streamed in small pieces is joined, and a tool call's
+ * Adds an event to a turn's backlog. Text and thinking streamed in small pieces are joined, and a tool call's
  * input progress replaces the previous one, so a client that attaches late replays the same turn
  * from a short backlog.
  */
@@ -54,6 +54,12 @@ export function bufferEvent(backlog: TurnStreamEvent[], event: TurnStreamEvent):
         type: 'event',
         event: { type: 'text', text: prev.text + next.text },
       }
+      return
+    }
+    if (next.type === 'thinking' && prev.type === 'thinking' && prev.durationMs === undefined) {
+      const joined: ChatEvent = { ...prev, text: prev.text + next.text }
+      if (next.durationMs !== undefined) joined.durationMs = next.durationMs
+      backlog[backlog.length - 1] = { type: 'event', event: joined }
       return
     }
     if (next.type === 'tool_input' && prev.type === 'tool_input' && next.id === prev.id) {
