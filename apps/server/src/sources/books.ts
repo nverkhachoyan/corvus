@@ -258,6 +258,12 @@ export async function listBookPaths(root: string): Promise<string[]> {
   return paths.sort()
 }
 
+/** The PDF a book was added from, as the byte copy in its `original/`. */
+export async function readBookPdf(root: string, pdfFile: string): Promise<Buffer> {
+  if (!SEGMENT.test(pdfFile)) throw new Error(`Invalid PDF name: ${pdfFile}`)
+  return readFile(join(resolve(root), 'original', pdfFile))
+}
+
 /**
  * One page of the PDF kept in `original/`, rendered on demand and cached under `pages/`.
  * An empty cache file is rendered again. The extractor's error (a page the PDF hasn't) throws.

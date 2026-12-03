@@ -3,8 +3,6 @@
  * background, adding a job's chapters as a book, and jobs that re-extract a chapter of a book.
  * Every write to a job or a book goes through `sources/books.ts` and `addBook`.
  */
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import {
   chapterProblems,
@@ -33,6 +31,7 @@ import {
   type ExtractorCommand,
   type IngestJob,
   pdfPageRange,
+  readBookPdf,
   readIngestJob,
   removeIngestJob,
   runJobExtraction,
@@ -359,7 +358,7 @@ export async function createReextractJob(
   }
   const range = pdfPageRange(text)
   if (!range) throw new Error(`${chapter.id} has no PDF page markers`)
-  const bytes = await readFile(join(record.rootPath, 'original', pdfFile))
+  const bytes = await readBookPdf(record.rootPath, pdfFile)
   const job = await createIngestJob({
     dataDir: input.dataDir,
     name: pdfFile,
