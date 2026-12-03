@@ -7,12 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": [
-      "**",
-      "!**/routeTree.gen.ts",
-      "!.github/ISSUE_TEMPLATE/*.md",
-      "!.agents/skills/**/*.md"
-    ]
+    "includes": ["**", "!**/routeTree.gen.ts", "!.github/ISSUE_TEMPLATE/*.md", "!.agents/skills"]
   },
   "formatter": {
     "indentStyle": "space",
