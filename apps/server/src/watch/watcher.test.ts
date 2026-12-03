@@ -1,22 +1,15 @@
-import { mkdir, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, rm, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import { tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createFolderSource } from '../sources/index.ts'
 import { openMemoryDb } from '../store/index.ts'
 import type { WatchEvent, Watcher } from './watcher.ts'
 import { watchSource } from './watcher.ts'
 
-const tempDirs: string[] = []
 const openDbs: DatabaseSync[] = []
 const activeWatchers: Watcher[] = []
-
-async function makeTempDir(prefix: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
 
 function makeDb(): DatabaseSync {
   const db = openMemoryDb()
@@ -76,17 +69,11 @@ afterEach(async () => {
   while (openDbs.length > 0) {
     openDbs.pop()?.close()
   }
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      await rm(dir, { recursive: true, force: true })
-    }
-  }
 })
 
 describe('watchSource', () => {
   it('emits ready with stats for pre-existing files', async () => {
-    const dir = await makeTempDir('corvus-watch-ready-')
+    const dir = await tempDir('corvus-watch-ready-')
     await writeFile(join(dir, 'one.md'), '# One\nInitial content.\n')
     await writeFile(join(dir, 'two.md'), '# Two\nMore content.\n')
 
@@ -111,7 +98,7 @@ describe('watchSource', () => {
   })
 
   it('indexes newly created files, updates on edit, and removes on delete', async () => {
-    const dir = await makeTempDir('corvus-watch-crud-')
+    const dir = await tempDir('corvus-watch-crud-')
     const db = makeDb()
     registerSourceRow(db, 'notes', dir)
     const source = createFolderSource('notes', dir)
@@ -153,7 +140,7 @@ describe('watchSource', () => {
   })
 
   it('never indexes files inside ignored dirs or node_modules', async () => {
-    const dir = await makeTempDir('corvus-watch-ignore-')
+    const dir = await tempDir('corvus-watch-ignore-')
     await mkdir(join(dir, 'drafts'), { recursive: true })
     await mkdir(join(dir, 'node_modules', 'pkg'), { recursive: true })
     await writeFile(join(dir, 'drafts', 'pre.md'), '# Draft\nShould be ignored.\n')
@@ -190,7 +177,7 @@ describe('watchSource', () => {
   })
 
   it('removes chunks for all files inside a deleted directory', async () => {
-    const dir = await makeTempDir('corvus-watch-unlinkdir-')
+    const dir = await tempDir('corvus-watch-unlinkdir-')
     await mkdir(join(dir, 'chapter1', 'nested'), { recursive: true })
     await writeFile(join(dir, 'chapter1', 'a.md'), '# A\nFirst file.\n')
     await writeFile(join(dir, 'chapter1', 'nested', 'b.md'), '# B\nSecond file.\n')
@@ -220,7 +207,7 @@ describe('watchSource', () => {
   })
 
   it('stops further indexing after close()', async () => {
-    const dir = await makeTempDir('corvus-watch-close-')
+    const dir = await tempDir('corvus-watch-close-')
     await writeFile(join(dir, 'initial.md'), '# Initial\nHello.\n')
 
     const db = makeDb()

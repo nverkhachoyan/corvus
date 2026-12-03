@@ -1,10 +1,7 @@
-import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import type {
   ApiError,
   ArtifactDto,
@@ -24,7 +21,8 @@ import type {
   ThreadDto,
   TurnStreamEvent,
 } from '@corvus/shared'
-import { afterEach, describe, expect, it } from 'vitest'
+import { commitAll, git, tempDir } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import { saveEdits } from '../book-flags.ts'
 import { addBook, buildBook } from '../books.ts'
 import { addMessage, createThread, getMessages, getThread } from '../chat/threads.ts'
@@ -37,35 +35,6 @@ import { openMemoryDb } from '../store/index.ts'
 import type { Watcher } from '../watch/index.ts'
 import { createApp } from './app.ts'
 import { runServe } from './serve.ts'
-
-const execFileAsync = promisify(execFile)
-const tempDirs: string[] = []
-
-async function makeTempDir(prefix: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
-
-async function git(cwd: string, ...args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
-  return stdout
-}
-
-async function commitAll(cwd: string, message: string): Promise<string> {
-  await git(cwd, 'add', '-A')
-  await git(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-m', message)
-  return (await git(cwd, 'rev-parse', 'HEAD')).trim()
-}
-
-afterEach(async () => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      await rm(dir, { recursive: true, force: true })
-    }
-  }
-})
 
 class FakeChatProvider implements ChatProvider {
   readonly id = 'fake-provider'
@@ -133,13 +102,13 @@ function statusWithHost(baseUrl: string, host: string): Promise<number> {
 describe('HTTP API (app.ts)', () => {
   it('returns status shape with files/chunks counts, git branch/head, watching flag', async () => {
     const db = openMemoryDb()
-    const gitDir = await makeTempDir('corvus-test-git-')
+    const gitDir = await tempDir('corvus-test-git-')
     await git(gitDir, 'init')
     await git(gitDir, 'checkout', '-b', 'feature-status')
     await writeFile(join(gitDir, 'hello.c'), 'int main() { return 0; }\n')
     const headSha = await commitAll(gitDir, 'initial commit')
 
-    const folderDir = await makeTempDir('corvus-test-folder-')
+    const folderDir = await tempDir('corvus-test-folder-')
     await writeFile(join(folderDir, 'notes.md'), '# Notes\nSome content\n')
 
     const gitSource = await addSource(db, {
@@ -270,7 +239,7 @@ describe('HTTP API (app.ts)', () => {
 
   it('uploads a Markdown file as a file source, serves it, and deletes its copy on remove', async () => {
     const db = openMemoryDb()
-    const dataDir = await makeTempDir('corvus-uploads-')
+    const dataDir = await tempDir('corvus-uploads-')
     const uploadsDir = join(dataDir, 'uploads')
     const startedWatchers: string[] = []
     const app = createApp({
@@ -327,7 +296,7 @@ describe('HTTP API (app.ts)', () => {
 
   it('serves a book with its chapters, lists it as a source and deletes its folder on remove', async () => {
     const db = openMemoryDb()
-    const dataDir = await makeTempDir('corvus-books-')
+    const dataDir = await tempDir('corvus-books-')
     const booksDir = join(dataDir, 'books')
     const text =
       '# Chapter 6: Files\n\nIntro.\n\n## Disks\n\nPlatters.\n\n## Structure\n\nGroups.\n'
@@ -401,7 +370,7 @@ describe('HTTP API (app.ts)', () => {
 
   it('lists the flags of a book, serves their page images, accepts one and fixes a block', async () => {
     const db = openMemoryDb()
-    const dataDir = await makeTempDir('corvus-flags-')
+    const dataDir = await tempDir('corvus-flags-')
     const booksDir = join(dataDir, 'books')
     const folder = join(dataDir, 'job')
     await mkdir(join(folder, 'chapters'), { recursive: true })
@@ -501,8 +470,8 @@ describe('HTTP API (app.ts)', () => {
 
   it('handles add source (validation error, success indexes and calls startWatcher), delete, and reindex', async () => {
     const db = openMemoryDb()
-    const tempDir = await makeTempDir('corvus-add-src-')
-    await writeFile(join(tempDir, 'file.txt'), 'hello\n')
+    const srcDir = await tempDir('corvus-add-src-')
+    await writeFile(join(srcDir, 'file.txt'), 'hello\n')
 
     const startedWatchers: string[] = []
     const watchers = new Map<string, Watcher>()
@@ -528,7 +497,7 @@ describe('HTTP API (app.ts)', () => {
     const badRes = await app.request('/api/notebooks/default/sources', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: 'INVALID_ID!', path: tempDir }),
+      body: JSON.stringify({ id: 'INVALID_ID!', path: srcDir }),
     })
     expect(badRes.status).toBe(400)
 
@@ -559,7 +528,7 @@ describe('HTTP API (app.ts)', () => {
     )
 
     // A file is not a source, and nothing is left registered
-    const otherDir = await makeTempDir('corvus-add-file-')
+    const otherDir = await tempDir('corvus-add-file-')
     await writeFile(join(otherDir, 'note.md'), '# Note\n')
     const fileRes = await post({ id: 'a-file', path: join(otherDir, 'note.md') })
     expect(fileRes.status).toBe(400)
@@ -570,7 +539,7 @@ describe('HTTP API (app.ts)', () => {
     const addRes = await app.request('/api/notebooks/default/sources', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: 'my-src', path: tempDir, kind: 'folder' }),
+      body: JSON.stringify({ id: 'my-src', path: srcDir, kind: 'folder' }),
     })
     expect(addRes.status).toBe(201)
     const created = (await addRes.json()) as SourceDto
@@ -601,14 +570,14 @@ describe('HTTP API (app.ts)', () => {
 
   it('reads files with and without range, and rejects .. ref with 400 without leaking absolute paths', async () => {
     const db = openMemoryDb()
-    const tempDir = await makeTempDir('corvus-files-')
-    await writeFile(join(tempDir, 'sample.txt'), 'line1\nline2\nline3\nline4\nline5\n')
+    const srcDir = await tempDir('corvus-files-')
+    await writeFile(join(srcDir, 'sample.txt'), 'line1\nline2\nline3\nline4\nline5\n')
 
     await addSource(db, {
       notebookId: 'default',
       id: 'test-src',
       kind: 'folder',
-      rootPath: tempDir,
+      rootPath: srcDir,
     })
     const app = createApp({
       db,
@@ -642,7 +611,7 @@ describe('HTTP API (app.ts)', () => {
     const dotDotRes = await app.request('/api/files?ref=test-src:../outside.txt')
     expect(dotDotRes.status).toBe(400)
     const errBody = await dotDotRes.text()
-    expect(errBody).not.toContain(tempDir)
+    expect(errBody).not.toContain(srcDir)
     expect(errBody).not.toContain('/home')
     expect(errBody).not.toContain('/tmp')
 
@@ -659,12 +628,12 @@ describe('HTTP API (app.ts)', () => {
 
   it('lists immediate children at source root or subdirectory', async () => {
     const db = openMemoryDb()
-    const tempDir = await makeTempDir('corvus-list-')
-    await mkdir(join(tempDir, 'sub'), { recursive: true })
-    await writeFile(join(tempDir, 'root.txt'), 'root file\n')
-    await writeFile(join(tempDir, 'sub', 'nested.txt'), 'nested file\n')
+    const srcDir = await tempDir('corvus-list-')
+    await mkdir(join(srcDir, 'sub'), { recursive: true })
+    await writeFile(join(srcDir, 'root.txt'), 'root file\n')
+    await writeFile(join(srcDir, 'sub', 'nested.txt'), 'nested file\n')
 
-    await addSource(db, { notebookId: 'default', id: 'src', kind: 'folder', rootPath: tempDir })
+    await addSource(db, { notebookId: 'default', id: 'src', kind: 'folder', rootPath: srcDir })
     const app = createApp({
       db,
       providers: [],
@@ -699,9 +668,9 @@ describe('HTTP API (app.ts)', () => {
 
   it('searches indexed sources with optional filters', async () => {
     const db = openMemoryDb()
-    const tempDir = await makeTempDir('corvus-search-')
+    const srcDir = await tempDir('corvus-search-')
     await writeFile(
-      join(tempDir, 'doc.md'),
+      join(srcDir, 'doc.md'),
       '# Search Testing\nThis is a unique keyword zebra999.\n',
     )
 
@@ -709,7 +678,7 @@ describe('HTTP API (app.ts)', () => {
       notebookId: 'default',
       id: 'search-src',
       kind: 'folder',
-      rootPath: tempDir,
+      rootPath: srcDir,
     })
     await indexSource(db, src)
 
@@ -1181,7 +1150,7 @@ describe('HTTP API (app.ts)', () => {
 
   it('serves static files and falls back to index.html with webDist configured', async () => {
     const db = openMemoryDb()
-    const webDist = await makeTempDir('corvus-web-dist-')
+    const webDist = await tempDir('corvus-web-dist-')
     await writeFile(join(webDist, 'index.html'), '<html><body>SPA App</body></html>')
     await writeFile(join(webDist, 'app.js'), 'console.log("app");')
 
@@ -1213,7 +1182,7 @@ describe('HTTP API (app.ts)', () => {
 
   it('runs runServe on port 0 and cleanly shuts down on abort', async () => {
     const db = openMemoryDb()
-    const dataDir = await makeTempDir('corvus-serve-datadir-')
+    const dataDir = await tempDir('corvus-serve-datadir-')
     const abort = new AbortController()
     const logs: string[] = []
 
@@ -1262,7 +1231,7 @@ describe('HTTP API (app.ts)', () => {
 
   it('lists, shows, scores and deletes artifacts', async () => {
     const db = openMemoryDb()
-    const folderDir = await makeTempDir('corvus-test-artifacts-')
+    const folderDir = await tempDir('corvus-test-artifacts-')
     await writeFile(join(folderDir, 'fs.md'), '# Inodes\n\nNames live in directories.\n')
     await addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: folderDir })
     const saved = await saveGenerated(
@@ -1442,7 +1411,7 @@ describe('HTTP API (app.ts)', () => {
 
   it('reports live provenance staleness on artifacts list and detail', async () => {
     const db = openMemoryDb()
-    const dir = await makeTempDir('corvus-test-stale-')
+    const dir = await tempDir('corvus-test-stale-')
     const filePath = join(dir, 'notes.md')
     await writeFile(filePath, '# Chapter 6\n\nInodes and extents.\n')
     await addSource(db, { notebookId: 'default', id: 'study', kind: 'folder', rootPath: dir })
@@ -1642,7 +1611,7 @@ describe('HTTP API (app.ts)', () => {
 
   it('lists, creates, renames and deletes notebooks, and scopes nested lists to one', async () => {
     const db = openMemoryDb()
-    const folderDir = await makeTempDir('corvus-test-nb-')
+    const folderDir = await tempDir('corvus-test-nb-')
     await writeFile(join(folderDir, 'a.md'), '# A\nAbout inodes.\n')
     const app = createApp({
       db,
@@ -1713,7 +1682,7 @@ describe('HTTP API (app.ts)', () => {
 describe('GET /api/files and ignore rules', () => {
   it('answers 404 for a gitignored file or .git internals, and serves tracked files', async () => {
     const db = openMemoryDb()
-    const repo = await makeTempDir('corvus-test-files-ignored-')
+    const repo = await tempDir('corvus-test-files-ignored-')
     await git(repo, 'init')
     await writeFile(join(repo, '.gitignore'), '.env\n')
     await writeFile(join(repo, 'main.c'), 'int main(void) { return 0; }\n')

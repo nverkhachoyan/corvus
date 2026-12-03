@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { BookDto } from '@corvus/shared'
 import type { IngestAddResult, IngestJobDto } from '@corvus/shared/ingest'
+import { tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { FAKE_EXTRACTOR } from '../ingest.fixtures.ts'
 import { createIngestRunner } from '../ingest.ts'
@@ -16,8 +16,7 @@ afterEach(async () => {
 })
 
 async function setup() {
-  const root = await mkdtemp(join(tmpdir(), 'corvus-ingest-http-'))
-  dirs.push(root)
+  const root = await tempDir('corvus-ingest-http-')
   const script = join(root, 'fake-extract.cjs')
   await writeFile(script, FAKE_EXTRACTOR)
   const dataDir = join(root, 'data')

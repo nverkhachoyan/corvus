@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { tempDir } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import { addAsides, listAsides, parseAsideFile } from './asides.ts'
 import {
   listBookFlags,
@@ -35,17 +35,6 @@ import {
 import { search } from './index/index.ts'
 import { deleteSource, getSource, loadSource } from './registry.ts'
 import { openMemoryDb } from './store/index.ts'
-
-const dirs: string[] = []
-async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'corvus-book-'))
-  dirs.push(dir)
-  return dir
-}
-
-afterEach(async () => {
-  await Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true })))
-})
 
 /** A small chapter laid out like the study repo's transcriptions. */
 const CHAPTER = [
@@ -253,7 +242,7 @@ describe('markBlocks and stripMarkers', () => {
 })
 
 async function transcriptionFolder(chapter = CHAPTER): Promise<string> {
-  const folder = await tempDir()
+  const folder = await tempDir('corvus-book-')
   await mkdir(join(folder, 'chapters'))
   await mkdir(join(folder, 'assets', 'ch06'), { recursive: true })
   await writeFile(join(folder, 'chapters', '06-filesystems.md'), chapter)
@@ -297,7 +286,7 @@ describe('addBook', () => {
   it('writes, registers and indexes a book, and removing it deletes its folder', async () => {
     const db = openMemoryDb()
     const folder = await transcriptionFolder()
-    const booksDir = join(await tempDir(), 'books')
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
     const result = await addBook(db, {
       id: 'sysprog-book',
       notebookId: 'default',
@@ -350,7 +339,7 @@ describe('addBook', () => {
   it('needs a title, a two-digit chapter and a chapter that exists', async () => {
     const db = openMemoryDb()
     const folder = await transcriptionFolder()
-    const booksDir = join(await tempDir(), 'books')
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
     const base = { id: 'b', notebookId: 'default', folder, booksDir }
     await expect(addBook(db, { ...base, chapter: '06' })).rejects.toThrow(/--title/)
     await expect(addBook(db, { ...base, chapter: '6', title: 't', author: 'a' })).rejects.toThrow(
@@ -367,10 +356,10 @@ describe('addBook for a chapter with no sections', () => {
   it('writes one section titled by the chapter, heading at its first block', async () => {
     const db = openMemoryDb()
     const novel = '# Chapter I\n\nOne morning, Gregor woke.\n\nHe lay on his back.\n'
-    const folder = await tempDir()
+    const folder = await tempDir('corvus-book-')
     await mkdir(join(folder, 'chapters'))
     await writeFile(join(folder, 'chapters', '01-chapter-i.md'), novel)
-    const booksDir = join(await tempDir(), 'books')
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
     const base = { id: 'kafka', notebookId: 'default', folder, chapter: '01', booksDir }
     await addBook(db, { ...base, title: 'The Metamorphosis', author: 'Franz Kafka' })
     const meta = await readFile(join(booksDir, 'kafka', 'book.yaml'), 'utf8')
@@ -411,7 +400,7 @@ describe('addBook --replace', () => {
   async function addTwice(second: string) {
     const db = openMemoryDb()
     const folder = await transcriptionFolder()
-    const booksDir = join(await tempDir(), 'books')
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
     const base = { id: 'bk', notebookId: 'default', folder, chapter: '06', booksDir }
     await addBook(db, { ...base, title: 'Book', author: 'Author' })
     const before = await bookBlocks(await loadSource(db, 'bk'))
@@ -459,7 +448,7 @@ describe('addBook --replace', () => {
   it('marks asides stale only where their passage changed', async () => {
     const db = openMemoryDb()
     const folder = await transcriptionFolder()
-    const booksDir = join(await tempDir(), 'books')
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
     const base = { id: 'bk', notebookId: 'default', folder, chapter: '06', booksDir }
     await addBook(db, { ...base, title: 'Book', author: 'Author' })
     const blocks = [...(await bookBlocks(await loadSource(db, 'bk'))).values()]
@@ -496,7 +485,7 @@ describe('addBook --replace', () => {
       join(folder, 'chapters', '07-dirs.md'),
       '# Chapter 7: Dirs\n\n## Trees\n\nRoots.\n',
     )
-    const booksDir = join(await tempDir(), 'books')
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
     const base = { id: 'bk', notebookId: 'default', folder, booksDir }
     await addBook(db, { ...base, chapter: '06', title: 'Book', author: 'Author' })
     const kept = join(booksDir, 'bk', 'ch06', '01-disks.md')
@@ -516,7 +505,7 @@ describe('addBook --replace', () => {
   it('allows an empty author', async () => {
     const db = openMemoryDb()
     const folder = await transcriptionFolder()
-    const booksDir = join(await tempDir(), 'books')
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
     await addBook(db, {
       id: 'bk',
       notebookId: 'default',
@@ -538,7 +527,7 @@ describe('addBookChapters', () => {
       join(folder, 'chapters', '07-dirs.md'),
       '# Chapter 7: Dirs\n\n## Trees\n\nRoots.\n',
     )
-    const booksDir = join(await tempDir(), 'books')
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
     const result = await addBookChapters(db, {
       id: 'bk',
       notebookId: 'default',
@@ -583,7 +572,7 @@ describe('addBook from a PDF extraction', () => {
 
   it('keeps the PDF and its flags, each on its block, with the page image in the book', async () => {
     const db = openMemoryDb()
-    const booksDir = join(await tempDir(), 'books')
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
     const { folder, pdf } = await job([
       flag({}),
       flag({ id: 'f2', kind: 'no-text', block: '', line: null, reason: 'no text layer' }),
@@ -622,7 +611,7 @@ describe('addBook from a PDF extraction', () => {
 
   it('keeps a flag settled through --replace while its block is unchanged', async () => {
     const db = openMemoryDb()
-    const booksDir = join(await tempDir(), 'books')
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
     const { folder, pdf } = await job([flag({}), flag({ id: 'f2', kind: 'table', line: 13 })])
     const base = { id: 'bk', notebookId: 'default', folder, chapter: '06', booksDir, pdf }
     await addBook(db, { ...base, title: 'Book', author: 'Author' })
@@ -661,7 +650,7 @@ describe('agent edits in addBook', () => {
   async function setup() {
     const db = openMemoryDb()
     const folder = await transcriptionFolder(splicePages(extracted, [edit]).text)
-    const booksDir = join(await tempDir(), 'books')
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
     const base = { id: 'bk', notebookId: 'default', folder, chapter: '06', booksDir }
     const refused = { ...edit, pdfPage: 4, status: 'refused' as const, reason: 'words changed' }
     await addBook(db, { ...base, title: 'Book', author: 'Author', edits: [edit, refused] })
@@ -773,7 +762,7 @@ describe('overrideBlock', () => {
       },
     ]
     await writeFile(join(folder, 'flags.json'), JSON.stringify({ version: 1, flags }))
-    const booksDir = join(await tempDir(), 'books')
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
     const base = { id: 'bk', notebookId: 'default', folder, chapter: '06', booksDir }
     await addBook(db, { ...base, title: 'Book', author: 'Author' })
     const platter = [...(await bookBlocks(await loadSource(db, 'bk'))).values()].find(

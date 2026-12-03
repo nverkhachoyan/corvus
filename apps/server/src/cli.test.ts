@@ -1,28 +1,12 @@
-import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
-import { afterEach, describe, expect, it } from 'vitest'
+import { git, tempDir } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import { createThread } from './chat/threads.ts'
 import { type CliIo, runCli } from './cli.ts'
 import type { ChatEvent, ChatProvider, Detection, TurnInput } from './providers/types.ts'
 import { getSource } from './registry.ts'
 import { openMemoryDb } from './store/index.ts'
-
-const execFileAsync = promisify(execFile)
-const tempDirs: string[] = []
-
-async function makeTempDir(prefix: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
-
-async function git(cwd: string, ...args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
-  return stdout
-}
 
 function createIo(): { io: CliIo; out: string[]; err: string[] } {
   const out: string[] = []
@@ -33,15 +17,6 @@ function createIo(): { io: CliIo; out: string[]; err: string[] } {
   }
   return { io, out, err }
 }
-
-afterEach(async () => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      await rm(dir, { recursive: true, force: true })
-    }
-  }
-})
 
 describe('cli', () => {
   it('exits with 2 and prints usage for no args and unknown command', async () => {
@@ -67,7 +42,7 @@ describe('cli', () => {
     const db = openMemoryDb()
 
     // 1. Folder auto-detection
-    const folderDir = await makeTempDir('corvus-cli-folder-')
+    const folderDir = await tempDir('corvus-cli-folder-')
     await writeFile(join(folderDir, 'notes.md'), '# Notes\n')
     const addFolderIo = createIo()
     const addFolderCode = await runCli(['source', 'add', 'fsrc', folderDir], db, addFolderIo.io)
@@ -75,7 +50,7 @@ describe('cli', () => {
     expect(getSource(db, 'fsrc')?.kind).toBe('folder')
 
     // 2. Git auto-detection
-    const gitDir = await makeTempDir('corvus-cli-git-')
+    const gitDir = await tempDir('corvus-cli-git-')
     await git(gitDir, 'init')
     await writeFile(join(gitDir, 'main.c'), 'int main() { return 0; }\n')
     await git(gitDir, 'add', '-A')
@@ -102,7 +77,7 @@ describe('cli', () => {
 
   it('parses --role rules and rejects invalid roles with exit 2', async () => {
     const db = openMemoryDb()
-    const folderDir = await makeTempDir('corvus-cli-roles-')
+    const folderDir = await tempDir('corvus-cli-roles-')
     await writeFile(join(folderDir, 'a.md'), '# A\n')
 
     // Bad role
@@ -150,7 +125,7 @@ describe('cli', () => {
 
   it('indexes sources and prints stats', async () => {
     const db = openMemoryDb()
-    const folderDir = await makeTempDir('corvus-cli-index-')
+    const folderDir = await tempDir('corvus-cli-index-')
     await writeFile(join(folderDir, 'a.md'), '# Title A\nSome content here.\n')
     await writeFile(join(folderDir, 'b.md'), '# Title B\nMore content here.\n')
 
@@ -170,7 +145,7 @@ describe('cli', () => {
 
   it('searches indexed sources, finds terms, and prints formatted hits', async () => {
     const db = openMemoryDb()
-    const folderDir = await makeTempDir('corvus-cli-search-')
+    const folderDir = await tempDir('corvus-cli-search-')
     await writeFile(
       join(folderDir, 'sample.md'),
       '# Kernel Architecture\nVirtual memory management details.\n',
@@ -196,7 +171,7 @@ describe('cli', () => {
 
   it('reads content with/without range, uses correct line numbers, and caps at 400 lines', async () => {
     const db = openMemoryDb()
-    const folderDir = await makeTempDir('corvus-cli-read-')
+    const folderDir = await tempDir('corvus-cli-read-')
 
     // Short file: 5 lines
     const shortContent = 'line one\nline two\nline three\nline four\nline five\n'
@@ -250,7 +225,7 @@ describe('cli', () => {
 
   it('lists git changes with commits and uncommitted files', async () => {
     const db = openMemoryDb()
-    const gitDir = await makeTempDir('corvus-cli-changes-')
+    const gitDir = await tempDir('corvus-cli-changes-')
     await git(gitDir, 'init')
 
     await writeFile(join(gitDir, 'file.txt'), 'hello\n')
@@ -276,7 +251,7 @@ describe('cli', () => {
 
   it('fails with exit 1 when changes is called on a folder source', async () => {
     const db = openMemoryDb()
-    const folderDir = await makeTempDir('corvus-cli-folder-changes-')
+    const folderDir = await tempDir('corvus-cli-folder-changes-')
     await writeFile(join(folderDir, 'a.txt'), 'hello\n')
 
     await runCli(['source', 'add', 'f-changes', folderDir], db, createIo().io)
@@ -299,7 +274,7 @@ describe('watch', () => {
 
   it('indexes a new file live and stops on abort', async () => {
     const db = openMemoryDb()
-    const dir = await makeTempDir('corvus-cli-watch-')
+    const dir = await tempDir('corvus-cli-watch-')
     await writeFile(join(dir, 'a.md'), '# A\n\nfirst file\n')
     const { io, out, err } = createIo()
     expect(await runCli(['source', 'add', 'notes', dir], db, io)).toBe(0)
@@ -617,7 +592,7 @@ describe('providers and eval', () => {
 
   it('runs an eval set, prints verdicts and writes a report', async () => {
     const db = openMemoryDb()
-    const dir = await makeTempDir('corvus-cli-eval-')
+    const dir = await tempDir('corvus-cli-eval-')
     const setPath = join(dir, 'set.yaml')
     const reportPath = join(dir, 'report.md')
     await writeFile(
@@ -689,7 +664,7 @@ describe('providers and eval', () => {
 
     expect((await run('notebook', 'rename', 'default', 'Systems')).code).toBe(0)
     expect((await run('notebook', 'remove', 'operating-systems')).code).toBe(1)
-    const dataDir = await makeTempDir('corvus-cli-nb-')
+    const dataDir = await tempDir('corvus-cli-nb-')
     const { io } = createIo()
     expect(
       await runCli(['notebook', 'remove', 'operating-systems', '--yes'], db, { ...io, dataDir }),
@@ -699,7 +674,7 @@ describe('providers and eval', () => {
 
   it('extracts a PDF into a job, adds a chapter from it and lists its flags', async () => {
     const db = openMemoryDb()
-    const dir = await makeTempDir('corvus-cli-pdf-')
+    const dir = await tempDir('corvus-cli-pdf-')
     const dataDir = join(dir, 'data')
     // Stands in for the Python extractor (CORVUS_PDF_EXTRACT): one chapter, one flag.
     const fake = join(dir, 'fake-extract')

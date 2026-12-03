@@ -1,5 +1,6 @@
 import type { ExplorerDto } from '@corvus/shared'
 import { KIT_VERSION, MAX_FRAME_HEIGHT } from '@corvus/shared/kit'
+import { sleep, waitFor } from '@corvus/testing/web'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cdp, page, server, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
@@ -106,16 +107,6 @@ function setup(html: string, kitVersion = KIT_VERSION): FakeApi {
     ],
   })
 }
-
-async function waitFor(check: () => boolean, ms = 10_000) {
-  const deadline = Date.now() + ms
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error('timed out')
-    await new Promise((r) => setTimeout(r, 50))
-  }
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 function chatScroller(): HTMLElement {
   const el = document.querySelector<HTMLElement>('.chat-scroll')

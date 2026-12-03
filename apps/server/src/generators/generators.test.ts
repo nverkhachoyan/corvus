@@ -1,7 +1,7 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { QuizQuestion } from '@corvus/shared'
+import { tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createThread, deleteThread } from '../chat/threads.ts'
 import { addSource, loadSource } from '../registry.ts'
@@ -27,8 +27,7 @@ afterEach(async () => {
 
 async function setup() {
   const db = openMemoryDb()
-  const dir = await mkdtemp(join(tmpdir(), 'corvus-gen-'))
-  tempDirs.push(dir)
+  const dir = await tempDir('corvus-gen-')
   await writeFile(join(dir, 'inode.md'), '# Inodes\n\nAn inode stores metadata.\nNot the name.\n')
   await writeFile(join(dir, 'stat.c'), 'int main(void) {\n  return 0;\n}\n')
   await addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: dir })

@@ -1,9 +1,9 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ExplorerDto } from '@corvus/shared'
 import { KIT_VERSION } from '@corvus/shared/kit'
-import { afterEach, describe, expect, it } from 'vitest'
+import { tempDir } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import { corvusTools, createToolContext } from './agent/tools.ts'
 import { createThread, getMessages } from './chat/threads.ts'
 import {
@@ -313,16 +313,10 @@ describe('explorer routes', () => {
   })
 })
 
-const tempDirs: string[] = []
-afterEach(async () => {
-  for (const dir of tempDirs.splice(0)) await rm(dir, { recursive: true, force: true })
-})
-
 /** A thread in a notebook with one folder source, `notes`, holding disks.md (4 lines). */
 async function setupWithSource() {
   const { db, thread } = setup()
-  const dir = await mkdtemp(join(tmpdir(), 'corvus-explorers-'))
-  tempDirs.push(dir)
+  const dir = await tempDir('corvus-explorers-')
   await writeFile(
     join(dir, 'disks.md'),
     '# Disks\n\nSeek time is the arm moving.\nThen rotation.\n',

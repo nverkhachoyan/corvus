@@ -1,18 +1,13 @@
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { chmod, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { tempDir } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import {
   cachedModels,
   parseControlResponse,
   probeClaudeModels,
   toModelOptions,
 } from './claude-models.ts'
-
-const dirs: string[] = []
-afterEach(async () => {
-  for (const d of dirs.splice(0)) await rm(d, { recursive: true, force: true })
-})
 
 const MODELS = [
   {
@@ -49,8 +44,7 @@ async function fakeClaude(
   behavior: 'reply' | 'silent' | 'fail',
   fastModeDisabledReason?: string | null,
 ): Promise<{ bin: string; log: string }> {
-  const dir = await mkdtemp(join(tmpdir(), 'corvus-fake-claude-'))
-  dirs.push(dir)
+  const dir = await tempDir('corvus-fake-claude-')
   const log = join(dir, 'starts.log')
   const bin = join(dir, 'claude')
   const reply = {
@@ -90,8 +84,7 @@ setInterval(() => {}, 1000)
 describe('probeClaudeModels', () => {
   it('reads models from the handshake and never exposes the account', async () => {
     const { bin } = await fakeClaude('reply')
-    const workDir = await mkdtemp(join(tmpdir(), 'corvus-probe-'))
-    dirs.push(workDir)
+    const workDir = await tempDir('corvus-probe-')
     const result = await probeClaudeModels({ bin, workDir })
     expect(result?.models.map((m) => m.value)).toEqual([
       'default',
@@ -108,15 +101,13 @@ describe('probeClaudeModels', () => {
 
   it('reads fast_mode_disabled_reason from the handshake', async () => {
     const { bin } = await fakeClaude('reply', 'not_first_party')
-    const workDir = await mkdtemp(join(tmpdir(), 'corvus-probe-'))
-    dirs.push(workDir)
+    const workDir = await tempDir('corvus-probe-')
     const result = await probeClaudeModels({ bin, workDir })
     expect(result?.fastModeReason).toBe('not_first_party')
   })
 
   it('returns null on timeout or exit', async () => {
-    const workDir = await mkdtemp(join(tmpdir(), 'corvus-probe-'))
-    dirs.push(workDir)
+    const workDir = await tempDir('corvus-probe-')
     const silent = await fakeClaude('silent')
     expect(await probeClaudeModels({ bin: silent.bin, workDir, timeoutMs: 300 })).toBeNull()
     const failing = await fakeClaude('fail')
@@ -242,8 +233,7 @@ describe('cachedModels', () => {
 
   it('starts the real fake CLI only once across calls', async () => {
     const { bin, log } = await fakeClaude('reply')
-    const workDir = await mkdtemp(join(tmpdir(), 'corvus-probe-'))
-    dirs.push(workDir)
+    const workDir = await tempDir('corvus-probe-')
     const { listModels, fastModeUnavailable } = cachedModels(
       () => probeClaudeModels({ bin, workDir }),
       [],

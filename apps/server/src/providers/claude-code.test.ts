@@ -1,27 +1,12 @@
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { chmod, readFile, writeFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { collect, tempDir, writeFakeCli } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import { createClaudeCodeProvider, createStreamState, parseNdjsonLine } from './claude-code.ts'
 import { defaultMcpLaunch, listProviders, pickProvider } from './registry.ts'
 import type { ChatEvent, ChatProvider, Detection, McpLaunch } from './types.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-const tempDirs: string[] = []
-
-async function makeTempDir(prefix: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
-
-async function writeFakeCli(dir: string, name: string, scriptBody: string): Promise<string> {
-  const scriptPath = join(dir, name)
-  await writeFile(scriptPath, `#!/usr/bin/env node\n${scriptBody}`, 'utf8')
-  await chmod(scriptPath, 0o755)
-  return scriptPath
-}
 
 function isProcessAlive(pid: number): boolean {
   try {
@@ -54,32 +39,15 @@ async function readArgv(filePath: string): Promise<string[]> {
   return parsed
 }
 
-async function collectEvents(iter: AsyncIterable<ChatEvent>): Promise<ChatEvent[]> {
-  const events: ChatEvent[] = []
-  for await (const event of iter) {
-    events.push(event)
-  }
-  return events
-}
-
 const TEST_MCP: McpLaunch = {
   command: '/usr/bin/node',
   args: ['/abs/corvus/apps/server/src/cli.ts', 'mcp'],
   env: { CORVUS_DATA_DIR: '/abs/corvus/data' },
 }
 
-afterEach(async () => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      await rm(dir, { recursive: true, force: true })
-    }
-  }
-})
-
 describe('createClaudeCodeProvider', () => {
   it('passes required flags, avoids forbidden flags, strips mcp prefix, handles chunked NDJSON, and completes', async () => {
-    const dir = await makeTempDir('corvus-claude-ok-')
+    const dir = await tempDir('corvus-claude-ok-')
     const workDir = join(dir, 'nested', 'scratch')
     const argvFile = join(dir, 'argv.json')
     const cwdFile = join(dir, 'cwd.txt')
@@ -197,7 +165,7 @@ setTimeout(() => {
       detail: '2.1.332 (Claude Code)',
     })
 
-    const events = await collectEvents(
+    const events = await collect(
       provider.turn({
         prompt: 'Explain page tables',
         system: 'You are Corvus.',
@@ -272,7 +240,7 @@ setTimeout(() => {
   })
 
   it('omits --model when model is default or undefined', async () => {
-    const dir = await makeTempDir('corvus-claude-nomodel-')
+    const dir = await tempDir('corvus-claude-nomodel-')
     const argvFile = join(dir, 'argv.json')
 
     const fakeBin = await writeFakeCli(
@@ -295,7 +263,7 @@ process.stdout.write(JSON.stringify({
     const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
 
     // Test with undefined model
-    await collectEvents(
+    await collect(
       provider.turn({
         prompt: 'No model',
         system: 'System',
@@ -306,7 +274,7 @@ process.stdout.write(JSON.stringify({
     expect(recordedArgv).not.toContain('--model')
 
     // Test with 'default' model
-    await collectEvents(
+    await collect(
       provider.turn({
         prompt: 'Default model',
         system: 'System',
@@ -319,7 +287,7 @@ process.stdout.write(JSON.stringify({
   })
 
   it('passes --effort and --fast-mode when set and omits them when absent or default', async () => {
-    const dir = await makeTempDir('corvus-claude-effort-fast-')
+    const dir = await tempDir('corvus-claude-effort-fast-')
     const argvFile = join(dir, 'argv.json')
 
     const fakeBin = await writeFakeCli(
@@ -342,7 +310,7 @@ process.stdout.write(JSON.stringify({
     const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
 
     // Test with effort and fastMode
-    await collectEvents(
+    await collect(
       provider.turn({
         prompt: 'High effort fast',
         system: 'System',
@@ -356,7 +324,7 @@ process.stdout.write(JSON.stringify({
     expect(recordedArgv[recordedArgv.indexOf('--fast-mode') + 1]).toBe('on')
 
     // Test with default effort and fastMode false
-    await collectEvents(
+    await collect(
       provider.turn({
         prompt: 'Default effort no fast',
         system: 'System',
@@ -370,7 +338,7 @@ process.stdout.write(JSON.stringify({
     expect(recordedArgv).not.toContain('--fast-mode')
 
     // Test with undefined effort and undefined fastMode
-    await collectEvents(
+    await collect(
       provider.turn({
         prompt: 'No effort no fast',
         system: 'System',
@@ -383,7 +351,7 @@ process.stdout.write(JSON.stringify({
   })
 
   it('uses --resume without emitting a new session event', async () => {
-    const dir = await makeTempDir('corvus-claude-resume-')
+    const dir = await tempDir('corvus-claude-resume-')
     const argvFile = join(dir, 'argv.json')
     const existingSession = '11111111-2222-4333-8444-555555555555'
 
@@ -417,7 +385,7 @@ process.stdout.write(JSON.stringify({
       workDir: dir,
     })
 
-    const events = await collectEvents(
+    const events = await collect(
       provider.turn({
         prompt: 'Follow-up question',
         system: 'System prompt',
@@ -438,7 +406,7 @@ process.stdout.write(JSON.stringify({
   })
 
   it('replays history in the prompt when starting a fresh session with prior history', async () => {
-    const dir = await makeTempDir('corvus-claude-history-')
+    const dir = await tempDir('corvus-claude-history-')
     const argvFile = join(dir, 'argv.json')
 
     const fakeBin = await writeFakeCli(
@@ -459,7 +427,7 @@ process.stdout.write(JSON.stringify({
     )
 
     const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
-    await collectEvents(
+    await collect(
       provider.turn({
         prompt: 'What did we just discuss?',
         system: 'System',
@@ -478,7 +446,7 @@ process.stdout.write(JSON.stringify({
   })
 
   it('reports failed done with stderr tail, result error, and failed MCP status', async () => {
-    const dir = await makeTempDir('corvus-claude-fail-')
+    const dir = await tempDir('corvus-claude-fail-')
     const fakeBin = await writeFakeCli(
       dir,
       'fake-claude',
@@ -503,7 +471,7 @@ process.exit(1)
     )
 
     const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
-    const events = await collectEvents(
+    const events = await collect(
       provider.turn({
         prompt: 'Run failing turn',
         system: 'System',
@@ -527,7 +495,7 @@ process.exit(1)
   })
 
   it('surfaces a clear session-not-found error when resume fails with missing session', async () => {
-    const dir = await makeTempDir('corvus-claude-missing-session-')
+    const dir = await tempDir('corvus-claude-missing-session-')
     const missingId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
 
     const fakeBin = await writeFakeCli(
@@ -540,7 +508,7 @@ process.exit(1)
     )
 
     const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
-    const events = await collectEvents(
+    const events = await collect(
       provider.turn({
         prompt: 'Continue',
         system: 'System',
@@ -557,7 +525,7 @@ process.exit(1)
   })
 
   it('aborts mid-stream, emits interrupted done, and kills the child process', async () => {
-    const dir = await makeTempDir('corvus-claude-abort-')
+    const dir = await tempDir('corvus-claude-abort-')
     const pidFile = join(dir, 'child.pid')
 
     const fakeBin = await writeFakeCli(
@@ -600,7 +568,7 @@ setInterval(() => {}, 10_000)
   })
 
   it('kills the child process when the consumer breaks out of iteration early', async () => {
-    const dir = await makeTempDir('corvus-claude-break-')
+    const dir = await tempDir('corvus-claude-break-')
     const pidFile = join(dir, 'child.pid')
 
     const fakeBin = await writeFakeCli(
@@ -638,7 +606,7 @@ setInterval(() => {}, 10_000)
   })
 
   it('detect() returns available: false for a missing binary', async () => {
-    const dir = await makeTempDir('corvus-claude-missing-')
+    const dir = await tempDir('corvus-claude-missing-')
     const missingBin = join(dir, 'does-not-exist-claude')
     const provider = createClaudeCodeProvider({
       mcp: TEST_MCP,
@@ -778,7 +746,7 @@ describe('provider registry', () => {
 
 describe('Claude Code complete()', () => {
   async function fakeClaude(reply: string) {
-    const dir = await makeTempDir('corvus-claude-complete-')
+    const dir = await tempDir('corvus-claude-complete-')
     const bin = join(dir, 'claude')
     const log = join(dir, 'log.json')
     await writeFile(

@@ -1,5 +1,6 @@
 import type { ExplorerDto } from '@corvus/shared'
 import { KIT_VERSION } from '@corvus/shared/kit'
+import { sleep, waitFor } from '@corvus/testing/web'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page, server, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
@@ -78,16 +79,6 @@ function install(htmls: readonly string[]): () => void {
     ),
   }).install()
 }
-
-async function waitFor(check: () => boolean, ms = 10_000) {
-  const deadline = Date.now() + ms
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error('timed out')
-    await new Promise((r) => setTimeout(r, 50))
-  }
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 const pausedNotes = () => document.querySelectorAll<HTMLButtonElement>('.chat-explorer-paused')
 const frames = () => document.querySelectorAll('iframe.chat-explorer-frame')

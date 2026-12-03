@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chapterProblems, sameChapters } from '@corvus/shared/ingest'
+import { tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { listBookFlags } from './book-flags.ts'
 import { FAKE_EXTRACTOR } from './ingest.fixtures.ts'
@@ -32,8 +32,7 @@ afterEach(async () => {
 })
 
 async function setup() {
-  const root = await mkdtemp(join(tmpdir(), 'corvus-ingest-'))
-  dirs.push(root)
+  const root = await tempDir('corvus-ingest-')
   const script = join(root, 'fake-extract.cjs')
   await writeFile(script, FAKE_EXTRACTOR)
   const dataDir = join(root, 'data')

@@ -1,32 +1,9 @@
-import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { collect, tempDir, writeFakeCli } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import { createGrokProvider, GROK_MODELS } from './grok.ts'
-import type { ChatEvent, McpLaunch } from './types.ts'
-
-const tempDirs: string[] = []
-
-async function makeTempDir(prefix: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
-
-async function writeFakeCli(dir: string, name: string, scriptBody: string): Promise<string> {
-  const scriptPath = join(dir, name)
-  await writeFile(scriptPath, `#!/usr/bin/env node\n${scriptBody}`, 'utf8')
-  await chmod(scriptPath, 0o755)
-  return scriptPath
-}
-
-async function collectEvents(iter: AsyncIterable<ChatEvent>): Promise<ChatEvent[]> {
-  const events: ChatEvent[] = []
-  for await (const event of iter) {
-    events.push(event)
-  }
-  return events
-}
+import type { McpLaunch } from './types.ts'
 
 const TEST_MCP: McpLaunch = {
   command: '/usr/bin/node',
@@ -34,16 +11,9 @@ const TEST_MCP: McpLaunch = {
   env: { CORVUS_DATA_DIR: '/abs/corvus/data' },
 }
 
-afterEach(async () => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) await rm(dir, { recursive: true, force: true })
-  }
-})
-
 describe('createGrokProvider', () => {
   it('detects installed, missing (ENOENT), and failing binaries', async () => {
-    const dir = await makeTempDir('corvus-grok-detect-')
+    const dir = await tempDir('corvus-grok-detect-')
     const okBin = await writeFakeCli(
       dir,
       'grok-ok',
@@ -76,7 +46,7 @@ describe('createGrokProvider', () => {
   })
 
   it('probes models dynamically via ACP initialize, skips probe when probe=false, and falls back on error', async () => {
-    const dir = await makeTempDir('corvus-grok-models-')
+    const dir = await tempDir('corvus-grok-models-')
     const startsFile = join(dir, 'starts.log')
 
     const fakeBin = await writeFakeCli(
@@ -158,7 +128,7 @@ rl.on('line', (line) => {
   })
 
   it('runs a full ACP turn with MCP wiring, tool permission gating, use_tool unwrapping, and streaming', async () => {
-    const dir = await makeTempDir('corvus-grok-turn-')
+    const dir = await tempDir('corvus-grok-turn-')
     const workDir = join(dir, 'scratch')
     const logFile = join(dir, 'trace.json')
 
@@ -301,7 +271,7 @@ rl.on('line', (line) => {
     )
 
     const provider = createGrokProvider({ mcp: TEST_MCP, bin: fakeBin, workDir })
-    const events = await collectEvents(
+    const events = await collect(
       provider.turn({
         prompt: 'Where are inodes defined?',
         system: 'You are Corvus.',
@@ -370,7 +340,7 @@ rl.on('line', (line) => {
   })
 
   it('handles abort cancellation and non-zero process exit cleanly', async () => {
-    const dir = await makeTempDir('corvus-grok-abort-')
+    const dir = await tempDir('corvus-grok-abort-')
     const cancelLog = join(dir, 'cancelled.txt')
 
     const hangingBin = await writeFakeCli(
@@ -398,7 +368,7 @@ rl.on('line', (line) => {
     const provider = createGrokProvider({ mcp: TEST_MCP, bin: hangingBin, workDir: dir })
     setTimeout(() => abortController.abort(), 150)
 
-    const abortedEvents = await collectEvents(
+    const abortedEvents = await collect(
       provider.turn({
         prompt: 'Hang forever',
         system: 'System',
@@ -417,7 +387,7 @@ rl.on('line', (line) => {
       `process.stderr.write('grok panic: auth expired\\n'); process.exit(2)`,
     )
     const crashProvider = createGrokProvider({ mcp: TEST_MCP, bin: crashBin, workDir: dir })
-    const crashEvents = await collectEvents(
+    const crashEvents = await collect(
       crashProvider.turn({ prompt: 'Crash', system: 'System', history: [] }),
     )
     expect(crashEvents).toHaveLength(1)
@@ -428,7 +398,7 @@ rl.on('line', (line) => {
   })
 
   it('runs complete() over ACP with image blocks, no MCP servers, profile cleanup, and text accumulation', async () => {
-    const dir = await makeTempDir('corvus-grok-complete-')
+    const dir = await tempDir('corvus-grok-complete-')
     const workDir = join(dir, 'scratch')
     const traceFile = join(dir, 'complete-trace.json')
 
@@ -547,7 +517,7 @@ rl.on('line', (line) => {
   })
 
   it('surfaces non-zero exit / RPC errors and cleans up profile on complete() failure or abort', async () => {
-    const dir = await makeTempDir('corvus-grok-complete-err-')
+    const dir = await tempDir('corvus-grok-complete-err-')
     const workDir = join(dir, 'scratch')
 
     const crashBin = await writeFakeCli(

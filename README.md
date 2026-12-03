@@ -27,6 +27,7 @@ current milestones and [the parking lot](docs/parking-lot.md) for later ideas.
 apps/server        Node process: sources, index, agent, generators, HTTP
 apps/web           React + Vite web UI
 packages/shared    API contract shared by server and web
+packages/testing   test helpers shared by the server and web tests
 tools/pdf-extract  Python PDF-to-Markdown extractor (uv project)
 docs/              current shape (vision, design, UI) and open milestone plans
 evals/             question sets used to judge retrieval and answers

@@ -1,46 +1,15 @@
-import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, rm, symlink, unlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, symlink, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
-import { afterEach, describe, expect, it } from 'vitest'
+import { commitAll, git, tempDir } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import { createGitSource } from './git.ts'
-
-const execFileAsync = promisify(execFile)
-const tempDirs: string[] = []
-
-async function makeTempDir(prefix: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
-
-async function git(cwd: string, ...args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
-  return stdout
-}
-
-async function commitAll(cwd: string, message: string): Promise<string> {
-  await git(cwd, 'add', '-A')
-  await git(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-m', message)
-  return (await git(cwd, 'rev-parse', 'HEAD')).trim()
-}
-
-afterEach(async () => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      await rm(dir, { recursive: true, force: true })
-    }
-  }
-})
 
 describe('createGitSource', () => {
   it('throws when root is a subdirectory of a git repo or not a git repo', async () => {
-    const nonGit = await makeTempDir('corvus-nongit-')
+    const nonGit = await tempDir('corvus-nongit-')
     await expect(createGitSource('bad', nonGit)).rejects.toThrow()
 
-    const repo = await makeTempDir('corvus-git-sub-')
+    const repo = await tempDir('corvus-git-sub-')
     await git(repo, 'init')
     const sub = join(repo, 'subdir')
     await mkdir(sub, { recursive: true })
@@ -49,7 +18,7 @@ describe('createGitSource', () => {
   })
 
   it('lists tracked and untracked non-ignored files while skipping ignored, deleted, binary, oversized, and symlinks', async () => {
-    const repo = await makeTempDir('corvus-git-list-')
+    const repo = await tempDir('corvus-git-list-')
     await git(repo, 'init')
 
     await writeFile(join(repo, '.gitignore'), '*.log\nbuild/\n')
@@ -82,7 +51,7 @@ describe('createGitSource', () => {
   })
 
   it('computes version matching git hash-object for a modified working-tree file', async () => {
-    const repo = await makeTempDir('corvus-git-ver-')
+    const repo = await tempDir('corvus-git-ver-')
     await git(repo, 'init')
 
     const filePath = join(repo, 'main.c')
@@ -100,7 +69,7 @@ describe('createGitSource', () => {
   })
 
   it('handles a repo with zero commits without throwing', async () => {
-    const repo = await makeTempDir('corvus-git-empty-')
+    const repo = await tempDir('corvus-git-empty-')
     await git(repo, 'init')
     await writeFile(join(repo, 'draft.md'), 'hello\n')
 
@@ -117,12 +86,12 @@ describe('createGitSource', () => {
   })
 
   it('reports current branch or null for detached/empty repo', async () => {
-    const emptyRepo = await makeTempDir('corvus-git-branch-empty-')
+    const emptyRepo = await tempDir('corvus-git-branch-empty-')
     await git(emptyRepo, 'init')
     const emptySource = await createGitSource('empty', emptyRepo)
     expect(await emptySource.branch?.()).toBeNull()
 
-    const repo = await makeTempDir('corvus-git-branch-')
+    const repo = await tempDir('corvus-git-branch-')
     await git(repo, 'init')
     await git(repo, 'checkout', '-b', 'feature-test')
     await writeFile(join(repo, 'test.txt'), 'hello\n')
@@ -136,7 +105,7 @@ describe('createGitSource', () => {
   })
 
   it('reports commits with numstat, special subjects, sinceSha, truncation, and uncommitted modifications/renames', async () => {
-    const repo = await makeTempDir('corvus-git-changes-')
+    const repo = await tempDir('corvus-git-changes-')
     await git(repo, 'init')
 
     await writeFile(join(repo, 'a.c'), 'line1\nline2\n')
@@ -235,7 +204,7 @@ describe('createGitSource', () => {
   })
 
   it('refuses to read or version files that list() leaves out: gitignored, under .git, outside include', async () => {
-    const repo = await makeTempDir('corvus-git-unlisted-')
+    const repo = await tempDir('corvus-git-unlisted-')
     await git(repo, 'init')
     await writeFile(join(repo, '.gitignore'), '.env\nbuild/\n*.log\n')
     await writeFile(join(repo, 'main.c'), 'int main(void) { return 0; }\n')

@@ -1,29 +1,12 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { tempDir } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import { createFolderSource } from './folder.ts'
-
-const tempDirs: string[] = []
-
-async function makeTempDir(prefix: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
-
-afterEach(async () => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      await rm(dir, { recursive: true, force: true })
-    }
-  }
-})
 
 describe('createFolderSource', () => {
   it('lists files with ignore globs, size limit, binary, symlink, .git, and node_modules filtering', async () => {
-    const root = await makeTempDir('corvus-folder-list-')
+    const root = await tempDir('corvus-folder-list-')
     await mkdir(join(root, 'sub'), { recursive: true })
     await mkdir(join(root, '.git'), { recursive: true })
     await mkdir(join(root, 'node_modules', 'pkg'), { recursive: true })
@@ -56,7 +39,7 @@ describe('createFolderSource', () => {
   })
 
   it('reads full files and line ranges, clamping end and rejecting out-of-bounds start', async () => {
-    const root = await makeTempDir('corvus-folder-read-')
+    const root = await tempDir('corvus-folder-read-')
     await writeFile(join(root, 'lines.txt'), 'one\ntwo\nthree\nfour\n')
     await writeFile(join(root, 'no-eol.txt'), 'alpha\nbeta')
     await writeFile(join(root, 'empty.txt'), '')
@@ -80,7 +63,7 @@ describe('createFolderSource', () => {
   })
 
   it('computes sha256 version that changes when file content changes', async () => {
-    const root = await makeTempDir('corvus-folder-ver-')
+    const root = await tempDir('corvus-folder-ver-')
     const file = join(root, 'note.md')
     await writeFile(file, 'v1\n')
 
@@ -95,7 +78,7 @@ describe('createFolderSource', () => {
   })
 
   it('refuses to read or version files that list() leaves out: .git, node_modules, include and ignore globs', async () => {
-    const root = await makeTempDir('corvus-folder-unlisted-')
+    const root = await tempDir('corvus-folder-unlisted-')
     await mkdir(join(root, '.git'), { recursive: true })
     await mkdir(join(root, 'node_modules', 'pkg'), { recursive: true })
     await mkdir(join(root, 'private'), { recursive: true })

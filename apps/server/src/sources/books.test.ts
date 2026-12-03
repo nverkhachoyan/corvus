@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { tempDir } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import {
   checkBookFiles,
   createBookSource,
@@ -13,17 +13,6 @@ import {
   writeBook,
 } from './books.ts'
 import { roleFor } from './paths.ts'
-
-const dirs: string[] = []
-async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'corvus-books-'))
-  dirs.push(dir)
-  return dir
-}
-
-afterEach(async () => {
-  await Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true })))
-})
 
 const FILES = [
   { path: 'book.yaml', data: 'title: x\n' },
@@ -60,7 +49,7 @@ describe('checkBookFiles', () => {
 
 describe('writeBook and removeBook', () => {
   it('writes a whole book, refuses to overwrite it, swaps it in with replace', async () => {
-    const booksDir = join(await tempDir(), 'books')
+    const booksDir = join(await tempDir('corvus-books-'), 'books')
     const root = await writeBook(booksDir, 'b', FILES)
     expect(await readFile(join(root, 'ch06', '01-disks.md'), 'utf8')).toBe('## Disks\n')
     expect([...(await readFile(join(root, 'assets', 'ch06', 'figure-6-1.png')))]).toEqual([
@@ -79,7 +68,7 @@ describe('writeBook and removeBook', () => {
 
 describe('createBookSource', () => {
   it('lists only the reading copy, all of it reference', async () => {
-    const root = await writeBook(join(await tempDir(), 'books'), 'b', FILES)
+    const root = await writeBook(join(await tempDir('corvus-books-'), 'books'), 'b', FILES)
     const source = createBookSource('b', root)
     expect(source.kind).toBe('book')
     expect((await source.list()).map((e) => e.path)).toEqual([
@@ -105,7 +94,7 @@ console.log(JSON.stringify({ chapters: [{ number: '06', title: 'Files', file: 'c
 `
 
   async function setup() {
-    const root = await tempDir()
+    const root = await tempDir('corvus-books-')
     const script = join(root, 'fake-extract.cjs')
     await writeFile(script, FAKE)
     const pdf = join(root, 'My Book.pdf')

@@ -1,20 +1,9 @@
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { tempDir } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import { checkUpload, createFileSource, removeUpload, writeUpload } from './uploads.ts'
-
-const dirs: string[] = []
-async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'corvus-uploads-'))
-  dirs.push(dir)
-  return dir
-}
-
-afterEach(async () => {
-  await Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true })))
-})
 
 describe('checkUpload', () => {
   it('accepts Markdown file names', () => {
@@ -36,7 +25,7 @@ describe('checkUpload', () => {
 
 describe('writeUpload and removeUpload', () => {
   it('writes the copy in its own folder and reads it as a one-file source', async () => {
-    const uploads = join(await tempDir(), 'uploads')
+    const uploads = join(await tempDir('corvus-uploads-'), 'uploads')
     const root = await writeUpload(uploads, 'notes', 'notes.md', '# Notes\n')
     expect(root).toBe(join(uploads, 'notes'))
     expect(await readFile(join(root, 'notes.md'), 'utf8')).toBe('# Notes\n')
@@ -52,7 +41,7 @@ describe('writeUpload and removeUpload', () => {
   })
 
   it('refuses to remove anything not directly under the uploads folder', async () => {
-    const base = await tempDir()
+    const base = await tempDir('corvus-uploads-')
     const uploads = join(base, 'uploads')
     const repo = join(base, 'repo')
     await mkdir(join(uploads, 'notes', 'deep'), { recursive: true })

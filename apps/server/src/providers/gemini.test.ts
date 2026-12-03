@@ -1,32 +1,9 @@
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { collect, tempDir, writeFakeCli } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import { createGeminiProvider, GEMINI_MODELS } from './gemini.ts'
-import type { ChatEvent, McpLaunch } from './types.ts'
-
-const tempDirs: string[] = []
-
-async function makeTempDir(prefix: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
-
-async function writeFakeCli(dir: string, name: string, scriptBody: string): Promise<string> {
-  const scriptPath = join(dir, name)
-  await writeFile(scriptPath, `#!/usr/bin/env node\n${scriptBody}`, 'utf8')
-  await chmod(scriptPath, 0o755)
-  return scriptPath
-}
-
-async function collectEvents(iter: AsyncIterable<ChatEvent>): Promise<ChatEvent[]> {
-  const events: ChatEvent[] = []
-  for await (const event of iter) {
-    events.push(event)
-  }
-  return events
-}
+import type { McpLaunch } from './types.ts'
 
 const TEST_MCP: McpLaunch = {
   command: '/usr/bin/node',
@@ -34,16 +11,9 @@ const TEST_MCP: McpLaunch = {
   env: { CORVUS_DATA_DIR: '/abs/corvus/data' },
 }
 
-afterEach(async () => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) await rm(dir, { recursive: true, force: true })
-  }
-})
-
 describe('createGeminiProvider', () => {
   it('detects installed, missing (ENOENT), and failing binaries', async () => {
-    const dir = await makeTempDir('corvus-gemini-detect-')
+    const dir = await tempDir('corvus-gemini-detect-')
     const okBin = await writeFakeCli(dir, 'gemini-ok', `process.stdout.write('0.25.0\\n')`)
     const failBin = await writeFakeCli(
       dir,
@@ -72,7 +42,7 @@ describe('createGeminiProvider', () => {
   })
 
   it('probes models via ACP session/new, skips probe when probe=false, and falls back on error', async () => {
-    const dir = await makeTempDir('corvus-gemini-models-')
+    const dir = await tempDir('corvus-gemini-models-')
     const startsFile = join(dir, 'starts.log')
 
     const fakeBin = await writeFakeCli(
@@ -129,7 +99,7 @@ rl.on('line', (line) => {
   })
 
   it('wires MCP, enforces Gemini MCP permission gating, streams events, and suppresses replay on resume', async () => {
-    const dir = await makeTempDir('corvus-gemini-turn-')
+    const dir = await tempDir('corvus-gemini-turn-')
     const workDir = join(dir, 'scratch')
     const traceFile = join(dir, 'trace.json')
 
@@ -272,7 +242,7 @@ rl.on('line', (line) => {
     )
 
     const provider = createGeminiProvider({ mcp: TEST_MCP, bin: fakeBin, workDir })
-    const events = await collectEvents(
+    const events = await collect(
       provider.turn({
         prompt: 'What is in chapter 1?',
         system: 'You are Corvus.',
@@ -312,7 +282,7 @@ rl.on('line', (line) => {
     expect(events[events.length - 1]).toMatchObject({ type: 'done', status: 'completed' })
 
     // Verify resume suppresses replayed history chunks.
-    const resumed = await collectEvents(
+    const resumed = await collect(
       provider.turn({
         prompt: 'Follow up',
         system: 'You are Corvus.',
@@ -326,7 +296,7 @@ rl.on('line', (line) => {
   })
 
   it('handles abort and non-zero exit cleanly', async () => {
-    const dir = await makeTempDir('corvus-gemini-abort-')
+    const dir = await tempDir('corvus-gemini-abort-')
     const hangBin = await writeFakeCli(
       dir,
       'gemini-hang',
@@ -348,7 +318,7 @@ rl.on('line', (line) => {
     const ac = new AbortController()
     setTimeout(() => ac.abort(), 150)
     const provider = createGeminiProvider({ mcp: TEST_MCP, bin: hangBin, workDir: dir })
-    const events = await collectEvents(
+    const events = await collect(
       provider.turn({ prompt: 'Wait', system: 'Sys', history: [], signal: ac.signal }),
     )
     expect(events.filter((e) => e.type === 'done')).toHaveLength(1)
@@ -360,7 +330,7 @@ rl.on('line', (line) => {
       `process.stderr.write('gemini auth required\\n'); process.exit(1)`,
     )
     const failProvider = createGeminiProvider({ mcp: TEST_MCP, bin: failBin, workDir: dir })
-    const failEvents = await collectEvents(
+    const failEvents = await collect(
       failProvider.turn({ prompt: 'Hi', system: 'Sys', history: [] }),
     )
     expect(failEvents).toHaveLength(1)
@@ -371,7 +341,7 @@ rl.on('line', (line) => {
   })
 
   it('runs complete() over ACP with image blocks, no MCP servers, streamed text accumulation, and tool rejection', async () => {
-    const dir = await makeTempDir('corvus-gemini-complete-')
+    const dir = await tempDir('corvus-gemini-complete-')
     const workDir = join(dir, 'scratch')
     const traceFile = join(dir, 'complete-trace.json')
 
@@ -497,7 +467,7 @@ rl.on('line', (line) => {
   })
 
   it('surfaces ACP quota/process errors and respects AbortSignal in complete()', async () => {
-    const dir = await makeTempDir('corvus-gemini-complete-err-')
+    const dir = await tempDir('corvus-gemini-complete-err-')
 
     const quotaBin = await writeFakeCli(
       dir,

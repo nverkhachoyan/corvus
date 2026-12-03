@@ -1,30 +1,13 @@
-import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
-import { afterEach, describe, expect, it } from 'vitest'
+import { git, tempDir } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import { addSource, loadSource } from '../registry.ts'
 import { openMemoryDb } from '../store/index.ts'
 import { buildDigest } from './digest.ts'
 
-const run = promisify(execFile)
-const dirs: string[] = []
-
-afterEach(async () => {
-  for (const d of dirs.splice(0)) await rm(d, { recursive: true, force: true })
-})
-
-async function git(cwd: string, ...args: string[]): Promise<string> {
-  const { stdout } = await run('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
-    cwd,
-  })
-  return stdout.trim()
-}
-
 async function repo(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'corvus-digest-'))
-  dirs.push(dir)
+  const dir = await tempDir('corvus-digest-')
   await git(dir, 'init', '-q')
   return dir
 }
@@ -58,7 +41,7 @@ describe('buildDigest', () => {
     expect(digest.text).toContain('?? notes.md')
     expect(digest.text).toContain('### Latest additions to study:WORKBENCH.md')
     expect(digest.text).toContain('WORKBENCH.md\n# Workbench\n\n(+2 more added lines)')
-    expect(digest.heads.study).toBe(await git(dir, 'rev-parse', 'HEAD'))
+    expect(digest.heads.study).toBe((await git(dir, 'rev-parse', 'HEAD')).trim())
   })
 
   it('prefers uncommitted additions to a progress file over its last commit', async () => {
@@ -86,7 +69,7 @@ describe('buildDigest', () => {
     await writeFile(join(dir, 'a.md'), 'a\n')
     await git(dir, 'add', '.')
     await git(dir, 'commit', '-q', '-m', 'first')
-    const first = await git(dir, 'rev-parse', 'HEAD')
+    const first = (await git(dir, 'rev-parse', 'HEAD')).trim()
     await writeFile(join(dir, 'b.md'), 'b\n')
     await git(dir, 'add', '.')
     await git(dir, 'commit', '-q', '-m', 'second')

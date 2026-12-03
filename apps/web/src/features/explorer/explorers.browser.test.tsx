@@ -1,4 +1,5 @@
 import type { ExplorerDto } from '@corvus/shared'
+import { sleep, waitFor } from '@corvus/testing/web'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
@@ -36,14 +37,6 @@ function makeExplorer(overrides: Partial<ExplorerDto>): ExplorerDto {
 
 function reports(api: FakeApi) {
   return api.calls.filter((c) => c.pathname.endsWith('/explorer-reports'))
-}
-
-async function waitFor(check: () => boolean, ms = 8000) {
-  const deadline = Date.now() + ms
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error('timed out')
-    await new Promise((r) => setTimeout(r, 50))
-  }
 }
 
 describe('Built explorers in chat', () => {
@@ -284,7 +277,7 @@ describe('Built explorers in chat', () => {
       .toHaveValue('Why does the arm move?')
 
     await expect.element(screen.getByTitle('Seek time')).toBeInTheDocument()
-    await new Promise((r) => setTimeout(r, 300))
+    await sleep(300)
     document.documentElement.dataset.theme = 'dark'
     await waitFor(() => {
       const state = api.explorers.get(ID_C)?.state

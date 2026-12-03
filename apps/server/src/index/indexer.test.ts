@@ -1,23 +1,13 @@
-import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import { promisify } from 'node:util'
+import { git, tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createFolderSource, createGitSource } from '../sources/index.ts'
 import { openMemoryDb } from '../store/index.ts'
 import { indexPath, indexSource, isIndexable } from './indexer.ts'
 
-const execFileAsync = promisify(execFile)
-const tempDirs: string[] = []
 const openDbs: DatabaseSync[] = []
-
-async function makeTempDir(prefix: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
 
 function makeDb(): DatabaseSync {
   const db = openMemoryDb()
@@ -52,26 +42,15 @@ function getNumber(row: Record<string, unknown> | undefined, key: string): numbe
   return val
 }
 
-async function git(cwd: string, ...args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
-  return stdout
-}
-
 afterEach(async () => {
   while (openDbs.length > 0) {
     openDbs.pop()?.close()
-  }
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      await rm(dir, { recursive: true, force: true })
-    }
   }
 })
 
 describe('indexer', () => {
   it('throws a clear error when the sources row does not exist', async () => {
-    const dir = await makeTempDir('corvus-idx-nosrc-')
+    const dir = await tempDir('corvus-idx-nosrc-')
     await writeFile(join(dir, 'a.md'), '# Title\nhello\n')
     const db = makeDb()
     const source = createFolderSource('missing', dir)
@@ -81,7 +60,7 @@ describe('indexer', () => {
   })
 
   it('indexes a folder source incrementally without rewriting unchanged rows, handles edits, deletes, and roles', async () => {
-    const dir = await makeTempDir('corvus-idx-folder-')
+    const dir = await tempDir('corvus-idx-folder-')
     await mkdir(join(dir, 'chapters'), { recursive: true })
     await mkdir(join(dir, 'exercises'), { recursive: true })
 
@@ -187,7 +166,7 @@ describe('indexer', () => {
   })
 
   it('indexes a git source including untracked non-ignored files', async () => {
-    const repo = await makeTempDir('corvus-idx-git-')
+    const repo = await tempDir('corvus-idx-git-')
     await git(repo, 'init')
     await writeFile(join(repo, '.gitignore'), '*.log\n')
     await writeFile(join(repo, 'notes.md'), '# Notes\nInodes store metadata like st_ino.\n')
@@ -220,7 +199,7 @@ describe('indexer', () => {
   })
 
   it('supports indexPath and isIndexable on edited, deleted, binary, oversized, emptied, and newly ignored files', async () => {
-    const dir = await makeTempDir('corvus-idx-path-')
+    const dir = await tempDir('corvus-idx-path-')
     await writeFile(join(dir, 'doc.md'), '# First\nInitial content.\n')
     await writeFile(join(dir, 'bin.dat'), Buffer.from([0x00, 0x01, 0x02]))
     await writeFile(join(dir, 'big.txt'), 'a'.repeat(200))
@@ -281,7 +260,7 @@ describe('indexer', () => {
 
   it('keeps gitignored files out of the index when the watcher reports them', async () => {
     const db = makeDb()
-    const repo = await makeTempDir('corvus-index-gitignored-')
+    const repo = await tempDir('corvus-index-gitignored-')
     await git(repo, 'init')
     await writeFile(join(repo, '.gitignore'), '.env\nbuild/\n')
     await writeFile(join(repo, 'main.c'), 'int main(void) { return 0; }\n')
@@ -305,7 +284,7 @@ describe('indexer', () => {
 describe('chunker versioning', () => {
   it('re-chunks every file when stored versions come from an older chunker', async () => {
     const db = makeDb()
-    const dir = await makeTempDir('corvus-chunker-version-')
+    const dir = await tempDir('corvus-chunker-version-')
     await writeFile(join(dir, 'a.md'), '# A\n\nalpha\n')
     await writeFile(join(dir, 'b.c'), 'int b(void) {\n  return 1;\n}\n')
     registerSourceRow(db, 'notes', 'folder', dir)

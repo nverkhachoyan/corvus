@@ -1,11 +1,11 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { tempDir } from '@corvus/testing/server'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createToolContext } from '../agent/tools.ts'
 import { createThread } from '../chat/threads.ts'
 import { getArtifact, listArtifacts } from '../generators/index.ts'
@@ -13,14 +13,6 @@ import { indexSource } from '../index/indexer.ts'
 import { addSource } from '../registry.ts'
 import { openDb, openMemoryDb } from '../store/index.ts'
 import { createMcpServer } from './server.ts'
-
-const tempDirs: string[] = []
-
-async function makeTempDir(prefix: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
 
 function firstText(result: Awaited<ReturnType<Client['callTool']>>): string {
   if (!('content' in result) || !Array.isArray(result.content)) {
@@ -33,19 +25,10 @@ function firstText(result: Awaited<ReturnType<Client['callTool']>>): string {
   return item.text
 }
 
-afterEach(async () => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      await rm(dir, { recursive: true, force: true })
-    }
-  }
-})
-
 describe('mcp server (InMemoryTransport)', () => {
   it('lists all tools with input schemas, runs search, and handles bad refs safely', async () => {
     const db = openMemoryDb()
-    const folderDir = await makeTempDir('corvus-mcp-mem-')
+    const folderDir = await tempDir('corvus-mcp-mem-')
     await writeFile(
       join(folderDir, 'memory.md'),
       '# Paging\n\nVirtual addresses translate through page_table_walk.\n',
@@ -114,7 +97,7 @@ describe('mcp server (InMemoryTransport)', () => {
 
   it('returns isError: true text when a tool throws unexpectedly', async () => {
     const db = openMemoryDb()
-    const folderDir = await makeTempDir('corvus-mcp-err-')
+    const folderDir = await tempDir('corvus-mcp-err-')
     await writeFile(join(folderDir, 'a.md'), '# A\n')
     await addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: folderDir })
 
@@ -145,7 +128,7 @@ describe('mcp server (InMemoryTransport)', () => {
 
   it('saves a quiz through save_quiz with origin and provenance, and rejects bad citations', async () => {
     const db = openMemoryDb()
-    const folderDir = await makeTempDir('corvus-mcp-save-')
+    const folderDir = await tempDir('corvus-mcp-save-')
     await writeFile(join(folderDir, 'fs.md'), '# Inodes\n\nNames live in directories.\n')
     await addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: folderDir })
     const thread = createThread(db, { notebookId: 'default' })
@@ -201,8 +184,8 @@ describe('mcp server (InMemoryTransport)', () => {
 
 describe('mcp stdio end-to-end', () => {
   it('spawns cli.ts mcp over stdio, catches up index, serves tools, and exits cleanly', async () => {
-    const dataDir = await makeTempDir('corvus-mcp-data-')
-    const sourceDir = await makeTempDir('corvus-mcp-src-')
+    const dataDir = await tempDir('corvus-mcp-data-')
+    const sourceDir = await tempDir('corvus-mcp-src-')
     await writeFile(
       join(sourceDir, 'kernel.md'),
       '# Interrupts\n\nAn interrupt descriptor table handles irq_dispatch.\n',

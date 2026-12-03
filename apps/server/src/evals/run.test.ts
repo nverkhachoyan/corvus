@@ -1,6 +1,6 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { listThreads } from '../chat/threads.ts'
 import type { ChatEvent } from '../providers/index.ts'
@@ -45,8 +45,8 @@ describe('judge', () => {
 })
 
 describe('loadEvalSet', () => {
-  it('loads and validates the yaml format', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'corvus-evals-'))
+  it('loads and validates the yaml format', async () => {
+    const dir = await tempDir('corvus-evals-')
     const file = join(dir, 'set.yaml')
     writeFileSync(file, 'source: s\nquestions:\n  - id: x\n    q: hi\n    cites: [a.md]\n')
     expect(loadEvalSet(file)).toEqual({

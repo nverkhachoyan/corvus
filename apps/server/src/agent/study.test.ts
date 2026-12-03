@@ -1,7 +1,6 @@
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { tempDir } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import { createAnnotation, saveProgress } from '../annotations.ts'
 import { createAside } from '../asides.ts'
 import { bookBlocks, buildBook } from '../books.ts'
@@ -14,11 +13,6 @@ import { openMemoryDb } from '../store/index.ts'
 import { buildDigest } from './digest.ts'
 import { readingHeader } from './study.ts'
 import { corvusTools, createToolContext } from './tools.ts'
-
-const dirs: string[] = []
-afterEach(async () => {
-  await Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true })))
-})
 
 const CHAPTER = [
   '# Chapter 6: Files',
@@ -39,8 +33,7 @@ const CHAPTER = [
 
 async function setup() {
   const db = openMemoryDb()
-  const dir = await mkdtemp(join(tmpdir(), 'corvus-study-'))
-  dirs.push(dir)
+  const dir = await tempDir('corvus-study-')
   const built = buildBook({
     chapter: '06',
     transcription: {

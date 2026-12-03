@@ -1,32 +1,9 @@
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { collect, tempDir, writeFakeCli } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import { CODEX_MODELS, createCodexProvider } from './codex.ts'
-import type { ChatEvent, McpLaunch } from './types.ts'
-
-const tempDirs: string[] = []
-
-async function makeTempDir(prefix: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
-
-async function writeFakeCli(dir: string, name: string, scriptBody: string): Promise<string> {
-  const scriptPath = join(dir, name)
-  await writeFile(scriptPath, `#!/usr/bin/env node\n${scriptBody}`, 'utf8')
-  await chmod(scriptPath, 0o755)
-  return scriptPath
-}
-
-async function collectEvents(iter: AsyncIterable<ChatEvent>): Promise<ChatEvent[]> {
-  const events: ChatEvent[] = []
-  for await (const event of iter) {
-    events.push(event)
-  }
-  return events
-}
+import type { McpLaunch } from './types.ts'
 
 const TEST_MCP: McpLaunch = {
   command: '/usr/bin/node',
@@ -34,16 +11,9 @@ const TEST_MCP: McpLaunch = {
   env: { CORVUS_DATA_DIR: '/abs/corvus/data' },
 }
 
-afterEach(async () => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) await rm(dir, { recursive: true, force: true })
-  }
-})
-
 describe('createCodexProvider', () => {
   it('detects installed, missing (ENOENT), and failing binaries', async () => {
-    const dir = await makeTempDir('corvus-codex-detect-')
+    const dir = await tempDir('corvus-codex-detect-')
     const okBin = await writeFakeCli(
       dir,
       'codex-ok',
@@ -76,7 +46,7 @@ describe('createCodexProvider', () => {
   })
 
   it('probes models via app-server model/list, skips probe when probe=false, and falls back on error', async () => {
-    const dir = await makeTempDir('corvus-codex-models-')
+    const dir = await tempDir('corvus-codex-models-')
     const startsFile = join(dir, 'starts.log')
 
     const fakeBin = await writeFakeCli(
@@ -156,7 +126,7 @@ rl.on('line', (line) => {
   })
 
   it('wires MCP via -c overrides, declines shell/file approvals, and streams normalized events', async () => {
-    const dir = await makeTempDir('corvus-codex-turn-')
+    const dir = await tempDir('corvus-codex-turn-')
     const workDir = join(dir, 'scratch')
     const traceFile = join(dir, 'trace.json')
 
@@ -262,7 +232,7 @@ rl.on('line', (line) => {
     )
 
     const provider = createCodexProvider({ mcp: TEST_MCP, bin: fakeBin, workDir })
-    const events = await collectEvents(
+    const events = await collect(
       provider.turn({
         prompt: 'How does fork work?',
         system: 'You are Corvus.',
@@ -319,7 +289,7 @@ rl.on('line', (line) => {
   })
 
   it('handles abort cancellation and non-zero exit cleanly', async () => {
-    const dir = await makeTempDir('corvus-codex-abort-')
+    const dir = await tempDir('corvus-codex-abort-')
     const hangBin = await writeFakeCli(
       dir,
       'codex-hang',
@@ -343,7 +313,7 @@ rl.on('line', (line) => {
     const ac = new AbortController()
     setTimeout(() => ac.abort(), 150)
     const provider = createCodexProvider({ mcp: TEST_MCP, bin: hangBin, workDir: dir })
-    const events = await collectEvents(
+    const events = await collect(
       provider.turn({ prompt: 'Wait', system: 'Sys', history: [], signal: ac.signal }),
     )
     expect(events.filter((e) => e.type === 'done')).toHaveLength(1)
@@ -355,7 +325,7 @@ rl.on('line', (line) => {
       `process.stderr.write('not logged in\\n'); process.exit(1)`,
     )
     const crashProvider = createCodexProvider({ mcp: TEST_MCP, bin: crashBin, workDir: dir })
-    const crashEvents = await collectEvents(
+    const crashEvents = await collect(
       crashProvider.turn({ prompt: 'Crash', system: 'Sys', history: [] }),
     )
     expect(crashEvents).toHaveLength(1)

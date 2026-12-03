@@ -1,12 +1,12 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { addSource, getSource, listSources, loadSource, removeSource } from './registry.ts'
 import { openMemoryDb } from './store/index.ts'
 
-function tempFolder(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'corvus-registry-'))
+async function tempFolder(): Promise<string> {
+  const dir = await tempDir('corvus-registry-')
   writeFileSync(join(dir, 'a.md'), '# A\n')
   return dir
 }
@@ -14,7 +14,7 @@ function tempFolder(): string {
 describe('registry', () => {
   it('adds, lists, loads and removes a folder source with config', async () => {
     const db = openMemoryDb()
-    const root = tempFolder()
+    const root = await tempFolder()
     const config = { ignore: ['drafts/**'], roles: [{ glob: '*.md', role: 'progress' as const }] }
     await addSource(db, {
       notebookId: 'default',
@@ -36,7 +36,7 @@ describe('registry', () => {
 
   it('rejects bad ids, duplicates, and non-repo git roots', async () => {
     const db = openMemoryDb()
-    const root = tempFolder()
+    const root = await tempFolder()
     await expect(
       addSource(db, { notebookId: 'default', id: 'Bad Id', kind: 'folder', rootPath: root }),
     ).rejects.toThrow(/Source id/)

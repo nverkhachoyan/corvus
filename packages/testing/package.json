@@ -1,0 +1,16 @@
+{
+  "name": "@corvus/testing",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./server": "./src/server.ts",
+    "./web": "./src/web.ts"
+  },
+  "peerDependencies": {
+    "vitest": "5.1.2"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2"
+  }
+}

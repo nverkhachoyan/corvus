@@ -1,21 +1,14 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import { tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createFolderSource } from '../sources/index.ts'
 import { openMemoryDb } from '../store/index.ts'
 import { indexSource } from './indexer.ts'
 import { buildFtsQuery, search } from './search.ts'
 
-const tempDirs: string[] = []
 const openDbs: DatabaseSync[] = []
-
-async function makeTempDir(prefix: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
 
 function makeDb(): DatabaseSync {
   const db = openMemoryDb()
@@ -26,12 +19,6 @@ function makeDb(): DatabaseSync {
 afterEach(async () => {
   while (openDbs.length > 0) {
     openDbs.pop()?.close()
-  }
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      await rm(dir, { recursive: true, force: true })
-    }
   }
 })
 
@@ -93,8 +80,8 @@ describe('buildFtsQuery', () => {
 
 describe('search', () => {
   it('finds C identifiers, ranks path matches above text-only matches, filters by role/sourceId, falls back all->any, and respects limit', async () => {
-    const repoA = await makeTempDir('corvus-search-a-')
-    const repoB = await makeTempDir('corvus-search-b-')
+    const repoA = await tempDir('corvus-search-a-')
+    const repoB = await tempDir('corvus-search-b-')
     await mkdir(join(repoA, 'chapters'), { recursive: true })
     await mkdir(join(repoA, 'exercises'), { recursive: true })
 
@@ -218,7 +205,7 @@ describe('search', () => {
   })
 
   it('caps limit at 50 even when a larger limit is requested', async () => {
-    const dir = await makeTempDir('corvus-search-cap-')
+    const dir = await tempDir('corvus-search-cap-')
     for (let i = 0; i < 60; i++) {
       await writeFile(join(dir, `f${String(i).padStart(2, '0')}.md`), `# File ${i}\nneedle_term\n`)
     }
@@ -237,7 +224,7 @@ describe('search', () => {
 
 describe('book contents lists', () => {
   it("ranks a chapter's prose above its front matter's contents list", async () => {
-    const dir = await makeTempDir('corvus-search-contents-')
+    const dir = await tempDir('corvus-search-contents-')
     await mkdir(join(dir, 'ch13'), { recursive: true })
     await writeFile(
       join(dir, 'ch13', '00-front.md'),

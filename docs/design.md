@@ -657,6 +657,11 @@ follows you, your notes in the Reader, and the Library). See
   and `browser-firefox`, which runs the four explorer suites (scroll,
   lifecycle, kit CSS, context loss) again in Firefox. The 16-context test is
   Chromium's limit, so it is skipped there.
+- **Shared test helpers** live in `packages/testing` (`@corvus/testing`, a
+  dev dependency of both apps): `/server` has `tempDir` (removed after each
+  test), `git`, `commitAll`, `writeFakeCli` and `collect`; `/web` has the
+  browser tests' `waitFor` and `sleep`. Helpers that need app code (a test
+  database, the fake API) stay in their app.
 
 ## Configuration
 

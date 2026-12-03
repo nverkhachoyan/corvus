@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { tempDir } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import { buildDigest } from './agent/digest.ts'
 import { corvusTools, createToolContext } from './agent/tools.ts'
 import { createThread, getThread, listThreads } from './chat/threads.ts'
@@ -21,18 +21,6 @@ import {
 import { addSource, getSource, listSources, loadSource } from './registry.ts'
 import { writeUpload } from './sources/uploads.ts'
 import { openMemoryDb } from './store/index.ts'
-
-const tempDirs: string[] = []
-
-async function tempDir(prefix: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
-
-afterEach(async () => {
-  for (const dir of tempDirs.splice(0)) await rm(dir, { recursive: true, force: true })
-})
 
 /** Two notebooks, each with one indexed folder source mentioning "inode". */
 async function twoNotebooks() {

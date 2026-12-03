@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { tempDir } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import {
   agentPass,
   askBlock,
@@ -17,11 +17,6 @@ import type { ChatProvider, CompleteInput } from './providers/types.ts'
 import { emptyIngestState } from './sources/books.ts'
 import type { IngestJob } from './sources/index.ts'
 import { openMemoryDb } from './store/index.ts'
-
-const dirs: string[] = []
-afterEach(async () => {
-  await Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true })))
-})
 
 const page = (n: number, body: string): string =>
   `<a id="book-page-${n + 10}"></a>\n<!-- source: book.pdf | full-pdf-page: ${n} | book-page: ${n + 10} -->\n\n${body}\n\n`
@@ -126,8 +121,7 @@ if (cmd === 'render') {
 `
 
   async function setup() {
-    const folder = await mkdtemp(join(tmpdir(), 'corvus-agent-'))
-    dirs.push(folder)
+    const folder = await tempDir('corvus-agent-')
     await mkdir(join(folder, 'chapters'))
     await mkdir(join(folder, 'pdf'))
     await writeFile(join(folder, 'chapters', '06-files.md'), CHAPTER)
@@ -235,8 +229,7 @@ if (cmd === 'render') {
 
   async function setupFourPages() {
     const fourPageChapter = `${CHAPTER}${page(4, 'Fourth page body.')}`
-    const folder = await mkdtemp(join(tmpdir(), 'corvus-agent-4p-'))
-    dirs.push(folder)
+    const folder = await tempDir('corvus-agent-4p-')
     await mkdir(join(folder, 'chapters'))
     await mkdir(join(folder, 'pdf'))
     await writeFile(join(folder, 'chapters', '06-files.md'), fourPageChapter)
@@ -471,8 +464,7 @@ console.log(JSON.stringify({ ok, reasons: ok ? [] : ['characters added'], change
 `
 
   async function setup(reply: string) {
-    const root = await mkdtemp(join(tmpdir(), 'corvus-ask-'))
-    dirs.push(root)
+    const root = await tempDir('corvus-ask-')
     const folder = join(root, 'job')
     await mkdir(join(folder, 'chapters'), { recursive: true })
     await mkdir(join(folder, 'flags'))

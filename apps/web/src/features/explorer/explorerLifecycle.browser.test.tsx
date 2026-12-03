@@ -1,5 +1,6 @@
 import type { ExplorerDto } from '@corvus/shared'
 import { KIT_VERSION } from '@corvus/shared/kit'
+import { sleep, waitFor } from '@corvus/testing/web'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
@@ -22,16 +23,6 @@ const HTML = '<div class="panel" style="height:200px">Stage</div>'
 const paragraphs = (count: number) =>
   Array.from({ length: count }, (_, i) => `Paragraph ${i + 1} of the answer.`).join('\n\n')
 const BEFORE = `${paragraphs(80)}\n\n`
-
-async function waitFor(check: () => boolean, ms = 10_000) {
-  const deadline = Date.now() + ms
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error('timed out')
-    await new Promise((r) => setTimeout(r, 50))
-  }
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 function chatScroller(): HTMLElement {
   const el = document.querySelector<HTMLElement>('.chat-scroll')

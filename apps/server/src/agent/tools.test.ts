@@ -1,27 +1,11 @@
-import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
-import { afterEach, describe, expect, it } from 'vitest'
+import { git, tempDir } from '@corvus/testing/server'
+import { describe, expect, it } from 'vitest'
 import { indexSource } from '../index/indexer.ts'
 import { addSource } from '../registry.ts'
 import { openMemoryDb } from '../store/index.ts'
 import { corvusTools, createToolContext, formatChanges } from './tools.ts'
-
-const execFileAsync = promisify(execFile)
-const tempDirs: string[] = []
-
-async function makeTempDir(prefix: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
-
-async function git(cwd: string, ...args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' })
-  return stdout
-}
 
 function getTool(name: string) {
   const tool = corvusTools.find((t) => t.name === name)
@@ -31,19 +15,10 @@ function getTool(name: string) {
   return tool
 }
 
-afterEach(async () => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      await rm(dir, { recursive: true, force: true })
-    }
-  }
-})
-
 async function setupWorkspace() {
   const db = openMemoryDb()
 
-  const folderDir = await makeTempDir('corvus-tools-folder-')
+  const folderDir = await tempDir('corvus-tools-folder-')
   await mkdir(join(folderDir, 'notes'), { recursive: true })
   await writeFile(
     join(folderDir, 'notes', 'signals.md'),
@@ -52,7 +27,7 @@ async function setupWorkspace() {
   await writeFile(join(folderDir, 'readme.md'), '# Study Notes\n\nGeneral study notes.\n')
   await writeFile(join(folderDir, 'binary.dat'), Buffer.from([0x00, 0x01, 0x02, 0x03]))
 
-  const gitDir = await makeTempDir('corvus-tools-git-')
+  const gitDir = await tempDir('corvus-tools-git-')
   await git(gitDir, 'init')
   await mkdir(join(gitDir, 'book'), { recursive: true })
   await mkdir(join(gitDir, 'exercises', 'ch05'), { recursive: true })
@@ -233,7 +208,7 @@ describe('agent tools', () => {
       expect(missing).not.toContain(folderDir)
       expect(missing).not.toContain('\n')
 
-      const smallLimitDir = await makeTempDir('corvus-tools-small-')
+      const smallLimitDir = await tempDir('corvus-tools-small-')
       await writeFile(join(smallLimitDir, 'huge.txt'), 'a'.repeat(200))
       await addSource(db, {
         notebookId: 'default',
@@ -331,7 +306,7 @@ describe('agent tools', () => {
 
   it('recent_changes reports when no git sources are registered', async () => {
     const db = openMemoryDb()
-    const folderDir = await makeTempDir('corvus-tools-folder-only-')
+    const folderDir = await tempDir('corvus-tools-folder-only-')
     await writeFile(join(folderDir, 'a.md'), '# Only Folder\n')
     try {
       await addSource(db, {
