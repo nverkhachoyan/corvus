@@ -41,6 +41,7 @@ import { chapterLabel, sectionSlug } from './book.logic.ts'
 import { adjacentSections, chapterAnnotations, chapterBlocks } from './chapter.logic.ts'
 import { FixSheet, PageSheet } from './Flags.tsx'
 import { openFlagCounts } from './flags.logic.ts'
+import { NotesToggle } from './NotesToggle.tsx'
 import { ReadingModeToggle } from './ReadingModeToggle.tsx'
 import {
   anchorLine,
@@ -49,7 +50,6 @@ import {
   sectionHeadings,
   topBlockId,
 } from './reader.logic.ts'
-import { SectionMenu } from './SectionMenu.tsx'
 import { READING_LINE, SectionNav } from './SectionNav.tsx'
 import { type StudyRows, takePendingAnchor, useBookMarkdown } from './useBookMarkdown.ts'
 import { useStudyRows } from './useStudyRows.ts'
@@ -374,13 +374,11 @@ export function BookChapter({
                 if (mode === 'sections') switchToSections()
               }}
             />
-            <SectionMenu
+            <NotesToggle
               noteCount={noteCount}
               fixCount={fixCount}
               showNotes={showNotes}
-              onToggleNotes={() => setShowNotes((shown) => !shown)}
-              pdfPage={null}
-              onPdf={setPdfPage}
+              onToggle={() => setShowNotes((shown) => !shown)}
             />
           </div>
 

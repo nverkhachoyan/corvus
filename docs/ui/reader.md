@@ -27,7 +27,8 @@ the PDF** (opens [Book from a PDF](pdf.md)).
 
 Displays the chapter breadcrumb (link back to contents), section position and
 printed pages (`Section 3 of 13 · pp. 253–259`), section title, ghost **Ask**,
-**Quiz**, and **Cards** buttons, a `⋯` menu, section body, and previous/next
+**Quiz**, and **Cards** buttons (plus **Show N extraction notes** when there are
+any), section body, and previous/next
 navigation cards at the bottom (stacked on phones).
 
 - **Block markers (`<!-- b:7f3a2c -->`)** are stripped visually while attaching
@@ -36,18 +37,17 @@ navigation cards at the bottom (stacked on phones).
   split across printed pages render continuously.
 - **Figures:** served from book assets on a white background (for line-art
   legibility in dark mode) with centered captions.
-- **`⋯` menu** (omitted when inapplicable):
-  - **Show/Hide N extraction notes** (or **N fixes**): reveals `"Check against page N of the
-    PDF"` rows on flagged blocks to open the fix view. Under its editor,
-    **Join with the block above** merges a paragraph the PDF broke in two
-    into the block above it (not offered under a heading or a figure);
-    **Keep them apart** undoes it before saving. With the notes shown, a
-    block you fixed has a quiet `You fixed this block. Undo fix` row; undoing
-    puts the extracted text back and reopens its flags. A section with fixes
-    but no open notes offers **Show N fixes** instead.
-  - **View PDF page:** opens a dialog showing the rendered original PDF page.
-  - **Whole chapter on one page:** switches to the [whole chapter](#whole-chapter),
-    opening at the paragraph that was at the top.
+- **Show/Hide N extraction notes** (or **N fixes**; only on a PDF book with
+  something to check): reveals `"Check against page N of the PDF"` rows on
+  flagged blocks to open the fix view. Under its editor, **Join with the block
+  above** merges a paragraph the PDF broke in two into the block above it (not
+  offered under a heading or a figure); **Keep them apart** undoes it before
+  saving. With the notes shown, a block you fixed has a quiet
+  `You fixed this block. Undo fix` row; undoing puts the extracted text back
+  and reopens its flags. A section with fixes but no open notes offers
+  **Show N fixes** instead.
+- **PDF pages** open from each paragraph's page button (see
+  [paragraph actions](#paragraph-actions)); there is no section-wide one.
 - **`#anchor` links** scroll within the section or navigate to the target
   section, looking in the current chapter first and then the rest of the book
   (a chapter-title anchor opens that chapter's contents page).
@@ -59,13 +59,12 @@ bottom bar shows previous, `3 / 13 · Contents`, and next.
 ## Whole chapter
 
 The **By section / Whole chapter** toggle (on the contents page and the chapter
-page, and in a section's `⋯` menu) picks how chapters read. The choice is
+page) picks how chapters read. The choice is
 per browser (`localStorage`), so a phone and a laptop can differ. The URLs stay
 the same; in this mode a chapter or section URL opens the chapter page.
 
-The chapter page shows the kicker and chapter heading, the toggle and a
-chapter-wide `⋯` menu (extraction notes across the chapter; there is no
-chapter-wide PDF page, since each paragraph has its own), the opening paragraphs and chapter asides, the numbered section list,
+The chapter page shows the kicker and chapter heading, the toggle (and **Show N extraction notes**
+across the chapter when there are any), the opening paragraphs and chapter asides, the numbered section list,
 then every section in order. Each section opens under a rule with just its
 title as a heading (number and pages stay in the section list and outline) and
 a quiet `⋯` beside it holding **Ask about this section**, **Quiz on this
@@ -86,7 +85,7 @@ of the view.
   section mode and other devices resume there; section scroll offsets are left
   alone.
 - **Switching back** opens the section being read at the paragraph at the top,
-  or the contents page from above the first section.
+  or the contents page from above the first section (where the toggle is).
 
 ## Paragraph actions
 
