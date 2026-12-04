@@ -324,5 +324,7 @@ async function readingHeaderFor(
   reading: ReadingContext,
 ): Promise<string | null> {
   const source = await ctx.loadSource(reading.bookId).catch(() => null)
-  return source?.kind === 'book' ? readingHeader(source, reading) : null
+  return source?.kind === 'book'
+    ? readingHeader(source, reading, { db: ctx.db, notebookId: ctx.notebookId })
+    : null
 }

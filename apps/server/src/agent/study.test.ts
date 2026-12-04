@@ -10,6 +10,7 @@ import type { ChatEvent, ChatProvider, Detection, TurnInput } from '../providers
 import { addSource, loadSource } from '../registry.ts'
 import { writeBook } from '../sources/index.ts'
 import { openMemoryDb } from '../store/index.ts'
+import { writeStudyLog } from '../study-log.ts'
 import { buildDigest } from './digest.ts'
 import { readingHeader } from './study.ts'
 import { corvusTools, createToolContext } from './tools.ts'
@@ -217,5 +218,49 @@ describe('the agent’s view of a book', () => {
       ].join('\n'),
     )
     expect(getMessages(db, thread.id)[0]?.content).toBe('What am I reading?')
+  })
+})
+
+describe('the study log in the agent’s context', () => {
+  it('puts entries with ids in the digest, the read chapter first, and the chapter’s in the header', async () => {
+    const { db, find, ctx } = await setup()
+    const opts = { loadSource: ctx.loadSource, threadId: null, requireRefs: false, dedupe: true }
+    const written = await writeStudyLog(
+      db,
+      'default',
+      [
+        {
+          kind: 'misconception',
+          title: 'Thinks a track is a sector',
+          refs: [`bk:ch06/01-disks.md#${find('ch06/01-disks.md', 2).id}`],
+        },
+        { kind: 'exercise', title: 'Ex 2.1: hexdump', exercise: '2.1', status: 'in_progress' },
+        { kind: 'insight', title: 'Seek time dominates small reads' },
+      ],
+      { ...opts, now: () => new Date('2026-11-01T00:00:00Z') },
+    )
+    if (!written.ok) throw new Error(written.errors.join('\n'))
+    const [track, hexdump] = written.changes.map((c) => c.entry)
+    await writeStudyLog(db, 'default', [{ id: hexdump?.id, body: 'started' }], opts)
+    saveProgress(db, 'default', 'bk', 'ch06', { file: 'ch06/01-disks.md' })
+
+    const digest = (await buildDigest(db, 'default', ctx.loadSource)).text
+    const section = digest.slice(digest.indexOf('## Study log'))
+    expect(section.split('\n').slice(1)).toEqual([
+      'Entries: exercise in_progress 1, insight 1, misconception open 1. Update an entry by its [id] with log_study; list_study_log shows the rest.',
+      `- [${track?.id}] misconception · open · bk ch06 — Thinks a track is a sector`,
+      `- [${hexdump?.id}] exercise · in_progress · ch02 ex 2.1 — Ex 2.1: hexdump`,
+    ])
+
+    const source = await loadSource(db, 'bk')
+    const header = await readingHeader(
+      source,
+      { bookId: 'bk', chapter: 'ch06' },
+      { db, notebookId: 'default' },
+    )
+    expect(header?.split('\n').slice(-2)).toEqual([
+      'Study log for this chapter:',
+      `- [${track?.id}] misconception · open · bk ch06 — Thinks a track is a sector`,
+    ])
   })
 })

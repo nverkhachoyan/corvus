@@ -1,8 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { bookProgress } from '../annotations.ts'
 import { listSources } from '../registry.ts'
 import type { Changes, Source } from '../sources/index.ts'
 import { roleFor } from '../sources/index.ts'
 import { bookDigest } from './study.ts'
+import { studyLogDigest } from './study-log.ts'
 
 export type DigestOptions = {
   /** Per-source HEAD seen at the end of the previous thread; commits after it are "new". */
@@ -41,10 +43,13 @@ export async function buildDigest(
 
   const sections: string[] = []
   const heads: Record<string, string> = {}
+  const readChapters: string[] = []
 
   for (const record of listSources(db, notebookId)) {
     const source = await loadSource(record.id)
     if (!source.changesSince) {
+      const lastChapter = source.kind === 'book' ? bookProgress(db, source.id)[0]?.chapter : null
+      if (lastChapter) readChapters.push(lastChapter)
       sections.push(
         source.kind === 'file'
           ? `## ${source.id} (uploaded file)\nA copy uploaded by the learner; it doesn't change. Search or read it.`
@@ -69,6 +74,9 @@ export async function buildDigest(
     }
     sections.push(lines.join('\n'))
   }
+
+  const studyLog = studyLogDigest(db, notebookId, readChapters)
+  if (studyLog) sections.push(studyLog)
 
   const today = localDate(opts.now ?? new Date())
   const text =

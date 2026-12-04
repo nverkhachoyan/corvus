@@ -10,6 +10,7 @@ import { bookProgress, listAnnotations, listTags } from '../annotations.ts'
 import { listAsides } from '../asides.ts'
 import { fileBlocks, readBook } from '../books.ts'
 import type { Source } from '../sources/index.ts'
+import { chapterStudyLog } from './study-log.ts'
 
 const EXCERPT = 160
 
@@ -222,6 +223,7 @@ export async function annotationsText(
 export async function readingHeader(
   source: Source,
   reading: ReadingContext,
+  log?: { db: DatabaseSync; notebookId: string },
 ): Promise<string | null> {
   const book = await readBook(source).catch(() => null)
   const chapter = book?.chapters.find((c) => c.id === reading.chapter)
@@ -242,5 +244,7 @@ export async function readingHeader(
   if (reading.block) {
     lines.push(`Paragraph in view: ${source.id}:${section?.file ?? chapter.front}#${reading.block}`)
   }
+  const studyLog = log ? chapterStudyLog(log.db, log.notebookId, chapter.id) : null
+  if (studyLog) lines.push(studyLog)
   return lines.join('\n')
 }

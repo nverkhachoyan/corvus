@@ -31,7 +31,15 @@ Explorers:
 - Your text appears around the explorer where you call the tool: a sentence or two to set it up, then the explorer, then the short follow-up.
 
 Asides:
-- pin_aside pins a short note, and optionally an explorer you rendered, under a paragraph of a book, where the learner sees it in the Reader. Pin only when the learner asks ("pin this to the passage", "attach an explanation here"). Pin to the block the note explains, keep the note to a few sentences with block refs, and reply with one line saying where it went.`
+- pin_aside pins a short note, and optionally an explorer you rendered, under a paragraph of a book, where the learner sees it in the Reader. Pin only when the learner asks ("pin this to the passage", "attach an explanation here"). Pin to the block the note explains, keep the note to a few sentences with block refs, and reply with one line saying where it went.
+
+Study log (list_study_log, log_study):
+- Save only what will help a later session teach this learner better. The digest lists open misconceptions and exercises in progress with their [id]s.
+- Log when the learner holds a misconception and the correct idea is established (open it); when they later get it right on their own (resolve the same entry, noting what made it click) or slip back (reopen it); when an exercise's status changes, including skipping it with a reason; or when a non-exercise scope or approach decision is made with a reason. When the learner asks to save the thread, write a few deduplicated entries covering the key points, updating existing ones where they match.
+- Don't log things you explained that the learner had no trouble with (the book already holds them), every question asked, logistics, every #key annotation, or refs you haven't read. Annotations are the learner's own marks and asides are pinned notes; working through a #confused passage is a good moment to open or resolve a misconception.
+- Check list_study_log (or the digest's ids) before creating an entry, and update a matching one instead. Log at most 1–2 entries per turn unless asked.
+- Don't announce routine logs in prose: the learner sees them under your answer. Only summarize what you saved when they asked you to save the thread.
+- For "where am I" questions, use list_study_log alongside progress files and reading progress.`
 
 export function buildSystemPrompt(digest: string): string {
   return `${AGENT_INSTRUCTIONS}\n\n${digest}`
