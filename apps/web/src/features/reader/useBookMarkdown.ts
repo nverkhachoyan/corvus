@@ -5,7 +5,7 @@ import { useStatus } from '../../api/status.ts'
 import { navigate, useNotebookId } from '../../state/route.ts'
 import type { BookOptions } from '../../ui/Markdown.tsx'
 import { AsideList } from './Aside.tsx'
-import { anchorSection, bookTarget, figurePath, sectionSlug } from './book.logic.ts'
+import { anchorTarget, bookTarget, figurePath } from './book.logic.ts'
 import { FixedRow, FlagRow } from './Flags.tsx'
 import { fixesByBlock, openFlagsByBlock } from './flags.logic.ts'
 
@@ -102,15 +102,15 @@ export function useBookMarkdown(
         return path ? bookFigureUrl(notebookId, book.id, path) : null
       },
       onAnchorLink: (anchor) => {
-        const target = anchorSection(chapter, anchor)
-        const slug = target ? sectionSlug(target.file) : null
-        if (!target || !slug || target.file === file) return false
-        pendingAnchor = anchor
+        const target = anchorTarget(book.chapters, chapter, anchor)
+        if (!target || target.file === file) return false
+        // A chapter's front opens as its contents page, which has no anchors to scroll to.
+        pendingAnchor = target.section ? anchor : null
         void navigate({
           view: 'book',
           bookId: book.id,
-          chapter: chapter.id,
-          section: slug,
+          chapter: target.chapter,
+          section: target.section,
           at: null,
         })
         return true
@@ -128,6 +128,7 @@ export function useBookMarkdown(
       file,
       notebookId,
       book.id,
+      book.chapters,
       chapter,
     ],
   )

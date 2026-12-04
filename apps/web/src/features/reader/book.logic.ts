@@ -343,6 +343,29 @@ export function anchorSection(chapter: BookChapterDto, anchor: string): BookSect
   return chapter.sections.find((s) => s.anchors.includes(anchor)) ?? null
 }
 
+/** Where an `#anchor` link goes in a book: a section, or a chapter's front (`section` null). */
+export type AnchorTarget = { chapter: string; section: string | null; file: string }
+
+/**
+ * The file of a book holding an `<a id>` anchor, looked for in the current chapter first: a
+ * book from a website links across chapters (`#pointers2` from chapter 6 to chapter 11).
+ */
+export function anchorTarget(
+  chapters: readonly BookChapterDto[],
+  current: BookChapterDto,
+  anchor: string,
+): AnchorTarget | null {
+  for (const chapter of [current, ...chapters.filter((c) => c.id !== current.id)]) {
+    const section = anchorSection(chapter, anchor)
+    const slug = section ? sectionSlug(section.file) : null
+    if (section && slug) return { chapter: chapter.id, section: slug, file: section.file }
+    if (chapter.anchors?.includes(anchor)) {
+      return { chapter: chapter.id, section: null, file: chapter.front }
+    }
+  }
+  return null
+}
+
 const SMALL_WORDS = new Set([
   'of',
   'and',

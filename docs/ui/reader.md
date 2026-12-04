@@ -44,7 +44,8 @@ navigation cards at the bottom (stacked on phones).
     but no open notes offers **Show N fixes** instead.
   - **View PDF page:** opens a dialog showing the rendered original PDF page.
 - **`#anchor` links** scroll within the section or navigate to the target
-  section.
+  section, looking in the current chapter first and then the rest of the book
+  (a chapter-title anchor opens that chapter's contents page).
 
 Above ~1080px, a sticky left outline lists all chapter sections, expanding the
 active section's `##`/`###` headings and tracking scroll position. On phones, a

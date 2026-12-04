@@ -2,6 +2,7 @@ import type { BookChapterDto } from '@corvus/shared'
 import { describe, expect, it } from 'vitest'
 import {
   anchorSection,
+  anchorTarget,
   bookTarget,
   chapterLabel,
   chapterName,
@@ -296,5 +297,45 @@ describe('paths and labels', () => {
     }
     expect(anchorSection(chapter, 'b')?.file).toBe('ch06/02-b.md')
     expect(anchorSection(chapter, 'nope')).toBeNull()
+  })
+})
+
+describe('anchorTarget', () => {
+  const chapter = (id: string, anchors: string[], sections: [string, string[]][]) =>
+    ({
+      id,
+      title: id,
+      block: 'b000000',
+      pages: null,
+      front: `${id}/00-front.md`,
+      anchors,
+      sections: sections.map(([file, a]) => ({
+        file,
+        slug: file.replace(/^.*\/\d+-|\.md$/g, ''),
+        title: file,
+        block: 'b000000',
+        pages: null,
+        anchors: a,
+      })),
+    }) satisfies BookChapterDto
+  const ch06 = chapter('ch06', ['arrays'], [['ch06/01-intro.md', ['intro', 'shared']]])
+  const ch11 = chapter('ch11', ['pointers2'], [['ch11/02-equiv.md', ['equiv', 'shared']]])
+
+  it('finds an anchor in the current chapter first', () => {
+    expect(anchorTarget([ch06, ch11], ch11, 'shared')).toEqual({
+      chapter: 'ch11',
+      section: 'equiv',
+      file: 'ch11/02-equiv.md',
+    })
+  })
+
+  it('follows an anchor into another chapter, to a section or its front', () => {
+    expect(anchorTarget([ch06, ch11], ch06, 'equiv')?.file).toBe('ch11/02-equiv.md')
+    expect(anchorTarget([ch06, ch11], ch06, 'pointers2')).toEqual({
+      chapter: 'ch11',
+      section: null,
+      file: 'ch11/00-front.md',
+    })
+    expect(anchorTarget([ch06, ch11], ch06, 'nope')).toBeNull()
   })
 })
