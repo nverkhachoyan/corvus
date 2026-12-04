@@ -5,7 +5,9 @@ Shared tokens, layout, and conventions are in [ui.md](../ui.md).
 ## Messages
 
 Messages render in a single column (max ~760px). User messages align right in a
-soft-primary bubble with Copy and Edit-in-composer actions on hover.
+borderless, rounded soft-primary bubble with Copy and Edit-in-composer actions
+on hover. A long prompt (over ten lines or 700 characters) is clipped to about
+ten lines under a fade, with **Show more**.
 
 Assistant replies sit directly on the canvas and render Markdown (tables, lists,
 syntax-highlighted code blocks with optional language label and Copy button).
@@ -18,9 +20,15 @@ syntax-highlighted code blocks with optional language label and Copy button).
   p. 281`), previewing the paragraph on hover and opening it in the Reader on
   click (shorthand `#b…` follows the preceding book ref).
 - **Message actions:** hover reveals Copy, Quiz on cited refs, **Pin** (when the
-  message cites a book passage), and Regenerate, alongside the model label
-  with its brand mark (`✳ Opus 5.5 · high`). Always visible (muted) on touch
-  screens.
+  message cites a book passage), and Regenerate (last answer only), alongside
+  the model label with its brand mark (`✳ Opus 5.5 · high`). Always visible
+  (muted) on touch screens.
+- **Answer versions:** Regenerate answers the same question again rather than
+  posting it twice. The new answer streams in the old one's place, and the
+  answers share one card with an always-visible `‹ 2 / 3 ›` pager at the start
+  of the action row. The latest version is what the agent remembers.
+- **Streaming caret:** while text streams, a small pulsing dot follows the last
+  paragraph, heading or list item (still under reduced motion).
 - **Tool calls:** each tool call renders as a single readable row with an icon
   and elapsed duration when over 0.5s (e.g., `Searched “statx birth time” · 5
   hits`, `Read The statx() System Call · p. 279`). Expanding shows the result

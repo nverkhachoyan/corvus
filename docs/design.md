@@ -267,6 +267,12 @@ objects (`text`, `thinking`, `tool_call`, `tool_result`, `done`, `error`).
 - **Persistence (`messages.events_json`):** stores tool calls/results, merged
   thinking segments (capped at 20 KB each), and the terminal `done` event with
   total duration. Reasoning is excluded from message text and chat history.
+- **Retry and answer versions (`TurnRequest.retry`):** answers the thread's last
+  question again instead of storing a new user message: one left without an
+  answer, or one already answered (Regenerate). A regenerated answer is stored
+  right after the earlier ones, so consecutive assistant messages are versions
+  of one answer; only the latest goes into history, and regenerating clears the
+  provider session that holds the earlier answer. No schema change.
 
 ```ts
 interface ChatProvider {
