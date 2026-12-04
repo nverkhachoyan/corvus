@@ -7,7 +7,7 @@ import type {
   BookFlagDto,
   BookSectionDto,
 } from '@corvus/shared'
-import { ArrowLeft, ArrowRight, Layers, ListChecks, MessageSquare } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Ellipsis, Layers, ListChecks, MessageSquare } from 'lucide-react'
 import {
   createElement,
   Fragment,
@@ -19,6 +19,12 @@ import {
   useState,
 } from 'react'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { useAnnotations } from '../../api/annotations.ts'
 import {
   useAsides,
@@ -394,7 +400,7 @@ export function BookChapter({
           onSection={scrollToSection}
           onContents={scrollToTop}
         />
-        <article className="reader-page book-page-layout reader-chapter" ref={pageRef}>
+        <article className="reader-page book-page-layout" ref={pageRef}>
           <header className="reader-head">
             <p className="reader-kicker">
               {book.title}
@@ -517,7 +523,7 @@ export function BookChapter({
   )
 }
 
-/** One section on the chapter page: where it is in the chapter, its title, actions and text. */
+/** One section on the chapter page: its title, with Ask, Quiz and Cards behind `⋯`, and its text. */
 function ChapterSection({
   book,
   chapter,
@@ -567,39 +573,44 @@ function ChapterSection({
   return (
     <section className="chapter-section" data-section={section.file} aria-labelledby={titleId}>
       <header className="chapter-section-head">
-        <p className="reader-kicker">
-          Section {index + 1}
-          {section.pages ? ` · ${pagesLabel(section.pages)}` : ''}
-        </p>
         <h2 className="chapter-section-title" id={titleId}>
           {section.title}
         </h2>
-        <div className="reader-actions">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              sendToChat('', { send: false, context: [{ ref, label: section.title, quote: null }] })
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="chapter-section-more"
+                aria-label={`Actions on ${section.title}`}
+              />
             }
           >
-            <MessageSquare size={14} aria-hidden="true" />
-            <span>Ask</span>
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => openGenerate('quiz', ref)}>
-            <ListChecks size={14} aria-hidden="true" />
-            <span>Quiz</span>
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => openGenerate('flashcards', ref)}
-          >
-            <Layers size={14} aria-hidden="true" />
-            <span>Cards</span>
-          </Button>
-        </div>
+            <Ellipsis size={16} aria-hidden="true" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="bottom" align="end" sideOffset={4} className="min-w-44">
+            <DropdownMenuItem
+              onClick={() =>
+                sendToChat('', {
+                  send: false,
+                  context: [{ ref, label: section.title, quote: null }],
+                })
+              }
+            >
+              <MessageSquare size={14} aria-hidden="true" />
+              <span>Ask about this section</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => openGenerate('quiz', ref)}>
+              <ListChecks size={14} aria-hidden="true" />
+              <span>Quiz on this section</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => openGenerate('flashcards', ref)}>
+              <Layers size={14} aria-hidden="true" />
+              <span>Cards from this section</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </header>
       <div className="reader-body">
         {text === undefined && !error && <StateLine className="reader-state">Loading…</StateLine>}

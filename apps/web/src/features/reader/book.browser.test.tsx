@@ -1,6 +1,6 @@
 import type { AsideDto, BookDto, BookFlagDto } from '@corvus/shared'
 import { afterEach, describe, expect, it } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { App } from '../../app/App.tsx'
 import { useFixStore } from '../../state/flags.ts'
@@ -278,6 +278,12 @@ describe('The Reader on a book', () => {
     ])
     // A section's own heading is its title, not repeated in its text.
     expect(sections[0]?.querySelectorAll('.markdown h2')).toHaveLength(0)
+    // Its Ask, Quiz and Cards wait behind one button beside the title.
+    await reader.getByRole('button', { name: 'Actions on Disks' }).click()
+    await expect
+      .element(screen.getByRole('menuitem', { name: 'Quiz on this section' }))
+      .toBeVisible()
+    await userEvent.keyboard('{Escape}')
 
     // An anchor in another section scrolls to it on this page.
     await reader.getByRole('link', { name: 'the structure' }).click()

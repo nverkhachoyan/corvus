@@ -64,9 +64,10 @@ the same; in this mode a chapter or section URL opens the chapter page.
 The chapter page shows the kicker and chapter heading, the toggle and a
 chapter-wide `⋯` menu (extraction notes across all sections, the first PDF
 page), the opening paragraphs and chapter asides, the numbered section list,
-then every section in order. Each section opens under a rule with
-`Section 3 · pp. 253–259`, its title as a heading, and ghost **Ask**, **Quiz**,
-and **Cards** for that section; its text, asides, tags, paragraph actions, and
+then every section in order. Each section opens under a rule with just its
+title as a heading (number and pages stay in the section list and outline) and
+a quiet `⋯` beside it holding **Ask about this section**, **Quiz on this
+section**, and **Cards from this section**; its text, asides, tags, paragraph actions, and
 fixes work as in the section view. The last section has room to reach the top
 of the view.
 
