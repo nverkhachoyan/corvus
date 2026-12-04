@@ -8,6 +8,7 @@ import type { BookDto, NotebookHomeDto, PickUpRowDto } from '@corvus/shared'
 import { bookProgress } from './annotations.ts'
 import { readBook } from './books.ts'
 import { listSources, loadSource } from './registry.ts'
+import { listStudyLog } from './study-log.ts'
 
 export const MAX_ROWS = 4
 const MAX_SUGGESTIONS = 4
@@ -131,6 +132,28 @@ export async function taggedRow(
       bookId,
     },
     suggestion: `Explain my #${tag} passages`,
+  }
+}
+
+/** Open misconceptions and exercises in progress, as one row that opens the Study log. */
+export function studyLogRow(db: DatabaseSync, notebookId: string): Picked<'studyLog'> | null {
+  const open = listStudyLog(db, notebookId, { kind: 'misconception', status: 'open' })
+  const exercises = listStudyLog(db, notebookId, { kind: 'exercise', status: 'in_progress' })
+  if (open.length === 0 && exercises.length === 0) return null
+  const parts = [
+    open.length > 0 ? plural(open.length, 'open misconception') : null,
+    exercises.length > 0 ? `${plural(exercises.length, 'exercise')} in progress` : null,
+  ].filter((p): p is string => p !== null)
+  const latest = open[0] ?? exercises[0]
+  return {
+    row: {
+      kind: 'studyLog',
+      label: parts.join(' · '),
+      detail: latest ? `Latest: ${latest.title}` : null,
+      misconceptions: open.length,
+      exercises: exercises.length,
+    },
+    suggestion: open.length > 0 ? 'Review my open misconceptions' : 'Where am I with my exercises?',
   }
 }
 
@@ -291,11 +314,18 @@ export async function notebookHome(
   ])
   const firstRepo = repos[0] ?? null
   const extraRepos = repos.slice(1, MAX_REPO_ROWS)
-  const picked = [reading, tagged, firstRepo, review, ...extraRepos]
+  const studyLog = studyLogRow(db, notebookId)
+  const picked = [reading, tagged, studyLog, firstRepo, review, ...extraRepos]
     .filter((p): p is NonNullable<typeof p> => p !== null)
     .slice(0, MAX_ROWS)
-  // Rows show in a fixed order: reading, tags, repos, review.
-  const order: Record<PickUpRowDto['kind'], number> = { continue: 0, tagged: 1, repo: 2, review: 3 }
+  // Rows show in a fixed order: reading, tags, study log, repos, review.
+  const order: Record<PickUpRowDto['kind'], number> = {
+    continue: 0,
+    tagged: 1,
+    studyLog: 2,
+    repo: 3,
+    review: 4,
+  }
   const rows = picked.map((p) => p.row).sort((a, b) => order[a.kind] - order[b.kind])
   const suggestions = [
     ...new Set(picked.map((p) => p.suggestion).filter((s): s is string => s !== null)),

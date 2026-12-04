@@ -60,6 +60,7 @@ export function rowRoute(row: PickUpRowDto): Route | null {
     case 'review':
       return { view: 'review', artifactId: row.artifactId }
     case 'repo':
+    case 'studyLog':
       return null
   }
 }

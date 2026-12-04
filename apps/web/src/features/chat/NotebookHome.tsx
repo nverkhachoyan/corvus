@@ -9,6 +9,7 @@ import {
   ImageMinus,
   ImagePlus,
   Layers,
+  NotebookPen,
   RefreshCw,
   Tag,
 } from 'lucide-react'
@@ -31,6 +32,7 @@ import { queryErrorMessage } from '../../api/status.ts'
 import { useCompanionStore } from '../../state/companion.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { formatRoute, navigate, useNotebookId } from '../../state/route.ts'
+import { openStudyLog } from '../../state/studyLog.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { NotebookModelDialog } from '../settings/NotebookModelDialog.tsx'
 import { homeMeta, overviewSegments, rowRoute } from './notebookHome.logic.ts'
@@ -258,6 +260,8 @@ function rowIcon(kind: PickUpRowDto['kind']) {
       return GitBranch
     case 'review':
       return Layers
+    case 'studyLog':
+      return NotebookPen
   }
 }
 
@@ -270,6 +274,10 @@ function PickUpRows() {
   function act(row: PickUpRowDto): void {
     if (row.kind === 'repo') {
       openRef(`${row.sourceId}:`)
+      return
+    }
+    if (row.kind === 'studyLog') {
+      openStudyLog()
       return
     }
     if (row.kind === 'tagged') {

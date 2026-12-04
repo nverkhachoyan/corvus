@@ -136,6 +136,14 @@ export type PickUpRowDto =
       commitsThisWeek: number
     }
   | {
+      kind: 'studyLog'
+      /** "3 open misconceptions · 2 exercises in progress" */
+      label: string
+      detail: string | null
+      misconceptions: number
+      exercises: number
+    }
+  | {
       kind: 'review'
       /** 'Quiz "Ch. 6 (v2)" · last taken 4d ago' */
       label: string

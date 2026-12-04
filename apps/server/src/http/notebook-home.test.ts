@@ -11,6 +11,7 @@ import { createNotebook } from '../notebooks.ts'
 import { addSource } from '../registry.ts'
 import { writeBook } from '../sources/index.ts'
 import { openMemoryDb } from '../store/index.ts'
+import { writeStudyLog } from '../study-log.ts'
 import { createApp } from './app.ts'
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
@@ -197,6 +198,40 @@ describe('notebook home', () => {
       'Explain my #confused passages',
       'Walk me through my changes in sysprog',
     ])
+  })
+
+  it('adds one study log row with a review suggestion', async () => {
+    const { db, app } = await setup()
+    const written = await writeStudyLog(
+      db,
+      'default',
+      [
+        { kind: 'misconception', title: 'Thinks fork copies threads' },
+        { kind: 'misconception', title: 'Confuses st_ino with fd' },
+        { kind: 'exercise', title: 'Ex 5.2', exercise: '5.2', status: 'in_progress' },
+        { kind: 'exercise', title: 'Ex 5.3', exercise: '5.3', status: 'done' },
+      ],
+      {
+        loadSource: () => Promise.reject(new Error('none')),
+        threadId: null,
+        requireRefs: false,
+        dedupe: false,
+      },
+    )
+    expect(written.ok).toBe(true)
+    const home = (await (
+      await app.request('/api/notebooks/default/home')
+    ).json()) as NotebookHomeDto
+    expect(home.rows).toEqual([
+      {
+        kind: 'studyLog',
+        label: '2 open misconceptions · 1 exercise in progress',
+        detail: expect.stringMatching(/^Latest: /),
+        misconceptions: 2,
+        exercises: 1,
+      },
+    ])
+    expect(home.suggestions).toEqual(['Review my open misconceptions'])
   })
 
   it('labels chapters and ages', () => {
