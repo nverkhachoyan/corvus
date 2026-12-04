@@ -25,7 +25,18 @@ import pypdfium2.raw as raw
 from . import checks, rules, tables
 from .glyphs import Span, page_spans
 from .layout import Box, Heron, area, intersect
-from .text import Fonts, Row, escape_block_start, is_callout, is_code, make_code, prose, raw as raw_text, rows
+from .text import (
+    Fonts,
+    Row,
+    escape_block_start,
+    is_callout,
+    is_code,
+    make_code,
+    prose,
+    raw as raw_text,
+    rows,
+    untracked,
+)
 
 VERSION = '0.1.0'
 
@@ -78,7 +89,9 @@ def looks_like_slug(title: str) -> bool:
 def _title_case(text: str) -> str:
     out = []
     for i, word in enumerate(text.split()):
-        if word in ('I/O', 'UTF-8'):
+        if word.upper() in ('I/O', 'UTF-8'):
+            out.append(word.upper())
+        elif word in ('I/O', 'UTF-8'):
             out.append(word)
         elif i > 0 and word.lower() in _SMALL_WORDS:
             out.append(word.lower())
@@ -111,12 +124,32 @@ def humanize_slug(title: str) -> str:
     return _title_case(' '.join(tokens))
 
 
-def resolve_chapter_title(outline: str, display: str | None) -> str:
+def display_chapter_title(shown: str, number: str | None = None) -> str:
+    """An opener page's display title as a chapter title: set in capitals, it is read in title
+    case; a leading chapter number becomes `Chapter N: …` (`6 OVERVIEW OF FILES` →
+    `Chapter 6: Overview of Files`)."""
+    text = re.sub(r'\s+', ' ', shown).strip()
+    if text and not re.search(r'[a-z]', text):
+        text = _title_case(text.lower())
+    m = re.match(r'(\d{1,3})\s+(\S.*)$', text)
+    if m and (number is None or int(m.group(1)) == int(number)):
+        return f'Chapter {int(m.group(1))}: {m.group(2)}'
+    return text
+
+
+def letter_spaced(title: str) -> bool:
+    """A title read with a space between its letters (`6 OV E R V I EW O F`): an older
+    extraction's reading of tracked capitals, which the display title replaces."""
+    tokens = title.split()
+    return len(tokens) >= 4 and sum(len(t) == 1 for t in tokens) >= 0.6 * len(tokens)
+
+
+def resolve_chapter_title(outline: str, display: str | None, number: str | None = None) -> str:
     """A chapter's title: the outline's, unless that is a filename slug or blank, in which case
     the opener page's display title, or the slug read as words."""
     outline = outline.strip()
-    shown = re.sub(r'\s+', ' ', display).strip() if display else ''
-    if looks_like_slug(outline):
+    shown = display_chapter_title(display, number) if display else ''
+    if looks_like_slug(outline) or (shown and letter_spaced(outline)):
         if shown:
             return shown
         return humanize_slug(outline) if outline else ''
@@ -383,6 +416,9 @@ class Extractor:
                 rr = rows(ss)
                 text = '\n'.join(raw_text(r) for r in rr)
                 cls = b.cls
+                if cls == 'section-header':
+                    # A display title set in tracked capitals reads by its glyph gaps.
+                    text = '\n'.join(untracked(r) or raw_text(r) for r in rr)
                 if cls in ('page-footer', 'page-header'):
                     skipped.add(id(b))
                     excluded.append({'page': index + 1, 'reason': f'running {cls[5:]}', 'text': text,
@@ -550,7 +586,7 @@ class Extractor:
 
         printed = [numbers[i].printed for i in range(ch.first, ch.last + 1) if numbers[i].printed is not None]
         display = ' '.join(display_bits).strip()
-        title = resolve_chapter_title(ch.title, display or None)
+        title = resolve_chapter_title(ch.title, display or None, ch.number)
         if not title:
             title = headings[0]['title'] if headings else self.path.stem
         intro = f'# {title}\n\n'

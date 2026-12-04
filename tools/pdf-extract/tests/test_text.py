@@ -8,6 +8,7 @@ from pdf_extract.text import (
     make_code,
     prose,
     rows,
+    untracked,
     url_goes_on,
 )
 
@@ -51,6 +52,19 @@ def test_a_url_that_ends_a_line_keeps_the_space_after_it():
     assert not url_goes_on('https://example.org.', 'Then')
     assert not url_goes_on('https://example.org', '... and')
     assert url_goes_on('https://example.org/a?', 'b=1')
+
+
+def test_a_line_in_tracked_capitals_reads_by_its_glyph_gaps():
+    # As the PDF has it: a space after every letter, wider gaps between words.
+    def letters(word_starts: list[tuple[str, float]]) -> list:
+        out = []
+        for word, x in word_starts:
+            for k, c in enumerate(word):
+                out.append(span(c, x=x + k * 12.0, adv=10.0))
+        return out
+    row = letters([('OVERVIEW', 100.0), ('OF', 206.0), ('FILES', 240.0)])
+    assert untracked(row) == 'OVERVIEW OF FILES'
+    assert untracked([span('An ordinary line of text')]) is None
 
 
 def test_rows_group_by_baseline():

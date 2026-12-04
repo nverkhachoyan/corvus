@@ -69,6 +69,26 @@ def raw(row: Row) -> str:
     return out.strip()
 
 
+def untracked(row: Row) -> str | None:
+    """A line set in tracked capitals (`O V E R V I EW  O F`), where the PDF puts a space between
+    every letter, read by its glyph gaps instead: a gap well over the usual one between letters
+    is a space between words. None when the line isn't letter-spaced."""
+    tokens = raw(row).split()
+    if len(tokens) < 4 or sum(len(t) == 1 for t in tokens) < 0.6 * len(tokens):
+        return None
+    chars = sorted((c for s in row for c in s.chars if not c.c.isspace()), key=lambda c: c.x0)
+    if len(chars) < 4:
+        return None
+    gaps = [b.x0 - a.x1 for a, b in zip(chars, chars[1:])]
+    usual = sorted(gaps)[len(gaps) // 2]
+    out = chars[0].c
+    for gap, c in zip(gaps, chars[1:]):
+        if gap > max(2 * usual, usual + 2):
+            out += ' '
+        out += c.c
+    return out
+
+
 def is_code(row: Row, fonts: Fonts) -> bool:
     ss = [s for s in row if s.text.strip() and not is_callout(s)
           and not (s.bbox[0] < fonts.margin_x and s.font not in fonts.mono)]

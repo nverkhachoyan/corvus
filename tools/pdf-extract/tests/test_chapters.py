@@ -1,6 +1,12 @@
 import pytest
 
-from pdf_extract.extract import Chapter, chapter_list, humanize_slug, resolve_chapter_title
+from pdf_extract.extract import (
+    Chapter,
+    chapter_list,
+    display_chapter_title,
+    humanize_slug,
+    resolve_chapter_title,
+)
 
 
 def test_chapters_in_page_order_with_gaps():
@@ -43,3 +49,15 @@ def test_a_slug_yields_to_the_opener_display_title():
     assert resolve_chapter_title('01-core-concepts', None) == 'Core Concepts'
     assert resolve_chapter_title('', 'From the page') == 'From the page'
     assert resolve_chapter_title('Already Human', 'Ignored') == 'Already Human'
+
+
+def test_a_display_title_in_capitals_reads_as_a_chapter_title():
+    assert display_chapter_title('6 OVERVIEW OF FILESYSTEMS AND FILES', '06') == \
+        'Chapter 6: Overview of Filesystems and Files'
+    assert display_chapter_title('FILE I/O AND LOGIN ACCOUNTING') == 'File I/O and Login Accounting'
+    assert display_chapter_title('Core Concepts') == 'Core Concepts'
+    assert resolve_chapter_title('06-overview-of-filesystems-and-files',
+                                 '6 OVERVIEW OF FILES', '06') == 'Chapter 6: Overview of Files'
+    # An older reading of the same capitals, letter by letter, yields to the display title.
+    assert resolve_chapter_title('6 OV E R V I EW O F F I L E S', '6 OVERVIEW OF FILES', '06') == \
+        'Chapter 6: Overview of Files'
