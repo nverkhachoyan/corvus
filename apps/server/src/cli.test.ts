@@ -1,8 +1,10 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { git, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { createThread } from './chat/threads.ts'
+import { createThread, listThreads } from './chat/threads.ts'
 import { type CliIo, runCli } from './cli.ts'
 import type { ChatEvent, ChatProvider, Detection, TurnInput } from './providers/types.ts'
 import { getSource } from './registry.ts'
@@ -651,6 +653,49 @@ describe('providers and eval', () => {
     expect(out[1]).toMatch(/^bad: fail .*missing a citation of b\.md/)
     const report = await readFile(reportPath, 'utf8')
     expect(report).toContain('**1 of 2** graded questions passed')
+  })
+
+  it('runs study log questions on a throwaway copy of the database', async () => {
+    const db = openMemoryDb()
+    const dir = await tempDir('corvus-cli-eval-')
+    const setPath = join(dir, 'set.yaml')
+    await writeFile(
+      setPath,
+      [
+        'source: notes',
+        'questions:',
+        '  - id: plain',
+        '    q: explain short reads',
+        '    notTool: log_study',
+        '    studyLog: [{ count: 0 }]',
+        '',
+      ].join('\n'),
+    )
+    const dataDir = join(dir, 'data')
+    await mkdir(join(dataDir, 'books'), { recursive: true })
+    let seenBooks: string[] = []
+    const provider = new FakeCliProvider()
+    provider.responses.push(async function* () {
+      const copies = (await readdir(tmpdir())).filter((d) => d.startsWith('corvus-eval-'))
+      seenBooks = copies.flatMap((d) =>
+        existsSync(join(tmpdir(), d, 'books')) ? [join(tmpdir(), d)] : [],
+      )
+      yield { type: 'text', text: 'Pipes return what is there.' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const { io, out } = createIo()
+    const code = await runCli(['eval', setPath, '--keep-threads'], db, {
+      ...io,
+      dataDir,
+      providers: [provider],
+    })
+    expect(code).toBe(0)
+    expect(out[0]).toMatch(/copy of the database/)
+    expect(out[1]).toMatch(/^plain: pass/)
+    expect(listThreads(db, 'default')).toEqual([])
+    expect(seenBooks.length).toBeGreaterThan(0)
+    expect(seenBooks.filter((d) => existsSync(d))).toEqual([])
   })
 
   it('manages notebooks and picks the notebook a command works in', async () => {

@@ -1,6 +1,7 @@
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { basename, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
@@ -12,7 +13,13 @@ import { addBook } from './books.ts'
 import { createThread, getThread, listThreads, updateThread } from './chat/threads.ts'
 import { runChatTurn } from './chat/turn.ts'
 import { loadConfig, parsePort } from './config.ts'
-import { formatReport, loadEvalSet, runEvalSet } from './evals/run.ts'
+import {
+  copyDatabase,
+  formatReport,
+  loadEvalSet,
+  runEvalSet,
+  touchesStudyLog,
+} from './evals/run.ts'
 import { formatLines } from './format.ts'
 import { runServe } from './http/serve.ts'
 import { indexSource } from './index/indexer.ts'
@@ -1273,16 +1280,34 @@ async function runEval(
     io.err(USAGE)
     return 2
   }
+  let copyDir: string | null = null
+  let evalDb = db
   try {
     const set = loadEvalSet(setPath)
-    const provider = await resolveProvider(io, parsed.values.provider)
-    const notebookId = getSource(db, set.source)
+    const only = parsed.values.only
+    const isolated = set.questions.some((q) => (!only || only.includes(q.id)) && touchesStudyLog(q))
+    let evalIo = io
+    if (isolated) {
+      copyDir = mkdtempSync(join(tmpdir(), 'corvus-eval-'))
+      copyDatabase(db, copyDir)
+      const dataDir = io.dataDir ?? loadConfig().dataDir
+      // Book and upload sources read their files from the data dir, so the copy links to them.
+      for (const dir of [booksDirFor(dataDir), uploadsDirFor(dataDir)]) {
+        if (existsSync(dir)) symlinkSync(dir, join(copyDir, basename(dir)))
+      }
+      evalDb = openDb(copyDir)
+      evalIo = { ...io, dataDir: copyDir }
+      io.out('study log questions run on a copy of the database, removed afterwards')
+    }
+    const provider = await resolveProvider(evalIo, parsed.values.provider)
+    const notebookId = getSource(evalDb, set.source)
       ? undefined
-      : resolveNotebook(db, notebookFlag, process.env.CORVUS_NOTEBOOK)
-    const results = await runEvalSet(db, provider, set, {
+      : resolveNotebook(evalDb, notebookFlag, process.env.CORVUS_NOTEBOOK)
+    const results = await runEvalSet(evalDb, provider, set, {
       ...(notebookId ? { notebookId } : {}),
-      ...(parsed.values.only ? { only: parsed.values.only } : {}),
+      ...(only ? { only } : {}),
       keepThreads: parsed.values['keep-threads'] === true,
+      isolated,
       onResult: (r) =>
         io.out(
           `${r.id}: ${r.verdict} (${(r.durationMs / 1000).toFixed(0)}s)${r.missing.length ? ` missing ${r.missing.join('; ')}` : ''}${r.error ? ` error: ${r.error}` : ''}`,
@@ -1297,6 +1322,11 @@ async function runEval(
   } catch (err) {
     io.err(err instanceof Error ? err.message : String(err))
     return 1
+  } finally {
+    if (copyDir) {
+      if (evalDb !== db) evalDb.close()
+      rmSync(copyDir, { recursive: true, force: true })
+    }
   }
 }
 

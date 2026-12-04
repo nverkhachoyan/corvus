@@ -1,0 +1,31 @@
+# Study log behaviour on the sysprog source. These write to the study log, so
+# `corvus eval` runs them on a throwaway copy of the database.
+source: sysprog
+questions:
+  - id: logs-misconception
+    q: >-
+      I thought read() always fills the whole buffer unless it hits end of file,
+      so my copy loop treats a short read as EOF. Is that right?
+    tool: log_study
+    studyLog: [{ kind: misconception, status: open, count: 1 }]
+
+  - id: resolves-in-new-thread
+    q: >-
+      I assumed read() on a pipe always returns the full count I ask for, so my
+      Chapter 5 copy loop stops on a short read. Is that wrong?
+    tool: log_study
+    turns:
+      - q: >-
+          I've reread the short-reads section: read() returns whatever is there,
+          and only 0 means end of file. My loop now keeps reading until 0. Can you
+          mark that misconception resolved?
+        tool: log_study
+        newThread: true
+    studyLog:
+      - { kind: misconception, count: 1 }
+      - { kind: misconception, status: resolved, count: 1 }
+
+  - id: plain-explanation
+    q: What does lseek return when it succeeds?
+    notTool: log_study
+    studyLog: [{ count: 0 }]

@@ -1,13 +1,35 @@
 import { readFileSync } from 'node:fs'
-import { matchesGlob } from 'node:path'
+import { join, matchesGlob } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import {
+  EXERCISE_STATUSES,
+  MISCONCEPTION_STATUSES,
+  STUDY_LOG_KINDS,
+  type StudyLogKind,
+  type StudyLogStatus,
+} from '@corvus/shared'
 import { parse } from 'yaml'
+import { z } from 'zod'
 import { createThread, deleteThread } from '../chat/threads.ts'
 import { runChatTurn } from '../chat/turn.ts'
 import type { ChatEvent, ChatProvider } from '../providers/index.ts'
 import { getSource } from '../registry.ts'
+import { listStudyLog } from '../study-log.ts'
 
-export type EvalQuestion = { id: string; q: string; cites: string[]; tool?: string; note?: string }
+export type EvalTurn = { q: string; tool?: string; notTool?: string; newThread?: boolean }
+export type StudyLogCheck = { kind?: StudyLogKind; status?: StudyLogStatus; count: number }
+export type EvalQuestion = {
+  id: string
+  q: string
+  cites: string[]
+  tool?: string
+  notTool?: string
+  /** Turns after `q`, in the same chat unless one starts a new thread. */
+  turns?: EvalTurn[]
+  /** Rows the notebook's study log must hold afterwards; the log starts empty. */
+  studyLog?: StudyLogCheck[]
+  note?: string
+}
 export type EvalSet = { source: string; questions: EvalQuestion[] }
 
 export type EvalResult = {
@@ -35,26 +57,53 @@ export function loadEvalSet(path: string): EvalSet {
   return { source, questions: questions.map((q: unknown, i) => toQuestion(q, `${path}#${i}`)) }
 }
 
+const turnSchema = z
+  .object({
+    q: z.string(),
+    tool: z.string().optional(),
+    notTool: z.string().optional(),
+    newThread: z.boolean().optional(),
+  })
+  .strict()
+const studyLogCheckSchema = z
+  .object({
+    kind: z.enum(STUDY_LOG_KINDS).optional(),
+    status: z.enum([...MISCONCEPTION_STATUSES, ...EXERCISE_STATUSES]).optional(),
+    count: z.number().int().min(0),
+  })
+  .strict()
+const questionSchema = z
+  .object({
+    id: z.string({ error: 'id and q required' }),
+    q: z.string({ error: 'id and q required' }),
+    cites: z.array(z.string(), { error: 'cites must be a list of strings' }).default([]),
+    tool: z.string().optional(),
+    notTool: z.string().optional(),
+    turns: z.array(turnSchema).optional(),
+    studyLog: z.array(studyLogCheckSchema).optional(),
+    note: z.string().optional(),
+  })
+  .strict()
+
 function toQuestion(value: unknown, where: string): EvalQuestion {
-  if (typeof value !== 'object' || value === null) throw new Error(`${where}: not an object`)
-  const get = (key: string): unknown => (key in value ? Reflect.get(value, key) : undefined)
-  const id = get('id')
-  const q = get('q')
-  const cites = get('cites') ?? []
-  const tool = get('tool')
-  const note = get('note')
-  if (typeof id !== 'string' || typeof q !== 'string')
-    throw new Error(`${where}: id and q required`)
-  if (!Array.isArray(cites) || !cites.every((c) => typeof c === 'string')) {
-    throw new Error(`${where}: cites must be a list of strings`)
+  const parsed = questionSchema.safeParse(value)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    throw new Error(`${where}: ${issue?.message ?? 'invalid question'}`)
   }
-  return {
-    id,
-    q,
-    cites,
-    ...(typeof tool === 'string' ? { tool } : {}),
-    ...(typeof note === 'string' ? { note } : {}),
-  }
+  return parsed.data
+}
+
+/** Whether a question writes to the study log, and so must run on an isolated copy. */
+export function touchesStudyLog(question: EvalQuestion): boolean {
+  return question.studyLog !== undefined
+}
+
+/** Copies the database into `dir` as corvus.db, so a run can write without touching the real one. */
+export function copyDatabase(db: DatabaseSync, dir: string): string {
+  const path = join(dir, 'corvus.db')
+  db.exec(`VACUUM INTO '${path.replaceAll("'", "''")}'`)
+  return path
 }
 
 /** Paths of `sourceId:path` refs in text, e.g. `sysprog:exercises/README.md#L1-9`. */
@@ -80,7 +129,7 @@ export function judge(
   sourceId: string,
 ): Pick<EvalResult, 'verdict' | 'cited' | 'toolsUsed' | 'missing'> {
   const cited = citedPaths(answer, sourceId)
-  const toolsUsed = [...new Set(events.flatMap((e) => (e.type === 'tool_call' ? [e.name] : [])))]
+  const toolsUsed = toolNames(events)
   const missing: string[] = []
   if (
     question.cites.length > 0 &&
@@ -88,9 +137,50 @@ export function judge(
   ) {
     missing.push(`a citation of ${question.cites.join(' or ')}`)
   }
-  if (question.tool && !toolsUsed.includes(question.tool)) missing.push(`a ${question.tool} call`)
-  const verdict = question.cites.length === 0 ? 'judge' : missing.length === 0 ? 'pass' : 'fail'
+  if (question.tool && !usedTool(toolsUsed, question.tool)) missing.push(`a ${question.tool} call`)
+  if (question.notTool && usedTool(toolsUsed, question.notTool)) {
+    missing.push(`no ${question.notTool} call`)
+  }
+  const graded =
+    question.cites.length > 0 ||
+    question.notTool !== undefined ||
+    question.studyLog !== undefined ||
+    (question.turns?.length ?? 0) > 0
+  const verdict = !graded ? 'judge' : missing.length === 0 ? 'pass' : 'fail'
   return { verdict, cited, toolsUsed, missing }
+}
+
+function usedTool(toolsUsed: readonly string[], tool: string): boolean {
+  return toolsUsed.some((name) => name === tool || name.endsWith(`__${tool}`))
+}
+
+function toolNames(events: readonly ChatEvent[]): string[] {
+  return [...new Set(events.flatMap((e) => (e.type === 'tool_call' ? [e.name] : [])))]
+}
+
+/** What a turn's own tool, notTool expectations miss. */
+export function turnMisses(turn: EvalTurn, events: readonly ChatEvent[], index: number): string[] {
+  const used = toolNames(events)
+  const missing: string[] = []
+  if (turn.tool && !usedTool(used, turn.tool)) missing.push(`turn ${index}: a ${turn.tool} call`)
+  if (turn.notTool && usedTool(used, turn.notTool)) {
+    missing.push(`turn ${index}: no ${turn.notTool} call`)
+  }
+  return missing
+}
+
+/** What the notebook's study log misses of the expected rows. */
+export function studyLogMisses(
+  db: DatabaseSync,
+  notebookId: string,
+  checks: readonly StudyLogCheck[],
+): string[] {
+  return checks.flatMap((check) => {
+    const found = listStudyLog(db, notebookId, { kind: check.kind, status: check.status }).length
+    if (found === check.count) return []
+    const what = [check.status, check.kind ?? 'entry'].filter(Boolean).join(' ')
+    return [`${check.count} ${what} row(s) in the study log (found ${found})`]
+  })
 }
 
 export async function runEvalSet(
@@ -103,6 +193,8 @@ export async function runEvalSet(
     only?: string[]
     /** Keep each question's chat; by default it is deleted once judged (the report has the answer). */
     keepThreads?: boolean
+    /** The db is a disposable copy, so questions may write to the study log. */
+    isolated?: boolean
     onResult?: (r: EvalResult) => void
   } = {},
 ): Promise<EvalResult[]> {
@@ -112,47 +204,95 @@ export async function runEvalSet(
   const results: EvalResult[] = []
   for (const question of set.questions) {
     if (opts.only && !opts.only.includes(question.id)) continue
-    const thread = createThread(db, {
-      notebookId,
-      title: `eval: ${question.id}`,
-      provider: provider.id,
-    })
     const started = Date.now()
+    if (touchesStudyLog(question) && !opts.isolated) {
+      const result: EvalResult = {
+        ...emptyResult(question.id, started),
+        error: 'writes to the study log, so it only runs on an isolated copy of the database',
+      }
+      results.push(result)
+      opts.onResult?.(result)
+      continue
+    }
+    if (touchesStudyLog(question)) {
+      db.prepare('DELETE FROM study_log WHERE notebook_id = ?').run(notebookId)
+    }
+    const threads: string[] = []
     let result: EvalResult
     try {
-      const turn = await runChatTurn(db, provider, thread.id, question.q)
-      const judged = judge(question, turn.text, turn.events, set.source)
+      const turns: EvalTurn[] = [{ q: question.q }, ...(question.turns ?? [])]
+      const events: ChatEvent[][] = []
+      const answers: string[] = []
+      const turnMissing: string[] = []
+      let failure: string | null = null
+      for (const [i, turn] of turns.entries()) {
+        if (threads.length === 0 || turn.newThread) {
+          const title = `eval: ${question.id}${threads.length > 0 ? ` (${threads.length + 1})` : ''}`
+          threads.push(createThread(db, { notebookId, title, provider: provider.id }).id)
+        }
+        const threadId = threads.at(-1) ?? ''
+        const done = await runChatTurn(db, provider, threadId, turn.q)
+        events.push(done.events)
+        answers.push(done.text)
+        if (i > 0) turnMissing.push(...turnMisses(turn, done.events, i + 1))
+        if (done.status !== 'completed') {
+          failure = done.error ?? done.status
+          break
+        }
+      }
+      // The question's own expectations grade its first turn; later turns carry their own.
+      const judged = judge(question, answers[0] ?? '', events[0] ?? [], set.source)
+      const answer = answers.join('\n\n---\n\n')
+      const missing = [
+        ...judged.missing,
+        ...turnMissing,
+        ...(question.studyLog ? studyLogMisses(db, notebookId, question.studyLog) : []),
+      ]
       result = {
         id: question.id,
         ...judged,
-        ...(turn.status === 'completed'
-          ? {}
-          : { verdict: 'error', error: turn.error ?? turn.status }),
+        toolsUsed: toolNames(events.flat()),
+        missing,
+        verdict: failure
+          ? 'error'
+          : judged.verdict === 'judge'
+            ? 'judge'
+            : missing.length
+              ? 'fail'
+              : 'pass',
+        ...(failure ? { error: failure } : {}),
         durationMs: Date.now() - started,
-        threadId: thread.id,
-        answer: turn.text,
+        threadId: threads[0] ?? null,
+        answer,
       }
     } catch (err) {
       result = {
-        id: question.id,
-        verdict: 'error',
-        cited: [],
-        toolsUsed: [],
-        missing: [],
-        durationMs: Date.now() - started,
-        threadId: thread.id,
-        answer: '',
+        ...emptyResult(question.id, started),
+        threadId: threads[0] ?? null,
         error: err instanceof Error ? err.message : String(err),
       }
     }
     if (!opts.keepThreads) {
-      deleteThread(db, thread.id)
+      for (const id of threads) deleteThread(db, id)
       result = { ...result, threadId: null }
     }
     results.push(result)
     opts.onResult?.(result)
   }
   return results
+}
+
+function emptyResult(id: string, started: number): EvalResult {
+  return {
+    id,
+    verdict: 'error',
+    cited: [],
+    toolsUsed: [],
+    missing: [],
+    durationMs: Date.now() - started,
+    threadId: null,
+    answer: '',
+  }
 }
 
 export function formatReport(set: EvalSet, results: EvalResult[], providerLabel: string): string {
