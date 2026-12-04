@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createFolderSource } from '../sources/index.ts'
 import { openMemoryDb } from '../store/index.ts'
 import { indexSource } from './indexer.ts'
-import { buildFtsQuery, search } from './search.ts'
+import { buildFtsQuery, cleanSnippet, search, shortTerms, shortTermsNotice } from './search.ts'
 
 const openDbs: DatabaseSync[] = []
 
@@ -219,6 +219,43 @@ describe('search', () => {
 
     expect(search(db, 'needle_term')).toHaveLength(10)
     expect(search(db, 'needle_term', { limit: 100 })).toHaveLength(50)
+  })
+})
+
+describe('paths and snippets', () => {
+  it('returns files with # in their names alongside other hits, and skips paths no ref can name', async () => {
+    const dir = await tempDir('corvus-search-hash-')
+    await writeFile(join(dir, 'notes.md'), 'the quick fox\n')
+    await writeFile(join(dir, 'file #1.md'), 'hello fox\n')
+    await writeFile(join(dir, 'odd#L5'), 'another fox\n')
+    const db = makeDb()
+    db.prepare('INSERT INTO sources (id, kind, root_path) VALUES (?, ?, ?)').run(
+      'demo',
+      'folder',
+      dir,
+    )
+    await indexSource(db, createFolderSource('demo', dir))
+
+    const refs = search(db, 'fox').map((hit) => hit.ref)
+    expect(refs.sort()).toEqual(['demo:file #1.md#L1', 'demo:notes.md#L1'])
+  })
+
+  it('strips block markers, comments and anchors from snippets', () => {
+    expect(cleanSnippet('1.1 Momentum\n<!-- b:fc87a4 -->\n«Momentum» accumulates')).toBe(
+      '1.1 Momentum\n«Momentum» accumulates',
+    )
+    expect(cleanSnippet('…c87a4 -->\n«Momentum» accumulates')).toBe('…\n«Momentum» accumulates')
+    expect(cleanSnippet('«Momentum» accumulates\n\n<!-- b:fc8')).toBe('«Momentum» accumulates')
+    expect(cleanSnippet('<a id="s1"></a>\n## «Pipes»')).toBe('## «Pipes»')
+    expect(cleanSnippet('a --> b')).toBe('a --> b')
+  })
+
+  it('reports words too short to search', () => {
+    expect(shortTerms('fd is a tool')).toEqual(['fd', 'is', 'a'])
+    expect(shortTermsNotice('fd tool')).toBe(
+      'Search words need at least 3 characters; ignored "fd".',
+    )
+    expect(shortTermsNotice('momentum')).toBeNull()
   })
 })
 

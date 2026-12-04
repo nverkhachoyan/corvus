@@ -25,6 +25,7 @@ import {
   groupPaletteItems,
   type PaletteCommand,
   type PaletteIconKind,
+  sourceSearchNotice,
   splitSnippetParts,
 } from './paletteItems.logic.ts'
 
@@ -145,6 +146,13 @@ export function CommandPalette({
   const searchQuery = useSourceSearch(debouncedQuery, searchEligible)
   const searchHits = searchEligible ? (searchQuery.data ?? []) : []
   const searching = searchEligible && (debouncedQuery !== trimmedQuery || searchQuery.isFetching)
+  const searchNotice = searching
+    ? null
+    : sourceSearchNotice({
+        query: trimmedQuery,
+        eligible: searchEligible,
+        error: searchQuery.isError ? searchQuery.error : null,
+      })
 
   const items = useMemo(
     () => buildPaletteItems({ query, searchHits, threads, artifacts, sources, theme }),
@@ -250,10 +258,17 @@ export function CommandPalette({
         </div>
 
         <div className="palette-body" ref={listRef} role="listbox" aria-label="Results">
-          {grouped.length === 0 ? (
-            <div className="palette-empty">
-              {searching ? 'Searching sources…' : 'No matching chats, files, or commands.'}
+          {searchNotice && (
+            <div className="palette-notice" role="status">
+              {searchNotice}
             </div>
+          )}
+          {grouped.length === 0 ? (
+            searchNotice ? null : (
+              <div className="palette-empty">
+                {searching ? 'Searching sources…' : 'No matching chats, files, or commands.'}
+              </div>
+            )
           ) : (
             grouped.map((group) => (
               <div key={group.label} className="palette-group">

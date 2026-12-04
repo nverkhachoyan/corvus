@@ -5,6 +5,7 @@ import {
   groupPaletteItems,
   matchesPaletteQuery,
   plainMarkdownSnippet,
+  sourceSearchNotice,
   splitSnippetParts,
 } from './paletteItems.logic.ts'
 
@@ -160,5 +161,24 @@ describe('buildPaletteItems & groupPaletteItems', () => {
     expect(groups[2]?.entries[0]?.item.meta).toBe('5 cards')
     expect(groups[2]?.entries[1]?.item.meta).toBe('4/5')
     expect(groups[2]?.entries[2]?.item.meta).toBe('new')
+  })
+})
+
+describe('sourceSearchNotice', () => {
+  it('reports a failed search with its message', () => {
+    expect(
+      sourceSearchNotice({ query: 'fox', eligible: true, error: new Error('Server error') }),
+    ).toBe('Source search failed: Server error')
+  })
+
+  it('explains words too short to search', () => {
+    expect(sourceSearchNotice({ query: 'fd io', eligible: true, error: null })).toBe(
+      'Source search needs words of at least 3 characters.',
+    )
+    expect(sourceSearchNotice({ query: 'fd tool', eligible: true, error: null })).toBeNull()
+  })
+
+  it('stays quiet when search did not run', () => {
+    expect(sourceSearchNotice({ query: 'fd', eligible: false, error: new Error('x') })).toBeNull()
   })
 })

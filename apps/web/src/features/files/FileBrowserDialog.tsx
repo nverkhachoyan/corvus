@@ -3,6 +3,7 @@ import { ArrowLeft, FileText, PanelRightOpen, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { refPath } from '../../lib/refs.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { FilePanel } from './FilePanel.tsx'
 
@@ -19,7 +20,7 @@ type FileBrowserDialogProps = {
 export function isDirRef(ref: string): boolean {
   const colonIdx = ref.indexOf(':')
   if (colonIdx === -1) return true
-  const rest = ref.slice(colonIdx + 1).split('#')[0] ?? ''
+  const rest = refPath(ref)
   return rest.length === 0 || rest.endsWith('/')
 }
 
@@ -28,13 +29,13 @@ function parentDirRef(ref: string): string {
   const colonIdx = ref.indexOf(':')
   if (colonIdx === -1) return `${ref}:`
   const sourceId = ref.slice(0, colonIdx)
-  const path = ref.slice(colonIdx + 1).split('#')[0] ?? ''
+  const path = refPath(ref)
   const slash = path.lastIndexOf('/')
   return slash === -1 ? `${sourceId}:` : `${sourceId}:${path.slice(0, slash)}/`
 }
 
 function fileName(ref: string): string {
-  const path = ref.slice(ref.indexOf(':') + 1).split('#')[0] ?? ''
+  const path = refPath(ref)
   return path.split('/').at(-1) ?? path
 }
 

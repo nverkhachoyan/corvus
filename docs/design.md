@@ -78,6 +78,10 @@ notes:linking-cheatsheet.md
 sysprog-book:ch06/01-disks-and-disk-partitions.md#bf279af
 ```
 
+The fragment is whatever follows the **last** `#`, and only when it looks like one (`L…`, `b`
+plus hex digits, or nothing), so a path may hold `#`: `notes:file #1.md#L2-4`. A file whose name
+ends in a fragment look-alike (`odd#L5`) can't be named by a ref and is left out of the index.
+
 ```ts
 interface Source {
   readonly id: string

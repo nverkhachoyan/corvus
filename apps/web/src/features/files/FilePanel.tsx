@@ -6,7 +6,7 @@ import { useDirectory, useFile } from '../../api/files.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { copyToClipboard } from '../../lib/clipboard.ts'
 import { languageFromPath } from '../../lib/highlight.ts'
-import { formatCanonicalRef, type LineRange } from '../../lib/refs.ts'
+import { formatCanonicalRef, type LineRange, refBase, refPath } from '../../lib/refs.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { DirListing } from './DirListing.tsx'
 import { FileBody } from './FileBody.tsx'
@@ -43,7 +43,7 @@ function parseRefLocation(refString: string): {
     return { sourceId: refString, path: '', isDir: false }
   }
   const sourceId = refString.slice(0, colonIdx)
-  const rawPath = refString.slice(colonIdx + 1).split('#')[0] ?? ''
+  const rawPath = refPath(refString)
   const isDir = rawPath.length === 0 || rawPath.endsWith('/')
   const path = rawPath.replace(/\/+$/, '')
   return { sourceId, path, isDir }
@@ -58,7 +58,7 @@ export function FilePanel({
   onEffectiveRefChange,
 }: FilePanelProps) {
   const location = useMemo(() => parseRefLocation(refString), [refString])
-  const activePath = activeRef?.split('#')[0] ?? null
+  const activePath = activeRef ? refBase(activeRef) : null
   const listRef = location.isDir
     ? location.path
       ? `${location.sourceId}:${location.path}`

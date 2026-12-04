@@ -1,14 +1,14 @@
 import type { FileDto } from '@corvus/shared'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
+import { refBase } from '../lib/refs.ts'
 import { getFile, listDirectory } from './client.ts'
 import { queryKeys } from './keys.ts'
 
 const FILE_STALE_MS = 10_000
 
 export function stripRefRange(ref: string): string {
-  const hashIdx = ref.indexOf('#')
-  return hashIdx >= 0 ? ref.slice(0, hashIdx) : ref
+  return refBase(ref)
 }
 
 export function parseRefLineRange(ref: string): { start: number; end: number } | null {

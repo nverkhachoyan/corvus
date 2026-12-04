@@ -94,6 +94,12 @@
     color: var(--ink-2);
   }
 
+  .palette-notice {
+    padding: 10px 12px;
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+  }
+
   .palette-group {
     display: flex;
     flex-direction: column;

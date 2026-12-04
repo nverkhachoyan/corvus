@@ -20,6 +20,25 @@ const RANGE_SUFFIX_RE = /#L([1-9]\d*)(?:-L?([1-9]\d*))?$/
 const BLOCK_SUFFIX_RE = /^#(b[0-9a-f]{6,})$/
 const CANDIDATE_PATH_RE = /[^\s`"'<>()[\]{}]+/
 
+// What follows a ref's last `#` when it is (an attempt at) a fragment; mirrors the server's rule.
+const FRAGMENT_LIKE_RE = /^(?:$|L[\d-]|b[0-9a-f]*$)/
+
+/**
+ * A ref without its `#L…` or `#b…` fragment. A path may itself hold `#` (`notes #1.md`), so only
+ * a fragment after the last `#` is removed.
+ */
+export function refBase(ref: string): string {
+  const hashIdx = ref.lastIndexOf('#')
+  if (hashIdx === -1 || hashIdx < ref.indexOf(':')) return ref
+  return FRAGMENT_LIKE_RE.test(ref.slice(hashIdx + 1)) ? ref.slice(0, hashIdx) : ref
+}
+
+/** The path part of a ref, without its source id or fragment. */
+export function refPath(ref: string): string {
+  const colonIdx = ref.indexOf(':')
+  return colonIdx === -1 ? '' : refBase(ref).slice(colonIdx + 1)
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
