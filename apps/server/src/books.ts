@@ -564,9 +564,27 @@ export type Transcription = {
   pageImages?: { name: string; data: Buffer }[]
 }
 
+/** The chapter files of a transcription folder, or a plain error when there's no such folder. */
+async function readChaptersDir(folder: string): Promise<string[]> {
+  try {
+    return await readdir(join(folder, 'chapters'))
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      'code' in err &&
+      (err.code === 'ENOENT' || err.code === 'ENOTDIR')
+    ) {
+      throw new Error(
+        `No transcription folder at ${folder} (expected ${join(folder, 'chapters')}/NN-*.md)`,
+      )
+    }
+    throw err
+  }
+}
+
 export async function readTranscription(folder: string, chapter: string): Promise<Transcription> {
   const chaptersDir = join(folder, 'chapters')
-  const names = (await readdir(chaptersDir)).filter(
+  const names = (await readChaptersDir(folder)).filter(
     (n) => n.startsWith(`${chapter}-`) && n.endsWith('.md'),
   )
   if (names.length !== 1 || !names[0]) {
@@ -925,6 +943,8 @@ export async function addBook(
   },
 ): Promise<AddBookResult> {
   if (!/^\d{2}$/.test(input.chapter)) throw new Error(`--chapter is two digits, e.g. 06`)
+  // Check the folder first, so a mistyped path isn't reported as a missing --title.
+  if (!input.transcription) await readChaptersDir(input.folder)
   const chapterId = `ch${input.chapter}`
   const existing = getSource(db, input.id)
   if (existing && existing.notebookId !== input.notebookId) {

@@ -348,6 +348,11 @@ describe('addBook', () => {
     await expect(addBook(db, { ...base, chapter: '07', title: 't', author: 'a' })).rejects.toThrow(
       /No chapter 07/,
     )
+    // A missing folder is named before a missing title.
+    const nope = join(folder, 'nope')
+    await expect(addBook(db, { ...base, folder: nope, chapter: '06' })).rejects.toThrow(
+      `No transcription folder at ${nope} (expected ${join(nope, 'chapters')}/NN-*.md)`,
+    )
     expect(existsSync(booksDir)).toBe(false)
   })
 })

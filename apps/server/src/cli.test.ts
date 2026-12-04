@@ -43,11 +43,13 @@ describe('cli', () => {
 
     // 1. Folder auto-detection
     const folderDir = await tempDir('corvus-cli-folder-')
-    await writeFile(join(folderDir, 'notes.md'), '# Notes\n')
+    await writeFile(join(folderDir, 'notes.md'), '# Notes\n\nSome notes.\n')
     const addFolderIo = createIo()
     const addFolderCode = await runCli(['source', 'add', 'fsrc', folderDir], db, addFolderIo.io)
     expect(addFolderCode).toBe(0)
     expect(getSource(db, 'fsrc')?.kind).toBe('folder')
+    expect(addFolderIo.out[0]).toBe(`Added folder source fsrc (${folderDir})`)
+    expect(addFolderIo.out[1]).toMatch(/^fsrc: \+1 ~0 -0 =0 \(\d+ chunks\) in \d+ms$/)
 
     // 2. Git auto-detection
     const gitDir = await tempDir('corvus-cli-git-')
@@ -65,8 +67,8 @@ describe('cli', () => {
     const listCode = await runCli(['source', 'list'], db, listIo.io)
     expect(listCode).toBe(0)
     const listOutput = listIo.out.join('\n')
-    expect(listOutput).toContain(`fsrc  folder  ${folderDir}  last indexed: never`)
-    expect(listOutput).toContain(`gsrc  git  ${gitDir}  last indexed: never`)
+    expect(listOutput).toMatch(new RegExp(`fsrc  folder  ${folderDir}  last indexed: \\d{4}-`))
+    expect(listOutput).toMatch(new RegExp(`gsrc  git  ${gitDir}  last indexed: \\d{4}-`))
 
     // 4. Remove source
     const removeIo = createIo()
@@ -131,16 +133,36 @@ describe('cli', () => {
 
     await runCli(['source', 'add', 'idx-src', folderDir], db, createIo().io)
 
+    await writeFile(join(folderDir, 'c.md'), '# Title C\nNew content.\n')
     const indexIo = createIo()
     const indexCode = await runCli(['index', 'idx-src'], db, indexIo.io)
     expect(indexCode).toBe(0)
-    expect(indexIo.out[0]).toMatch(/^idx-src: \+2 ~0 -0 =0 \(\d+ chunks\) in \d+ms$/)
+    expect(indexIo.out[0]).toMatch(/^idx-src: \+1 ~0 -0 =2 \(\d+ chunks\) in \d+ms$/)
 
     // Re-indexing reports unchanged
     const reindexIo = createIo()
     const reindexCode = await runCli(['index'], db, reindexIo.io)
     expect(reindexCode).toBe(0)
-    expect(reindexIo.out[0]).toMatch(/^idx-src: \+0 ~0 -0 =2 \(\d+ chunks\) in \d+ms$/)
+    expect(reindexIo.out[0]).toMatch(/^idx-src: \+0 ~0 -0 =3 \(\d+ chunks\) in \d+ms$/)
+  })
+
+  it('indexes only the chosen notebook with --notebook', async () => {
+    const db = openMemoryDb()
+    const one = await tempDir('corvus-cli-nb1-')
+    const two = await tempDir('corvus-cli-nb2-')
+    await writeFile(join(one, 'a.md'), '# A\n')
+    await writeFile(join(two, 'b.md'), '# B\n')
+    await runCli(['notebook', 'add', 'Second', '--id', 'nb2'], db, createIo().io)
+    await runCli(['source', 'add', 'f1', one, '--notebook', 'default'], db, createIo().io)
+    await runCli(['source', 'add', 'f2', two, '--notebook', 'nb2'], db, createIo().io)
+
+    const scoped = createIo()
+    expect(await runCli(['index', '--notebook', 'nb2'], db, scoped.io)).toBe(0)
+    expect(scoped.out.map((line) => line.split(':')[0])).toEqual(['f2'])
+
+    const all = createIo()
+    expect(await runCli(['index'], db, all.io)).toBe(0)
+    expect(all.out.map((line) => line.split(':')[0]).sort()).toEqual(['f1', 'f2'])
   })
 
   it('searches indexed sources, finds terms, and prints formatted hits', async () => {
@@ -281,7 +303,7 @@ describe('watch', () => {
 
     const stop = new AbortController()
     const running = runCli(['watch'], db, { ...io, signal: stop.signal })
-    await waitFor(() => out.some((l) => l.startsWith('notes: watching (+1')))
+    await waitFor(() => out.some((l) => l.startsWith('notes: watching (+0 ~0 -0')))
 
     await writeFile(join(dir, 'b.md'), '# B\n\nwatched_term here\n')
     await waitFor(() => out.includes('notes: added b.md'))
