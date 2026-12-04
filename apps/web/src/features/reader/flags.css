@@ -60,6 +60,8 @@
   .page-sheet {
     position: fixed;
     inset: 4vh 4vw;
+    /* The dialog primitive's own width (a small centred box) would win over the insets. */
+    width: auto;
     translate: none;
     z-index: 50;
     display: flex;
@@ -99,6 +101,8 @@
   .fix-sheet {
     position: fixed;
     inset: 4vh 4vw;
+    /* The dialog primitive's own width (a small centred box) would win over the insets. */
+    width: auto;
     translate: none;
     z-index: 50;
     display: flex;
@@ -143,17 +147,18 @@
     font-weight: 600;
   }
 
+  /* The page is what you read against, so it gets the room; the block takes what it needs. */
   .fix-sheet-body {
     display: grid;
     flex: 1;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
     min-height: 0;
   }
 
   @media (max-width: 820px) {
     .fix-sheet-body {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto;
     }
   }
 
@@ -189,7 +194,14 @@
     flex-direction: column;
     gap: 10px;
     min-height: 0;
+    overflow: auto;
     padding: 12px 16px;
+  }
+
+  @media (max-width: 820px) {
+    .fix-edit {
+      max-height: 55dvh;
+    }
   }
 
   .fix-reasons {
@@ -200,9 +212,12 @@
     font-size: var(--text-sm);
   }
 
+  /* As tall as the block's Markdown (a one-line heading is one line), within bounds. */
   .fix-text {
-    flex: 1;
-    min-height: 8em;
+    flex: none;
+    field-sizing: content;
+    min-height: calc(3lh + 20px);
+    max-height: 60dvh;
     width: 100%;
     padding: 10px 12px;
     border: 1px solid var(--line);

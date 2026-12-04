@@ -501,6 +501,26 @@ describe('Flags of a book from a PDF', () => {
     ).toBe(true)
   })
 
+  it('gives the fix view the window: the page wide enough to read, the editor its lines', async () => {
+    await page.viewport(1280, 800)
+    const { restore } = installFlags()
+    restoreApi = restore
+    window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'More section actions' }).click()
+    await screen.getByRole('menuitem', { name: 'Show 2 extraction notes' }).click()
+    await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
+    const sheet = screen.getByRole('dialog', { name: 'Page 3 of the PDF' })
+    await expect.element(sheet).toBeVisible()
+    const width = sheet.element().getBoundingClientRect().width
+    expect(width).toBeGreaterThan(1100)
+    const pageImage = sheet.getByRole('img', { name: 'Page 3 of the PDF' }).element()
+    expect(pageImage.getBoundingClientRect().width).toBeGreaterThan(600)
+    // A one-line block gets a small editor, not the column's height.
+    const editor = sheet.getByRole('textbox', { name: 'The block’s Markdown' }).element()
+    expect(editor.getBoundingClientRect().height).toBeLessThan(200)
+  })
+
   it('offers no join when the block above is a heading or a figure', async () => {
     await page.viewport(390, 844)
     const { restore } = installFlags()

@@ -284,6 +284,8 @@ function FixBody({
               className="fix-text"
               aria-label="The block’s Markdown"
               value={draft}
+              // As many rows as the Markdown has, where the browser can't size it to content.
+              rows={Math.min(24, Math.max(3, draft.split('\n').length))}
               spellCheck={false}
               onChange={(e) => setDraft(e.target.value)}
             />
