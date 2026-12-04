@@ -25,6 +25,7 @@ export {
   writeBook,
   writeBookChapter,
   writeJobFile,
+  writeTranscriptionFolder,
 } from './books.ts'
 export { createFolderSource } from './folder.ts'
 export { createGitSource } from './git.ts'

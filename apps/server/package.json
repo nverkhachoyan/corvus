@@ -8,6 +8,7 @@
   },
   "devDependencies": {
     "@corvus/testing": "workspace:*",
+    "@types/hast": "3.0.5",
     "vitest": "5.1.2"
   },
   "dependencies": {
@@ -15,7 +16,14 @@
     "@hono/node-server": "2.1.11",
     "@modelcontextprotocol/sdk": "1.32.2",
     "chokidar": "6.0.0",
+    "hast-util-select": "6.0.5",
+    "hast-util-to-text": "4.0.5",
     "hono": "4.13.23",
+    "rehype-parse": "9.0.1",
+    "rehype-remark": "10.0.1",
+    "remark-gfm": "4.0.1",
+    "remark-stringify": "11.0.0",
+    "unified": "11.0.5",
     "yaml": "2.9.0",
     "zod": "4.6.7"
   }

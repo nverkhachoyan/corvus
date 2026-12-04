@@ -230,6 +230,8 @@ export type BookChapterDto = {
   pages: string | null
   /** The front matter (title, source note, contents, opening paragraphs), not a section. */
   front: string
+  /** `<a id>` anchors in the front matter, such as the chapter title's. */
+  anchors?: string[]
   sections: BookSectionDto[]
 }
 
@@ -524,6 +526,22 @@ export type UploadSourceRequest = {
   /** The file's name, without folders; the copy is stored and cited under it. */
   name: string
   text: string
+}
+
+/** POST /api/notebooks/:id/sources/website: a website's pages imported as a book. */
+export type WebsiteSourceRequest = {
+  id: string
+  /** An http(s) page: a long page split at its `<h1>`s, or a contents page whose links are read. */
+  url: string
+  /** The book's title; the page's title when left out. */
+  title?: string
+}
+
+export type WebsiteSourceResult = {
+  source: SourceDto
+  chapters: number
+  /** Pages and images that couldn't be fetched, and anything else left out. */
+  warnings: string[]
 }
 
 export type IndexResultDto = {

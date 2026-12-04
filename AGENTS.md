@@ -7,8 +7,8 @@ Repo conventions and technical invariants for coding agents and contributors.
 - **Sources are read-only.** Never write inside a user's source root. The only
   exceptions manage Corvus's own copies under the data directory:
   `apps/server/src/sources/uploads.ts` (uploaded files) and
-  `apps/server/src/sources/books.ts` (extracted books and PDF ingest jobs under
-  `<data dir>/ingest/`).
+  `apps/server/src/sources/books.ts` (extracted books, and PDF ingest jobs and
+  website transcriptions under `<data dir>/ingest/`).
 - **Use refs outside `sources/`.** Outside `apps/server/src/sources/`, address
   content by ref (`source:path#Lx-y` or `source:path#b<id>`), never by absolute
   filesystem path.

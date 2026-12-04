@@ -28,6 +28,7 @@ import { addBook, buildBook } from '../books.ts'
 import { addMessage, createThread, getMessages, getThread } from '../chat/threads.ts'
 import { saveGenerated } from '../generators/index.ts'
 import { indexSource } from '../index/indexer.ts'
+import { createIngestRunner } from '../ingest.ts'
 import type { ChatEvent, ChatProvider, Detection, TurnInput } from '../providers/types.ts'
 import { addSource, loadSource } from '../registry.ts'
 import { writeBook } from '../sources/index.ts'
@@ -234,6 +235,33 @@ describe('HTTP API (app.ts)', () => {
         ],
       },
     ])
+    db.close()
+  })
+
+  it('checks a website import before fetching anything', async () => {
+    const db = openMemoryDb()
+    const dataDir = await tempDir('corvus-website-')
+    const base = { db, providers: [], watchers: new Map(), startWatcher: async () => {} }
+    const post = (app: ReturnType<typeof createApp>, body: unknown) =>
+      app.request('/api/notebooks/default/sources/website', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+
+    const bare = createApp(base)
+    expect((await post(bare, { id: 'bgc', url: 'https://beej.us/' })).status).toBe(503)
+
+    const app = createApp({
+      ...base,
+      booksDir: join(dataDir, 'books'),
+      ingest: { dataDir, runner: createIngestRunner({ db, dataDir, providers: [] }) },
+    })
+    const notWeb = await post(app, { id: 'bgc', url: 'file:///etc/passwd' })
+    expect(notWeb.status).toBe(400)
+    expect(await notWeb.json()).toEqual({ error: 'Only http and https websites can be imported' })
+    expect((await post(app, { id: 'Bad Id', url: 'https://beej.us/' })).status).toBe(400)
+    expect((await post(app, { id: 'bgc' })).status).toBe(400)
     db.close()
   })
 
