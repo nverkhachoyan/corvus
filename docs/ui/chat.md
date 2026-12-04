@@ -19,7 +19,8 @@ syntax-highlighted code blocks with optional language label and Copy button).
   click (shorthand `#b…` follows the preceding book ref).
 - **Message actions:** hover reveals Copy, Quiz on cited refs, **Pin** (when the
   message cites a book passage), and Regenerate, alongside the model label
-  (`Opus 5.5 · high`). Always visible (muted) on touch screens.
+  with its brand mark (`✳ Opus 5.5 · high`). Always visible (muted) on touch
+  screens.
 - **Tool calls:** each tool call renders as a single readable row with an icon
   and elapsed duration when over 0.5s (e.g., `Searched “statx birth time” · 5
   hits`, `Read The statx() System Call · p. 279`). Expanding shows the result
@@ -29,6 +30,11 @@ syntax-highlighted code blocks with optional language label and Copy button).
   quiz · 18s`, plus `· 1 failed` in danger color if any failed). Failed or
   stopped turns append `Failed: <reason>` (or `Stopped`), naming any tool that
   was still running.
+- **Unanswered questions:** when a turn ends before any answer text is saved,
+  the failure line carries **Try again**; reopened later, the chat ends with
+  `No answer was saved for this question.` and the same button. Trying again
+  answers the stored question in place (the turn's `retry` flag) rather than
+  posting it a second time.
 
 ### Study log chips
 
@@ -161,13 +167,17 @@ A bordered box at the bottom containing:
 
 1. Removable passage chips handed over from the Reader (`Disks · p. 249 · ¶
    bdddddd`, with optional quoted selection).
-2. Text input (refocuses after a turn completes).
+2. Text input (refocuses after a turn completes). Its placeholder fits one line
+   on a phone and names what the chat is about: `Ask about your notebook…`,
+   `Ask about this section…` beside the Reader, `Ask about this question…`
+   beside Review. Focus lifts the box with a soft shadow rather than a ring.
 3. Footer row with the **model chip** and send/stop button.
 
-The model chip shows the current model, effort, fast-mode indicator, and
-provider name (when multiple CLIs are installed), or a status/error message if
-unavailable. Clicking it opens a popover with Provider (installed CLIs plus a
-list of missing ones), Model (with notes), Effort, Fast mode, and **Make this
+The model chip shows the provider's brand mark (Claude, OpenAI, Gemini, Grok)
+in place of its name, then the model, effort and fast-mode indicator (`✳ Opus
+5.5 medium`), or a status/error message if unavailable. Clicking it opens a
+popover with Provider (installed CLIs as pills with their marks, plus a list
+of missing ones), Model (with notes), Effort, Fast mode, and **Make this
 the notebook default**. Per-chat overrides persist on the thread without
 changing the notebook default unless promoted.
 
