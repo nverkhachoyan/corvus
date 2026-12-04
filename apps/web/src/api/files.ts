@@ -1,5 +1,5 @@
 import type { FileDto } from '@corvus/shared'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import { refBase } from '../lib/refs.ts'
 import { getFile, listDirectory } from './client.ts'
@@ -42,6 +42,26 @@ export function useFile(ref: string | null) {
   }, [query.data, ref, range])
 
   return { ...query, data }
+}
+
+type FileState = { data: FileDto | undefined; error: Error | null; isPending: boolean }
+
+const combineFiles = (results: readonly FileState[]): FileState[] =>
+  results.map((r) => ({ data: r.data, error: r.error, isPending: r.isPending }))
+
+/**
+ * Reads several whole files through the same cache as `useFile`, in the order given. The result
+ * keeps its identity until one of them changes.
+ */
+export function useFiles(refs: readonly string[]): FileState[] {
+  return useQueries({
+    queries: refs.map((ref) => ({
+      queryKey: queryKeys.file(ref),
+      queryFn: ({ signal }: { signal: AbortSignal }) => getFile(ref, signal),
+      staleTime: FILE_STALE_MS,
+    })),
+    combine: combineFiles,
+  })
 }
 
 /**

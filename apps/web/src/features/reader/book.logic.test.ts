@@ -7,7 +7,7 @@ import {
   chapterLabel,
   chapterName,
   figurePath,
-  frontParts,
+  frontCopy,
   markedBlocks,
   remarkBook,
   sectionSlug,
@@ -134,7 +134,7 @@ describe('page turns', () => {
   })
 })
 
-describe('markedBlocks and frontParts', () => {
+describe('markedBlocks and frontCopy', () => {
   const FRONT = [
     '<!-- b:111111 -->',
     '# Chapter 6: Filesystems',
@@ -171,34 +171,26 @@ describe('markedBlocks and frontParts', () => {
     expect(markedBlocks(FRONT)[4]?.text).toBe('In Chapter 1, we introduced files.')
   })
 
-  it('keeps the opening paragraphs and sets the source note apart', () => {
-    expect(frontParts(FRONT)).toEqual({
-      note: '> Source transcription.',
-      intro: 'In Chapter 1, we introduced files.\n\nWe begin with disks.',
-    })
+  it('keeps the opening blocks with their markers, without the title, contents or note', () => {
+    expect(frontCopy(FRONT)).toBe(
+      [
+        '<a id="book-page-247"></a>',
+        '<!-- source: ch06.pdf | book-page: 247 -->',
+        '',
+        '<!-- b:555555 -->',
+        'In Chapter 1, we introduced files.',
+        '',
+        '<!-- b:666666 -->',
+        'We begin with disks.',
+      ].join('\n'),
+    )
   })
 
-  it('joins an opening paragraph the printed page split', () => {
-    const split = [
-      '<!-- b:555555 -->',
-      'We cover the idea of an *environment list*, which is',
-      '',
-      '<a id="book-page-248"></a>',
-      '<!-- source: ch06.pdf | book-page: 248 -->',
-      '',
-      '<!-- b:666666 -->',
-      'a set of variables.',
-      '',
-      '<!-- b:777777 -->',
-      'Next, disks',
-      '',
-      '<!-- b:888888 -->',
-      'stay apart without a page turn.',
-    ].join('\n')
-    expect(frontParts(split).intro).toBe(
-      'We cover the idea of an *environment list*, which is a set of variables.\n\n' +
-        'Next, disks\n\nstay apart without a page turn.',
+  it('keeps a quote once the opening has begun', () => {
+    const later = ['<!-- b:555555 -->', 'Opening.', '', '<!-- b:666666 -->', '> A quote.'].join(
+      '\n',
     )
+    expect(frontCopy(later)).toBe(later)
   })
 })
 

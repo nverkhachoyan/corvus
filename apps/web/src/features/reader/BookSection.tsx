@@ -25,10 +25,11 @@ import {
   useBookProgress,
   useSaveProgress,
 } from '../../api/books.ts'
-import { useFile } from '../../api/files.ts'
+import { useFile, useFiles } from '../../api/files.ts'
 import { queryErrorMessage } from '../../api/status.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { sendToChat } from '../../state/draft.ts'
+import { switchReadingMode, takePendingPlace } from '../../state/reading.ts'
 import { type BookAt, formatRoute, useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
@@ -40,15 +41,15 @@ import {
 } from './Annotations.tsx'
 import {
   annotationsByBlock,
-  blockBookPages,
   editedAnnotation,
   explorePrompt,
   passageContext,
 } from './annotate.logic.ts'
 import { BlockActions, type BlockTarget } from './BlockActions.tsx'
 import { chapterLabel, chapterName, sectionSlug } from './book.logic.ts'
+import { chapterBlocks } from './chapter.logic.ts'
 import { FixSheet, PageSheet } from './Flags.tsx'
-import { blockPdfPages, firstPdfPage, openFlagCounts } from './flags.logic.ts'
+import { openFlagCounts } from './flags.logic.ts'
 import { anchorLine, pagesLabel, sectionHeadings, topBlockId } from './reader.logic.ts'
 import { SectionMenu } from './SectionMenu.tsx'
 import { SectionNav } from './SectionNav.tsx'
@@ -144,8 +145,21 @@ export function BookSection({
   const pageRef = useRef<HTMLElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
   useAnnotationMarks(bodyRef, byBlock)
-  const bookPages = useMemo(() => blockBookPages(text ?? ''), [text])
-  const pdfPages = useMemo(() => blockPdfPages(text ?? ''), [text])
+  // A section often opens partway down a page whose marker is in a file before it, so its
+  // pages are read through the chapter's files up to it.
+  const upTo = useMemo(
+    () => [chapter.front, ...chapter.sections.slice(0, Math.max(index, 0)).map((s) => s.file)],
+    [chapter.front, chapter.sections, index],
+  )
+  const before = useFiles(useMemo(() => upTo.map((f) => `${book.id}:${f}`), [book.id, upTo]))
+  const { bookPages, pdfPages } = useMemo(
+    () =>
+      chapterBlocks([
+        ...upTo.map((f, i) => ({ file: f, text: before[i]?.data?.text })),
+        { file, text },
+      ]),
+    [upTo, before, file, text],
+  )
   const saveTimer = useRef<number | null>(null)
   // The section's own heading is the page title, so its headings start below it.
   const headings = useMemo(() => (text ? sectionHeadings(text).slice(1) : []), [text])
@@ -171,6 +185,19 @@ export function BookSection({
     if (!at && !progressLoaded) return
     landedRef.current = place
     citedRef.current = null
+    // Switched here from the whole chapter: start where the reader was on it.
+    const pending = takePendingPlace('sections', file)
+    if (pending === 'top') {
+      el.scrollTop = 0
+      return
+    }
+    const kept = pending
+      ? el.querySelector<HTMLElement>(`.reader-body [data-block="${CSS.escape(pending.block)}"]`)
+      : null
+    if (kept) {
+      kept.scrollIntoView({ block: 'start' })
+      return
+    }
     let target: HTMLElement | null = null
     if (at && 'block' in at) {
       target = el.querySelector<HTMLElement>(`.reader-body [data-block="${CSS.escape(at.block)}"]`)
@@ -216,21 +243,29 @@ export function BookSection({
     [],
   )
 
+  /** The first block still showing at the top of the view. */
+  const topBlock = useCallback((): string | null => {
+    const el = scrollRef.current
+    if (!el) return null
+    const top = el.getBoundingClientRect().top
+    const blocks = [...el.querySelectorAll<HTMLElement>('.reader-body [data-block]')].map((b) => ({
+      id: b.dataset.block ?? '',
+      bottom: b.getBoundingClientRect().bottom,
+    }))
+    return topBlockId(blocks, top)
+  }, [])
+
   const handleScroll = useCallback(() => {
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current)
     saveTimer.current = window.setTimeout(() => {
       const el = scrollRef.current
       if (!el) return
-      const top = el.getBoundingClientRect().top
-      const blocks = [...el.querySelectorAll<HTMLElement>('.reader-body [data-block]')].map(
-        (b) => ({ id: b.dataset.block ?? '', bottom: b.getBoundingClientRect().bottom }),
-      )
       saveRef.current({
         chapter: chapter.id,
-        body: { file, scrollY: el.scrollTop, block: topBlockId(blocks, top) },
+        body: { file, scrollY: el.scrollTop, block: topBlock() },
       })
     }, SCROLL_SAVE_MS)
-  }, [chapter.id, file])
+  }, [chapter.id, file, topBlock])
 
   const notebookId = useNotebookId()
   const contentsHref = formatRoute(
@@ -324,8 +359,10 @@ export function BookSection({
               fixCount={fixCount}
               showNotes={showNotes}
               onToggleNotes={() => setShowNotes((shown) => !shown)}
-              pdfPage={text === undefined ? null : firstPdfPage(text)}
-              onPdf={setPdfPage}
+              onWholeChapter={() => {
+                const block = topBlock()
+                switchReadingMode('chapter', block ? { block } : null)
+              }}
             />
           </div>
 

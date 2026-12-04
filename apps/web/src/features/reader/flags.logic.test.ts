@@ -4,7 +4,6 @@ import {
   blockAbove,
   blockPdfPages,
   blockText,
-  firstPdfPage,
   flagPages,
   joinBlockTexts,
   lineDiff,
@@ -94,12 +93,10 @@ describe('flags logic', () => {
       '<!-- b:cccccc -->',
       'Still on it.',
     ].join('\n')
-    expect(firstPdfPage(text)).toBe(49)
     expect([...blockPdfPages(text)]).toEqual([
       ['bbbbbbb', 49],
       ['bcccccc', 49],
     ])
-    expect(firstPdfPage('<!-- source: x | book-page: 4 -->')).toBeNull()
   })
 
   it('finds the block above in the same file, but not a heading', () => {

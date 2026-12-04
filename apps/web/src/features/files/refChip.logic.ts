@@ -40,13 +40,18 @@ export type BookPreview = {
   text: string | null
 }
 
-export function bookPreview(fileText: string, ref: BookRef): BookPreview {
+/** `startPage` is the printed page the file opens on, from the files before it. */
+export function bookPreview(
+  fileText: string,
+  ref: BookRef,
+  startPage: number | null = null,
+): BookPreview {
   const heading = HEADING_RE.exec(fileText)?.[1]
   const section = heading ? plainInline(heading) : null
   if (ref.block) {
     return {
       section,
-      page: blockBookPages(fileText).get(ref.block) ?? null,
+      page: blockBookPages(fileText, startPage).get(ref.block) ?? null,
       text: blockText(fileText, ref.block),
     }
   }
@@ -57,15 +62,19 @@ export function bookPreview(fileText: string, ref: BookRef): BookPreview {
       .filter((line) => !MARKUP_LINE_RE.test(line.trim()))
       .join('\n')
       .trim()
-    return { section, page: pageAtLine(lines, ref.lines.start), text: picked || null }
+    return { section, page: pageAtLine(lines, ref.lines.start, startPage), text: picked || null }
   }
   const opening = markedBlocks(fileText).find((b) => b.text !== '' && !b.text.startsWith('#'))
   return { section, page: null, text: opening?.text ?? null }
 }
 
 /** The printed page a line sits on: the last page marker at or before it. */
-function pageAtLine(lines: readonly string[], line: number): number | null {
-  let page: number | null = null
+function pageAtLine(
+  lines: readonly string[],
+  line: number,
+  startPage: number | null,
+): number | null {
+  let page = startPage
   for (let i = 0; i < Math.min(line, lines.length); i++) {
     const marked = PAGE_RE.exec((lines[i] ?? '').trim())?.[1]
     if (marked) page = Number(marked)
