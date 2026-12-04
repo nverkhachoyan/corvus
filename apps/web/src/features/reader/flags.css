@@ -27,6 +27,31 @@
     }
   }
 
+  /* A block the reader fixed: the way back to the extracted text. */
+  .fixed-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+    margin: -0.5em 0 1.1em;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+
+  .fixed-row [data-slot="button"] {
+    padding-inline: 0;
+  }
+
+  @media (pointer: coarse) {
+    .fixed-row [data-slot="button"] {
+      min-height: 40px;
+    }
+  }
+
+  .fixed-row-error {
+    flex-basis: 100%;
+  }
+
   .flag-row-icon {
     flex-shrink: 0;
     color: var(--warning);

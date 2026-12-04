@@ -206,6 +206,31 @@ export function setBlockFlagsFixed(
   ).run(now, bookId, blockId)
 }
 
+/**
+ * Opens a chapter's fixed flags again where a block reads as it did when flagged (a fix undone),
+ * moved onto that block's id.
+ */
+export function reopenFixedFlags(
+  db: DatabaseSync,
+  bookId: string,
+  chapter: string,
+  blocks: readonly { id: string; hash: string }[],
+): number {
+  const byHash = new Map(blocks.map((b) => [b.hash, b.id]))
+  const reopen = db.prepare(
+    `UPDATE book_flags SET status = 'open', resolved_at = NULL, block_id = ? WHERE id = ?`,
+  )
+  let n = 0
+  for (const f of listBookFlags(db, bookId, { chapter })) {
+    const id = f.status === 'fixed' && f.blockHash ? byHash.get(f.blockHash) : undefined
+    if (id) {
+      reopen.run(id, f.id)
+      n++
+    }
+  }
+  return n
+}
+
 export type BookOverride = {
   id: string
   bookId: string

@@ -10,6 +10,7 @@ import type {
   BlockAskRequest,
   BlockFixRequest,
   BookDto,
+  BookFixDto,
   BookFlagDto,
   CreateAnnotationRequest,
   CreateAsideRequest,
@@ -368,6 +369,33 @@ export function fixBookBlock(
       `/books/${encodeURIComponent(bookId)}/blocks/${encodeURIComponent(block)}/fix`,
     ),
     { method: 'POST', body: JSON.stringify(body) },
+  )
+}
+
+export function getBookFixes(
+  notebookId: string,
+  bookId: string,
+  chapter: string,
+  signal?: AbortSignal,
+): Promise<BookFixDto[]> {
+  const qs = new URLSearchParams({ chapter })
+  return requestJson<BookFixDto[]>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/fixes?${qs.toString()}`),
+    { signal },
+  )
+}
+
+export function undoBookFix(
+  notebookId: string,
+  bookId: string,
+  fixId: string,
+): Promise<{ blockIds: string[] }> {
+  return requestJson(
+    inNotebook(
+      notebookId,
+      `/books/${encodeURIComponent(bookId)}/fixes/${encodeURIComponent(fixId)}/undo`,
+    ),
+    { method: 'POST' },
   )
 }
 

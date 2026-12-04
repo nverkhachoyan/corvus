@@ -1,4 +1,4 @@
-import type { BookFlagDto } from '@corvus/shared'
+import type { BookFixDto, BookFlagDto } from '@corvus/shared'
 import { markedBlocks } from './book.logic.ts'
 
 /**
@@ -14,6 +14,13 @@ export function openFlagsByBlock(
     if (flag.status !== 'open' || flag.file !== file || !flag.block) continue
     map.set(flag.block, [...(map.get(flag.block) ?? []), flag])
   }
+  return map
+}
+
+/** A section file's saved fixes, by the block each wrote; the latest per block. */
+export function fixesByBlock(fixes: readonly BookFixDto[], file: string): Map<string, BookFixDto> {
+  const map = new Map<string, BookFixDto>()
+  for (const fix of fixes) if (fix.file === file) map.set(fix.block, fix)
   return map
 }
 
@@ -57,7 +64,9 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/
 
 /**
  * Two blocks the PDF broke apart, joined as a first draft: a paragraph runs on after a space;
- * a code block split in two loses the fences between its halves.
+ * a code block split in two loses the fences between its halves; text under a code block goes
+ * inside it, before its closing fence, without the backticks of its inline code (Markdown can't
+ * go on after a closing fence on its line).
  */
 export function joinBlockTexts(above: string, below: string): string {
   const top = above.replace(/\s+$/, '')
@@ -66,8 +75,13 @@ export function joinBlockTexts(above: string, below: string): string {
   const bottomLines = bottom.split('\n')
   const close = topLines.at(-1) ?? ''
   const open = bottomLines[0] ?? ''
-  if (topLines.length > 1 && FENCE.test(close) && FENCE.test(open) && bottomLines.length > 1) {
+  const fenced = topLines.length > 1 && FENCE.test(close)
+  if (fenced && FENCE.test(open) && bottomLines.length > 1) {
     return [...topLines.slice(0, -1), ...bottomLines.slice(1)].join('\n')
+  }
+  if (fenced) {
+    const unwrapped = bottomLines.map((l) => l.replace(/`([^`\n]+)`/g, '$1'))
+    return [...topLines.slice(0, -1), ...unwrapped, close].join('\n')
   }
   return `${top} ${bottom}`
 }

@@ -7,6 +7,7 @@ import type {
   AttemptDto,
   BlockAnswerDto,
   BookDto,
+  BookFixDto,
   BookFlagDto,
   CreateAnnotationRequest,
   CreateAsideRequest,
@@ -494,6 +495,8 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   const flags = new Map<string, BookFlagDto[]>(
     Object.entries(options.flags ?? {}).map(([id, list]) => [id, list.map((f) => ({ ...f }))]),
   )
+  // Saved block fixes by book, and the file text each replaced, to undo it.
+  const fixes = new Map<string, (BookFixDto & { ref: string; before: string })[]>()
   const directories = new Map<string, ListDto>(Object.entries(options.directories ?? {}))
   const searchHits = [...(options.searchHits ?? [])]
   const explorers = new Map<string, ExplorerDto>((options.explorers ?? []).map((e) => [e.id, e]))
@@ -803,6 +806,19 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         const answer = options.blockAnswers?.[id]
         return answer ? jsonResponse(answer) : jsonResponse({ error: 'No answer' }, 400)
       }
+      if (what === 'fixes' && pathname.endsWith('/undo')) {
+        const own = fixes.get(bookId) ?? []
+        const fix = own.find((f) => f.id === id)
+        const file = fix ? state.files.get(fix.ref) : undefined
+        if (!fix || !file) return jsonResponse({ error: `No fix ${id}` }, 400)
+        state.files.set(fix.ref, { ...file, text: fix.before })
+        fixes.set(
+          bookId,
+          own.filter((f) => f !== fix),
+        )
+        for (const f of list) if (f.block === fix.block && f.status === 'fixed') f.status = 'open'
+        return jsonResponse({ blockIds: [fix.block] })
+      }
       if (what === 'blocks' && pathname.endsWith('/fix')) {
         const text =
           typeof body === 'object' && body !== null && 'text' in body ? String(body.text) : ''
@@ -816,6 +832,19 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
           const next =
             file.text.slice(0, start) + text + file.text.slice(end < 0 ? file.text.length : end)
           state.files.set(ref, { ...file, text: next })
+          const path = ref.slice(bookId.length + 1)
+          fixes.set(bookId, [
+            ...(fixes.get(bookId) ?? []),
+            {
+              id: `o${id}`,
+              chapter: path.split('/')[0] ?? '',
+              block: id,
+              file: path,
+              createdAt: new Date(0).toISOString(),
+              ref,
+              before: file.text,
+            },
+          ])
         }
         for (const f of list) if (f.block === id && f.status === 'open') f.status = 'fixed'
         return jsonResponse({ blockIds: [id] })
@@ -910,6 +939,10 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       const rest = decodeURIComponent(pathname.slice('/api/books/'.length))
       if (rest.endsWith('/asides')) return jsonResponse(asides.get(rest.split('/')[0] ?? '') ?? [])
       if (rest.endsWith('/flags')) return jsonResponse(flags.get(rest.split('/')[0] ?? '') ?? [])
+      if (rest.endsWith('/fixes')) {
+        const own = fixes.get(rest.split('/')[0] ?? '') ?? []
+        return jsonResponse(own.map(({ ref: _ref, before: _before, ...fix }) => fix))
+      }
       if (rest.includes('/')) return new Response(new Uint8Array([0x89]), { status: 200 })
       const book = books.get(rest)
       return book ? jsonResponse(book) : jsonResponse({ error: 'Unknown book' }, 404)

@@ -365,6 +365,20 @@ export type BookFlagDto = {
 }
 
 /**
+ * GET /api/notebooks/:nb/books/:id/fixes?chapter=: a person's saved fixes of a chapter, oldest
+ * first. POST …/fixes/:fix/undo puts the extracted text back.
+ */
+export type BookFixDto = {
+  id: string
+  chapter: string
+  /** The block the fix wrote (for a join, the joined block). */
+  block: string
+  /** The section file the block is in now; null when the block is gone. */
+  file: string | null
+  createdAt: string
+}
+
+/**
  * POST /api/notebooks/:nb/books/:id/blocks/:block/fix: a person's new text for a block. With
  * `joinAbove`, the text replaces the block and the one above it, joined into one (a paragraph the
  * PDF broke in two); the joined block keeps the upper block's id.

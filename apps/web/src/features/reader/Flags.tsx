@@ -1,10 +1,10 @@
 import './flags.css'
-import type { BookFlagDto } from '@corvus/shared'
-import { Flag, X, ZoomIn, ZoomOut } from 'lucide-react'
+import type { BookFixDto, BookFlagDto } from '@corvus/shared'
+import { Flag, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { useAskBlock, useFixBlock, useSetFlagStatus } from '../../api/books.ts'
+import { useAskBlock, useFixBlock, useSetFlagStatus, useUndoFix } from '../../api/books.ts'
 import { bookFigureUrl, bookPageUrl } from '../../api/client.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { useFixStore } from '../../state/flags.ts'
@@ -76,6 +76,42 @@ export function FlagRow({ block, flags }: { block: string; flags: readonly BookF
         Check against page{pages.length > 1 ? 's' : ''} {pages.join(', ')} of the PDF
       </span>
     </button>
+  )
+}
+
+/**
+ * A quiet row under a block the reader fixed, while the extraction notes show: the fix can be
+ * undone, putting back the text the extraction wrote (a join comes apart again).
+ */
+export function FixedRow({
+  bookId,
+  chapter,
+  fix,
+}: {
+  bookId: string
+  chapter: string
+  fix: BookFixDto
+}) {
+  const undo = useUndoFix(bookId, chapter)
+  return (
+    <p className="fixed-row">
+      <span>You fixed this block.</span>
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        disabled={undo.isPending}
+        onClick={() => undo.mutate(fix.id)}
+      >
+        <Undo2 size={13} aria-hidden="true" />
+        {undo.isPending ? 'Undoing…' : 'Undo fix'}
+      </Button>
+      {undo.error && (
+        <StateLine className="fixed-row-error" error>
+          {queryErrorMessage(undo.error, 'Could not undo the fix')}
+        </StateLine>
+      )}
+    </p>
   )
 }
 

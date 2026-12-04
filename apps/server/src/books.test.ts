@@ -32,6 +32,7 @@ import {
   splitChapter,
   splitLines,
   stripMarkers,
+  undoOverride,
 } from './books.ts'
 import { search } from './index/index.ts'
 import { deleteSource, getSource, loadSource } from './registry.ts'
@@ -890,6 +891,57 @@ describe('overrideBlock', () => {
     expect(await (await loadSource(db, 'bk')).read('ch06/01-disks.md')).toContain(
       `<!-- b:${upper.id.slice(1)} -->\nFiles play a role. Still disks, on the next page.\n`,
     )
+  })
+
+  it('undoes a fix: the extracted text comes back and its flags open again', async () => {
+    const { db, booksDir, platter } = await setup()
+    await overrideBlock(db, {
+      bookId: 'bk',
+      blockId: platter.id,
+      text: 'A platter is a rigid disk.',
+      booksDir,
+    })
+    const [fix] = listOverrides(db, 'bk')
+    if (!fix) throw new Error('no fix')
+    expect(await undoOverride(db, { bookId: 'bk', overrideId: fix.id, booksDir })).toEqual({
+      blockIds: [platter.id],
+    })
+    expect(await readFile(join(booksDir, 'bk', 'original', '06-filesystems.md'), 'utf8')).toBe(
+      CHAPTER,
+    )
+    expect(listOverrides(db, 'bk')).toEqual([])
+    expect(listBookFlags(db, 'bk').map((f) => [f.status, f.blockId])).toEqual([
+      ['open', platter.id],
+    ])
+    expect((await listAsides(db, 'bk')).map((a) => a.stale)).toEqual([false])
+    await expect(undoOverride(db, { bookId: 'bk', overrideId: fix.id, booksDir })).rejects.toThrow(
+      /No fix/,
+    )
+  })
+
+  it('undoes a join: both blocks come back, the upper one with its id', async () => {
+    const { db, booksDir } = await setup()
+    const source = await loadSource(db, 'bk')
+    const blocks = fileBlocks(await source.read('ch06/01-disks.md'))
+    const lower = blocks.find((b) => b.block.text.startsWith('Still disks'))
+    const upper = blocks.filter((b) => b.block.text.startsWith('Files play a role.'))[1]
+    if (!lower || !upper) throw new Error('no blocks')
+    await overrideBlock(db, {
+      bookId: 'bk',
+      blockId: lower.id,
+      text: 'Files play a role. Still disks, on the next page.',
+      booksDir,
+      joinAbove: true,
+    })
+    const [fix] = listOverrides(db, 'bk')
+    if (!fix) throw new Error('no fix')
+    await undoOverride(db, { bookId: 'bk', overrideId: fix.id, booksDir })
+    expect(await readFile(join(booksDir, 'bk', 'original', '06-filesystems.md'), 'utf8')).toBe(
+      CHAPTER,
+    )
+    const file = await (await loadSource(db, 'bk')).read('ch06/01-disks.md')
+    expect(file).toContain(`<!-- b:${upper.id.slice(1)} -->\nFiles play a role.\n`)
+    expect(file).toContain('Still disks, on the next page.')
   })
 
   it('refuses to join a block with no block above it, or into a heading', async () => {

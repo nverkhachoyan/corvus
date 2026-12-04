@@ -34,11 +34,14 @@ navigation cards at the bottom (stacked on phones).
 - **Figures:** served from book assets on a white background (for line-art
   legibility in dark mode) with centered captions.
 - **`⋯` menu** (omitted when inapplicable):
-  - **Show/Hide N extraction notes:** reveals `"Check against page N of the
+  - **Show/Hide N extraction notes** (or **N fixes**): reveals `"Check against page N of the
     PDF"` rows on flagged blocks to open the fix view. Under its editor,
     **Join with the block above** merges a paragraph the PDF broke in two
     into the block above it (not offered under a heading or a figure);
-    **Keep them apart** undoes it before saving.
+    **Keep them apart** undoes it before saving. With the notes shown, a
+    block you fixed has a quiet `You fixed this block. Undo fix` row; undoing
+    puts the extracted text back and reopens its flags. A section with fixes
+    but no open notes offers **Show N fixes** instead.
   - **View PDF page:** opens a dialog showing the rendered original PDF page.
 - **`#anchor` links** scroll within the section or navigate to the target
   section.

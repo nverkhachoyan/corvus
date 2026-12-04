@@ -8,10 +8,12 @@ import {
   fixBookBlock,
   getAsides,
   getBook,
+  getBookFixes,
   getBookFlags,
   getBookProgress,
   saveBookProgress,
   setBookFlagStatus,
+  undoBookFix,
 } from './client.ts'
 import { queryKeys } from './keys.ts'
 
@@ -151,24 +153,55 @@ export function useAskBlock(bookId: string) {
   })
 }
 
-export function useFixBlock(bookId: string, chapter: string) {
+/** Everything a rewritten chapter changes: its flags, fixes, asides, marks and files. */
+function useChapterRewritten(bookId: string, chapter: string): () => void {
   const notebookId = useNotebookId()
   const queryClient = useQueryClient()
+  return () => {
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.bookFlags(notebookId, bookId, chapter),
+    })
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.bookFixes(notebookId, bookId, chapter),
+    })
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.asides(notebookId, bookId, chapter),
+    })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.annotationLists })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.book(notebookId, bookId) })
+    void queryClient.invalidateQueries({
+      predicate: (q) => q.queryKey[0] === 'file' && String(q.queryKey[1]).startsWith(`${bookId}:`),
+    })
+  }
+}
+
+export function useFixBlock(bookId: string, chapter: string) {
+  const notebookId = useNotebookId()
+  const rewritten = useChapterRewritten(bookId, chapter)
   return useMutation({
     mutationFn: (v: { block: string; text: string; joinAbove?: boolean }) =>
       fixBookBlock(notebookId, bookId, v.block, { text: v.text, joinAbove: v.joinAbove }),
-    onSettled: () => {
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.bookFlags(notebookId, bookId, chapter),
-      })
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.asides(notebookId, bookId, chapter),
-      })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.book(notebookId, bookId) })
-      void queryClient.invalidateQueries({
-        predicate: (q) =>
-          q.queryKey[0] === 'file' && String(q.queryKey[1]).startsWith(`${bookId}:`),
-      })
-    },
+    onSettled: rewritten,
+  })
+}
+
+/** A chapter's saved fixes, oldest first. */
+export function useBookFixes(bookId: string, chapter: string) {
+  const notebookId = useNotebookId()
+  return useQuery({
+    queryKey: queryKeys.bookFixes(notebookId, bookId, chapter),
+    queryFn: ({ signal }) => getBookFixes(notebookId, bookId, chapter, signal),
+    enabled: notebookId !== '',
+    staleTime: 30_000,
+  })
+}
+
+/** Undoes a fix: the extracted text comes back and its flags open again. */
+export function useUndoFix(bookId: string, chapter: string) {
+  const notebookId = useNotebookId()
+  const rewritten = useChapterRewritten(bookId, chapter)
+  return useMutation({
+    mutationFn: (fixId: string) => undoBookFix(notebookId, bookId, fixId),
+    onSettled: rewritten,
   })
 }

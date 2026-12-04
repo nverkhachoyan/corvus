@@ -207,7 +207,11 @@ tools/pdf-extract pdf-extract …`, overridable via `CORVUS_PDF_EXTRACT`).
   (`joinAbove: true`): the fix replaces both blocks, only page markers and
   anchors may stand between them (they move below the joined block), and the
   joined block keeps the upper block's ID, taking over the lower block's
-  asides and annotations. Any block with a PDF
+  asides and annotations. A saved fix can be undone
+  (`GET …/books/:id/fixes`, `POST …/fixes/:fix/undo`, `undoOverride`): the
+  extracted text comes back (a join comes apart, the upper block keeping its
+  ID), the fix stops replaying, and flags it closed reopen where their block
+  reads as it did when flagged. Any block with a PDF
   page can also render that page on demand via
   `GET /api/notebooks/:nb/books/:id/pages/:page` (cached under `pages/`).
 - **Web ingest flow (`ingest.ts`):** `POST /api/ingest` accepts a PDF (up to

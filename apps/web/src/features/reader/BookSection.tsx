@@ -1,4 +1,10 @@
-import type { AnnotationDto, BookChapterDto, BookDto, BookFlagDto } from '@corvus/shared'
+import type {
+  AnnotationDto,
+  BookChapterDto,
+  BookDto,
+  BookFixDto,
+  BookFlagDto,
+} from '@corvus/shared'
 import { ArrowLeft, ArrowRight, Layers, ListChecks, MessageSquare } from 'lucide-react'
 import {
   createElement,
@@ -12,7 +18,13 @@ import {
 } from 'react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { useAnnotations } from '../../api/annotations.ts'
-import { useAsides, useBookFlags, useBookProgress, useSaveProgress } from '../../api/books.ts'
+import {
+  useAsides,
+  useBookFixes,
+  useBookFlags,
+  useBookProgress,
+  useSaveProgress,
+} from '../../api/books.ts'
 import { useFile } from '../../api/files.ts'
 import { queryErrorMessage } from '../../api/status.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
@@ -44,6 +56,7 @@ import { type StudyRows, takePendingAnchor, useBookMarkdown } from './useBookMar
 
 const SCROLL_SAVE_MS = 250
 const EMPTY_FLAGS: readonly BookFlagDto[] = []
+const EMPTY_FIXES: readonly BookFixDto[] = []
 const EMPTY_MARKS: readonly AnnotationDto[] = []
 
 /** One section of a book, as transcribed, with the way back to the chapter and on. */
@@ -79,6 +92,8 @@ export function BookSection({
   const [showNotes, setShowNotes] = useState(false)
   const [pdfPage, setPdfPage] = useState<number | null>(null)
   const noteCount = openFlagCounts(flags).get(file) ?? 0
+  const fixes = useBookFixes(book.id, chapter.id).data ?? EMPTY_FIXES
+  const fixCount = fixes.filter((f) => f.file === file).length
   const marks = useAnnotations({ source: book.id, chapter: chapter.id }).data ?? EMPTY_MARKS
   const byBlock = useMemo(() => annotationsByBlock(marks, file), [marks, file])
   // An editor open on one section's paragraph is gone once you move to another.
@@ -121,6 +136,7 @@ export function BookSection({
     flags,
     showNotes,
     study,
+    fixes,
   )
   const openGenerate = useDialogsStore((s) => s.openGenerate)
 
@@ -305,6 +321,7 @@ export function BookSection({
             </Button>
             <SectionMenu
               noteCount={noteCount}
+              fixCount={fixCount}
               showNotes={showNotes}
               onToggleNotes={() => setShowNotes((shown) => !shown)}
               pdfPage={text === undefined ? null : firstPdfPage(text)}

@@ -1,4 +1,4 @@
-import type { AsideDto, BookChapterDto, BookDto, BookFlagDto } from '@corvus/shared'
+import type { AsideDto, BookChapterDto, BookDto, BookFixDto, BookFlagDto } from '@corvus/shared'
 import { createElement, Fragment, type ReactNode, useCallback, useMemo } from 'react'
 import { bookFigureUrl } from '../../api/client.ts'
 import { useStatus } from '../../api/status.ts'
@@ -6,8 +6,8 @@ import { navigate, useNotebookId } from '../../state/route.ts'
 import type { BookOptions } from '../../ui/Markdown.tsx'
 import { AsideList } from './Aside.tsx'
 import { anchorSection, bookTarget, figurePath, sectionSlug } from './book.logic.ts'
-import { FlagRow } from './Flags.tsx'
-import { openFlagsByBlock } from './flags.logic.ts'
+import { FixedRow, FlagRow } from './Flags.tsx'
+import { fixesByBlock, openFlagsByBlock } from './flags.logic.ts'
 
 /** An `#anchor` in another section, scrolled to once that section has rendered. */
 let pendingAnchor: string | null = null
@@ -37,6 +37,7 @@ export function useBookMarkdown(
   flags: readonly BookFlagDto[] = [],
   showNotes = false,
   study?: StudyRows,
+  fixes: readonly BookFixDto[] = [],
 ) {
   const notebookId = useNotebookId()
   const sources = useStatus().data?.sources
@@ -72,6 +73,8 @@ export function useBookMarkdown(
   // Open flags from the PDF extraction show under their block, above its asides, once the
   // reader asks for the extraction notes.
   const flagged = useMemo(() => openFlagsByBlock(flags, file), [flags, file])
+  // Blocks the reader fixed, with the way to undo it, show with the notes too.
+  const fixed = useMemo(() => fixesByBlock(fixes, file), [fixes, file])
 
   const options = useMemo<BookOptions>(
     () => ({
@@ -79,15 +82,18 @@ export function useBookMarkdown(
       asideBlocks: new Set([
         ...byBlock.keys(),
         ...(showNotes ? flagged.keys() : []),
+        ...(showNotes ? fixed.keys() : []),
         ...(study?.blocks ?? []),
       ]),
       renderAsides: (block) => {
         const own = showNotes ? flagged.get(block) : undefined
+        const fix = showNotes ? fixed.get(block) : undefined
         return createElement(
           Fragment,
           null,
           study?.blocks.has(block) ? study.render(block) : null,
           own ? createElement(FlagRow, { block, flags: own }) : null,
+          fix ? createElement(FixedRow, { bookId: book.id, chapter: chapter.id, fix }) : null,
           createElement(AsideList, { asides: byBlock.get(block) ?? [], sourceIds, onCite }),
         )
       },
@@ -114,6 +120,7 @@ export function useBookMarkdown(
       skipBlock,
       byBlock,
       flagged,
+      fixed,
       showNotes,
       study,
       sourceIds,

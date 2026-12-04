@@ -11,6 +11,7 @@ import type {
   AttemptDto,
   BlockAnswerDto,
   BookDto,
+  BookFixDto,
   BookFlagDto,
   ChatEvent,
   CreateAsideResponse,
@@ -61,8 +62,21 @@ import {
 } from '../annotations.ts'
 import { createAside, listAsides, removeAside } from '../asides.ts'
 import { askBlock } from '../book-agent.ts'
-import { agentEditOf, listBookFlags, listEdits, setFlagStatus } from '../book-flags.ts'
-import { BOOK_META_FILE, bookBlocks, overrideBlock, parseBookMeta, readBook } from '../books.ts'
+import {
+  agentEditOf,
+  listBookFlags,
+  listEdits,
+  listOverrides,
+  setFlagStatus,
+} from '../book-flags.ts'
+import {
+  BOOK_META_FILE,
+  bookBlocks,
+  overrideBlock,
+  parseBookMeta,
+  readBook,
+  undoOverride,
+} from '../books.ts'
 import type { Message, Thread } from '../chat/threads.ts'
 import {
   createThread,
@@ -1086,6 +1100,54 @@ export function createApp(deps: AppDependencies): Hono {
         text: body.data.text,
         booksDir: deps.booksDir,
         joinAbove: body.data.joinAbove,
+      })
+      return c.json(result)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+  })
+
+  app.get('/api/notebooks/:notebookId/books/:id/fixes', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    try {
+      const blocks = await bookBlocks(await loadSource(deps.db, id))
+      const fixes: BookFixDto[] = listOverrides(
+        deps.db,
+        id,
+        c.req.query('chapter') || undefined,
+      ).map((o) => ({
+        id: o.id,
+        chapter: o.chapter,
+        block: o.blockId,
+        file: blocks.get(o.blockId)?.file ?? null,
+        createdAt: o.createdAt,
+      }))
+      return c.json(fixes)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
+    }
+  })
+
+  app.post('/api/notebooks/:notebookId/books/:id/fixes/:fixId/undo', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    if (!deps.booksDir) return c.json({ error: 'Books are not set up on this server' }, 500)
+    try {
+      const result = await undoOverride(deps.db, {
+        bookId: id,
+        overrideId: c.req.param('fixId'),
+        booksDir: deps.booksDir,
       })
       return c.json(result)
     } catch (err) {

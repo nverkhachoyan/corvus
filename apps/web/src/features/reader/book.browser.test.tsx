@@ -473,6 +473,34 @@ describe('Flags of a book from a PDF', () => {
     })
   })
 
+  it('undoes a saved fix from the extraction notes', async () => {
+    await page.viewport(390, 844)
+    const { api, restore } = installFlags()
+    restoreApi = restore
+    window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'More section actions' }).click()
+    await screen.getByRole('menuitem', { name: 'Show 2 extraction notes' }).click()
+    await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
+    const sheet = screen.getByRole('dialog', { name: 'Page 3 of the PDF' })
+    await sheet
+      .getByRole('textbox', { name: 'The block’s Markdown' })
+      .fill('Tracks hold many sectors.')
+    await sheet.getByRole('button', { name: 'Save fix' }).click()
+    await expect.element(screen.getByText('Tracks hold many sectors.')).toBeVisible()
+
+    await expect.element(screen.getByText('You fixed this block.')).toBeVisible()
+    await screen.getByRole('button', { name: 'Undo fix' }).click()
+    await expect.element(screen.getByText('Tracks hold sectors.')).toBeVisible()
+    await expect.element(screen.getByText('You fixed this block.')).not.toBeInTheDocument()
+    await expect
+      .element(screen.getByRole('button', { name: 'Check against page 3 of the PDF' }))
+      .toBeVisible()
+    expect(
+      api.calls.some((c) => c.method === 'POST' && c.pathname.endsWith('/fixes/obdddddd/undo')),
+    ).toBe(true)
+  })
+
   it('offers no join when the block above is a heading or a figure', async () => {
     await page.viewport(390, 844)
     const { restore } = installFlags()

@@ -128,5 +128,12 @@ describe('flags logic', () => {
     expect(joinBlockTexts('```c\nint x;\n```', '```c\nint y;\n```')).toBe(
       '```c\nint x;\nint y;\n```',
     )
+    // Text under a code block goes inside it, never after its closing fence.
+    expect(
+      joinBlockTexts(
+        '```text\n    ID   f_fsid\n```',
+        '`Type f_type`, not part of `struct statvfs`',
+      ),
+    ).toBe('```text\n    ID   f_fsid\nType f_type, not part of struct statvfs\n```')
   })
 })

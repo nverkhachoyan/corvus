@@ -19,6 +19,7 @@ import {
   listEdits,
   listOverrides,
   parseFlagsFile,
+  reopenFixedFlags,
   replaceChapterFlags,
   saveEdits,
   saveOverride,
@@ -941,10 +942,12 @@ export async function addBook(
     /** The agent pass's edits from the job, kept with the book. */
     edits?: readonly BookEditInput[]
     /**
-     * A block joined into the one above it: left out of the old blocks the new ones are lined up
-     * with, so the joined block keeps the upper one's id.
+     * Changes to the old blocks the new ones are lined up with (reuseBlockIds). `drop`: a block
+     * joined into the one above, left out so the joined block keeps the upper one's id.
+     * `rehash`: a block whose fix is undone, given the hash of the text it goes back to, so it
+     * keeps its id.
      */
-    joined?: string
+    lineUp?: { drop?: string; rehash?: { id: string; hash: string } }
   },
 ): Promise<AddBookResult> {
   if (!/^\d{2}$/.test(input.chapter)) throw new Error(`--chapter is two digits, e.g. 06`)
@@ -971,8 +974,11 @@ export async function addBook(
     }
     if (oldChapter) {
       previous = new Map()
+      const { drop, rehash } = input.lineUp ?? {}
       const blocksOf = async (file: string) =>
-        fileBlocks(await source.read(file)).filter((b) => b.id !== input.joined)
+        fileBlocks(await source.read(file))
+          .filter((b) => b.id !== drop)
+          .map((b) => (b.id === rehash?.id ? { ...b, hash: rehash.hash } : b))
       previous.set('front', await blocksOf(oldChapter.front))
       for (const section of oldChapter.sections) {
         previous.set(section.slug, await blocksOf(section.file))
@@ -1421,30 +1427,14 @@ export async function overrideBlock(
   const newText = join?.between ? `${fixed}\n\n${join.between}` : fixed
   if (oldText === newText) throw new Error('The fix is the same as the text')
   const text = original.slice(0, at) + newText + original.slice(end)
-
-  const number = chapter.id.slice(2)
-  const inChapter = (prefix: string) =>
-    files
-      .filter((f) => f.path.startsWith(`${prefix}/${chapter.id}/`))
-      .map((f) => ({
-        name: f.path.slice(prefix.length + chapter.id.length + 2),
-        data: Buffer.from(f.data),
-      }))
-  await addBook(db, {
-    id: input.bookId,
+  await writeChapterText(db, {
+    bookId: input.bookId,
     notebookId,
-    folder: '',
-    chapter: number,
+    chapter,
+    files,
     booksDir: input.booksDir,
-    replace: true,
-    joined: join ? input.blockId : undefined,
-    transcription: {
-      chapterFile: chapter.original.file.slice('original/'.length),
-      text,
-      bytes: Buffer.from(text, 'utf8'),
-      figures: inChapter('assets'),
-      pageImages: inChapter('flags'),
-    },
+    text,
+    lineUp: join ? { drop: input.blockId } : undefined,
   })
 
   const after = await bookBlocks(await loadSource(db, input.bookId))
@@ -1465,6 +1455,92 @@ export async function overrideBlock(
     repinAsides(db, input.bookId, keptId, kept.hash)
     if (join) moveNotes(db, input.bookId, input.blockId, keptId, kept.hash)
   }
+  return { blockIds: kept ? [kept.id] : [] }
+}
+
+/**
+ * Writes a chapter again from new text for its `original/` transcription, as `--replace` writes
+ * it (block ids kept where the blocks line up), keeping its figures and page images.
+ */
+async function writeChapterText(
+  db: DatabaseSync,
+  input: {
+    bookId: string
+    notebookId: string
+    chapter: BookMeta['chapters'][number]
+    files: BookFile[]
+    booksDir: string
+    text: string
+    lineUp?: { drop?: string; rehash?: { id: string; hash: string } }
+  },
+): Promise<void> {
+  const { chapter, files, text } = input
+  const inChapter = (prefix: string) =>
+    files
+      .filter((f) => f.path.startsWith(`${prefix}/${chapter.id}/`))
+      .map((f) => ({
+        name: f.path.slice(prefix.length + chapter.id.length + 2),
+        data: Buffer.from(f.data),
+      }))
+  await addBook(db, {
+    id: input.bookId,
+    notebookId: input.notebookId,
+    folder: '',
+    chapter: chapter.id.slice(2),
+    booksDir: input.booksDir,
+    replace: true,
+    lineUp: input.lineUp,
+    transcription: {
+      chapterFile: chapter.original.file.slice('original/'.length),
+      text,
+      bytes: Buffer.from(text, 'utf8'),
+      figures: inChapter('assets'),
+      pageImages: inChapter('flags'),
+    },
+  })
+}
+
+/**
+ * Undoes a person's fix: its text goes back to what the extraction wrote, the fix is no longer
+ * replayed, and flags it closed open again where their block reads as it did when flagged. A
+ * join comes apart this way too; the upper block keeps its id.
+ */
+export async function undoOverride(
+  db: DatabaseSync,
+  input: { bookId: string; overrideId: string; booksDir: string },
+): Promise<{ blockIds: string[] }> {
+  const fix = listOverrides(db, input.bookId).find((o) => o.id === input.overrideId)
+  if (!fix) throw new Error(`No fix ${input.overrideId} in ${input.bookId}`)
+  const record = getSource(db, input.bookId)
+  if (record?.kind !== 'book') throw new Error(`Unknown book: ${input.bookId}`)
+  const meta = parseBookMeta(await (await loadSource(db, input.bookId)).read(BOOK_META_FILE))
+  const chapter = meta.chapters.find((c) => c.id === fix.chapter)
+  if (!chapter) throw new Error(`No chapter ${fix.chapter} in ${input.bookId}`)
+  const files = await readBookFiles(record.rootPath)
+  const originalFile = files.find((f) => f.path === chapter.original.file)
+  if (!originalFile) throw new Error(`${chapter.original.file} is missing from ${input.bookId}`)
+  const original = Buffer.from(originalFile.data).toString('utf8')
+  const at = findLines(original, fix.newText, 0)
+  if (at < 0) throw new Error("The fixed text has changed since, so the fix can't be undone")
+  const text = original.slice(0, at) + fix.oldText + original.slice(at + fix.newText.length)
+  const first = scanBlocks(splitLines(fix.oldText))[0]
+  await writeChapterText(db, {
+    bookId: input.bookId,
+    notebookId: record.notebookId,
+    chapter,
+    files,
+    booksDir: input.booksDir,
+    text,
+    lineUp: first ? { rehash: { id: fix.blockId, hash: blockHash(first.text) } } : undefined,
+  })
+  db.prepare('DELETE FROM book_overrides WHERE id = ?').run(fix.id)
+
+  const after = [...(await bookBlocks(await loadSource(db, input.bookId))).values()].filter(
+    (b) => b.chapter === chapter.id,
+  )
+  reopenFixedFlags(db, input.bookId, chapter.id, after)
+  const kept = after.find((b) => b.id === fix.blockId)
+  if (kept) repinAsides(db, input.bookId, kept.id, kept.hash)
   return { blockIds: kept ? [kept.id] : [] }
 }
 
