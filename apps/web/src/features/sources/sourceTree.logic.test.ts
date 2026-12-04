@@ -4,6 +4,7 @@ import {
   changeLetter,
   changeMarks,
   parseExpanded,
+  sortSources,
   sourceDetail,
   sourceDetailParts,
   toggleExpanded,
@@ -76,6 +77,22 @@ describe('sourceDetail', () => {
         makeSource({ kind: 'file', git: null, file: { path: 'notes.md', bytes: 2048 } }),
       ),
     ).toBe('2.0 KB')
+  })
+})
+
+describe('sortSources', () => {
+  it('puts repositories first, then books, then folders and files by name', () => {
+    const book = (id: string, title: string) =>
+      makeSource({ id, kind: 'book', git: null, book: { title, chapters: [] } })
+    const sorted = sortSources([
+      makeSource({ id: 'notes', kind: 'file', git: null }),
+      book('b1', 'Operating Systems'),
+      makeSource({ id: 'zeta', kind: 'git' }),
+      makeSource({ id: 'Archive', kind: 'folder', git: null }),
+      book('b2', 'compilers'),
+      makeSource({ id: 'alpha', kind: 'git' }),
+    ])
+    expect(sorted.map((s) => s.id)).toEqual(['alpha', 'zeta', 'b2', 'b1', 'Archive', 'notes'])
   })
 })
 

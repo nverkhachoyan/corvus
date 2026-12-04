@@ -1,6 +1,14 @@
 import './source-tree.css'
 import type { ListEntryDto, SourceDto } from '@corvus/shared'
-import { BookOpen, ChevronRight, FileCode2, FileText, Folder, GitBranch } from 'lucide-react'
+import {
+  BookOpen,
+  ChevronRight,
+  EyeOff,
+  FileCode2,
+  FileText,
+  Folder,
+  GitBranch,
+} from 'lucide-react'
 import { type CSSProperties, type ReactNode, useMemo, useState } from 'react'
 import { useDirectory } from '../../api/files.ts'
 import { readStored, writeStored } from '../../lib/storage.ts'
@@ -17,7 +25,9 @@ import {
   fileSourceRef,
   nodeKey,
   parseExpanded,
+  sortSources,
   sourceDetailParts,
+  sourceGroup,
   sourceKindLabel,
   toggleExpanded,
 } from './sourceTree.logic.ts'
@@ -49,6 +59,7 @@ export function SourceTree({
   onAdd,
 }: SourceTreeProps) {
   const [expanded, setExpanded] = useState(() => parseExpanded(readStored(SOURCE_TREE_STORAGE_KEY)))
+  const sorted = useMemo(() => sortSources(sources), [sources])
 
   function toggle(key: string): void {
     setExpanded((current) => {
@@ -84,11 +95,14 @@ export function SourceTree({
   } else {
     body = (
       <ul className="source-tree">
-        {sources.map((source) =>
-          source.kind === 'book' ? (
+        {sorted.map((source, i) => {
+          const prev = sorted[i - 1]
+          const groupStart = prev !== undefined && sourceGroup(prev) !== sourceGroup(source)
+          return source.kind === 'book' ? (
             <BookSourceNode
               key={source.id}
               source={source}
+              groupStart={groupStart}
               open={expanded.has(nodeKey(source.id, ''))}
               onToggle={toggle}
             />
@@ -96,6 +110,7 @@ export function SourceTree({
             <FileSourceNode
               key={source.id}
               source={source}
+              groupStart={groupStart}
               activeRef={activeRef}
               onOpenFile={onOpenFile}
             />
@@ -103,13 +118,14 @@ export function SourceTree({
             <SourceNode
               key={source.id}
               source={source}
+              groupStart={groupStart}
               expanded={expanded}
               activeRef={activeRef}
               onToggle={toggle}
               onOpenFile={onOpenFile}
             />
-          ),
-        )}
+          )
+        })}
       </ul>
     )
   }
@@ -123,10 +139,12 @@ export function SourceTree({
  */
 function BookSourceNode({
   source,
+  groupStart,
   open,
   onToggle,
 }: {
   source: SourceDto
+  groupStart: boolean
   open: boolean
   onToggle: (key: string) => void
 }) {
@@ -137,7 +155,7 @@ function BookSourceNode({
       ? (route.chapter ?? chapters[0]?.id ?? null)
       : null
   return (
-    <li className="source-node" data-kind="book">
+    <li className="source-node" data-kind="book" data-group-start={groupStart ? 'true' : undefined}>
       <button
         type="button"
         className="source-row"
@@ -145,10 +163,11 @@ function BookSourceNode({
         onClick={() => onToggle(nodeKey(source.id, ''))}
       >
         <ChevronRight size={12} aria-hidden="true" className="tree-chevron" />
-        <BookOpen size={14} aria-hidden="true" className="source-row-icon" />
+        <span className="source-row-icon" aria-hidden="true">
+          <BookOpen size={13} />
+        </span>
         <span className="sr-only">{sourceKindLabel(source)}: </span>
         <span className="source-row-id source-row-title">{source.book?.title ?? source.id}</span>
-        {!open && readingChapter && <span className="book-row-reading" aria-hidden="true" />}
       </button>
       {open && (
         <ul className="tree-list">
@@ -196,17 +215,19 @@ function BookSourceNode({
 /** An uploaded file is one file: its row opens it, with nothing to expand or watch. */
 function FileSourceNode({
   source,
+  groupStart,
   activeRef,
   onOpenFile,
 }: {
   source: SourceDto
+  groupStart: boolean
   activeRef: string | null
   onOpenFile: (ref: string) => void
 }) {
   const ref = fileSourceRef(source)
   const active = ref !== null && ref === activeRef
   return (
-    <li className="source-node" data-kind="file">
+    <li className="source-node" data-kind="file" data-group-start={groupStart ? 'true' : undefined}>
       <Hint label={`Uploaded copy of ${source.file?.path ?? 'a file'}`} side="right">
         <button
           type="button"
@@ -219,7 +240,9 @@ function FileSourceNode({
           }}
         >
           <span className="tree-chevron-space" aria-hidden="true" />
-          <FileText size={14} aria-hidden="true" className="source-row-icon" />
+          <span className="source-row-icon" aria-hidden="true">
+            <FileText size={13} />
+          </span>
           <span className="sr-only">{sourceKindLabel(source)}: </span>
           <span className="mono source-row-id">{source.id}</span>
           <SourceDetail source={source} />
@@ -244,12 +267,14 @@ function SourceDetail({ source }: { source: SourceDto }) {
 
 function SourceNode({
   source,
+  groupStart,
   expanded,
   activeRef,
   onToggle,
   onOpenFile,
 }: {
   source: SourceDto
+  groupStart: boolean
   expanded: ReadonlySet<string>
   activeRef: string | null
   onToggle: (key: string) => void
@@ -263,11 +288,18 @@ function SourceNode({
   const version = `${source.files}|${(changes ?? []).map((c) => `${c.status}${c.path}`).join(',')}`
   const uncommitted = source.git?.uncommitted ?? 0
   const KindIcon = source.kind === 'git' ? GitBranch : Folder
-  const watch = source.watching ? 'watcher live' : 'watcher off'
+  // A live watcher is the normal state and goes unmarked; only a failed one shows.
+  const hint = source.watching
+    ? source.rootPath
+    : `${source.rootPath} · Not watching for changes: re-index to pick up edits`
 
   return (
-    <li className="source-node" data-kind={source.kind}>
-      <Hint label={`${source.rootPath} · ${watch}`} side="right">
+    <li
+      className="source-node"
+      data-kind={source.kind}
+      data-group-start={groupStart ? 'true' : undefined}
+    >
+      <Hint label={hint} side="right">
         <button
           type="button"
           className="source-row"
@@ -275,7 +307,9 @@ function SourceNode({
           onClick={() => onToggle(key)}
         >
           <ChevronRight size={12} aria-hidden="true" className="tree-chevron" />
-          <KindIcon size={14} aria-hidden="true" className="source-row-icon" />
+          <span className="source-row-icon" aria-hidden="true">
+            <KindIcon size={13} />
+          </span>
           <span className="sr-only">{sourceKindLabel(source)}: </span>
           <span className="mono source-row-id">{source.id}</span>
           <SourceDetail source={source} />
@@ -285,14 +319,12 @@ function SourceNode({
               <span className="sr-only"> uncommitted</span>
             </span>
           )}
-          <span
-            className={
-              source.watching
-                ? 'status-bead status-bead--success'
-                : 'status-bead status-bead--warning'
-            }
-            aria-hidden="true"
-          />
+          {!source.watching && (
+            <span className="source-row-unwatched">
+              <EyeOff size={13} aria-hidden="true" />
+              <span className="sr-only"> not watching for changes</span>
+            </span>
+          )}
         </button>
       </Hint>
       {open && (

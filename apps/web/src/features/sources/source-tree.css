@@ -13,6 +13,46 @@
     gap: 4px;
   }
 
+  /* Each kind's colour (tokens.css), for its icon tile and the guide down its open tree. */
+  .source-node[data-kind="git"] {
+    --kind: var(--source-git);
+  }
+
+  .source-node[data-kind="book"] {
+    --kind: var(--source-book);
+  }
+
+  .source-node[data-kind="folder"] {
+    --kind: var(--source-folder);
+  }
+
+  .source-node[data-kind="file"] {
+    --kind: var(--source-file);
+  }
+
+  /* Repositories, books, then folders and files: a hairline between the groups. */
+  .source-node[data-group-start="true"] {
+    margin-top: 5px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  /* A guide down an open source, under its chevron, tinted with its kind. */
+  .source-node > .tree-list {
+    position: relative;
+  }
+
+  .source-node > .tree-list::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    left: 13px;
+    width: 1px;
+    background: color-mix(in oklab, var(--kind) 35%, transparent);
+    pointer-events: none;
+  }
+
   .source-row,
   .tree-row,
   .source-tree-note {
@@ -61,11 +101,20 @@
 
   .source-row-icon {
     flex-shrink: 0;
-    color: var(--ink-2);
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: var(--radius-sm);
+    background: color-mix(in oklab, var(--kind) 14%, transparent);
+    color: var(--kind);
   }
 
-  .source-node[data-kind="git"] .source-row-icon {
-    color: var(--primary);
+  @media (pointer: coarse) {
+    .source-row-icon {
+      width: 24px;
+      height: 24px;
+    }
   }
 
   .source-row-id {
@@ -80,20 +129,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .source-node[data-kind="book"] .source-row-icon {
-    color: var(--primary);
-  }
-
-  /* A collapsed book whose chapter is open in the Reader. */
-  .book-row-reading {
-    flex-shrink: 0;
-    width: 6px;
-    height: 6px;
-    margin: 0 4px 0 auto;
-    border-radius: var(--radius-pill);
-    background: var(--primary);
   }
 
   /* An uploaded file has nothing to expand: keep its icon in line with the others. */
@@ -147,9 +182,13 @@
     color: var(--warning);
   }
 
-  .source-row .status-bead {
+  /* Shown only when the watcher failed: edits on disk won't reach the index on their own. */
+  .source-row-unwatched {
     flex-shrink: 0;
+    display: inline-flex;
+    margin-left: auto;
     margin-right: 2px;
+    color: var(--warning);
   }
 
   /* Folder and file rows: one step of indent per level, under the parent's name. */

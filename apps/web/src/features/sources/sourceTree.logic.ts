@@ -102,6 +102,35 @@ export function sourceKindLabel(source: SourceDto): string {
   return source.kind === 'file' ? 'Uploaded file' : 'Folder'
 }
 
+/** The rail's groups, in order: plain folders and uploaded files share the last one. */
+export type SourceGroup = 'git' | 'book' | 'plain'
+
+const GROUP_ORDER: Record<SourceGroup, number> = { git: 0, book: 1, plain: 2 }
+
+export function sourceGroup(source: SourceDto): SourceGroup {
+  return source.kind === 'git' || source.kind === 'book' ? source.kind : 'plain'
+}
+
+/** The name a source shows in the rail: a book's title, otherwise its id. */
+export function sourceDisplayName(source: SourceDto): string {
+  return source.kind === 'book' ? (source.book?.title ?? source.id) : source.id
+}
+
+/**
+ * The rail's order: git repositories, then books, then plain folders and uploaded files
+ * together; by name within each group.
+ */
+export function sortSources(sources: readonly SourceDto[]): SourceDto[] {
+  return [...sources].sort(
+    (a, b) =>
+      GROUP_ORDER[sourceGroup(a)] - GROUP_ORDER[sourceGroup(b)] ||
+      sourceDisplayName(a).localeCompare(sourceDisplayName(b), undefined, {
+        sensitivity: 'base',
+        numeric: true,
+      }),
+  )
+}
+
 /** Key for an expanded node: `id:` for a source's root, `id:dir/path` for a folder. */
 export function nodeKey(sourceId: string, dirPath: string): string {
   return `${sourceId}:${dirPath}`

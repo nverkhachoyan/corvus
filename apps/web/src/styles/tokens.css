@@ -51,6 +51,13 @@
     --kind-flashcards: var(--cat-3);
     --kind-explorer: var(--cat-6);
 
+    /* Source kinds in the rail's tree, from the hues the library kinds leave free, so a
+       repository, a book and a plain folder or file read apart at a glance. */
+    --source-git: var(--cat-4);
+    --source-book: var(--cat-5);
+    --source-folder: var(--cat-2);
+    --source-file: var(--cat-1);
+
     /* Syntax tokens (light surface) */
     --syn-comment: #6e7781;
     --syn-keyword: #7c3aed;
