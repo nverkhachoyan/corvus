@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { indexSource } from '../index/indexer.ts'
 import { addSource } from '../registry.ts'
 import { openMemoryDb } from '../store/index.ts'
+import { studyLogWorkspace } from '../study-log.fixtures.ts'
+import { listStudyLog } from '../study-log.ts'
 import { corvusTools, createToolContext, formatChanges } from './tools.ts'
 
 function getTool(name: string) {
@@ -320,5 +322,68 @@ describe('agent tools', () => {
     } finally {
       db.close()
     }
+  })
+})
+
+describe('study log tools', () => {
+  async function studyLogTools() {
+    const { db } = await studyLogWorkspace()
+    db.prepare(
+      "INSERT INTO threads (id, created_at, notebook_id) VALUES ('t1', 't0', 'default')",
+    ).run()
+    const ctx = createToolContext(db, 'default', { threadId: 't1', model: null })
+    const log = (entries: unknown[]) => getTool('log_study').run(ctx, { entries })
+    const list = (args: Record<string, unknown> = {}) => getTool('list_study_log').run(ctx, args)
+    return { db, log, list }
+  }
+
+  it('creates, updates in place, resolves and reopens with thread provenance', async () => {
+    const { db, log, list } = await studyLogTools()
+    const created = await log([
+      {
+        kind: 'misconception',
+        title: 'Thinks read() always fills the buffer',
+        body: 'Short reads are normal on pipes.',
+        refs: ['bk:ch05/01-io.md#L2-4'],
+      },
+    ])
+    const id = /^created ([0-9a-f]{8}) misconception: Thinks read/.exec(created)?.[1] ?? ''
+    expect(id).not.toBe('')
+    expect(created).toContain("don't repeat them in prose")
+
+    expect(await log([{ id, status: 'resolved', note: 'Watched a pipe return 3 bytes' }])).toMatch(
+      new RegExp(`^resolved ${id} misconception: Thinks read`),
+    )
+    const listed = await list({ status: 'resolved' })
+    expect(listed).toContain(`[${id}] misconception · resolved · bk ch05`)
+    expect(listed).toContain('Short reads are normal on pipes.')
+    expect(listed).toContain('resolved 20')
+    expect(listed).toContain('Watched a pipe return 3 bytes')
+
+    expect(await log([{ id, status: 'open' }])).toMatch(new RegExp(`^reopened ${id}`))
+    expect(listStudyLog(db, 'default')).toHaveLength(1)
+    expect(listStudyLog(db, 'default')[0]?.history.map((h) => h.threadId)).toEqual([
+      't1',
+      't1',
+      't1',
+    ])
+  })
+
+  it('refuses duplicates with the matching id and writes nothing from a bad batch', async () => {
+    const { db, log } = await studyLogTools()
+    const first = await log([
+      { kind: 'exercise', title: 'Ex 5.2: tee', exercise: '5.2', status: 'in_progress' },
+    ])
+    const id = first.split(' ')[1] ?? ''
+    await expect(
+      log([
+        { kind: 'decision', title: 'Use POSIX read/write in Ch. 5', refs: [] },
+        { kind: 'exercise', title: 'Exercise 5.2', exercise: 'ex 5.2', status: 'done' },
+      ]),
+    ).rejects.toThrow(new RegExp(`Not logged: nothing was saved[\\s\\S]*existing entry ${id}`))
+    await expect(
+      log([{ kind: 'insight', title: 'Something unsourced', refs: [] }]),
+    ).rejects.toThrow(/needs at least one ref/)
+    expect(listStudyLog(db, 'default')).toHaveLength(1)
   })
 })

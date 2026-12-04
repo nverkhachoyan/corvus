@@ -1,5 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { ExplorerReport } from '@corvus/shared'
+import {
+  EXERCISE_STATUSES,
+  type ExplorerReport,
+  MISCONCEPTION_STATUSES,
+  STUDY_LOG_KINDS,
+} from '@corvus/shared'
 import { kitModuleLines, MAX_FRAME_HEIGHT } from '@corvus/shared/kit'
 import { z } from 'zod'
 import { createAside } from '../asides.ts'
@@ -21,7 +26,17 @@ import { search, shortTermsNotice } from '../index/search.ts'
 import { getSource, listSources, loadSource } from '../registry.ts'
 import type { Changes, Source } from '../sources/index.ts'
 import { formatRef, parseRef, resolveBlock } from '../sources/index.ts'
+import {
+  listStudyLog,
+  MAX_BODY_LENGTH,
+  MAX_NOTE_LENGTH,
+  MAX_REFS,
+  MAX_TITLE_LENGTH,
+  RECHECK_AFTER_DAYS,
+  writeStudyLog,
+} from '../study-log.ts'
 import { annotationsText, bookSummary, bookToc } from './study.ts'
+import { changesText, studyLogText } from './study-log.ts'
 
 export type ToolContext = {
   db: DatabaseSync
@@ -917,6 +932,140 @@ const listAnnotationsTool = defineTool({
   },
 })
 
+const DEFAULT_STUDY_LOG_LIMIT = 30
+const MAX_STUDY_LOG_LIMIT = 100
+const studyLogStatus = z.enum([...MISCONCEPTION_STATUSES, ...EXERCISE_STATUSES])
+
+const listStudyLogTool = defineTool({
+  name: 'list_study_log',
+  description:
+    "The learner's study log in this notebook: misconceptions (open or resolved), insights they " +
+    'worked out, exercises with their status, and scope or approach decisions. Each entry shows ' +
+    'its [id], kind, status, place, title, body, refs and how it was resolved. Check it before ' +
+    'logging, for "where am I" questions alongside progress files and reading progress, and ' +
+    `before a quiz or deck (due_recheck: resolved misconceptions at least ${RECHECK_AFTER_DAYS} ` +
+    'days old, due a spaced re-check).',
+  input: {
+    source: z.string().min(1).optional().describe('A source id: entries placed in or citing it.'),
+    chapter: z.string().min(1).optional().describe('A chapter, e.g. ch05 or 5.'),
+    kind: z.enum(STUDY_LOG_KINDS).optional(),
+    status: studyLogStatus.optional(),
+    due_recheck: z.boolean().optional().describe('Only resolved misconceptions due a re-check.'),
+    query: z.string().min(1).optional().describe('Words that must all appear in an entry.'),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_STUDY_LOG_LIMIT)
+      .optional()
+      .describe(`How many to show (default ${DEFAULT_STUDY_LOG_LIMIT}).`),
+  },
+  async run(ctx, args) {
+    const all = listStudyLog(ctx.db, ctx.notebookId, {
+      source: args.source,
+      chapter: args.chapter,
+      kind: args.kind,
+      status: args.status,
+      dueRecheck: args.due_recheck,
+      q: args.query,
+    })
+    return studyLogText(all.slice(0, args.limit ?? DEFAULT_STUDY_LOG_LIMIT), all.length)
+  },
+})
+
+const studyLogEntryInput = z
+  .object({
+    id: z.string().min(1).optional().describe('An existing entry to update; omit to create one.'),
+    kind: z.enum(STUDY_LOG_KINDS).optional().describe('Required when creating.'),
+    title: z.string().optional().describe(`One line, flashcard-sized (max ${MAX_TITLE_LENGTH}).`),
+    body: z
+      .string()
+      .optional()
+      .describe(
+        `Short Markdown: the correct idea, the reason, or what's left (max ${MAX_BODY_LENGTH}).`,
+      ),
+    status: studyLogStatus
+      .optional()
+      .describe('misconception: open or resolved. exercise: todo, in_progress, done or skipped.'),
+    source: z.string().min(1).optional().describe('Source id; derived from refs when omitted.'),
+    chapter: z.string().min(1).optional().describe('e.g. ch05; derived from refs when omitted.'),
+    exercise: z.string().min(1).optional().describe('Exercise key, e.g. "5.2" (exercises only).'),
+    refs: z
+      .array(z.string().min(1))
+      .max(MAX_REFS)
+      .optional()
+      .describe('Refs you read that ground the entry, exactly as the tools print them.'),
+    note: z
+      .string()
+      .optional()
+      .describe(`Why it changed, e.g. what made it click (max ${MAX_NOTE_LENGTH}).`),
+    allow_duplicate: z
+      .boolean()
+      .optional()
+      .describe('Create even though it resembles an existing entry (only if truly different).'),
+  })
+  .strict()
+
+const logStudyTool = defineTool({
+  name: 'log_study',
+  description:
+    "Create or update entries in the learner's study log (Corvus's store, never a source). " +
+    'With id, an entry is a partial update: omitted fields stay as they are; resolve a ' +
+    'misconception with status "resolved" and a note on what made it click, or reopen it with ' +
+    '"open" when the learner slips back. Without id, it creates one (kind and title required). ' +
+    'Kinds: misconception (got something wrong; the correct idea is established), insight ' +
+    '(something non-obvious they worked out, not a book summary), exercise (every exercise status, ' +
+    'including skipped with the reason in body; exercise key required), decision (a non-exercise ' +
+    `scope or approach choice with its reason). Title max ${MAX_TITLE_LENGTH} and body max ` +
+    `${MAX_BODY_LENGTH} characters; longer is rejected, never cut. Every ref is checked against ` +
+    'the live files; misconceptions and insights need at least one, exercises and decisions may ' +
+    'have refs: []. A new entry resembling an existing one of the same kind (or the same ' +
+    "exercise) is refused with that entry's id: update it instead, or set allow_duplicate if it " +
+    'is genuinely different. The whole call is checked first and written all at once, or not at ' +
+    "all. Annotations are the learner's own marks and asides are pinned notes; the study log is " +
+    'their learning state across chats.',
+  input: {
+    entries: z.array(studyLogEntryInput).min(1).max(10),
+  },
+  readOnly: false,
+  async run(ctx, args) {
+    const result = await writeStudyLog(
+      ctx.db,
+      ctx.notebookId,
+      args.entries.map((e) => ({
+        id: e.id,
+        kind: e.kind,
+        title: e.title,
+        body: e.body,
+        status: e.status,
+        sourceId: e.source,
+        chapter: e.chapter,
+        exercise: e.exercise,
+        refs: e.refs,
+        note: e.note,
+        allowDuplicate: e.allow_duplicate,
+      })),
+      {
+        loadSource: ctx.loadSource,
+        threadId: originFor(ctx).threadId,
+        requireRefs: true,
+        dedupe: true,
+      },
+    )
+    if (!result.ok) {
+      throw new Error(
+        ['Not logged: nothing was saved. Fix these and call again.', ...result.errors]
+          .map((line, i) => (i === 0 ? line : `- ${line}`))
+          .join('\n'),
+      )
+    }
+    return (
+      `${changesText(result.changes)}\n` +
+      "The learner sees these under your answer; don't repeat them in prose unless they asked you to save the thread."
+    )
+  },
+})
+
 export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   sourcesTool,
   searchTool,
@@ -929,4 +1078,6 @@ export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   pinAsideTool,
   bookTocTool,
   listAnnotationsTool,
+  listStudyLogTool,
+  logStudyTool,
 ]
