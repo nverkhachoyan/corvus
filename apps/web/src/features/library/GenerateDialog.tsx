@@ -1,12 +1,10 @@
 import './generate-dialog.css'
-import { Radio } from '@base-ui/react/radio'
 import type { ArtifactKind } from '@corvus/shared'
-import { Check, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
-import { RadioGroup } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import {
   DEFAULT_SCOPE,
@@ -15,6 +13,7 @@ import {
   generateRequest,
   SIZE_COUNTS,
 } from '../../lib/artifacts.ts'
+import { ChoiceGroup } from '../../ui/ChoiceGroup.tsx'
 import { Hint } from '../../ui/Hint.tsx'
 
 export type GenerateTool = { kind: ArtifactKind; topic: string }
@@ -30,56 +29,6 @@ const TITLE: Record<ArtifactKind, string> = { quiz: 'Quiz', flashcards: 'Flashca
 const EXAMPLE: Record<ArtifactKind, string> = {
   quiz: 'e.g. indirect blocks, only what I wrote notes on',
   flashcards: 'e.g. the terms in my chapter 6 notes',
-}
-
-type Option<T extends string> = { value: T; label: string }
-
-/** A row of pill-shaped radio buttons; the chosen one shows a check. */
-function ChoiceGroup<T extends string>({
-  name,
-  legend,
-  options,
-  value,
-  onChange,
-}: {
-  name: string
-  legend: string
-  options: readonly Option<T>[]
-  value: T
-  onChange: (next: T) => void
-}) {
-  const labelId = `${name}-label`
-  return (
-    <div className="choice-field">
-      <span id={labelId} className="form-label">
-        {legend}
-      </span>
-      <RadioGroup
-        className="choice-group"
-        aria-labelledby={labelId}
-        name={name}
-        value={value}
-        onValueChange={(next) => {
-          const picked = options.find((o) => o.value === next)
-          if (picked) onChange(picked.value)
-        }}
-      >
-        {options.map((option) => {
-          const on = option.value === value
-          return (
-            <Radio.Root
-              key={option.value}
-              value={option.value}
-              className={on ? 'choice choice--on' : 'choice'}
-            >
-              {on && <Check size={13} aria-hidden="true" />}
-              <span>{option.label}</span>
-            </Radio.Root>
-          )
-        })}
-      </RadioGroup>
-    </div>
-  )
 }
 
 /** The modal behind a Library tool tile: a few choices, then one chat message. */
