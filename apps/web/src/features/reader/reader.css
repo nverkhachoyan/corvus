@@ -451,6 +451,13 @@
     scroll-margin-top: 16px;
   }
 
+  /* The contents list's last line already sets the first section off. */
+  .chapter-section:first-child {
+    margin-top: 2.4em;
+    padding-top: 0;
+    border-top: 0;
+  }
+
   /* Room for the last section to reach the top, so going to it from the outline lands on its
      title and it counts as the one being read. */
   .chapter-section:last-child {
