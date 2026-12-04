@@ -4,7 +4,8 @@
 # Each run: fetch origin/main; if it moved and its CI checks passed, back up the database,
 # fast-forward, install, build, restart corvus.service, and health-check it. A failed health
 # check rolls back to the previous commit (restoring the database if a migration ran) and the
-# bad commit is remembered so it is not retried until main moves again.
+# bad commit is remembered so it is not retried until main moves again. A commit whose CI
+# failed or was cancelled is re-checked each run, so a re-run that passes still deploys it.
 #
 # Environment (all optional):
 #   CORVUS_REPO      checkout to deploy           (default: the repo this script lives in)
@@ -45,7 +46,7 @@ short=${target:0:7}
 
 if [[ $current == "$target" && ${FORCE:-} != 1 ]]; then exit 0; fi
 if [[ -f $state_dir/failed && $(<"$state_dir/failed") == "$target" && ${FORCE:-} != 1 ]]; then
-  exit 0 # already failed on this commit; wait for main to move
+  exit 0 # this commit failed to deploy; wait for main to move
 fi
 [[ -z $(git status --porcelain --untracked-files=no) ]] || die "checkout has local changes"
 git merge-base --is-ancestor "$current" "$target" || die "$short is not a fast-forward of HEAD"
@@ -60,22 +61,40 @@ ci_status() {
     "https://api.github.com/repos/$gh_repo/commits/$1/check-runs?per_page=100" |
     node -e '
       let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+        // The API lists only the latest attempt of each check, so a re-run replaces the old result.
         const runs = JSON.parse(s).check_runs ?? []
         // CI is the required workflow (its job is "check"); others (pdf-extract) are path-filtered.
         if (!runs.some((r) => r.name === "check")) return console.log("pending")
         if (runs.some((r) => r.status !== "completed")) return console.log("pending")
         const ok = ["success", "skipped", "neutral"]
-        console.log(runs.every((r) => ok.includes(r.conclusion)) ? "success" : "failure")
+        const bad = runs.filter((r) => !ok.includes(r.conclusion))
+        if (bad.length === 0) return console.log("success")
+        // A cancelled or timed-out run (e.g. a slow runner) says nothing about the code.
+        const aborted = ["cancelled", "timed_out"]
+        console.log(bad.every((r) => aborted.includes(r.conclusion)) ? "cancelled" : "failure")
       })'
 }
 
+# A red or cancelled commit is re-checked every run (a re-run may pass), but logged only once.
+ci_failed_file=$state_dir/ci-failed
 if [[ ${FORCE:-} != 1 ]]; then
   status=$(ci_status "$target") || { log "could not read CI status for $short; retrying later"; exit 0; }
   case $status in
     pending) log "CI still running on $short; waiting"; exit 0 ;;
-    failure) log "CI failed on $short; not deploying"; echo "$target" >"$state_dir/failed"; exit 0 ;;
+    failure | cancelled)
+      if [[ ! -f $ci_failed_file || $(<"$ci_failed_file") != "$target $status" ]]; then
+        if [[ $status == failure ]]; then
+          log "CI failed on $short; not deploying unless a re-run passes"
+        else
+          log "CI was cancelled or timed out on $short; waiting for a re-run"
+        fi
+        echo "$target $status" >"$ci_failed_file"
+      fi
+      exit 0
+      ;;
   esac
 fi
+rm -f "$ci_failed_file"
 
 # --- Deploy ---------------------------------------------------------------------------------
 db=$data_dir/corvus.db

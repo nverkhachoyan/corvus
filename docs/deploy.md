@@ -11,7 +11,7 @@ commit only once its CI run has passed. Nothing needs inbound access to the host
 | Checkout       | `~/projects/corvus` (deploy target, keep clean)    |
 | Data directory | `~/.local/share/corvus` (`CORVUS_DATA_DIR`)        |
 | Study sources  | e.g. `~/study/system-programming`                  |
-| Deploy state   | `<data dir>/deploy/` (`deployed`, `failed`)        |
+| Deploy state   | `<data dir>/deploy/` (`deployed`, `failed`, …)     |
 | DB backups     | `<data dir>/backups/deploy-before-*.db` (newest 5) |
 | Units          | `~/.config/systemd/user/corvus*.{service,timer}`   |
 
@@ -24,14 +24,17 @@ are installed in `~/.local/bin` and logged in once, as the same user.
 every two minutes:
 
 1. `git fetch origin main`; stop if nothing moved.
-2. Read the commit's check runs from the GitHub API. Wait while CI is running;
-   skip the commit if any check failed (it is recorded in `deploy/failed` and not
-   retried until `main` moves).
+2. Read the commit's check runs from the GitHub API. Wait while CI is running.
+   If a check failed, was cancelled, or timed out, skip the commit for now (noted
+   once in `deploy/ci-failed`) but re-check it every run, so re-running CI on the
+   same commit deploys it once it passes.
 3. Back up `corvus.db` with `VACUUM INTO`.
 4. Fast-forward, `pnpm install --frozen-lockfile`, `pnpm build`, `uv sync`.
 5. Restart `corvus.service`, which applies pending migrations on startup.
 6. Poll `GET /api/settings` for 30 s. If it never answers, reset to the previous
    commit, restore the backup if the schema version changed, rebuild, and restart.
+   The commit is recorded in `deploy/failed` and not retried until `main` moves
+   (or `FORCE=1`).
 
 ## Pushing safely
 
