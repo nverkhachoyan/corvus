@@ -106,6 +106,13 @@ export function blockPdfPages(text: string): Map<string, number> {
   return pages
 }
 
+/** The first `full-pdf-page` in a section, for the header's page button. */
+export function firstPdfPage(text: string): number | null {
+  const marker = /<!--.*?full-pdf-page:\s*(\d+).*?-->/.exec(text)
+  const page = marker?.[1]
+  return page ? Number(page) : null
+}
+
 /** The PDF pages a block's flags point at, in order, without repeats. */
 export function flagPages(flags: readonly BookFlagDto[]): { page: number; image: string | null }[] {
   const seen = new Map<number, string | null>()

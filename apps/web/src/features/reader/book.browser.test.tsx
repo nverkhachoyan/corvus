@@ -314,20 +314,21 @@ describe('The Reader on a book', () => {
     await reader.getByText('In Chapter 1, we introduced files.').hover()
     await expect.element(actions.getByText('p. 247')).toBeVisible()
     await expect
-      .element(reader.getByRole('button', { name: /extraction notes/ }))
+      .element(reader.getByRole('button', { name: 'More section actions' }))
       .not.toBeInTheDocument()
   })
 
-  it('opens a section on the whole chapter at that section', async () => {
+  it('switches a section to the whole chapter from its menu', async () => {
     await page.viewport(390, 844)
-    localStorage.setItem('corvus.readingMode', 'chapter')
-    resetReadingStore()
     restoreApi = install()
     window.location.hash = '#/n/default/read/sysprog-book/ch06/structure'
     const screen = await render(<App />)
     const reader = screen.getByRole('region', { name: 'System Programming in Linux' })
+    await expect.element(reader.getByRole('heading', { name: 'Structure', level: 1 })).toBeVisible()
+    await reader.getByRole('button', { name: 'More section actions' }).click()
+    await screen.getByRole('menuitem', { name: 'Whole chapter on one page' }).click()
 
-    // At the section, with the bar to move on.
+    // The page keeps the reader's place: the section they were on, with the bar to move on.
     await expect.element(reader.getByText('Block groups.')).toBeInViewport()
     const bar = screen.getByRole('navigation', { name: 'Section navigation' })
     await expect.element(bar.getByText('2 / 2 · Contents')).toBeVisible()
@@ -489,7 +490,8 @@ describe('Flags of a book from a PDF', () => {
     await expect
       .element(screen.getByRole('button', { name: /Check against page/ }))
       .not.toBeInTheDocument()
-    await screen.getByRole('button', { name: 'Show 2 extraction notes' }).click()
+    await screen.getByRole('button', { name: 'More section actions' }).click()
+    await screen.getByRole('menuitem', { name: 'Show 2 extraction notes' }).click()
     const rows = screen.getByRole('button', { name: /Check against page/ })
     await expect.element(rows.first()).toBeVisible()
     expect(rows.elements().map((r) => r.textContent)).toEqual([
@@ -536,7 +538,8 @@ describe('Flags of a book from a PDF', () => {
     restoreApi = restore
     window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
     const screen = await render(<App />)
-    await screen.getByRole('button', { name: 'Show 2 extraction notes' }).click()
+    await screen.getByRole('button', { name: 'More section actions' }).click()
+    await screen.getByRole('menuitem', { name: 'Show 2 extraction notes' }).click()
     await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
     const sheet = screen.getByRole('dialog', { name: 'Page 3 of the PDF' })
     const text = sheet.getByRole('textbox', { name: 'The block’s Markdown' })
@@ -571,7 +574,8 @@ describe('Flags of a book from a PDF', () => {
     restoreApi = restore
     window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
     const screen = await render(<App />)
-    await screen.getByRole('button', { name: 'Show 2 extraction notes' }).click()
+    await screen.getByRole('button', { name: 'More section actions' }).click()
+    await screen.getByRole('menuitem', { name: 'Show 2 extraction notes' }).click()
     await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
     const sheet = screen.getByRole('dialog', { name: 'Page 3 of the PDF' })
     await sheet
@@ -598,7 +602,8 @@ describe('Flags of a book from a PDF', () => {
     restoreApi = restore
     window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
     const screen = await render(<App />)
-    await screen.getByRole('button', { name: 'Show 2 extraction notes' }).click()
+    await screen.getByRole('button', { name: 'More section actions' }).click()
+    await screen.getByRole('menuitem', { name: 'Show 2 extraction notes' }).click()
     await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
     const sheet = screen.getByRole('dialog', { name: 'Page 3 of the PDF' })
     await expect.element(sheet).toBeVisible()
@@ -617,7 +622,8 @@ describe('Flags of a book from a PDF', () => {
     restoreApi = restore
     window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
     const screen = await render(<App />)
-    await screen.getByRole('button', { name: 'Show 2 extraction notes' }).click()
+    await screen.getByRole('button', { name: 'More section actions' }).click()
+    await screen.getByRole('menuitem', { name: 'Show 2 extraction notes' }).click()
     for (const pdfPage of [2, 3]) {
       await screen.getByRole('button', { name: `Check against page ${pdfPage} of the PDF` }).click()
       const sheet = screen.getByRole('dialog', { name: `Page ${pdfPage} of the PDF` })
@@ -642,7 +648,8 @@ describe('Flags of a book from a PDF', () => {
     restoreApi = restore
     window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
     const screen = await render(<App />)
-    await screen.getByRole('button', { name: 'Show 2 extraction notes' }).click()
+    await screen.getByRole('button', { name: 'More section actions' }).click()
+    await screen.getByRole('menuitem', { name: 'Show 2 extraction notes' }).click()
 
     await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
     const sheet = screen.getByRole('dialog', { name: 'Page 3 of the PDF' })
@@ -673,7 +680,8 @@ describe('Flags of a book from a PDF', () => {
     restoreApi = restore
     window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
     const screen = await render(<App />)
-    await screen.getByRole('button', { name: 'Show 2 extraction notes' }).click()
+    await screen.getByRole('button', { name: 'More section actions' }).click()
+    await screen.getByRole('menuitem', { name: 'Show 2 extraction notes' }).click()
     await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
     const sheet = screen.getByRole('dialog', { name: 'Page 3 of the PDF' })
     await expect.element(sheet.getByRole('textbox')).toBeVisible()
@@ -706,11 +714,8 @@ describe('Flags of a book from a PDF', () => {
     await expect
       .element(screen.getByRole('button', { name: /Check against page/ }))
       .not.toBeInTheDocument()
-    await screen.getByText('Tracks hold sectors.').click()
-    await screen
-      .getByRole('toolbar', { name: 'Paragraph actions' })
-      .getByRole('button', { name: 'View PDF page 249' })
-      .click()
+    await screen.getByRole('button', { name: 'More section actions' }).click()
+    await screen.getByRole('menuitem', { name: 'View PDF page' }).click()
     const sheet = screen.getByRole('dialog', { name: 'PDF page 249' })
     await expect
       .element(sheet.getByRole('img', { name: 'PDF page 249' }))

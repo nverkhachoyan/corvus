@@ -29,7 +29,7 @@ import { useFile } from '../../api/files.ts'
 import { queryErrorMessage } from '../../api/status.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { sendToChat } from '../../state/draft.ts'
-import { takePendingPlace } from '../../state/reading.ts'
+import { switchReadingMode, takePendingPlace } from '../../state/reading.ts'
 import { type BookAt, formatRoute, useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
@@ -49,9 +49,9 @@ import {
 import { BlockActions, type BlockTarget } from './BlockActions.tsx'
 import { chapterLabel, chapterName, sectionSlug } from './book.logic.ts'
 import { FixSheet, PageSheet } from './Flags.tsx'
-import { blockPdfPages, openFlagCounts } from './flags.logic.ts'
-import { NotesToggle } from './NotesToggle.tsx'
+import { blockPdfPages, firstPdfPage, openFlagCounts } from './flags.logic.ts'
 import { anchorLine, pagesLabel, sectionHeadings, topBlockId } from './reader.logic.ts'
+import { SectionMenu } from './SectionMenu.tsx'
 import { SectionNav } from './SectionNav.tsx'
 import { type StudyRows, takePendingAnchor, useBookMarkdown } from './useBookMarkdown.ts'
 
@@ -341,11 +341,17 @@ export function BookSection({
               <Layers size={15} aria-hidden="true" />
               <span>Cards</span>
             </Button>
-            <NotesToggle
+            <SectionMenu
               noteCount={noteCount}
               fixCount={fixCount}
               showNotes={showNotes}
-              onToggle={() => setShowNotes((shown) => !shown)}
+              onToggleNotes={() => setShowNotes((shown) => !shown)}
+              pdfPage={text === undefined ? null : firstPdfPage(text)}
+              onPdf={setPdfPage}
+              onWholeChapter={() => {
+                const block = topBlock()
+                switchReadingMode('chapter', block ? { block } : null)
+              }}
             />
           </div>
 
