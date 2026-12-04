@@ -1,0 +1,56 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { page } from 'vitest/browser'
+import { render } from 'vitest-browser-react'
+import { App } from '../../app/App.tsx'
+import { createFakeApi, makeSource } from '../../test/fakeApi.ts'
+
+const SOURCES = [
+  makeSource({
+    id: 'sysprog',
+    rootPath: '/home/someone/Projects/system-programming',
+    files: 480,
+    chunks: 3452,
+    git: { branch: 'main', head: '40a0210ea9c1', uncommitted: 2, changes: [] },
+  }),
+  makeSource({
+    id: 'system-programming-in-linux',
+    kind: 'book',
+    rootPath: '/data/books/system-programming-in-linux',
+    files: 187,
+    chunks: 1177,
+    git: null,
+    book: { title: 'System Programming In Linux', chapters: [] },
+  }),
+  makeSource({
+    id: 'bash-builtins-ref',
+    kind: 'file',
+    rootPath: '/data/uploads/bash-builtins-ref',
+    files: 1,
+    chunks: 11,
+    git: null,
+    file: { path: 'Bash_Builtins_Ref.md', bytes: 4221 },
+  }),
+]
+
+describe('Sources page table', () => {
+  let restoreApi: (() => void) | null = null
+
+  afterEach(() => {
+    restoreApi?.()
+    restoreApi = null
+    window.location.hash = ''
+  })
+
+  it.each([1920, 1440, 1280, 1100, 900, 390])('never scrolls sideways at %ipx', async (width) => {
+    await page.viewport(width, 900)
+    const api = createFakeApi({ sources: SOURCES })
+    restoreApi = api.install()
+    window.location.hash = '#/n/default/sources'
+    const screen = await render(<App />)
+    await expect.element(screen.getByRole('button', { name: 'Remove sysprog' })).toBeVisible()
+
+    const scroller = document.querySelector('.table-scroll')
+    expect(scroller).not.toBeNull()
+    if (scroller) expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth)
+  })
+})

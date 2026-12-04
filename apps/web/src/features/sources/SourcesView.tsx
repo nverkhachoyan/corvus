@@ -144,7 +144,9 @@ export function SourcesView() {
                       <tr key={source.id}>
                         <td className="mono cell-id">
                           <span className="cell-id-wrap">
-                            <span>{source.id}</span>
+                            <span className="cell-id-name" title={source.id}>
+                              {source.id}
+                            </span>
                             <Badge variant="outline" className="font-sans text-muted-foreground">
                               {source.kind === 'file' ? 'uploaded' : source.kind}
                             </Badge>
