@@ -302,6 +302,28 @@ describe('The Reader on a book', () => {
     expect(localStorage.getItem('corvus.readingMode')).toBe('sections')
   })
 
+  it('gives the chapter’s opening paragraphs their own actions and page', async () => {
+    await page.viewport(1440, 900)
+    restoreApi = install()
+    window.location.hash = '#/n/default/read/sysprog-book/ch06'
+    const screen = await render(<App />)
+    const reader = screen.getByRole('region', { name: 'System Programming in Linux' })
+    const opening = reader.getByText('In Chapter 1, we introduced files.')
+    await expect.element(opening).toHaveAttribute('data-block', 'b444444')
+    await opening.hover()
+    const actions = screen.getByRole('toolbar', { name: 'Paragraph actions' })
+    await expect.element(actions.getByText('p. 247')).toBeVisible()
+
+    // The same on the whole chapter, which has no chapter-wide PDF page to open.
+    await reader.getByRole('button', { name: 'Whole chapter' }).click()
+    await expect.element(reader.getByRole('heading', { name: 'Disks', level: 2 })).toBeVisible()
+    await reader.getByText('In Chapter 1, we introduced files.').hover()
+    await expect.element(actions.getByText('p. 247')).toBeVisible()
+    await expect
+      .element(reader.getByRole('button', { name: 'More section actions' }))
+      .not.toBeInTheDocument()
+  })
+
   it('switches a section to the whole chapter from its menu', async () => {
     await page.viewport(390, 844)
     restoreApi = install()

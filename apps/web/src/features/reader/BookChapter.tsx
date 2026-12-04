@@ -8,16 +8,7 @@ import type {
   BookSectionDto,
 } from '@corvus/shared'
 import { ArrowLeft, ArrowRight, Ellipsis, Layers, ListChecks, MessageSquare } from 'lucide-react'
-import {
-  createElement,
-  Fragment,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -42,24 +33,14 @@ import { switchReadingMode, takePendingPlace } from '../../state/reading.ts'
 import { type BookAt, formatRoute, navigate, useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
-import {
-  type AnnotationEdit,
-  AnnotationEditor,
-  AnnotationList,
-  useAnnotationMarks,
-} from './Annotations.tsx'
-import {
-  annotationsByBlock,
-  editedAnnotation,
-  explorePrompt,
-  passageContext,
-} from './annotate.logic.ts'
+import { useAnnotationMarks } from './Annotations.tsx'
+import { explorePrompt, passageContext } from './annotate.logic.ts'
 import { BlockActions, type BlockTarget } from './BlockActions.tsx'
 import { ChapterIntro, ChapterNote, ChapterToc } from './BookContents.tsx'
 import { chapterLabel, sectionSlug } from './book.logic.ts'
 import { adjacentSections, chapterAnnotations, chapterBlocks } from './chapter.logic.ts'
 import { FixSheet, PageSheet } from './Flags.tsx'
-import { firstPdfPage, openFlagCounts } from './flags.logic.ts'
+import { openFlagCounts } from './flags.logic.ts'
 import { ReadingModeToggle } from './ReadingModeToggle.tsx'
 import {
   anchorLine,
@@ -71,6 +52,7 @@ import {
 import { SectionMenu } from './SectionMenu.tsx'
 import { READING_LINE, SectionNav } from './SectionNav.tsx'
 import { type StudyRows, takePendingAnchor, useBookMarkdown } from './useBookMarkdown.ts'
+import { useStudyRows } from './useStudyRows.ts'
 
 const SCROLL_SAVE_MS = 250
 const EMPTY_FLAGS: readonly BookFlagDto[] = []
@@ -100,9 +82,12 @@ export function BookChapter({
 }) {
   const sections = chapter.sections
   const sectionFiles = useMemo(() => sections.map((s) => s.file), [sections])
-  const refs = useMemo(() => sectionFiles.map((f) => `${book.id}:${f}`), [book.id, sectionFiles])
+  // The page's files: the chapter's opening, then its sections.
+  const pageFiles = useMemo(() => [chapter.front, ...sectionFiles], [chapter.front, sectionFiles])
+  const refs = useMemo(() => pageFiles.map((f) => `${book.id}:${f}`), [book.id, pageFiles])
   const files = useFiles(refs)
-  const texts = useMemo(() => files.map((f) => f.data?.text), [files])
+  const pageTexts = useMemo(() => files.map((f) => f.data?.text), [files])
+  const texts = useMemo(() => pageTexts.slice(1), [pageTexts])
   const loaded = files.every((f) => !f.isPending)
 
   const progressQuery = useBookProgress(book.id)
@@ -119,50 +104,19 @@ export function BookChapter({
   const [showNotes, setShowNotes] = useState(false)
   const [pdfPage, setPdfPage] = useState<number | null>(null)
   const noteCount = [...openFlagCounts(flags).values()].reduce((n, c) => n + c, 0)
-  const fixCount = fixes.filter((f) => f.file !== null && sectionFiles.includes(f.file)).length
-  const firstText = texts[0]
+  const fixCount = fixes.filter((f) => f.file !== null && pageFiles.includes(f.file)).length
 
   const blocks = useMemo(
-    () => chapterBlocks(sectionFiles.map((file, i) => ({ file, text: texts[i] }))),
-    [sectionFiles, texts],
+    () => chapterBlocks(pageFiles.map((file, i) => ({ file, text: pageTexts[i] }))),
+    [pageFiles, pageTexts],
   )
-  const byBlock = useMemo(() => chapterAnnotations(marks, sectionFiles), [marks, sectionFiles])
+  const byBlock = useMemo(() => chapterAnnotations(marks, pageFiles), [marks, pageFiles])
   const headings = useMemo(
     () => texts.map((text) => (text ? sectionHeadings(text).slice(1) : [])),
     [texts],
   )
 
-  // The editor open on one paragraph, with the section file it's in.
-  const [editing, setEditing] = useState<{ file: string; edit: AnnotationEdit } | null>(null)
-  const study = useMemo(() => {
-    const rows = new Map<string, StudyRows>()
-    for (const file of sectionFiles) {
-      const own = annotationsByBlock(marks, file)
-      const edit = editing?.file === file ? editing.edit : null
-      const onEdit = (next: AnnotationEdit) => setEditing({ file, edit: next })
-      rows.set(file, {
-        blocks: new Set([...own.keys(), ...(edit ? [edit.block] : [])]),
-        render: (block) =>
-          createElement(
-            Fragment,
-            null,
-            own.has(block)
-              ? createElement(AnnotationList, { marks: own.get(block) ?? [], onEdit })
-              : null,
-            edit?.block === block
-              ? createElement(AnnotationEditor, {
-                  key: `${edit.id ?? ''}|${edit.quote ?? ''}`,
-                  bookId: book.id,
-                  edit,
-                  existing: editedAnnotation(marks, edit),
-                  onClose: () => setEditing(null),
-                })
-              : null,
-          ),
-      })
-    }
-    return rows
-  }, [sectionFiles, marks, editing, book.id])
+  const { study, edit } = useStudyRows(book.id, marks, pageFiles)
 
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const pageRef = useRef<HTMLElement | null>(null)
@@ -186,7 +140,7 @@ export function BookChapter({
     const el = scrollRef.current
     if (!el) return null
     const top = el.getBoundingClientRect().top
-    const shown = [...el.querySelectorAll<HTMLElement>('.chapter-body [data-block]')].map((b) => ({
+    const shown = [...el.querySelectorAll<HTMLElement>('.chapter-text [data-block]')].map((b) => ({
       id: b.dataset.block ?? '',
       bottom: b.getBoundingClientRect().bottom,
     }))
@@ -216,7 +170,7 @@ export function BookChapter({
         return
       }
       const block = (id: string) =>
-        el.querySelector<HTMLElement>(`.chapter-body [data-block="${CSS.escape(id)}"]`)
+        el.querySelector<HTMLElement>(`.chapter-text [data-block="${CSS.escape(id)}"]`)
       const kept = pending ? block(pending.block) : null
       if (kept) {
         kept.scrollIntoView({ block: 'start' })
@@ -267,7 +221,7 @@ export function BookChapter({
   useLayoutEffect(() => {
     const selector = citedRef.current
     if (!selector) return
-    const target = scrollRef.current?.querySelector<HTMLElement>(`.chapter-body ${selector}`)
+    const target = scrollRef.current?.querySelector<HTMLElement>(`.chapter-text ${selector}`)
     if (target && !target.classList.contains('reader-cited')) target.classList.add('reader-cited')
   })
 
@@ -331,10 +285,10 @@ export function BookChapter({
     if (scrollRef.current) scrollRef.current.scrollTop = 0
   }
 
-  // An `#anchor` in another section of this chapter is on this page.
+  // An `#anchor` elsewhere in this chapter is on this page.
   const onLocalAnchor = useCallback((anchor: string): boolean => {
     const target = scrollRef.current?.querySelector<HTMLElement>(
-      `.chapter-body [data-anchor="${CSS.escape(anchor)}"]`,
+      `.chapter-text [data-anchor="${CSS.escape(anchor)}"]`,
     )
     if (!target) return false
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -346,17 +300,19 @@ export function BookChapter({
     const file = blocks.files.get(target.block) ?? ''
     return passageContext(
       `${book.id}:${file}#${target.block}`,
-      sections.find((s) => s.file === file)?.title ?? '',
+      file === chapter.front
+        ? chapterLabel(chapter.title).title
+        : (sections.find((s) => s.file === file)?.title ?? ''),
       blocks.bookPages.get(target.block),
       target.block,
       target.quote,
     )
   }
 
-  // The fix view needs the reading copy of the section its block is in.
+  // The fix view needs the reading copy of the file its block is in.
   const fixBlock = useFixStore((s) => s.block)
   const fixFile = fixBlock ? blocks.files.get(fixBlock) : undefined
-  const fixText = fixFile ? texts[sectionFiles.indexOf(fixFile)] : undefined
+  const fixText = fixFile ? pageTexts[pageFiles.indexOf(fixFile)] : undefined
 
   const switchToSections = () => {
     const section = sections[readingSection()]
@@ -423,43 +379,53 @@ export function BookChapter({
               fixCount={fixCount}
               showNotes={showNotes}
               onToggleNotes={() => setShowNotes((shown) => !shown)}
-              pdfPage={firstText === undefined ? null : firstPdfPage(firstText)}
+              pdfPage={null}
               onPdf={setPdfPage}
             />
           </div>
 
-          <ChapterIntro book={book} chapter={chapter} onCite={onCite} />
-
-          <div className="chapter-toc" ref={tocRef}>
-            <ChapterToc
+          <div className="chapter-text" ref={bodyRef}>
+            <ChapterIntro
               book={book}
               chapter={chapter}
+              onCite={onCite}
               flags={flags}
-              current={reading?.file ?? null}
-              sectionHref={sectionHref}
-              onSection={scrollToSection}
+              fixes={fixes}
+              showNotes={showNotes}
+              study={study.get(chapter.front)}
             />
-          </div>
 
-          <div className="book-body chapter-body" ref={bodyRef}>
-            {sections.map((section, i) => (
-              <ChapterSection
-                key={section.file}
+            <div className="chapter-toc" ref={tocRef}>
+              <ChapterToc
                 book={book}
                 chapter={chapter}
-                section={section}
-                index={i}
-                text={texts[i]}
-                error={files[i]?.error ?? null}
-                asides={asides}
                 flags={flags}
-                fixes={fixes}
-                showNotes={showNotes}
-                study={study.get(section.file)}
-                onCite={onCite}
-                onLocalAnchor={onLocalAnchor}
+                current={reading?.file ?? null}
+                sectionHref={sectionHref}
+                onSection={scrollToSection}
               />
-            ))}
+            </div>
+
+            <div className="book-body chapter-body">
+              {sections.map((section, i) => (
+                <ChapterSection
+                  key={section.file}
+                  book={book}
+                  chapter={chapter}
+                  section={section}
+                  index={i}
+                  text={texts[i]}
+                  error={files[i + 1]?.error ?? null}
+                  asides={asides}
+                  flags={flags}
+                  fixes={fixes}
+                  showNotes={showNotes}
+                  study={study.get(section.file)}
+                  onCite={onCite}
+                  onLocalAnchor={onLocalAnchor}
+                />
+              ))}
+            </div>
           </div>
 
           {loaded && (
@@ -471,7 +437,7 @@ export function BookChapter({
               onAsk={(target) => sendToChat('', { send: false, context: [passage(target)] })}
               onTag={(target) => {
                 const file = blocks.files.get(target.block)
-                if (file) setEditing({ file, edit: { ...target, id: null } })
+                if (file) edit(file, { ...target, id: null })
               }}
               onExplore={(target) =>
                 sendToChat(explorePrompt(target.quote), { send: true, context: [passage(target)] })

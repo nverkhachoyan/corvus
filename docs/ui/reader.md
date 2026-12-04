@@ -15,7 +15,9 @@ Source text is displayed as transcribed (never rewritten): system font at 17px,
 
 Opened by selecting a chapter in the rail. Shows `<book title> · pp. 247–310`,
 chapter heading, a primary **Start reading** or **Continue: <section>** button
-beside the **By section / Whole chapter** toggle, opening chapter paragraphs (without duplicate title/TOC lists), chapter asides,
+beside the **By section / Whole chapter** toggle, opening chapter paragraphs
+(without duplicate title/TOC lists; each block has its own
+[paragraph actions](#paragraph-actions), page button, and tags), chapter asides,
 and a numbered section list showing printed page ranges, checkmarks for visited
 sections, and accent numbering for the last-read section. Footer metadata names
 the book/author and, for PDF books, provides **Extract this chapter again from
@@ -62,8 +64,8 @@ per browser (`localStorage`), so a phone and a laptop can differ. The URLs stay
 the same; in this mode a chapter or section URL opens the chapter page.
 
 The chapter page shows the kicker and chapter heading, the toggle and a
-chapter-wide `⋯` menu (extraction notes across all sections, the first PDF
-page), the opening paragraphs and chapter asides, the numbered section list,
+chapter-wide `⋯` menu (extraction notes across the chapter; there is no
+chapter-wide PDF page, since each paragraph has its own), the opening paragraphs and chapter asides, the numbered section list,
 then every section in order. Each section opens under a rule with just its
 title as a heading (number and pages stay in the section list and outline) and
 a quiet `⋯` beside it holding **Ask about this section**, **Quiz on this

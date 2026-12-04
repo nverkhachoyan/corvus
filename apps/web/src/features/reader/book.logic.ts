@@ -243,47 +243,48 @@ export function markedBlocks(text: string): { id: string; text: string; afterPag
   return blocks
 }
 
-/** Plain paragraph text, not a heading, list, quote, table, figure, code or HTML. */
-const isProse = (text: string): boolean => text !== '' && !/^([#>|!<`*+-]|\d+[.)] )/.test(text)
-
-/** Whether paragraph text stops mid-sentence, as `runsOn` reads a parsed paragraph. */
-const stopsMidSentence = (text: string): boolean => !/[.!?:;)\]"”’']$/.test(text.trimEnd())
-
 /**
- * The chapter's front matter as its contents page shows it: the transcription's source note
- * apart, and the opening paragraphs without the title or the transcription's own contents list.
+ * The chapter's front matter as its opening shows it: the reading copy, markers and page markers
+ * kept so each block gets its own actions, without the title, the transcription's own contents
+ * list, or the source note before the first paragraph.
  */
-export function frontParts(text: string): { note: string | null; intro: string } {
-  let note: string | null = null
-  const intro: string[] = []
+export function frontCopy(text: string): string {
+  const out: string[] = []
+  let block: string[] | null = null
   let inContents = false
-  for (const block of markedBlocks(text)) {
-    if (/^# /.test(block.text)) continue
-    if (/^## /.test(block.text)) {
-      inContents = /^## +contents\s*$/i.test(block.text)
-      if (inContents) continue
+  let opened = false
+  const keep = (lines: readonly string[]): boolean => {
+    const body = lines.slice(1).join('\n').trim()
+    if (/^# /.test(body)) return false
+    if (/^## /.test(body)) {
+      inContents = /^## +contents\s*$/i.test(body)
+      if (inContents) return false
     }
-    if (inContents && /^\s*[-*+] /.test(block.text)) continue
+    if (inContents && /^\s*[-*+] /.test(body)) return false
     inContents = false
-    if (note === null && intro.length === 0 && block.text.startsWith('>')) {
-      note = block.text
-      continue
-    }
-    // A paragraph the printed page split reads as one, as it does in a section.
-    const last = intro.at(-1)
-    if (
-      block.afterPage &&
-      last !== undefined &&
-      isProse(last) &&
-      isProse(block.text) &&
-      stopsMidSentence(last)
-    ) {
-      intro[intro.length - 1] = `${last} ${block.text}`
-      continue
-    }
-    intro.push(block.text)
+    if (!opened && body.startsWith('>')) return false
+    opened = true
+    return true
   }
-  return { note, intro: intro.join('\n\n') }
+  const close = () => {
+    if (block && keep(block)) out.push(...block)
+    block = null
+  }
+  for (const line of text.split('\n')) {
+    if (MARKER.test(line)) {
+      close()
+      block = [line]
+    } else if (block && (PAGE.test(line.trim()) || /^<a id="/.test(line) || /^<!--/.test(line))) {
+      close()
+      out.push(line)
+    } else if (block) {
+      block.push(line)
+    } else {
+      out.push(line)
+    }
+  }
+  close()
+  return out.join('\n').trim()
 }
 
 /** `ch06/01-disks-and-disk-partitions.md` → `disks-and-disk-partitions`; the front is null. */
