@@ -114,8 +114,11 @@ describe('the companion thread (M18)', () => {
   })
 
   it('has Notes only beside the Reader, and falls back to Chat elsewhere', () => {
-    expect(companionTabs('book')).toEqual(['chat', 'notes', 'library'])
-    expect(companionTabs('review')).toEqual(['chat', 'library'])
+    expect(companionTabs('book')).toEqual(['chat', 'notes', 'studyLog', 'library'])
+    expect(companionTabs('review')).toEqual(['chat', 'studyLog', 'library'])
+    expect(companionTabs('chat')).toEqual(['library', 'studyLog'])
+    expect(shownTab('chat', 'chat')).toBe('library')
+    expect(shownTab('studyLog', 'chat')).toBe('studyLog')
     expect(shownTab('notes', 'review')).toBe('chat')
     expect(shownTab('library', 'review')).toBe('library')
     expect(shownTab('notes', 'book')).toBe('notes')

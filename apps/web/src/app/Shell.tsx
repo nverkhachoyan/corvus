@@ -7,7 +7,7 @@ import { useDeleteExplorer, useExplorers } from '../api/explorers.ts'
 import { queryErrorMessage } from '../api/status.ts'
 import { ExplorerDialog } from '../features/library/ExplorerDialog.tsx'
 import { LibraryPanel } from '../features/library/LibraryPanel.tsx'
-import { SidePanel } from '../features/library/SidePanel.tsx'
+import { LibraryBadge, SidePanel } from '../features/library/SidePanel.tsx'
 import { CompanionPanel, CompanionTabs } from '../features/reader/CompanionPanel.tsx'
 import { useResizableWidth } from '../lib/resize.ts'
 import { useMediaQuery } from '../lib/storage.ts'
@@ -301,24 +301,32 @@ export function Shell() {
           )}
           {panelVisible && (
             <SidePanel
-              artifactCount={artifacts.length + explorers.length}
-              unseen={unseenArtifacts}
               resizeHandleProps={drawerMode ? undefined : panelResize.handleProps}
               resizing={panelResize.dragging}
               onHide={() => showPanel(false, true)}
-              study={
-                route.view === 'book' || route.view === 'review'
-                  ? { tabs: <CompanionTabs view={route.view} /> }
-                  : undefined
+              study={route.view === 'book' || route.view === 'review'}
+              tabs={
+                <CompanionTabs
+                  view={route.view === 'book' || route.view === 'review' ? route.view : 'chat'}
+                  libraryBadge={
+                    <LibraryBadge
+                      count={artifacts.length + explorers.length}
+                      unseen={unseenArtifacts}
+                    />
+                  }
+                />
               }
             >
-              {route.view === 'book' ? (
-                <CompanionPanel place={{ view: 'book', bookId: route.bookId }} library={library} />
-              ) : route.view === 'review' ? (
-                <CompanionPanel place={{ view: 'review' }} library={library} />
-              ) : (
-                library
-              )}
+              <CompanionPanel
+                place={
+                  route.view === 'book'
+                    ? { view: 'book', bookId: route.bookId }
+                    : route.view === 'review'
+                      ? { view: 'review' }
+                      : { view: 'chat' }
+                }
+                library={library}
+              />
             </SidePanel>
           )}
         </div>

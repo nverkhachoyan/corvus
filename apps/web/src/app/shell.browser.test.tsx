@@ -189,7 +189,7 @@ describe('Shell layout, shortcuts and Esc', () => {
     await panelToggle.click()
     await expect.element(panelToggle).toHaveAttribute('aria-pressed', 'true')
     // Start from inside the drawer, so focus doesn't return to the toggle and open its tooltip.
-    await screen.getByRole('heading', { name: /Library/ }).click()
+    await screen.getByRole('tab', { name: /Library/ }).click()
 
     await userEvent.keyboard('{Control>}k{/Control}')
     await expect

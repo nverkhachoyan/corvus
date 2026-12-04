@@ -27,10 +27,10 @@ export function readingContext(
   return { bookId: place.bookId, chapter: chapter.id, section: file, block }
 }
 
-export type CompanionTab = 'chat' | 'notes' | 'library'
+export type CompanionTab = 'chat' | 'notes' | 'studyLog' | 'library'
 
-/** The views the companion sits beside (M18). Beside Chat the panel is the Library alone. */
-export type CompanionView = 'book' | 'review'
+/** The views the side panel sits beside. Beside Chat it has no chat of its own. */
+export type CompanionView = 'book' | 'review' | 'chat'
 
 /**
  * Which chat the companion shows (M18): the last chat open in the Chat view, unless one was
@@ -86,10 +86,13 @@ export function enterCompanion(
 
 /** The companion's tabs beside a view: Notes only in the Reader, where it has a book. */
 export function companionTabs(view: CompanionView): readonly CompanionTab[] {
-  return view === 'book' ? ['chat', 'notes', 'library'] : ['chat', 'library']
+  if (view === 'book') return ['chat', 'notes', 'studyLog', 'library']
+  if (view === 'review') return ['chat', 'studyLog', 'library']
+  return ['library', 'studyLog']
 }
 
-/** The tab that shows beside a view: one it doesn't have falls back to Chat. */
+/** The tab that shows beside a view: one it doesn't have falls back to the view's first. */
 export function shownTab(tab: CompanionTab, view: CompanionView): CompanionTab {
-  return companionTabs(view).includes(tab) ? tab : 'chat'
+  const tabs = companionTabs(view)
+  return tabs.includes(tab) ? tab : (tabs[0] ?? 'library')
 }

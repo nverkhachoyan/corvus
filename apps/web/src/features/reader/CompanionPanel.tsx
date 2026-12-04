@@ -16,6 +16,7 @@ import { useCompanionStore, useCompanionThread } from '../../state/companion.ts'
 import { navigate, useRoute } from '../../state/route.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { ChatView } from '../chat/ChatView.tsx'
+import { StudyLogPanel } from '../studyLog/StudyLogPanel.tsx'
 import {
   type CompanionTab,
   type CompanionView,
@@ -28,11 +29,22 @@ import { NotesPanel } from './NotesPanel.tsx'
 const TAB_LABELS: Record<CompanionTab, string> = {
   chat: 'Chat',
   notes: 'Notes',
+  studyLog: 'Study log',
   library: 'Library',
 }
 
-/** The tabs that head the companion: Chat, Notes (Reader only) and Library. */
-export function CompanionTabs({ view }: { view: CompanionView }) {
+function isTab(value: unknown): value is CompanionTab {
+  return value === 'chat' || value === 'notes' || value === 'studyLog' || value === 'library'
+}
+
+/** The tabs that head the side panel; `libraryBadge` follows the Library tab's label. */
+export function CompanionTabs({
+  view,
+  libraryBadge,
+}: {
+  view: CompanionView
+  libraryBadge?: ReactNode
+}) {
   const tab = shownTab(
     useCompanionStore((s) => s.tab),
     view,
@@ -42,7 +54,7 @@ export function CompanionTabs({ view }: { view: CompanionView }) {
     <Tabs
       value={tab}
       onValueChange={(next) => {
-        if (next === 'chat' || next === 'notes' || next === 'library') setTab(next)
+        if (isTab(next)) setTab(next)
       }}
     >
       <TabsList variant="line" className="companion-tabs" aria-label="Study panel">
@@ -55,6 +67,7 @@ export function CompanionTabs({ view }: { view: CompanionView }) {
             className="companion-tab"
           >
             {TAB_LABELS[id]}
+            {id === 'library' && libraryBadge}
           </TabsTrigger>
         ))}
       </TabsList>
@@ -62,7 +75,10 @@ export function CompanionTabs({ view }: { view: CompanionView }) {
   )
 }
 
-export type CompanionPlace = { view: 'book'; bookId: string } | { view: 'review' }
+export type CompanionPlace =
+  | { view: 'book'; bookId: string }
+  | { view: 'review' }
+  | { view: 'chat' }
 
 /**
  * The companion beside the Reader and Review (M16, M18): a chat that follows you (the thread you
@@ -81,14 +97,14 @@ export function CompanionPanel({ place, library }: { place: CompanionPlace; libr
       role="tabpanel"
       aria-labelledby={`companion-tab-${tab}`}
     >
-      {tab === 'chat' ? (
-        place.view === 'book' ? (
-          <BookChat bookId={place.bookId} />
-        ) : (
-          <ReviewChat />
-        )
+      {tab === 'chat' && place.view === 'book' ? (
+        <BookChat bookId={place.bookId} />
+      ) : tab === 'chat' && place.view === 'review' ? (
+        <ReviewChat />
       ) : tab === 'notes' && place.view === 'book' ? (
         <NotesPanel bookId={place.bookId} />
+      ) : tab === 'studyLog' ? (
+        <StudyLogPanel />
       ) : (
         library
       )}

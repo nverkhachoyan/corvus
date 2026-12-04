@@ -16,6 +16,7 @@ import type {
   CreateAsideRequest,
   CreateAsideResponse,
   CreateNotebookRequest,
+  CreateStudyLogRequest,
   CreateThreadRequest,
   ExplorerDto,
   ExplorerReportRequest,
@@ -34,15 +35,19 @@ import type {
   SettingsDto,
   SourceDto,
   StatusDto,
+  StudyLogEntryDto,
+  StudyLogQuery,
   SubmitAttemptRequest,
   TagCountDto,
   ThreadDetailDto,
   ThreadDto,
   TurnRequest,
   TurnStreamEvent,
+  UndoStudyLogResponse,
   UpdateAnnotationRequest,
   UpdateNotebookRequest,
   UpdateSettingsRequest,
+  UpdateStudyLogRequest,
   UpdateThreadRequest,
   UploadSourceRequest,
 } from '@corvus/shared'
@@ -284,6 +289,50 @@ export function updateAnnotation(
 
 export function deleteAnnotation(id: string): Promise<void> {
   return requestVoid(`/api/annotations/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function listStudyLog(
+  notebookId: string,
+  query: StudyLogQuery,
+  signal?: AbortSignal,
+): Promise<StudyLogEntryDto[]> {
+  const qs = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '' && value !== false) qs.set(key, String(value))
+  }
+  return requestJson<StudyLogEntryDto[]>(inNotebook(notebookId, `/study-log?${qs.toString()}`), {
+    signal,
+  })
+}
+
+export function createStudyLogEntry(
+  notebookId: string,
+  body: CreateStudyLogRequest,
+): Promise<StudyLogEntryDto> {
+  return requestJson<StudyLogEntryDto>(inNotebook(notebookId, '/study-log'), {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function updateStudyLogEntry(
+  id: string,
+  body: UpdateStudyLogRequest,
+): Promise<StudyLogEntryDto> {
+  return requestJson<StudyLogEntryDto>(`/api/study-log/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
+export function deleteStudyLogEntry(id: string): Promise<void> {
+  return requestVoid(`/api/study-log/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function undoStudyLogEntry(id: string): Promise<UndoStudyLogResponse> {
+  return requestJson<UndoStudyLogResponse>(`/api/study-log/${encodeURIComponent(id)}/undo`, {
+    method: 'POST',
+  })
 }
 
 export function getBookProgress(

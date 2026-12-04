@@ -13,6 +13,7 @@ import type {
   CreateAsideRequest,
   CreateAsideResponse,
   CreateNotebookRequest,
+  CreateStudyLogRequest,
   CreateThreadRequest,
   ExplorerDto,
   ExplorerSummaryDto,
@@ -32,6 +33,7 @@ import type {
   SettingsDto,
   SourceDto,
   StatusDto,
+  StudyLogEntryDto,
   SubmitAttemptRequest,
   ThreadDetailDto,
   ThreadDto,
@@ -40,6 +42,7 @@ import type {
   UpdateAnnotationRequest,
   UpdateNotebookRequest,
   UpdateSettingsRequest,
+  UpdateStudyLogRequest,
   UpdateThreadRequest,
   UploadSourceRequest,
 } from '@corvus/shared'
@@ -413,6 +416,26 @@ export function makeIngestJob(overrides: Partial<IngestJobDto> = {}): IngestJobD
   }
 }
 
+export function makeStudyLogEntry(overrides: Partial<StudyLogEntryDto> = {}): StudyLogEntryDto {
+  return {
+    id: 'a1b2c3d4',
+    kind: 'misconception',
+    title: 'Thinks read() always fills the buffer',
+    body: 'Short reads are normal on pipes.',
+    status: 'open',
+    sourceId: 'sysprog',
+    chapter: 'ch05',
+    exercise: null,
+    refs: ['sysprog:src/io.c#L3-5'],
+    resolvedAt: null,
+    threadId: null,
+    history: [{ at: '2026-12-01T10:00:00.000Z', status: 'open' }],
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+    ...overrides,
+  }
+}
+
 export type FakeApiOptions = {
   /** Defaults to one `default` notebook; every notebook serves the same sources and chats. */
   notebooks?: NotebookDto[]
@@ -433,6 +456,7 @@ export type FakeApiOptions = {
   asides?: Record<string, AsideDto[]>
   /** The learner's tags and notes (M16). */
   annotations?: AnnotationDto[]
+  studyLog?: StudyLogEntryDto[]
   /** Reading progress by book id (M16). */
   progress?: Record<string, ReadingProgressDto[]>
   /** PDF extraction flags by book id; the fake ignores `?chapter=`. */
@@ -471,6 +495,7 @@ export type FakeApi = {
   explorers: Map<string, ExplorerDto>
   ingestJobs: IngestJobDto[]
   annotations: AnnotationDto[]
+  studyLog: StudyLogEntryDto[]
   progress: Map<string, ReadingProgressDto[]>
   calls: RecordedCall[]
   onPostTurn?: FakeApiOptions['onPostTurn']
@@ -502,6 +527,8 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   const explorers = new Map<string, ExplorerDto>((options.explorers ?? []).map((e) => [e.id, e]))
   const ingestJobs = (options.ingestJobs ?? []).map((j) => ({ ...j }))
   const annotations = (options.annotations ?? []).map((a) => ({ ...a }))
+  const studyLog = (options.studyLog ?? []).map((e) => ({ ...e }))
+  let nextStudyLogSeq = 1
   const progress = new Map<string, ReadingProgressDto[]>(Object.entries(options.progress ?? {}))
   const calls: RecordedCall[] = []
   let nextAnnotationSeq = annotations.length + 1
@@ -533,6 +560,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     explorers,
     ingestJobs,
     annotations,
+    studyLog,
     progress,
     calls,
     onPostTurn: options.onPostTurn,
@@ -848,6 +876,78 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         }
         for (const f of list) if (f.block === id && f.status === 'open') f.status = 'fixed'
         return jsonResponse({ blockIds: [id] })
+      }
+    }
+
+    if (pathname === '/api/study-log' && method === 'GET') {
+      return jsonResponse(
+        [...state.studyLog].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      )
+    }
+    if (pathname === '/api/study-log' && method === 'POST') {
+      const req = body as CreateStudyLogRequest
+      const at = new Date(Date.UTC(2026, 11, 2, 0, nextStudyLogSeq)).toISOString()
+      const created = makeStudyLogEntry({
+        id: `f${String(nextStudyLogSeq++).padStart(7, '0')}`,
+        kind: req.kind,
+        title: req.title,
+        body: req.body ?? '',
+        status: req.status ?? (req.kind === 'misconception' ? 'open' : null),
+        sourceId: null,
+        chapter: req.chapter ?? null,
+        exercise: req.exercise ?? null,
+        refs: req.refs ?? [],
+        history: [{ at, status: req.status ?? null }],
+        createdAt: at,
+        updatedAt: at,
+      })
+      state.studyLog.push(created)
+      return jsonResponse(created, 201)
+    }
+    const studyLogMatch = /^\/api\/study-log\/([^/]+)(\/undo)?$/.exec(pathname)
+    if (studyLogMatch) {
+      const index = state.studyLog.findIndex((e) => e.id === studyLogMatch[1])
+      const found = state.studyLog[index]
+      if (!found) return jsonResponse({ error: 'Study log entry not found' }, 404)
+      if (studyLogMatch[2] && method === 'POST') {
+        const prev = found.history.at(-1)?.prev
+        if (!prev) {
+          state.studyLog.splice(index, 1)
+          return jsonResponse({ entry: null })
+        }
+        const reverted = { ...found, ...prev, history: found.history.slice(0, -1) }
+        state.studyLog[index] = reverted
+        return jsonResponse({ entry: reverted })
+      }
+      if (method === 'DELETE') {
+        state.studyLog.splice(index, 1)
+        return jsonResponse({ ok: true })
+      }
+      if (method === 'PATCH') {
+        const { note, ...patch } = body as UpdateStudyLogRequest
+        const prev = {
+          title: found.title,
+          body: found.body,
+          status: found.status,
+          sourceId: found.sourceId,
+          chapter: found.chapter,
+          exercise: found.exercise,
+          refs: found.refs,
+          resolvedAt: found.resolvedAt,
+        }
+        const at = new Date(Date.parse(found.updatedAt) + 60_000).toISOString()
+        const next = { ...prev }
+        for (const [key, value] of Object.entries(patch)) {
+          if (value !== undefined && key in next) Object.assign(next, { [key]: value })
+        }
+        const updated: StudyLogEntryDto = {
+          ...found,
+          ...next,
+          history: [...found.history, { at, status: next.status, note, prev }],
+          updatedAt: at,
+        }
+        state.studyLog[index] = updated
+        return jsonResponse(updated)
       }
     }
 
