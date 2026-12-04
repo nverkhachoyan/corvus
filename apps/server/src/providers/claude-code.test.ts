@@ -31,6 +31,11 @@ async function waitForFile(filePath: string, timeoutMs = 3_000): Promise<string>
   throw new Error(`Timed out waiting for ${filePath}`)
 }
 
+/** The prompt a fake CLI read from stdin, beside its recorded argv. */
+function readPrompt(argvFile: string): Promise<string> {
+  return readFile(`${argvFile}.stdin`, 'utf8')
+}
+
 async function readArgv(filePath: string): Promise<string[]> {
   const parsed: unknown = JSON.parse(await readFile(filePath, 'utf8'))
   if (!Array.isArray(parsed) || !parsed.every((item): item is string => typeof item === 'string')) {
@@ -56,7 +61,7 @@ describe('createClaudeCodeProvider', () => {
       dir,
       'fake-claude',
       `
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 
 const args = process.argv.slice(2)
 if (args.includes('--version')) {
@@ -65,6 +70,7 @@ if (args.includes('--version')) {
 }
 
 writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args))
+writeFileSync(${JSON.stringify(argvFile)} + '.stdin', readFileSync(0, 'utf8'))
 writeFileSync(${JSON.stringify(cwdFile)}, process.cwd())
 
 const sessionFlagIdx = args.indexOf('--session-id')
@@ -179,7 +185,9 @@ setTimeout(() => {
     expect(recordedCwd).toBe(workDir)
 
     // Verify required flags and exact values.
-    expect(recordedArgv[recordedArgv.indexOf('-p') + 1]).toBe('Explain page tables')
+    expect(recordedArgv[0]).toBe('-p')
+    expect(recordedArgv).not.toContain('Explain page tables')
+    expect(await readPrompt(argvFile)).toBe('Explain page tables')
     expect(recordedArgv[recordedArgv.indexOf('--output-format') + 1]).toBe('stream-json')
     expect(recordedArgv).toContain('--verbose')
     expect(recordedArgv).toContain('--include-partial-messages')
@@ -247,9 +255,10 @@ setTimeout(() => {
       dir,
       'fake-claude',
       `
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 const args = process.argv.slice(2)
 writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args))
+writeFileSync(${JSON.stringify(argvFile)} + '.stdin', readFileSync(0, 'utf8'))
 process.stdout.write(JSON.stringify({
   type: 'result',
   subtype: 'success',
@@ -294,9 +303,10 @@ process.stdout.write(JSON.stringify({
       dir,
       'fake-claude',
       `
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 const args = process.argv.slice(2)
 writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args))
+writeFileSync(${JSON.stringify(argvFile)} + '.stdin', readFileSync(0, 'utf8'))
 process.stdout.write(JSON.stringify({
   type: 'result',
   subtype: 'success',
@@ -359,10 +369,11 @@ process.stdout.write(JSON.stringify({
       dir,
       'fake-claude',
       `
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 
 const args = process.argv.slice(2)
 writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args))
+writeFileSync(${JSON.stringify(argvFile)} + '.stdin', readFileSync(0, 'utf8'))
 process.stdout.write(JSON.stringify({
   type: 'assistant',
   session_id: ${JSON.stringify(existingSession)},
@@ -397,7 +408,7 @@ process.stdout.write(JSON.stringify({
     const recordedArgv = await readArgv(argvFile)
     expect(recordedArgv[recordedArgv.indexOf('--resume') + 1]).toBe(existingSession)
     expect(recordedArgv).not.toContain('--session-id')
-    expect(recordedArgv[recordedArgv.indexOf('-p') + 1]).toBe('Follow-up question')
+    expect(await readPrompt(argvFile)).toBe('Follow-up question')
     expect(events.some((ev) => ev.type === 'session')).toBe(false)
     expect(events).toEqual([
       { type: 'text', text: 'Resumed reply.' },
@@ -413,9 +424,10 @@ process.stdout.write(JSON.stringify({
       dir,
       'fake-claude',
       `
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 const args = process.argv.slice(2)
 writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args))
+writeFileSync(${JSON.stringify(argvFile)} + '.stdin', readFileSync(0, 'utf8'))
 process.stdout.write(JSON.stringify({
   type: 'result',
   subtype: 'success',
@@ -439,10 +451,40 @@ process.stdout.write(JSON.stringify({
     )
 
     const recordedArgv = await readArgv(argvFile)
-    const promptArg = recordedArgv[recordedArgv.indexOf('-p') + 1] ?? ''
+    expect(recordedArgv).not.toContain('What did we just discuss?')
+    const promptArg = await readPrompt(argvFile)
     expect(promptArg).toContain('Explain TLB')
     expect(promptArg).toContain('A TLB caches page table entries.')
     expect(promptArg).toContain('What did we just discuss?')
+  })
+
+  it('sends a prompt longer than one argument may be (128 KiB) on stdin', async () => {
+    const dir = await tempDir('corvus-claude-long-')
+    const argvFile = join(dir, 'argv.json')
+    const fakeBin = await writeFakeCli(
+      dir,
+      'fake-claude',
+      `
+import { readFileSync, writeFileSync } from 'node:fs'
+const args = process.argv.slice(2)
+writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args))
+writeFileSync(${JSON.stringify(argvFile)} + '.stdin', readFileSync(0, 'utf8'))
+process.stdout.write(JSON.stringify({
+  type: 'result',
+  subtype: 'success',
+  is_error: false,
+  duration_ms: 10,
+  result: 'ok',
+}) + '\\n')
+`,
+    )
+
+    const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
+    const long = 'lorem ipsum dolor '.repeat(10_000)
+    const events = await collect(provider.turn({ prompt: long, system: 'System', history: [] }))
+
+    expect(events.at(-1)).toMatchObject({ type: 'done', status: 'completed' })
+    expect(await readPrompt(argvFile)).toBe(long)
   })
 
   it('reports failed done with stderr tail, result error, and failed MCP status', async () => {
@@ -532,7 +574,7 @@ process.exit(1)
       dir,
       'fake-claude',
       `
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))
 process.stdout.write(JSON.stringify({
   type: 'assistant',
@@ -575,7 +617,7 @@ setInterval(() => {}, 10_000)
       dir,
       'fake-claude',
       `
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))
 process.stdout.write(JSON.stringify({
   type: 'assistant',

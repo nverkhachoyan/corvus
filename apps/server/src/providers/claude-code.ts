@@ -498,9 +498,9 @@ export function createClaudeCodeProvider(opts: ClaudeCodeProviderOptions): ChatP
 
       const sessionId = input.resume ?? randomUUID()
       const isResume = input.resume !== undefined
-      const promptArg = isResume
-        ? input.prompt
-        : formatPromptWithHistory(input.prompt, input.history)
+      // Sent on stdin, not as an argument: Linux caps one argument at 128 KiB, and a long paste
+      // or a replayed history can pass that (spawn E2BIG).
+      const prompt = isResume ? input.prompt : formatPromptWithHistory(input.prompt, input.history)
 
       const mcpConfig = JSON.stringify({
         mcpServers: {
@@ -514,7 +514,6 @@ export function createClaudeCodeProvider(opts: ClaudeCodeProviderOptions): ChatP
 
       const args: string[] = [
         '-p',
-        promptArg,
         '--output-format',
         'stream-json',
         '--verbose',
@@ -557,7 +556,7 @@ export function createClaudeCodeProvider(opts: ClaudeCodeProviderOptions): ChatP
       try {
         child = spawnImpl(bin, args, {
           cwd: opts.workDir,
-          stdio: ['ignore', 'pipe', 'pipe'],
+          stdio: ['pipe', 'pipe', 'pipe'],
           detached: true,
         })
       } catch (err) {
@@ -602,6 +601,10 @@ export function createClaudeCodeProvider(opts: ClaudeCodeProviderOptions): ChatP
           finish()
         })
       })
+
+      // A CLI that exits before reading its prompt closes the pipe; its exit reports why.
+      child.stdin?.on('error', () => {})
+      child.stdin?.end(prompt)
 
       const terminateChild = () => {
         if (exited) return
