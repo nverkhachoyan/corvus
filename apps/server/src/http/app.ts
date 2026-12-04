@@ -148,6 +148,7 @@ import type { Watcher } from '../watch/index.ts'
 import { kitCors, localOnly } from './guard.ts'
 import { ingestRoutes } from './ingest.ts'
 import { notebookHomeRoutes } from './notebook-home.ts'
+import { studyLogRoutes } from './study-log.ts'
 import type { TurnRegistry } from './turns.ts'
 import { createTurnRegistry } from './turns.ts'
 
@@ -2113,6 +2114,8 @@ export function createApp(deps: AppDependencies): Hono {
       },
     }),
   )
+
+  app.route('/', studyLogRoutes({ db: deps.db }))
 
   // Books from PDFs in the web app.
   if (deps.ingest) {
