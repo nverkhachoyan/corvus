@@ -137,9 +137,9 @@ default):
     artifact is saved while hidden).
 - **Main pane:** renders Chat, Review, Reader, Sources, or PDF ingest.
 - **Right panel (420px default, resizable, visibility persisted):**
-  - Beside Chat: [Library](ui/library.md) only.
+  - Beside Chat: **Library** and **Study log** tabs.
   - Beside Reader and Review: the **companion** (Chat, Notes on Reader only,
-    and Library tabs); toggle tooltip reads "Study panel".
+    Study log, and Library tabs); toggle tooltip reads "Study panel".
 - **Responsive breakpoints:**
   - **Below 1100px:** right panel becomes an overlay drawer with backdrop
     (closed by default; dismissed via toggle, backdrop, close button, or `Esc`).

@@ -77,7 +77,7 @@ devices.
 ## Companion
 
 Beside the Reader (and [Review](review.md#companion)), the right panel renders
-the companion with three tabs (toggle tooltip: `"Study panel"`):
+the companion with four tabs (toggle tooltip: `"Study panel"`):
 
 - **Chat:** embeds the notebook's active chat with a thread selector, **+** new
   chat button, and **Expand** (moves the thread to the full Chat view). Book
@@ -88,6 +88,7 @@ the companion with three tabs (toggle tooltip: `"Study panel"`):
 - **Notes:** lists all annotations for this book in block order with tag filter
   pills (`All 3`, `#confused 1`). Clicking an entry navigates to and highlights
   the block in the Reader.
+- **Study log:** the notebook's [study log](library.md#study-log).
 - **Library:** embeds the [Library](library.md).
 
 Below 1100px, the companion opens as an overlay drawer without losing scroll

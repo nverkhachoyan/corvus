@@ -42,8 +42,8 @@ attempt).
 
 ## Companion
 
-Uses the same companion panel as the [Reader](reader.md#companion) with **Chat**
-and **Library** tabs (no Notes). Each chat turn sends the active Review item
+Uses the same companion panel as the [Reader](reader.md#companion) with **Chat**,
+**Study log** and **Library** tabs (no Notes). Each chat turn sends the active Review item
 state (question/choices or card front, plus answer/explanation or card back only
 after checking/revealing) so questions like `"why is my answer wrong?"` work
 without extra explanation. Below 820px, Review's header includes a chat button

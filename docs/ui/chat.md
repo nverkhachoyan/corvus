@@ -30,6 +30,21 @@ syntax-highlighted code blocks with optional language label and Copy button).
   stopped turns append `Failed: <reason>` (or `Stopped`), naming any tool that
   was still running.
 
+### Study log chips
+
+When the agent saves to the study log (`log_study`), the answer ends with a
+list labeled "Saved to the study log": one chip per entry with its kind icon,
+the change (`Logged`, `Updated`, `Resolved`, `Reopened`) and title, plus:
+
+- **Edit:** opens the entry's editor in the [Study log](library.md#study-log)
+  tab, showing the panel if hidden.
+- **Undo:** deletes an entry the turn created, or reverts the turn's change to
+  an existing one; the chip then reads `Undone`. Undo applies to the entry's
+  latest change, so after later edits it reverts those instead.
+
+The agent doesn't restate routine logs in prose. Asking it to "save this thread"
+writes a few deduplicated entries and summarizes them.
+
 ### Thinking
 
 Model reasoning renders inline where it occurred relative to paragraphs and
@@ -88,8 +103,8 @@ the composer:
 │ ┌──────────────────────────────────────────┐ │
 │ │ ▢ Continue: Ch. 6 §9 The statx() Sys… ▬ › │ │
 │ │ # 3 passages tagged #confused          › │ │
+│ │ ✎ 2 open misconceptions · 1 exercise…  › │ │
 │ │ ⑂ sysprog: 2 uncommitted · 3 commits…  › │ │
-│ │ ▤ Quiz "Ch. 6 (v2)" · last taken 4d ago › │ │
 │ └──────────────────────────────────────────┘ │
 │ (Quiz me on §9 …) (Explain my #confused …)   │
 │ [composer]                                   │
@@ -107,7 +122,9 @@ the composer:
 4. **Pick-up rows** (up to 4, from `GET /api/notebooks/:id/home`), each one tap:
    **Continue** opens the Reader where you left off (with a small bar for
    sections opened), **tagged** opens the Reader with the Notes tab filtered to
-   the tag, **repo** opens the source in the rail, and **review** opens Review.
+   the tag, **study log** (open misconceptions and exercises in progress)
+   opens the Study log tab, **repo** opens the source in the rail, and
+   **review** opens Review.
    Rows are at least 44px tall.
 5. **Suggestion chips:** prompts from the notebook's state first, then the
    source-kind prompts below, four in all; then the composer.

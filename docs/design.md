@@ -58,9 +58,10 @@ There is no background job queue or separate worker process.
 | `ingest.ts`      | Single-concurrency web PDF ingest job runner                              |
 | `asides.ts`      | Book asides: validation, pinning, staleness checks                        |
 | `annotations.ts` | User tags and notes on book blocks, cross-device reading progress         |
+| `study-log.ts`   | Study log entries: validation, dedupe, history and undo, re-checks        |
 | `explorers.ts`   | Agent-built interactive explorers: static checks, storage, render reports |
 | `format.ts`      | Line-numbered output for the `read` tool and CLI                          |
-| `evals/`         | `corvus eval` runner                                                      |
+| `evals/`         | `corvus eval` runner, isolated copies for study log scenarios             |
 | `http/`          | REST routes, SSE streaming, static serving of `apps/web` build            |
 | `cli.ts`         | `corvus` CLI entrypoint                                                   |
 
@@ -144,6 +145,9 @@ interface Source {
   `#`) and optional Markdown notes attached to a block (and optional `quote`
   substring). Stores the block's text hash for staleness checks. Served via
   `/api/notebooks/:nb/annotations` and `/api/annotations/:id`.
+- **Study log (`study_log` table):** what the learner struggled with, worked
+  out or decided, and where each exercise stands, kept per notebook. See
+  [Study log](#study-log).
 - **Reading progress (`reading_progress` table):** stored per `(book_id,
   chapter)` with last section, visited sections, per-section scroll offsets, and
   top visible block ID so progress syncs across devices. Updated via
@@ -293,6 +297,8 @@ read-only; save/pin tools write only to Corvus's SQLite database.
 | `pin_aside`                                         | Pin a note (and optional explorer) onto a book block             |
 | `book_toc(source, chapter?)`                        | Book chapter list or section outline with refs and annotations   |
 | `list_annotations(source?, tag?, chapter?, limit?)` | User tags and notes with block refs                              |
+| `list_study_log(filters?)`                          | Study log entries filtered by place, kind, status or re-check    |
+| `log_study(entries)`                                | Create or update 1–10 study log entries in one transaction       |
 
 `corvus mcp` runs a catch-up index and starts watchers on startup so CLI
 sessions see live workspace state.
@@ -302,11 +308,15 @@ sessions see live workspace state.
 - **Workspace digest:** built in code at thread start (no LLM call). Includes
   commits since `last_seen_sha`, uncommitted files, newest `progress` files, and
   a compact book summary (`agent/study.ts`: title, author, chapter/section
-  counts, last-read position, tag counts).
+  counts, last-read position, tag counts), and a `## Study log` section
+  (`agent/study-log.ts`: counts by kind and status, then up to 8 open
+  misconceptions and unfinished exercises with their ids, those in each book's
+  last-read chapter first).
 - **Reading context:** turns from the Reader companion include
   `{bookId, chapter, section?, block?}`, prepended as a
   `[Currently reading in the Reader…]` header for that turn only (not stored in
-  the user message).
+  the user message). The header ends with up to 5 study log entries for that
+  chapter.
 - **Review context (`agent/review.ts`):** turns from the Review companion include
   `{artifactId, item?, answer?, revealed?}`, prepended as a
   `[Currently in Review…]` header containing only what is visible on screen
@@ -376,11 +386,49 @@ scope ─▶ gather context ─▶ structured output (zod) ─▶ validate ─�
 - **Provenance:** each artifact records `(source, path, version)` for every
   cited file at save time. The artifacts API compares these against current live
   versions to flag stale files.
+- **Study log re-checks:** a quiz question or card may carry `studyLogIds`
+  (1–4 entry ids), checked against the artifact's notebook before saving. The
+  prompt has the agent call `list_study_log` for the scope and aim items at open
+  misconceptions and at resolved ones due a re-check (`due_recheck`: resolved 7+
+  days ago). A re-check is done once an item tagged with the entry is answered
+  right (a quiz answer matching `answer`, a card rated 1) in an attempt made
+  after `resolved_at`.
+
+## Study log
+
+One row per thing worth carrying into a later session: a **misconception**
+(`open` → `resolved`, or reopened), an **insight**, an **exercise** (`todo`,
+`in_progress`, `done`, `skipped`) or a scope or approach **decision**. Insights
+and decisions have no status; the table's CHECK enforces the pairing.
+
+- **Place:** optional `source_id`, `chapter` (normalized to `chNN`, or taken
+  from the first ref), `exercise` (e.g. `5.2`), and up to 8 refs, checked like
+  generator citations. Filtering by source matches `source_id` or any ref in it.
+- **Updates in place:** writes change the row and append to `history_json` (the
+  last 15 changes: `{at, status, note?, threadId?, prev?}`, where `prev` holds
+  the fields the change replaced). Undo restores `prev`; undoing a creation
+  deletes the row. Writes report `created`, `updated`, `resolved`, `reopened` or
+  `unchanged` per entry.
+- **Agent writes (`log_study`):** every entry is validated before any is
+  written. Misconceptions and insights need at least one ref. New entries that
+  look like existing ones are refused (exercises by chapter and number, others
+  by title-word overlap) unless `allow_duplicate` is set, so the agent updates
+  the match instead. The prompt limits logging to what will help a later
+  session: misconceptions once the correct idea is established, exercise status
+  changes, and decisions with a reason.
+- **REST:** `GET|POST /api/notebooks/:nb/study-log` (filters `source`,
+  `chapter`, `kind`, `status`, `q`, `dueRecheck`), `PATCH|DELETE
+  /api/study-log/:id`, and `POST /api/study-log/:id/undo`. Learner edits skip
+  the ref requirement and the duplicate check.
+- **Evals:** `corvus eval` runs any set with `studyLog` checks on a copy of the
+  database in a temporary directory (the MCP server opens the copy) and removes
+  it afterwards, so evals never write to a real notebook's log. See
+  [evals](../evals/README.md).
 
 ## Notebooks
 
 Each notebook is an isolated workspace with its own sources, threads, artifacts,
-explorers, annotations, and asides. Source IDs remain globally unique so any ref
+explorers, annotations, asides, and study log. Source IDs remain globally unique so any ref
 unambiguously identifies a file. `createToolContext(db, notebookId)` scopes all
 agent tools, digests, and searches to one notebook (`CORVUS_NOTEBOOK_ID` is
 passed to `corvus mcp`).
@@ -417,12 +465,14 @@ backed by three pieces of server state:
   at most four rows, empty kinds left out: **continue** (latest
   `reading_progress`: `Continue: Ch. 6 §9 The statx() System Call`, with
   sections opened), **tagged** (passages tagged `confused`, `question` or
-  `revisit`, the most used tag, with the book holding most of them), **repo**
+  `revisit`, the most used tag, with the book holding most of them),
+  **studyLog** (open misconceptions and exercises in progress, with the latest
+  entry's title), **repo**
   (git sources with uncommitted work or commits in the last 7 days, up to two),
   and **review** (a quiz or deck last taken over 3 days ago, else the newest
   never taken, else one whose cited files changed). Each row brings a suggested
   prompt (`Quiz me on §9 …`, `Explain my #confused passages`, `Walk me through
-  my changes in sysprog`); the web app fills the chips up to four with the
+  my changes in sysprog`, `Review my open misconceptions`); the web app fills the chips up to four with the
   source-kind prompts from `features/chat/empty.logic.ts`.
 
 ## Data model
@@ -462,6 +512,10 @@ book_edits        id, book_id, chapter, pdf_page, provider, model,
 explorers         id, notebook_id, thread_id, html_sha256, title, caption, html,
                   cites_json, provenance_json, kit_version, replaces, state_json,
                   report_json, model, created_at
+study_log         id, notebook_id, kind (misconception | insight | exercise |
+                  decision), title, body, status, source_id, chapter, exercise,
+                  refs_json, history_json, thread_id, resolved_at, created_at,
+                  updated_at
 ```
 
 PDF ingest jobs live on disk under `<data dir>/ingest/<job>/job.json` rather
@@ -488,11 +542,12 @@ specifications.
 - `api/` — `client.ts`, `sse.ts`, query key factory (`keys.ts`), and TanStack
   Query hooks per resource (`annotations`, `artifacts`, `books`, `explorers`,
   `files`, `home`, `ingest`, `notebooks`, `search`, `settings`, `sources`,
-  `status`, `threads`).
+  `status`, `studyLog`, `threads`).
 - `state/` — Zustand stores (`layout`, `dialogs`, `confirm`, `draft`, `asides`,
-  `flags`, `companion`) plus `route.ts` (typed router adapter).
+  `flags`, `companion`, `studyLog`) plus `route.ts` (typed router adapter).
 - `features/` — domain folders (`chat`, `explorer`, `files`, `home`, `library`,
-  `palette`, `pdf`, `reader`, `review`, `settings`, `sources`, `threads`) with
+  `palette`, `pdf`, `reader`, `review`, `settings`, `sources`, `studyLog`,
+  `threads`) with
   co-located CSS and pure `*.logic.ts` modules.
 - `components/ui/` — shadcn/ui (`base-nova` on `@base-ui/react`) primitives
   using `cn` from the `cn` package.
@@ -500,7 +555,7 @@ specifications.
   `message`, `prompt-input`, `shimmer`, `suggestion`, `tool`) adapted to Base
   UI and `ChatEvent`.
 - `ui/` — Corvus shared UI components (`Markdown`, `HighlightedCode`, `Hint`,
-  `StateLine`, `ConfirmDialog`).
+  `StateLine`, `ConfirmDialog`, `ChoiceGroup`).
 - `styles/` — `globals.css` (Tailwind CSS v4 + shadcn theme bridge) and base
   stylesheets (`tokens.css`, `base.css`, `primitives.css`, `markdown.css`,
   `syntax.css`).
