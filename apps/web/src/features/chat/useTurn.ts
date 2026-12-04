@@ -33,6 +33,8 @@ export type TurnSendOptions = {
   reading?: ReadingContext | null
   /** What Review has on screen beside a side chat (M18). */
   review?: ReviewContext | null
+  /** Answer the chat's unanswered last question again instead of asking `text` anew. */
+  retry?: boolean
 }
 
 function abortController(ref: { current: AbortController | null }): void {
@@ -222,9 +224,11 @@ export function useTurn(
         createdAt: new Date().toISOString(),
       }
 
+      // A retry's question is already in the thread.
+      const retry = Boolean(sendOptions.retry) && activeThreadId !== null
       if (activeThreadId !== null) {
         setThreadRunning(queryClient, activeThreadId, true)
-        upsertThreadMessage(queryClient, activeThreadId, optimisticUserMessage)
+        if (!retry) upsertThreadMessage(queryClient, activeThreadId, optimisticUserMessage)
       } else {
         setPendingMessages((prev) => [...prev, optimisticUserMessage])
       }
@@ -274,6 +278,7 @@ export function useTurn(
               model: sendOptions.model,
               effort: sendOptions.effort,
               fastMode: sendOptions.fastMode,
+              ...(retry ? { retry: true } : {}),
               ...(sendOptions.reading ? { reading: sendOptions.reading } : {}),
               ...(sendOptions.review ? { review: sendOptions.review } : {}),
             },
@@ -281,7 +286,7 @@ export function useTurn(
             signal,
           )
         },
-        optimisticId,
+        retry ? null : optimisticId,
       )
     },
     [threadId, notebookId, consumeTurn, queryClient],

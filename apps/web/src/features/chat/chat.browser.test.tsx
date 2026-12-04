@@ -1,3 +1,4 @@
+import type { TurnRequest } from '@corvus/shared'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
@@ -108,6 +109,41 @@ describe('Chat streaming', () => {
     await expect.element(screen.getByRole('button', { name: 'Searched 1 · read 1' })).toBeVisible()
     await expect.element(screen.getByText('Opus 5.5 · high')).toBeVisible()
     await expect.element(screen.getByRole('button', { name: 'Send message' })).toBeVisible()
+  })
+
+  it('asks an unanswered question again in place, without storing it twice', async () => {
+    await page.viewport(1440, 900)
+    const question = makeMessage({
+      id: 20,
+      threadId: 't1',
+      role: 'user',
+      content: 'What is an inode?',
+    })
+    const bodies: TurnRequest[] = []
+    const sse = createSseStream()
+    const api = createFakeApi({
+      threads: [makeThread({ id: 't1', title: 'Unanswered' })],
+      messagesByThread: { t1: [question] },
+      onPostTurn: (_id, body) => {
+        bodies.push(body)
+        return sseResponse(sse.stream)
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/chat/t1'
+
+    const screen = await render(<App />)
+    await expect.element(screen.getByText('No answer was saved for this question.')).toBeVisible()
+    await screen.getByRole('button', { name: 'Try again' }).click()
+
+    expect(bodies).toEqual([expect.objectContaining({ text: 'What is an inode?', retry: true })])
+    sse.send({ type: 'user_message', message: question })
+    sse.send({ type: 'event', event: { type: 'text', text: 'A file’s metadata record.' } })
+    await expect.element(screen.getByText('A file’s metadata record.')).toBeVisible()
+    await expect
+      .element(screen.getByText('No answer was saved for this question.'))
+      .not.toBeInTheDocument()
+    expect(screen.getByText('What is an inode?').elements()).toHaveLength(1)
   })
 
   it('shows Failed on stream error and Stopped when Stop is clicked', async () => {

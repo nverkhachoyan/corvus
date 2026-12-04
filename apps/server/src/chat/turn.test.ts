@@ -332,6 +332,64 @@ describe('chat/turn', () => {
     db.close()
   })
 
+  it('a retry answers the unanswered question at the end instead of storing it twice', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'done', status: 'failed', error: 'CLI crashed' }
+    })
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'the answer' }
+      yield { type: 'done', status: 'completed' }
+    })
+
+    const thread = createThread(db, { notebookId: 'default' })
+    addMessage(db, thread.id, { role: 'user', content: 'earlier' })
+    addMessage(db, thread.id, { role: 'assistant', content: 'earlier reply' })
+    await runChatTurn(db, provider, thread.id, 'What is an inode?')
+    expect(getMessages(db, thread.id).map((m) => m.content)).toEqual([
+      'earlier',
+      'earlier reply',
+      'What is an inode?',
+    ])
+
+    const users: string[] = []
+    await runChatTurn(db, provider, thread.id, 'ignored', {
+      retry: true,
+      onUserMessage: (m) => users.push(m.content),
+    })
+    expect(provider.calls[1]?.prompt).toBe('What is an inode?')
+    expect(provider.calls[1]?.history).toEqual([
+      { role: 'user', content: 'earlier' },
+      { role: 'assistant', content: 'earlier reply' },
+    ])
+    expect(users).toEqual(['What is an inode?'])
+    expect(getMessages(db, thread.id).map((m) => m.content)).toEqual([
+      'earlier',
+      'earlier reply',
+      'What is an inode?',
+      'the answer',
+    ])
+    db.close()
+  })
+
+  it('a retry on a thread that ends on an answer asks the new text', async () => {
+    const db = openMemoryDb()
+    const provider = new FakeChatProvider()
+    const thread = createThread(db, { notebookId: 'default' })
+    addMessage(db, thread.id, { role: 'user', content: 'q' })
+    addMessage(db, thread.id, { role: 'assistant', content: 'a' })
+    await runChatTurn(db, provider, thread.id, 'next', { retry: true })
+    expect(provider.calls[0]?.prompt).toBe('next')
+    expect(getMessages(db, thread.id).map((m) => `${m.role}:${m.content}`)).toEqual([
+      'user:q',
+      'assistant:a',
+      'user:next',
+      'assistant:',
+    ])
+    db.close()
+  })
+
   it('failed turn returns error and keeps partial text', async () => {
     const db = openMemoryDb()
     const provider = new FakeChatProvider()

@@ -1670,6 +1670,7 @@ export function createApp(deps: AppDependencies): Hono {
     model: z.string().optional(),
     effort: z.string().optional(),
     fastMode: z.boolean().optional(),
+    retry: z.boolean().optional(),
     reading: z
       .object({
         bookId: z.string().min(1),
@@ -1797,6 +1798,7 @@ export function createApp(deps: AppDependencies): Hono {
           effort: switchingProvider ? (turnReq.effort ?? 'default') : turnReq.effort,
           fastMode: targetFastMode,
           viewer: 'web',
+          retry: turnReq.retry,
           reading: turnReq.reading,
           review: turnReq.review,
           signal,

@@ -15,7 +15,7 @@ import { useThreadDetail, useThreads } from '../../api/threads.ts'
 import { type ChatContext, useDraftStore } from '../../state/draft.ts'
 import { useNotebookId, useRoute } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
-import { AnswerCard } from './AssistantMessage.tsx'
+import { AnswerCard, RetryButton } from './AssistantMessage.tsx'
 import { ChatEmpty } from './ChatEmpty.tsx'
 import { Composer } from './Composer.tsx'
 import { contextPrompt, mergeContext } from './context.logic.ts'
@@ -46,6 +46,16 @@ function ConversationScrollBinder({
     void scrollToBottom({ animation: reducedMotion ? 'instant' : 'smooth' })
   }
   return null
+}
+
+/** After a question whose turn ended without saving an answer. */
+function UnansweredRow({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="turn-status turn-status--unanswered">
+      <span>No answer was saved for this question.</span>
+      <RetryButton onRetry={onRetry} />
+    </div>
+  )
 }
 
 function composerPlaceholder(beside: 'book' | 'review' | undefined): string {
@@ -155,8 +165,9 @@ export function ChatView({
   }, [threadId, detail, turn.isBusy])
 
   const handleSend = useCallback(
-    (text: string) =>
+    (text: string, retry = false) =>
       turn.send(text, {
+        retry,
         provider: modelSelection.activeProvider?.id ?? null,
         model: modelSelection.model,
         effort: modelSelection.effort,
@@ -210,6 +221,16 @@ export function ChatView({
   const terminal = turnTerminal(turn.state)
   const keys = answerKeys(messages)
   const lastUserIndex = messages.findLastIndex((m) => m.role === 'user')
+  // A question left without an answer (its turn failed or was stopped before any text) can be
+  // asked again in place, without storing it twice.
+  const lastMessage = messages[messages.length - 1]
+  const unanswered =
+    threadId !== null &&
+    !streaming &&
+    !loading &&
+    lastMessage?.role === 'user' &&
+    !detail?.thread.running
+  const retryLast = unanswered ? () => void handleSend(lastMessage.content, true) : null
 
   // One array, so the running turn's card and the stored message that replaces it are siblings
   // under the same key.
@@ -254,8 +275,11 @@ export function ChatView({
         streaming={streaming}
         onSelectRef={onSelectRef}
         onRegenerate={(prompt) => void handleSend(prompt)}
+        onRetry={retryLast}
       />,
     )
+  } else if (retryLast) {
+    rows.push(<UnansweredRow key="unanswered" onRetry={retryLast} />)
   }
   const canChat = providers.some((p) => p.available)
   const noSources = statusQuery.isFetched && statusError === null && sourceIds.length === 0

@@ -59,6 +59,8 @@ export async function runChatTurn(
     fastMode?: boolean
     /** 'web' when a browser watches the turn: render_explorer then waits for its report. */
     viewer?: 'web'
+    /** Answer the thread's trailing unanswered user message instead of adding `userText`. */
+    retry?: boolean
     /** What the Reader has open beside the chat; the agent gets it ahead of the message. */
     reading?: ReadingContext
     /** What Review has on screen beside the chat (M18); the agent gets it ahead of the message. */
@@ -103,13 +105,18 @@ export async function runChatTurn(
 
   // history = previous messages (excluding the new one) as {role, content}
   const prevMessages = getMessages(db, threadId)
+  // A retry answers the question already stored at the end, rather than asking it twice.
+  const last = prevMessages[prevMessages.length - 1]
+  const retried = opts?.retry && last?.role === 'user' ? last : null
+  if (retried) prevMessages.pop()
+  const question = retried?.content ?? userText
   const history: ChatHistoryMessage[] = prevMessages.map((m) => ({
     role: m.role,
     content: m.content,
   }))
 
   // Store the user message first
-  const userMessage = addMessage(db, threadId, { role: 'user', content: userText })
+  const userMessage = retried ?? addMessage(db, threadId, { role: 'user', content: question })
   await opts?.onUserMessage?.(userMessage)
 
   // The digest covers the thread's notebook only.
@@ -125,7 +132,7 @@ export async function runChatTurn(
     : opts?.review
       ? reviewHeaderFor(db, thread.notebookId, opts.review)
       : null
-  const prompt = header ? `${header}\n\n${userText}` : userText
+  const prompt = header ? `${header}\n\n${question}` : question
 
   const resumeId = thread.providerSession ?? undefined
 

@@ -328,9 +328,48 @@
   }
 
   .turn-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
     margin-top: 8px;
     font-size: var(--text-md);
     word-break: break-word;
+  }
+
+  .turn-status--unanswered {
+    margin-top: 0;
+    padding: 0 2px;
+    color: var(--ink-2);
+  }
+
+  .turn-retry {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--text-md);
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .turn-retry {
+      min-height: 40px;
+      padding: 0 14px;
+    }
+  }
+
+  @media (hover: hover) {
+    .turn-retry:hover {
+      border-color: var(--line-strong);
+      background: var(--surface-2);
+    }
   }
 
   .turn-status--failed {

@@ -681,6 +681,12 @@ export type TurnRequest = {
   model?: string
   effort?: string
   fastMode?: boolean
+  /**
+   * Answer the thread's last message again instead of storing `text` as a new one: a question
+   * whose turn failed or was stopped before any answer was saved. Ignored when the thread
+   * doesn't end on a user message.
+   */
+  retry?: boolean
   /** Sent from the Reader's side chat (M17): what is open beside it, for the agent. */
   reading?: ReadingContext
   /** Sent from the companion beside Review (M18): the quiz or deck and what is on screen. */

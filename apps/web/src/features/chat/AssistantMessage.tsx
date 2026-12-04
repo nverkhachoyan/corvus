@@ -1,4 +1,5 @@
 import type { ChatEvent, MessageDto, ProviderDto } from '@corvus/shared'
+import { RotateCw } from 'lucide-react'
 import { Message, MessageContent } from '@/components/ai-elements/message'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { useShowThinking } from '../../api/settings.ts'
@@ -71,6 +72,7 @@ export function AnswerCard({
   streaming,
   onSelectRef,
   onRegenerate,
+  onRetry = null,
 }: {
   text: string
   events: readonly ChatEvent[]
@@ -86,6 +88,8 @@ export function AnswerCard({
   streaming: boolean
   onSelectRef: (ref: string) => void
   onRegenerate: (prompt: string) => void
+  /** Asks the question again when the turn ended without saving an answer. */
+  onRetry?: (() => void) | null
 }) {
   const openGenerate = useDialogsStore((s) => s.openGenerate)
   const turnStreaming = live?.streaming ?? false
@@ -158,18 +162,30 @@ export function AnswerCard({
             }
             role={terminal.status === 'failed' ? 'alert' : 'status'}
           >
-            {terminal.status === 'failed' ? 'Failed' : 'Stopped'}
-            {failedStep !== null && (
-              <>
-                {' during '}
-                <ToolStepName events={events} id={failedStep} />
-              </>
-            )}
-            {terminal.status === 'failed' && terminal.error ? `: ${terminal.error}` : ''}
+            <span>
+              {terminal.status === 'failed' ? 'Failed' : 'Stopped'}
+              {failedStep !== null && (
+                <>
+                  {' during '}
+                  <ToolStepName events={events} id={failedStep} />
+                </>
+              )}
+              {terminal.status === 'failed' && terminal.error ? `: ${terminal.error}` : ''}
+            </span>
+            {onRetry && <RetryButton onRetry={onRetry} />}
           </div>
         )}
       </MessageContent>
     </Message>
+  )
+}
+
+export function RetryButton({ onRetry }: { onRetry: () => void }) {
+  return (
+    <button type="button" className="turn-retry" onClick={onRetry}>
+      <RotateCw size={13} aria-hidden="true" />
+      Try again
+    </button>
   )
 }
 
