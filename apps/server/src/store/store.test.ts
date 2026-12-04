@@ -7,11 +7,11 @@ import { describe, expect, it } from 'vitest'
 import { migrate, openDb, openMemoryDb } from './index.ts'
 
 describe('store', () => {
-  it('fresh migrate sets user_version to 19', () => {
+  it('fresh migrate sets user_version to 20', () => {
     const db = new DatabaseSync(':memory:')
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(19)
+    expect(row.user_version).toBe(20)
     db.close()
   })
 
@@ -20,7 +20,7 @@ describe('store', () => {
     migrate(db)
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(19)
+    expect(row.user_version).toBe(20)
     db.close()
   })
 
@@ -215,6 +215,25 @@ describe('store', () => {
     }
   })
 
+  it('0020 checks each study log kind against its statuses', () => {
+    const db = openMemoryDb()
+    const insert = (id: string, kind: string, status: string | null) =>
+      db
+        .prepare(
+          `INSERT INTO study_log (id, notebook_id, kind, title, body, status, created_at, updated_at)
+           VALUES (?, 'default', ?, 't', '', ?, 't0', 't0')`,
+        )
+        .run(id, kind, status)
+    insert('a', 'misconception', 'open')
+    insert('b', 'exercise', 'in_progress')
+    insert('c', 'insight', null)
+    expect(() => insert('d', 'misconception', 'done')).toThrow(/CHECK/)
+    expect(() => insert('e', 'decision', 'open')).toThrow(/CHECK/)
+    expect(() => insert('f', 'exercise', null)).toThrow(/CHECK/)
+    expect(() => insert('g', 'note', null)).toThrow(/CHECK/)
+    db.close()
+  })
+
   it('openDb on a temp dir creates corvus.db', () => {
     const tempDir = mkdtempSync(join(tmpdir(), 'corvus-test-'))
     try {
@@ -223,7 +242,7 @@ describe('store', () => {
       expect(existsSync(dbPath)).toBe(true)
 
       const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-      expect(row.user_version).toBe(19)
+      expect(row.user_version).toBe(20)
 
       const journalMode = db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
       expect(journalMode.journal_mode.toLowerCase()).toBe('wal')
