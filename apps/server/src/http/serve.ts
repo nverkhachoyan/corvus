@@ -24,6 +24,39 @@ export type ServeOptions = {
   log: (line: string) => void
 }
 
+type FetchHandler = Parameters<typeof serve>[0]['fetch']
+type NodeServer = ReturnType<typeof serve>
+
+function isErrnoException(err: unknown): err is NodeJS.ErrnoException {
+  return err instanceof Error && 'code' in err
+}
+
+/** Starts the HTTP server once it is listening, or fails with a one-line reason. */
+export function listen(fetch: FetchHandler, host: string, port: number): Promise<NodeServer> {
+  return new Promise((resolve, reject) => {
+    let server: NodeServer
+    const fail = (err: unknown): void => {
+      if (isErrnoException(err) && err.code === 'EADDRINUSE') {
+        reject(new Error(`Port ${port} is already in use`))
+      } else if (isErrnoException(err) && err.code === 'EADDRNOTAVAIL') {
+        reject(new Error(`Can't listen on ${host}: address not available`))
+      } else {
+        reject(err instanceof Error ? err : new Error(String(err)))
+      }
+    }
+    try {
+      server = serve({ fetch, hostname: host, port }, () => {
+        server.off('error', fail)
+        resolve(server)
+      })
+    } catch (err) {
+      fail(err)
+      return
+    }
+    server.once('error', fail)
+  })
+}
+
 export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<void> {
   const watchers = new Map<string, Watcher>()
 
@@ -42,19 +75,6 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
       },
     })
     watchers.set(id, watcher)
-  }
-
-  // Corvus's own copies (uploads, books) change only when Corvus writes them, so they need no
-  // watcher.
-  const sources = listAllSources(db).filter((s) => s.kind !== 'file' && s.kind !== 'book')
-  for (const s of sources) {
-    try {
-      await startWatcher(s.id)
-    } catch (err) {
-      opts.log(
-        `${s.id}: error starting watcher: ${err instanceof Error ? err.message : String(err)}`,
-      )
-    }
   }
 
   const providers = listProviders({
@@ -93,24 +113,33 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     webDist,
   })
 
-  const server = serve(
-    {
-      fetch: app.fetch,
-      hostname: opts.host,
-      port: opts.port,
-    },
-    (info) => {
-      if (!serveWeb) {
-        opts.log(
-          `corvus: API on http://${opts.host}:${info.port} (web UI from the Vite dev server)`,
-        )
-      } else if (!webDist) {
-        opts.log(`corvus: http://${opts.host}:${info.port} (no web build; run \`pnpm build\`)`)
-      } else {
-        opts.log(`corvus: http://${opts.host}:${info.port}`)
-      }
-    },
-  )
+  // Listen before starting watchers, so a port that can't be bound fails fast with nothing left
+  // holding the process open.
+  const server = await listen(app.fetch, opts.host, opts.port)
+  const address = server.address()
+  const port = typeof address === 'object' && address !== null ? address.port : opts.port
+  const url = `http://${opts.host}:${port}`
+  if (!serveWeb) {
+    opts.log(`corvus: API on ${url} (web UI from the Vite dev server)`)
+  } else if (!webDist) {
+    opts.log(`corvus: ${url} (no web build; run \`pnpm build\`)`)
+  } else {
+    opts.log(`corvus: ${url}`)
+  }
+
+  // Corvus's own copies (uploads, books) change only when Corvus writes them, so they need no
+  // watcher.
+  const sources = listAllSources(db).filter((s) => s.kind !== 'file' && s.kind !== 'book')
+  for (const s of sources) {
+    if (opts.signal?.aborted) break
+    try {
+      await startWatcher(s.id)
+    } catch (err) {
+      opts.log(
+        `${s.id}: error starting watcher: ${err instanceof Error ? err.message : String(err)}`,
+      )
+    }
+  }
 
   await new Promise<void>((resolve) => {
     if (opts.signal?.aborted) {

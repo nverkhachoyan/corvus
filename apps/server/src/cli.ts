@@ -11,7 +11,7 @@ import { listBookFlags, listEdits, listOverrides } from './book-flags.ts'
 import { addBook } from './books.ts'
 import { createThread, getThread, listThreads, updateThread } from './chat/threads.ts'
 import { runChatTurn } from './chat/turn.ts'
-import { loadConfig } from './config.ts'
+import { loadConfig, parsePort } from './config.ts'
 import { formatReport, loadEvalSet, runEvalSet } from './evals/run.ts'
 import { formatLines } from './format.ts'
 import { runServe } from './http/serve.ts'
@@ -27,7 +27,7 @@ import {
 } from './notebooks.ts'
 import { defaultMcpLaunch, listProviders, pickProvider } from './providers/index.ts'
 import type { ChatEvent, ChatProvider } from './providers/types.ts'
-import type { SourceKind } from './registry.ts'
+import type { SourceKind, SourceRecord } from './registry.ts'
 import {
   addSource,
   deleteSource,
@@ -35,10 +35,11 @@ import {
   listAllSources,
   listSources,
   loadSource,
+  removeSource,
 } from './registry.ts'
 import { booksDirFor, extractPdf, readIngestJob } from './sources/books.ts'
 import { parseRef, resolveBlock } from './sources/refs.ts'
-import type { Ref, Role, SourceConfig } from './sources/types.ts'
+import type { Ref, Role, Source, SourceConfig } from './sources/types.ts'
 import { uploadsDirFor } from './sources/uploads.ts'
 import { openDb } from './store/db.ts'
 import type { Watcher } from './watch/index.ts'
@@ -71,7 +72,7 @@ Commands:
   aside add <book> <file.yaml>
   aside list <book> [--chapter <chNN>]
   aside remove <id>
-  index [<id>]
+  index [<id>]                      (no id: every notebook's sources, or one with --notebook)
   search <query...> [--source <id>]... [--role <role>]... [--limit <n>]
   read <ref>
   changes <id> [--since <sha>] [--limit <n>]
@@ -131,6 +132,14 @@ export function resolveNotebook(db: DatabaseSync, ...candidates: (string | undef
   }
   const names = notebooks.map((n) => `  ${n.id}  ${n.name}`).join('\n')
   throw new Error(`Choose a notebook with --notebook <id> or CORVUS_NOTEBOOK:\n${names}`)
+}
+
+/** Indexes a source and describes what changed in one line. */
+async function indexAndDescribe(db: DatabaseSync, source: Source): Promise<string> {
+  const start = performance.now()
+  const stats = await indexSource(db, source)
+  const ms = Math.round(performance.now() - start)
+  return `${source.id}: +${stats.added} ~${stats.updated} -${stats.removed} =${stats.unchanged} (${stats.chunks} chunks) in ${ms}ms`
 }
 
 export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Promise<number> {
@@ -254,10 +263,20 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
 
       const notebookId = notebook()
       if (!notebookId) return 1
+      let source: Source
       try {
-        await addSource(db, { id, notebookId, kind, rootPath, config })
+        source = await addSource(db, { id, notebookId, kind, rootPath, config })
       } catch (err) {
         io.err(err instanceof Error ? err.message : String(err))
+        return 1
+      }
+      try {
+        io.out(`Added ${kind} source ${id} (${rootPath})`)
+        io.out(await indexAndDescribe(db, source))
+      } catch (err) {
+        // Don't leave a half-registered source behind (as the HTTP API does).
+        removeSource(db, id)
+        io.err(`Indexing failed: ${err instanceof Error ? err.message : String(err)}`)
         return 1
       }
       return 0
@@ -397,23 +416,19 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
           io.err('Usage: corvus index [<id>]')
           return 2
         }
-        const source = await loadSource(db, id)
-        const start = performance.now()
-        const stats = await indexSource(db, source)
-        const ms = Math.round(performance.now() - start)
-        io.out(
-          `${source.id}: +${stats.added} ~${stats.updated} -${stats.removed} =${stats.unchanged} (${stats.chunks} chunks) in ${ms}ms`,
-        )
+        io.out(await indexAndDescribe(db, await loadSource(db, id)))
       } else {
-        const sources = listAllSources(db)
+        // A chosen notebook narrows it to that notebook's sources; otherwise index them all.
+        let sources: SourceRecord[]
+        if (notebookFlag !== undefined || process.env.CORVUS_NOTEBOOK) {
+          const notebookId = notebook()
+          if (!notebookId) return 1
+          sources = listSources(db, notebookId)
+        } else {
+          sources = listAllSources(db)
+        }
         for (const record of sources) {
-          const source = await loadSource(db, record.id)
-          const start = performance.now()
-          const stats = await indexSource(db, source)
-          const ms = Math.round(performance.now() - start)
-          io.out(
-            `${source.id}: +${stats.added} ~${stats.updated} -${stats.removed} =${stats.unchanged} (${stats.chunks} chunks) in ${ms}ms`,
-          )
+          io.out(await indexAndDescribe(db, await loadSource(db, record.id)))
         }
       }
     } catch (err) {
@@ -1323,11 +1338,12 @@ async function runServeCommand(args: string[], db: DatabaseSync, io: CliIo): Pro
   const config = loadConfig()
   let port = config.port
   if (parsed.values.port !== undefined) {
-    port = Number(parsed.values.port)
-    if (!Number.isInteger(port) || port <= 0) {
-      io.err(`Port must be a positive integer, got ${parsed.values.port}`)
+    const parsedPort = parsePort(parsed.values.port)
+    if (parsedPort === null) {
+      io.err(`Port must be from 1 to 65535, got ${parsed.values.port}`)
       return 2
     }
+    port = parsedPort
   }
 
   const host = parsed.values.host ?? '127.0.0.1'
@@ -1460,7 +1476,13 @@ async function runInteractiveChat(
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const config = loadConfig()
+  let config: ReturnType<typeof loadConfig>
+  try {
+    config = loadConfig()
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err))
+    process.exit(2)
+  }
   const db = openDb(config.dataDir)
   const stop = new AbortController()
   process.once('SIGINT', () => stop.abort())
