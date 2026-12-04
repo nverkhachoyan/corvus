@@ -26,6 +26,40 @@ function assertSourceExists(db: DatabaseSync, sourceId: string): void {
   }
 }
 
+/** Thrown when a source is removed while it is being indexed. */
+export class SourceRemovedError extends Error {
+  readonly sourceId: string
+  constructor(sourceId: string) {
+    super(`Source ${sourceId} was removed`)
+    this.name = 'SourceRemovedError'
+    this.sourceId = sourceId
+  }
+}
+
+function sourceExists(db: DatabaseSync, sourceId: string): boolean {
+  return db.prepare('SELECT 1 FROM sources WHERE id = ?').get(sourceId) !== undefined
+}
+
+/**
+ * Runs an index pass, reporting a source removed partway through (whose chunk writes then fail
+ * on the foreign key, or whose files vanish) as a SourceRemovedError rather than a raw error.
+ */
+async function whileSourceExists<T>(
+  db: DatabaseSync,
+  sourceId: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  let result: T
+  try {
+    result = await run()
+  } catch (err) {
+    if (!sourceExists(db, sourceId)) throw new SourceRemovedError(sourceId)
+    throw err
+  }
+  if (!sourceExists(db, sourceId)) throw new SourceRemovedError(sourceId)
+  return result
+}
+
 function isEnoent(err: unknown): boolean {
   return typeof err === 'object' && err !== null && 'code' in err && err.code === 'ENOENT'
 }
@@ -112,7 +146,10 @@ export async function isIndexable(source: Source, path: string): Promise<boolean
 
 export async function indexSource(db: DatabaseSync, source: Source): Promise<IndexStats> {
   assertSourceExists(db, source.id)
+  return whileSourceExists(db, source.id, () => indexListedPaths(db, source))
+}
 
+async function indexListedPaths(db: DatabaseSync, source: Source): Promise<IndexStats> {
   const entries = await source.list()
 
   const storedVersions = new Map<string, string>()
@@ -219,7 +256,14 @@ export async function indexPath(
   path: string,
 ): Promise<'added' | 'updated' | 'removed' | 'unchanged'> {
   assertSourceExists(db, source.id)
+  return whileSourceExists(db, source.id, () => indexOnePath(db, source, path))
+}
 
+async function indexOnePath(
+  db: DatabaseSync,
+  source: Source,
+  path: string,
+): Promise<'added' | 'updated' | 'removed' | 'unchanged'> {
   const existingRow = db
     .prepare('SELECT version FROM chunks WHERE source_id = ? AND path = ? LIMIT 1')
     .get(source.id, path)

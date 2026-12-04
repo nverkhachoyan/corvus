@@ -3,9 +3,10 @@ import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { git, tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { Source } from '../sources/index.ts'
 import { createFolderSource, createGitSource } from '../sources/index.ts'
 import { openMemoryDb } from '../store/index.ts'
-import { indexPath, indexSource, isIndexable } from './indexer.ts'
+import { indexPath, indexSource, isIndexable, SourceRemovedError } from './indexer.ts'
 
 const openDbs: DatabaseSync[] = []
 
@@ -57,6 +58,35 @@ describe('indexer', () => {
 
     await expect(indexSource(db, source)).rejects.toThrow(/missing.*does not exist/i)
     await expect(indexPath(db, source, 'a.md')).rejects.toThrow(/missing.*does not exist/i)
+  })
+
+  it('reports a source removed mid-index as SourceRemovedError', async () => {
+    const dir = await tempDir('corvus-idx-removed-')
+    await writeFile(join(dir, 'a.md'), '# A\nfirst file\n')
+    await writeFile(join(dir, 'b.md'), '# B\nsecond file\n')
+    const db = makeDb()
+    db.prepare('INSERT INTO sources (id, kind, root_path) VALUES (?, ?, ?)').run(
+      'gone',
+      'folder',
+      dir,
+    )
+    const folder = createFolderSource('gone', dir)
+    let deleted = false
+    const source: Source = {
+      ...folder,
+      list: () => folder.list(),
+      read: (path, range) => folder.read(path, range),
+      version: async (path) => {
+        if (!deleted) {
+          deleted = true
+          db.prepare('DELETE FROM sources WHERE id = ?').run('gone')
+        }
+        return folder.version(path)
+      },
+    }
+
+    await expect(indexSource(db, source)).rejects.toThrow(SourceRemovedError)
+    expect(db.prepare('SELECT COUNT(*) AS n FROM chunks').get()).toEqual({ n: 0 })
   })
 
   it('indexes a folder source incrementally without rewriting unchanged rows, handles edits, deletes, and roles', async () => {
