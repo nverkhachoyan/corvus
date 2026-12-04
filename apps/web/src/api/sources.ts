@@ -1,7 +1,7 @@
-import type { AddSourceRequest, UploadSourceRequest } from '@corvus/shared'
+import type { AddSourceRequest, UploadSourceRequest, WebsiteSourceRequest } from '@corvus/shared'
 import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
-import { addSource, reindexSource, removeSource, uploadSource } from './client.ts'
+import { addSource, importWebsite, reindexSource, removeSource, uploadSource } from './client.ts'
 import { queryKeys } from './keys.ts'
 
 /** A source came or went: the status, and the notebook home's overview and rows (M20). */
@@ -29,6 +29,19 @@ export function useUploadSource() {
     mutationFn: (body: UploadSourceRequest) => uploadSource(notebookId, body),
     onSuccess: () => {
       invalidateSourceViews(queryClient)
+    },
+  })
+}
+
+/** A website imported as a book: fetched, converted and split on the server. */
+export function useImportWebsite() {
+  const queryClient = useQueryClient()
+  const notebookId = useNotebookId()
+  return useMutation({
+    mutationFn: (body: WebsiteSourceRequest) => importWebsite(notebookId, body),
+    onSuccess: (result) => {
+      invalidateSourceViews(queryClient)
+      void queryClient.invalidateQueries({ queryKey: ['books', notebookId, result.source.id] })
     },
   })
 }

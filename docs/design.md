@@ -56,6 +56,7 @@ There is no background job queue or separate worker process.
 | `book-flags.ts`  | PDF extraction flags, user block overrides, agent edits                   |
 | `book-agent.ts`  | Optional PDF agent cleanup pass and single-block redo                     |
 | `ingest.ts`      | Single-concurrency web PDF ingest job runner                              |
+| `website.ts`     | Books from websites: fetch, HTML → Markdown chapters, add as a book       |
 | `asides.ts`      | Book asides: validation, pinning, staleness checks                        |
 | `annotations.ts` | User tags and notes on book blocks, cross-device reading progress         |
 | `study-log.ts`   | Study log entries: validation, dedupe, history and undo, re-checks        |
@@ -228,6 +229,41 @@ tools/pdf-extract pdf-extract …`, overridable via `CORVUS_PDF_EXTRACT`).
   a chapter (`POST /api/notebooks/:nb/books/:id/chapters/:ch/reextract`) creates
   a job from the stored PDF in `original/`. On startup, interrupted jobs are
   marked failed and jobs untouched for 7 days are pruned.
+
+## Books from websites
+
+`website.ts` turns a web page into a book (`POST
+/api/notebooks/:nb/sources/website` with `{ id, url, title? }`, synchronous).
+Pages are fetched with `fetch` (http/https only, 30 s timeout, 20 MB per page,
+5 MB per image, at most 400 images), parsed with `rehype-parse`, cleaned, and
+converted with `rehype-remark` + `remark-gfm`.
+
+- **Chapters:** a page whose content has two or more `<h1>`s is split at them
+  (text before the first, if substantial, is a chapter of its own). Otherwise,
+  when the page links to two or more pages under its own folder (a split
+  book's contents page), each linked page is fetched (4 at a time, up to 99)
+  and becomes a chapter; the contents page joins only when it has much text of
+  its own. Anything else is one chapter.
+- **Cleaning:** content is `<main>`, `[role=main]`, `<article>`, else
+  `<body>`. Scripts, styles, `nav`, `footer`, forms, pandoc's title block,
+  `#TOC`, section numbers and `Prev | Contents | Next` bars go. Code blocks are
+  rebuilt from their text with the language from `language-*` / pandoc
+  classes. Simple math becomes text, other TeX inline code.
+- **Links and anchors:** ids some link points at (on any page) get `<a id>`
+  lines above their block, and so do headings. Links to other pages of the
+  book become `#anchor` links; the rest become absolute URLs.
+- **Footnotes:** endnotes (`[role=doc-endnotes]`, `.footnotes`) are looked up
+  by URL across pages. A note that only repeats the URL of the link before it
+  (pandoc's print URLs) is dropped; others become GFM footnotes placed right
+  after the citing block, so they stay in its section file.
+- **Writing:** chapters (`# Title`, an `> Imported from <url> on <date>.`
+  note, then blocks) and images go to a transcription folder under
+  `data/ingest/web-*` (`writeTranscriptionFolder`), then `addBookChapters`
+  splits, writes and indexes the book with origin `{ kind: website, url }`;
+  the folder is removed either way. A heading id that isn't a slug
+  (`va_list-functionality`) doesn't name a section file. `book.yaml` records
+  each chapter's front-matter `anchors`, so the Reader follows `#anchor` links
+  across chapters.
 
 ## Index
 

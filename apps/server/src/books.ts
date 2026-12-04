@@ -57,6 +57,7 @@ const chapterSchema = z.object({
   block: z.string().regex(/^b[0-9a-f]{6,}$/),
   pages: z.string().nullish(),
   front: z.string().min(1),
+  anchors: z.array(z.string()).default([]),
   original: z.object({ file: z.string().min(1), sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
   sections: z.array(sectionSchema).min(1),
 })
@@ -70,6 +71,7 @@ export const bookMetaSchema = z.object({
       folder: z.string().nullish(),
       file: z.string().nullish(),
       sha256: z.string().nullish(),
+      url: z.string().nullish(),
     })
     .nullish(),
   chapters: z.array(chapterSchema).min(1),
@@ -109,6 +111,7 @@ export async function readBook(source: Source): Promise<BookDto> {
       block: c.block,
       pages: c.pages ?? null,
       front: c.front,
+      anchors: c.anchors,
       sections: c.sections.map((s) => ({
         file: s.file,
         slug: s.slug,
@@ -398,13 +401,15 @@ export function splitChapter(chapterId: string, text: string): SplitChapter {
       .map((l) => ANCHOR.exec(bare(l))?.[1])
       .filter((a): a is string => a !== undefined && !a.startsWith('book-page-'))
       .at(-1)
+    // An anchor names the section's file only when it reads as a slug (a web page's ids may not).
+    const ownSlug = own && /^[a-z0-9][a-z0-9-]*$/.test(own) ? own : undefined
     return {
       start,
       end,
       text: partLines.join(''),
       heading,
       slug: heading
-        ? (own ?? slugify(heading.title ?? ''))
+        ? (ownSlug ?? slugify(heading.title ?? ''))
         : start === 0
           ? 'front'
           : slugify(blocks.find((b) => b.level === 1)?.title ?? '') || 'text',
@@ -709,6 +714,7 @@ export function buildBook(input: {
         block: split.block?.id ?? split.front.blocks[0]?.id ?? 'b000000',
         pages: split.pages,
         front: front.path,
+        anchors: split.front.anchors,
         original: { file: original, sha256: createHash('sha256').update(t.bytes).digest('hex') },
         sections: sections.map((s) => ({
           file: s.path,
@@ -841,6 +847,8 @@ async function planChapter(
     oldMeta: BookMeta | null
     oldRoot: string | null
     previous?: ReadonlyMap<string, readonly { id: string; hash: string }[]>
+    /** Where a new book came from, when not a PDF or a transcription folder (a website). */
+    origin?: NonNullable<BookMeta['origin']>
   },
 ): Promise<ChapterPlan> {
   const chapterId = `ch${input.chapter}`
@@ -883,9 +891,11 @@ async function planChapter(
   }
   const origin: NonNullable<BookMeta['origin']> = input.pdf
     ? { kind: 'pdf', file: input.pdf.file, sha256: input.pdf.sha256 }
-    : input.transcription && input.oldMeta?.origin
-      ? input.oldMeta.origin
-      : { kind: 'transcription', folder: input.folder }
+    : input.origin
+      ? input.origin
+      : input.transcription && input.oldMeta?.origin
+        ? input.oldMeta.origin
+        : { kind: 'transcription', folder: input.folder }
   const built = buildBook({
     chapter: input.chapter,
     transcription,
@@ -1088,6 +1098,7 @@ export async function addBookChapters(
     booksDir: string
     pdf?: IngestPdf
     edits?: readonly BookEditInput[]
+    origin?: NonNullable<BookMeta['origin']>
   },
 ): Promise<{ id: string; root: string; chapters: string[]; flags: number; index: IndexStats }> {
   if (input.chapters.length === 0) throw new Error('A book needs a chapter')
@@ -1112,6 +1123,7 @@ export async function addBookChapters(
         pdfData,
         oldMeta: null,
         oldRoot: null,
+        origin: input.origin,
       }),
     )
   }

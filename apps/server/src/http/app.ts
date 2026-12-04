@@ -42,6 +42,8 @@ import type {
   UpdateSettingsRequest,
   UpdateThreadRequest,
   UploadSourceRequest,
+  WebsiteSourceRequest,
+  WebsiteSourceResult,
 } from '@corvus/shared'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
@@ -145,6 +147,7 @@ import { parseRef, resolveBlock } from '../sources/refs.ts'
 import type { Ref, Source, SourceConfig } from '../sources/types.ts'
 import { checkUpload, removeUpload, writeUpload } from '../sources/uploads.ts'
 import type { Watcher } from '../watch/index.ts'
+import { addWebsiteBook, checkSiteUrl } from '../website.ts'
 import { kitCors, localOnly } from './guard.ts'
 import { ingestRoutes } from './ingest.ts'
 import { notebookHomeRoutes } from './notebook-home.ts'
@@ -764,6 +767,50 @@ export function createApp(deps: AppDependencies): Hono {
       return c.json({ error: 'Source registered but not found' }, 500)
     }
     return c.json(await buildSourceDto(record), 201)
+  })
+
+  const WebsiteSourceSchema = z.object({
+    id: z.string().regex(SOURCE_ID_RE, 'Invalid source id'),
+    url: z.string().min(1, 'A URL is required').max(2000),
+    title: z.string().max(300).optional(),
+  })
+
+  // A website becomes a book: its pages are fetched, turned into Markdown and split.
+  app.post('/api/notebooks/:notebookId/sources/website', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const dataDir = deps.ingest?.dataDir
+    if (!dataDir || !deps.booksDir) {
+      return c.json({ error: 'Books are not set up on this server' }, 503)
+    }
+    const parsed = WebsiteSourceSchema.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request body' }, 400)
+    }
+    const reqData: WebsiteSourceRequest = parsed.data
+    const checked = checkSiteUrl(reqData.url)
+    if (!checked.ok) return c.json({ error: checked.error }, 400)
+    let result: Awaited<ReturnType<typeof addWebsiteBook>>
+    try {
+      result = await addWebsiteBook(deps.db, {
+        id: reqData.id,
+        notebookId: notebook.id,
+        url: checked.url,
+        title: reqData.title,
+        dataDir,
+        dirs: { uploadsDir: deps.uploadsDir ?? '', booksDir: deps.booksDir },
+      })
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+    const record = getSource(deps.db, result.id)
+    if (!record) return c.json({ error: 'Source registered but not found' }, 500)
+    const body: WebsiteSourceResult = {
+      source: await buildSourceDto(record),
+      chapters: result.chapters.length,
+      warnings: result.warnings,
+    }
+    return c.json(body, 201)
   })
 
   app.delete('/api/sources/:id', async (c) => {

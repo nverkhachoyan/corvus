@@ -854,6 +854,39 @@ export async function jobPageImage(
   }
 }
 
+/**
+ * Writes a transcription folder (`chapters/NN-*.md`, `assets/chNN/*`) built in memory, such as a
+ * website's pages, under `<data dir>/ingest/` for `addBookChapters` to read. It has no job file,
+ * so it never lists as a job; remove it with `removeIngestJob` and the returned id.
+ */
+export async function writeTranscriptionFolder(
+  dataDir: string,
+  chapters: readonly {
+    number: string
+    file: string
+    text: string
+    figures: readonly { name: string; data: Uint8Array }[]
+  }[],
+): Promise<{ id: string; folder: string }> {
+  const id = `web-${randomUUID().slice(0, 8)}`
+  const folder = jobFolder(dataDir, id)
+  await mkdir(join(folder, 'chapters'), { recursive: true })
+  for (const chapter of chapters) {
+    if (!/^\d{2}$/.test(chapter.number) || !SEGMENT.test(chapter.file)) {
+      throw new Error(`Invalid chapter file: ${chapter.file}`)
+    }
+    await writeFile(join(folder, 'chapters', chapter.file), chapter.text, { flag: 'wx' })
+    if (chapter.figures.length === 0) continue
+    const assets = join(folder, 'assets', `ch${chapter.number}`)
+    await mkdir(assets, { recursive: true })
+    for (const figure of chapter.figures) {
+      if (!SEGMENT.test(figure.name)) throw new Error(`Invalid figure name: ${figure.name}`)
+      await writeFile(join(assets, figure.name), figure.data, { flag: 'wx' })
+    }
+  }
+  return { id, folder }
+}
+
 /** Writes a file inside a job folder (the agent pass's pages, the chapter it edited). */
 export async function writeJobFile(
   job: IngestJob,
