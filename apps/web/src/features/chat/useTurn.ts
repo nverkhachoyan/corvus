@@ -17,9 +17,11 @@ import {
   streamTurn,
 } from '../../api/client.ts'
 import { queryKeys } from '../../api/keys.ts'
+import { refreshStudyLog } from '../../api/studyLog.ts'
 import { seedThreadDetail, setThreadRunning, upsertThreadMessage } from '../../api/threads.ts'
 import { savedArtifacts } from '../../lib/artifacts.ts'
 import { navigate, useNotebookId } from '../../state/route.ts'
+import { loggedEntries } from '../studyLog/studyLog.logic.ts'
 import { IDLE_TURN_STATE, turnEvents, turnReducer } from './turn.logic.ts'
 
 export type TurnSendOptions = {
@@ -97,6 +99,13 @@ export function useTurn(
       void queryClient.invalidateQueries({ queryKey: queryKeys.artifactLists })
     }
   }, [liveSavedCount, queryClient])
+
+  const liveLogged = loggedEntries(turnEvents(state))
+    .map((e) => `${e.id}:${e.action}:${e.title}`)
+    .join('|')
+  useEffect(() => {
+    if (liveLogged) refreshStudyLog(queryClient)
+  }, [liveLogged, queryClient])
 
   const consumeTurn = useCallback(
     async (

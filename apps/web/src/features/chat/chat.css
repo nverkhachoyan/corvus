@@ -507,6 +507,57 @@
     white-space: nowrap;
   }
 
+  .log-chips {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 8px 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .log-chip-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-height: 40px;
+    padding: 4px 4px 4px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    font-size: var(--text-md);
+  }
+
+  .log-chip-item[data-undone] {
+    opacity: 0.6;
+  }
+
+  .log-chip-icon {
+    flex-shrink: 0;
+    color: var(--ink-3);
+  }
+
+  .log-chip-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .log-chip-action {
+    color: var(--ink-2);
+  }
+
+  .log-chip-title {
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .log-chip-error {
+    flex-basis: 100%;
+    color: var(--danger);
+    font-size: var(--text-sm);
+  }
+
   @media (max-width: 820px) {
     .chat-scroll {
       padding-left: 14px;
