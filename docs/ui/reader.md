@@ -66,9 +66,8 @@ the same; in this mode a chapter or section URL opens the chapter page.
 The chapter page shows the kicker and chapter heading, the toggle (and **Show N extraction notes**
 across the chapter when there are any), the opening paragraphs and chapter asides, the numbered section list,
 then every section in order. Each section opens under a rule with just its
-title as a heading (number and pages stay in the section list and outline) and
-a quiet `⋯` beside it holding **Ask about this section**, **Quiz on this
-section**, and **Cards from this section**; its text, asides, tags, paragraph actions, and
+title as a heading (number, pages, and the section's Ask, Quiz, and Cards stay
+in the section view); its text, asides, tags, paragraph actions, and
 fixes work as in the section view. The last section has room to reach the top
 of the view.
 

@@ -438,8 +438,8 @@
     }
   }
 
-  /* The whole chapter on one page: each section opens under a rule with its title, as a book
-     would, and its Ask, Quiz and Cards behind a quiet button beside it. */
+  /* The whole chapter on one page: each section opens under a rule with just its title, as a
+     book would. */
   .chapter-toc {
     scroll-margin-top: 24px;
   }
@@ -464,23 +464,8 @@
     min-height: calc(100dvh - 160px);
   }
 
-  .chapter-section-head {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    margin-bottom: 0.7em;
-  }
-
-  .chapter-section-more {
-    flex-shrink: 0;
-    margin-top: 0.15em;
-    color: var(--ink-3);
-  }
-
   .chapter-section-title {
-    flex: 1;
-    min-width: 0;
-    margin: 0;
+    margin: 0 0 0.7em;
     font-size: 1.65rem;
     line-height: 1.25;
     letter-spacing: -0.01em;

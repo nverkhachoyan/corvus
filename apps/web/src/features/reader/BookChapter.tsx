@@ -7,15 +7,9 @@ import type {
   BookFlagDto,
   BookSectionDto,
 } from '@corvus/shared'
-import { ArrowLeft, ArrowRight, Ellipsis, Layers, ListChecks, MessageSquare } from 'lucide-react'
+import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { useAnnotations } from '../../api/annotations.ts'
 import {
   useAsides,
@@ -26,7 +20,6 @@ import {
 } from '../../api/books.ts'
 import { useFiles } from '../../api/files.ts'
 import { queryErrorMessage } from '../../api/status.ts'
-import { useDialogsStore } from '../../state/dialogs.ts'
 import { sendToChat } from '../../state/draft.ts'
 import { useFixStore } from '../../state/flags.ts'
 import { switchReadingMode, takePendingPlace } from '../../state/reading.ts'
@@ -487,7 +480,7 @@ export function BookChapter({
   )
 }
 
-/** One section on the chapter page: its title, with Ask, Quiz and Cards behind `⋯`, and its text. */
+/** One section on the chapter page: its title, as a book has it, and its text. */
 function ChapterSection({
   book,
   chapter,
@@ -517,7 +510,6 @@ function ChapterSection({
   onCite: (ref: string) => void
   onLocalAnchor: (anchor: string) => boolean
 }) {
-  const ref = `${book.id}:${section.file}`
   const markdown = useBookMarkdown(
     book,
     chapter,
@@ -531,51 +523,13 @@ function ChapterSection({
     fixes,
     onLocalAnchor,
   )
-  const openGenerate = useDialogsStore((s) => s.openGenerate)
   const titleId = `chapter-section-${index + 1}`
 
   return (
     <section className="chapter-section" data-section={section.file} aria-labelledby={titleId}>
-      <header className="chapter-section-head">
-        <h2 className="chapter-section-title" id={titleId}>
-          {section.title}
-        </h2>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="chapter-section-more"
-                aria-label={`Actions on ${section.title}`}
-              />
-            }
-          >
-            <Ellipsis size={16} aria-hidden="true" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="bottom" align="end" sideOffset={4} className="min-w-44">
-            <DropdownMenuItem
-              onClick={() =>
-                sendToChat('', {
-                  send: false,
-                  context: [{ ref, label: section.title, quote: null }],
-                })
-              }
-            >
-              <MessageSquare size={14} aria-hidden="true" />
-              <span>Ask about this section</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => openGenerate('quiz', ref)}>
-              <ListChecks size={14} aria-hidden="true" />
-              <span>Quiz on this section</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => openGenerate('flashcards', ref)}>
-              <Layers size={14} aria-hidden="true" />
-              <span>Cards from this section</span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </header>
+      <h2 className="chapter-section-title" id={titleId}>
+        {section.title}
+      </h2>
       <div className="reader-body">
         {text === undefined && !error && <StateLine className="reader-state">Loading…</StateLine>}
         {error && (
