@@ -4,8 +4,10 @@ import type { QuizQuestion } from '@corvus/shared'
 import { tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createThread, deleteThread } from '../chat/threads.ts'
+import { createNotebook } from '../notebooks.ts'
 import { addSource, loadSource } from '../registry.ts'
 import { openMemoryDb } from '../store/index.ts'
+import { writeStudyLog } from '../study-log.ts'
 import {
   addAttempt,
   checkCitations,
@@ -135,6 +137,52 @@ describe('saveGenerated and the artifact store', () => {
     )
     expect(result.ok).toBe(false)
     expect(listArtifacts(db, 'default')).toEqual([])
+  })
+
+  it("keeps study log ids only when they are entries in the artifact's notebook", async () => {
+    const { db, load } = await setup()
+    createNotebook(db, { id: 'other', name: 'Other' })
+    const opts = { loadSource: load, threadId: null, requireRefs: false, dedupe: false }
+    const ids: string[] = []
+    for (const notebookId of ['default', 'other']) {
+      const written = await writeStudyLog(
+        db,
+        notebookId,
+        [{ kind: 'misconception', title: 'Thinks the inode holds the name', status: 'open' }],
+        opts,
+      )
+      if (!written.ok) throw new Error(written.errors.join('\n'))
+      ids.push(written.changes[0]?.entry.id ?? '')
+    }
+    const [mine, theirs] = ids
+    const save = (studyLogIds: string[]) =>
+      saveGenerated(
+        db,
+        load,
+        {
+          kind: 'quiz',
+          title: 'Q',
+          scope: {},
+          payload: { questions: [question({ studyLogIds })] },
+        },
+        { notebookId: 'default', threadId: null, model: null },
+      )
+
+    const bad = await save([mine ?? '', theirs ?? '', 'deadbeef'])
+    expect(bad).toEqual({
+      ok: false,
+      errors: [
+        `studyLogIds: ${theirs} is not an entry in this notebook's study log`,
+        "studyLogIds: deadbeef is not an entry in this notebook's study log",
+      ],
+    })
+    expect(listArtifacts(db, 'default')).toEqual([])
+
+    const good = await save([mine ?? ''])
+    if (!good.ok) throw new Error(good.errors.join('\n'))
+    const artifact = getArtifact(db, good.id)
+    if (artifact?.kind !== 'quiz') throw new Error('expected quiz')
+    expect(artifact.payload.questions[0]?.studyLogIds).toEqual([mine])
   })
 
   it('scores quiz attempts and refuses bad ones', async () => {

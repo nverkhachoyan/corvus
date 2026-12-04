@@ -735,12 +735,15 @@ export type QuizQuestion = {
   explanation: string
   /** Refs that ground the question. */
   citations: string[]
+  /** Study log entries the question re-checks. */
+  studyLogIds?: string[]
 }
 
 export type Flashcard = {
   front: string
   back: string
   citations: string[]
+  studyLogIds?: string[]
 }
 
 export type QuizPayload = { questions: QuizQuestion[] }

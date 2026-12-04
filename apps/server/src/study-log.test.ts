@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { addAttempt, saveGenerated } from './generators/index.ts'
 import { removeSource } from './registry.ts'
 import { studyLogWorkspace } from './study-log.fixtures.ts'
 import {
@@ -270,6 +271,77 @@ describe('listStudyLog', () => {
     const later = new Date('2026-11-09T00:00:00Z')
     expect(listStudyLog(setup.db, 'default', { dueRecheck: true }, soon)).toHaveLength(0)
     expect(listStudyLog(setup.db, 'default', { dueRecheck: true }, later)).toHaveLength(1)
+  })
+
+  it('stops a re-check once a tagged item is answered right after the entry was resolved', async () => {
+    const setup = await studyLogWorkspace()
+    const ids: string[] = []
+    for (const title of ['Thinks fork copies threads', 'Thinks exec keeps signal handlers']) {
+      const entry = await created(setup, {
+        kind: 'misconception',
+        title,
+        refs: ['bk:ch05/01-io.md'],
+      })
+      await writeStudyLog(setup.db, 'default', [{ id: entry.id, status: 'resolved' }], setup.opts)
+      ids.push(entry.id)
+    }
+    const [fork, exec] = ids
+    const origin = { notebookId: 'default', threadId: null, model: null }
+    const quiz = await saveGenerated(
+      setup.db,
+      setup.opts.loadSource,
+      {
+        kind: 'quiz',
+        title: 'fork',
+        scope: {},
+        payload: {
+          questions: [
+            {
+              prompt: 'Does fork copy threads?',
+              choices: ['Yes', 'No'],
+              answer: 1,
+              explanation: 'Only the caller.',
+              citations: ['bk:ch05/01-io.md#L1'],
+              studyLogIds: [fork ?? ''],
+            },
+          ],
+        },
+      },
+      origin,
+    )
+    const cards = await saveGenerated(
+      setup.db,
+      setup.opts.loadSource,
+      {
+        kind: 'flashcards',
+        title: 'exec',
+        scope: {},
+        payload: {
+          cards: [
+            {
+              front: 'exec and handlers?',
+              back: 'Reset to default.',
+              citations: ['bk:ch05/01-io.md#L2'],
+              studyLogIds: [exec ?? ''],
+            },
+          ],
+        },
+      },
+      origin,
+    )
+    if (!quiz.ok || !cards.ok) throw new Error('save failed')
+    const due = () =>
+      listStudyLog(setup.db, 'default', { dueRecheck: true }, new Date('2099-01-01T00:00:00Z'))
+        .map((e) => e.id)
+        .sort()
+
+    addAttempt(setup.db, quiz.id, [0])
+    addAttempt(setup.db, cards.id, [0])
+    expect(due()).toEqual([fork, exec].sort())
+    addAttempt(setup.db, quiz.id, [1])
+    expect(due()).toEqual([exec])
+    addAttempt(setup.db, cards.id, [1])
+    expect(due()).toEqual([])
   })
 
   it('keeps entries when their source is removed', async () => {

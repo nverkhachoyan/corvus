@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { ArtifactContent, ArtifactScope, ProvenanceDto } from '@corvus/shared'
 import type { Source } from '../sources/index.ts'
+import { listStudyLog } from '../study-log.ts'
 import { saveArtifact } from './artifacts.ts'
 import { checkCitations } from './citations.ts'
 
@@ -15,6 +16,19 @@ function citationsOf(content: ArtifactContent): string[] {
   return content.kind === 'quiz'
     ? content.payload.questions.flatMap((q) => q.citations)
     : content.payload.cards.flatMap((c) => c.citations)
+}
+
+function studyLogIdsOf(content: ArtifactContent): string[] {
+  const items = content.kind === 'quiz' ? content.payload.questions : content.payload.cards
+  return [...new Set(items.flatMap((item) => item.studyLogIds ?? []))]
+}
+
+function studyLogErrors(db: DatabaseSync, notebookId: string, ids: string[]): string[] {
+  if (ids.length === 0) return []
+  const known = new Set(listStudyLog(db, notebookId, { ids }).map((e) => e.id))
+  return ids
+    .filter((id) => !known.has(id))
+    .map((id) => `studyLogIds: ${id} is not an entry in this notebook's study log`)
 }
 
 function normalize(content: ArtifactContent, map: Map<string, string>): ArtifactContent {
@@ -37,7 +51,7 @@ function normalize(content: ArtifactContent, map: Map<string, string>): Artifact
 /**
  * The end of the generator pipeline: checks every citation against the live sources, records
  * the version of each cited file as provenance, and stores the artifact. Nothing is stored if
- * any citation is invalid.
+ * any citation or study log id is invalid.
  */
 export async function saveGenerated(
   db: DatabaseSync,
@@ -46,8 +60,9 @@ export async function saveGenerated(
   origin: ArtifactOrigin,
 ): Promise<SaveResult> {
   const check = await checkCitations(citationsOf(input), loadSource)
-  if (check.errors.length > 0) {
-    return { ok: false, errors: check.errors }
+  const errors = [...check.errors, ...studyLogErrors(db, origin.notebookId, studyLogIdsOf(input))]
+  if (errors.length > 0) {
+    return { ok: false, errors }
   }
   const content = normalize(input, check.normalized)
   const id = saveArtifact(db, {

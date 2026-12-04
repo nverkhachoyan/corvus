@@ -20,6 +20,16 @@ const citationsSchema = z
       'Cite the lines you actually read; at least one.',
   )
 
+const studyLogIdsSchema = z
+  .array(z.string().regex(/^[0-9a-f]{8}$/, 'study log ids are 8 hex characters'))
+  .min(1)
+  .max(4)
+  .optional()
+  .describe(
+    'Ids of the study log entries (from list_study_log) this item re-checks: an open ' +
+      'misconception it targets, or a resolved one due for a re-check. Omit when none.',
+  )
+
 export const scopeSchema = z
   .object({
     refs: z
@@ -46,6 +56,7 @@ export const quizQuestionSchema = z
       .min(1)
       .describe('Why the answer is right (and the tempting wrong one wrong), with refs.'),
     citations: citationsSchema,
+    studyLogIds: studyLogIdsSchema,
   })
   .strict()
   .refine((q) => q.answer < q.choices.length, {
@@ -62,6 +73,7 @@ export const flashcardSchema = z
     front: z.string().min(1).describe('Prompt side: a question, term or code to explain.'),
     back: z.string().min(1).describe('Answer side, concise. Markdown allowed.'),
     citations: citationsSchema,
+    studyLogIds: studyLogIdsSchema,
   })
   .strict()
 

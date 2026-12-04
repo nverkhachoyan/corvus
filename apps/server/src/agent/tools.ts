@@ -608,8 +608,9 @@ function savedMessage(
 
 function notSaved(errors: string[]): never {
   throw new Error(
-    `Not saved: ${plural(errors.length, 'citation')} could not be verified. ` +
-      'Fix or drop them (read the file to get correct line numbers) and call again.\n' +
+    `Not saved: ${plural(errors.length, 'problem')} found. ` +
+      'Fix or drop each one (read the file to get correct line numbers; list_study_log for ' +
+      'entry ids) and call again.\n' +
       errors.map((e) => `- ${e}`).join('\n'),
   )
 }

@@ -225,7 +225,17 @@ export function listStudyLog(
     values.push(token)
   }
   if (filters.dueRecheck) {
-    where.push(`status = 'resolved' AND resolved_at <= ?`)
+    // A re-check is done once an item tagged with the entry is answered right after it was resolved.
+    where.push(
+      `status = 'resolved' AND resolved_at <= ? AND NOT EXISTS (
+         SELECT 1 FROM artifacts a
+         JOIN json_each(a.payload_json, CASE a.kind WHEN 'quiz' THEN '$.questions' ELSE '$.cards' END) item
+         JOIN json_each(item.value, '$.studyLogIds') tagged ON tagged.value = study_log.id
+         JOIN attempts t ON t.artifact_id = a.id AND t.created_at > study_log.resolved_at
+         WHERE a.notebook_id = study_log.notebook_id
+           AND json_extract(t.answers_json, '$[' || item.key || ']') =
+             CASE a.kind WHEN 'quiz' THEN json_extract(item.value, '$.answer') ELSE 1 END)`,
+    )
     values.push(recheckCutoff(now))
   }
   const limit = filters.limit ? ` LIMIT ${Math.max(1, Math.floor(filters.limit))}` : ''
