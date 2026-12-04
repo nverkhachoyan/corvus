@@ -17,9 +17,10 @@ omitting irrelevant fields; the top bar serves as the page heading.
 
 ## Add panel
 
-Opened via **Add source** (shared with the rail dialog). Three-way selector:
-**Upload files** (default), **Book from a PDF**, or **Folder or repo** (short
-labels `Files` / `PDF` / `Folder` below 480px).
+Opened via **Add source** (shared with the rail dialog). Four-way selector:
+**Upload files** (default), **Book from a PDF**, **Website**, or **Folder or
+repo** (short labels `Files` / `PDF` / `Web` / `Folder` when the switch is
+narrower than 620px, as in the rail dialog).
 
 - **Upload files:** drag-and-drop zone / file picker for `.md`, `.markdown`, or
   `.mdx` files up to 512 KB each. Each valid file gets a row with size, remove
@@ -28,5 +29,11 @@ labels `Files` / `PDF` / `Folder` below 480px).
   failed rows visible with their server error.
 - **Book from a PDF:** upload a PDF and review chapters; pending jobs appear
   below. See [Book from a PDF](pdf.md).
+- **Website:** web address, source ID (suggested from the URL's last
+  meaningful path segment, e.g. `bgc` for `beej.us/guide/bgc/html/`, else the
+  site name) and an optional title (the page's own title when empty).
+  **Import** fetches and converts on the server while a status line says so;
+  the dialog closes on success. When pages or images were skipped, the form
+  stays open listing them (up to 8) with a **Done** button.
 - **Folder or repo:** root path and auto-slugged source ID; kind, ignore globs,
   and role globs sit under **More options**.

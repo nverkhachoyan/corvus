@@ -9,6 +9,8 @@
   /* Upload files, Book from a PDF, or Folder or repo: a switch above the fields. */
   .source-mode-bar {
     padding: 14px 18px 0;
+    /* The switch's labels follow its own width: a dialog is narrower than the viewport. */
+    container-type: inline-size;
   }
 
   .source-mode {
@@ -22,6 +24,7 @@
 
   .source-mode-option {
     flex: 1;
+    min-width: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -51,12 +54,12 @@
     }
   }
 
-  /* Three modes don't fit a phone's width by their full names. */
+  /* Four modes don't fit a dialog's or a phone's width by their full names. */
   .source-mode-short {
     display: none;
   }
 
-  @media (max-width: 480px) {
+  @container (max-width: 620px) {
     .source-mode-long {
       display: none;
     }
@@ -184,6 +187,15 @@
     .source-form-kind {
       max-width: none;
     }
+  }
+
+  /* A website imported with pages or images left out: the list, before Done. */
+  .website-form-warnings {
+    margin: 4px 0 0;
+    padding-left: 18px;
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
   }
 
   .source-form-actions {

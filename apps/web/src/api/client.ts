@@ -50,6 +50,8 @@ import type {
   UpdateStudyLogRequest,
   UpdateThreadRequest,
   UploadSourceRequest,
+  WebsiteSourceRequest,
+  WebsiteSourceResult,
 } from '@corvus/shared'
 import type {
   IngestAddRequest,
@@ -471,6 +473,16 @@ export function addSource(notebookId: string, body: AddSourceRequest): Promise<S
 
 export function uploadSource(notebookId: string, body: UploadSourceRequest): Promise<SourceDto> {
   return requestJson<SourceDto>(inNotebook(notebookId, '/sources/upload'), {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function importWebsite(
+  notebookId: string,
+  body: WebsiteSourceRequest,
+): Promise<WebsiteSourceResult> {
+  return requestJson<WebsiteSourceResult>(inNotebook(notebookId, '/sources/website'), {
     method: 'POST',
     body: JSON.stringify(body),
   })
