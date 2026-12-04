@@ -84,7 +84,7 @@ import {
   saveExplorerState,
 } from '../explorers.ts'
 import { addAttempt, deleteArtifact, getArtifact, listArtifacts } from '../generators/index.ts'
-import { indexSource } from '../index/indexer.ts'
+import { indexSource, SourceRemovedError } from '../index/indexer.ts'
 import { search } from '../index/search.ts'
 import type { IngestRunner } from '../ingest.ts'
 import { coverUrl, getCover, removeNotebookDir } from '../notebook-cover.ts'
@@ -800,6 +800,10 @@ export function createApp(deps: AppDependencies): Hono {
       }
       return c.json(result)
     } catch (err) {
+      // Removed while (or just before) it was being indexed.
+      if (err instanceof SourceRemovedError || !getSource(deps.db, id)) {
+        return c.json({ error: `Source ${id} was removed` }, 409)
+      }
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
     }
   })

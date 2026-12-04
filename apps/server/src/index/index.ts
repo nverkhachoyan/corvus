@@ -1,6 +1,6 @@
 export type { Chunk } from './chunk.ts'
 export { chunkFile } from './chunk.ts'
 export type { IndexStats } from './indexer.ts'
-export { indexPath, indexSource, isIndexable } from './indexer.ts'
+export { indexPath, indexSource, isIndexable, SourceRemovedError } from './indexer.ts'
 export type { SearchHit, SearchOptions } from './search.ts'
 export { buildFtsQuery, search } from './search.ts'
