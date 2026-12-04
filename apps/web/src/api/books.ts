@@ -155,8 +155,8 @@ export function useFixBlock(bookId: string, chapter: string) {
   const notebookId = useNotebookId()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (v: { block: string; text: string }) =>
-      fixBookBlock(notebookId, bookId, v.block, { text: v.text }),
+    mutationFn: (v: { block: string; text: string; joinAbove?: boolean }) =>
+      fixBookBlock(notebookId, bookId, v.block, { text: v.text, joinAbove: v.joinAbove }),
     onSettled: () => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.bookFlags(notebookId, bookId, chapter),

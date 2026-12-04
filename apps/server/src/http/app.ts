@@ -1074,15 +1074,18 @@ export function createApp(deps: AppDependencies): Hono {
     }
     if (!deps.booksDir) return c.json({ error: 'Books are not set up on this server' }, 500)
     const body = z
-      .object({ text: z.string().max(200_000) })
+      .object({ text: z.string().max(200_000), joinAbove: z.boolean().optional() })
       .safeParse(await c.req.json().catch(() => null))
-    if (!body.success) return c.json({ error: 'Expected {"text": "..."}' }, 400)
+    if (!body.success) {
+      return c.json({ error: 'Expected {"text": "...", "joinAbove"?: boolean}' }, 400)
+    }
     try {
       const result = await overrideBlock(deps.db, {
         bookId: id,
         blockId: c.req.param('block'),
         text: body.data.text,
         booksDir: deps.booksDir,
+        joinAbove: body.data.joinAbove,
       })
       return c.json(result)
     } catch (err) {

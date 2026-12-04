@@ -331,7 +331,11 @@ describe('Flags of a book from a PDF', () => {
     ...over,
   })
 
-  function installFlags(extra: Partial<FakeApiOptions> = {}, first: Partial<BookFlagDto> = {}) {
+  function installFlags(
+    extra: Partial<FakeApiOptions> = {},
+    first: Partial<BookFlagDto> = {},
+    disks: string = DISKS,
+  ) {
     const api = createFakeApi({
       ...extra,
       sources: [
@@ -362,7 +366,7 @@ describe('Flags of a book from a PDF', () => {
       },
       files: {
         'sysprog-book:ch06/00-front.md': bookFile('ch06/00-front.md', FRONT),
-        'sysprog-book:ch06/01-disks.md': bookFile('ch06/01-disks.md', DISKS),
+        'sysprog-book:ch06/01-disks.md': bookFile('ch06/01-disks.md', disks),
         'sysprog-book:ch06/02-structure.md': bookFile('ch06/02-structure.md', STRUCTURE),
       },
     })
@@ -429,6 +433,64 @@ describe('Flags of a book from a PDF', () => {
     expect(api.calls.some((c) => c.method === 'POST' && c.pathname.endsWith('/flags/f2'))).toBe(
       true,
     )
+  })
+
+  it('joins a block the PDF broke off the paragraph above it', async () => {
+    await page.viewport(390, 844)
+    // Without the figure, the flagged block sits right under a paragraph, across a page break.
+    const figure = '<!-- b:cccccc -->\n![Figure 6-1: A surface](../assets/ch06/figure-6-1.png)\n\n'
+    const { api, restore } = installFlags({}, {}, DISKS.replace(figure, ''))
+    restoreApi = restore
+    window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'More section actions' }).click()
+    await screen.getByRole('menuitem', { name: 'Show 2 extraction notes' }).click()
+    await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
+    const sheet = screen.getByRole('dialog', { name: 'Page 3 of the PDF' })
+    const text = sheet.getByRole('textbox', { name: 'The block’s Markdown' })
+
+    await sheet.getByRole('button', { name: 'Join with the block above' }).click()
+    await expect
+      .element(text)
+      .toHaveValue(
+        'A platter has two surfaces. See [the structure](#structure). Tracks hold sectors.',
+      )
+    await expect.element(sheet.getByText('What the fix changes')).toBeVisible()
+    // Keeping them apart puts the block back as it was.
+    await sheet.getByRole('button', { name: 'Keep them apart' }).click()
+    await expect.element(text).toHaveValue('Tracks hold sectors.')
+    await expect.element(sheet.getByRole('button', { name: 'Save fix' })).toBeDisabled()
+
+    await sheet.getByRole('button', { name: 'Join with the block above' }).click()
+    await sheet.getByRole('button', { name: 'Save fix' }).click()
+    await expect.element(sheet).not.toBeInTheDocument()
+    const call = api.calls.find(
+      (c) => c.method === 'POST' && c.pathname.endsWith('/blocks/bdddddd/fix'),
+    )
+    expect(call?.body).toEqual({
+      text: 'A platter has two surfaces. See [the structure](#structure). Tracks hold sectors.',
+      joinAbove: true,
+    })
+  })
+
+  it('offers no join when the block above is a heading or a figure', async () => {
+    await page.viewport(390, 844)
+    const { restore } = installFlags()
+    restoreApi = restore
+    window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'More section actions' }).click()
+    await screen.getByRole('menuitem', { name: 'Show 2 extraction notes' }).click()
+    for (const pdfPage of [2, 3]) {
+      await screen.getByRole('button', { name: `Check against page ${pdfPage} of the PDF` }).click()
+      const sheet = screen.getByRole('dialog', { name: `Page ${pdfPage} of the PDF` })
+      await expect.element(sheet.getByRole('textbox')).toBeVisible()
+      await expect
+        .element(sheet.getByRole('button', { name: 'Join with the block above' }))
+        .not.toBeInTheDocument()
+      await sheet.getByRole('button', { name: 'Close' }).click()
+      await expect.element(sheet).not.toBeInTheDocument()
+    }
   })
 
   it('asks the agent to redo a block and shows what the fix and the agent changed', async () => {

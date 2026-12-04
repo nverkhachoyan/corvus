@@ -35,7 +35,10 @@ navigation cards at the bottom (stacked on phones).
   legibility in dark mode) with centered captions.
 - **`⋯` menu** (omitted when inapplicable):
   - **Show/Hide N extraction notes:** reveals `"Check against page N of the
-    PDF"` rows on flagged blocks to open the fix view.
+    PDF"` rows on flagged blocks to open the fix view. Under its editor,
+    **Join with the block above** merges a paragraph the PDF broke in two
+    into the block above it (not offered under a heading or a figure);
+    **Keep them apart** undoes it before saving.
   - **View PDF page:** opens a dialog showing the rendered original PDF page.
 - **`#anchor` links** scroll within the section or navigate to the target
   section.

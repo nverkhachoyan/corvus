@@ -1,7 +1,15 @@
 from helpers import span
 
 from pdf_extract.glyphs import ITALIC
-from pdf_extract.text import Fonts, escape_block_start, language, make_code, prose, rows
+from pdf_extract.text import (
+    Fonts,
+    escape_block_start,
+    language,
+    make_code,
+    prose,
+    rows,
+    url_goes_on,
+)
 
 
 def fonts(**kw) -> Fonts:
@@ -23,6 +31,26 @@ def test_prose_styles_and_inline_code():
 def test_identifier_wrapped_at_underscore_is_joined():
     rr = [[span('print', font='Mono', adv=4.25)], [span('_statx()', y=112, font='Mono', adv=4.25)]]
     assert prose(rr, fonts()) == '`print_statx()`'
+
+
+def test_a_url_wrapped_across_lines_is_rejoined():
+    rr = [[span('under CC BY-SA 4.0 (https://creativecommons')],
+          [span('.org/licenses/by-sa/4.0/).', y=112)]]
+    assert prose(rr, fonts()) == \
+        'under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).'
+    rr = [[span('see https://example.org/docs/')], [span('getting-started now', y=112)]]
+    assert prose(rr, fonts()) == 'see https://example.org/docs/getting-started now'
+    # A hyphen inside a URL is the URL's, not hyphenation.
+    rr = [[span('at www.my-')], [span('site.org', y=112)]]
+    assert prose(rr, fonts(joined={'mysite'})) == 'at www.my-site.org'
+
+
+def test_a_url_that_ends_a_line_keeps_the_space_after_it():
+    rr = [[span('see https://example.org')], [span('for more.', y=112)]]
+    assert prose(rr, fonts()) == 'see https://example.org for more.'
+    assert not url_goes_on('https://example.org.', 'Then')
+    assert not url_goes_on('https://example.org', '... and')
+    assert url_goes_on('https://example.org/a?', 'b=1')
 
 
 def test_rows_group_by_baseline():

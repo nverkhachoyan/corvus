@@ -1,10 +1,12 @@
 import type { BookFlagDto } from '@corvus/shared'
 import { describe, expect, it } from 'vitest'
 import {
+  blockAbove,
   blockPdfPages,
   blockText,
   firstPdfPage,
   flagPages,
+  joinBlockTexts,
   lineDiff,
   openFlagCounts,
   openFlagsByBlock,
@@ -98,5 +100,33 @@ describe('flags logic', () => {
       ['bcccccc', 49],
     ])
     expect(firstPdfPage('<!-- source: x | book-page: 4 -->')).toBeNull()
+  })
+
+  it('finds the block above in the same file, but not a heading', () => {
+    const file = [
+      '<!-- b:aaaaaa -->',
+      '## Disks',
+      '',
+      '<!-- b:bbbbbb -->',
+      'A paragraph that is',
+      '',
+      '<a id="book-page-2"></a>',
+      '<!-- source: x.pdf | full-pdf-page: 2 | book-page: 2 -->',
+      '',
+      '<!-- b:cccccc -->',
+      'broken across pages.',
+      '',
+    ].join('\n')
+    expect(blockAbove(file, 'bcccccc')).toEqual({ id: 'bbbbbbb', text: 'A paragraph that is' })
+    expect(blockAbove(file, 'bbbbbbb')).toBeNull()
+    expect(blockAbove(file, 'baaaaaa')).toBeNull()
+    expect(blockAbove(file, 'bdddddd')).toBeNull()
+  })
+
+  it('joins a paragraph after a space and a split code block without its inner fences', () => {
+    expect(joinBlockTexts('A paragraph that is ', '\nbroken.')).toBe('A paragraph that is broken.')
+    expect(joinBlockTexts('```c\nint x;\n```', '```c\nint y;\n```')).toBe(
+      '```c\nint x;\nint y;\n```',
+    )
   })
 })

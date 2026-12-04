@@ -178,6 +178,9 @@ tools/pdf-extract pdf-extract …`, overridable via `CORVUS_PDF_EXTRACT`).
     figure crops.
   - Line-end hyphens are rejoined when the joined word is in the bundled English
     wordlist and the hyphenated form is not; unknown compounds stay flagged.
+  - URLs wrapped across lines are rejoined without a space when the URL stops
+    on a character that can't end one (`/`, `-`, `?`, …) or the next line
+    starts with one that can't start a word (`.org/…`).
   - `outline` also extracts document Title and Author metadata when present.
 - **Optional agent pass (`--agent <provider>[:<model>]`):** runs on flagged or
   all pages using any provider implementing `complete()` with image input
@@ -199,7 +202,12 @@ tools/pdf-extract pdf-extract …`, overridable via `CORVUS_PDF_EXTRACT`).
   PDF page image and line diffs. Users can edit directly, accept the block to
   close flags, or request a single-block redo (`POST …/blocks/:block/ask`,
   validated by `pdf-extract wording-check`). Saving (`POST …/blocks/:block/fix`)
-  calls `overrideBlock` to preserve block IDs and asides. Any block with a PDF
+  calls `overrideBlock` to preserve block IDs and asides. A block the PDF broke
+  off the paragraph above (across a page break) can be joined into it
+  (`joinAbove: true`): the fix replaces both blocks, only page markers and
+  anchors may stand between them (they move below the joined block), and the
+  joined block keeps the upper block's ID, taking over the lower block's
+  asides and annotations. Any block with a PDF
   page can also render that page on demand via
   `GET /api/notebooks/:nb/books/:id/pages/:page` (cached under `pages/`).
 - **Web ingest flow (`ingest.ts`):** `POST /api/ingest` accepts a PDF (up to

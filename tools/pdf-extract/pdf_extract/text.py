@@ -132,9 +132,26 @@ def _code_span(t: str) -> str:
     return f'{fence}{pad}{t}{pad}{fence}'
 
 
+#: A URL the line ends on, which may go on at the start of the next line.
+_URL_TAIL = re.compile(r'(?:https?://|www\.)\S*$')
+
+
+def url_goes_on(url: str, head: str) -> bool:
+    """Whether a URL that ends a line is cut off and the next line (`head`) carries on with it:
+    the URL stops on a character that can't end one, or the next line starts with one that can't
+    start a word (`creativecommons` / `.org/licenses`). Breaking there leaves a space in the URL,
+    which no longer links."""
+    if not head or head[0].isspace():
+        return False
+    if re.search(r'[/\-_?=&#%~:@+]$', url):
+        return True
+    return re.match(r'[./?#&=_~%][^\s.]', head) is not None
+
+
 def prose(rr: list[Row], fonts: Fonts) -> str:
     """Lines of prose as one Markdown paragraph: line-end hyphens joined unless the PDF keeps
-    that word hyphenated, styles as emphasis, inline code and superscripts."""
+    that word hyphenated, URLs wrapped across lines rejoined, styles as emphasis, inline code
+    and superscripts."""
     runs: list[list[str]] = []
     for row in rr:
         nxt = styled(row, fonts)
@@ -143,7 +160,12 @@ def prose(rr: list[Row], fonts: Fonts) -> str:
             word = re.search(r'(\w+)-$', last)
             first = re.match(r'\s*(\w+)', ''.join(t for _, t in nxt)) if nxt else None
             head = ''.join(t for _, t in nxt).lstrip()
-            if word and first and not keeps_pair(word.group(1), first.group(1), fonts):
+            url = _URL_TAIL.search(last)
+            if url and nxt and url_goes_on(url.group(0), head):
+                # A URL wrapped across lines: no space at the join, and a hyphen in it stays.
+                runs[-1][1] = last
+                nxt[0][1] = nxt[0][1].lstrip()
+            elif word and first and not keeps_pair(word.group(1), first.group(1), fonts):
                 runs[-1][1] = last[:-1]
                 fonts.joins.append((word.group(1), first.group(1), False))
             elif word:

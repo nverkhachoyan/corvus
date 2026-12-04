@@ -20,6 +20,7 @@ import {
   assignBlockIds,
   bookBlocks,
   buildBook,
+  fileBlocks,
   markBlocks,
   overrideBlock,
   pageSpan,
@@ -841,5 +842,71 @@ describe('overrideBlock', () => {
       'A platter is a hard disk.',
     )
     expect((await listAsides(db, 'bk')).map((a) => a.stale)).toEqual([false])
+  })
+
+  it('joins a block into the one above, across a page break, under the upper id', async () => {
+    const { db, booksDir, base } = await setup()
+    const source = await loadSource(db, 'bk')
+    const blocks = fileBlocks(await source.read('ch06/01-disks.md'))
+    const lower = blocks.find((b) => b.block.text.startsWith('Still disks'))
+    // The second "Files play a role.": the one right above the page break.
+    const upper = blocks.filter((b) => b.block.text.startsWith('Files play a role.'))[1]
+    if (!lower || !upper) throw new Error('no blocks')
+    await addAsides(db, 'bk', parseAsideFile(`- block: ${lower.id}\n  title: L\n  body: B.`))
+
+    const result = await overrideBlock(db, {
+      bookId: 'bk',
+      blockId: lower.id,
+      text: 'Files play a role. Still disks, on the next page.',
+      booksDir,
+      joinAbove: true,
+    })
+    expect(result.blockIds).toEqual([upper.id])
+    const page249 =
+      '<a id="book-page-249"></a>\n<!-- source: ch06.pdf | chapter-pdf-page: 3 | book-page: 249 -->'
+    const expected = CHAPTER.replace(
+      `Files play a role.\n\n${page249}\n\nStill disks, on the next page.`,
+      `Files play a role. Still disks, on the next page.\n\n${page249}`,
+    )
+    expect(expected).not.toBe(CHAPTER)
+    expect(await readFile(join(booksDir, 'bk', 'original', '06-filesystems.md'), 'utf8')).toBe(
+      expected,
+    )
+    const after = await bookBlocks(await loadSource(db, 'bk'))
+    expect(after.has(lower.id)).toBe(false)
+    expect(after.has(upper.id)).toBe(true)
+    expect(await (await loadSource(db, 'bk')).read('ch06/01-disks.md')).toContain(
+      `<!-- b:${upper.id.slice(1)} -->\nFiles play a role. Still disks, on the next page.\n`,
+    )
+    const asides = await listAsides(db, 'bk')
+    expect(asides.map((a) => [a.title, a.block, a.stale])).toEqual([
+      ['A', expect.any(String), false],
+      ['L', upper.id, false],
+    ])
+
+    // Replayed on re-extraction, and the ids stay put.
+    const again = await addBook(db, { ...base, replace: true })
+    expect(again.overrides).toEqual({ applied: 1, missed: 0 })
+    expect(await (await loadSource(db, 'bk')).read('ch06/01-disks.md')).toContain(
+      `<!-- b:${upper.id.slice(1)} -->\nFiles play a role. Still disks, on the next page.\n`,
+    )
+  })
+
+  it('refuses to join a block with no block above it, or into a heading', async () => {
+    const { db, booksDir } = await setup()
+    const source = await loadSource(db, 'bk')
+    const underHeading = fileBlocks(await source.read('ch06/02-structure.md')).find((b) =>
+      b.block.text.startsWith('See [Disks]'),
+    )
+    if (!underHeading) throw new Error('no block')
+    await expect(
+      overrideBlock(db, {
+        bookId: 'bk',
+        blockId: underHeading.id,
+        text: 'x',
+        booksDir,
+        joinAbove: true,
+      }),
+    ).rejects.toThrow(/heading|no block above/)
   })
 })

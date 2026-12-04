@@ -364,8 +364,12 @@ export type BookFlagDto = {
   agentEdit: { model: string | null; oldText: string; newText: string } | null
 }
 
-/** POST /api/notebooks/:nb/books/:id/blocks/:block/fix: a person's new text for a block. */
-export type BlockFixRequest = { text: string }
+/**
+ * POST /api/notebooks/:nb/books/:id/blocks/:block/fix: a person's new text for a block. With
+ * `joinAbove`, the text replaces the block and the one above it, joined into one (a paragraph the
+ * PDF broke in two); the joined block keeps the upper block's id.
+ */
+export type BlockFixRequest = { text: string; joinAbove?: boolean }
 
 /**
  * POST /api/notebooks/:nb/books/:id/blocks/:block/ask: the agent redoes a block from its page

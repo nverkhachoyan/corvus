@@ -940,6 +940,11 @@ export async function addBook(
     transcription?: Transcription
     /** The agent pass's edits from the job, kept with the book. */
     edits?: readonly BookEditInput[]
+    /**
+     * A block joined into the one above it: left out of the old blocks the new ones are lined up
+     * with, so the joined block keeps the upper one's id.
+     */
+    joined?: string
   },
 ): Promise<AddBookResult> {
   if (!/^\d{2}$/.test(input.chapter)) throw new Error(`--chapter is two digits, e.g. 06`)
@@ -966,9 +971,11 @@ export async function addBook(
     }
     if (oldChapter) {
       previous = new Map()
-      previous.set('front', fileBlocks(await source.read(oldChapter.front)))
+      const blocksOf = async (file: string) =>
+        fileBlocks(await source.read(file)).filter((b) => b.id !== input.joined)
+      previous.set('front', await blocksOf(oldChapter.front))
       for (const section of oldChapter.sections) {
-        previous.set(section.slug, fileBlocks(await source.read(section.file)))
+        previous.set(section.slug, await blocksOf(section.file))
       }
     }
   }
@@ -1324,6 +1331,8 @@ export type BlockPlace = {
   at: number
   /** The PDF page it starts on, for a book from a PDF. */
   page: number | null
+  /** The block above it in the same reading-copy file, if any, placed in `original` too. */
+  above: { id: string; text: string; at: number; heading: boolean } | null
 }
 
 export async function locateBlock(
@@ -1341,21 +1350,33 @@ export async function locateBlock(
   if (!chapter) throw new Error(`No chapter ${target.chapter} in ${bookId}`)
 
   // The block's text, and which of the chapter's blocks with that same text it is.
-  const all: FileBlock[] = []
+  const all: (FileBlock & { file: string })[] = []
   for (const file of [chapter.front, ...chapter.sections.map((s) => s.file)]) {
-    all.push(...fileBlocks(await source.read(file)))
+    all.push(...fileBlocks(await source.read(file)).map((b) => ({ ...b, file })))
   }
-  const own = all.find((b) => b.id === blockId)
+  const index = all.findIndex((b) => b.id === blockId)
+  const own = all[index]
   if (!own) throw new Error(`No block ${blockId} in ${chapter.id}`)
-  const oldText = own.block.text.replace(/\n+$/, '')
-  const nth = all.filter((b) => b.block.text.replace(/\n+$/, '') === oldText).indexOf(own)
+  const textOf = (b: FileBlock): string => b.block.text.replace(/\n+$/, '')
 
   const files = await readBookFiles(record.rootPath)
   const originalFile = files.find((f) => f.path === chapter.original.file)
   if (!originalFile) throw new Error(`${chapter.original.file} is missing from ${bookId}`)
   const original = Buffer.from(originalFile.data).toString('utf8')
-  const at = findLines(original, oldText, 0, nth)
+  const place = (b: (typeof all)[number]): number => {
+    const text = textOf(b)
+    const nth = all.filter((x) => textOf(x) === text).indexOf(b)
+    return findLines(original, text, 0, nth)
+  }
+  const oldText = textOf(own)
+  const at = place(own)
   if (at < 0) throw new Error(`The block's text isn't in ${chapter.original.file}`)
+  const prev = index > 0 ? all[index - 1] : undefined
+  const prevAt = prev && prev.file === own.file ? place(prev) : -1
+  const above =
+    prev && prevAt >= 0
+      ? { id: prev.id, text: textOf(prev), at: prevAt, heading: prev.block.kind === 'heading' }
+      : null
   return {
     rootPath: record.rootPath,
     notebookId: record.notebookId,
@@ -1366,6 +1387,7 @@ export async function locateBlock(
     oldText,
     at,
     page: pageOf(original, at),
+    above,
   }
 }
 
@@ -1376,18 +1398,29 @@ export async function locateBlock(
  */
 export async function overrideBlock(
   db: DatabaseSync,
-  input: { bookId: string; blockId: string; text: string; booksDir: string },
+  input: {
+    bookId: string
+    blockId: string
+    text: string
+    booksDir: string
+    /** The text replaces this block and the one above it, joined into one. */
+    joinAbove?: boolean
+  },
 ): Promise<{ blockIds: string[] }> {
-  const newText = input.text.replace(/\r\n?/g, '\n').replace(/\s+$/, '')
-  if (newText.trim() === '') throw new Error('A fix needs some text')
-  if (/^<!-- b:[0-9a-f]+ -->$/m.test(newText)) throw new Error("A fix can't hold a block marker")
-  const { notebookId, chapter, files, original, oldText, at, page } = await locateBlock(
-    db,
-    input.bookId,
-    input.blockId,
-  )
+  const fixed = input.text.replace(/\r\n?/g, '\n').replace(/\s+$/, '')
+  if (fixed.trim() === '') throw new Error('A fix needs some text')
+  if (/^<!-- b:[0-9a-f]+ -->$/m.test(fixed)) throw new Error("A fix can't hold a block marker")
+  const located = await locateBlock(db, input.bookId, input.blockId)
+  const { notebookId, chapter, files, original } = located
+  const join = input.joinAbove ? joinSpan(located) : null
+  const at = join?.at ?? located.at
+  const page = join?.page ?? located.page
+  const end = located.at + located.oldText.length
+  const oldText = original.slice(at, end)
+  // The page markers and anchors between the two blocks move below the joined one.
+  const newText = join?.between ? `${fixed}\n\n${join.between}` : fixed
   if (oldText === newText) throw new Error('The fix is the same as the text')
-  const text = original.slice(0, at) + newText + original.slice(at + oldText.length)
+  const text = original.slice(0, at) + newText + original.slice(end)
 
   const number = chapter.id.slice(2)
   const inChapter = (prefix: string) =>
@@ -1404,6 +1437,7 @@ export async function overrideBlock(
     chapter: number,
     booksDir: input.booksDir,
     replace: true,
+    joined: join ? input.blockId : undefined,
     transcription: {
       chapterFile: chapter.original.file.slice('original/'.length),
       text,
@@ -1414,18 +1448,54 @@ export async function overrideBlock(
   })
 
   const after = await bookBlocks(await loadSource(db, input.bookId))
+  // A joined block lives on under the upper block's id.
+  const keptId = join?.id ?? input.blockId
   saveOverride(db, {
     bookId: input.bookId,
     chapter: chapter.id,
-    blockId: input.blockId,
+    blockId: keptId,
     pdfPage: page,
     oldText,
     newText,
   })
   setBlockFlagsFixed(db, input.bookId, input.blockId)
-  const kept = after.get(input.blockId)
-  if (kept) repinAsides(db, input.bookId, input.blockId, kept.hash)
+  if (join) setBlockFlagsFixed(db, input.bookId, join.id)
+  const kept = after.get(keptId)
+  if (kept) {
+    repinAsides(db, input.bookId, keptId, kept.hash)
+    if (join) moveNotes(db, input.bookId, input.blockId, keptId, kept.hash)
+  }
   return { blockIds: kept ? [kept.id] : [] }
+}
+
+/**
+ * Where a block joined into the one above it starts in `original`, and what stands between them:
+ * only page markers, anchors and blank lines may, which the join keeps (trimmed of blank lines).
+ */
+export function joinSpan(place: Pick<BlockPlace, 'original' | 'at' | 'above'>): {
+  id: string
+  at: number
+  between: string
+  page: number | null
+} {
+  const above = place.above
+  if (!above) throw new Error('There is no block above this one in its section to join')
+  if (above.heading) throw new Error("A block can't be joined into a heading")
+  if (/^!\[[^\]]*\]\([^)]*\)$/.test(above.text)) {
+    throw new Error("A block can't be joined into a figure")
+  }
+  const gapStart = above.at + above.text.length
+  if (gapStart > place.at) throw new Error("The block above isn't in front of this one")
+  const gap = place.original.slice(gapStart, place.at)
+  if (!gap.split('\n').every(isUnmarked)) {
+    throw new Error('Only page breaks may stand between blocks that are joined')
+  }
+  return {
+    id: above.id,
+    at: above.at,
+    between: gap.replace(/^\s+|\s+$/g, ''),
+    page: pageOf(place.original, above.at),
+  }
 }
 
 /** The PDF page (full-pdf-page) of the page marker above an offset, if there is one. */
@@ -1434,6 +1504,38 @@ function pageOf(text: string, offset: number): number | null {
   const matches = [...before.matchAll(/full-pdf-page:\s*(\d+)/g)]
   const last = matches.at(-1)?.[1]
   return last ? Number(last) : null
+}
+
+/**
+ * Asides and annotations on a block joined into another move to the joined block, as its text
+ * now stands.
+ */
+function moveNotes(db: DatabaseSync, bookId: string, from: string, to: string, hash: string): void {
+  const rows = db
+    .prepare('SELECT id, block_id, cites_json FROM asides WHERE book_id = ?')
+    .all(bookId)
+  const update = db.prepare('UPDATE asides SET block_id = ?, cites_json = ? WHERE id = ?')
+  for (const row of rows) {
+    const id = typeof row.id === 'string' ? row.id : ''
+    const blockId = typeof row.block_id === 'string' ? row.block_id : ''
+    const json = typeof row.cites_json === 'string' ? row.cites_json : '[]'
+    const cites = z
+      .array(z.object({ ref: z.string(), hash: z.string() }).loose())
+      .parse(JSON.parse(json))
+    const old = `${bookId}:`
+    let changed = blockId === from
+    const next = cites.map((c) => {
+      if (c.ref.startsWith(old) && c.ref.endsWith(`#${from}`)) {
+        changed = true
+        return { ...c, ref: `${c.ref.slice(0, -from.length)}${to}`, hash }
+      }
+      return c
+    })
+    if (changed) update.run(blockId === from ? to : blockId, JSON.stringify(next), id)
+  }
+  db.prepare(
+    'UPDATE annotations SET block_id = ?, block_hash = ? WHERE source_id = ? AND block_id = ?',
+  ).run(to, hash, bookId, from)
 }
 
 /** Asides citing a block take its new text as the text they were written against. */

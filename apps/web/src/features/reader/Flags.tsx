@@ -10,7 +10,15 @@ import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { useFixStore } from '../../state/flags.ts'
 import { useNotebookId } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
-import { blockText, type DiffLine, flagPages, lineDiff, reasonSentence } from './flags.logic.ts'
+import {
+  blockAbove,
+  blockText,
+  type DiffLine,
+  flagPages,
+  joinBlockTexts,
+  lineDiff,
+  reasonSentence,
+} from './flags.logic.ts'
 
 /** The original PDF page, rendered when the reader asks for it. */
 export function PageSheet({
@@ -106,6 +114,7 @@ export function FixSheet({
             chapter={chapter}
             block={block}
             original={fileText === undefined ? null : blockText(fileText, block)}
+            above={fileText === undefined ? null : blockAbove(fileText, block)}
             flags={flags.filter((f) => f.block === block && f.status === 'open')}
             onDone={close}
           />
@@ -120,6 +129,7 @@ function FixBody({
   chapter,
   block,
   original,
+  above,
   flags,
   onDone,
 }: {
@@ -127,6 +137,8 @@ function FixBody({
   chapter: string
   block: string
   original: string | null
+  /** The block above in the section, which a paragraph the PDF broke in two can join. */
+  above: { id: string; text: string } | null
   flags: readonly BookFlagDto[]
   onDone: () => void
 }) {
@@ -134,6 +146,7 @@ function FixBody({
   const [draft, setDraft] = useState(original ?? '')
   const [zoom, setZoom] = useState(false)
   const [note, setNote] = useState<string | null>(null)
+  const [joined, setJoined] = useState(false)
   const fix = useFixBlock(bookId, chapter)
   const accept = useSetFlagStatus(bookId, chapter)
   const ask = useAskBlock(bookId)
@@ -142,7 +155,9 @@ function FixBody({
   const pages = flagPages(flags)
   const busy = fix.isPending || accept.isPending || ask.isPending
   const error = fix.error ?? accept.error ?? ask.error
-  const changed = original !== null && draft.trim() !== '' && draft !== original
+  // Joined, the fix replaces both blocks, so it's measured against both.
+  const before = original !== null && joined && above ? `${above.text}\n\n${original}` : original
+  const changed = before !== null && draft.trim() !== '' && (joined || draft !== before)
   const agentEdit = flags.find((f) => f.agentEdit)?.agentEdit ?? null
 
   async function askAgent(): Promise<void> {
@@ -166,8 +181,19 @@ function FixBody({
     onDone()
   }
 
+  function join(): void {
+    if (!above) return
+    setDraft((d) => joinBlockTexts(above.text, d))
+    setJoined(true)
+  }
+
+  function unjoin(): void {
+    setDraft(original ?? '')
+    setJoined(false)
+  }
+
   async function save(): Promise<void> {
-    await fix.mutateAsync({ block, text: draft })
+    await fix.mutateAsync({ block, text: draft, joinAbove: joined || undefined })
     onDone()
   }
 
@@ -226,16 +252,34 @@ function FixBody({
               onChange={(e) => setDraft(e.target.value)}
             />
           )}
+          {original !== null && above && (
+            <p className="fix-join">
+              <span>
+                {joined
+                  ? 'Joined with the block above. Saving makes them one block.'
+                  : 'Did the PDF break this off the block above?'}
+              </span>
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                disabled={busy}
+                onClick={joined ? unjoin : join}
+              >
+                {joined ? 'Keep them apart' : 'Join with the block above'}
+              </Button>
+            </p>
+          )}
           {note && <StateLine className="fix-state">{note}</StateLine>}
           {error && (
             <StateLine className="fix-state" error>
               {queryErrorMessage(error, 'Could not save')}
             </StateLine>
           )}
-          {changed && original !== null && (
+          {changed && before !== null && (
             <details className="fix-diff" open>
               <summary>What the fix changes</summary>
-              <Diff lines={lineDiff(original, draft)} />
+              <Diff lines={lineDiff(before, draft)} />
             </details>
           )}
           {agentEdit && (

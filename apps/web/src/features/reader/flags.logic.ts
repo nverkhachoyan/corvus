@@ -36,6 +36,42 @@ export function blockText(fileText: string, block: string): string | null {
   return markedBlocks(fileText).find((b) => b.id === block)?.text ?? null
 }
 
+/** A block that is one figure and nothing else. */
+const FIGURE_ONLY = /^!\[[^\]]*\]\([^)]*\)$/
+
+/**
+ * The block above one in its section file, as the fix view can join it: none for the section's
+ * first block, and none when the block above is a heading or a figure.
+ */
+export function blockAbove(fileText: string, block: string): { id: string; text: string } | null {
+  const blocks = markedBlocks(fileText)
+  const k = blocks.findIndex((b) => b.id === block)
+  const above = k > 0 ? blocks[k - 1] : undefined
+  if (!above || /^ {0,3}#{1,6}(\s|$)/.test(above.text) || FIGURE_ONLY.test(above.text)) {
+    return null
+  }
+  return { id: above.id, text: above.text }
+}
+
+const FENCE = /^ {0,3}(`{3,}|~{3,})/
+
+/**
+ * Two blocks the PDF broke apart, joined as a first draft: a paragraph runs on after a space;
+ * a code block split in two loses the fences between its halves.
+ */
+export function joinBlockTexts(above: string, below: string): string {
+  const top = above.replace(/\s+$/, '')
+  const bottom = below.replace(/^\s+/, '')
+  const topLines = top.split('\n')
+  const bottomLines = bottom.split('\n')
+  const close = topLines.at(-1) ?? ''
+  const open = bottomLines[0] ?? ''
+  if (topLines.length > 1 && FENCE.test(close) && FENCE.test(open) && bottomLines.length > 1) {
+    return [...topLines.slice(0, -1), ...bottomLines.slice(1)].join('\n')
+  }
+  return `${top} ${bottom}`
+}
+
 /**
  * The PDF page each block sits on, from the `full-pdf-page` marker above it. A printed
  * `book-page` is not a PDF page. The page stays until the next marker, so every block on that
