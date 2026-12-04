@@ -1,0 +1,17 @@
+@layer primitives {
+  /* A model's brand mark beside its name. Claude and Gemini keep their colour; OpenAI and
+     Grok are monochrome marks and follow the text. */
+  .brand-icon {
+    flex-shrink: 0;
+    display: inline-block;
+    vertical-align: -0.125em;
+  }
+
+  .brand-icon[data-brand="claude"] {
+    color: #d97757;
+  }
+
+  .brand-icon[data-brand="gemini"] {
+    color: #4c8df6;
+  }
+}

@@ -95,17 +95,17 @@ describe('Default models and Settings (M19)', () => {
     const screen = await render(<App />)
 
     const chip = screen.getByRole('button', { name: /^Model:/ })
-    await expect.element(chip).toHaveAccessibleName('Model: Grok 4.7')
+    await expect.element(chip).toHaveAccessibleName('Model: Grok 4.7 (Grok CLI)')
     await chip.click()
     await screen.getByRole('radio', { name: 'Claude Code' }).click()
-    await expect.element(chip).toHaveAccessibleName('Model: Default (Opus 5.5)')
+    await expect.element(chip).toHaveAccessibleName('Model: Default (Opus 5.5) (Claude Code)')
     expect(api.globalDefault).toEqual(grokChoice)
 
     await screen.getByRole('button', { name: 'Make this the notebook default' }).click()
     await expect.poll(() => api.notebooks[0]?.defaultModel?.provider).toBe('claude-code')
     await expect
-      .element(screen.getByText('Notebook default: Claude Code · Default (Opus 5.5)'))
-      .toBeVisible()
+      .element(screen.getByText(/^Notebook default:/))
+      .toHaveTextContent('Notebook default: Claude Code Default (Opus 5.5)')
     await expect
       .element(screen.getByRole('button', { name: 'This is the notebook default' }))
       .toBeDisabled()

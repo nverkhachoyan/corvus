@@ -149,6 +149,9 @@
   }
 
   .message-model-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     margin-left: 6px;
     font-size: var(--text-sm);
     color: var(--ink-3);

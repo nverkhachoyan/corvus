@@ -2,12 +2,14 @@ import './model-fields.css'
 import { Radio } from '@base-ui/react/radio'
 import type { ProviderDto } from '@corvus/shared'
 import { clampChoice, type ModelChoice } from '@corvus/shared/models'
-import { useId } from 'react'
+import { type ReactNode, useId } from 'react'
 import { Label } from '@/components/ui/label'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
+import { providerBrand } from '../../lib/models.ts'
+import { BrandIcon } from '../../ui/BrandIcon.tsx'
 
-type Choice = { value: string; label: string; note?: string }
+type Choice = { value: string; label: string; note?: string; icon?: ReactNode }
 
 /** One labelled group of choices. */
 export function ChoiceList({
@@ -51,6 +53,7 @@ export function ChoiceList({
             aria-labelledby={`${labelId}-${i}`}
             aria-describedby={c.note ? `${labelId}-${i}-note` : undefined}
           >
+            {c.icon}
             <span id={`${labelId}-${i}`} className="mp-row-label">
               {c.label}
             </span>
@@ -103,7 +106,11 @@ export function ModelFields({
           label="Provider"
           layout="pills"
           value={provider.id}
-          choices={available.map((p) => ({ value: p.id, label: p.label }))}
+          choices={available.map((p) => ({
+            value: p.id,
+            label: p.label,
+            icon: <ProviderMark providerId={p.id} />,
+          }))}
           onChange={(id) => change({ ...value, provider: id, model: 'default' })}
         />
       )}
@@ -156,4 +163,10 @@ export function ModelFields({
       )}
     </>
   )
+}
+
+/** A provider's brand mark, when Corvus knows it. */
+export function ProviderMark({ providerId, size }: { providerId: string; size?: number }) {
+  const brand = providerBrand(providerId)
+  return brand ? <BrandIcon brand={brand} size={size} /> : null
 }

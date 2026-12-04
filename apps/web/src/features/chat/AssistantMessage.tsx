@@ -3,13 +3,13 @@ import { Message, MessageContent } from '@/components/ai-elements/message'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { useShowThinking } from '../../api/settings.ts'
 import { useBookIds } from '../../api/status.ts'
-import { modelNameForId } from '../../lib/models.ts'
+import { modelBrandForId, modelNameForId } from '../../lib/models.ts'
 import { expandBareRanges, isParsedRef, splitRefs } from '../../lib/refs.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { AnswerBody } from '../explorer/ExplorerFrame.tsx'
 import { answerTitle, pinPlaces } from '../reader/pin.logic.ts'
 import { ArtifactLinks } from './ArtifactLinks.tsx'
-import { AssistantMessageActions } from './MessageActions.tsx'
+import { AssistantMessageActions, type ModelTag } from './MessageActions.tsx'
 import { StudyLogChips } from './StudyLogChips.tsx'
 import { ThinkingBlock } from './ThinkingBlock.tsx'
 import { ToolCalls, ToolStepName } from './ToolCalls.tsx'
@@ -21,12 +21,13 @@ function formatAssistantTag(
   effort: string | null | undefined,
   fastMode: boolean | undefined,
   providers: readonly ProviderDto[],
-): string | null {
+): ModelTag | null {
   const parts: string[] = []
   if (model) parts.push(modelNameForId(model, providers))
   if (effort && effort !== 'default') parts.push(effort)
   if (fastMode) parts.push('fast')
-  return parts.length > 0 ? parts.join(' · ') : null
+  if (parts.length === 0) return null
+  return { brand: model ? modelBrandForId(model, providers) : null, label: parts.join(' · ') }
 }
 
 function extractCitedRefs(content: string, sourceIds: readonly string[]): string[] {

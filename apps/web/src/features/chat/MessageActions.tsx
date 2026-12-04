@@ -2,6 +2,11 @@ import { Check, Copy, ListChecks, Pencil, Pin, RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { MessageAction, MessageActions } from '@/components/ai-elements/message'
 import { copyToClipboard } from '../../lib/clipboard.ts'
+import type { ModelBrand } from '../../lib/models.ts'
+import { BrandIcon } from '../../ui/BrandIcon.tsx'
+
+/** Which model wrote an answer: its brand mark and "Opus 5.5 · high". */
+export type ModelTag = { brand: ModelBrand | null; label: string }
 
 export function CopyActionButton({
   text,
@@ -76,7 +81,7 @@ export function AssistantMessageActions({
   content: string
   citedRefs: readonly string[]
   prevUserPrompt: string | null
-  modelTag: string | null
+  modelTag: ModelTag | null
   streaming: boolean
   onQuizCited: (refsText: string) => void
   /** Pins the answer onto a book passage it cites; null when it cites none. */
@@ -122,7 +127,12 @@ export function AssistantMessageActions({
             <RotateCw size={12} aria-hidden="true" />
           </MessageAction>
         )}
-        {modelTag && <span className="message-model-tag">{modelTag}</span>}
+        {modelTag && (
+          <span className="message-model-tag">
+            {modelTag.brand && <BrandIcon brand={modelTag.brand} size={12} />}
+            {modelTag.label}
+          </span>
+        )}
       </MessageActions>
     </div>
   )

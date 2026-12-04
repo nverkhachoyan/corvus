@@ -1,6 +1,6 @@
 import './composer.css'
 import type { ProviderDto } from '@corvus/shared'
-import { choiceLabel, type ModelChoice } from '@corvus/shared/models'
+import { type ModelChoice, shortModelName } from '@corvus/shared/models'
 import { ChevronDown, X, Zap } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import {
@@ -12,10 +12,11 @@ import {
   PromptInputTools,
 } from '@/components/ai-elements/prompt-input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
-import { modelDisplayName } from '../../lib/models.ts'
+import { modelDisplayName, providerBrand } from '../../lib/models.ts'
 import type { ChatContext } from '../../state/draft.ts'
+import { BrandIcon } from '../../ui/BrandIcon.tsx'
 import { Hint } from '../../ui/Hint.tsx'
-import { ModelFields } from './ModelFields.tsx'
+import { ModelFields, ProviderMark } from './ModelFields.tsx'
 
 type ComposerProps = {
   streaming: boolean
@@ -72,13 +73,18 @@ function ModelPicker({
   const showEffort = choice.effort !== 'default' && efforts.includes(choice.effort)
   const name = model ? modelDisplayName(model.label) : provider.label
   const showFast = choice.fastMode && Boolean(model?.fastMode)
-  const triggerLabel = `Model: ${name}${showEffort ? `, ${choice.effort} effort` : ''}${showFast ? ', fast' : ''}`
+  const brand = providerBrand(provider.id)
+  const triggerLabel = `Model: ${name} (${provider.label})${showEffort ? `, ${choice.effort} effort` : ''}${showFast ? ', fast' : ''}`
   const isNotebookDefault = notebookDefault !== null && sameChoice(notebookDefault, choice)
 
   return (
     <Popover>
       <PopoverTrigger className="mp-trigger" disabled={disabled} aria-label={triggerLabel}>
-        {available.length > 1 && <span className="mp-trigger-provider">{provider.label}</span>}
+        {brand ? (
+          <BrandIcon brand={brand} size={15} />
+        ) : (
+          available.length > 1 && <span className="mp-trigger-provider">{provider.label}</span>
+        )}
         <span className="mp-trigger-name">{name}</span>
         {showEffort && <span className="mp-trigger-effort">{choice.effort}</span>}
         {showFast && <Zap size={12} aria-hidden="true" className="mp-trigger-fast" />}
@@ -88,7 +94,9 @@ function ModelPicker({
         <PopoverTitle className="sr-only">Model settings</PopoverTitle>
         <ModelFields providers={providers} value={choice} onChange={onChoose} />
         {notebookDefault && (
-          <p className="mp-note">Notebook default: {choiceLabel(notebookDefault, providers)}</p>
+          <p className="mp-note">
+            Notebook default: <ChoiceName choice={notebookDefault} providers={providers} />
+          </p>
         )}
         <button
           type="button"
@@ -100,6 +108,36 @@ function ModelPicker({
         </button>
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** "✳ Opus 5.5": a choice's provider mark (or name) and its model's short name. */
+function ChoiceName({
+  choice,
+  providers,
+}: {
+  choice: ModelChoice
+  providers: readonly ProviderDto[]
+}) {
+  const provider = providers.find((p) => p.id === choice.provider)
+  if (!provider) return <span>{choice.provider}</span>
+  const option = provider.models.find((m) => m.id === choice.model)
+  const model = option && option.label !== 'Default' ? shortModelName(option.label) : null
+  if (providerBrand(provider.id) === null) {
+    return <span>{model ? `${provider.label} · ${model}` : provider.label}</span>
+  }
+  return (
+    <span className="mp-choice-name">
+      <ProviderMark providerId={provider.id} size={13} />
+      {model ? (
+        <>
+          <span className="sr-only">{provider.label} </span>
+          {model}
+        </>
+      ) : (
+        provider.label
+      )}
+    </span>
   )
 }
 
