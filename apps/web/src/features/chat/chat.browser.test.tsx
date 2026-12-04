@@ -80,6 +80,8 @@ describe('Chat streaming', () => {
     await expect.element(screen.getByText('It fills the buffer')).toBeVisible()
     sse.send({ type: 'event', event: { type: 'text', text: 'via read(2).' } })
     await expect.element(screen.getByText('It fills the buffer via read(2).')).toBeVisible()
+    // A caret follows the streaming text until the turn ends.
+    expect(document.querySelector('.message-card--streaming')).not.toBeNull()
 
     // Finish turn with done + stored assistant message
     const storedAssistant = makeMessage({
@@ -108,6 +110,7 @@ describe('Chat streaming', () => {
     // Tools collapse into a summary and model tag appears on the stored message
     await expect.element(screen.getByRole('button', { name: 'Searched 1 · read 1' })).toBeVisible()
     await expect.element(screen.getByText('Opus 5.5 · high')).toBeVisible()
+    expect(document.querySelector('.message-card--streaming')).toBeNull()
     await expect.element(screen.getByRole('button', { name: 'Send message' })).toBeVisible()
   })
 

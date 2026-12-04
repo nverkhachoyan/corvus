@@ -375,6 +375,34 @@
     }
   }
 
+  /* The caret after streaming text: on the last paragraph, heading or list item. */
+  .message-card--streaming
+    > .markdown:last-child
+    > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
+  .message-card--streaming > .markdown:last-child > :is(ul, ol):last-child > li:last-child::after {
+    content: "";
+    display: inline-block;
+    width: 0.5em;
+    height: 0.5em;
+    margin-left: 0.3em;
+    border-radius: var(--radius-pill);
+    background: var(--ink-2);
+    vertical-align: 0.08em;
+    animation: pulse 1s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .message-card--streaming
+      > .markdown:last-child
+      > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
+    .message-card--streaming
+      > .markdown:last-child
+      > :is(ul, ol):last-child
+      > li:last-child::after {
+      animation: none;
+    }
+  }
+
   .turn-status {
     display: flex;
     flex-wrap: wrap;

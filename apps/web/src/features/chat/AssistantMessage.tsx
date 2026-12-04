@@ -106,10 +106,15 @@ export function AnswerCard({
   const indicator =
     writing ?? (turnStreaming && text.length === 0 && liveThinking === null ? 'Thinking…' : null)
   const failedStep = terminal !== null ? unfinishedToolCallId(events) : null
+  // Text arriving with nothing else to show: a caret at its end says more is coming.
+  const caret = turnStreaming && indicator === null && text.length > 0
+  const cardClass = live
+    ? `message-card message-card--live${caret ? ' message-card--streaming' : ''}`
+    : 'message-card'
 
   return (
     <Message from="assistant" className="message-row message-row--assistant">
-      <MessageContent className={live ? 'message-card message-card--live' : 'message-card'}>
+      <MessageContent className={cardClass}>
         <ToolCalls
           events={events}
           live={turnStreaming}
