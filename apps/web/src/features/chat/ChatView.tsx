@@ -48,6 +48,12 @@ function ConversationScrollBinder({
   return null
 }
 
+function composerPlaceholder(beside: 'book' | 'review' | undefined): string {
+  if (beside === 'book') return 'Ask about this section…'
+  if (beside === 'review') return 'Ask about this question…'
+  return 'Ask about your notebook…'
+}
+
 function previousUserPrompt(messages: readonly MessageDto[], index: number): string | null {
   for (let i = index - 1; i >= 0; i -= 1) {
     if (messages[i]?.role === 'user') return messages[i]?.content ?? null
@@ -292,6 +298,7 @@ export function ChatView({
       <Composer
         streaming={streaming}
         focusOnMount={embedded === undefined}
+        placeholder={composerPlaceholder(embedded?.beside)}
         providers={providers}
         statusLoaded={statusQuery.isFetched}
         statusError={statusError}

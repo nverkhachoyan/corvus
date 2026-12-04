@@ -74,7 +74,7 @@ export function ConversationScrollButton({ className, ...props }: ConversationSc
   return (
     <Button
       className={cn(
-        'absolute bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-full shadow-md',
+        'absolute bottom-3 left-1/2 z-10 size-8 -translate-x-1/2 rounded-full border-border bg-card text-muted-foreground shadow-[var(--shadow-pop)] hover:text-foreground pointer-coarse:size-10',
         className,
       )}
       onClick={handleScrollToBottom}

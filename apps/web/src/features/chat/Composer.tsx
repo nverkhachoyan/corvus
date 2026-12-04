@@ -25,6 +25,8 @@ type ComposerProps = {
    * keys (a quiz's 1–6 and Enter) must keep working until you click into the chat.
    */
   focusOnMount?: boolean
+  /** Short enough to sit on one line of a phone's composer. */
+  placeholder?: string
   providers: readonly ProviderDto[]
   statusLoaded: boolean
   statusError: string | null
@@ -153,6 +155,7 @@ function sameChoice(a: ModelChoice, b: ModelChoice): boolean {
 export function Composer({
   streaming,
   focusOnMount = true,
+  placeholder = 'Ask about your notebook…',
   providers,
   statusLoaded,
   statusError,
@@ -223,7 +226,11 @@ export function Composer({
   return (
     <div className="composer-region">
       <div className="composer-inner">
-        <PromptInput className="composer-box" onSubmit={handleSubmit}>
+        <PromptInput
+          // A quiet lift rather than a coloured ring: the composer holds focus most of the time.
+          className="composer-box focus-within:border-[var(--line-strong)] focus-within:shadow-[0_2px_12px_rgb(0_0_0/0.07)]"
+          onSubmit={handleSubmit}
+        >
           {context.length > 0 && (
             <PromptInputHeader>
               <ul className="composer-context" aria-label="Passages with this question">
@@ -253,7 +260,7 @@ export function Composer({
             id="chat-composer-input"
             ref={textareaRef}
             className="composer-textarea"
-            placeholder="Ask about your code, notes, or recent changes…"
+            placeholder={placeholder}
             value={text}
             disabled={streaming}
             onChange={(event) => handleInputChange(event.target.value)}
