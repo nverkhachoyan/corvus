@@ -1,4 +1,4 @@
-import { Ellipsis, FileText, Flag, ScrollText } from 'lucide-react'
+import { Ellipsis, Flag, ScrollText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -14,9 +14,6 @@ type Props = {
   fixCount: number
   showNotes: boolean
   onToggleNotes: () => void
-  /** The section's first PDF page, or null when it names none. */
-  pdfPage: number | null
-  onPdf: (page: number) => void
   /** Shows the whole chapter on one page; left out where the page has its own toggle. */
   onWholeChapter?: () => void
 }
@@ -30,11 +27,9 @@ export function SectionMenu({
   fixCount,
   showNotes,
   onToggleNotes,
-  pdfPage,
-  onPdf,
   onWholeChapter,
 }: Props) {
-  if (noteCount === 0 && fixCount === 0 && pdfPage === null && !onWholeChapter) return null
+  if (noteCount === 0 && fixCount === 0 && !onWholeChapter) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -58,12 +53,6 @@ export function SectionMenu({
                 ? `${noteCount} extraction ${noteCount === 1 ? 'note' : 'notes'}`
                 : `${fixCount} ${fixCount === 1 ? 'fix' : 'fixes'}`}
             </span>
-          </DropdownMenuItem>
-        )}
-        {pdfPage !== null && (
-          <DropdownMenuItem onClick={() => onPdf(pdfPage)}>
-            <FileText size={14} aria-hidden="true" />
-            <span>View PDF page</span>
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>

@@ -45,7 +45,6 @@ navigation cards at the bottom (stacked on phones).
     block you fixed has a quiet `You fixed this block. Undo fix` row; undoing
     puts the extracted text back and reopens its flags. A section with fixes
     but no open notes offers **Show N fixes** instead.
-  - **View PDF page:** opens a dialog showing the rendered original PDF page.
   - **Whole chapter on one page:** switches to the [whole chapter](#whole-chapter),
     opening at the paragraph that was at the top.
 - **`#anchor` links** scroll within the section or navigate to the target
@@ -102,6 +101,9 @@ tap, or active text selection:
   to the companion chat.
 - **Page button** (`p. 249` or `PDF`): opens the original PDF page dialog when a
   PDF page is available (otherwise displays printed page text only).
+  A section that opens partway down a page takes that page from the files
+  before it, so its first blocks have a page too. This is the only way to open
+  a PDF page; there is no section- or chapter-wide one.
 
 ## Tags and notes
 

@@ -6,9 +6,24 @@ import { blockPdfPages } from './flags.logic.ts'
 /** A section of a chapter read on one page, with its reading copy once it has loaded. */
 export type SectionText = { file: string; text: string | undefined }
 
+/** The last printed and PDF page markers in a file: the pages the file after it opens on. */
+export function lastPages(text: string): { book: number | null; pdf: number | null } {
+  let book: number | null = null
+  let pdf: number | null = null
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('<!--')) continue
+    const printed = /book-page:\s*(\d+)/.exec(line)?.[1]
+    const full = /full-pdf-page:\s*(\d+)/.exec(line)?.[1]
+    if (printed) book = Number(printed)
+    if (full) pdf = Number(full)
+  }
+  return { book, pdf }
+}
+
 /**
- * What the chapter page looks up by block across all its sections: the file a block is in, and
- * the printed and PDF pages it starts on.
+ * What a page of a chapter looks up by block across its files, in reading order: the file a
+ * block is in, and the printed and PDF pages it starts on. A file that opens partway down a page
+ * takes that page from the files before it.
  */
 export function chapterBlocks(sections: readonly SectionText[]): {
   files: Map<string, string>
@@ -18,11 +33,16 @@ export function chapterBlocks(sections: readonly SectionText[]): {
   const files = new Map<string, string>()
   const bookPages = new Map<string, number>()
   const pdfPages = new Map<string, number>()
+  let book: number | null = null
+  let pdf: number | null = null
   for (const { file, text } of sections) {
     if (text === undefined) continue
     for (const block of markedBlocks(text)) files.set(block.id, file)
-    for (const [block, page] of blockBookPages(text)) bookPages.set(block, page)
-    for (const [block, page] of blockPdfPages(text)) pdfPages.set(block, page)
+    for (const [block, page] of blockBookPages(text, book)) bookPages.set(block, page)
+    for (const [block, page] of blockPdfPages(text, pdf)) pdfPages.set(block, page)
+    const last = lastPages(text)
+    book = last.book ?? book
+    pdf = last.pdf ?? pdf
   }
   return { files, bookPages, pdfPages }
 }

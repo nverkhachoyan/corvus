@@ -372,8 +372,6 @@ export function BookChapter({
               fixCount={fixCount}
               showNotes={showNotes}
               onToggleNotes={() => setShowNotes((shown) => !shown)}
-              pdfPage={null}
-              onPdf={setPdfPage}
             />
           </div>
 

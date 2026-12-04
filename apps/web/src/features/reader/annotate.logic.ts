@@ -7,10 +7,13 @@ export const PRESET_TAGS = ['key', 'confused', 'revisit', 'question'] as const
 const MARKER = /^<!-- b:([0-9a-f]{6,}) -->$/
 const PAGE = /^<!--[\s\S]*?book-page:\s*(\d+)[\s\S]*?-->$/
 
-/** Each block's printed page, from the page markers before it. */
-export function blockBookPages(text: string): Map<string, number> {
+/**
+ * Each block's printed page, from the page markers before it. `start` is the page the file opens
+ * on: a section often starts partway down a page whose marker is in the file before.
+ */
+export function blockBookPages(text: string, start: number | null = null): Map<string, number> {
   const pages = new Map<string, number>()
-  let page: number | null = null
+  let page = start
   for (const line of text.split('\n')) {
     const marked = PAGE.exec(line.trim())?.[1]
     if (marked) {

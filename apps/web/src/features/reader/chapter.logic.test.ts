@@ -1,6 +1,6 @@
 import type { AnnotationDto } from '@corvus/shared'
 import { describe, expect, it } from 'vitest'
-import { adjacentSections, chapterAnnotations, chapterBlocks } from './chapter.logic.ts'
+import { adjacentSections, chapterAnnotations, chapterBlocks, lastPages } from './chapter.logic.ts'
 
 const mark = (over: Partial<AnnotationDto>): AnnotationDto => ({
   id: 'a1',
@@ -43,6 +43,34 @@ describe('chapterBlocks', () => {
     expect(blocks.bookPages.get('bbbbbbb')).toBe(248)
     expect(blocks.bookPages.get('bcccccc')).toBe(250)
     expect(blocks.pdfPages.get('bcccccc')).toBe(272)
+  })
+})
+
+describe('chapter pages across files', () => {
+  it('reads the last page markers of a file', () => {
+    const text = [
+      '<!-- source: x.pdf | full-pdf-page: 252 | book-page: 252 -->',
+      '<!-- b:aaaaaa -->',
+      'Text.',
+      '<!-- source: x.pdf | book-page: 253 -->',
+    ].join('\n')
+    expect(lastPages(text)).toEqual({ book: 253, pdf: 252 })
+    expect(lastPages('<!-- b:aaaaaa -->\nText.')).toEqual({ book: null, pdf: null })
+  })
+
+  it('gives a section that opens mid-page the page it opens on, past a file with none', () => {
+    const blocks = chapterBlocks([
+      {
+        file: 'ch06/01-disks.md',
+        text: '<!-- b:aaaaaa -->\nA.\n<!-- source: x.pdf | full-pdf-page: 252 | book-page: 252 -->',
+      },
+      { file: 'ch06/02-short.md', text: '<!-- b:bbbbbb -->\nStill on 252.' },
+      { file: 'ch06/03-next.md', text: '<!-- b:cccccc -->\nAnd here.' },
+    ])
+    expect(blocks.pdfPages.get('baaaaaa')).toBeUndefined()
+    expect(blocks.pdfPages.get('bbbbbbb')).toBe(252)
+    expect(blocks.pdfPages.get('bcccccc')).toBe(252)
+    expect(blocks.bookPages.get('bcccccc')).toBe(252)
   })
 })
 

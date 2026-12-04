@@ -691,7 +691,7 @@ describe('Flags of a book from a PDF', () => {
     await expect.element(sheet.getByText('|a|b|', { exact: false })).toBeVisible()
   })
 
-  it('opens the original PDF page of a block', async () => {
+  it('opens the original PDF page of a block, at the top of a section too', async () => {
     await page.viewport(390, 844)
     const disks = DISKS.replace(
       '<!-- source: ch06.pdf | chapter-pdf-page: 3 | book-page: 249 -->',
@@ -709,13 +709,15 @@ describe('Flags of a book from a PDF', () => {
       },
     })
     restoreApi = api.install()
-    window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
+    // The section opens partway down the page whose marker ends the section before it.
+    window.location.hash = '#/n/default/read/sysprog-book/ch06/structure'
     const screen = await render(<App />)
+    await screen.getByText('Block groups.').click()
+    const actions = screen.getByRole('toolbar', { name: 'Paragraph actions' })
     await expect
-      .element(screen.getByRole('button', { name: /Check against page/ }))
-      .not.toBeInTheDocument()
-    await screen.getByRole('button', { name: 'More section actions' }).click()
-    await screen.getByRole('menuitem', { name: 'View PDF page' }).click()
+      .element(actions.getByRole('button', { name: 'View PDF page 249' }))
+      .toHaveTextContent('p. 249')
+    await actions.getByRole('button', { name: 'View PDF page 249' }).click()
     const sheet = screen.getByRole('dialog', { name: 'PDF page 249' })
     await expect
       .element(sheet.getByRole('img', { name: 'PDF page 249' }))

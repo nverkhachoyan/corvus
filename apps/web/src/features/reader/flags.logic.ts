@@ -89,11 +89,11 @@ export function joinBlockTexts(above: string, below: string): string {
 /**
  * The PDF page each block sits on, from the `full-pdf-page` marker above it. A printed
  * `book-page` is not a PDF page. The page stays until the next marker, so every block on that
- * page is included.
+ * page is included. `start` is the page the file opens on, from the file before.
  */
-export function blockPdfPages(text: string): Map<string, number> {
+export function blockPdfPages(text: string, start: number | null = null): Map<string, number> {
   const pages = new Map<string, number>()
-  let page: number | null = null
+  let page = start
   for (const line of text.split('\n')) {
     const marker = /^<!--.*?full-pdf-page:\s*(\d+).*?-->$/.exec(line.trim())
     if (marker?.[1]) {
@@ -104,13 +104,6 @@ export function blockPdfPages(text: string): Map<string, number> {
     if (id && page !== null) pages.set(`b${id}`, page)
   }
   return pages
-}
-
-/** The first `full-pdf-page` in a section, for the header's page button. */
-export function firstPdfPage(text: string): number | null {
-  const marker = /<!--.*?full-pdf-page:\s*(\d+).*?-->/.exec(text)
-  const page = marker?.[1]
-  return page ? Number(page) : null
 }
 
 /** The PDF pages a block's flags point at, in order, without repeats. */
