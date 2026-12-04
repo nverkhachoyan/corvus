@@ -5,6 +5,19 @@ const SOURCE_ID_RE = /^[a-z0-9][a-z0-9-]*$/
 const RANGE_FRAGMENT_RE = /^L([1-9]\d*)(?:-L?([1-9]\d*))?$/
 // A block of a book: `#b7f3a2c`.
 const BLOCK_FRAGMENT_RE = /^b[0-9a-f]{6,}$/
+/**
+ * Text after a `#` that reads as an attempt at a fragment (`#L…`, `#b…` with hex digits, or
+ * nothing). A path may hold `#` (`notes #1.md`) only where what follows its last `#` isn't one,
+ * so `src:notes #1.md` and `src:notes #1.md#L2-4` both parse unambiguously.
+ */
+const FRAGMENT_LIKE_RE = /^(?:$|L[\d-]|b[0-9a-f]*$)/
+
+/** Whether `path` can be written in a ref: non-empty and not ending in a fragment look-alike. */
+export function isRefablePath(path: string): boolean {
+  if (path.length === 0) return false
+  const hashIdx = path.lastIndexOf('#')
+  return hashIdx === -1 || !FRAGMENT_LIKE_RE.test(path.slice(hashIdx + 1))
+}
 
 function validateRange(range: LineRange): void {
   if (!Number.isSafeInteger(range.start) || !Number.isSafeInteger(range.end)) {
@@ -30,11 +43,16 @@ export function parseRef(input: string): Ref {
   }
 
   const rest = input.slice(colonIdx + 1)
-  const hashIdx = rest.indexOf('#')
+  // The fragment follows the last `#`; an earlier `#`, or one not followed by a fragment
+  // look-alike, belongs to the path.
+  const lastHash = rest.lastIndexOf('#')
+  const hashIdx = lastHash !== -1 && FRAGMENT_LIKE_RE.test(rest.slice(lastHash + 1)) ? lastHash : -1
   const path = hashIdx === -1 ? rest : rest.slice(0, hashIdx)
 
-  if (path.length === 0) {
-    throw new Error(`Malformed ref (empty path): ${input}`)
+  if (!isRefablePath(path)) {
+    throw new Error(
+      path.length === 0 ? `Malformed ref (empty path): ${input}` : `Malformed ref: ${input}`,
+    )
   }
 
   if (hashIdx === -1) {
@@ -66,7 +84,7 @@ export function formatRef(ref: Ref): string {
   if (!SOURCE_ID_RE.test(ref.sourceId)) {
     throw new Error(`Invalid sourceId in ref: ${ref.sourceId}`)
   }
-  if (ref.path.length === 0 || ref.path.includes('#')) {
+  if (!isRefablePath(ref.path)) {
     throw new Error(`Invalid path in ref: ${ref.path}`)
   }
   if (ref.block) {

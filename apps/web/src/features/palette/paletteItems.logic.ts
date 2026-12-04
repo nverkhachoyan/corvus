@@ -100,12 +100,38 @@ const MARKDOWN_PATH_RE = /\.(md|mdx|markdown)$/i
  */
 export function plainMarkdownSnippet(snippet: string): string {
   return snippet
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
     .replace(/(^|\s|…)#{1,6}(?=\s)/g, '$1')
     .replace(/(^|\s|…)(?:[-*+]|\d+\.|>)(?=\s)/g, '$1')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\*\*|__|`/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+const SEARCH_WORD_RE = /[\p{L}\p{N}]+(?:[_\-./]+[\p{L}\p{N}]+)*/gu
+/** The source index matches words of at least this many characters (it is a trigram index). */
+const MIN_SEARCH_WORD = 3
+
+/**
+ * A line explaining why source search shows nothing it otherwise would: the request failed, or
+ * every word is too short to search. Null when results (or their absence) speak for themselves.
+ */
+export function sourceSearchNotice(params: {
+  query: string
+  eligible: boolean
+  error: unknown
+}): string | null {
+  if (!params.eligible) return null
+  if (params.error) {
+    const message = params.error instanceof Error ? params.error.message : ''
+    return message ? `Source search failed: ${message}` : 'Source search failed.'
+  }
+  const words = params.query.match(SEARCH_WORD_RE) ?? []
+  if (words.length > 0 && words.every((word) => [...word].length < MIN_SEARCH_WORD)) {
+    return `Source search needs words of at least ${MIN_SEARCH_WORD} characters.`
+  }
+  return null
 }
 
 export function buildPaletteItems(params: {

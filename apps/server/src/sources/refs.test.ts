@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatRef, parseRef } from './refs.ts'
+import { formatRef, isRefablePath, parseRef } from './refs.ts'
 
 describe('refs', () => {
   it('round-trips refs with no range, multi-line range, and single-line range', () => {
@@ -95,5 +95,37 @@ describe('parseRef leniency', () => {
     const ref = parseRef('s:a/b.c#L10-L20')
     expect(ref.range).toEqual({ start: 10, end: 20 })
     expect(formatRef(ref)).toBe('s:a/b.c#L10-20')
+  })
+})
+
+describe('refs with # in the path', () => {
+  it('reads a # not followed by a fragment as part of the path', () => {
+    expect(parseRef('s:dir/notes #1.md')).toEqual({ sourceId: 's', path: 'dir/notes #1.md' })
+    expect(parseRef('s:notes #1.md#L2-4')).toEqual({
+      sourceId: 's',
+      path: 'notes #1.md',
+      range: { start: 2, end: 4 },
+    })
+    expect(parseRef('s:a#b#c.md#b7f3a2c')).toEqual({
+      sourceId: 's',
+      path: 'a#b#c.md',
+      block: 'b7f3a2c',
+    })
+  })
+
+  it('round-trips such paths through formatRef', () => {
+    for (const path of ['notes #1.md', 'C#/intro.md', 'x#abc']) {
+      expect(parseRef(formatRef({ sourceId: 's', path })).path).toBe(path)
+      const ranged = formatRef({ sourceId: 's', path, range: { start: 3, end: 5 } })
+      expect(parseRef(ranged)).toEqual({ sourceId: 's', path, range: { start: 3, end: 5 } })
+    }
+  })
+
+  it('refuses paths that end in a fragment look-alike', () => {
+    expect(isRefablePath('notes #1.md')).toBe(true)
+    expect(isRefablePath('notes#L5')).toBe(false)
+    expect(isRefablePath('notes#bad')).toBe(false)
+    expect(isRefablePath('notes#')).toBe(false)
+    expect(() => formatRef({ sourceId: 's', path: 'notes#L5' })).toThrow()
   })
 })

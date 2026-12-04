@@ -1,6 +1,6 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
 import type { Source } from '../sources/index.ts'
-import { roleFor } from '../sources/index.ts'
+import { isRefablePath, roleFor } from '../sources/index.ts'
 import { isIncluded } from '../sources/paths.ts'
 import { CHUNKER_VERSION, chunkFile } from './chunk.ts'
 
@@ -93,7 +93,7 @@ function replacePathChunks(
  * (for git sources, gitignored files), so the watcher and a full index agree.
  */
 export async function isIndexable(source: Source, path: string): Promise<boolean> {
-  if (!isIncluded(source.config, path)) {
+  if (!isRefablePath(path) || !isIncluded(source.config, path)) {
     return false
   }
   if (source.kind === 'folder') {
@@ -137,6 +137,8 @@ export async function indexSource(db: DatabaseSync, source: Source): Promise<Ind
   const listedPaths = new Set<string>()
 
   for (const entry of entries) {
+    // A path no ref can name (`notes#bad`) couldn't be cited or opened, and would break search.
+    if (!isRefablePath(entry.path)) continue
     // Get version BEFORE reading text so a concurrent edit causes a re-index next time
     // rather than storing a stale version for newer content.
     let version: string

@@ -17,7 +17,7 @@ import { formatLines } from '../format.ts'
 import { checkCitations } from '../generators/citations.ts'
 import type { ArtifactOrigin } from '../generators/index.ts'
 import { saveFlashcardsInput, saveGenerated, saveQuizInput } from '../generators/index.ts'
-import { search } from '../index/search.ts'
+import { search, shortTermsNotice } from '../index/search.ts'
 import { getSource, listSources, loadSource } from '../registry.ts'
 import type { Changes, Source } from '../sources/index.ts'
 import { formatRef, parseRef, resolveBlock } from '../sources/index.ts'
@@ -276,20 +276,23 @@ const searchTool = defineTool({
       limit,
     })
 
+    const notice = shortTermsNotice(args.query)
     if (hits.length === 0) {
       return (
         `No results for "${args.query}". ` +
+        (notice ? `${notice} ` : '') +
         'Try fewer or different key terms, exact code identifiers (at least 3 characters), ' +
         'or relax role/source filters.'
       )
     }
 
-    return hits
+    const results = hits
       .map((hit) => {
         const headingPart = hit.heading ? `  ${hit.heading}` : ''
         return `${hit.ref}  [${hit.role}]${headingPart}\n  ${hit.snippet}`
       })
       .join('\n\n')
+    return notice ? `${notice}\n\n${results}` : results
   },
 })
 

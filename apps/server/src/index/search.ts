@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import type { Role } from '../sources/index.ts'
-import { formatRef } from '../sources/index.ts'
+import { formatRef, isRefablePath } from '../sources/index.ts'
 
 export type SearchHit = {
   ref: string
@@ -65,6 +65,42 @@ function quoteFtsTerm(term: string): string {
   return `"${term.replaceAll('"', '""')}"`
 }
 
+/** The query's words too short to search (the trigram index needs 3 characters), deduplicated. */
+export function shortTerms(input: string): string[] {
+  const short = new Set<string>()
+  for (const raw of input.match(TERM_PATTERN) ?? []) {
+    if ([...raw].length < MIN_TERM_LENGTH) short.add(raw.toLowerCase())
+  }
+  return [...short]
+}
+
+/** A line telling the user which words were left out of a search, or null when none were. */
+export function shortTermsNotice(input: string): string | null {
+  const short = shortTerms(input)
+  if (short.length === 0) return null
+  const list = short.map((term) => `"${term}"`).join(', ')
+  return `Search words need at least ${MIN_TERM_LENGTH} characters; ignored ${list}.`
+}
+
+// Hidden markup in a book's reading copy: block markers, other comments, and section anchors.
+// A snippet can start or end inside a comment, so a cut-off head or tail goes too.
+const COMMENT_LINE_RE = /^[ \t]*(?:<!--[\s\S]*?-->|<a id="[^"]*"><\/a>)[ \t]*\n/gm
+const COMMENT_RE = /<!--[\s\S]*?(?:-->|$)/g
+const COMMENT_TAIL_RE = /^…[^<\n]*?-->/
+const ANCHOR_RE = /<a id="[^"]*"><\/a>/g
+
+/** A snippet without hidden markup, with the blank lines it leaves collapsed. */
+export function cleanSnippet(snippet: string): string {
+  return snippet
+    .replace(COMMENT_TAIL_RE, '…')
+    .replace(COMMENT_LINE_RE, '')
+    .replace(COMMENT_RE, '')
+    .replace(ANCHOR_RE, '')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 export function buildFtsQuery(input: string, mode: 'all' | 'any'): string | null {
   const matches = input.match(TERM_PATTERN)
   if (!matches) {
@@ -105,7 +141,7 @@ function parseRole(value: unknown): Role {
   return role
 }
 
-function toHitRow(row: Record<string, unknown>): { id: number; hit: SearchHit } {
+function toHitRow(row: Record<string, unknown>): { id: number; hit: SearchHit } | null {
   const { id, source_id, path, start_line, end_line, heading, role, snippet } = row
   // Not named `rank`: that is FTS5's built-in hidden column, which ignores our column weights.
   const rank = row.weighted_rank
@@ -121,6 +157,9 @@ function toHitRow(row: Record<string, unknown>): { id: number; hit: SearchHit } 
   ) {
     throw new Error('Malformed search result row')
   }
+
+  // A path indexed before refs could name it; skip it rather than fail the whole search.
+  if (!isRefablePath(path)) return null
 
   const parsedRole = parseRole(role)
   const score = rank === 0 ? 0 : -rank
@@ -139,7 +178,7 @@ function toHitRow(row: Record<string, unknown>): { id: number; hit: SearchHit } 
       endLine: end_line,
       heading,
       role: parsedRole,
-      snippet,
+      snippet: cleanSnippet(snippet),
       score,
     },
   }
@@ -212,7 +251,7 @@ export function search(db: DatabaseSync, query: string, opts?: SearchOptions): S
     const rows = stmt.all(ftsQuery, ...filterParams, limit + hits.length)
     for (const row of rows) {
       const parsed = toHitRow(row)
-      if (seenIds.has(parsed.id)) {
+      if (parsed === null || seenIds.has(parsed.id)) {
         continue
       }
       seenIds.add(parsed.id)

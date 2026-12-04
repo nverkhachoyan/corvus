@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { expandBareRanges, pathWithFolder, shortRefLabel, splitRefs } from './refs.ts'
+import {
+  expandBareRanges,
+  pathWithFolder,
+  refBase,
+  refPath,
+  shortRefLabel,
+  splitRefs,
+} from './refs.ts'
 
 describe('splitRefs', () => {
   const sources = ['sysprog', 'notes']
@@ -238,5 +245,16 @@ describe('pathWithFolder', () => {
   it('keeps the file name and its folder', () => {
     expect(pathWithFolder('exercises/chapter06/README.md')).toBe('chapter06/README.md')
     expect(pathWithFolder('README.md')).toBe('README.md')
+  })
+})
+
+describe('refBase and refPath', () => {
+  it('drops only a fragment after the last #', () => {
+    expect(refBase('s:a/b.md#L3-5')).toBe('s:a/b.md')
+    expect(refBase('s:a/b.md#b7f3a2c')).toBe('s:a/b.md')
+    expect(refBase('s:dir/file #1.md')).toBe('s:dir/file #1.md')
+    expect(refBase('s:dir/file #1.md#L2')).toBe('s:dir/file #1.md')
+    expect(refPath('s:dir/file #1.md#L2')).toBe('dir/file #1.md')
+    expect(refPath('s:')).toBe('')
   })
 })

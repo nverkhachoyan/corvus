@@ -29,7 +29,7 @@ export {
 export { createFolderSource } from './folder.ts'
 export { createGitSource } from './git.ts'
 export { resolveInside, roleFor } from './paths.ts'
-export { blockRange, formatRef, parseRef, resolveBlock } from './refs.ts'
+export { blockRange, formatRef, isRefablePath, parseRef, resolveBlock } from './refs.ts'
 export type {
   Changes,
   Commit,

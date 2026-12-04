@@ -16,7 +16,7 @@ import { formatReport, loadEvalSet, runEvalSet } from './evals/run.ts'
 import { formatLines } from './format.ts'
 import { runServe } from './http/serve.ts'
 import { indexSource } from './index/indexer.ts'
-import { search } from './index/search.ts'
+import { search, shortTermsNotice } from './index/search.ts'
 import { runMcpStdio } from './mcp/server.ts'
 import {
   createNotebook,
@@ -485,6 +485,8 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
         roles,
         limit,
       })
+      const notice = shortTermsNotice(query)
+      if (notice) io.err(notice)
       if (hits.length === 0) {
         io.out('no results')
       } else {
