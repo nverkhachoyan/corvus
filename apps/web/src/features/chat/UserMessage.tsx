@@ -1,5 +1,5 @@
 import type { MessageDto } from '@corvus/shared'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Message, MessageContent } from '@/components/ai-elements/message'
 import { RefChip } from '../files/RefChip.tsx'
 import { splitContextPrompt } from './context.logic.ts'
@@ -17,6 +17,9 @@ export function UserMessage({
   onSelectRef: (ref: string) => void
 }) {
   const { context, text } = useMemo(() => splitContextPrompt(message.content), [message.content])
+  const long = isLongPrompt(text)
+  const [expanded, setExpanded] = useState(false)
+  const collapsed = long && !expanded
   return (
     <Message from="user" className="message-row message-row--user">
       <div className="message-user-wrap">
@@ -31,7 +34,19 @@ export function UserMessage({
               ))}
             </ul>
           )}
-          {text}
+          <div className={collapsed ? 'message-user-text message-user-text--collapsed' : undefined}>
+            {text}
+          </div>
+          {long && (
+            <button
+              type="button"
+              className="message-user-more"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((on) => !on)}
+            >
+              {expanded ? 'Show less' : 'Show more'}
+            </button>
+          )}
         </MessageContent>
         <UserMessageActions
           content={message.content}
@@ -41,4 +56,9 @@ export function UserMessage({
       </div>
     </Message>
   )
+}
+
+/** A pasted listing or long question: shown clipped until opened, so it doesn't fill the chat. */
+function isLongPrompt(text: string): boolean {
+  return text.length > 700 || text.split('\n').length > 10
 }

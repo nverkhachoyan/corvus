@@ -98,12 +98,44 @@
   .message-bubble--user {
     width: 100%;
     background: var(--primary-soft);
-    border: 1px solid var(--primary-line);
-    border-radius: var(--radius-md);
-    padding: 10px 14px;
+    border-radius: 18px;
+    padding: 10px 16px;
     color: var(--ink);
     white-space: pre-wrap;
     word-break: break-word;
+  }
+
+  /* A long prompt, clipped to about ten lines until opened */
+  .message-user-text--collapsed {
+    max-height: calc(10lh);
+    overflow: hidden;
+    mask-image: linear-gradient(to bottom, black calc(100% - 3lh), transparent);
+  }
+
+  .message-user-more {
+    align-self: flex-start;
+    margin: 2px 0 -4px -6px;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--primary);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .message-user-more {
+      min-height: 40px;
+    }
+  }
+
+  @media (hover: hover) {
+    .message-user-more:hover {
+      background: var(--primary-soft-hover);
+    }
   }
 
   .message-passages {
