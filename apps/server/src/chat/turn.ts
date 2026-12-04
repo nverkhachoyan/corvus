@@ -47,6 +47,23 @@ export function savedArtifactTitle(events: readonly ChatEvent[]): string | null 
   return null
 }
 
+/** The last user message when only answers follow it; -1 when there is none. */
+function lastQuestionIndex(messages: readonly Message[]): number {
+  let i = messages.length - 1
+  while (i >= 0 && messages[i]?.role === 'assistant') i -= 1
+  return i
+}
+
+/**
+ * Messages as the conversation went on: of several answers to one question (regenerated
+ * versions, stored one after another), only the latest.
+ */
+export function latestVersions<T extends { role: string }>(messages: readonly T[]): T[] {
+  return messages.filter(
+    (m, i) => !(m.role === 'assistant' && messages[i + 1]?.role === 'assistant'),
+  )
+}
+
 export async function runChatTurn(
   db: DatabaseSync,
   provider: ChatProvider,
@@ -59,7 +76,7 @@ export async function runChatTurn(
     fastMode?: boolean
     /** 'web' when a browser watches the turn: render_explorer then waits for its report. */
     viewer?: 'web'
-    /** Answer the thread's trailing unanswered user message instead of adding `userText`. */
+    /** Answer the thread's last question again (unanswered, or regenerating) instead of adding `userText`. */
     retry?: boolean
     /** What the Reader has open beside the chat; the agent gets it ahead of the message. */
     reading?: ReadingContext
@@ -104,13 +121,20 @@ export async function runChatTurn(
   }
 
   // history = previous messages (excluding the new one) as {role, content}
-  const prevMessages = getMessages(db, threadId)
-  // A retry answers the question already stored at the end, rather than asking it twice.
-  const last = prevMessages[prevMessages.length - 1]
-  const retried = opts?.retry && last?.role === 'user' ? last : null
-  if (retried) prevMessages.pop()
+  const stored = getMessages(db, threadId)
+  // A retry answers the last question again rather than asking it twice: one left without an
+  // answer, or (regenerating) one already answered, whose new answer is stored as a further
+  // version right after the others.
+  const retryAt = opts?.retry ? lastQuestionIndex(stored) : -1
+  const retried = retryAt >= 0 ? stored[retryAt] : undefined
+  const prevMessages = retried ? stored.slice(0, retryAt) : stored
+  if (retried && retryAt < stored.length - 1 && thread.providerSession) {
+    // The provider's session holds the earlier answer; replay history without it instead.
+    updateThread(db, threadId, { providerSession: null })
+    thread.providerSession = null
+  }
   const question = retried?.content ?? userText
-  const history: ChatHistoryMessage[] = prevMessages.map((m) => ({
+  const history: ChatHistoryMessage[] = latestVersions(prevMessages).map((m) => ({
     role: m.role,
     content: m.content,
   }))

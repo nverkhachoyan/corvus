@@ -1,4 +1,13 @@
-import { Check, Copy, ListChecks, Pencil, Pin, RotateCw } from 'lucide-react'
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  ListChecks,
+  Pencil,
+  Pin,
+  RotateCw,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { MessageAction, MessageActions } from '@/components/ai-elements/message'
 import { copyToClipboard } from '../../lib/clipboard.ts'
@@ -7,6 +16,38 @@ import { BrandIcon } from '../../ui/BrandIcon.tsx'
 
 /** Which model wrote an answer: its brand mark and "Opus 5.5 · high". */
 export type ModelTag = { brand: ModelBrand | null; label: string }
+
+/** Which of several answers to one question is shown (Regenerate keeps each version). */
+export type AnswerVersions = { index: number; count: number; onSelect: (index: number) => void }
+
+/** "‹ 2 / 3 ›": steps through an answer's versions; always visible, unlike the actions. */
+function VersionPager({ index, count, onSelect }: AnswerVersions) {
+  return (
+    <fieldset className="answer-versions" aria-label="Answer versions">
+      <button
+        type="button"
+        className="answer-versions-step"
+        aria-label="Previous version"
+        disabled={index === 0}
+        onClick={() => onSelect(index - 1)}
+      >
+        <ChevronLeft size={14} aria-hidden="true" />
+      </button>
+      <span className="answer-versions-count tabular" aria-live="polite">
+        {index + 1} / {count}
+      </span>
+      <button
+        type="button"
+        className="answer-versions-step"
+        aria-label="Next version"
+        disabled={index === count - 1}
+        onClick={() => onSelect(index + 1)}
+      >
+        <ChevronRight size={14} aria-hidden="true" />
+      </button>
+    </fieldset>
+  )
+}
 
 export function CopyActionButton({
   text,
@@ -74,6 +115,7 @@ export function AssistantMessageActions({
   prevUserPrompt,
   modelTag,
   streaming,
+  versions = null,
   onQuizCited,
   onPin,
   onRegenerate,
@@ -83,6 +125,7 @@ export function AssistantMessageActions({
   prevUserPrompt: string | null
   modelTag: ModelTag | null
   streaming: boolean
+  versions?: AnswerVersions | null
   onQuizCited: (refsText: string) => void
   /** Pins the answer onto a book passage it cites; null when it cites none. */
   onPin: (() => void) | null
@@ -90,6 +133,7 @@ export function AssistantMessageActions({
 }) {
   return (
     <div className="message-footer">
+      {versions && <VersionPager {...versions} />}
       <MessageActions className="message-actions">
         {content.length > 0 && <CopyActionButton text={content} label="Copy response" />}
         {citedRefs.length > 0 && (

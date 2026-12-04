@@ -1,7 +1,7 @@
 import type { MessageDto, TurnStreamEvent } from '@corvus/shared'
 import { describe, expect, it } from 'vitest'
 import {
-  answerKeys,
+  chatRows,
   hasLiveTurnDraft,
   IDLE_TURN_STATE,
   isTurnStreaming,
@@ -229,28 +229,44 @@ describe('turnReducer', () => {
   })
 })
 
-describe('answerKeys', () => {
+describe('chatRows', () => {
   const message = (id: number, role: 'user' | 'assistant'): MessageDto => ({
     ...makeMessage(role, ''),
     id,
   })
+  const ids = (rows: ReturnType<typeof chatRows>['rows']) =>
+    rows.map((r) => (r.kind === 'user' ? r.message.id : r.versions.map((v) => v.id)))
 
   it('keys each answer by the prompt it answers, and the live one by the last prompt', () => {
-    const keys = answerKeys([message(1, 'user'), message(2, 'assistant'), message(3, 'user')])
-    expect(keys.stored.get(2)).toBe('answer-1')
-    expect(keys.live).toBe('answer-3')
+    const { rows, live } = chatRows([
+      message(1, 'user'),
+      message(2, 'assistant'),
+      message(3, 'user'),
+    ])
+    expect(rows[1]).toMatchObject({ kind: 'answer', key: 'answer-1' })
+    expect(live).toBe('answer-3')
   })
 
   it('gives the stored answer the key the live one had', () => {
-    const before = answerKeys([message(1, 'user')])
-    const after = answerKeys([message(1, 'user'), message(2, 'assistant')])
-    expect(after.stored.get(2)).toBe(before.live)
+    const before = chatRows([message(1, 'user')])
+    const after = chatRows([message(1, 'user'), message(2, 'assistant')])
+    expect(after.rows[1]).toMatchObject({ key: before.live })
   })
 
-  it('falls back to the id for a second answer to one prompt', () => {
-    const keys = answerKeys([message(1, 'user'), message(2, 'assistant'), message(3, 'assistant')])
-    expect(keys.stored.get(3)).toBe('message-3')
-    expect(keys.live).toBe('answer-live')
+  it('keeps answers to one prompt together as versions, and a regenerated one live under their key', () => {
+    const { rows, live } = chatRows([
+      message(1, 'user'),
+      message(2, 'assistant'),
+      message(3, 'assistant'),
+    ])
+    expect(ids(rows)).toEqual([1, [2, 3]])
+    expect(live).toBe('answer-1')
+  })
+
+  it('keys an answer without a prompt by its id', () => {
+    const { rows, live } = chatRows([message(2, 'assistant')])
+    expect(rows[0]).toMatchObject({ key: 'message-2' })
+    expect(live).toBe('answer-live')
   })
 })
 

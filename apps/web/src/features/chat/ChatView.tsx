@@ -1,6 +1,6 @@
 import { useOpenRef } from '../reader/useOpenRef.ts'
 import './chat.css'
-import type { MessageDto, ReadingContext, ReviewContext } from '@corvus/shared'
+import type { ReadingContext, ReviewContext } from '@corvus/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStickToBottomContext } from 'use-stick-to-bottom'
 import {
@@ -20,7 +20,7 @@ import { ChatEmpty } from './ChatEmpty.tsx'
 import { Composer } from './Composer.tsx'
 import { contextPrompt, mergeContext } from './context.logic.ts'
 import {
-  answerKeys,
+  chatRows,
   hasLiveTurnDraft,
   isTurnStreaming,
   turnAnnouncement,
@@ -62,13 +62,6 @@ function composerPlaceholder(beside: 'book' | 'review' | undefined): string {
   if (beside === 'book') return 'Ask about this section…'
   if (beside === 'review') return 'Ask about this question…'
   return 'Ask about your notebook…'
-}
-
-function previousUserPrompt(messages: readonly MessageDto[], index: number): string | null {
-  for (let i = index - 1; i >= 0; i -= 1) {
-    if (messages[i]?.role === 'user') return messages[i]?.content ?? null
-  }
-  return null
 }
 
 /**
@@ -124,6 +117,8 @@ export function ChatView({
   const scrollOnSendRef = useRef<() => void>(() => {})
 
   const [context, setContext] = useState<ChatContext[]>([])
+  // The answer version picked in each row (by message id); a row without one shows its latest.
+  const [picked, setPicked] = useState<Record<string, number>>({})
   const turn = useTurn(threadId, {
     onSendStart: () => scrollOnSendRef.current(),
     onThreadCreated: embedded?.onThreadCreated,
@@ -219,8 +214,8 @@ export function ChatView({
   const turnStored = turnMessage !== null && messages.some((m) => m.id === turnMessage)
   const showLive = hasLiveDraft && !turnStored
   const terminal = turnTerminal(turn.state)
-  const keys = answerKeys(messages)
-  const lastUserIndex = messages.findLastIndex((m) => m.role === 'user')
+  const { rows: chatRowList, live: liveKey } = chatRows(messages)
+  const lastRow = chatRowList[chatRowList.length - 1]
   // A question left without an answer (its turn failed or was stopped before any text) can be
   // asked again in place, without storing it twice.
   const lastMessage = messages[messages.length - 1]
@@ -231,45 +226,78 @@ export function ChatView({
     lastMessage?.role === 'user' &&
     !detail?.thread.running
   const retryLast = unanswered ? () => void handleSend(lastMessage.content, true) : null
+  // A regenerated answer takes the place of the versions before it while it streams, under
+  // their key. One that ended with nothing to store leaves them as they were.
+  const regenerating = showLive && lastRow?.kind === 'answer' && lastRow.key === liveKey
+  const replacing = regenerating && (streaming || liveText.length > 0)
+
+  const regenerate = (key: string, prompt: string) => {
+    setPicked(({ [key]: _, ...rest }) => rest)
+    void handleSend(prompt, true)
+  }
 
   // One array, so the running turn's card and the stored message that replaces it are siblings
   // under the same key.
-  const rows = messages.map((message, index) =>
-    message.role === 'user' ? (
-      <UserMessage
-        key={message.id}
-        message={message}
-        streaming={streaming}
-        onEdit={handleEditPrompt}
-        onSelectRef={onSelectRef}
-      />
-    ) : (
+  const rows: React.ReactNode[] = []
+  for (const row of chatRowList) {
+    if (row.kind === 'user') {
+      rows.push(
+        <UserMessage
+          key={row.message.id}
+          message={row.message}
+          streaming={streaming}
+          onEdit={handleEditPrompt}
+          onSelectRef={onSelectRef}
+        />,
+      )
+      continue
+    }
+    if (replacing && row === lastRow) continue
+    const pickedIndex = row.versions.findIndex((v) => v.id === picked[row.key])
+    const index = pickedIndex >= 0 ? pickedIndex : row.versions.length - 1
+    const message = row.versions[index]
+    if (!message) continue
+    const prompt = row.prompt?.content ?? null
+    rows.push(
       <AnswerCard
-        key={keys.stored.get(message.id) ?? `message-${message.id}`}
+        key={row.key}
         text={message.content}
         events={message.events}
         message={message}
         live={null}
         terminal={message.id === turnMessage ? terminal : null}
-        prevUserPrompt={previousUserPrompt(messages, index)}
+        // Regenerating adds a version to the last answer; earlier ones keep theirs.
+        prevUserPrompt={row === lastRow ? prompt : null}
         sourceIds={sourceIds}
         providers={providers}
         streaming={streaming}
         onSelectRef={onSelectRef}
-        onRegenerate={(prompt) => void handleSend(prompt)}
-      />
-    ),
-  )
+        onRegenerate={(text) => regenerate(row.key, text)}
+        versions={
+          row.versions.length > 1
+            ? {
+                index,
+                count: row.versions.length,
+                onSelect: (i) => {
+                  const picked = row.versions[i]
+                  if (picked) setPicked((prev) => ({ ...prev, [row.key]: picked.id }))
+                },
+              }
+            : null
+        }
+      />,
+    )
+  }
   if (showLive) {
     rows.push(
       <AnswerCard
-        key={keys.live}
+        key={regenerating && !replacing ? `${liveKey}-ended` : liveKey}
         text={liveText}
         events={turnEvents(turn.state)}
         message={null}
         live={{ streaming, threadId, writing: turnWriting(turn.state) }}
         terminal={terminal}
-        prevUserPrompt={messages[lastUserIndex]?.content ?? null}
+        prevUserPrompt={null}
         sourceIds={sourceIds}
         providers={providers}
         streaming={streaming}

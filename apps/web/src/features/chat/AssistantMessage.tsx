@@ -10,7 +10,7 @@ import { useDialogsStore } from '../../state/dialogs.ts'
 import { AnswerBody } from '../explorer/ExplorerFrame.tsx'
 import { answerTitle, pinPlaces } from '../reader/pin.logic.ts'
 import { ArtifactLinks } from './ArtifactLinks.tsx'
-import { AssistantMessageActions, type ModelTag } from './MessageActions.tsx'
+import { type AnswerVersions, AssistantMessageActions, type ModelTag } from './MessageActions.tsx'
 import { StudyLogChips } from './StudyLogChips.tsx'
 import { ThinkingBlock } from './ThinkingBlock.tsx'
 import { ToolCalls, ToolStepName } from './ToolCalls.tsx'
@@ -73,6 +73,7 @@ export function AnswerCard({
   onSelectRef,
   onRegenerate,
   onRetry = null,
+  versions = null,
 }: {
   text: string
   events: readonly ChatEvent[]
@@ -90,6 +91,8 @@ export function AnswerCard({
   onRegenerate: (prompt: string) => void
   /** Asks the question again when the turn ended without saving an answer. */
   onRetry?: (() => void) | null
+  /** Which of several answers to its question this is, when Regenerate made more than one. */
+  versions?: AnswerVersions | null
 }) {
   const openGenerate = useDialogsStore((s) => s.openGenerate)
   const turnStreaming = live?.streaming ?? false
@@ -148,6 +151,7 @@ export function AnswerCard({
             sourceIds={sourceIds}
             providers={providers}
             streaming={streaming}
+            versions={versions}
             onQuizCited={(refsText) => openGenerate('quiz', refsText)}
             onRegenerate={onRegenerate}
           />
@@ -195,6 +199,7 @@ function StoredActions({
   sourceIds,
   providers,
   streaming,
+  versions,
   onQuizCited,
   onRegenerate,
 }: {
@@ -203,6 +208,7 @@ function StoredActions({
   sourceIds: readonly string[]
   providers: readonly ProviderDto[]
   streaming: boolean
+  versions: AnswerVersions | null
   onQuizCited: (refsText: string) => void
   onRegenerate: (prompt: string) => void
 }) {
@@ -229,6 +235,7 @@ function StoredActions({
       prevUserPrompt={prevUserPrompt}
       modelTag={formatAssistantTag(message.model, message.effort, message.fastMode, providers)}
       streaming={streaming}
+      versions={versions}
       onQuizCited={onQuizCited}
       onRegenerate={onRegenerate}
     />

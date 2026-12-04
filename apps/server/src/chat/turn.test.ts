@@ -373,19 +373,37 @@ describe('chat/turn', () => {
     db.close()
   })
 
-  it('a retry on a thread that ends on an answer asks the new text', async () => {
+  it('regenerating stores a further version, and only the latest counts as history', async () => {
     const db = openMemoryDb()
     const provider = new FakeChatProvider()
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'second take' }
+      yield { type: 'done', status: 'completed' }
+    })
+    provider.scriptedResponses.push(async function* () {
+      yield { type: 'text', text: 'next answer' }
+      yield { type: 'done', status: 'completed' }
+    })
     const thread = createThread(db, { notebookId: 'default' })
+    updateThread(db, thread.id, { provider: 'fake-provider', providerSession: 'sess-1' })
     addMessage(db, thread.id, { role: 'user', content: 'q' })
-    addMessage(db, thread.id, { role: 'assistant', content: 'a' })
-    await runChatTurn(db, provider, thread.id, 'next', { retry: true })
-    expect(provider.calls[0]?.prompt).toBe('next')
+    addMessage(db, thread.id, { role: 'assistant', content: 'first take' })
+
+    await runChatTurn(db, provider, thread.id, 'ignored', { retry: true })
+    expect(provider.calls[0]?.prompt).toBe('q')
+    expect(provider.calls[0]?.history).toEqual([])
+    // The session held the first take, so the regenerated turn starts fresh.
+    expect(provider.calls[0]?.resume).toBeUndefined()
     expect(getMessages(db, thread.id).map((m) => `${m.role}:${m.content}`)).toEqual([
       'user:q',
-      'assistant:a',
-      'user:next',
-      'assistant:',
+      'assistant:first take',
+      'assistant:second take',
+    ])
+
+    await runChatTurn(db, provider, thread.id, 'follow-up')
+    expect(provider.calls[1]?.history).toEqual([
+      { role: 'user', content: 'q' },
+      { role: 'assistant', content: 'second take' },
     ])
     db.close()
   })

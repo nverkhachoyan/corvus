@@ -308,26 +308,40 @@ export function turnAnnouncement(state: TurnState): string {
   return ''
 }
 
+/** One row of a chat: a question, or the answers to it (regenerated versions, oldest first). */
+export type ChatRow =
+  | { kind: 'user'; message: MessageDto }
+  | { kind: 'answer'; key: string; versions: MessageDto[]; prompt: MessageDto | null }
+
 /**
- * React keys for a chat's answers. An answer is keyed by the user message it answers, so the
+ * A chat's rows. Answers stored one after another answer the same question (Regenerate keeps
+ * each version), so they share a row. An answer row is keyed by the question it answers, so the
  * running turn and the message it is stored as share a key (ChatView renders both through
- * AnswerCard). A second answer to the same prompt falls back to its own id.
+ * AnswerCard); `live` is that key for the running turn.
  */
-export function answerKeys(messages: readonly MessageDto[]): {
-  stored: Map<number, string>
-  live: string
-} {
-  const stored = new Map<number, string>()
-  let prompt: number | null = null
+export function chatRows(messages: readonly MessageDto[]): { rows: ChatRow[]; live: string } {
+  const rows: ChatRow[] = []
+  let prompt: MessageDto | null = null
   for (const message of messages) {
     if (message.role === 'user') {
-      prompt = message.id
-    } else if (prompt !== null) {
-      stored.set(message.id, `answer-${prompt}`)
-      prompt = null
+      rows.push({ kind: 'user', message })
+      prompt = message
+      continue
+    }
+    const last = rows[rows.length - 1]
+    if (last?.kind === 'answer') {
+      last.versions.push(message)
     } else {
-      stored.set(message.id, `message-${message.id}`)
+      const key = prompt ? `answer-${prompt.id}` : `message-${message.id}`
+      rows.push({ kind: 'answer', key, versions: [message], prompt })
     }
   }
-  return { stored, live: prompt !== null ? `answer-${prompt}` : 'answer-live' }
+  const last = rows[rows.length - 1]
+  const live =
+    last?.kind === 'user'
+      ? `answer-${last.message.id}`
+      : last?.kind === 'answer' && last.prompt
+        ? last.key
+        : 'answer-live'
+  return { rows, live }
 }

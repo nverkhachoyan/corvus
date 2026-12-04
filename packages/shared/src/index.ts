@@ -682,9 +682,10 @@ export type TurnRequest = {
   effort?: string
   fastMode?: boolean
   /**
-   * Answer the thread's last message again instead of storing `text` as a new one: a question
-   * whose turn failed or was stopped before any answer was saved. Ignored when the thread
-   * doesn't end on a user message.
+   * Answer the thread's last question again instead of storing `text` as a new one: a question
+   * whose turn ended before any answer was saved, or (regenerating) one already answered, whose
+   * new answer is stored as a further version after the others. Of consecutive answers, only the
+   * latest counts as the conversation's history.
    */
   retry?: boolean
   /** Sent from the Reader's side chat (M17): what is open beside it, for the agent. */

@@ -146,6 +146,52 @@ describe('Chat streaming', () => {
     expect(screen.getByText('What is an inode?').elements()).toHaveLength(1)
   })
 
+  it('keeps each regenerated answer as a version to page through', async () => {
+    await page.viewport(1440, 900)
+    const question = makeMessage({ id: 30, threadId: 't1', role: 'user', content: 'Why inodes?' })
+    const first = makeMessage({ id: 31, threadId: 't1', role: 'assistant', content: 'First take.' })
+    const second = makeMessage({
+      id: 32,
+      threadId: 't1',
+      role: 'assistant',
+      content: 'Second take.',
+    })
+    const bodies: TurnRequest[] = []
+    const sse = createSseStream()
+    const api = createFakeApi({
+      threads: [makeThread({ id: 't1', title: 'Versions' })],
+      messagesByThread: { t1: [question, first] },
+      onPostTurn: (_id, body) => {
+        bodies.push(body)
+        return sseResponse(sse.stream)
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/chat/t1'
+
+    const screen = await render(<App />)
+    await expect.element(screen.getByText('First take.')).toBeVisible()
+    await screen.getByRole('button', { name: 'Regenerate response' }).click()
+    expect(bodies).toEqual([expect.objectContaining({ text: 'Why inodes?', retry: true })])
+
+    // The new answer streams in the old one's place.
+    sse.send({ type: 'event', event: { type: 'text', text: 'Second take.' } })
+    await expect.element(screen.getByText('Second take.')).toBeVisible()
+    await expect.element(screen.getByText('First take.')).not.toBeInTheDocument()
+
+    api.messagesByThread.set('t1', [question, first, second])
+    sse.send({ type: 'event', event: { type: 'done', status: 'completed' } })
+    sse.send({ type: 'assistant_message', message: second })
+    sse.close()
+
+    const versions = screen.getByRole('group', { name: 'Answer versions' })
+    await expect.element(versions).toHaveTextContent('2 / 2')
+    await versions.getByRole('button', { name: 'Previous version' }).click()
+    await expect.element(screen.getByText('First take.')).toBeVisible()
+    await expect.element(versions).toHaveTextContent('1 / 2')
+    expect(screen.getByText('Why inodes?').elements()).toHaveLength(1)
+  })
+
   it('shows Failed on stream error and Stopped when Stop is clicked', async () => {
     await page.viewport(1440, 900)
     let turnCount = 0
