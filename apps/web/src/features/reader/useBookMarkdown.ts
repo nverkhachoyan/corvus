@@ -38,6 +38,8 @@ export function useBookMarkdown(
   showNotes = false,
   study?: StudyRows,
   fixes: readonly BookFixDto[] = [],
+  /** On a page showing several files: scrolls to an anchor on it, true when it was there. */
+  onLocalAnchor?: (anchor: string) => boolean,
 ) {
   const notebookId = useNotebookId()
   const sources = useStatus().data?.sources
@@ -104,6 +106,7 @@ export function useBookMarkdown(
       onAnchorLink: (anchor) => {
         const target = anchorTarget(book.chapters, chapter, anchor)
         if (!target || target.file === file) return false
+        if (onLocalAnchor?.(anchor)) return true
         // A chapter's front opens as its contents page, which has no anchors to scroll to.
         pendingAnchor = target.section ? anchor : null
         void navigate({
@@ -130,6 +133,7 @@ export function useBookMarkdown(
       book.id,
       book.chapters,
       chapter,
+      onLocalAnchor,
     ],
   )
 

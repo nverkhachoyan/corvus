@@ -391,9 +391,14 @@
   }
 
   .reader-bar-contents {
+    padding: 0;
+    border: 0;
+    background: none;
     color: var(--ink-2);
+    font: inherit;
     font-size: var(--text-md);
     text-decoration: none;
+    cursor: pointer;
   }
 
   @media (pointer: coarse) {
@@ -420,6 +425,53 @@
 
   .reader-start {
     text-decoration: none;
+  }
+
+  /* By section or the whole chapter: a quiet two-way switch beside the page's main action. */
+  .reading-mode {
+    flex-shrink: 0;
+  }
+
+  @media (pointer: coarse) {
+    .reading-mode [data-slot="toggle-group-item"] {
+      min-height: 40px;
+    }
+  }
+
+  /* The whole chapter on one page: each section opens under a rule, with its place in the
+     chapter, its title and its actions. */
+  .chapter-toc {
+    scroll-margin-top: 24px;
+  }
+
+  .chapter-section {
+    margin-top: 3.2em;
+    padding-top: 1.4em;
+    border-top: 1px solid var(--line-strong);
+    scroll-margin-top: 16px;
+  }
+
+  /* Room for the last section to reach the top, so going to it from the outline lands on its
+     title and it counts as the one being read. */
+  .chapter-section:last-child {
+    min-height: calc(100dvh - 160px);
+  }
+
+  .chapter-section-title {
+    margin: 4px 0 8px;
+    font-size: 1.65rem;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+
+  @media (max-width: 820px) {
+    .chapter-section-title {
+      font-size: 1.4rem;
+    }
+  }
+
+  .chapter-body {
+    margin-bottom: 2.4em;
   }
 
   .reader-toc {

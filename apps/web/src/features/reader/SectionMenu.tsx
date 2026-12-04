@@ -1,4 +1,4 @@
-import { Ellipsis, FileText, Flag } from 'lucide-react'
+import { Ellipsis, FileText, Flag, ScrollText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -17,11 +17,13 @@ type Props = {
   /** The section's first PDF page, or null when it names none. */
   pdfPage: number | null
   onPdf: (page: number) => void
+  /** Shows the whole chapter on one page; left out where the page has its own toggle. */
+  onWholeChapter?: () => void
 }
 
 /**
- * The section's checks against the PDF, behind one button beside Ask, Quiz and Cards: they're
- * for fixing the transcription, not for reading, so they stay out of the header.
+ * The section's checks against the PDF, and the switch to reading the whole chapter on one page,
+ * behind one button beside Ask, Quiz and Cards, so they stay out of the header.
  */
 export function SectionMenu({
   noteCount,
@@ -30,8 +32,9 @@ export function SectionMenu({
   onToggleNotes,
   pdfPage,
   onPdf,
+  onWholeChapter,
 }: Props) {
-  if (noteCount === 0 && fixCount === 0 && pdfPage === null) return null
+  if (noteCount === 0 && fixCount === 0 && pdfPage === null && !onWholeChapter) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -40,6 +43,12 @@ export function SectionMenu({
         <Ellipsis size={16} aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="bottom" align="start" sideOffset={4} className="min-w-48">
+        {onWholeChapter && (
+          <DropdownMenuItem onClick={onWholeChapter}>
+            <ScrollText size={14} aria-hidden="true" />
+            <span>Whole chapter on one page</span>
+          </DropdownMenuItem>
+        )}
         {(noteCount > 0 || fixCount > 0) && (
           <DropdownMenuItem onClick={onToggleNotes}>
             <Flag size={14} aria-hidden="true" />

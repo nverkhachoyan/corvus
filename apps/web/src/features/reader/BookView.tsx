@@ -3,13 +3,18 @@ import './book.css'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useBook } from '../../api/books.ts'
 import { queryErrorMessage } from '../../api/status.ts'
+import { useReadingStore } from '../../state/reading.ts'
 import type { BookAt } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
+import { BookChapter } from './BookChapter.tsx'
 import { BookContents } from './BookContents.tsx'
 import { BookSection } from './BookSection.tsx'
 import { CitationSheet } from './CitationSheet.tsx'
 
-/** The Reader on a book Corvus keeps: a chapter's contents or one section. */
+/**
+ * The Reader on a book Corvus keeps: a chapter's contents or one section, or the whole chapter
+ * on one page when the reader chose to read that way.
+ */
 export function BookView({
   bookId,
   chapter,
@@ -24,6 +29,7 @@ export function BookView({
 }) {
   const bookQuery = useBook(bookId)
   const [citedRef, setCitedRef] = useState<string | null>(null)
+  const mode = useReadingStore((s) => s.mode)
 
   // A cited source belongs to the page that cited it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: closes the sheet when the page changes
@@ -61,6 +67,15 @@ export function BookView({
             <div className="reader-page">{page}</div>
           </div>
         </div>
+      ) : mode === 'chapter' ? (
+        <BookChapter
+          key={`${book.id}/${current.id}`}
+          book={book}
+          chapter={current}
+          slug={section}
+          at={at}
+          onCite={setCitedRef}
+        />
       ) : section === null ? (
         <BookContents book={book} chapter={current} onCite={setCitedRef} />
       ) : (

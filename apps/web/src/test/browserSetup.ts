@@ -10,6 +10,7 @@ import { resetConfirmStore } from '../state/confirm.ts'
 import { resetDialogsStore } from '../state/dialogs.ts'
 import { resetDraftStore } from '../state/draft.ts'
 import { resetLayoutStore } from '../state/layout.ts'
+import { resetReadingStore } from '../state/reading.ts'
 import { resetRouteState } from '../state/route.ts'
 
 // The app fills #root, which base.css sizes to the viewport. Tests render into a plain container,
@@ -25,6 +26,7 @@ beforeEach(() => {
   window.location.hash = '#/n/default/chat'
   resetRouteState()
   resetLayoutStore()
+  resetReadingStore()
   resetDialogsStore()
   resetConfirmStore()
   resetDraftStore()
@@ -36,6 +38,7 @@ afterEach(() => {
   window.location.hash = ''
   resetRouteState()
   resetLayoutStore()
+  resetReadingStore()
   resetDialogsStore()
   resetConfirmStore()
   resetDraftStore()

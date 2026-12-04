@@ -4,8 +4,9 @@ Shared tokens, layout, and conventions are in [ui.md](../ui.md).
 
 Routes: `#/n/:id/read/:book`, `#/n/:id/read/:book/:chapter`, and
 `#/n/:id/read/:book/:chapter/:section` (with optional `/b<id>` or `/Lx-y`).
-Renders a book one section at a time in the main pane with the
-[companion](#companion) on the right and the book title in the top bar.
+Renders a book one section at a time (or a [whole chapter](#whole-chapter) on
+one page) in the main pane with the [companion](#companion) on the right and
+the book title in the top bar.
 
 Source text is displayed as transcribed (never rewritten): system font at 17px,
 1.65 line-height, 72ch measure, with hairline rules above `##` headings.
@@ -13,8 +14,8 @@ Source text is displayed as transcribed (never rewritten): system font at 17px,
 ## Contents
 
 Opened by selecting a chapter in the rail. Shows `<book title> · pp. 247–310`,
-chapter heading, a primary **Start reading** or **Continue: <section>** button,
-opening chapter paragraphs (without duplicate title/TOC lists), chapter asides,
+chapter heading, a primary **Start reading** or **Continue: <section>** button
+beside the **By section / Whole chapter** toggle, opening chapter paragraphs (without duplicate title/TOC lists), chapter asides,
 and a numbered section list showing printed page ranges, checkmarks for visited
 sections, and accent numbering for the last-read section. Footer metadata names
 the book/author and, for PDF books, provides **Extract this chapter again from
@@ -43,6 +44,8 @@ navigation cards at the bottom (stacked on phones).
     puts the extracted text back and reopens its flags. A section with fixes
     but no open notes offers **Show N fixes** instead.
   - **View PDF page:** opens a dialog showing the rendered original PDF page.
+  - **Whole chapter on one page:** switches to the [whole chapter](#whole-chapter),
+    opening at the paragraph that was at the top.
 - **`#anchor` links** scroll within the section or navigate to the target
   section, looking in the current chapter first and then the rest of the book
   (a chapter-title anchor opens that chapter's contents page).
@@ -50,6 +53,37 @@ navigation cards at the bottom (stacked on phones).
 Above ~1080px, a sticky left outline lists all chapter sections, expanding the
 active section's `##`/`###` headings and tracking scroll position. On phones, a
 bottom bar shows previous, `3 / 13 · Contents`, and next.
+
+## Whole chapter
+
+The **By section / Whole chapter** toggle (on the contents page and the chapter
+page, and in a section's `⋯` menu) picks how chapters read. The choice is
+per browser (`localStorage`), so a phone and a laptop can differ. The URLs stay
+the same; in this mode a chapter or section URL opens the chapter page.
+
+The chapter page shows the kicker and chapter heading, the toggle and a
+chapter-wide `⋯` menu (extraction notes across all sections, the first PDF
+page), the opening paragraphs and chapter asides, the numbered section list,
+then every section in order. Each section opens under a rule with
+`Section 3 · pp. 253–259`, its title as a heading, and ghost **Ask**, **Quiz**,
+and **Cards** for that section; its text, asides, tags, paragraph actions, and
+fixes work as in the section view. The last section has room to reach the top
+of the view.
+
+- **Landing:** a block or line deep link lands on and flashes that block; a
+  section URL opens at that section; a chapter URL resumes at the block read
+  last (from either mode), else the top.
+- **Outline and contents:** the sticky outline (wide panes) and the section list
+  follow the section being read and scroll to a section when clicked, without
+  changing the URL. `#anchor` links to other sections of the chapter scroll in
+  place.
+- **Phone bar:** previous and next scroll to the neighbouring section, and
+  `2 / 13 · Contents` scrolls to the section list.
+- **Progress:** reading a section records it with the block at the top, so
+  section mode and other devices resume there; section scroll offsets are left
+  alone.
+- **Switching back** opens the section being read at the paragraph at the top,
+  or the contents page from above the first section.
 
 ## Paragraph actions
 

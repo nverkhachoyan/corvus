@@ -4,6 +4,7 @@ import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { App } from '../../app/App.tsx'
 import { useFixStore } from '../../state/flags.ts'
+import { resetReadingStore } from '../../state/reading.ts'
 import {
   createFakeApi,
   type FakeApiOptions,
@@ -254,6 +255,78 @@ describe('The Reader on a book', () => {
     await expect.element(block).toHaveClass('reader-cited')
     const bar = screen.getByRole('navigation', { name: 'Section navigation' })
     await expect.element(bar.getByText('1 / 2 · Contents')).toBeVisible()
+  })
+
+  it('reads the whole chapter on one page, and goes back to sections', async () => {
+    await page.viewport(1440, 900)
+    restoreApi = install()
+    window.location.hash = '#/n/default/read/sysprog-book/ch06'
+    const screen = await render(<App />)
+    const reader = screen.getByRole('region', { name: 'System Programming in Linux' })
+    await reader.getByRole('button', { name: 'Whole chapter' }).click()
+
+    // Every section on the page under its own heading, the opening text and contents above.
+    await expect.element(reader.getByRole('heading', { name: 'Disks', level: 2 })).toBeVisible()
+    await expect.element(reader.getByText('Block groups.')).toBeInTheDocument()
+    await expect.element(reader.getByText('In Chapter 1, we introduced files.')).toBeVisible()
+    expect(window.location.hash).toBe('#/n/default/read/sysprog-book/ch06')
+    expect(localStorage.getItem('corvus.readingMode')).toBe('chapter')
+    const sections = reader.element().querySelectorAll('.chapter-section')
+    expect([...sections].map((s) => s.getAttribute('data-section'))).toEqual([
+      'ch06/01-disks.md',
+      'ch06/02-structure.md',
+    ])
+    // A section's own heading is its title, not repeated in its text.
+    expect(sections[0]?.querySelectorAll('.markdown h2')).toHaveLength(0)
+
+    // An anchor in another section scrolls to it on this page.
+    await reader.getByRole('link', { name: 'the structure' }).click()
+    await expect.element(reader.getByText('Block groups.')).toBeInViewport()
+    expect(window.location.hash).toBe('#/n/default/read/sysprog-book/ch06')
+    // The contents follow the section being read.
+    await expect
+      .element(reader.getByRole('link', { name: /^2 Structure/ }))
+      .toHaveAttribute('aria-current', 'true')
+
+    // Back to sections from the top of the page: the contents page.
+    await reader.getByRole('button', { name: 'By section' }).click()
+    await expect.element(reader.getByRole('link', { name: 'Start reading' })).toBeVisible()
+    expect(reader.element().querySelector('.chapter-section')).toBeNull()
+    expect(window.location.hash).toBe('#/n/default/read/sysprog-book/ch06')
+    expect(localStorage.getItem('corvus.readingMode')).toBe('sections')
+  })
+
+  it('switches a section to the whole chapter from its menu', async () => {
+    await page.viewport(390, 844)
+    restoreApi = install()
+    window.location.hash = '#/n/default/read/sysprog-book/ch06/structure'
+    const screen = await render(<App />)
+    const reader = screen.getByRole('region', { name: 'System Programming in Linux' })
+    await expect.element(reader.getByRole('heading', { name: 'Structure', level: 1 })).toBeVisible()
+    await reader.getByRole('button', { name: 'More section actions' }).click()
+    await screen.getByRole('menuitem', { name: 'Whole chapter on one page' }).click()
+
+    // The page keeps the reader's place: the section they were on, with the bar to move on.
+    await expect.element(reader.getByText('Block groups.')).toBeInViewport()
+    const bar = screen.getByRole('navigation', { name: 'Section navigation' })
+    await expect.element(bar.getByText('2 / 2 · Contents')).toBeVisible()
+    await bar.getByRole('button', { name: 'Previous: Disks' }).click()
+    await expect.element(bar.getByText('1 / 2 · Contents')).toBeVisible()
+  })
+
+  it('lands on a cited block in the whole chapter', async () => {
+    await page.viewport(1440, 900)
+    localStorage.setItem('corvus.readingMode', 'chapter')
+    resetReadingStore()
+    restoreApi = install()
+    window.location.hash = '#/n/default/read/sysprog-book/ch06/structure/bffffff'
+    const screen = await render(<App />)
+    const block = screen.getByText('Block groups.')
+    await expect.element(block).toHaveClass('reader-cited')
+    await expect.element(block).toBeInViewport()
+    await expect
+      .element(screen.getByRole('heading', { name: 'Disks', level: 2 }))
+      .toBeInTheDocument()
   })
 
   it('shows asides collapsed under their blocks and opens one with its note', async () => {

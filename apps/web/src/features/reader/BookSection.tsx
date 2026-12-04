@@ -29,6 +29,7 @@ import { useFile } from '../../api/files.ts'
 import { queryErrorMessage } from '../../api/status.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { sendToChat } from '../../state/draft.ts'
+import { switchReadingMode, takePendingPlace } from '../../state/reading.ts'
 import { type BookAt, formatRoute, useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
@@ -171,6 +172,19 @@ export function BookSection({
     if (!at && !progressLoaded) return
     landedRef.current = place
     citedRef.current = null
+    // Switched here from the whole chapter: start where the reader was on it.
+    const pending = takePendingPlace('sections', file)
+    if (pending === 'top') {
+      el.scrollTop = 0
+      return
+    }
+    const kept = pending
+      ? el.querySelector<HTMLElement>(`.reader-body [data-block="${CSS.escape(pending.block)}"]`)
+      : null
+    if (kept) {
+      kept.scrollIntoView({ block: 'start' })
+      return
+    }
     let target: HTMLElement | null = null
     if (at && 'block' in at) {
       target = el.querySelector<HTMLElement>(`.reader-body [data-block="${CSS.escape(at.block)}"]`)
@@ -216,21 +230,29 @@ export function BookSection({
     [],
   )
 
+  /** The first block still showing at the top of the view. */
+  const topBlock = useCallback((): string | null => {
+    const el = scrollRef.current
+    if (!el) return null
+    const top = el.getBoundingClientRect().top
+    const blocks = [...el.querySelectorAll<HTMLElement>('.reader-body [data-block]')].map((b) => ({
+      id: b.dataset.block ?? '',
+      bottom: b.getBoundingClientRect().bottom,
+    }))
+    return topBlockId(blocks, top)
+  }, [])
+
   const handleScroll = useCallback(() => {
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current)
     saveTimer.current = window.setTimeout(() => {
       const el = scrollRef.current
       if (!el) return
-      const top = el.getBoundingClientRect().top
-      const blocks = [...el.querySelectorAll<HTMLElement>('.reader-body [data-block]')].map(
-        (b) => ({ id: b.dataset.block ?? '', bottom: b.getBoundingClientRect().bottom }),
-      )
       saveRef.current({
         chapter: chapter.id,
-        body: { file, scrollY: el.scrollTop, block: topBlockId(blocks, top) },
+        body: { file, scrollY: el.scrollTop, block: topBlock() },
       })
     }, SCROLL_SAVE_MS)
-  }, [chapter.id, file])
+  }, [chapter.id, file, topBlock])
 
   const notebookId = useNotebookId()
   const contentsHref = formatRoute(
@@ -326,6 +348,10 @@ export function BookSection({
               onToggleNotes={() => setShowNotes((shown) => !shown)}
               pdfPage={text === undefined ? null : firstPdfPage(text)}
               onPdf={setPdfPage}
+              onWholeChapter={() => {
+                const block = topBlock()
+                switchReadingMode('chapter', block ? { block } : null)
+              }}
             />
           </div>
 
