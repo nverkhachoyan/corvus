@@ -59,6 +59,15 @@ describe('bookPreview', () => {
     )
   })
 
+  it('gives the blocks above the first page marker the page the section opens on', () => {
+    expect(bookPreview(FILE, { path: PATH, block: 'bb416e2', lines: null }).page).toBeNull()
+    expect(bookPreview(FILE, { path: PATH, block: 'bb416e2', lines: null }, 280).page).toBe(280)
+    expect(
+      bookPreview(FILE, { path: PATH, block: null, lines: { start: 3, end: 4 } }, 280).page,
+    ).toBe(280)
+    expect(bookPreview(FILE, { path: PATH, block: 'ba4ae5c', lines: null }, 280).page).toBe(281)
+  })
+
   it('has no text for a block the file no longer holds', () => {
     expect(bookPreview(FILE, { path: PATH, block: 'b000000', lines: null }).text).toBeNull()
   })

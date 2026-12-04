@@ -2,10 +2,12 @@ import { type ReactNode, useMemo, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { parseRefLineRange, useFile } from '../../api/files.ts'
+import { useBook } from '../../api/books.ts'
+import { parseRefLineRange, useFile, useFiles } from '../../api/files.ts'
 import { highlightCodeLines, languageFromPath, languageLabel } from '../../lib/highlight.ts'
 import { shortRefLabel } from '../../lib/refs.ts'
 import { HighlightedHtml } from '../../ui/HighlightedCode.tsx'
+import { filesBefore, pageAfter } from '../reader/chapter.logic.ts'
 import { type BookRef, bookChipLabel, bookPreview, bookRef } from './refChip.logic.ts'
 
 const MAX_PREVIEW_LINES = 10
@@ -117,10 +119,24 @@ function BookPreviewContent({ refString, book }: { refString: string; book: Book
   )
 }
 
-/** The section, page and text of a book ref, read through the shared file cache. */
+/**
+ * The section, page and text of a book ref, read through the shared file cache. A section often
+ * opens partway down a page whose marker is in a file before it, so those are read too.
+ */
 function useBookPreview(refString: string, book: BookRef | null) {
   const file = useFile(book ? refString : null).data
-  return useMemo(() => (file && book ? bookPreview(file.text, book) : null), [file, book])
+  const bookId = book ? (refString.split(':')[0] ?? null) : null
+  const chapters = useBook(bookId).data?.chapters
+  const before = useMemo(
+    () => (book && chapters ? filesBefore(chapters, book.path).map((f) => `${bookId}:${f}`) : []),
+    [book, chapters, bookId],
+  )
+  const earlier = useFiles(before)
+  const startPage = useMemo(() => pageAfter(earlier.map((f) => f.data?.text)), [earlier])
+  return useMemo(
+    () => (file && book ? bookPreview(file.text, book, startPage) : null),
+    [file, book, startPage],
+  )
 }
 
 /**

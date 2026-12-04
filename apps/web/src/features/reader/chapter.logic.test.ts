@@ -1,6 +1,13 @@
 import type { AnnotationDto } from '@corvus/shared'
 import { describe, expect, it } from 'vitest'
-import { adjacentSections, chapterAnnotations, chapterBlocks, lastPages } from './chapter.logic.ts'
+import {
+  adjacentSections,
+  chapterAnnotations,
+  chapterBlocks,
+  filesBefore,
+  lastPages,
+  pageAfter,
+} from './chapter.logic.ts'
 
 const mark = (over: Partial<AnnotationDto>): AnnotationDto => ({
   id: 'a1',
@@ -71,6 +78,39 @@ describe('chapter pages across files', () => {
     expect(blocks.pdfPages.get('bbbbbbb')).toBe(252)
     expect(blocks.pdfPages.get('bcccccc')).toBe(252)
     expect(blocks.bookPages.get('bcccccc')).toBe(252)
+  })
+})
+
+describe('filesBefore and pageAfter', () => {
+  const chapter = {
+    id: 'ch06',
+    title: 'Chapter 6: Filesystems',
+    block: 'b111111',
+    pages: null,
+    front: 'ch06/00-front.md',
+    sections: ['01-a', '02-b', '03-c'].map((name) => ({
+      file: `ch06/${name}.md`,
+      slug: name.slice(3),
+      title: name,
+      block: 'b000000',
+      pages: null,
+      anchors: [],
+    })),
+  }
+
+  it('lists the opening and the sections above a section', () => {
+    expect(filesBefore([chapter], 'ch06/03-c.md')).toEqual([
+      'ch06/00-front.md',
+      'ch06/01-a.md',
+      'ch06/02-b.md',
+    ])
+    expect(filesBefore([chapter], 'ch06/01-a.md')).toEqual(['ch06/00-front.md'])
+    expect(filesBefore([chapter], 'ch07/01-x.md')).toEqual([])
+  })
+
+  it('carries the last printed page past files without one', () => {
+    expect(pageAfter(['<!-- source: x | book-page: 251 -->', 'No markers.', undefined])).toBe(251)
+    expect(pageAfter([])).toBeNull()
   })
 })
 

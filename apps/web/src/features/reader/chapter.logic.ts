@@ -1,4 +1,4 @@
-import type { AnnotationDto } from '@corvus/shared'
+import type { AnnotationDto, BookChapterDto } from '@corvus/shared'
 import { annotationsByBlock, blockBookPages } from './annotate.logic.ts'
 import { markedBlocks } from './book.logic.ts'
 import { blockPdfPages } from './flags.logic.ts'
@@ -18,6 +18,25 @@ export function lastPages(text: string): { book: number | null; pdf: number | nu
     if (full) pdf = Number(full)
   }
   return { book, pdf }
+}
+
+/**
+ * The files of a book's chapter that come before one of its section files, in reading order:
+ * the chapter's opening and the sections above it. Empty when the file isn't a section.
+ */
+export function filesBefore(chapters: readonly BookChapterDto[], file: string): string[] {
+  for (const chapter of chapters) {
+    const index = chapter.sections.findIndex((s) => s.file === file)
+    if (index >= 0) return [chapter.front, ...chapter.sections.slice(0, index).map((s) => s.file)]
+  }
+  return []
+}
+
+/** The printed page the file after these opens on: the last page marker among them. */
+export function pageAfter(texts: readonly (string | undefined)[]): number | null {
+  let page: number | null = null
+  for (const text of texts) page = (text === undefined ? null : lastPages(text).book) ?? page
+  return page
 }
 
 /**
