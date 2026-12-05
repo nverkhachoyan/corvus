@@ -1,0 +1,193 @@
+@layer features {
+  .composer-plus-btn {
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    min-width: 30px;
+    min-height: 30px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    color: var(--ink-2);
+    cursor: pointer;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease;
+  }
+
+  @media (pointer: coarse) {
+    .composer-plus-btn {
+      min-width: 40px;
+      min-height: 40px;
+    }
+  }
+
+  .composer-plus-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .composer-plus-btn[data-popup-open] {
+    background: var(--primary-soft);
+    border-color: var(--primary-line);
+    color: var(--primary);
+  }
+
+  @media (hover: hover) {
+    .composer-plus-btn:hover:not(:disabled) {
+      background: var(--surface-3);
+      border-color: var(--line-strong);
+      color: var(--ink);
+    }
+  }
+
+  .cpm-menu,
+  .cpm-sub {
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--shadow-pop);
+    overscroll-behavior: contain;
+  }
+
+  .cpm-search-wrap {
+    flex-shrink: 0;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .cpm-search-input {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--text-md);
+    line-height: 1.4;
+    outline: none;
+  }
+
+  .cpm-search-input::placeholder {
+    color: var(--ink-3);
+  }
+
+  .cpm-sub-scroll {
+    --scrollbar-thumb: var(--ink-3);
+    --scrollbar-track: transparent;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+
+  @supports not (scrollbar-color: auto) {
+    .cpm-sub-scroll {
+      scrollbar-width: auto;
+    }
+
+    .cpm-sub-scroll::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    .cpm-sub-scroll::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: var(--radius-pill);
+    }
+
+    .cpm-sub-scroll::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
+  }
+
+  .cpm-item,
+  .cpm-sub-item {
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .cpm-item,
+    .cpm-sub-item {
+      min-height: 44px;
+    }
+  }
+
+  .cpm-sub-empty {
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+  }
+
+  .cpm-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--ink-2);
+  }
+
+  .cpm-icon[data-kind] {
+    color: var(--kind);
+  }
+
+  .cpm-sub-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .cpm-sub-col {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .cpm-sub-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .cpm-sub-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-md);
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--ink);
+  }
+
+  .cpm-sub-desc {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-xs);
+    line-height: 1.35;
+    color: var(--ink-2);
+  }
+
+  .cpm-sub-meta {
+    flex-shrink: 0;
+    font-size: var(--text-xs);
+    color: var(--ink-3);
+  }
+
+  .cpm-sub-meta--warning {
+    color: var(--warning);
+    font-weight: 600;
+  }
+}

@@ -1,0 +1,229 @@
+@layer features {
+  .composer-menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 6px);
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    max-height: min(340px, 46dvh);
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-pop);
+    overflow: hidden;
+  }
+
+  .composer-menu-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+    flex-shrink: 0;
+  }
+
+  .composer-menu-tab {
+    flex-shrink: 0;
+    min-height: 26px;
+    padding: 0 9px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .composer-menu-tab {
+      min-height: 36px;
+      padding: 0 12px;
+    }
+  }
+
+  @media (hover: hover) {
+    .composer-menu-tab:hover {
+      background: var(--surface-2);
+      color: var(--ink);
+    }
+  }
+
+  .composer-menu-tab[aria-pressed="true"] {
+    background: var(--primary-soft);
+    border-color: var(--primary-line);
+    color: var(--primary);
+  }
+
+  .composer-menu-list {
+    --scrollbar-thumb: var(--ink-3);
+    --scrollbar-track: transparent;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+
+  @supports not (scrollbar-color: auto) {
+    .composer-menu-list {
+      scrollbar-width: auto;
+    }
+
+    .composer-menu-list::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    .composer-menu-list::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: var(--radius-pill);
+    }
+
+    .composer-menu-list::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
+  }
+
+  .composer-menu-empty {
+    padding: 18px 12px;
+    text-align: center;
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+  }
+
+  .composer-menu-group {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin-bottom: 6px;
+  }
+
+  .composer-menu-group:last-child {
+    margin-bottom: 0;
+  }
+
+  .composer-menu-group-label {
+    padding: 4px 10px 3px;
+  }
+
+  .composer-menu-item {
+    width: 100%;
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .composer-menu-item {
+      min-height: 44px;
+      padding: 8px 10px;
+    }
+  }
+
+  .composer-menu-item--active {
+    background: var(--primary-soft);
+    border-color: var(--primary-line);
+  }
+
+  .composer-menu-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-2);
+    flex-shrink: 0;
+  }
+
+  .composer-menu-item--active .composer-menu-icon {
+    color: var(--primary);
+  }
+
+  .composer-menu-icon[data-kind] {
+    color: var(--kind);
+  }
+
+  .composer-menu-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .composer-menu-title {
+    flex-shrink: 0;
+    max-width: 55%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-md);
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .composer-menu-sub {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+  }
+
+  @media (max-width: 560px) {
+    .composer-menu-main {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 1px;
+    }
+
+    .composer-menu-title {
+      max-width: 100%;
+    }
+  }
+
+  .composer-menu-meta {
+    flex-shrink: 0;
+    font-size: var(--text-xs);
+    color: var(--ink-3);
+  }
+
+  .composer-menu-meta--warning {
+    color: var(--warning);
+    font-weight: 600;
+  }
+
+  .composer-menu-foot {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 12px;
+    border-top: 1px solid var(--line);
+    background: var(--surface-2);
+    font-size: var(--text-xs);
+    color: var(--ink-3);
+    flex-shrink: 0;
+  }
+
+  @media (pointer: coarse) {
+    .composer-menu-foot {
+      display: none;
+    }
+  }
+}

@@ -7,6 +7,7 @@
   }
 
   .composer-inner {
+    position: relative;
     max-width: 760px;
     width: 100%;
     margin: 0 auto;
@@ -40,14 +41,21 @@
 
   .composer-chip {
     display: inline-flex;
-    align-items: flex-start;
-    gap: 4px;
+    align-items: center;
+    gap: 5px;
     max-width: 100%;
     padding: 3px 4px 3px 9px;
     border: 1px solid var(--primary-line);
     border-radius: var(--radius-md);
     background: var(--primary-soft);
     font-size: var(--text-sm);
+  }
+
+  .composer-chip-icon {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    color: var(--primary);
   }
 
   .composer-chip-text {
@@ -59,6 +67,31 @@
   .composer-chip-label {
     color: var(--primary);
     font-weight: 500;
+  }
+
+  .composer-chip--command {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+  }
+
+  .composer-chip--tool {
+    border-color: var(--line-strong);
+    background: var(--surface-2);
+  }
+
+  .composer-chip--tool .composer-chip-label,
+  .composer-chip--tool .composer-chip-icon {
+    color: var(--ink);
+  }
+
+  .composer-chip--tag {
+    border-color: var(--warning-line);
+    background: var(--warning-soft);
+  }
+
+  .composer-chip--tag .composer-chip-label,
+  .composer-chip--tag .composer-chip-icon {
+    color: var(--warning);
   }
 
   .composer-chip-quote {

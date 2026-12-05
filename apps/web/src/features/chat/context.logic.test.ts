@@ -52,4 +52,28 @@ describe('splitContextPrompt', () => {
     const only = 'About `book:ch06/01-disks.md#b5d20aa` (Disks):'
     expect(splitContextPrompt(only)).toEqual({ context: [], text: only })
   })
+
+  it('round-trips tagged annotation tags and tools alongside file refs', () => {
+    const mixed = [
+      { ref: 'sysprog:ch6/load_buf.c', label: 'load_buf.c', quote: null },
+      { ref: '#confused', label: '#confused', quote: null, kind: 'tag' as const },
+      { ref: 'render_explorer', label: 'Explorer', quote: null, kind: 'tool' as const },
+    ]
+    const sent = contextPrompt(mixed, 'Visualize how the buffer wraps')
+    expect(sent).toBe(
+      [
+        'About `sysprog:ch6/load_buf.c` (load_buf.c):',
+        '',
+        'Tagged `#confused`:',
+        '',
+        'Using tool `render_explorer` (Explorer):',
+        '',
+        'Visualize how the buffer wraps',
+      ].join('\n'),
+    )
+    expect(splitContextPrompt(sent)).toEqual({
+      context: mixed,
+      text: 'Visualize how the buffer wraps',
+    })
+  })
 })

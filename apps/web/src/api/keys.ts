@@ -24,6 +24,8 @@ export const queryKeys = {
   explorers: (notebookId: string) => ['explorers', 'list', notebookId] as const,
   explorer: (id: string) => ['explorers', id] as const,
   file: (baseRef: string) => ['file', baseRef] as const,
+  notebookFileLists: ['notebookFiles'] as const,
+  notebookFiles: (notebookId: string) => ['notebookFiles', notebookId] as const,
   directory: (ref: string) => ['directory', ref] as const,
   search: (notebookId: string, query: string) => ['search', notebookId, query] as const,
   book: (notebookId: string, id: string) => ['books', notebookId, id] as const,

@@ -191,13 +191,44 @@ installed, chips are hidden and the composer explains why.
 
 A bordered box at the bottom containing:
 
-1. Removable passage chips handed over from the Reader (`Disks · p. 249 · ¶
-   bdddddd`, with optional quoted selection).
+1. Removable chips above the input: an active `/` command chip, Reader passage
+   chips (`Disks · p. 249 · ¶ bdddddd`, with optional quoted selection), and
+   `@` / `#` tagged files, book sections, sources, annotation tags, or tools.
 2. Text input (refocuses after a turn completes). Its placeholder fits one line
-   on a phone and names what the chat is about: `Ask about your notebook…`,
+   on a phone and names what the chat is about (`Ask about your notebook…`,
    `Ask about this section…` beside the Reader, `Ask about this question…`
-   beside Review. Focus lifts the box with a soft shadow rather than a ring.
-3. Footer row with the **model chip** and send/stop button.
+   beside Review, or a tailored hint while a `/` command chip is active). Focus
+   lifts the box with a soft shadow rather than a ring.
+3. Footer row with a `+` menu button, the **model chip**, and the send/stop
+   button.
+
+### Commands and tagging
+
+Clicking the `+` button opens a menu with **Add source…**, **Sources ›**, and
+(below a divider) **Commands ›**, **Tools ›**, **Files ›**, **Book sections ›**,
+and **Tagged passages ›** scrollable submenus with sticky search inputs (shown
+according to the notebook's sources and annotations). Picking any item from `+`
+attaches it as a chip or runs its action without disturbing typed text.
+
+Typing a trigger directly in the composer opens a keyboard-navigable listbox
+(`↑`/`↓`, `Enter`/`Tab` to pick, `Esc` to dismiss) anchored above the box:
+
+- **`/` slash commands** (at the start of the composer): grouped into **Study**
+  (`/quiz`, `/flashcards`, `/explorer`, `/explain`, `/review`, `/summarize`,
+  `/log`, `/pin`), **Tools** (`/search`, `/changes`, `/git`, `/marks`,
+  `/progress`, `/edit`), and **Chat** (`/new`, `/model`, `/sources`, `/clear`),
+  filtered to the current notebook's capabilities. Prompt commands attach as a
+  removable chip (removed with `×` or `Backspace` on empty input) and expand to
+  a clear prompt on send; typing `/quiz <topic>` directly also expands on send.
+  Chat commands execute locally without sending a message.
+- **`@` mentions** (files, book sections, sources, annotation tags, and Corvus
+  tools): fuzzy-searchable across the notebook (with uncommitted git files
+  boosted and optional category tabs or prefixes like `files:` and `tools:`).
+  Picking an item from the toolbar or in an otherwise empty composer attaches it
+  as a removable chip above the input; picking mid-sentence inserts its ref,
+  tag, or tool name inline so the sentence reads naturally.
+- **`#` tags**: autocompletes book annotation tags (e.g. `#confused`, `#key`)
+  when the notebook has tagged passages.
 
 The model chip shows the provider's brand mark (Claude, OpenAI, Gemini, Grok)
 in place of its name, then the model, effort and fast-mode indicator (`✳ Opus
@@ -207,8 +238,9 @@ of missing ones), Model (with notes), Effort, Fast mode, and **Make this
 the notebook default**. Per-chat overrides persist on the thread without
 changing the notebook default unless promoted.
 
-On send, passage chips are formatted as ref + quote headers above the prompt and
-cleared; the sent user bubble displays them back as chips.
+On send, attached chips are formatted as ref, tag, or tool headers above the
+prompt and cleared; the sent user bubble displays them back as chips alongside
+clickable inline ref chips.
 
 ## Titles
 

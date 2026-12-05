@@ -25,6 +25,7 @@ import type {
   IndexResultDto,
   ListDto,
   NotebookDto,
+  NotebookFileDto,
   NotebookHomeDto,
   NotebookOverviewDto,
   ProviderDto,
@@ -539,6 +540,13 @@ export function getFile(ref: string, signal?: AbortSignal): Promise<FileDto> {
 export function listDirectory(ref: string, signal?: AbortSignal): Promise<ListDto> {
   const params = new URLSearchParams({ ref })
   return requestJson<ListDto>(`/api/list?${params.toString()}`, { signal })
+}
+
+export function listNotebookFiles(
+  notebookId: string,
+  signal?: AbortSignal,
+): Promise<NotebookFileDto[]> {
+  return requestJson<NotebookFileDto[]>(inNotebook(notebookId, '/files'), { signal })
 }
 
 export function searchSources(
