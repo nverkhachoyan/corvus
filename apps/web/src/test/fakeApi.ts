@@ -32,6 +32,7 @@ import type {
   SearchHitDto,
   SettingsDto,
   SourceDto,
+  SourceEditDetailDto,
   StatusDto,
   StudyLogEntryDto,
   SubmitAttemptRequest,
@@ -42,6 +43,7 @@ import type {
   UpdateAnnotationRequest,
   UpdateNotebookRequest,
   UpdateSettingsRequest,
+  UpdateSourceRequest,
   UpdateStudyLogRequest,
   UpdateThreadRequest,
   UploadSourceRequest,
@@ -458,6 +460,8 @@ export type FakeApiOptions = {
   /** The learner's tags and notes (M16). */
   annotations?: AnnotationDto[]
   studyLog?: StudyLogEntryDto[]
+  /** The agent's edits to source files, with the thread each was made in (#36). */
+  sourceEdits?: (SourceEditDetailDto & { threadId: string })[]
   /** Reading progress by book id (M16). */
   progress?: Record<string, ReadingProgressDto[]>
   /** PDF extraction flags by book id; the fake ignores `?chapter=`. */
@@ -497,6 +501,7 @@ export type FakeApi = {
   ingestJobs: IngestJobDto[]
   annotations: AnnotationDto[]
   studyLog: StudyLogEntryDto[]
+  sourceEdits: (SourceEditDetailDto & { threadId: string })[]
   progress: Map<string, ReadingProgressDto[]>
   calls: RecordedCall[]
   onPostTurn?: FakeApiOptions['onPostTurn']
@@ -529,6 +534,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   const ingestJobs = (options.ingestJobs ?? []).map((j) => ({ ...j }))
   const annotations = (options.annotations ?? []).map((a) => ({ ...a }))
   const studyLog = (options.studyLog ?? []).map((e) => ({ ...e }))
+  const sourceEdits = (options.sourceEdits ?? []).map((e) => ({ ...e }))
   let nextStudyLogSeq = 1
   const progress = new Map<string, ReadingProgressDto[]>(Object.entries(options.progress ?? {}))
   const calls: RecordedCall[] = []
@@ -562,6 +568,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     ingestJobs,
     annotations,
     studyLog,
+    sourceEdits,
     progress,
     calls,
     onPostTurn: options.onPostTurn,
@@ -880,6 +887,34 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       }
     }
 
+    const threadEditsMatch = /^\/api\/threads\/([^/]+)\/source-edits$/.exec(pathname)
+    if (threadEditsMatch && method === 'GET') {
+      return jsonResponse(
+        state.sourceEdits
+          .filter((e) => e.threadId === threadEditsMatch[1])
+          .map(({ threadId: _t, before: _b, after: _a, ...dto }) => dto),
+      )
+    }
+    const editMatch = /^\/api\/source-edits\/([^/]+)(\/undo)?$/.exec(pathname)
+    if (editMatch) {
+      const edit = state.sourceEdits.find((e) => e.id === editMatch[1])
+      if (!edit) return jsonResponse({ error: 'Unknown edit' }, 404)
+      if (editMatch[2] && method === 'POST') {
+        if (edit.undoneAt) return jsonResponse({ error: 'This edit is already undone.' }, 409)
+        edit.undoneAt = new Date().toISOString()
+        const { threadId: _t, before: _b, after: _a, ...dto } = edit
+        return jsonResponse(dto)
+      }
+      const { threadId: _t, ...detail } = edit
+      return jsonResponse(detail)
+    }
+    const patchSourceMatch = /^\/api\/sources\/([^/]+)$/.exec(pathname)
+    if (patchSourceMatch && method === 'PATCH') {
+      const source = state.sources.find((s) => s.id === patchSourceMatch[1])
+      if (!source) return jsonResponse({ error: 'Unknown source' }, 404)
+      source.editable = (body as UpdateSourceRequest).editable
+      return jsonResponse(source)
+    }
     if (pathname === '/api/study-log' && method === 'GET') {
       return jsonResponse(
         [...state.studyLog].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),

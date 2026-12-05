@@ -13,7 +13,7 @@ a local git repository). Everything is organized into named notebooks:
   from disk so the agent sees uncommitted work and recent commits.
 - **Grounded agent chat:** available standalone and beside the Reader or Review,
   backed by installed local agent CLIs (Claude Code, Codex, Gemini, Grok) with
-  read-only source tools and exact citations.
+  source tools, exact citations, and file edits you can undo.
 - **Interactive explorers:** agent-built HTML/JS pages rendered in sandboxed
   iframes (sliders, 2D/3D plots, simulations) that live in chat, in the Library,
   or pinned onto a book passage.
@@ -25,9 +25,11 @@ Corvus runs locally on your machine and can be accessed over SSH or Tailscale.
 
 ## Principles
 
-1. **Read-only sources.** Corvus never writes inside a user's repo or folder.
-   Uploaded files, extracted books, annotations, asides, explorers, and
-   generated artifacts live under Corvus's own data directory.
+1. **Sources stay yours.** Corvus writes inside a repo or folder only when
+   the agent edits a file you asked it to change. Each edit can be undone,
+   Corvus never commits, and editing can be turned off per source. Uploaded
+   files, extracted books, annotations, asides, explorers, and generated
+   artifacts live under Corvus's own data directory.
 2. **Exact citations.** Answers, explorers, quizzes, and flashcards cite
    `source:path#Lstart-end` or `source:path#b<id>`. Missing information should be
    stated explicitly rather than fabricated.
@@ -43,7 +45,8 @@ Corvus runs locally on your machine and can be accessed over SSH or Tailscale.
 ## Non-goals
 
 - User accounts, authentication, or multi-user hosting.
-- Editing source repository files (Corvus is for studying, not code editing).
+- Being a code editor or coding agent: the agent edits files on request, but
+  doesn't run code, commit, or manage branches.
 - Cloning, pulling, or webhooks for remote git repositories.
 - OCR for scanned image-only PDFs (born-digital PDFs first).
 - Embeddings or vector search unless lexical FTS5 and agent tools prove

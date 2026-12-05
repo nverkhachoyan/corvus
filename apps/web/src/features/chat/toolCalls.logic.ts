@@ -14,6 +14,7 @@ export type ToolKind =
   | 'quiz'
   | 'cards'
   | 'aside'
+  | 'edit'
   | 'other'
 
 export type ToolTarget = { kind: 'ref'; ref: string } | { kind: 'text'; text: string } | null
@@ -171,6 +172,29 @@ export function describeToolCall(
         target: title ? { kind: 'text', text: `“${title}”` } : null,
       }
     }
+    case 'edit_file':
+    case 'write_file': {
+      const ref = str(args, 'ref')
+      const action = ok
+        ? /^edit e[0-9a-f]+: (edited|created|rewrote) /.exec(output ?? '')?.[1]
+        : null
+      const verb = !ok
+        ? name === 'edit_file'
+          ? 'Tried to edit'
+          : 'Tried to write'
+        : action === 'created'
+          ? 'Created'
+          : action === 'rewrote'
+            ? 'Rewrote'
+            : 'Edited'
+      return {
+        ...base,
+        kind: 'edit',
+        verb,
+        target: ref ? { kind: 'ref', ref } : null,
+        showOutput: isError,
+      }
+    }
     default:
       return {
         ...base,
@@ -194,10 +218,11 @@ const SUMMARY_VERBS: Partial<Record<ToolKind, [string, string]>> = {
   quiz: ['saved a quiz', 'saved quizzes'],
   cards: ['saved flashcards', 'saved flashcards'],
   aside: ['pinned an aside', 'pinned asides'],
+  edit: ['edited', 'edited'],
 }
 
 /** Kinds that read best with a count: `read 5`, `searched 2`. */
-const COUNTED: ReadonlySet<ToolKind> = new Set(['read', 'search', 'list'])
+const COUNTED: ReadonlySet<ToolKind> = new Set(['read', 'search', 'list', 'edit'])
 
 /**
  * The collapsed line under an answer: `Searched 2 · read 5 · saved a quiz`, in the order the

@@ -157,6 +157,14 @@
     white-space: nowrap;
   }
 
+  .edits-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+
   .row-actions {
     display: inline-flex;
     align-items: center;

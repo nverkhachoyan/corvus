@@ -10,6 +10,7 @@ import { useDialogsStore } from '../../state/dialogs.ts'
 import { AnswerBody } from '../explorer/ExplorerFrame.tsx'
 import { answerTitle, pinPlaces } from '../reader/pin.logic.ts'
 import { ArtifactLinks } from './ArtifactLinks.tsx'
+import { EditedFiles } from './EditedFiles.tsx'
 import { type AnswerVersions, AssistantMessageActions, type ModelTag } from './MessageActions.tsx'
 import { StudyLogChips } from './StudyLogChips.tsx'
 import { ThinkingBlock } from './ThinkingBlock.tsx'
@@ -141,6 +142,11 @@ export function AnswerCard({
         />
         <ArtifactLinks events={events} />
         <StudyLogChips events={events} />
+        <EditedFiles
+          events={events}
+          threadId={message?.threadId ?? live?.threadId ?? null}
+          onSelectRef={onSelectRef}
+        />
 
         {indicator !== null && (
           <div className="streaming-indicator">

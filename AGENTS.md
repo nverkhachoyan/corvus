@@ -4,11 +4,15 @@ Repo conventions and technical invariants for coding agents and contributors.
 
 ## Core invariants
 
-- **Sources are read-only.** Never write inside a user's source root. The only
-  exceptions manage Corvus's own copies under the data directory:
+- **Writes to sources go through `sources/`.** Only
+  `apps/server/src/sources/edits.ts` writes inside a user's source root (the
+  agent's `edit_file` / `write_file`, via a writable source's `writeFile`),
+  and every such edit is recorded in `source_edits` so it can be undone.
+  Corvus's own copies under the data directory are written only by
   `apps/server/src/sources/uploads.ts` (uploaded files) and
   `apps/server/src/sources/books.ts` (extracted books, and PDF ingest jobs and
-  website transcriptions under `<data dir>/ingest/`).
+  website transcriptions under `<data dir>/ingest/`). Never run `git` commands
+  that change a repo (no staging or commits).
 - **Use refs outside `sources/`.** Outside `apps/server/src/sources/`, address
   content by ref (`source:path#Lx-y` or `source:path#b<id>`), never by absolute
   filesystem path.

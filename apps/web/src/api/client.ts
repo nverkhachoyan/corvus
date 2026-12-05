@@ -34,6 +34,8 @@ import type {
   SearchHitDto,
   SettingsDto,
   SourceDto,
+  SourceEditDetailDto,
+  SourceEditDto,
   StatusDto,
   StudyLogEntryDto,
   StudyLogQuery,
@@ -47,6 +49,7 @@ import type {
   UpdateAnnotationRequest,
   UpdateNotebookRequest,
   UpdateSettingsRequest,
+  UpdateSourceRequest,
   UpdateStudyLogRequest,
   UpdateThreadRequest,
   UploadSourceRequest,
@@ -490,6 +493,34 @@ export function importWebsite(
 
 export function reindexSource(id: string): Promise<IndexResultDto> {
   return requestJson<IndexResultDto>(`/api/sources/${encodeURIComponent(id)}/index`, {
+    method: 'POST',
+  })
+}
+
+export function updateSource(id: string, body: UpdateSourceRequest): Promise<SourceDto> {
+  return requestJson<SourceDto>(`/api/sources/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
+export function listThreadSourceEdits(
+  threadId: string,
+  signal?: AbortSignal,
+): Promise<SourceEditDto[]> {
+  return requestJson<SourceEditDto[]>(`/api/threads/${encodeURIComponent(threadId)}/source-edits`, {
+    signal,
+  })
+}
+
+export function getSourceEdit(id: string, signal?: AbortSignal): Promise<SourceEditDetailDto> {
+  return requestJson<SourceEditDetailDto>(`/api/source-edits/${encodeURIComponent(id)}`, {
+    signal,
+  })
+}
+
+export function undoSourceEdit(id: string): Promise<SourceEditDto> {
+  return requestJson<SourceEditDto>(`/api/source-edits/${encodeURIComponent(id)}/undo`, {
     method: 'POST',
   })
 }

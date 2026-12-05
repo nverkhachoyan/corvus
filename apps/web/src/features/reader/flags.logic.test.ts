@@ -6,7 +6,6 @@ import {
   blockText,
   flagPages,
   joinBlockTexts,
-  lineDiff,
   openFlagCounts,
   openFlagsByBlock,
   pageFlags,
@@ -65,21 +64,6 @@ describe('flags logic', () => {
     ])
     expect(reasonSentence('line-end hyphen: “bitmask”')).toBe('Line-end hyphen: “bitmask”')
     expect(reasonSentence('a table')).toBe('A table.')
-  })
-
-  it('diffs lines, keeping one line of context around each change', () => {
-    expect(lineDiff('a\nb\nc\nd\ne\nf\ng\n', 'a\nB\nc\nd\ne\nf\nG\n')).toEqual([
-      { kind: 'same', text: 'a' },
-      { kind: 'del', text: 'b' },
-      { kind: 'add', text: 'B' },
-      { kind: 'same', text: 'c' },
-      { kind: 'same', text: '…' },
-      { kind: 'same', text: 'f' },
-      { kind: 'del', text: 'g' },
-      { kind: 'add', text: 'G' },
-    ])
-    expect(lineDiff('same\n', 'same')).toEqual([])
-    expect(lineDiff('x', 'x\ny', 0)).toEqual([{ kind: 'add', text: 'y' }])
   })
 
   it('reads the PDF page of the blocks under a full-pdf-page marker', () => {

@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   Database,
+  FilePen,
   FileText,
   FolderOpen,
   GitCommitHorizontal,
@@ -69,6 +70,7 @@ const ICONS: Record<ToolKind, LucideIcon> = {
   quiz: ListChecks,
   cards: Layers,
   aside: Pin,
+  edit: FilePen,
   other: Wrench,
 }
 

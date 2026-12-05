@@ -53,4 +53,21 @@ describe('Sources page table', () => {
     expect(scroller).not.toBeNull()
     if (scroller) expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth)
   })
+
+  it('turns the agent’s edits off and on for a git source only', async () => {
+    await page.viewport(1440, 900)
+    const api = createFakeApi({ sources: SOURCES })
+    restoreApi = api.install()
+    window.location.hash = '#/n/default/sources'
+    const screen = await render(<App />)
+
+    const toggle = screen.getByRole('switch', { name: 'Let the agent edit files in sysprog' })
+    await expect.element(toggle).toBeChecked()
+    await toggle.click()
+    await expect.element(toggle).not.toBeChecked()
+    expect(api.sources.find((s) => s.id === 'sysprog')?.editable).toBe(false)
+    expect(
+      screen.getByRole('switch', { name: /system-programming-in-linux|bash-builtins-ref/ }).query(),
+    ).toBeNull()
+  })
 })

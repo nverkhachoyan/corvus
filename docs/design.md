@@ -36,35 +36,36 @@ There is no background job queue or separate worker process.
 
 ## Modules (`apps/server/src/`)
 
-| Module           | Responsibility                                                            |
-| ---------------- | ------------------------------------------------------------------------- |
-| `sources/`       | `Source` interface, git/folder/file/book sources, refs, path safety       |
-| `store/`         | SQLite connection (`node:sqlite`) and numbered SQL migrations             |
-| `config.ts`      | Data directory and port from environment variables                        |
-| `settings.ts`    | Global settings (default model, `showThinking`)                           |
-| `notebooks.ts`   | Notebook CRUD and cascade deletion                                        |
-| `notebook-*.ts`  | Notebook home: cover images, cached overview, pick-up rows and prompts    |
-| `registry.ts`    | Source registration, loading, and removal                                 |
-| `index/`         | Chunking, FTS5 indexing, incremental re-index, and search                 |
-| `watch/`         | Chokidar file watchers for incremental re-indexing                        |
-| `agent/`         | System prompt, workspace/book/review context builders, tool definitions   |
-| `generators/`    | Quiz and flashcard schemas, citation validation, provenance               |
-| `providers/`     | CLI harness adapters (Claude Code, Codex, Gemini, Grok), model detection  |
-| `chat/`          | Threads, auto-titling, turn execution, event normalization                |
-| `mcp/`           | `corvus mcp` stdio MCP server exposing agent tools                        |
-| `books.ts`       | `corvus book add`: chapter splitting, block IDs, replacement alignment    |
-| `book-flags.ts`  | PDF extraction flags, user block overrides, agent edits                   |
-| `book-agent.ts`  | Optional PDF agent cleanup pass and single-block redo                     |
-| `ingest.ts`      | Single-concurrency web PDF ingest job runner                              |
-| `website.ts`     | Books from websites: fetch, HTML → Markdown chapters, add as a book       |
-| `asides.ts`      | Book asides: validation, pinning, staleness checks                        |
-| `annotations.ts` | User tags and notes on book blocks, cross-device reading progress         |
-| `study-log.ts`   | Study log entries: validation, dedupe, history and undo, re-checks        |
-| `explorers.ts`   | Agent-built interactive explorers: static checks, storage, render reports |
-| `format.ts`      | Line-numbered output for the `read` tool and CLI                          |
-| `evals/`         | `corvus eval` runner, isolated copies for study log scenarios             |
-| `http/`          | REST routes, SSE streaming, static serving of `apps/web` build            |
-| `cli.ts`         | `corvus` CLI entrypoint                                                   |
+| Module            | Responsibility                                                            |
+| ----------------- | ------------------------------------------------------------------------- |
+| `sources/`        | `Source` interface, git/folder/file/book sources, refs, path safety       |
+| `store/`          | SQLite connection (`node:sqlite`) and numbered SQL migrations             |
+| `config.ts`       | Data directory and port from environment variables                        |
+| `settings.ts`     | Global settings (default model, `showThinking`)                           |
+| `notebooks.ts`    | Notebook CRUD and cascade deletion                                        |
+| `notebook-*.ts`   | Notebook home: cover images, cached overview, pick-up rows and prompts    |
+| `registry.ts`     | Source registration, loading, and removal                                 |
+| `index/`          | Chunking, FTS5 indexing, incremental re-index, and search                 |
+| `watch/`          | Chokidar file watchers for incremental re-indexing                        |
+| `agent/`          | System prompt, workspace/book/review context builders, tool definitions   |
+| `generators/`     | Quiz and flashcard schemas, citation validation, provenance               |
+| `providers/`      | CLI harness adapters (Claude Code, Codex, Gemini, Grok), model detection  |
+| `chat/`           | Threads, auto-titling, turn execution, event normalization                |
+| `mcp/`            | `corvus mcp` stdio MCP server exposing agent tools                        |
+| `books.ts`        | `corvus book add`: chapter splitting, block IDs, replacement alignment    |
+| `book-flags.ts`   | PDF extraction flags, user block overrides, agent edits                   |
+| `book-agent.ts`   | Optional PDF agent cleanup pass and single-block redo                     |
+| `ingest.ts`       | Single-concurrency web PDF ingest job runner                              |
+| `website.ts`      | Books from websites: fetch, HTML → Markdown chapters, add as a book       |
+| `asides.ts`       | Book asides: validation, pinning, staleness checks                        |
+| `annotations.ts`  | User tags and notes on book blocks, cross-device reading progress         |
+| `study-log.ts`    | Study log entries: validation, dedupe, history and undo, re-checks        |
+| `source-edits.ts` | The agent's file edits: checks, `source_edits` records, diff stats, undo  |
+| `explorers.ts`    | Agent-built interactive explorers: static checks, storage, render reports |
+| `format.ts`       | Line-numbered output for the `read` tool and CLI                          |
+| `evals/`          | `corvus eval` runner, isolated copies for study log scenarios             |
+| `http/`           | REST routes, SSE streaming, static serving of `apps/web` build            |
+| `cli.ts`          | `corvus` CLI entrypoint                                                   |
 
 Dependencies flow one way: `sources/` and `store/` do not depend on `agent/`,
 and `http/` and `cli.ts` sit at the top.
@@ -96,6 +97,9 @@ interface Source {
   changesSince?(opts: { sinceSha?: string; limit?: number }): Promise<Changes>
   latestAdditions?(path: string): Promise<string[]>
   branch?(): Promise<string | null>
+  // Only on a git or folder source the agent may edit:
+  writeFile?(path: string, text: string): Promise<void>
+  deleteFile?(path: string): Promise<void>
 }
 ```
 
@@ -153,6 +157,41 @@ interface Source {
   chapter)` with last section, visited sections, per-section scroll offsets, and
   top visible block ID so progress syncs across devices. Updated via
   `PUT /api/notebooks/:nb/books/:id/progress/:chapter`.
+
+### Agent edits
+
+Git and folder sources are editable by the agent unless their config has
+`readOnly: true` (the **Agent edits** switch, `PATCH /api/sources/:id` with
+`{ editable }`; `SourceDto.editable`). Books and uploads never are. A writable
+source gets `writeFile` / `deleteFile`, which accept only paths `list()` could
+return (not ignored by git, inside `include`, outside `.git/` and
+`node_modules/`) and call `sources/edits.ts`:
+
+- **Path safety:** relative `/` paths without `.`, `..` or empty segments; the
+  nearest existing folder must resolve inside the root, and an existing
+  target must be a regular file, never a symlink.
+- **Content:** UTF-8 text without NUL bytes, at most `maxFileBytes`.
+- **Writing:** a temporary file in the same folder, then a rename; an existing
+  file keeps its mode, and missing folders are created. Deleting a file (to
+  undo one the agent created) also removes the folders it leaves empty.
+
+`source-edits.ts` applies a change and records it in `source_edits` (source,
+path, thread, text before (null for a new file) and after, the version after,
+lines added and removed):
+
+- **Replace (`edit_file`):** `old` must match exactly once, or every match
+  with `replace_all`. LF text matches a CRLF file, keeping its endings.
+- **Write (`write_file`):** creates a file; replacing an existing one needs
+  `overwrite`.
+- **Undo (`POST /api/source-edits/:id/undo`):** only while the file's version
+  still equals the edit's version after, so later changes (another edit, or
+  the learner's own) are never lost; undo those first. A created file is
+  deleted. Refused while editing is off.
+- `GET /api/threads/:id/source-edits` lists a thread's edits (no texts);
+  `GET /api/source-edits/:id` adds the texts before and after for the diff.
+
+Corvus never stages or commits: edits show as uncommitted changes, and the
+watcher re-indexes them. The agent can't run code or commands.
 
 ### Path safety, filtering, and roles
 
@@ -324,8 +363,10 @@ interface ChatProvider {
 
 ### Tools (`agent/tools.ts`)
 
-Defined once and served over stdio by `corvus mcp`. All source tools are
-read-only; save/pin tools write only to Corvus's SQLite database.
+Defined once and served over stdio by `corvus mcp`. `edit_file` and
+`write_file` write to editable sources ([Agent edits](#agent-edits)); save,
+pin and log tools write only to Corvus's SQLite database; the rest are
+read-only. The harnesses' own edit and shell tools stay disabled.
 
 | Tool                                                | Purpose                                                          |
 | --------------------------------------------------- | ---------------------------------------------------------------- |
@@ -341,6 +382,8 @@ read-only; save/pin tools write only to Corvus's SQLite database.
 | `list_annotations(source?, tag?, chapter?, limit?)` | User tags and notes with block refs                              |
 | `list_study_log(filters?)`                          | Study log entries filtered by place, kind, status or re-check    |
 | `log_study(entries)`                                | Create or update 1–10 study log entries in one transaction       |
+| `edit_file(ref, old, new, replace_all?)`            | Replace exact text in a file of an editable source               |
+| `write_file(ref, content, overwrite?)`              | Create a file (or replace one with `overwrite`)                  |
 
 `corvus mcp` runs a catch-up index and starts watchers on startup so CLI
 sessions see live workspace state.

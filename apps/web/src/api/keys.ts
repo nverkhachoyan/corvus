@@ -15,6 +15,8 @@ export const queryKeys = {
   threadLists: ['threads', 'list'] as const,
   threads: (notebookId: string) => ['threads', 'list', notebookId] as const,
   thread: (id: string) => ['threads', id] as const,
+  threadSourceEdits: (threadId: string) => ['sourceEdits', 'thread', threadId] as const,
+  sourceEdit: (id: string) => ['sourceEdits', id] as const,
   artifactLists: ['artifacts', 'list'] as const,
   artifacts: (notebookId: string) => ['artifacts', 'list', notebookId] as const,
   artifact: (id: string) => ['artifacts', id] as const,

@@ -1,0 +1,44 @@
+@layer features {
+  /* A line diff: the Reader's fixes and the agent's edits to source files. */
+  .line-diff {
+    max-height: var(--line-diff-max-height, 30vh);
+    margin: 4px 0 0;
+    overflow: auto;
+    padding: 6px 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .line-diff-line {
+    display: block;
+    padding: 0 10px 0 0;
+  }
+
+  .line-diff-line[data-kind="del"] {
+    background: var(--danger-soft);
+    color: var(--ink);
+  }
+
+  .line-diff-line[data-kind="add"] {
+    background: var(--success-soft);
+    color: var(--ink);
+  }
+
+  .line-diff-sign {
+    display: inline-block;
+    width: 1.6em;
+    color: var(--ink-3);
+    text-align: center;
+    user-select: none;
+  }
+
+  .line-diff-none {
+    margin: 4px 0 0;
+  }
+}
