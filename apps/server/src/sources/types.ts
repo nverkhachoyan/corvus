@@ -30,6 +30,12 @@ export type Changes = {
   truncated: boolean
 }
 
+export type GitCommandResult = {
+  stdout: string
+  stderr: string
+  readOnly: boolean
+}
+
 export interface Source {
   readonly id: string
   readonly kind: 'git' | 'folder' | 'file' | 'book'
@@ -42,6 +48,11 @@ export interface Source {
   /** Lines added to `path` by its latest change: uncommitted edits, else its last commit. */
   latestAdditions?(path: string): Promise<string[]>
   branch?(): Promise<string | null>
+  /**
+   * Present only on git sources. Runs an allowlisted git subcommand inside the repository.
+   * Write subcommands require the source to be editable (`!config.readOnly`).
+   */
+  git?(command: string, args?: readonly string[]): Promise<GitCommandResult>
   /**
    * Present only on a git or folder source the agent may edit. Writes a text file (creating it
    * and its folders) or deletes one; the path must be one `list()` could return.

@@ -241,4 +241,64 @@ describe('createGitSource', () => {
     await expect(narrowed.read('kept.log')).rejects.toMatchObject({ code: 'ENOENT' })
     expect(await narrowed.read('new.c')).toBe('int fresh;\n')
   })
+
+  it('runs read-only git commands on read-only sources and blocks write commands', async () => {
+    const repo = await tempDir('corvus-git-ro-')
+    await git(repo, 'init')
+    await writeFile(join(repo, 'a.c'), 'int a = 1;\n')
+    await commitAll(repo, 'initial')
+    await writeFile(join(repo, 'a.c'), 'int a = 2;\n')
+
+    const ro = await createGitSource('ro', repo, { readOnly: true }, { writable: false })
+    const status = await ro.git?.('status', ['--short'])
+    expect(status?.readOnly).toBe(true)
+    expect(status?.stdout).toContain('M a.c')
+
+    const diff = await ro.git?.('diff')
+    expect(diff?.stdout).toContain('-int a = 1;')
+    expect(diff?.stdout).toContain('+int a = 2;')
+
+    const branches = await ro.git?.('branch')
+    expect(branches?.readOnly).toBe(true)
+
+    await expect(ro.git?.('add', ['a.c'])).rejects.toThrow(/read-only/i)
+    await expect(ro.git?.('branch', ['new-branch'])).rejects.toThrow(/read-only/i)
+    await expect(ro.git?.('stash', ['push'])).rejects.toThrow(/read-only/i)
+    await expect(ro.git?.('push')).rejects.toThrow(/not allowed/i)
+  })
+
+  it('runs write git commands on writable sources and sanitizes repo root from errors', async () => {
+    const repo = await tempDir('corvus-git-rw-')
+    await git(repo, 'init')
+    await git(repo, 'config', 'user.name', 'Test User')
+    await git(repo, 'config', 'user.email', 'test@example.com')
+    await writeFile(join(repo, 'a.c'), 'int a = 1;\n')
+    await commitAll(repo, 'initial')
+
+    const rw = await createGitSource('rw', repo, {}, { writable: true })
+
+    await writeFile(join(repo, 'b.c'), 'int b = 2;\n')
+    const added = await rw.git?.('add', ['b.c'])
+    expect(added?.readOnly).toBe(false)
+
+    const committed = await rw.git?.('commit', ['-m', 'add b.c'])
+    expect(committed?.stdout).toContain('add b.c')
+
+    const log = await rw.git?.('log', ['-n', '2', '--oneline'])
+    expect(log?.stdout).toContain('add b.c')
+    expect(log?.stdout).toContain('initial')
+
+    const switched = await rw.git?.('switch', ['-c', 'study-branch'])
+    expect(switched?.readOnly).toBe(false)
+    expect(await rw.branch?.()).toBe('study-branch')
+
+    // Path outside repo fails and does not leak absolute temp path.
+    try {
+      await rw.git?.('add', ['../outside.c'])
+      expect.unreachable('should have thrown')
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      expect(msg).not.toContain(repo)
+    }
+  })
 })

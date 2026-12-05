@@ -26,7 +26,13 @@ import { search, shortTermsNotice } from '../index/search.ts'
 import { getSource, listSources, loadSource } from '../registry.ts'
 import { type AppliedEdit, applySourceEdit, type EditChange } from '../source-edits.ts'
 import type { Changes, Source } from '../sources/index.ts'
-import { formatRef, parseRef, resolveBlock } from '../sources/index.ts'
+import {
+  formatRef,
+  GIT_READ_COMMANDS,
+  GIT_WRITE_COMMANDS,
+  parseRef,
+  resolveBlock,
+} from '../sources/index.ts'
 import {
   listStudyLog,
   MAX_BODY_LENGTH,
@@ -73,6 +79,8 @@ const DEFAULT_SEARCH_LIMIT = 8
 const MAX_SEARCH_LIMIT = 25
 const MAX_READ_LINES = 300
 const MAX_READ_BYTES = 24 * 1024
+const MAX_GIT_OUTPUT_LINES = 400
+const MAX_GIT_OUTPUT_BYTES = 24 * 1024
 const MAX_LIST_ENTRIES = 200
 const DEFAULT_CHANGES_LIMIT = 10
 const MAX_CHANGES_LIMIT = 50
@@ -1123,7 +1131,7 @@ function editMessage({ edit, action, replacements, range }: AppliedEdit): string
 
 const EDIT_RULES =
   'Only git and folder sources can be edited, and only when the sources tool lists them as ' +
-  "editable. Corvus never stages or commits: the edit shows as an uncommitted change. Edit the learner's files only when they ask you to."
+  "editable. The edit shows as an uncommitted change; stage or commit with the git tool only when the learner asks. Edit the learner's files only when they ask you to."
 
 const editFileTool = defineTool({
   name: 'edit_file',
@@ -1171,12 +1179,95 @@ const writeFileTool = defineTool({
   },
 })
 
+function capGitOutput(text: string): string {
+  if (text.length === 0) {
+    return '(no output)'
+  }
+  const lines = text.split('\n')
+  const kept: string[] = []
+  let bytes = 0
+  let truncatedByLines = false
+  let truncatedByBytes = false
+
+  for (const line of lines) {
+    if (kept.length >= MAX_GIT_OUTPUT_LINES) {
+      truncatedByLines = true
+      break
+    }
+    const lineBytes = Buffer.byteLength(line, 'utf8') + (kept.length > 0 ? 1 : 0)
+    if (bytes + lineBytes > MAX_GIT_OUTPUT_BYTES) {
+      if (kept.length === 0) {
+        kept.push(truncateUtf8(line, MAX_GIT_OUTPUT_BYTES))
+      }
+      truncatedByBytes = true
+      break
+    }
+    kept.push(line)
+    bytes += lineBytes
+  }
+
+  if (!truncatedByLines && !truncatedByBytes) {
+    return kept.join('\n')
+  }
+  const reason = truncatedByBytes
+    ? `${MAX_GIT_OUTPUT_BYTES / 1024} KB`
+    : `${MAX_GIT_OUTPUT_LINES} lines`
+  return `${kept.join('\n')}\n… (output truncated at ${reason}; narrow with -n, --stat, a path, or a commit range)`
+}
+
+const gitTool = defineTool({
+  name: 'git',
+  description:
+    'Run an allowlisted git command in a git source repository. ' +
+    `Read-only commands work on any git source: ${GIT_READ_COMMANDS.join(', ')}, plus read forms ` +
+    'of branch, tag, stash (list/show), and reflog (show). ' +
+    `Local write commands require an editable git source: ${GIT_WRITE_COMMANDS.join(', ')}, ` +
+    'plus write forms of branch, tag, and stash (push/pop/apply). ' +
+    'Remote commands (push, pull, fetch), interactive flags, and destructive flags (--hard, -f, -D) ' +
+    'are blocked. Only run write commands when the learner asks.',
+  input: {
+    source: z.string().min(1).describe('Git source id (see the sources tool).'),
+    command: z
+      .string()
+      .min(1)
+      .describe(
+        'Git subcommand (e.g. status, diff, log, show, blame, branch, add, commit, switch).',
+      ),
+    args: z
+      .array(z.string())
+      .optional()
+      .describe('Optional arguments passed directly to git (no shell expansion).'),
+  },
+  readOnly: false,
+  async run(ctx, args) {
+    const record = getSource(ctx.db, args.source)
+    if (record?.notebookId !== ctx.notebookId) {
+      throw new Error(
+        `Unknown source: ${args.source}. Use the sources tool to see registered sources.`,
+      )
+    }
+    if (record.kind !== 'git') {
+      throw new Error(`Source "${args.source}" is a ${record.kind} source (not a git repository).`)
+    }
+    const source = await ctx.loadSource(record.id)
+    if (typeof source.git !== 'function') {
+      throw new Error(`Source "${args.source}" does not support git commands.`)
+    }
+    const result = await source.git(args.command, args.args ?? [])
+    const combined = [result.stdout.trimEnd(), result.stderr.trimEnd()]
+      .filter((part) => part.length > 0)
+      .join('\n')
+    return capGitOutput(combined)
+  },
+})
+
 export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   sourcesTool,
   searchTool,
   readTool,
   listTool,
   recentChangesTool,
+  gitTool,
   saveQuizTool,
   saveFlashcardsTool,
   renderExplorerTool,

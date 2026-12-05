@@ -68,6 +68,30 @@ describe('describeToolCall', () => {
     })
   })
 
+  it('describes git tool calls with command, source, and trimmed args', () => {
+    const diff = describeToolCall(
+      'mcp__corvus__git',
+      { source: 'sysprog', command: 'diff', args: ['HEAD~1', '--stat'] },
+      ' a.c | 2 +-',
+      false,
+    )
+    expect(diff).toMatchObject({
+      kind: 'git',
+      verb: 'Ran git diff',
+      target: { kind: 'text', text: 'in sysprog' },
+      detail: 'HEAD~1 --stat',
+      showOutput: true,
+    })
+
+    const status = describeToolCall('git', { source: 'sysprog', command: 'status' }, '', false)
+    expect(status).toMatchObject({
+      kind: 'git',
+      verb: 'Ran git status',
+      target: { kind: 'text', text: 'in sysprog' },
+      detail: null,
+    })
+  })
+
   it('falls back to the name and parameters for tools Corvus does not know', () => {
     expect(describeToolCall('search_tool', { query: 'corvus' }, '{}', false)).toMatchObject({
       kind: 'other',
