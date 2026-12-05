@@ -1,0 +1,79 @@
+@layer features {
+  /* The files the agent edited in an answer, under it like the study log chips. */
+  .edited-files {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 8px 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .edited-file {
+    padding: 4px 4px 4px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    font-size: var(--text-md);
+    --line-diff-max-height: 50vh;
+  }
+
+  .edited-file-row {
+    display: flex;
+    align-items: center;
+    gap: 4px 8px;
+    min-height: 32px;
+  }
+
+  .edited-file[data-undone] .edited-file-row {
+    opacity: 0.6;
+  }
+
+  .edited-file-icon {
+    flex-shrink: 0;
+    color: var(--ink-3);
+  }
+
+  .edited-file-text {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .edited-file-verb {
+    color: var(--ink-2);
+  }
+
+  .edited-file-stats {
+    margin-left: 6px;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+
+  .edited-file-added {
+    color: var(--success);
+  }
+
+  .edited-file-removed {
+    color: var(--danger);
+  }
+
+  .edited-file .line-diff {
+    margin: 4px 4px 4px 0;
+  }
+
+  .edited-file-loading,
+  .edited-file-error {
+    margin: 4px 0;
+    font-size: var(--text-sm);
+  }
+
+  .edited-file-loading {
+    color: var(--ink-3);
+  }
+
+  .edited-file-error {
+    color: var(--danger);
+  }
+}

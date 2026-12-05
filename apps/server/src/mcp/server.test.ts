@@ -53,6 +53,7 @@ describe('mcp server (InMemoryTransport)', () => {
       const names = tools.map((t) => t.name).sort()
       expect(names).toEqual([
         'book_toc',
+        'edit_file',
         'list',
         'list_annotations',
         'list_study_log',
@@ -65,6 +66,7 @@ describe('mcp server (InMemoryTransport)', () => {
         'save_quiz',
         'search',
         'sources',
+        'write_file',
       ])
       expect(tools.find((t) => t.name === 'read')?.annotations?.readOnlyHint).toBe(true)
       expect(tools.find((t) => t.name === 'save_quiz')?.annotations?.readOnlyHint).toBe(false)
@@ -223,6 +225,7 @@ describe('mcp stdio end-to-end', () => {
       const { tools } = await client.listTools()
       expect(tools.map((t) => t.name).sort()).toEqual([
         'book_toc',
+        'edit_file',
         'list',
         'list_annotations',
         'list_study_log',
@@ -235,6 +238,7 @@ describe('mcp stdio end-to-end', () => {
         'save_quiz',
         'search',
         'sources',
+        'write_file',
       ])
 
       const searchResult = await client.callTool({

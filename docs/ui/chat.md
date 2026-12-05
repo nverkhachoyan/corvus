@@ -59,6 +59,24 @@ the change (`Logged`, `Updated`, `Resolved`, `Reopened`) and title, plus:
 The agent doesn't restate routine logs in prose. Asking it to "save this thread"
 writes a few deduplicated entries and summarizes them.
 
+### Edited files
+
+When the agent edits files (`edit_file`, `write_file`), the answer ends with a
+list labeled "Files the agent edited": one row per file, merging several edits
+to the same file, with a pen (or new-file) icon, `Edited` / `Created` /
+`Rewrote`, the file's ref chip (a single edit opens at its changed lines),
+`+added −removed`, and:
+
+- **Diff:** expands a line diff from before the first edit to after the last,
+  with two lines of context, capped at half the screen's height and
+  scrolling inside.
+- **Undo:** undoes the file's edits newest first; the row then reads `Undone`.
+  Undo is refused (shown under the row) when the file changed after the edit,
+  including by the learner.
+
+The tool list shows each call as `Edited <ref>` (or `Tried to edit` with the
+error when it was refused).
+
 ### Thinking
 
 Model reasoning renders inline where it occurred relative to paragraphs and

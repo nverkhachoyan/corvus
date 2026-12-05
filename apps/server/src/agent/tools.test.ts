@@ -1,9 +1,9 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { git, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { indexSource } from '../index/indexer.ts'
-import { addSource } from '../registry.ts'
+import { addSource, setSourceReadOnly } from '../registry.ts'
 import { openMemoryDb } from '../store/index.ts'
 import { studyLogWorkspace } from '../study-log.fixtures.ts'
 import { listStudyLog } from '../study-log.ts'
@@ -112,9 +112,9 @@ describe('agent tools', () => {
       expect(out).not.toContain('guide')
       expect(out).toContain("work = the learner's code and notes")
       expect(out).toContain('progress = workbenches/checkpoints')
-      expect(out).toContain('sysprog (git)')
+      expect(out).toContain('sysprog (git, editable)')
       expect(out).toContain('book/**=reference, progress/**=progress')
-      expect(out).toContain('notes (folder)')
+      expect(out).toContain('notes (folder, editable)')
       expect(out).not.toContain(folderDir)
       expect(out).not.toContain(gitDir)
     } finally {
@@ -385,5 +385,56 @@ describe('study log tools', () => {
       log([{ kind: 'insight', title: 'Something unsourced', refs: [] }]),
     ).rejects.toThrow(/needs at least one ref/)
     expect(listStudyLog(db, 'default')).toHaveLength(1)
+  })
+})
+
+describe('edit tools', () => {
+  it('edit_file replaces text in an editable source and reports the edit id and changed lines', async () => {
+    const { db, ctx, gitDir } = await setupWorkspace()
+    try {
+      const out = await getTool('edit_file').run(ctx, {
+        ref: 'sysprog:exercises/ch05/stat_demo.c',
+        old: '  return (int)sb->st_ino;',
+        new: '  return sb->st_ino != 0;',
+      })
+      expect(out).toMatch(
+        /^edit e[0-9a-f]{12}: edited sysprog:exercises\/ch05\/stat_demo\.c#L4 \(\+1 −1\)/,
+      )
+      expect(await readFile(join(gitDir, 'exercises/ch05/stat_demo.c'), 'utf8')).toContain(
+        'st_ino != 0',
+      )
+      const sources = await getTool('sources').run(ctx, {})
+      expect(sources).toContain('- sysprog (git, editable)')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('write_file creates files, and refuses ranges, books and read-only sources', async () => {
+    const { db, ctx, folderDir } = await setupWorkspace()
+    try {
+      const out = await getTool('write_file').run(ctx, {
+        ref: 'notes:plans/week4.md',
+        content: '# Week 4\n',
+      })
+      expect(out).toMatch(/^edit e[0-9a-f]{12}: created notes:plans\/week4\.md#L1 \(\+1 −0\)/)
+      expect(await readFile(join(folderDir, 'plans/week4.md'), 'utf8')).toBe('# Week 4\n')
+
+      await expect(
+        getTool('write_file').run(ctx, { ref: 'notes:readme.md#L1-2', content: 'x' }),
+      ).rejects.toThrow(/without #L/)
+      await expect(
+        getTool('write_file').run(ctx, { ref: 'notes:readme.md', content: 'x' }),
+      ).rejects.toThrow(/already exists/)
+
+      setSourceReadOnly(db, 'notes', true)
+      const fresh = createToolContext(db, 'default')
+      await expect(
+        getTool('write_file').run(fresh, { ref: 'notes:x.md', content: 'x' }),
+      ).rejects.toThrow(/turned off/)
+      expect(await getTool('sources').run(fresh, {})).toContain('read-only: editing turned off')
+    } finally {
+      db.close()
+    }
   })
 })

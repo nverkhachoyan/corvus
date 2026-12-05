@@ -4,7 +4,8 @@ import { FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { useReindexSource, useRemoveSource } from '../../api/sources.ts'
+import { Switch } from '@/components/ui/switch'
+import { useReindexSource, useRemoveSource, useUpdateSource } from '../../api/sources.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
 import { confirm } from '../../state/confirm.ts'
@@ -29,7 +30,20 @@ export function SourcesView() {
   const [formOpen, setFormOpen] = useState(false)
   const reindexMutation = useReindexSource()
   const removeMutation = useRemoveSource()
+  const updateMutation = useUpdateSource()
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null)
+
+  async function handleEditable(sourceId: string, editable: boolean): Promise<void> {
+    setNotice(null)
+    try {
+      await updateMutation.mutateAsync({ id: sourceId, body: { editable } })
+    } catch (err: unknown) {
+      setNotice({
+        kind: 'error',
+        text: err instanceof Error ? err.message : `Failed to update ${sourceId}`,
+      })
+    }
+  }
 
   async function handleReindex(sourceId: string): Promise<void> {
     setNotice(null)
@@ -126,6 +140,7 @@ export function SourcesView() {
                     <th scope="col">Index</th>
                     <th scope="col">Indexed</th>
                     <th scope="col">Watcher</th>
+                    <th scope="col">Agent edits</th>
                     <th scope="col" className="col-actions">
                       Actions
                     </th>
@@ -225,6 +240,36 @@ export function SourcesView() {
                                 aria-hidden="true"
                               />
                               <span>{source.watching ? 'Live' : 'Off'}</span>
+                            </span>
+                          )}
+                        </td>
+                        <td
+                          data-empty={
+                            source.kind === 'git' || source.kind === 'folder' ? undefined : 'true'
+                          }
+                        >
+                          {source.kind === 'git' || source.kind === 'folder' ? (
+                            <span className="edits-cell">
+                              <Switch
+                                checked={source.editable}
+                                disabled={
+                                  updateMutation.isPending &&
+                                  updateMutation.variables?.id === source.id
+                                }
+                                aria-label={`Let the agent edit files in ${source.id}`}
+                                onCheckedChange={(on) => void handleEditable(source.id, on)}
+                              />
+                              <span>
+                                <span className="cell-label">Agent edits </span>
+                                {source.editable ? 'On' : 'Off'}
+                              </span>
+                            </span>
+                          ) : (
+                            <span
+                              className="text-muted-foreground"
+                              title="Corvus keeps books and uploads; the agent never edits them"
+                            >
+                              —
                             </span>
                           )}
                         </td>

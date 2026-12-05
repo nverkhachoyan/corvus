@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { removeInside, writeInside } from './edits.ts'
 import { comparePaths, isBinaryFile, isEnoent, maxBytesFor, readSourceFile } from './files.ts'
 import {
   hasSkippedSegment,
@@ -17,6 +18,8 @@ export type FolderSourceOptions = {
    * reads its own `book.yaml` and `original/` copy, which their listing hides.
    */
   readOnlyListed?: boolean
+  /** Give it `writeFile` and `deleteFile`, for a folder source the agent may edit. */
+  writable?: boolean
 }
 
 export function createFolderSource(
@@ -38,7 +41,27 @@ export function createFolderSource(
     }
   }
 
+  const edits: Pick<Source, 'writeFile' | 'deleteFile'> = options.writable
+    ? {
+        async writeFile(relPath: string, text: string): Promise<void> {
+          assertWritable(relPath)
+          await writeInside(resolvedRoot, relPath, text, maxFileBytes)
+        },
+        async deleteFile(relPath: string): Promise<void> {
+          assertWritable(relPath)
+          await removeInside(resolvedRoot, relPath)
+        },
+      }
+    : {}
+
+  function assertWritable(relPath: string): void {
+    if (hasSkippedSegment(relPath) || !isIncluded(config, relPath)) {
+      throw new Error(`Not part of this source, so not editable: ${relPath}`)
+    }
+  }
+
   return {
+    ...edits,
     id,
     kind: 'folder',
     root: resolvedRoot,

@@ -8,9 +8,11 @@ the active notebook (the rail only browses them). The right panel is hidden.
 ## Table
 
 Columns: ID, kind, root path, git branch/HEAD, file and chunk counts, last
-indexed time, watcher status, and icon actions (**Browse**, **Re-index**,
-**Remove** with tooltips). Uploaded files show kind `uploaded`, `"Copy of
-<name>"` as path, and `—` for watcher.
+indexed time, watcher status, **Agent edits** (a switch, on by default, for
+git and folder sources: whether the agent may edit their files), and icon
+actions (**Browse**, **Re-index**, **Remove** with tooltips). Uploaded files
+show kind `uploaded`, `"Copy of <name>"` as path, and `—` for watcher and
+agent edits; books show `—` for agent edits too.
 
 Below 820px, each source renders as a card with labeled 40px action buttons,
 omitting irrelevant fields; the top bar serves as the page heading.

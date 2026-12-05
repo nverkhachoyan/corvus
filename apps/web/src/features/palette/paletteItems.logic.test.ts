@@ -60,6 +60,7 @@ const SOURCE: SourceDto = {
   file: null,
   book: null,
   watching: true,
+  editable: true,
 }
 
 describe('matchesPaletteQuery', () => {

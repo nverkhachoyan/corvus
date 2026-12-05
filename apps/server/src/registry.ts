@@ -120,10 +120,12 @@ function openSource(
   rootPath: string,
   config: SourceConfig,
 ): Promise<Source> {
-  if (kind === 'git') return createGitSource(id, rootPath, config)
+  // Git and folder sources are editable by the agent unless their config says readOnly.
+  const writable = config.readOnly !== true
+  if (kind === 'git') return createGitSource(id, rootPath, config, { writable })
   if (kind === 'file') return Promise.resolve(createFileSource(id, rootPath, config))
   if (kind === 'book') return Promise.resolve(createBookSource(id, rootPath, config))
-  return Promise.resolve(createFolderSource(id, rootPath, config))
+  return Promise.resolve(createFolderSource(id, rootPath, config, { writable }))
 }
 
 function toRecord(row: Record<string, unknown>): SourceRecord {
@@ -175,7 +177,25 @@ function parseConfig(json: string): SourceConfig {
       return { glob, role: knownRole }
     })
   }
+  if ('readOnly' in value) {
+    if (typeof value.readOnly !== 'boolean') throw new Error('readOnly must be a boolean')
+    if (value.readOnly) config.readOnly = true
+  }
   return config
+}
+
+/** Turns the agent's edits to a git or folder source on or off. */
+export function setSourceReadOnly(db: DatabaseSync, id: string, readOnly: boolean): SourceRecord {
+  const record = getSource(db, id)
+  if (!record) throw new Error(`Unknown source: ${id}`)
+  if (record.kind !== 'git' && record.kind !== 'folder') {
+    throw new Error(`Only git and folder sources can be edited: ${id} is a ${record.kind} source`)
+  }
+  const config: SourceConfig = { ...record.config }
+  if (readOnly) config.readOnly = true
+  else delete config.readOnly
+  db.prepare('UPDATE sources SET config_json = ? WHERE id = ?').run(JSON.stringify(config), id)
+  return { ...record, config }
 }
 
 function stringArray(value: unknown, name: string): string[] {

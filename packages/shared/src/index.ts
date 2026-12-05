@@ -206,7 +206,30 @@ export type SourceDto = {
   /** A `book` source's title and chapters, from its `book.yaml`. */
   book: { title: string; chapters: { id: string; title: string }[] } | null
   watching: boolean
+  /**
+   * Whether the agent may edit its files: git and folder sources are editable unless turned
+   * off; books and uploads never are.
+   */
+  editable: boolean
 }
+
+export type UpdateSourceRequest = { editable: boolean }
+
+/** An edit the agent made to a file in a git or folder source; undone ones stay listed. */
+export type SourceEditDto = {
+  id: string
+  sourceId: string
+  path: string
+  /** Whether the edit created the file. */
+  created: boolean
+  added: number
+  removed: number
+  createdAt: string
+  undoneAt: string | null
+}
+
+/** An edit with the file's text before (null when it created the file) and after. */
+export type SourceEditDetailDto = SourceEditDto & { before: string | null; after: string }
 
 export type BookSectionDto = {
   /** The section's file in the book, e.g. `ch06/01-disks-and-disk-partitions.md`. */

@@ -1,7 +1,19 @@
-import type { AddSourceRequest, UploadSourceRequest, WebsiteSourceRequest } from '@corvus/shared'
+import type {
+  AddSourceRequest,
+  UpdateSourceRequest,
+  UploadSourceRequest,
+  WebsiteSourceRequest,
+} from '@corvus/shared'
 import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
-import { addSource, importWebsite, reindexSource, removeSource, uploadSource } from './client.ts'
+import {
+  addSource,
+  importWebsite,
+  reindexSource,
+  removeSource,
+  updateSource,
+  uploadSource,
+} from './client.ts'
 import { queryKeys } from './keys.ts'
 
 /** A source came or went: the status, and the notebook home's overview and rows (M20). */
@@ -62,6 +74,17 @@ export function useRemoveSource() {
     mutationFn: (id: string) => removeSource(id),
     onSuccess: () => {
       invalidateSourceViews(queryClient)
+    },
+  })
+}
+
+/** Turns the agent's edits to a git or folder source on or off. */
+export function useUpdateSource() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateSourceRequest }) => updateSource(id, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.statuses })
     },
   })
 }
