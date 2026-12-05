@@ -1,21 +1,34 @@
 const TITLE_MAX = 60
 
 const PASSAGE = /^About `[^`\n]+` \(([^\n]*)\):(?:\n> [^\n]*)?$/
+const TAG_HEADER = /^Tagged `(#[^`\n]+)`:$/
+const TOOL_HEADER = /^Using tool `[^`\n]+` \([^\n]*\):$/
 
 /**
- * A message with passages from the Reader opens with one paragraph per passage, `About \`ref\`
- * (Disks · p. 249 · ¶ b1a2b3):` and maybe a quoted line. The title is the first passage's
- * section, then the question after them (`Disks: Why sectors?`), so chats on different passages
- * that ask the same thing still tell apart.
+ * A message with attached passages, files, tags, or tools opens with one header paragraph per
+ * item. The title uses the first passage/file/tag label plus the question after them
+ * (`Disks: Why sectors?`), skipping tool headers so chats on different items still tell apart.
  */
 function withoutPassages(text: string): string {
   const parts = text.trim().split(/\n\s*\n/)
   let section: string | null = null
   let i = 0
   for (; i < parts.length; i++) {
-    const passage = PASSAGE.exec(parts[i]?.trim() ?? '')
-    if (!passage) break
-    section ??= (passage[1] ?? '').split(' · ')[0]?.trim() || null
+    const part = parts[i]?.trim() ?? ''
+    const passage = PASSAGE.exec(part)
+    if (passage) {
+      section ??= (passage[1] ?? '').split(' · ')[0]?.trim() || null
+      continue
+    }
+    const tag = TAG_HEADER.exec(part)
+    if (tag) {
+      section ??= tag[1] ?? null
+      continue
+    }
+    if (TOOL_HEADER.test(part)) {
+      continue
+    }
+    break
   }
   if (i === 0) return text
   const question = parts.slice(i).join('\n\n').trim()
