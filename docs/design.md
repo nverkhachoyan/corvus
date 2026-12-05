@@ -97,6 +97,7 @@ interface Source {
   changesSince?(opts: { sinceSha?: string; limit?: number }): Promise<Changes>
   latestAdditions?(path: string): Promise<string[]>
   branch?(): Promise<string | null>
+  git?(command: string, args?: readonly string[]): Promise<GitCommandResult>
   // Only on a git or folder source the agent may edit:
   writeFile?(path: string, text: string): Promise<void>
   deleteFile?(path: string): Promise<void>
@@ -190,8 +191,18 @@ lines added and removed):
 - `GET /api/threads/:id/source-edits` lists a thread's edits (no texts);
   `GET /api/source-edits/:id` adds the texts before and after for the diff.
 
-Corvus never stages or commits: edits show as uncommitted changes, and the
-watcher re-indexes them. The agent can't run code or commands.
+Edits show as uncommitted changes and the watcher re-indexes them. On git
+sources, the `git` tool (`sources/git-commands.ts` + `sources/git.ts`) runs
+allowlisted local git commands via `execFile`: read-only commands (`status`,
+`diff`, `log`, `show`, `blame`, `rev-parse`, `merge-base`, `ls-files`,
+`shortlog`, plus read forms of `branch`, `tag`, `stash`, `reflog`) work on any
+git source, while local write commands (`add`, `restore`, `commit`, `switch`,
+`checkout`, `reset` without `--hard`, `mv`, `rm`, `cherry-pick`, `revert`,
+`merge`, plus write forms of `branch`, `tag`, `stash`) require an editable git
+source. Remote/network commands (`push`, `pull`, `fetch`, `remote`, …),
+interactive flags, and destructive flags (`--hard`, `-f`, `-D`, `--output`,
+`--no-index`) are blocked. The agent still can't run arbitrary code or shell
+commands.
 
 ### Path safety, filtering, and roles
 
@@ -363,9 +374,9 @@ interface ChatProvider {
 
 ### Tools (`agent/tools.ts`)
 
-Defined once and served over stdio by `corvus mcp`. `edit_file` and
-`write_file` write to editable sources ([Agent edits](#agent-edits)); save,
-pin and log tools write only to Corvus's SQLite database; the rest are
+Defined once and served over stdio by `corvus mcp`. `edit_file`, `write_file`,
+and write forms of `git` act on editable sources ([Agent edits](#agent-edits));
+save, pin and log tools write only to Corvus's SQLite database; the rest are
 read-only. The harnesses' own edit and shell tools stay disabled.
 
 | Tool                                                | Purpose                                                          |
@@ -375,6 +386,7 @@ read-only. The harnesses' own edit and shell tools stay disabled.
 | `read(ref)`                                         | Live file content, line-numbered and size-capped                 |
 | `list(ref)`                                         | Directory entries                                                |
 | `recent_changes(source?, since?)`                   | Recent git commits (subjects + file stats) and uncommitted files |
+| `git(source, command, args?)`                       | Run allowlisted local git commands (writes need editable source) |
 | `save_quiz`, `save_flashcards`                      | Validate citations and store a quiz or flashcard deck            |
 | `render_explorer`                                   | Validate, store, and await render confirmation for an explorer   |
 | `pin_aside`                                         | Pin a note (and optional explorer) onto a book block             |

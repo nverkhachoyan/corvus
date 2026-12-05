@@ -5,18 +5,30 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { removeInside, writeInside } from './edits.ts'
 import { comparePaths, isBinaryFile, isEnoent, maxBytesFor, readSourceFile } from './files.ts'
+import { validateGitCommand } from './git-commands.ts'
 import { hasSkippedSegment, isIncluded, notListedError, resolveInside } from './paths.ts'
-import type { Changes, Commit, Entry, LineRange, Source, SourceConfig } from './types.ts'
+import type {
+  Changes,
+  Commit,
+  Entry,
+  GitCommandResult,
+  LineRange,
+  Source,
+  SourceConfig,
+} from './types.ts'
 
 const execFileAsync = promisify(execFile)
 
 const GIT_MAX_BUFFER = 16 * 1024 * 1024
+const GIT_COMMAND_TIMEOUT_MS = 15_000
 const DEFAULT_COMMIT_LIMIT = 20
 const RECORD_SEPARATOR = '\x1e'
 
 type ExecFileError = Error & {
   code?: number | string
+  stdout?: string
   stderr?: string
+  killed?: boolean
 }
 
 function isExecFileError(err: unknown): err is ExecFileError {
@@ -343,6 +355,64 @@ export async function createGitSource(
         return trimmed
       } catch {
         return null
+      }
+    },
+
+    async git(command: string, args: readonly string[] = []): Promise<GitCommandResult> {
+      const validated = validateGitCommand(command, args)
+      if (!validated.readOnly && !options.writable) {
+        throw new Error(
+          `Cannot run "git ${validated.command}" on "${id}": editing is turned off for this source (read-only).`,
+        )
+      }
+
+      const sanitize = (text: string): string => {
+        let out = text.split(realRoot).join('.')
+        if (root !== realRoot) {
+          out = out.split(root).join('.')
+        }
+        return out
+      }
+
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        GIT_TERMINAL_PROMPT: '0',
+        GIT_EDITOR: 'true',
+        GIT_PAGER: 'cat',
+        ...(validated.readOnly ? { GIT_OPTIONAL_LOCKS: '0' } : {}),
+      }
+
+      try {
+        const { stdout, stderr } = await execFileAsync(
+          'git',
+          ['--no-pager', validated.command, ...validated.args],
+          {
+            cwd: realRoot,
+            env,
+            maxBuffer: GIT_MAX_BUFFER,
+            timeout: GIT_COMMAND_TIMEOUT_MS,
+            encoding: 'utf8',
+          },
+        )
+        if (!validated.readOnly) {
+          listed.clear()
+        }
+        return {
+          stdout: sanitize(stdout),
+          stderr: sanitize(stderr),
+          readOnly: validated.readOnly,
+        }
+      } catch (err) {
+        if (isExecFileError(err)) {
+          if (err.killed) {
+            throw new Error(
+              `git ${validated.command} timed out after ${GIT_COMMAND_TIMEOUT_MS / 1000}s.`,
+            )
+          }
+          const detail = [err.stderr?.trim(), err.stdout?.trim()].filter(Boolean).join('\n')
+          throw new Error(sanitize(detail || err.message))
+        }
+        throw err
       }
     },
 

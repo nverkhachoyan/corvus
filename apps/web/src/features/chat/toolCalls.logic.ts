@@ -8,6 +8,7 @@ export type ToolKind =
   | 'list'
   | 'sources'
   | 'changes'
+  | 'git'
   | 'contents'
   | 'marks'
   | 'explorer'
@@ -120,6 +121,27 @@ export function describeToolCall(
         target: source ? { kind: 'text', text: `in ${source}` } : null,
       }
     }
+    case 'git': {
+      const command = str(args, 'command')
+      const source = str(args, 'source')
+      const rawArgs = Array.isArray(args.args)
+        ? args.args.filter((a): a is string => typeof a === 'string' && a.length > 0)
+        : []
+      const argSummary = rawArgs.join(' ')
+      const detail =
+        argSummary.length === 0
+          ? null
+          : argSummary.length > 48
+            ? `${argSummary.slice(0, 47)}…`
+            : argSummary
+      return {
+        ...base,
+        kind: 'git',
+        verb: command ? `Ran git ${command}` : 'Ran git',
+        target: source ? { kind: 'text', text: `in ${source}` } : null,
+        detail,
+      }
+    }
     case 'book_toc': {
       const chapter = str(args, 'chapter')
       return {
@@ -212,6 +234,7 @@ const SUMMARY_VERBS: Partial<Record<ToolKind, [string, string]>> = {
   list: ['listed', 'listed'],
   sources: ['checked sources', 'checked sources'],
   changes: ['checked changes', 'checked changes'],
+  git: ['ran git', 'ran git'],
   contents: ['opened contents', 'opened contents'],
   marks: ['looked up marks', 'looked up marks'],
   explorer: ['built an explorer', 'built explorers'],
@@ -222,7 +245,7 @@ const SUMMARY_VERBS: Partial<Record<ToolKind, [string, string]>> = {
 }
 
 /** Kinds that read best with a count: `read 5`, `searched 2`. */
-const COUNTED: ReadonlySet<ToolKind> = new Set(['read', 'search', 'list', 'edit'])
+const COUNTED: ReadonlySet<ToolKind> = new Set(['read', 'search', 'list', 'edit', 'git'])
 
 /**
  * The collapsed line under an answer: `Searched 2 · read 5 · saved a quiz`, in the order the

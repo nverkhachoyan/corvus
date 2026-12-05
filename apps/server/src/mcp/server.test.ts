@@ -54,6 +54,7 @@ describe('mcp server (InMemoryTransport)', () => {
       expect(names).toEqual([
         'book_toc',
         'edit_file',
+        'git',
         'list',
         'list_annotations',
         'list_study_log',
@@ -70,6 +71,7 @@ describe('mcp server (InMemoryTransport)', () => {
       ])
       expect(tools.find((t) => t.name === 'read')?.annotations?.readOnlyHint).toBe(true)
       expect(tools.find((t) => t.name === 'save_quiz')?.annotations?.readOnlyHint).toBe(false)
+      expect(tools.find((t) => t.name === 'git')?.annotations?.readOnlyHint).toBe(false)
 
       for (const tool of tools) {
         expect(tool.description).toBeTruthy()
@@ -226,6 +228,7 @@ describe('mcp stdio end-to-end', () => {
       expect(tools.map((t) => t.name).sort()).toEqual([
         'book_toc',
         'edit_file',
+        'git',
         'list',
         'list_annotations',
         'list_study_log',

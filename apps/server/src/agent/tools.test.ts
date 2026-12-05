@@ -438,3 +438,90 @@ describe('edit tools', () => {
     }
   })
 })
+
+describe('git tool', () => {
+  it('runs read and write git commands on an editable git source, and rejects non-git and read-only writes', async () => {
+    const { db, ctx, gitDir } = await setupWorkspace()
+    try {
+      await git(gitDir, 'config', 'user.name', 'Test User')
+      await git(gitDir, 'config', 'user.email', 'test@example.com')
+
+      const status = await getTool('git').run(ctx, {
+        source: 'sysprog',
+        command: 'status',
+        args: ['--short'],
+      })
+      expect(status).toContain('?? exercises/ch05/wip.c')
+
+      await getTool('git').run(ctx, {
+        source: 'sysprog',
+        command: 'add',
+        args: ['exercises/ch05/wip.c'],
+      })
+      const commitOut = await getTool('git').run(ctx, {
+        source: 'sysprog',
+        command: 'commit',
+        args: ['-m', 'add wip'],
+      })
+      expect(commitOut).toContain('add wip')
+
+      const showOut = await getTool('git').run(ctx, {
+        source: 'sysprog',
+        command: 'show',
+        args: ['--stat', 'HEAD'],
+      })
+      expect(showOut).toContain('exercises/ch05/wip.c')
+
+      // Folder and unknown sources are rejected.
+      await expect(getTool('git').run(ctx, { source: 'notes', command: 'status' })).rejects.toThrow(
+        /not a git repository/i,
+      )
+      await expect(
+        getTool('git').run(ctx, { source: 'missing', command: 'status' }),
+      ).rejects.toThrow(/Unknown source: missing/)
+
+      // Disallowed commands are rejected.
+      await expect(getTool('git').run(ctx, { source: 'sysprog', command: 'push' })).rejects.toThrow(
+        /not allowed/i,
+      )
+
+      // Read-only git source allows reads but blocks writes.
+      setSourceReadOnly(db, 'sysprog', true)
+      const roCtx = createToolContext(db, 'default')
+      expect(
+        await getTool('git').run(roCtx, {
+          source: 'sysprog',
+          command: 'log',
+          args: ['-n', '1', '--oneline'],
+        }),
+      ).toContain('add wip')
+      await expect(
+        getTool('git').run(roCtx, {
+          source: 'sysprog',
+          command: 'branch',
+          args: ['blocked-branch'],
+        }),
+      ).rejects.toThrow(/read-only/i)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('truncates long git output with a narrowing hint', async () => {
+    const { db, ctx, gitDir } = await setupWorkspace()
+    try {
+      const big = Array.from({ length: 500 }, (_, i) => `line ${i + 1}`).join('\n')
+      await writeFile(join(gitDir, 'exercises', 'ch05', 'stat_demo.c'), `${big}\n`)
+
+      const out = await getTool('git').run(ctx, {
+        source: 'sysprog',
+        command: 'diff',
+        args: ['exercises/ch05/stat_demo.c'],
+      })
+      expect(out).toContain('output truncated at 400 lines')
+      expect(out).toContain('--stat')
+    } finally {
+      db.close()
+    }
+  })
+})

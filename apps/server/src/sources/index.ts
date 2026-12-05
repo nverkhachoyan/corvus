@@ -29,12 +29,21 @@ export {
 } from './books.ts'
 export { createFolderSource } from './folder.ts'
 export { createGitSource } from './git.ts'
+export {
+  GIT_ALLOWED_COMMANDS,
+  GIT_MIXED_COMMANDS,
+  GIT_READ_COMMANDS,
+  GIT_WRITE_COMMANDS,
+  type GitCommand,
+  validateGitCommand,
+} from './git-commands.ts'
 export { resolveInside, roleFor } from './paths.ts'
 export { blockRange, formatRef, isRefablePath, parseRef, resolveBlock } from './refs.ts'
 export type {
   Changes,
   Commit,
   Entry,
+  GitCommandResult,
   LineRange,
   Ref,
   Role,

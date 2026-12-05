@@ -26,10 +26,11 @@ Corvus runs locally on your machine and can be accessed over SSH or Tailscale.
 ## Principles
 
 1. **Sources stay yours.** Corvus writes inside a repo or folder only when
-   the agent edits a file you asked it to change. Each edit can be undone,
-   Corvus never commits, and editing can be turned off per source. Uploaded
-   files, extracted books, annotations, asides, explorers, and generated
-   artifacts live under Corvus's own data directory.
+   the agent edits a file or runs a local git command you asked for. Each file
+   edit can be undone, remote/destructive git operations are blocked, and
+   editing can be turned off per source. Uploaded files, extracted books,
+   annotations, asides, explorers, and generated artifacts live under Corvus's
+   own data directory.
 2. **Exact citations.** Answers, explorers, quizzes, and flashcards cite
    `source:path#Lstart-end` or `source:path#b<id>`. Missing information should be
    stated explicitly rather than fabricated.
@@ -45,8 +46,9 @@ Corvus runs locally on your machine and can be accessed over SSH or Tailscale.
 ## Non-goals
 
 - User accounts, authentication, or multi-user hosting.
-- Being a code editor or coding agent: the agent edits files on request, but
-  doesn't run code, commit, or manage branches.
+- Being a code editor or coding agent: the agent edits files and runs
+  allowlisted local git commands on request, but doesn't run arbitrary code or
+  shell commands.
 - Cloning, pulling, or webhooks for remote git repositories.
 - OCR for scanned image-only PDFs (born-digital PDFs first).
 - Embeddings or vector search unless lexical FTS5 and agent tools prove
