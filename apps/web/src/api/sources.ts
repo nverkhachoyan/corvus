@@ -21,6 +21,7 @@ export function invalidateSourceViews(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: queryKeys.statuses })
   void queryClient.invalidateQueries({ queryKey: queryKeys.overviews })
   void queryClient.invalidateQueries({ queryKey: queryKeys.homes })
+  void queryClient.invalidateQueries({ queryKey: queryKeys.notebookFileLists })
 }
 
 export function useAddSource() {

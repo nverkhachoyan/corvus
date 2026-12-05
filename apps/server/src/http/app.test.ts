@@ -1728,3 +1728,71 @@ describe('GET /api/files and ignore rules', () => {
     expect(ok.status).toBe(200)
   })
 })
+
+describe('GET /api/notebooks/:notebookId/files', () => {
+  it('lists files and book sections across a notebook and filters by query', async () => {
+    const db = openMemoryDb()
+    const folder = await tempDir('corvus-test-nb-files-')
+    const booksDir = await tempDir('corvus-test-nb-books-')
+    await mkdir(join(folder, 'ch6'), { recursive: true })
+    await writeFile(join(folder, 'ch6', 'load_buf.c'), 'int load_buf(void) { return 0; }\n')
+    await writeFile(join(folder, 'README.md'), '# Notes\n')
+    await addSource(db, { notebookId: 'default', id: 'sysprog', kind: 'folder', rootPath: folder })
+
+    const text =
+      '<!-- source: tlpi.pdf pdf-page: 113 book-page: 113 -->\n' +
+      '# Chapter 6: Processes\n\nIntro.\n\n' +
+      '<!-- source: tlpi.pdf pdf-page: 115 book-page: 115 -->\n' +
+      '## Memory Layout of a Process\n\nText segment.\n'
+    const built = buildBook({
+      chapter: '06',
+      transcription: {
+        chapterFile: '06-processes.md',
+        text,
+        bytes: Buffer.from(text),
+        figures: [],
+      },
+      title: 'TLPI',
+      author: 'Kerrisk',
+      origin: { kind: 'transcription', folder: null },
+    })
+    expect(built.errors).toEqual([])
+    const bookRoot = await writeBook(booksDir, 'tlpi', built.files)
+    await addSource(db, { notebookId: 'default', id: 'tlpi', kind: 'book', rootPath: bookRoot })
+
+    const app = createApp({ db, providers: [], watchers: new Map(), startWatcher: async () => {} })
+
+    const allRes = await app.request('/api/notebooks/default/files')
+    expect(allRes.status).toBe(200)
+    const all = (await allRes.json()) as {
+      ref: string
+      sourceKind: string
+      title: string | null
+      detail: string | null
+    }[]
+    expect(all).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          ref: 'sysprog:ch6/load_buf.c',
+          sourceKind: 'folder',
+          title: null,
+        }),
+        expect.objectContaining({ ref: 'sysprog:README.md', sourceKind: 'folder', title: null }),
+        expect.objectContaining({
+          ref: 'tlpi:ch06/01-memory-layout-of-a-process.md',
+          sourceKind: 'book',
+          title: 'Memory Layout of a Process',
+          detail: 'Ch. 6 · p. 115',
+        }),
+      ]),
+    )
+
+    const filteredRes = await app.request('/api/notebooks/default/files?q=layout')
+    expect(filteredRes.status).toBe(200)
+    const filtered = (await filteredRes.json()) as { ref: string }[]
+    expect(filtered.map((f) => f.ref)).toEqual(['tlpi:ch06/01-memory-layout-of-a-process.md'])
+
+    expect((await app.request('/api/notebooks/missing/files')).status).toBe(404)
+    expect((await app.request('/api/notebooks/default/files?limit=0')).status).toBe(400)
+  })
+})

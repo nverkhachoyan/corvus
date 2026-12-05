@@ -25,6 +25,7 @@ import type {
   ListEntryDto,
   MessageDto,
   NotebookDto,
+  NotebookFileDto,
   ProvenanceDto,
   ProviderDto,
   ReadingProgressDto,
@@ -143,7 +144,7 @@ import {
   renderBookPage,
 } from '../sources/books.ts'
 import { isEnoent } from '../sources/files.ts'
-import { parseRef, resolveBlock } from '../sources/refs.ts'
+import { isRefablePath, parseRef, resolveBlock } from '../sources/refs.ts'
 import type { Ref, Source, SourceConfig } from '../sources/types.ts'
 import { checkUpload, removeUpload, writeUpload } from '../sources/uploads.ts'
 import type { Watcher } from '../watch/index.ts'
@@ -1452,6 +1453,92 @@ export function createApp(deps: AppDependencies): Hono {
       entries: [...sortedDirs, ...fileList],
     }
     return c.json(listDto)
+  })
+
+  // 5b. GET /api/notebooks/:notebookId/files?q=&limit=
+  app.get('/api/notebooks/:notebookId/files', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+
+    const q = (c.req.query('q') ?? '').trim().toLowerCase()
+    const limitParam = c.req.query('limit')
+    let limit = 1000
+    if (limitParam !== undefined) {
+      const parsed = Number(limitParam)
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        return c.json({ error: 'Limit must be a positive integer' }, 400)
+      }
+      limit = Math.min(parsed, 2000)
+    }
+
+    const records = listSources(deps.db, notebook.id)
+    const perSource = await Promise.all(
+      records.map(async (record): Promise<NotebookFileDto[]> => {
+        let source: Source
+        try {
+          source = await loadSource(deps.db, record.id)
+        } catch {
+          return []
+        }
+
+        if (record.kind === 'book') {
+          try {
+            const book = await readBook(source)
+            const items: NotebookFileDto[] = []
+            for (const ch of book.chapters) {
+              const chNum = /^ch0*(\d+)$/.exec(ch.id)?.[1]
+              const chLabel = chNum ? `Ch. ${chNum}` : ch.title
+              for (const sec of ch.sections) {
+                if (!isRefablePath(sec.file)) continue
+                const detail = sec.pages ? `${chLabel} · p. ${sec.pages}` : chLabel
+                items.push({
+                  ref: `${record.id}:${sec.file}`,
+                  sourceId: record.id,
+                  sourceKind: 'book',
+                  path: sec.file,
+                  title: sec.title,
+                  detail,
+                })
+              }
+            }
+            return items
+          } catch {
+            // Fall through to plain listing if book metadata is unreadable.
+          }
+        }
+
+        try {
+          const entries = await source.list()
+          const items: NotebookFileDto[] = []
+          for (const entry of entries) {
+            if (!isRefablePath(entry.path)) continue
+            items.push({
+              ref: `${record.id}:${entry.path}`,
+              sourceId: record.id,
+              sourceKind: record.kind,
+              path: entry.path,
+              title: null,
+              detail: null,
+            })
+          }
+          return items
+        } catch {
+          return []
+        }
+      }),
+    )
+
+    const all = perSource.flat()
+    const filtered =
+      q.length === 0
+        ? all
+        : all.filter(
+            (item) =>
+              item.ref.toLowerCase().includes(q) ||
+              (item.title?.toLowerCase().includes(q) ?? false) ||
+              (item.detail?.toLowerCase().includes(q) ?? false),
+          )
+    return c.json(filtered.slice(0, limit))
   })
 
   // 6. GET /api/search?q=&role=&source=&limit=

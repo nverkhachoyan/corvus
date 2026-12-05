@@ -856,3 +856,16 @@ export type ArtifactDto = Omit<ArtifactSummaryDto, 'kind'> &
 
 /** A quiz attempt or a full pass through a deck; see `AttemptDto.answers`. */
 export type SubmitAttemptRequest = { answers: (number | null)[] }
+
+/** One taggable file or book section in a notebook (for `@` mentions in the chat composer). */
+export type NotebookFileDto = {
+  /** Full Corvus ref: `source:path` (e.g. `sysprog:ch6/load_buf.c`). */
+  ref: string
+  sourceId: string
+  sourceKind: SourceDto['kind']
+  path: string
+  /** Section title for book sections, null for regular files. */
+  title: string | null
+  /** Short location hint for book sections (e.g. `Ch. 6 · p. 281`), null otherwise. */
+  detail: string | null
+}

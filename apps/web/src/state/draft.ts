@@ -4,14 +4,18 @@ import { useCompanionStore } from './companion.ts'
 import { useLayoutStore } from './layout.ts'
 import { getRoute, navigate } from './route.ts'
 
-/** A passage handed to the chat with a question (M16): shown as a chip above the composer. */
+export type ChatContextKind = 'passage' | 'file' | 'section' | 'source' | 'tag' | 'tool'
+
+/** A passage, file, source, annotation tag, or tool attached to the next question as a chip. */
 export type ChatContext = {
-  /** The block or lines, e.g. `book:ch06/01-disks.md#b5d20aa`. */
+  /** The block, file, source root, tag (`#confused`), or tool name (`render_explorer`). */
   ref: string
-  /** What the chip says: `Disks · p. 248 · ¶ b5d20aa`. */
+  /** What the chip says: `Disks · p. 248 · ¶ b5d20aa`, `load_buf.c`, `#confused`, `Explorer`. */
   label: string
   /** Words selected in it, if any. */
   quote: string | null
+  /** Present for non-passage chips so composer and user bubbles can style and serialize them. */
+  kind?: ChatContextKind
 }
 
 export type ChatDraft = { id: number; text: string; send: boolean; context: ChatContext[] }

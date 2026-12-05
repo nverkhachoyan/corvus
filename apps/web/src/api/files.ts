@@ -2,7 +2,8 @@ import type { FileDto } from '@corvus/shared'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import { refBase } from '../lib/refs.ts'
-import { getFile, listDirectory } from './client.ts'
+import { useNotebookId } from '../state/route.ts'
+import { getFile, listDirectory, listNotebookFiles } from './client.ts'
 import { queryKeys } from './keys.ts'
 
 const FILE_STALE_MS = 10_000
@@ -82,5 +83,16 @@ export function useDirectory(ref: string | null, version?: string) {
     queryFn: ({ signal }) => listDirectory(ref ?? '', signal),
     enabled: ref !== null,
     staleTime: FILE_STALE_MS,
+  })
+}
+
+/** Lists all taggable files and book sections across a notebook's sources (for `@` mentions). */
+export function useNotebookFiles(enabled: boolean) {
+  const notebookId = useNotebookId()
+  return useQuery({
+    queryKey: queryKeys.notebookFiles(notebookId),
+    queryFn: ({ signal }) => listNotebookFiles(notebookId, signal),
+    enabled: enabled && notebookId !== '',
+    staleTime: 30_000,
   })
 }

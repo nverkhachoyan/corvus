@@ -23,6 +23,7 @@ import type {
   ListDto,
   MessageDto,
   NotebookDto,
+  NotebookFileDto,
   NotebookHomeDto,
   NotebookOverviewDto,
   ProviderDto,
@@ -454,6 +455,8 @@ export type FakeApiOptions = {
   messagesByThread?: Record<string, MessageDto[]>
   artifacts?: ArtifactDto[]
   files?: Record<string, FileDto>
+  /** Files returned by `GET /api/notebooks/:id/files`; derived from `files` and `books` when omitted. */
+  notebookFiles?: NotebookFileDto[]
   books?: Record<string, BookDto>
   /** Asides by book id; the fake ignores `?chapter=`. */
   asides?: Record<string, AsideDto[]>
@@ -1199,6 +1202,59 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       const idx = state.sources.findIndex((s) => s.id === id)
       if (idx >= 0) state.sources.splice(idx, 1)
       return new Response(null, { status: 204 })
+    }
+
+    if (method === 'GET' && pathname === '/api/files' && nestedNotebook !== null) {
+      const q = (searchParams.get('q') ?? '').trim().toLowerCase()
+      let items: NotebookFileDto[]
+      if (options.notebookFiles !== undefined) {
+        items = [...options.notebookFiles]
+      } else {
+        items = []
+        const seen = new Set<string>()
+        for (const [bookId, book] of books) {
+          for (const ch of book.chapters) {
+            const chNum = /^ch0*(\d+)$/.exec(ch.id)?.[1]
+            const chLabel = chNum ? `Ch. ${chNum}` : ch.title
+            for (const sec of ch.sections) {
+              const ref = `${bookId}:${sec.file}`
+              seen.add(ref)
+              items.push({
+                ref,
+                sourceId: bookId,
+                sourceKind: 'book',
+                path: sec.file,
+                title: sec.title,
+                detail: sec.pages ? `${chLabel} · p. ${sec.pages}` : chLabel,
+              })
+            }
+          }
+        }
+        for (const file of state.files.values()) {
+          const ref = `${file.sourceId}:${file.path}`
+          if (seen.has(ref)) continue
+          seen.add(ref)
+          const src = state.sources.find((s) => s.id === file.sourceId)
+          items.push({
+            ref,
+            sourceId: file.sourceId,
+            sourceKind: src?.kind ?? 'git',
+            path: file.path,
+            title: null,
+            detail: null,
+          })
+        }
+      }
+      const filtered =
+        q.length === 0
+          ? items
+          : items.filter(
+              (item) =>
+                item.ref.toLowerCase().includes(q) ||
+                (item.title?.toLowerCase().includes(q) ?? false) ||
+                (item.detail?.toLowerCase().includes(q) ?? false),
+            )
+      return jsonResponse(filtered)
     }
 
     if (method === 'GET' && pathname === '/api/files') {

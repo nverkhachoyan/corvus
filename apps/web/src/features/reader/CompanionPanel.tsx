@@ -184,7 +184,16 @@ function CompanionChat({
           </Hint>
         )}
       </div>
-      <ChatView embedded={{ beside, threadId, onThreadCreated: pickThread, reading, review }} />
+      <ChatView
+        embedded={{
+          beside,
+          threadId,
+          onThreadCreated: pickThread,
+          onNewChat: () => pickThread(null),
+          reading,
+          review,
+        }}
+      />
     </div>
   )
 }

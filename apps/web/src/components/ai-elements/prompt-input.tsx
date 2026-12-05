@@ -43,12 +43,12 @@ export function PromptInputTextarea({
   ...props
 }: PromptInputTextareaProps) {
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
+    onKeyDown?.(event)
+    if (event.defaultPrevented) return
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && onSubmitKey) {
       event.preventDefault()
       onSubmitKey()
-      return
     }
-    onKeyDown?.(event)
   }
 
   return (

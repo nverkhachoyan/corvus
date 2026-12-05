@@ -1,8 +1,28 @@
 import './composer.css'
-import type { ProviderDto } from '@corvus/shared'
+import type { ProviderDto, SourceDto } from '@corvus/shared'
 import { type ModelChoice, shortModelName } from '@corvus/shared/models'
-import { ChevronDown, X, Zap } from 'lucide-react'
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import {
+  BookOpen,
+  ChevronDown,
+  FileCode2,
+  FileText,
+  Folder,
+  GitBranch,
+  Hash,
+  Wrench,
+  X,
+  Zap,
+} from 'lucide-react'
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   PromptInput,
   PromptInputFooter,
@@ -12,10 +32,34 @@ import {
   PromptInputTools,
 } from '@/components/ai-elements/prompt-input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
+import { useTags } from '../../api/annotations.ts'
+import { useNotebookFiles } from '../../api/files.ts'
 import { modelDisplayName, providerBrand } from '../../lib/models.ts'
 import type { ChatContext } from '../../state/draft.ts'
 import { BrandIcon } from '../../ui/BrandIcon.tsx'
 import { Hint } from '../../ui/Hint.tsx'
+import {
+  ComposerMenu,
+  composerOptionId,
+  type MentionCategoryTab,
+  renderComposerMenuIcon,
+} from './ComposerMenu.tsx'
+import { ComposerPlusMenu } from './ComposerPlusMenu.tsx'
+import {
+  buildMentionItems,
+  buildSlashMenuItems,
+  buildTagMenuItems,
+  type ComposerMenuItem,
+  type ComposerTriggerKind,
+  detectComposerTrigger,
+  formatCommandPrompt,
+  isStandaloneTrigger,
+  notebookCapabilities,
+  type PromptSlashCommand,
+  parseLeadingSlashCommand,
+  replaceTriggerText,
+  type SlashCommand,
+} from './composerCommands.logic.ts'
 import { ModelFields, ProviderMark } from './ModelFields.tsx'
 
 type ComposerProps = {
@@ -27,6 +71,7 @@ type ComposerProps = {
   focusOnMount?: boolean
   /** Short enough to sit on one line of a phone's composer. */
   placeholder?: string
+  sources?: readonly SourceDto[]
   providers: readonly ProviderDto[]
   statusLoaded: boolean
   statusError: string | null
@@ -41,9 +86,14 @@ type ComposerProps = {
   onStop: () => void
   /** Text to place in the composer for editing; a new `id` replaces what is there. */
   draft?: { id: number; text: string } | null
-  /** Passages that go with the next question, as chips above the text (M16). */
+  /** Passages, files, tags, and tools attached to the next question, as chips above the text. */
   context?: readonly ChatContext[]
+  onAddContext?: (item: ChatContext) => void
   onRemoveContext?: (index: number) => void
+  onClearContext?: () => void
+  onNewChat?: () => void
+  onOpenSources?: () => void
+  onAddSource?: () => void
 }
 
 /**
@@ -54,6 +104,8 @@ function ModelPicker({
   providers,
   choice,
   disabled,
+  open,
+  onOpenChange,
   onChoose,
   notebookDefault,
   onMakeNotebookDefault,
@@ -61,6 +113,8 @@ function ModelPicker({
   providers: readonly ProviderDto[]
   choice: ModelChoice
   disabled: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onChoose: (next: ModelChoice) => void
   notebookDefault: ModelChoice | null
   onMakeNotebookDefault: (choice: ModelChoice) => void
@@ -80,7 +134,7 @@ function ModelPicker({
   const isNotebookDefault = notebookDefault !== null && sameChoice(notebookDefault, choice)
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger className="mp-trigger" disabled={disabled} aria-label={triggerLabel}>
         {brand ? (
           <BrandIcon brand={brand} size={15} />
@@ -152,10 +206,45 @@ function sameChoice(a: ModelChoice, b: ModelChoice): boolean {
   )
 }
 
+function contextChipIcon(item: ChatContext, sources: readonly SourceDto[]): ReactNode {
+  switch (item.kind) {
+    case 'tag':
+      return <Hash size={12} aria-hidden="true" className="composer-chip-icon" />
+    case 'tool':
+      return <Wrench size={12} aria-hidden="true" className="composer-chip-icon" />
+    case 'section':
+      return <BookOpen size={12} aria-hidden="true" className="composer-chip-icon" />
+    case 'source': {
+      const sourceId = item.ref.split(':')[0]
+      const src = sources.find((s) => s.id === sourceId)
+      if (src?.kind === 'git') {
+        return <GitBranch size={12} aria-hidden="true" className="composer-chip-icon" />
+      }
+      if (src?.kind === 'book') {
+        return <BookOpen size={12} aria-hidden="true" className="composer-chip-icon" />
+      }
+      return <Folder size={12} aria-hidden="true" className="composer-chip-icon" />
+    }
+    case 'file': {
+      const isCode = /\.(?:c|h|cc|cpp|rs|go|py|ts|tsx|js|jsx|sh|sql|css|html|json|yaml|yml)$/i.test(
+        item.ref,
+      )
+      return isCode ? (
+        <FileCode2 size={12} aria-hidden="true" className="composer-chip-icon" />
+      ) : (
+        <FileText size={12} aria-hidden="true" className="composer-chip-icon" />
+      )
+    }
+    default:
+      return null
+  }
+}
+
 export function Composer({
   streaming,
   focusOnMount = true,
   placeholder = 'Ask about your notebook…',
+  sources = [],
   providers,
   statusLoaded,
   statusError,
@@ -163,14 +252,29 @@ export function Composer({
   onStop,
   draft,
   context = [],
+  onAddContext,
   onRemoveContext,
+  onClearContext,
+  onNewChat,
+  onOpenSources,
+  onAddSource,
   choice,
   onChoose,
   notebookDefault,
   onMakeNotebookDefault,
 }: ComposerProps) {
   const [text, setText] = useState('')
+  const [cursor, setCursor] = useState(0)
+  const [activeCommand, setActiveCommand] = useState<PromptSlashCommand | null>(null)
+  const [plusMenuOpen, setPlusMenuOpen] = useState(false)
+  const [mentionCategory, setMentionCategory] = useState<MentionCategoryTab>('all')
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null)
+  const [activeIndex, setActiveIndex] = useState(0)
+  const [modelPopoverOpen, setModelPopoverOpen] = useState(false)
+
+  const regionRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const menuId = useId()
 
   // Ready for the next question when it appears (unless told not to) and once a turn ends;
   // skipped on touch screens to keep the keyboard down.
@@ -186,6 +290,7 @@ export function Composer({
     if (!draft) return
     // A passage handed over without words keeps what was typed.
     setText((current) => draft.text || current)
+    setPlusMenuOpen(false)
     requestAnimationFrame(() => {
       const el = textareaRef.current
       if (!el) return
@@ -193,15 +298,253 @@ export function Composer({
       el.style.height = `${Math.min(el.scrollHeight, 200)}px`
       el.focus()
       el.setSelectionRange(el.value.length, el.value.length)
+      setCursor(el.value.length)
     })
   }, [draft])
 
+  const caps = useMemo(
+    () =>
+      notebookCapabilities(
+        sources,
+        text.trim().length > 0 || activeCommand !== null || context.length > 0,
+      ),
+    [sources, text, activeCommand, context.length],
+  )
+
+  const tagsQuery = useTags()
+  const tags = caps.hasBook ? (tagsQuery.data ?? []) : []
+
+  const detectedTrigger = useMemo(
+    () => (streaming ? null : detectComposerTrigger(text, cursor)),
+    [streaming, text, cursor],
+  )
+  const triggerKey = detectedTrigger
+    ? `${detectedTrigger.kind}:${detectedTrigger.start}:${detectedTrigger.query}`
+    : null
+
+  // Reset Escape dismissal once the trigger changes or disappears.
+  useEffect(() => {
+    if (dismissedKey !== null && dismissedKey !== triggerKey) {
+      setDismissedKey(null)
+    }
+  }, [dismissedKey, triggerKey])
+
+  // Decide which menu is currently open (typed trigger wins over manual toolbar toggle).
+  const activeTrigger =
+    detectedTrigger && triggerKey !== dismissedKey
+      ? detectedTrigger.kind === 'tag' && tags.length === 0
+        ? null
+        : detectedTrigger
+      : null
+
+  const menuKind: ComposerTriggerKind | null = streaming
+    ? null
+    : activeTrigger
+      ? activeTrigger.kind
+      : null
+  const menuOpen = menuKind !== null
+  const menuQuery = activeTrigger ? activeTrigger.query : ''
+
+  // Fetch notebook files lazily when the `+` menu or `@` mention menu opens (cached 30s).
+  const notebookFilesQuery = useNotebookFiles(
+    (plusMenuOpen || menuKind === 'mention') && sources.length > 0,
+  )
+  const notebookFiles = notebookFilesQuery.data ?? []
+
+  // Reset mention category tab when the menu closes or switches away from mentions.
+  useEffect(() => {
+    if (menuKind !== 'mention') setMentionCategory('all')
+  }, [menuKind])
+
+  const availableMentionCategories = useMemo(() => {
+    const hasFiles = notebookFiles.some((f) => f.sourceKind !== 'book')
+    const hasSections = notebookFiles.some((f) => f.sourceKind === 'book')
+    const tabs: { id: MentionCategoryTab; label: string }[] = [{ id: 'all', label: 'All' }]
+    if (hasFiles || sources.some((s) => s.kind !== 'book')) {
+      tabs.push({ id: 'files', label: 'Files' })
+    }
+    if (hasSections || caps.hasBook) {
+      tabs.push({ id: 'sections', label: 'Book' })
+    }
+    if (sources.length > 0) {
+      tabs.push({ id: 'sources', label: 'Sources' })
+    }
+    if (tags.length > 0) {
+      tabs.push({ id: 'tags', label: 'Tags' })
+    }
+    tabs.push({ id: 'tools', label: 'Tools' })
+    return tabs
+  }, [notebookFiles, sources, caps.hasBook, tags.length])
+
+  const menuItems = useMemo<ComposerMenuItem[]>(() => {
+    if (!menuKind) return []
+    if (menuKind === 'slash') {
+      return buildSlashMenuItems(menuQuery, caps)
+    }
+    if (menuKind === 'tag') {
+      return buildTagMenuItems(tags, menuQuery)
+    }
+    const effectiveQuery =
+      mentionCategory === 'all' || menuQuery.includes(':')
+        ? menuQuery
+        : `${mentionCategory}:${menuQuery}`
+    return buildMentionItems({
+      query: effectiveQuery,
+      files: notebookFiles,
+      sources,
+      tags,
+      caps,
+    })
+  }, [menuKind, menuQuery, caps, tags, mentionCategory, notebookFiles, sources])
+
+  const menuStateKey = `${menuKind ?? ''}:${menuQuery}:${mentionCategory}`
+  const [prevMenuStateKey, setPrevMenuStateKey] = useState(menuStateKey)
+  if (prevMenuStateKey !== menuStateKey) {
+    setPrevMenuStateKey(menuStateKey)
+    setActiveIndex(0)
+  }
+
+  const clampedIndex = menuItems.length === 0 ? 0 : Math.min(activeIndex, menuItems.length - 1)
+
+  // Dismiss menu on outside pointer click.
+  useEffect(() => {
+    if (!menuOpen) return
+    function handlePointerDown(event: PointerEvent): void {
+      if (!regionRef.current?.contains(event.target as Node)) {
+        if (triggerKey) setDismissedKey(triggerKey)
+      }
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    return () => document.removeEventListener('pointerdown', handlePointerDown)
+  }, [menuOpen, triggerKey])
+
   const activeProvider = providers.find((p) => p.id === choice?.provider && p.available) ?? null
-  const canSend = !streaming && activeProvider !== null && text.trim().length > 0
+  const canSend =
+    !streaming &&
+    activeProvider !== null &&
+    (text.trim().length > 0 ||
+      (activeCommand !== null && (activeCommand.canSendEmpty || context.length > 0)))
+
+  function resizeTextarea(): void {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 200)}px`
+  }
+
+  function focusTextarea(nextCursor?: number): void {
+    requestAnimationFrame(() => {
+      const el = textareaRef.current
+      if (!el) return
+      resizeTextarea()
+      el.focus()
+      if (nextCursor !== undefined) {
+        el.setSelectionRange(nextCursor, nextCursor)
+        setCursor(nextCursor)
+      }
+    })
+  }
+
+  function runSlashAction(command: Extract<SlashCommand, { kind: 'action' }>): void {
+    switch (command.action) {
+      case 'new-chat':
+        setText('')
+        setActiveCommand(null)
+        onClearContext?.()
+        onNewChat?.()
+        return
+      case 'model':
+        setModelPopoverOpen(true)
+        return
+      case 'sources':
+        onOpenSources?.()
+        return
+      case 'clear':
+        setText('')
+        setActiveCommand(null)
+        onClearContext?.()
+        focusTextarea(0)
+        return
+    }
+  }
+
+  function handleSelectMenuItem(item: ComposerMenuItem, fromPlusMenu = false): void {
+    setPlusMenuOpen(false)
+    setDismissedKey(null)
+    const trigger = fromPlusMenu ? null : activeTrigger
+
+    if (item.selection.kind === 'command') {
+      const nextText = trigger
+        ? replaceTriggerText(text, trigger.start, trigger.end, '').text.trimStart()
+        : text
+      if (item.selection.command.kind === 'action') {
+        setText(nextText)
+        runSlashAction(item.selection.command)
+        return
+      }
+      setActiveCommand(item.selection.command)
+      setText(nextText)
+      focusTextarea(nextText.length)
+      return
+    }
+
+    // Context mention (`@` or `#`): attach as a header chip when picked from the `+` menu or
+    // when it is the only text in the input; otherwise insert inline so sentences stay natural.
+    const attachAsChip = trigger === null || isStandaloneTrigger(text, trigger.start, trigger.end)
+
+    if (attachAsChip) {
+      onAddContext?.(item.selection.context)
+      if (trigger) {
+        const nextText = replaceTriggerText(text, trigger.start, trigger.end, '').text.trim()
+        setText(nextText)
+        focusTextarea(nextText.length)
+      } else {
+        focusTextarea()
+      }
+      return
+    }
+
+    const replaced = replaceTriggerText(text, trigger.start, trigger.end, item.selection.inlineText)
+    setText(replaced.text)
+    focusTextarea(replaced.cursor)
+  }
 
   function submitText(value: string): void {
+    if (streaming || activeProvider === null) return
+
+    if (activeCommand) {
+      if (!activeCommand.canSendEmpty && value.trim().length === 0 && context.length === 0) return
+      const prompt = formatCommandPrompt(activeCommand, value, context.length > 0)
+      onSend(prompt)
+      setText('')
+      setActiveCommand(null)
+      if (textareaRef.current) textareaRef.current.style.height = 'auto'
+      return
+    }
+
+    const leading = parseLeadingSlashCommand(value, caps)
+    if (leading) {
+      if (leading.command.kind === 'action') {
+        setText('')
+        if (textareaRef.current) textareaRef.current.style.height = 'auto'
+        runSlashAction(leading.command)
+        return
+      }
+      if (leading.command.canSendEmpty || leading.rest.length > 0 || context.length > 0) {
+        onSend(formatCommandPrompt(leading.command, leading.rest, context.length > 0))
+        setText('')
+        if (textareaRef.current) textareaRef.current.style.height = 'auto'
+        return
+      }
+      // Command needs arguments (e.g. `/search`): attach it as a chip and invite input.
+      setActiveCommand(leading.command)
+      setText('')
+      focusTextarea(0)
+      return
+    }
+
     const trimmed = value.trim()
-    if (trimmed.length === 0 || streaming || activeProvider === null) return
+    if (trimmed.length === 0) return
     onSend(trimmed)
     setText('')
     if (textareaRef.current) {
@@ -214,30 +557,133 @@ export function Composer({
     submitText(text)
   }
 
-  function handleInputChange(nextValue: string): void {
+  function handleInputChange(nextValue: string, nextCursor: number): void {
     setText(nextValue)
-    const el = textareaRef.current
-    if (el) {
-      el.style.height = 'auto'
-      el.style.height = `${Math.min(el.scrollHeight, 200)}px`
+    setCursor(nextCursor)
+    resizeTextarea()
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (menuOpen) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        if (menuItems.length > 0) setActiveIndex((i) => (i + 1) % menuItems.length)
+        return
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        if (menuItems.length > 0) {
+          setActiveIndex((i) => (i - 1 + menuItems.length) % menuItems.length)
+        }
+        return
+      }
+      if (
+        (event.key === 'Enter' || event.key === 'Tab') &&
+        !event.shiftKey &&
+        !event.nativeEvent.isComposing
+      ) {
+        const chosen = menuItems[clampedIndex]
+        if (chosen) {
+          event.preventDefault()
+          handleSelectMenuItem(chosen)
+          return
+        }
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        if (triggerKey) setDismissedKey(triggerKey)
+        return
+      }
+    }
+
+    if (event.key === 'Backspace' && text.length === 0 && activeCommand !== null) {
+      event.preventDefault()
+      setActiveCommand(null)
     }
   }
 
+  const effectivePlaceholder = activeCommand ? activeCommand.placeholder : placeholder
+  const hasHeaderChips = activeCommand !== null || context.length > 0
+  const activeOptionDomId =
+    menuOpen && menuItems.length > 0 ? composerOptionId(menuId, clampedIndex) : undefined
+
   return (
     <div className="composer-region">
-      <div className="composer-inner">
+      <div className="composer-inner" ref={regionRef}>
+        {menuOpen && menuKind && (
+          <ComposerMenu
+            menuId={menuId}
+            kind={menuKind}
+            items={menuItems}
+            activeIndex={clampedIndex}
+            loading={menuKind === 'mention' && notebookFilesQuery.isPending}
+            category={mentionCategory}
+            availableCategories={availableMentionCategories}
+            onCategoryChange={setMentionCategory}
+            onHoverIndex={setActiveIndex}
+            onSelect={handleSelectMenuItem}
+          />
+        )}
+
         <PromptInput
           // A quiet lift rather than a coloured ring: the composer holds focus most of the time.
           className="composer-box focus-within:border-[var(--line-strong)] focus-within:shadow-[0_2px_12px_rgb(0_0_0/0.07)]"
           onSubmit={handleSubmit}
         >
-          {context.length > 0 && (
+          {hasHeaderChips && (
             <PromptInputHeader>
-              <ul className="composer-context" aria-label="Passages with this question">
-                {context.map((c, i) => (
-                  <li key={`${c.ref}|${c.quote ?? ''}`} className="composer-chip">
+              <ul
+                className="composer-context"
+                aria-label={
+                  activeCommand === null &&
+                  context.every((c) => c.kind === undefined || c.kind === 'passage')
+                    ? 'Passages with this question'
+                    : 'Context and commands with this question'
+                }
+              >
+                {activeCommand && (
+                  <li className="composer-chip composer-chip--command">
+                    <span className="composer-chip-icon">
+                      {renderComposerMenuIcon(activeCommand.icon, 13)}
+                    </span>
                     <span className="composer-chip-text">
-                      <span className="composer-chip-label">{c.label}</span>
+                      <span className="composer-chip-label mono">/{activeCommand.name}</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="composer-chip-remove"
+                      aria-label={`Remove /${activeCommand.name} command`}
+                      onClick={() => {
+                        setActiveCommand(null)
+                        textareaRef.current?.focus()
+                      }}
+                    >
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  </li>
+                )}
+                {context.map((c, i) => (
+                  <li
+                    key={`${c.kind ?? 'passage'}|${c.ref}|${c.quote ?? ''}`}
+                    className={
+                      c.kind === 'tool'
+                        ? 'composer-chip composer-chip--tool'
+                        : c.kind === 'tag'
+                          ? 'composer-chip composer-chip--tag'
+                          : 'composer-chip'
+                    }
+                  >
+                    {contextChipIcon(c, sources)}
+                    <span className="composer-chip-text">
+                      <span
+                        className={
+                          c.kind === 'file' || c.kind === 'tag'
+                            ? 'composer-chip-label mono'
+                            : 'composer-chip-label'
+                        }
+                      >
+                        {c.label}
+                      </span>
                       {c.quote && <span className="composer-chip-quote">“{c.quote}”</span>}
                     </span>
                     <button
@@ -260,20 +706,54 @@ export function Composer({
             id="chat-composer-input"
             ref={textareaRef}
             className="composer-textarea"
-            placeholder={placeholder}
+            placeholder={effectivePlaceholder}
             value={text}
             disabled={streaming}
-            onChange={(event) => handleInputChange(event.target.value)}
+            aria-expanded={menuOpen}
+            aria-controls={menuOpen ? menuId : undefined}
+            aria-activedescendant={activeOptionDomId}
+            aria-autocomplete="list"
+            onChange={(event) =>
+              handleInputChange(
+                event.target.value,
+                event.target.selectionStart ?? event.target.value.length,
+              )
+            }
+            onClick={(event) =>
+              setCursor(event.currentTarget.selectionStart ?? event.currentTarget.value.length)
+            }
+            onKeyUp={(event) =>
+              setCursor(event.currentTarget.selectionStart ?? event.currentTarget.value.length)
+            }
+            onKeyDown={handleKeyDown}
             onSubmitKey={() => submitText(text)}
           />
 
           <PromptInputFooter className="composer-bar">
             <PromptInputTools>
+              <ComposerPlusMenu
+                open={plusMenuOpen}
+                onOpenChange={setPlusMenuOpen}
+                disabled={streaming}
+                sources={sources}
+                files={notebookFiles}
+                filesLoading={notebookFilesQuery.isPending}
+                tags={tags}
+                caps={caps}
+                onAddSource={() => {
+                  setPlusMenuOpen(false)
+                  onAddSource?.()
+                }}
+                onSelectItem={(item) => handleSelectMenuItem(item, true)}
+              />
+
               {activeProvider && choice ? (
                 <ModelPicker
                   providers={providers}
                   choice={choice}
                   disabled={streaming}
+                  open={modelPopoverOpen}
+                  onOpenChange={setModelPopoverOpen}
                   onChoose={onChoose}
                   notebookDefault={notebookDefault}
                   onMakeNotebookDefault={onMakeNotebookDefault}

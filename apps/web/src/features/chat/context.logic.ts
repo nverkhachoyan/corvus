@@ -1,44 +1,62 @@
 import type { ChatContext } from '../../state/draft.ts'
 
-/** Adds passages to the composer's, skipping one already there. */
+/** Adds context items to the composer's, skipping any already attached. */
 export function mergeContext(
   current: readonly ChatContext[],
   added: readonly ChatContext[],
 ): ChatContext[] {
   const out = [...current]
   for (const c of added) {
-    if (!out.some((o) => o.ref === c.ref && o.quote === c.quote)) out.push(c)
+    if (!out.some((o) => o.ref === c.ref && o.quote === c.quote && o.kind === c.kind)) out.push(c)
   }
   return out
 }
 
 /**
- * The message a question with passages becomes: each passage's ref (so the agent can read it)
- * and quote, then the question.
+ * The message a question with attached context becomes: each passage, file, tag, or tool header,
+ * then the question.
  */
 export function contextPrompt(context: readonly ChatContext[], text: string): string {
   if (context.length === 0) return text
   const parts = context.map((c) => {
+    if (c.kind === 'tag') return `Tagged \`${c.ref}\`:`
+    if (c.kind === 'tool') return `Using tool \`${c.ref}\` (${c.label}):`
     const head = `About \`${c.ref}\` (${c.label}):`
     return c.quote ? `${head}\n> ${c.quote.replace(/\s*\n\s*/g, ' ')}` : head
   })
-  return `${parts.join('\n\n')}\n\n${text}`
+  return text.length > 0 ? `${parts.join('\n\n')}\n\n${text}` : parts.join('\n\n')
 }
 
 const PASSAGE_RE = /^About `([^`\n]+)` \(([^\n]*)\):(?:\n> ([^\n]*))?$/
+const TAG_RE = /^Tagged `(#[^`\n]+)`:$/
+const TOOL_RE = /^Using tool `([^`\n]+)` \(([^\n]*)\):$/
 
 /**
- * A sent message read back into its passages and question, the inverse of `contextPrompt`,
- * so the bubble can show the passages as chips. A message without passages is all question.
+ * A sent message read back into its attached context chips and question, the inverse of
+ * `contextPrompt`, so the bubble can show them as chips. A message without context is all question.
  */
 export function splitContextPrompt(content: string): { context: ChatContext[]; text: string } {
   const parts = content.split('\n\n')
   const context: ChatContext[] = []
   let at = 0
   for (; at < parts.length; at++) {
-    const m = PASSAGE_RE.exec(parts[at] ?? '')
-    if (!m?.[1]) break
-    context.push({ ref: m[1], label: m[2] ?? '', quote: m[3] ?? null })
+    const part = parts[at] ?? ''
+    const passage = PASSAGE_RE.exec(part)
+    if (passage?.[1]) {
+      context.push({ ref: passage[1], label: passage[2] ?? '', quote: passage[3] ?? null })
+      continue
+    }
+    const tag = TAG_RE.exec(part)
+    if (tag?.[1]) {
+      context.push({ ref: tag[1], label: tag[1], quote: null, kind: 'tag' })
+      continue
+    }
+    const tool = TOOL_RE.exec(part)
+    if (tool?.[1]) {
+      context.push({ ref: tool[1], label: tool[2] ?? tool[1], quote: null, kind: 'tool' })
+      continue
+    }
+    break
   }
   if (context.length === 0 || at === parts.length) return { context: [], text: content }
   return { context, text: parts.slice(at).join('\n\n') }

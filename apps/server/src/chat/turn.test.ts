@@ -469,6 +469,14 @@ describe('chat/turn', () => {
     expect(
       titleFromText('About `book:ch06/01-disks.md#bdddddd` (Disks · p. 249 · ¶ bdddddd):'),
     ).toBe('Disks')
+    expect(
+      titleFromText(
+        'About `sysprog:ch6/load_buf.c` (load_buf.c):\n\nUsing tool `render_explorer` (Explorer):\n\nVisualize buffering',
+      ),
+    ).toBe('load_buf.c: Visualize buffering')
+    expect(
+      titleFromText('Using tool `git` (Git):\n\nTagged `#confused`:\n\nExplain my mistakes'),
+    ).toBe('#confused: Explain my mistakes')
   })
 
   it('renames a new thread after the quiz or deck its first turn saved', async () => {

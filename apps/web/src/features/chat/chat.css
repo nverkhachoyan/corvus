@@ -156,8 +156,32 @@
     min-width: 0;
   }
 
-  .message-passage .ref-chip {
+  .message-passage .ref-chip,
+  .message-bubble--user .message-inline-ref {
     background: var(--surface);
+  }
+
+  .message-context-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 7px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    line-height: 1.5;
+  }
+
+  .message-context-pill--tag {
+    border-color: var(--warning-line);
+    color: var(--warning);
+  }
+
+  .message-context-pill--tool {
+    color: var(--ink-2);
   }
 
   .message-passage-quote {

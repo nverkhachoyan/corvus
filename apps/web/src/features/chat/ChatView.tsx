@@ -12,8 +12,9 @@ import { useNotebook } from '../../api/notebooks.ts'
 import { useSetNotebookDefault } from '../../api/settings.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { useThreadDetail, useThreads } from '../../api/threads.ts'
+import { useDialogsStore } from '../../state/dialogs.ts'
 import { type ChatContext, useDraftStore } from '../../state/draft.ts'
-import { useNotebookId, useRoute } from '../../state/route.ts'
+import { navigate, useNotebookId, useRoute } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { AnswerCard, RetryButton } from './AssistantMessage.tsx'
 import { ChatEmpty } from './ChatEmpty.tsx'
@@ -76,6 +77,7 @@ export function ChatView({
     beside: 'book' | 'review'
     threadId: string | null
     onThreadCreated: (threadId: string) => void
+    onNewChat?: () => void
     /** What the Reader has open beside it, sent with each turn (M17). */
     reading: ReadingContext | null
     /** What Review has on screen beside it, sent with each turn (M18). */
@@ -245,6 +247,7 @@ export function ChatView({
         <UserMessage
           key={row.message.id}
           message={row.message}
+          sourceIds={sourceIds}
           streaming={streaming}
           onEdit={handleEditPrompt}
           onSelectRef={onSelectRef}
@@ -351,6 +354,7 @@ export function ChatView({
         streaming={streaming}
         focusOnMount={embedded === undefined}
         placeholder={composerPlaceholder(embedded?.beside)}
+        sources={sources}
         providers={providers}
         statusLoaded={statusQuery.isFetched}
         statusError={statusError}
@@ -364,7 +368,14 @@ export function ChatView({
         onStop={turn.stop}
         draft={composerDraft}
         context={context}
+        onAddContext={(item) => setContext((prev) => mergeContext(prev, [item]))}
         onRemoveContext={(index) => setContext((prev) => prev.filter((_, i) => i !== index))}
+        onClearContext={() => setContext([])}
+        onNewChat={() =>
+          embedded?.onNewChat ? embedded.onNewChat() : navigate({ view: 'chat', threadId: null })
+        }
+        onOpenSources={() => navigate({ view: 'sources' })}
+        onAddSource={() => useDialogsStore.getState().setAddSourceOpen(true)}
       />
     </section>
   )
