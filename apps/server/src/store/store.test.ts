@@ -7,11 +7,11 @@ import { describe, expect, it } from 'vitest'
 import { migrate, openDb, openMemoryDb } from './index.ts'
 
 describe('store', () => {
-  it('fresh migrate sets user_version to 20', () => {
+  it('fresh migrate sets user_version to 21', () => {
     const db = new DatabaseSync(':memory:')
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(20)
+    expect(row.user_version).toBe(21)
     db.close()
   })
 
@@ -20,7 +20,7 @@ describe('store', () => {
     migrate(db)
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(20)
+    expect(row.user_version).toBe(21)
     db.close()
   })
 
@@ -242,7 +242,7 @@ describe('store', () => {
       expect(existsSync(dbPath)).toBe(true)
 
       const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-      expect(row.user_version).toBe(20)
+      expect(row.user_version).toBe(21)
 
       const journalMode = db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
       expect(journalMode.journal_mode.toLowerCase()).toBe('wal')

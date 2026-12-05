@@ -24,6 +24,7 @@ import type { ArtifactOrigin } from '../generators/index.ts'
 import { saveFlashcardsInput, saveGenerated, saveQuizInput } from '../generators/index.ts'
 import { search, shortTermsNotice } from '../index/search.ts'
 import { getSource, listSources, loadSource } from '../registry.ts'
+import { type AppliedEdit, applySourceEdit, type EditChange } from '../source-edits.ts'
 import type { Changes, Source } from '../sources/index.ts'
 import { formatRef, parseRef, resolveBlock } from '../sources/index.ts'
 import {
@@ -63,7 +64,7 @@ export type CorvusTool<S extends z.ZodRawShape = z.ZodRawShape> = {
   name: string
   description: string
   input: S
-  /** False for tools that write to Corvus's store (never to a source). Default true. */
+  /** False for tools that write: to Corvus's store, or (edit_file, write_file) to a source. Default true. */
   readOnly?: boolean
   run(ctx: ToolContext, args: z.infer<z.ZodObject<S>>): Promise<string>
 }
@@ -230,7 +231,13 @@ const sourcesTool = defineTool({
 
     lines.push('Sources:')
     for (const record of records) {
-      lines.push(`- ${record.id} (${sourceKindLabel(record.kind)})`)
+      const editable =
+        record.kind === 'git' || record.kind === 'folder'
+          ? record.config.readOnly
+            ? ', read-only: editing turned off'
+            : ', editable'
+          : ''
+      lines.push(`- ${record.id} (${sourceKindLabel(record.kind)}${editable})`)
       if (record.kind === 'book') {
         const summary = await ctx
           .loadSource(record.id)
@@ -1067,6 +1074,103 @@ const logStudyTool = defineTool({
   },
 })
 
+/** A ref naming a whole file to edit (no line range or block). */
+function parseEditRef(input: string): { sourceId: string; path: string } {
+  const ref = parseRef(input)
+  if (ref.range || ref.block) {
+    throw new Error('Name the whole file, without #L or #b (e.g. "sysprog:src/main.c").')
+  }
+  return { sourceId: ref.sourceId, path: ref.path }
+}
+
+async function runEdit(ctx: ToolContext, refInput: string, change: EditChange): Promise<string> {
+  let target: { sourceId: string; path: string }
+  let source: Source
+  try {
+    target = parseEditRef(refInput)
+    source = await ctx.loadSource(target.sourceId)
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    throw new Error(`Not edited: ${oneLine(msg)}`)
+  }
+  let applied: AppliedEdit
+  try {
+    applied = await applySourceEdit(ctx.db, {
+      source,
+      path: target.path,
+      change,
+      threadId: originFor(ctx).threadId,
+    })
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    throw new Error(`Not edited (${target.sourceId}:${target.path}): ${oneLine(msg)}`)
+  }
+  return editMessage(applied)
+}
+
+/**
+ * First line `edit <id>: <action> <ref> (+a −r)`: the chat reads the id from it to show the
+ * edit with its diff and Undo.
+ */
+function editMessage({ edit, action, replacements, range }: AppliedEdit): string {
+  const ref = formatRef({ sourceId: edit.sourceId, path: edit.path, range: range ?? undefined })
+  const places = replacements > 1 ? `, ${replacements} places` : ''
+  return [
+    `edit ${edit.id}: ${action} ${ref} (+${edit.added} −${edit.removed}${places})`,
+    'The learner sees it under your answer with a diff and Undo; mention what you changed and why in a sentence, not the whole diff.',
+  ].join('\n')
+}
+
+const EDIT_RULES =
+  'Only git and folder sources can be edited, and only when the sources tool lists them as ' +
+  "editable. Corvus never stages or commits: the edit shows as an uncommitted change. Edit the learner's files only when they ask you to."
+
+const editFileTool = defineTool({
+  name: 'edit_file',
+  description:
+    'Change part of a file in a source by replacing exact text. old must match the file ' +
+    'exactly, whitespace and indentation included, without the line numbers read prints; read ' +
+    'the lines first. It must match once (include a few surrounding lines to make it unique), ' +
+    'or set replace_all to change every match. Returns the changed lines as a ref. ' +
+    EDIT_RULES,
+  input: {
+    ref: z.string().min(1).describe('The file: "source:relative/path", no #L range.'),
+    old: z.string().min(1).describe('Exact text to replace.'),
+    new: z.string().describe('Replacement text (may be empty to delete old).'),
+    replace_all: z.boolean().optional().describe('Replace every match instead of exactly one.'),
+  },
+  readOnly: false,
+  run(ctx, args) {
+    return runEdit(ctx, args.ref, {
+      kind: 'replace',
+      old: args.old,
+      new: args.new,
+      all: args.replace_all,
+    })
+  },
+})
+
+const writeFileTool = defineTool({
+  name: 'write_file',
+  description:
+    'Write a whole text file in a source: creates it (and its folders), or replaces an ' +
+    'existing file only with overwrite. Prefer edit_file for changes to an existing file. ' +
+    EDIT_RULES,
+  input: {
+    ref: z.string().min(1).describe('The file: "source:relative/path", no #L range.'),
+    content: z.string().describe('The full file content.'),
+    overwrite: z.boolean().optional().describe('Replace the file if it already exists.'),
+  },
+  readOnly: false,
+  run(ctx, args) {
+    return runEdit(ctx, args.ref, {
+      kind: 'write',
+      text: args.content,
+      overwrite: args.overwrite,
+    })
+  },
+})
+
 export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   sourcesTool,
   searchTool,
@@ -1081,4 +1185,6 @@ export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   listAnnotationsTool,
   listStudyLogTool,
   logStudyTool,
+  editFileTool,
+  writeFileTool,
 ]

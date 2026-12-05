@@ -151,6 +151,7 @@ import { addWebsiteBook, checkSiteUrl } from '../website.ts'
 import { kitCors, localOnly } from './guard.ts'
 import { ingestRoutes } from './ingest.ts'
 import { notebookHomeRoutes } from './notebook-home.ts'
+import { sourceEditRoutes } from './source-edits.ts'
 import { studyLogRoutes } from './study-log.ts'
 import type { TurnRegistry } from './turns.ts'
 import { createTurnRegistry } from './turns.ts'
@@ -418,6 +419,7 @@ export function createApp(deps: AppDependencies): Hono {
       file: fileInfo,
       book: bookInfo,
       watching: deps.watchers.has(record.id),
+      editable: (record.kind === 'git' || record.kind === 'folder') && !record.config.readOnly,
     }
   }
 
@@ -2165,6 +2167,7 @@ export function createApp(deps: AppDependencies): Hono {
   )
 
   app.route('/', studyLogRoutes({ db: deps.db }))
+  app.route('/', sourceEditRoutes({ db: deps.db, buildSourceDto }))
 
   // Books from PDFs in the web app.
   if (deps.ingest) {

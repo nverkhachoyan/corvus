@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { lstat, readFile, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { removeInside, writeInside } from './edits.ts'
 import { comparePaths, isBinaryFile, isEnoent, maxBytesFor, readSourceFile } from './files.ts'
 import { hasSkippedSegment, isIncluded, notListedError, resolveInside } from './paths.ts'
 import type { Changes, Commit, Entry, LineRange, Source, SourceConfig } from './types.ts'
@@ -163,6 +164,7 @@ export async function createGitSource(
   id: string,
   root: string,
   config: SourceConfig = {},
+  options: { writable?: boolean } = {},
 ): Promise<Source> {
   const realRoot = await realpath(root)
 
@@ -210,7 +212,32 @@ export async function createGitSource(
     listed.add(relPath)
   }
 
+  /** Throws unless `list()` could return `relPath` once it exists: never ignored or skipped. */
+  async function assertWritable(relPath: string): Promise<void> {
+    if (hasSkippedSegment(relPath) || !isIncluded(config, relPath)) {
+      throw new Error(`Not part of this source, so not editable: ${relPath}`)
+    }
+    if (await isGitIgnored(relPath)) {
+      throw new Error(`Ignored by git, so not editable: ${relPath}`)
+    }
+  }
+
+  const edits: Pick<Source, 'writeFile' | 'deleteFile'> = options.writable
+    ? {
+        async writeFile(relPath: string, text: string): Promise<void> {
+          await assertWritable(relPath)
+          await writeInside(realRoot, relPath, text, maxFileBytes)
+        },
+        async deleteFile(relPath: string): Promise<void> {
+          await assertWritable(relPath)
+          await removeInside(realRoot, relPath)
+          listed.delete(relPath)
+        },
+      }
+    : {}
+
   return {
+    ...edits,
     id,
     kind: 'git',
     root: realRoot,

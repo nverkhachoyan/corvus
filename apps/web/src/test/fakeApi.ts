@@ -159,6 +159,7 @@ export function makeSource(overrides: Partial<SourceDto> = {}): SourceDto {
     file: null,
     book: null,
     watching: true,
+    editable: true,
     ...overrides,
   }
 }

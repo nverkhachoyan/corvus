@@ -12,6 +12,8 @@ export type SourceConfig = {
   ignore?: string[] // globs, applied after include
   maxFileBytes?: number // default 512 * 1024
   roles?: { glob: string; role: Role }[] // first match wins; default role 'work'
+  /** Keeps the agent from editing a git or folder source (they're editable by default). */
+  readOnly?: boolean
 }
 
 export type Commit = {
@@ -40,4 +42,10 @@ export interface Source {
   /** Lines added to `path` by its latest change: uncommitted edits, else its last commit. */
   latestAdditions?(path: string): Promise<string[]>
   branch?(): Promise<string | null>
+  /**
+   * Present only on a git or folder source the agent may edit. Writes a text file (creating it
+   * and its folders) or deletes one; the path must be one `list()` could return.
+   */
+  writeFile?(path: string, text: string): Promise<void>
+  deleteFile?(path: string): Promise<void>
 }
