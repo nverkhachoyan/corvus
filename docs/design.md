@@ -712,7 +712,7 @@ specifications.
 reads `CORVUS_DATA_DIR` (default `./data`), `CORVUS_PORT` (default `4321`),
 `GEMINI_API_KEY` (with `GOOGLE_API_KEY` fallback, required for Gemini
 multi-speaker podcast TTS), `CORVUS_GEMINI_TTS_MODEL` (default
-`gemini-2.5-flash-preview-tts`), `CORVUS_FFMPEG_BIN` (default `ffmpeg`), and
+`gemini-3.8-flash-tts`), `CORVUS_FFMPEG_BIN` (default `ffmpeg`), and
 `CORVUS_FFPROBE_BIN` (default `ffprobe`).
 
 ### Default model resolution
