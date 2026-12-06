@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { git, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { indexSource } from '../index/indexer.ts'
 import { addSource, setSourceReadOnly } from '../registry.ts'
 import { openMemoryDb } from '../store/index.ts'
@@ -522,6 +523,33 @@ describe('git tool', () => {
       expect(out).toContain('--stat')
     } finally {
       db.close()
+    }
+  })
+
+  it('emits draft-07 JSON schemas with object/boolean items (compatible with Gemini API)', () => {
+    const assertValidItems = (node: unknown, path: string): void => {
+      if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; i++) {
+          assertValidItems(node[i], `${path}[${i}]`)
+        }
+        return
+      }
+      if (typeof node !== 'object' || node === null) return
+      for (const [key, value] of Object.entries(node)) {
+        if (key === 'items') {
+          const valid =
+            typeof value === 'boolean' ||
+            (typeof value === 'object' && value !== null && !Array.isArray(value))
+          expect(valid, `${path}.items must be a boolean or an object`).toBe(true)
+        }
+        expect(key, `${path} should not emit tuple additionalItems`).not.toBe('additionalItems')
+        assertValidItems(value, `${path}.${key}`)
+      }
+    }
+
+    for (const tool of corvusTools) {
+      const schema = z.toJSONSchema(z.object(tool.input), { target: 'draft-7' })
+      assertValidItems(schema, tool.name)
     }
   })
 })
