@@ -1937,4 +1937,115 @@ describe('GET /api/notebooks/:notebookId/files', () => {
     expect((await app.request('/api/notebooks/missing/files')).status).toBe(404)
     expect((await app.request('/api/notebooks/default/files?limit=0')).status).toBe(400)
   })
+
+  it('proposes and applies agent-chosen section splits for a chapter without ## headings', async () => {
+    const db = openMemoryDb()
+    const booksDir = join(await tempDir('corvus-split-http-'), 'books')
+    const text = [
+      '# Chapter I',
+      '',
+      'Opening paragraph one.',
+      '',
+      'Opening paragraph two.',
+      '',
+      'Second scene begins here.',
+      '',
+      'Closing paragraph.',
+      '',
+    ].join('\n')
+    const built = buildBook({
+      chapter: '01',
+      transcription: {
+        chapterFile: '01-chapter-i.md',
+        text,
+        bytes: Buffer.from(text),
+        figures: [],
+      },
+      title: 'Novel',
+      author: 'Author',
+      origin: { kind: 'transcription', folder: null },
+    })
+    expect(built.errors).toEqual([])
+    const bookRoot = await writeBook(booksDir, 'novel', built.files)
+    await addSource(db, { notebookId: 'default', id: 'novel', kind: 'book', rootPath: bookRoot })
+    const body = built.split.sections[0]?.blocks ?? []
+    expect(body).toHaveLength(4)
+
+    const fakeProvider: ChatProvider = {
+      id: 'fake',
+      label: 'Fake',
+      listModels: async () => [],
+      detect: async () => ({ available: true, detail: '' }),
+      async *turn() {},
+      async complete() {
+        return {
+          text: `<splits>${JSON.stringify([
+            { block: body[0]?.id, title: 'Opening' },
+            { block: body[2]?.id, title: 'Second scene' },
+          ])}</splits>`,
+          model: 'fake-1',
+          costUsd: 0.01,
+        }
+      },
+    }
+
+    const app = createApp({
+      db,
+      booksDir,
+      providers: [fakeProvider],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+
+    const proposeRes = await app.request(
+      '/api/notebooks/default/books/novel/chapters/ch01/splits/propose',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'fake' }),
+      },
+    )
+    expect(proposeRes.status).toBe(200)
+    const proposal = (await proposeRes.json()) as {
+      splits: { block: string; title: string }[]
+      model: string | null
+      costUsd: number | null
+    }
+    expect(proposal).toEqual({
+      splits: [
+        { block: body[0]?.id, title: 'Opening' },
+        { block: body[2]?.id, title: 'Second scene' },
+      ],
+      model: 'fake-1',
+      costUsd: 0.01,
+    })
+
+    const applyRes = await app.request('/api/notebooks/default/books/novel/chapters/ch01/splits', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ splits: proposal.splits }),
+    })
+    expect(applyRes.status).toBe(200)
+    const applied = (await applyRes.json()) as {
+      chapter: string
+      sections: { file: string; title: string; generated?: boolean }[]
+    }
+    expect(applied.chapter).toBe('ch01')
+    expect(applied.sections.map((s) => [s.file, s.title, s.generated])).toEqual([
+      ['ch01/01-opening.md', 'Opening', true],
+      ['ch01/02-second-scene.md', 'Second scene', true],
+    ])
+
+    // Reading the book back reflects the new sections in book.yaml.
+    const bookRes = await app.request('/api/notebooks/default/books/novel')
+    expect(bookRes.status).toBe(200)
+    const bookDto = (await bookRes.json()) as {
+      chapters: { sections: { file: string; title: string; generated?: boolean }[] }[]
+    }
+    expect(bookDto.chapters[0]?.sections.map((s) => [s.file, s.title, s.generated])).toEqual([
+      ['ch01/01-opening.md', 'Opening', true],
+      ['ch01/02-second-scene.md', 'Second scene', true],
+    ])
+    db.close()
+  })
 })

@@ -11,12 +11,30 @@ import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
 import { type ExtractedFlag, listBookFlags, parseFlagsFile } from './book-flags.ts'
-import { keepHyphenFlags, locateBlock, pageSpan, shiftFlags, splicePages } from './books.ts'
+import {
+  assignBlockIds,
+  BOOK_META_FILE,
+  chapterBodyStart,
+  chapterHasSectionHeadings,
+  fileBlocks,
+  keepHyphenFlags,
+  locateBlock,
+  normalizeBlock,
+  pageSpan,
+  parseBookMeta,
+  type SectionSplit,
+  scanBlocks,
+  shiftFlags,
+  splicePages,
+  splitLines,
+} from './books.ts'
 import type { ChatProvider, CompleteResult } from './providers/types.ts'
+import { getSource, loadSource } from './registry.ts'
 import {
   checkBookPage,
   type ExtractorCommand,
   type IngestJob,
+  readBookFiles,
   renderJobPages,
   runExtractorTool,
   writeJobFile,
@@ -457,4 +475,296 @@ async function chapterFilesOf(job: IngestJob): Promise<[string, string][]> {
     .filter((n) => /^\d{2}-.*\.md$/.test(n))
     .sort()
   return names.map((n) => [`ch${n.slice(0, 2)}`, `chapters/${n}`])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Agent-chosen section splits for long chapters without ## headings
+
+export const MIN_SPLIT_BLOCKS = 12
+export const MIN_SPLIT_WORDS = 1200
+
+export const SPLIT_SYSTEM = `You divide a long book chapter that has no section headings into sensible reading sections. You get the chapter title and its body blocks in order, each prefixed with its block id in brackets (for example \`[b7f3a2c]\`).
+
+Choose natural section boundaries between paragraphs—such as scene breaks, shifts in topic, argument, time, place, or speaker—so each section is a comfortable reading unit (typically 3–10 sections depending on chapter length).
+
+Rules:
+
+- Only split at existing block ids from the input. Never invent block ids or modify any text.
+- The first entry MUST use the first body block id so the opening section has a label.
+- Block ids must appear in strictly ascending order as they occur in the chapter.
+- Give each section a short, plain, descriptive label (3–8 words, no Markdown \`#\` prefix, no numbering like "1." or "Section 1:").
+- If the chapter is too short or cohesive to benefit from splitting, return an empty JSON array \`[]\`.
+
+Reply with a JSON array between \`<splits>\` and \`</splits>\` and nothing else:
+
+<splits>
+[
+  { "block": "b1a2b3c", "title": "Opening scene label" },
+  { "block": "b9f8e7d", "title": "Next part label" }
+]
+</splits>`
+
+const splitsArraySchema = z.array(
+  z.object({
+    block: z.string().trim().min(1),
+    title: z.string().trim().min(1),
+  }),
+)
+
+const jobSplitsSchema = z.object({
+  version: z.literal(1),
+  chapters: z.record(z.string(), splitsArraySchema),
+})
+
+/** Whether a chapter lacks `##` headings and is long enough to benefit from section splits. */
+export function needsSectionSplits(
+  text: string,
+  options?: { minBlocks?: number; minWords?: number },
+): boolean {
+  const blocks = scanBlocks(splitLines(text))
+  if (chapterHasSectionHeadings(blocks)) return false
+  const body = blocks.slice(chapterBodyStart(blocks))
+  const minBlocks = options?.minBlocks ?? MIN_SPLIT_BLOCKS
+  if (body.length < minBlocks) return false
+  const minWords = options?.minWords ?? MIN_SPLIT_WORDS
+  let words = 0
+  for (const b of body) {
+    const trimmed = b.text.trim()
+    if (trimmed) words += trimmed.split(/\s+/).length
+    if (words >= minWords) return true
+  }
+  return false
+}
+
+/** Formats body blocks with their `[id]` prefixes, trimming long paragraphs to fit `maxChars`. */
+export function formatBlocksForSplit(
+  blocks: readonly { id: string; text: string }[],
+  maxChars = 60_000,
+): string {
+  const full = blocks.map((b) => `[${b.id}] ${normalizeBlock(b.text)}`)
+  const joined = full.join('\n\n')
+  if (joined.length <= maxChars || blocks.length === 0) return joined
+  const perBlock = Math.max(80, Math.floor(maxChars / blocks.length) - 16)
+  const half = Math.max(30, Math.floor((perBlock - 5) / 2))
+  return blocks
+    .map((b) => {
+      const text = normalizeBlock(b.text)
+      if (text.length <= perBlock) return `[${b.id}] ${text}`
+      return `[${b.id}] ${text.slice(0, half)} … ${text.slice(-half)}`
+    })
+    .join('\n\n')
+}
+
+function sanitizeSplitTitle(raw: string): string {
+  return raw
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/^#{1,6}\s+/, '')
+    .trim()
+    .slice(0, 200)
+}
+
+/** Extracts a JSON array of section splits from `<splits>…</splits>` (or a fenced JSON block). */
+export function replySplits(reply: string): SectionSplit[] | null {
+  const tagged = /<splits>\s*([\s\S]*?)\s*<\/splits>/.exec(reply)?.[1]
+  const fenced = tagged ?? /```(?:json)?\s*([\s\S]*?)\s*```/.exec(reply)?.[1]
+  const raw = (fenced ?? '').trim()
+  if (!raw) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  const result = splitsArraySchema.safeParse(parsed)
+  if (!result.success) return null
+  const out: SectionSplit[] = []
+  for (const item of result.data) {
+    const title = sanitizeSplitTitle(item.title)
+    if (title) out.push({ block: item.block.trim(), title })
+  }
+  return out
+}
+
+/**
+ * Keeps only valid body block ids in strictly ascending order, ensures the opening section starts
+ * at the first body block, and returns `[]` when fewer than two sections remain.
+ */
+export function validateProposedSplits(
+  proposed: readonly SectionSplit[],
+  bodyBlocks: readonly { id: string }[],
+  chapterTitle: string,
+): SectionSplit[] {
+  if (bodyBlocks.length < 2) return []
+  const indexById = new Map(bodyBlocks.map((b, i) => [b.id, i]))
+  const valid: { index: number; block: string; title: string }[] = []
+  let lastIndex = -1
+  for (const item of proposed) {
+    const title = sanitizeSplitTitle(item.title)
+    if (!title) continue
+    const idx = indexById.get(item.block)
+    if (idx === undefined || idx <= lastIndex) continue
+    lastIndex = idx
+    valid.push({ index: idx, block: item.block, title })
+  }
+  const first = bodyBlocks[0]
+  if (valid.length === 0 || !first) return []
+  if ((valid[0]?.index ?? 0) > 0) {
+    valid.unshift({ index: 0, block: first.id, title: chapterTitle })
+  }
+  if (valid.length < 2) return []
+  return valid.map(({ block, title }) => ({ block, title }))
+}
+
+export type SplitProposal = {
+  splits: SectionSplit[]
+  model: string | null
+  costUsd: number | null
+}
+
+/**
+ * Asks an agent to propose section split points and plain labels for a chapter without `##`
+ * headings. Nothing is written; callers apply accepted splits via `splitBookChapter` or `addBook`.
+ */
+export async function proposeSectionSplits(input: {
+  chapterId: string
+  text: string
+  provider: ChatProvider
+  model?: string
+  signal?: AbortSignal
+  /** Live reading-copy block ids (same order as `scanBlocks`), when proposing for an existing book. */
+  blockIds?: readonly string[]
+}): Promise<SplitProposal> {
+  const complete = input.provider.complete?.bind(input.provider)
+  if (!complete) throw new Error(`${input.provider.label} doesn't support one-shot completions`)
+  const rawBlocks = scanBlocks(splitLines(input.text))
+  if (chapterHasSectionHeadings(rawBlocks)) {
+    throw new Error(
+      `${input.chapterId} already has ## headings; section splits are only for chapters without ## headings`,
+    )
+  }
+  const assigned = assignBlockIds(input.chapterId, rawBlocks)
+  const blocks =
+    input.blockIds && input.blockIds.length === assigned.length
+      ? assigned.map((b, i) => ({ ...b, id: input.blockIds?.[i] ?? b.id }))
+      : assigned
+  const chapterTitle = blocks.find((b) => b.level === 1)?.title?.trim() ?? input.chapterId
+  const bodyBlocks = blocks.slice(chapterBodyStart(blocks))
+  if (bodyBlocks.length < 2) return { splits: [], model: null, costUsd: null }
+
+  const prompt = [
+    `Chapter: ${chapterTitle} (${input.chapterId})`,
+    `Body blocks: ${bodyBlocks.length}`,
+    '',
+    formatBlocksForSplit(bodyBlocks),
+  ].join('\n')
+
+  const reply = await complete({
+    system: SPLIT_SYSTEM,
+    text: prompt,
+    model: input.model,
+    signal: input.signal,
+  })
+  const parsed = replySplits(reply.text)
+  if (parsed === null) {
+    throw new Error('The agent reply did not contain a valid <splits> JSON array')
+  }
+  return {
+    splits: validateProposedSplits(parsed, bodyBlocks, chapterTitle),
+    model: reply.model,
+    costUsd: reply.costUsd,
+  }
+}
+
+/**
+ * Proposes section splits for an existing book chapter without `##` headings, using its live
+ * reading-copy block ids. Returns the proposal without modifying the book.
+ */
+export async function proposeBookChapterSplits(
+  db: DatabaseSync,
+  input: {
+    bookId: string
+    chapter: string
+    provider: ChatProvider
+    model?: string
+    signal?: AbortSignal
+  },
+): Promise<SplitProposal> {
+  const record = getSource(db, input.bookId)
+  if (record?.kind !== 'book') throw new Error(`Unknown book: ${input.bookId}`)
+  const source = await loadSource(db, input.bookId)
+  const meta = parseBookMeta(await source.read(BOOK_META_FILE))
+  const chapterId = input.chapter.startsWith('ch') ? input.chapter : `ch${input.chapter}`
+  const chapter = meta.chapters.find((c) => c.id === chapterId)
+  if (!chapter) throw new Error(`No chapter ${chapterId} in ${input.bookId}`)
+  const files = await readBookFiles(record.rootPath)
+  const originalFile = files.find((f) => f.path === chapter.original.file)
+  if (!originalFile) throw new Error(`${chapter.original.file} is missing from ${input.bookId}`)
+  const original = Buffer.from(originalFile.data).toString('utf8')
+  const currentIds: string[] = []
+  for (const file of [chapter.front, ...chapter.sections.map((s) => s.file)]) {
+    currentIds.push(...fileBlocks(await source.read(file)).map((b) => b.id))
+  }
+  return proposeSectionSplits({
+    chapterId: chapter.id,
+    text: original,
+    provider: input.provider,
+    model: input.model,
+    signal: input.signal,
+    blockIds: currentIds,
+  })
+}
+
+/** Reads agent-proposed chapter splits saved in an ingest job's `splits.json`, if any. */
+export async function readJobSplits(job: IngestJob): Promise<Map<string, SectionSplit[]>> {
+  let text: string
+  try {
+    text = await readFile(join(job.folder, 'splits.json'), 'utf8')
+  } catch {
+    return new Map()
+  }
+  const parsed = jobSplitsSchema.parse(JSON.parse(text))
+  return new Map(Object.entries(parsed.chapters))
+}
+
+/**
+ * Proposes section splits for long chapters without `##` headings in an ingest job, and writes
+ * them to `splits.json` in the job folder so `book add` applies them.
+ */
+export async function splitJobChapters(input: {
+  job: IngestJob
+  provider: ChatProvider
+  model?: string
+  minBlocks?: number
+  minWords?: number
+  signal?: AbortSignal
+}): Promise<{ chapters: Map<string, SectionSplit[]>; costUsd: number }> {
+  const files = await chapterFilesOf(input.job)
+  const chapters = new Map<string, SectionSplit[]>()
+  let costUsd = 0
+  for (const [chapterId, rel] of files) {
+    if (input.signal?.aborted) throw new Error('Cancelled')
+    const text = await readFile(join(input.job.folder, rel), 'utf8')
+    if (!needsSectionSplits(text, { minBlocks: input.minBlocks, minWords: input.minWords })) {
+      continue
+    }
+    const proposal = await proposeSectionSplits({
+      chapterId,
+      text,
+      provider: input.provider,
+      model: input.model,
+      signal: input.signal,
+    })
+    costUsd += proposal.costUsd ?? 0
+    if (proposal.splits.length >= 2) {
+      chapters.set(chapterId, proposal.splits)
+    }
+  }
+  if (chapters.size > 0) {
+    await writeJobFile(
+      input.job,
+      'splits.json',
+      `${JSON.stringify({ version: 1, chapters: Object.fromEntries(chapters) }, null, 1)}\n`,
+    )
+  }
+  return { chapters, costUsd }
 }

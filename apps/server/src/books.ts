@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, posix } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import type { BookDto } from '@corvus/shared'
+import type { BookDto, BookSectionDto } from '@corvus/shared'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import { z } from 'zod'
 import {
@@ -49,6 +49,7 @@ const sectionSchema = z.object({
   block: z.string().regex(/^b[0-9a-f]{6,}$/),
   pages: z.string().nullish(),
   anchors: z.array(z.string()).default([]),
+  generated: z.boolean().optional(),
 })
 
 const chapterSchema = z.object({
@@ -119,6 +120,7 @@ export async function readBook(source: Source): Promise<BookDto> {
         block: s.block,
         pages: s.pages ?? null,
         anchors: s.anchors,
+        ...(s.generated ? { generated: true } : {}),
       })),
     })),
   }
@@ -144,16 +146,31 @@ export type Block = {
 /** A block with its id and the hash of its normalized text. */
 export type MarkedBlock = Block & { id: string; hash: string }
 
+/**
+ * An agent-chosen section split point for a chapter without `##` headings: the block where a
+ * section begins and the plain label stored for it in `book.yaml` (never inserted into the text).
+ */
+export type SectionSplit = {
+  /** Block id (`b7f3a2c`) of the first block of this section. */
+  block: string
+  /** Plain section label stored in `book.yaml`. */
+  title: string
+}
+
 export type ChapterPart = {
   /** Lines of the transcription it holds (0-based, end exclusive). */
   start: number
   end: number
   text: string
   /**
-   * The `##` heading that opens a section; null for the front matter, and for the one section
-   * of a chapter with no `##` headings, which is named after the chapter.
+   * The `##` heading that opens a section; null for the front matter, for the one section
+   * of a chapter with no `##` headings, and for agent-split sections.
    */
   heading: MarkedBlock | null
+  /** Plain section label when split without `##` headings (stored in `book.yaml`). */
+  title?: string
+  /** True when the section boundary and label were chosen for a chapter without `##` headings. */
+  generated?: boolean
   slug: string
   blocks: MarkedBlock[]
   /** `<a id>` anchors in it, in order. */
@@ -319,49 +336,145 @@ function pageRange(first: number | null, last: number | null): string | null {
   return last === null || last === first ? String(first) : `${first}–${last}`
 }
 
+/** Whether a block is a `## Contents` heading (which stays in front matter). */
+export function isContentsHeading(b: Block): boolean {
+  return b.level === 2 && b.title?.trim().toLowerCase() === 'contents'
+}
+
+/** Whether a chapter has any `##` section headings (other than `## Contents`). */
+export function chapterHasSectionHeadings(blocks: readonly Block[]): boolean {
+  return blocks.some((b) => b.level === 2 && !isContentsHeading(b))
+}
+
+/**
+ * The index of the first body block of a chapter without `##` headings: the first block after
+ * the `#` title, opening source-note quote, and `## Contents` list.
+ */
+export function chapterBodyStart(blocks: readonly Block[]): number {
+  let k = 0
+  while (k < blocks.length) {
+    const b = blocks[k]
+    const prev = blocks[k - 1]
+    const front =
+      b !== undefined &&
+      (b.level === 1 ||
+        isContentsHeading(b) ||
+        (b.kind === 'quote' && blocks.slice(0, k).every((x) => x.level === 1)) ||
+        (b.kind === 'list' && prev !== undefined && isContentsHeading(prev)))
+    if (!front) break
+    k++
+  }
+  return k
+}
+
 /**
  * Splits a chapter at its `##` headings. A section starts at the anchors, page markers and blank
  * lines directly above its heading, so it opens with its own anchor and page number. Everything
  * before the first section (the title, the source note, the contents and the chapter's opening
  * paragraphs) is the front matter. A `## Contents` heading doesn't start a section.
+ *
+ * When a chapter has no `##` headings, optional `splits` divide its body blocks into named
+ * sections whose plain labels are stored in `book.yaml` without altering the chapter text.
  */
-export function splitChapter(chapterId: string, text: string): SplitChapter {
+export function splitChapter(
+  chapterId: string,
+  text: string,
+  splits?: readonly SectionSplit[],
+): SplitChapter {
   const lines = splitLines(text)
   const blocks = assignBlockIds(chapterId, scanBlocks(lines))
+  const chapterTitle = blocks.find((b) => b.level === 1)?.title?.trim() ?? chapterId
 
-  const isContents = (b: Block): boolean =>
-    b.level === 2 && b.title?.trim().toLowerCase() === 'contents'
-  const starts: { line: number; heading: MarkedBlock | null }[] = []
-  const startAt = (block: MarkedBlock, previousEnd: number, heading: MarkedBlock | null) => {
+  const starts: {
+    line: number
+    heading: MarkedBlock | null
+    label?: string
+    slug?: string
+    generated?: boolean
+  }[] = []
+  const startAt = (
+    block: MarkedBlock,
+    previousEnd: number,
+    heading: MarkedBlock | null,
+    extra?: { label?: string; slug?: string; generated?: boolean },
+  ) => {
     let line = block.start
     while (line > previousEnd && isUnmarked(lines[line - 1] ?? '')) line--
     // Blank lines stay with the part before, so a section opens on its anchor.
     while (line < block.start && BLANK.test(bare(lines[line] ?? ''))) line++
-    starts.push({ line, heading })
+    starts.push({ line, heading, ...extra })
   }
-  let previousEnd = 0
-  for (const block of blocks) {
-    if (block.level === 2 && !isContents(block)) startAt(block, previousEnd, block)
-    previousEnd = block.end
-  }
-  // A chapter with no `##` headings (a novel's) is one section: its body, from the first block
-  // after the title, the source note and the contents.
-  if (starts.length === 0) {
-    let k = 0
-    while (k < blocks.length) {
-      const b = blocks[k]
-      const prev = blocks[k - 1]
-      const front =
-        b !== undefined &&
-        (b.level === 1 ||
-          isContents(b) ||
-          (b.kind === 'quote' && blocks.slice(0, k).every((x) => x.level === 1)) ||
-          (b.kind === 'list' && prev !== undefined && isContents(prev)))
-      if (!front) break
-      k++
+
+  if (chapterHasSectionHeadings(blocks)) {
+    if (splits && splits.length > 0) {
+      throw new Error(
+        `${chapterId} already has ## headings; section splits are only for chapters without ## headings`,
+      )
     }
-    const body = blocks[k]
-    if (body) startAt(body, blocks[k - 1]?.end ?? 0, null)
+    let previousEnd = 0
+    for (const block of blocks) {
+      if (block.level === 2 && !isContentsHeading(block)) startAt(block, previousEnd, block)
+      previousEnd = block.end
+    }
+  } else {
+    // A chapter with no `##` headings (a novel's or essay's): body starts after title/note/contents.
+    const k = chapterBodyStart(blocks)
+    const bodyBlocks = blocks.slice(k)
+    if (splits && splits.length > 0) {
+      if (bodyBlocks.length === 0) {
+        throw new Error(`${chapterId} has no body blocks to split`)
+      }
+      const bodyIndexById = new Map(bodyBlocks.map((b, idx) => [b.id, idx]))
+      const resolved: { index: number; title: string }[] = []
+      let lastIdx = -1
+      for (const split of splits) {
+        const label = split.title.replace(/[\r\n]+/g, ' ').trim()
+        if (!label) throw new Error('A section split needs a non-empty title')
+        if (label.length > 200) {
+          throw new Error(`Section split title is too long: ${label.slice(0, 40)}…`)
+        }
+        const idx = bodyIndexById.get(split.block)
+        if (idx === undefined) {
+          throw new Error(`Split block ${split.block} is not a body block in ${chapterId}`)
+        }
+        if (idx <= lastIdx) {
+          throw new Error(
+            `Split blocks must be in ascending order without duplicates (${split.block})`,
+          )
+        }
+        lastIdx = idx
+        resolved.push({ index: idx, title: label })
+      }
+      if ((resolved[0]?.index ?? 0) > 0) {
+        resolved.unshift({ index: 0, title: chapterTitle })
+      }
+      const usedSlugs = new Set<string>(['front'])
+      const uniqueSlug = (label: string): string => {
+        const base = slugify(label) || 'section'
+        if (!usedSlugs.has(base)) {
+          usedSlugs.add(base)
+          return base
+        }
+        let n = 2
+        while (usedSlugs.has(`${base}-${n}`)) n++
+        const slug = `${base}-${n}`
+        usedSlugs.add(slug)
+        return slug
+      }
+      for (const entry of resolved) {
+        const block = bodyBlocks[entry.index]
+        if (!block) continue
+        const prev = blocks[k + entry.index - 1]
+        startAt(block, prev?.end ?? 0, null, {
+          label: entry.title,
+          slug: uniqueSlug(entry.title),
+          generated: true,
+        })
+      }
+    } else {
+      const body = bodyBlocks[0]
+      if (body) startAt(body, blocks[k - 1]?.end ?? 0, null)
+    }
   }
 
   // The page in effect at each line, for a section that starts mid-page.
@@ -374,7 +487,12 @@ export function splitChapter(chapterId: string, text: string): SplitChapter {
     pageAt[i] = page
   })
 
-  const part = (start: number, end: number, heading: MarkedBlock | null): ChapterPart => {
+  const part = (
+    start: number,
+    end: number,
+    heading: MarkedBlock | null,
+    extra?: { label?: string; slug?: string; generated?: boolean },
+  ): ChapterPart => {
     const partLines = lines.slice(start, end)
     const anchors: string[] = []
     const pages: number[] = []
@@ -408,11 +526,15 @@ export function splitChapter(chapterId: string, text: string): SplitChapter {
       end,
       text: partLines.join(''),
       heading,
-      slug: heading
-        ? (ownSlug ?? slugify(heading.title ?? ''))
-        : start === 0
-          ? 'front'
-          : slugify(blocks.find((b) => b.level === 1)?.title ?? '') || 'text',
+      ...(extra?.label ? { title: extra.label } : {}),
+      ...(extra?.generated ? { generated: true } : {}),
+      slug: extra?.slug
+        ? extra.slug
+        : heading
+          ? (ownSlug ?? slugify(heading.title ?? ''))
+          : start === 0
+            ? 'front'
+            : slugify(chapterTitle) || 'text',
       blocks: blocks.filter((b) => b.start >= start && b.end <= end),
       anchors,
       pages: pageRange(first, last),
@@ -422,13 +544,17 @@ export function splitChapter(chapterId: string, text: string): SplitChapter {
   const frontEnd = starts[0]?.line ?? lines.length
   const front = part(0, frontEnd, null)
   const sections = starts.map((s, i) =>
-    part(s.line, starts[i + 1]?.line ?? lines.length, s.heading),
+    part(s.line, starts[i + 1]?.line ?? lines.length, s.heading, {
+      label: s.label,
+      slug: s.slug,
+      generated: s.generated,
+    }),
   )
   const title = blocks.find((b) => b.level === 1)
   const firstPage = pageAt.find((p) => p !== null) ?? null
   const lastPage = [...pageAt].reverse().find((p) => p !== null) ?? null
   return {
-    title: title?.title?.trim() ?? chapterId,
+    title: chapterTitle,
     block: title ?? null,
     pages: pageRange(firstPage, lastPage),
     front,
@@ -448,6 +574,7 @@ export function splitChapter(chapterId: string, text: string): SplitChapter {
 export function alignBlocks(
   oldHashes: readonly string[],
   newHashes: readonly string[],
+  options?: { inPlace?: boolean },
 ): (number | null)[] {
   const n = oldHashes.length
   const m = newHashes.length
@@ -473,12 +600,14 @@ export function alignBlocks(
   }
   const result: (number | null)[] = new Array(m).fill(null)
   for (const [i, j] of pairs) result[j] = i
-  // A one-for-one gap between two anchors is a block changed in place.
-  const anchors: [number, number][] = [[-1, -1], ...pairs, [n, m]]
-  anchors.slice(1).forEach(([i1, j1], k) => {
-    const [i0, j0] = anchors[k] ?? [-1, -1]
-    if (i1 - i0 === 2 && j1 - j0 === 2) result[j0 + 1] = i0 + 1
-  })
+  if (options?.inPlace !== false) {
+    // A one-for-one gap between two anchors is a block changed in place.
+    const anchors: [number, number][] = [[-1, -1], ...pairs, [n, m]]
+    anchors.slice(1).forEach(([i1, j1], k) => {
+      const [i0, j0] = anchors[k] ?? [-1, -1]
+      if (i1 - i0 === 2 && j1 - j0 === 2) result[j0 + 1] = i0 + 1
+    })
+  }
   return result
 }
 
@@ -507,8 +636,10 @@ export function reuseBlockIds(
   previous: ReadonlyMap<string, readonly { id: string; hash: string }[]>,
 ): number {
   const oldIds = new Set([...previous.values()].flatMap((list) => list.map((b) => b.id)))
+  const newSlugs = new Set([split.front.slug, ...split.sections.map((s) => s.slug)])
   const used = new Set<string>()
-  const fresh: MarkedBlock[] = []
+  const freshFixed: MarkedBlock[] = []
+  const freshRenamed: MarkedBlock[] = []
   let kept = 0
   for (const part of [split.front, ...split.sections]) {
     const old = previous.get(part.slug) ?? []
@@ -516,6 +647,7 @@ export function reuseBlockIds(
       old.map((b) => b.hash),
       part.blocks.map((b) => b.hash),
     )
+    const bucket = part !== split.front && !previous.has(part.slug) ? freshRenamed : freshFixed
     part.blocks.forEach((block, j) => {
       const from = match[j]
       const id = from === null || from === undefined ? undefined : old[from]?.id
@@ -523,10 +655,39 @@ export function reuseBlockIds(
         block.id = id
         used.add(id)
         kept++
-      } else fresh.push(block)
+      } else bucket.push(block)
     })
   }
-  for (const block of fresh) {
+  // When section slugs changed (e.g. splitting a headingless chapter into named sections, or
+  // resetting splits), match blocks from removed slugs against added slugs by exact hash LCS
+  // so existing block ids stay put, while blocks moved between unchanged sections still get new ids.
+  const unusedOld: { id: string; hash: string }[] = []
+  for (const [slug, list] of previous) {
+    if (slug === 'front' || newSlugs.has(slug)) continue
+    for (const item of list) {
+      if (!used.has(item.id)) unusedOld.push(item)
+    }
+  }
+  const stillFresh: MarkedBlock[] = [...freshFixed]
+  if (unusedOld.length > 0 && freshRenamed.length > 0) {
+    const cross = alignBlocks(
+      unusedOld.map((b) => b.hash),
+      freshRenamed.map((b) => b.hash),
+      { inPlace: false },
+    )
+    freshRenamed.forEach((block, j) => {
+      const from = cross[j]
+      const id = from === null || from === undefined ? undefined : unusedOld[from]?.id
+      if (id && !used.has(id)) {
+        block.id = id
+        used.add(id)
+        kept++
+      } else stillFresh.push(block)
+    })
+  } else {
+    stillFresh.push(...freshRenamed)
+  }
+  for (const block of stillFresh) {
     let id = block.id
     for (let k = 1; oldIds.has(id) || used.has(id); k++) {
       id = `b${sha256(`${chapterId}\n${block.hash}\n${block.start}\n${k}`).slice(0, 7)}`
@@ -666,10 +827,12 @@ export function buildBook(input: {
   pdf?: { file: string; data: Buffer }
   /** The chapter's blocks as they were, by section slug, to keep their ids (--replace). */
   previous?: ReadonlyMap<string, readonly { id: string; hash: string }[]>
+  /** Agent-chosen section splits for a chapter without `##` headings. */
+  splits?: readonly SectionSplit[]
 }): BuiltBook {
   const chapterId = `ch${input.chapter}`
   const { transcription: t } = input
-  const split = splitChapter(chapterId, t.text)
+  const split = splitChapter(chapterId, t.text, input.splits)
   const kept = input.previous ? reuseBlockIds(chapterId, split, input.previous) : 0
   const lines = splitLines(t.text)
   const errors: string[] = []
@@ -719,10 +882,11 @@ export function buildBook(input: {
         sections: sections.map((s) => ({
           file: s.path,
           slug: s.part.slug,
-          title: s.part.heading?.title?.trim() ?? split.title,
+          title: s.part.title ?? s.part.heading?.title?.trim() ?? split.title,
           block: s.part.heading?.id ?? s.part.blocks[0]?.id ?? 'b000000',
           pages: s.part.pages,
           anchors: s.part.anchors,
+          ...(s.part.generated ? { generated: true } : {}),
         })),
       },
     ],
@@ -830,6 +994,42 @@ type ChapterPlan = {
 }
 
 /**
+ * Maps an existing chapter's generated section splits onto updated chapter text by aligning old
+ * and new body blocks. Returns undefined when the new text now has `##` headings or no splits match.
+ */
+function carryCustomSplits(
+  chapterId: string,
+  text: string,
+  oldSections: readonly { block: string; title: string }[],
+  oldBody: readonly { id: string; hash: string }[],
+): SectionSplit[] | undefined {
+  const blocks = assignBlockIds(chapterId, scanBlocks(splitLines(text)))
+  if (chapterHasSectionHeadings(blocks)) return undefined
+  const newBody = blocks.slice(chapterBodyStart(blocks))
+  if (newBody.length === 0 || oldBody.length === 0) return undefined
+  const match = alignBlocks(
+    oldBody.map((b) => b.hash),
+    newBody.map((b) => b.hash),
+  )
+  const oldToNew = new Map<number, MarkedBlock>()
+  match.forEach((oldIdx, newIdx) => {
+    const nb = newBody[newIdx]
+    if (oldIdx !== null && nb && !oldToNew.has(oldIdx)) oldToNew.set(oldIdx, nb)
+  })
+  const splits: SectionSplit[] = []
+  const seenBlocks = new Set<string>()
+  for (const s of oldSections) {
+    const oldIdx = oldBody.findIndex((b) => b.id === s.block)
+    if (oldIdx < 0) continue
+    const mapped = oldToNew.get(oldIdx)
+    if (!mapped || seenBlocks.has(mapped.id)) continue
+    seenBlocks.add(mapped.id)
+    splits.push({ block: mapped.id, title: s.title })
+  }
+  return splits.length > 0 ? splits : undefined
+}
+
+/**
  * One chapter ready to write: overrides and accepted agent edits replayed, figures carried,
  * checks passed. The PDF bytes are included only when `pdfData` is set.
  */
@@ -847,6 +1047,13 @@ async function planChapter(
     oldMeta: BookMeta | null
     oldRoot: string | null
     previous?: ReadonlyMap<string, readonly { id: string; hash: string }[]>
+    /** Explicit splits to apply; `[]` resets custom splits; undefined carries existing ones. */
+    splits?: readonly SectionSplit[]
+    /** Existing chapter's generated sections and body blocks, for carrying splits across edits. */
+    carriedSplits?: {
+      sections: readonly { block: string; title: string }[]
+      oldBody: readonly { id: string; hash: string }[]
+    }
     /** Where a new book came from, when not a PDF or a transcription folder (a website). */
     origin?: NonNullable<BookMeta['origin']>
   },
@@ -896,6 +1103,17 @@ async function planChapter(
       : input.transcription && input.oldMeta?.origin
         ? input.oldMeta.origin
         : { kind: 'transcription', folder: input.folder }
+  const effectiveSplits =
+    input.splits !== undefined
+      ? input.splits
+      : input.carriedSplits
+        ? carryCustomSplits(
+            chapterId,
+            transcription.text,
+            input.carriedSplits.sections,
+            input.carriedSplits.oldBody,
+          )
+        : undefined
   const built = buildBook({
     chapter: input.chapter,
     transcription,
@@ -904,6 +1122,7 @@ async function planChapter(
     origin,
     pdf: input.pdf && input.pdfData ? { file: input.pdf.file, data: input.pdfData } : undefined,
     previous: input.previous,
+    splits: effectiveSplits,
   })
   if (built.errors.length > 0) throw new Error(built.errors.join('\n'))
   return {
@@ -958,6 +1177,8 @@ export async function addBook(
      * keeps its id.
      */
     lineUp?: { drop?: string; rehash?: { id: string; hash: string } }
+    /** Agent-chosen section splits for a chapter without `##` headings (`[]` resets custom splits). */
+    splits?: readonly SectionSplit[]
   },
 ): Promise<AddBookResult> {
   if (!/^\d{2}$/.test(input.chapter)) throw new Error(`--chapter is two digits, e.g. 06`)
@@ -1003,6 +1224,16 @@ export async function addBook(
   const oldPaths = existing ? await listBookPaths(existing.rootPath) : []
   const havePdf = pdfRel !== null && oldPaths.includes(pdfRel)
   const pdfData = input.pdf && !havePdf ? await readFile(input.pdf.path) : undefined
+  const carriedSplits =
+    input.splits === undefined &&
+    oldChapter &&
+    previous &&
+    oldChapter.sections.some((s) => s.generated)
+      ? {
+          sections: oldChapter.sections.map((s) => ({ block: s.block, title: s.title })),
+          oldBody: oldChapter.sections.flatMap((s) => previous.get(s.slug) ?? []),
+        }
+      : undefined
   const plan = await planChapter(db, {
     id: input.id,
     folder: input.folder,
@@ -1015,6 +1246,8 @@ export async function addBook(
     oldMeta,
     oldRoot: existing?.rootPath ?? null,
     previous,
+    splits: input.splits,
+    carriedSplits,
   })
   const { built, transcription } = plan
 
@@ -1099,6 +1332,8 @@ export async function addBookChapters(
     pdf?: IngestPdf
     edits?: readonly BookEditInput[]
     origin?: NonNullable<BookMeta['origin']>
+    /** Agent-chosen section splits keyed by chapter id (`chNN`) or two-digit number (`NN`). */
+    splitsByChapter?: ReadonlyMap<string, readonly SectionSplit[]>
   },
 ): Promise<{ id: string; root: string; chapters: string[]; flags: number; index: IndexStats }> {
   if (input.chapters.length === 0) throw new Error('A book needs a chapter')
@@ -1112,6 +1347,7 @@ export async function addBookChapters(
   const pdfData = input.pdf ? await readFile(input.pdf.path) : undefined
   const plans: ChapterPlan[] = []
   for (const chapter of input.chapters) {
+    const splits = input.splitsByChapter?.get(`ch${chapter}`) ?? input.splitsByChapter?.get(chapter)
     plans.push(
       await planChapter(db, {
         id: input.id,
@@ -1124,6 +1360,7 @@ export async function addBookChapters(
         oldMeta: null,
         oldRoot: null,
         origin: input.origin,
+        splits,
       }),
     )
   }
@@ -1484,6 +1721,7 @@ async function writeChapterText(
     booksDir: string
     text: string
     lineUp?: { drop?: string; rehash?: { id: string; hash: string } }
+    splits?: readonly SectionSplit[]
   },
 ): Promise<void> {
   const { chapter, files, text } = input
@@ -1502,6 +1740,7 @@ async function writeChapterText(
     booksDir: input.booksDir,
     replace: true,
     lineUp: input.lineUp,
+    splits: input.splits,
     transcription: {
       chapterFile: chapter.original.file.slice('original/'.length),
       text,
@@ -1510,6 +1749,72 @@ async function writeChapterText(
       pageImages: inChapter('flags'),
     },
   })
+}
+
+/**
+ * Applies (or with `splits: []`, clears) custom section splits on an existing book chapter
+ * that has no `##` headings. Writes only that chapter's section files and `book.yaml` through
+ * `sources/books.ts`, preserves existing block ids (so asides, annotations and flags stay
+ * attached), and re-indexes the chapter's files.
+ */
+export async function splitBookChapter(
+  db: DatabaseSync,
+  input: {
+    bookId: string
+    chapter: string
+    splits: readonly SectionSplit[]
+    booksDir: string
+  },
+): Promise<{ chapter: string; sections: BookSectionDto[] }> {
+  const record = getSource(db, input.bookId)
+  if (record?.kind !== 'book') throw new Error(`Unknown book: ${input.bookId}`)
+  const source = await loadSource(db, input.bookId)
+  const meta = parseBookMeta(await source.read(BOOK_META_FILE))
+  const chapterId = input.chapter.startsWith('ch') ? input.chapter : `ch${input.chapter}`
+  const chapter = meta.chapters.find((c) => c.id === chapterId)
+  if (!chapter) throw new Error(`No chapter ${chapterId} in ${input.bookId}`)
+  const files = await readBookFiles(record.rootPath)
+  const originalFile = files.find((f) => f.path === chapter.original.file)
+  if (!originalFile) throw new Error(`${chapter.original.file} is missing from ${input.bookId}`)
+  const original = Buffer.from(originalFile.data).toString('utf8')
+  const origBlocks = assignBlockIds(chapter.id, scanBlocks(splitLines(original)))
+  if (chapterHasSectionHeadings(origBlocks)) {
+    throw new Error(
+      `${chapter.id} already has ## headings; section splits are only for chapters without ## headings`,
+    )
+  }
+
+  // Map current reading-copy block ids (which may come from earlier edits/reuse) to the
+  // freshly-assigned ids in `original`, since reading-copy and original blocks correspond 1-to-1.
+  const currentBlocks: FileBlock[] = []
+  for (const file of [chapter.front, ...chapter.sections.map((s) => s.file)]) {
+    currentBlocks.push(...fileBlocks(await source.read(file)))
+  }
+  const currentToOriginal = new Map<string, string>()
+  if (currentBlocks.length === origBlocks.length) {
+    currentBlocks.forEach((cb, i) => {
+      const ob = origBlocks[i]
+      if (ob) currentToOriginal.set(cb.id, ob.id)
+    })
+  }
+  const mappedSplits: SectionSplit[] = input.splits.map((s) => ({
+    block: currentToOriginal.get(s.block) ?? s.block,
+    title: s.title,
+  }))
+
+  await writeChapterText(db, {
+    bookId: input.bookId,
+    notebookId: record.notebookId,
+    chapter,
+    files,
+    booksDir: input.booksDir,
+    text: original,
+    splits: mappedSplits,
+  })
+  const updated = await readBook(await loadSource(db, input.bookId))
+  const updatedChapter = updated.chapters.find((c) => c.id === chapterId)
+  if (!updatedChapter) throw new Error(`No chapter ${chapterId} in ${input.bookId}`)
+  return { chapter: chapterId, sections: updatedChapter.sections }
 }
 
 /**

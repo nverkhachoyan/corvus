@@ -13,6 +13,8 @@ import type {
   BookDto,
   BookFixDto,
   BookFlagDto,
+  ChapterSplitProposalDto,
+  ChapterSplitResultDto,
   ChatEvent,
   CreateAsideResponse,
   CreateNotebookRequest,
@@ -64,7 +66,7 @@ import {
   updateAnnotation,
 } from '../annotations.ts'
 import { createAside, listAsides, removeAside } from '../asides.ts'
-import { askBlock } from '../book-agent.ts'
+import { askBlock, proposeBookChapterSplits } from '../book-agent.ts'
 import {
   agentEditOf,
   listBookFlags,
@@ -78,6 +80,7 @@ import {
   overrideBlock,
   parseBookMeta,
   readBook,
+  splitBookChapter,
   undoOverride,
 } from '../books.ts'
 import type { Message, Thread } from '../chat/threads.ts'
@@ -1263,6 +1266,105 @@ export function createApp(deps: AppDependencies): Hono {
         text: answer.text,
       }
       return c.json(dto)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+  })
+
+  app.post('/api/notebooks/:notebookId/books/:id/chapters/:chapter/splits/propose', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    const body = z
+      .object({ provider: z.string().optional(), model: z.string().optional() })
+      .safeParse(await c.req.json().catch(() => ({})))
+    if (!body.success) {
+      return c.json({ error: 'Expected {"provider"?: "...", "model"?: "..."}' }, 400)
+    }
+    const capable = deps.providers.filter((p) => p.complete)
+    let provider: ChatProvider | undefined
+    let model = body.data.model
+    if (body.data.provider) {
+      provider = capable.find((p) => p.id === body.data.provider)
+      if (!provider) {
+        return c.json(
+          { error: `Provider '${body.data.provider}' doesn't support one-shot completions` },
+          400,
+        )
+      }
+    } else {
+      const choice = resolveNotebookDefault(
+        deps.db,
+        notebook.id,
+        await getDetectedProviders(),
+      )?.choice
+      provider = capable.find((p) => p.id === choice?.provider)
+      if (provider) model ??= choice?.model
+      else {
+        try {
+          provider = await pickProvider(capable)
+        } catch {
+          return c.json({ error: 'No provider supporting one-shot completions is available' }, 400)
+        }
+      }
+    }
+    try {
+      const proposal = await proposeBookChapterSplits(deps.db, {
+        bookId: id,
+        chapter: c.req.param('chapter'),
+        provider,
+        model: model && model !== 'default' ? model : undefined,
+      })
+      const dto: ChapterSplitProposalDto = {
+        splits: proposal.splits,
+        model: proposal.model,
+        costUsd: proposal.costUsd,
+      }
+      return c.json(dto)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+  })
+
+  const ApplySplitsSchema = z.object({
+    splits: z
+      .array(
+        z.object({
+          block: z.string().regex(/^b[0-9a-f]{6,}$/),
+          title: z.string().trim().min(1).max(200),
+        }),
+      )
+      .max(200),
+  })
+
+  app.post('/api/notebooks/:notebookId/books/:id/chapters/:chapter/splits', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    if (!deps.booksDir) return c.json({ error: 'Books are not set up on this server' }, 500)
+    const parsed = ApplySplitsSchema.safeParse(await readBody(c))
+    if (!parsed.success) {
+      return c.json(
+        { error: parsed.error.issues[0]?.message ?? 'Expected {"splits": [{"block", "title"}]}' },
+        400,
+      )
+    }
+    try {
+      const result: ChapterSplitResultDto = await splitBookChapter(deps.db, {
+        bookId: id,
+        chapter: c.req.param('chapter'),
+        splits: parsed.data.splits,
+        booksDir: deps.booksDir,
+      })
+      return c.json(result)
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
     }
