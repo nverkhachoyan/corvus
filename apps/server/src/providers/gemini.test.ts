@@ -23,7 +23,7 @@ describe('createGeminiProvider', () => {
 
     const okProvider = createGeminiProvider({ mcp: TEST_MCP, bin: okBin, workDir: dir })
     expect(okProvider.id).toBe('gemini')
-    expect(okProvider.label).toBe('Gemini CLI')
+    expect(okProvider.label).toBe('Antigravity')
     expect(await okProvider.detect()).toEqual({ available: true, detail: '0.25.0' })
 
     const missing = createGeminiProvider({
@@ -87,7 +87,7 @@ rl.on('line', (line) => {
       {
         id: 'default',
         label: 'Default · Gemini 2.5 Pro',
-        note: 'Your Gemini CLI setting',
+        note: 'Your Antigravity setting',
         resolved: 'gemini-2.5-pro',
       },
       { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', note: 'Reasoning' },
@@ -182,10 +182,22 @@ rl.on('line', (line) => {
         params: {
           toolCall: {
             toolCallId: 'mcp-1',
-            kind: 'other',
-            title: 'corvus:read',
-            _meta: { 'gemini-cli': { mcp: { server_name: 'corvus', tool_name: 'read' } } },
+            kind: 'read',
+            title: 'mcp_corvus_read',
+            _meta: { antigravity: { mcp: { server_name: 'corvus', tool_name: 'read' } } },
           },
+          options: [
+            { optionId: 'proceed_once', kind: 'allow_once', name: 'Allow' },
+            { optionId: 'cancel', kind: 'reject_once', name: 'Reject' },
+          ],
+        },
+      })
+      send({
+        jsonrpc: '2.0',
+        id: 52,
+        method: 'session/request_permission',
+        params: {
+          toolCall: { toolCallId: 'mcp-2', kind: 'read', title: 'mcp_corvus_search' },
           options: [
             { optionId: 'proceed_once', kind: 'allow_once', name: 'Allow' },
             { optionId: 'cancel', kind: 'reject_once', name: 'Reject' },
@@ -198,7 +210,7 @@ rl.on('line', (line) => {
 
   trace.replies[msg.id] = msg.result ?? msg.error
   replyCount += 1
-  if (replyCount === 2) {
+  if (replyCount === 3) {
     send({
       jsonrpc: '2.0',
       method: 'session/update',
@@ -208,7 +220,7 @@ rl.on('line', (line) => {
           sessionUpdate: 'tool_call',
           toolCallId: 'mcp-1',
           status: 'in_progress',
-          _meta: { 'gemini-cli': { mcp: { server_name: 'corvus', tool_name: 'read' } } },
+          _meta: { antigravity: { mcp: { server_name: 'corvus', tool_name: 'read' } } },
           rawInput: { ref: 'notes:ch1.md' },
         },
       },
@@ -258,17 +270,12 @@ rl.on('line', (line) => {
       replies: Record<string, unknown>
     }
     expect(trace.cwd).toBe(workDir)
-    expect(trace.argv).toEqual([
-      '--acp',
-      '--approval-mode',
-      'default',
-      '--allowed-mcp-server-names',
-      'corvus',
-      '--model',
-      'gemini-2.5-flash',
-    ])
+    expect(trace.argv).toEqual(['acp'])
     expect(trace.replies['50']).toEqual({ outcome: { outcome: 'selected', optionId: 'cancel' } })
     expect(trace.replies['51']).toEqual({
+      outcome: { outcome: 'selected', optionId: 'proceed_once' },
+    })
+    expect(trace.replies['52']).toEqual({
       outcome: { outcome: 'selected', optionId: 'proceed_once' },
     })
 
@@ -445,8 +452,7 @@ rl.on('line', (line) => {
       permReply: unknown
     }
     expect(trace.cwd).toBe(workDir)
-    expect(trace.argv).toContain('--model')
-    expect(trace.argv[trace.argv.indexOf('--model') + 1]).toBe('gemini-2.5-flash')
+    expect(trace.argv).toEqual(['acp'])
 
     const newReq = trace.requests.find((r) => r.method === 'session/new')
     expect(newReq?.params.mcpServers).toEqual([])
@@ -494,7 +500,7 @@ rl.on('line', (line) => {
     )
     const quotaProvider = createGeminiProvider({ mcp: TEST_MCP, bin: quotaBin, workDir: dir })
     await expect(quotaProvider.complete?.({ system: 'Sys', text: 'Page' })).rejects.toThrow(
-      /Gemini CLI failed:.*quota exceeded \(429\)/,
+      /Antigravity failed:.*quota exceeded \(429\)/,
     )
 
     const hangBin = await writeFakeCli(
@@ -520,5 +526,124 @@ rl.on('line', (line) => {
     await expect(
       hangProvider.complete?.({ system: 'Sys', text: 'Page', signal: ac.signal }),
     ).rejects.toThrow('Cancelled')
+  })
+
+  it('probes models and efforts from ACP configOptions and applies model/effort on turn', async () => {
+    const dir = await tempDir('corvus-antigravity-config-')
+    const traceFile = join(dir, 'config-trace.json')
+
+    const fakeBin = await writeFakeCli(
+      dir,
+      'fake-agy-config',
+      `
+import { writeFileSync } from 'node:fs'
+import { createInterface } from 'node:readline'
+
+const requests = []
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+const rl = createInterface({ input: process.stdin })
+
+rl.on('line', (line) => {
+  if (!line.trim()) return
+  const msg = JSON.parse(line)
+  requests.push({ method: msg.method, params: msg.params })
+  if (msg.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } })
+  } else if (msg.method === 'session/new') {
+    send({
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: {
+        sessionId: 'agy-cfg-1',
+        configOptions: [
+          {
+            id: 'model',
+            category: 'model',
+            currentValue: 'gemini-3.8-flash',
+            options: [
+              { value: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', description: 'Fast' },
+              { value: 'gemini-3.1-pro', name: 'Gemini 3.1 Pro' },
+            ],
+          },
+          {
+            id: 'thought_level',
+            category: 'thought_level',
+            currentValue: 'medium',
+            options: [
+              { value: 'high', name: 'High' },
+              { value: 'low', name: 'Low' },
+              { value: 'medium', name: 'Medium' },
+            ],
+          },
+        ],
+      },
+    })
+  } else if (msg.method === 'session/set_model') {
+    send({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Method not found' } })
+  } else if (msg.method === 'session/set_config_option') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { configOptions: [] } })
+  } else if (msg.method === 'session/prompt') {
+    writeFileSync(${JSON.stringify(traceFile)}, JSON.stringify(requests))
+    send({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: 'agy-cfg-1',
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Done.' } },
+      },
+    })
+    send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } })
+  }
+})
+`,
+    )
+
+    const provider = createGeminiProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
+    const models = await provider.listModels()
+    expect(models).toEqual([
+      {
+        id: 'default',
+        label: 'Default · Gemini 3.8 Flash',
+        note: 'Your Antigravity setting',
+        resolved: 'gemini-3.8-flash',
+        efforts: ['low', 'medium', 'high'],
+      },
+      {
+        id: 'gemini-3.8-flash',
+        label: 'Gemini 3.8 Flash',
+        note: 'Fast',
+        efforts: ['low', 'medium', 'high'],
+      },
+      {
+        id: 'gemini-3.1-pro',
+        label: 'Gemini 3.1 Pro',
+        efforts: ['low', 'medium', 'high'],
+      },
+    ])
+
+    const events = await collect(
+      provider.turn({
+        prompt: 'Summarize',
+        system: 'Sys',
+        history: [],
+        model: 'gemini-3.1-pro',
+        effort: 'high',
+      }),
+    )
+    expect(events).toContainEqual({ type: 'model', model: 'gemini-3.1-pro' })
+    expect(events[events.length - 1]).toMatchObject({ type: 'done', status: 'completed' })
+
+    const requests = JSON.parse(await readFile(traceFile, 'utf8')) as {
+      method: string
+      params: Record<string, unknown>
+    }[]
+    expect(requests).toContainEqual({
+      method: 'session/set_config_option',
+      params: { sessionId: 'agy-cfg-1', configId: 'model', value: 'gemini-3.1-pro' },
+    })
+    expect(requests).toContainEqual({
+      method: 'session/set_config_option',
+      params: { sessionId: 'agy-cfg-1', configId: 'thought_level', value: 'high' },
+    })
   })
 })

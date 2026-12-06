@@ -30,7 +30,7 @@ const claude: ProviderDto = {
 }
 const gemini: ProviderDto = {
   id: 'gemini',
-  label: 'Gemini CLI',
+  label: 'Antigravity',
   available: true,
   detail: '',
   models: [
@@ -94,9 +94,9 @@ describe('resolveModelChoice', () => {
 
   it('labels a choice by provider and short model name', () => {
     expect(choiceLabel(choice('claude-code'), providers)).toBe('Claude Code · Opus 5.5')
-    expect(choiceLabel(choice('gemini'), providers)).toBe('Gemini CLI')
+    expect(choiceLabel(choice('gemini'), providers)).toBe('Antigravity')
     expect(choiceLabel(choice('gemini', 'gemini-2.5-pro'), providers)).toBe(
-      'Gemini CLI · Gemini 2.5 Pro',
+      'Antigravity · Gemini 2.5 Pro',
     )
   })
 })

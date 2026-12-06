@@ -3,11 +3,14 @@ import { mkdir } from 'node:fs/promises'
 import {
   AcpRpcError,
   acpComplete,
+  applyAcpModelAndEffort,
   buildAcpMcpServers,
   createAcpClient,
   createAcpUpdateNormalizer,
   createCorvusAcpServerRequestHandler,
+  parseAcpConfigOptions,
   parseAcpModelState,
+  parseAcpModelsFromConfigOptions,
 } from './acp.ts'
 import {
   cachedModelList,
@@ -40,27 +43,17 @@ export type GeminiProviderOptions = {
   spawnFn?: typeof spawn
 }
 
-/** Static fallback models used when Gemini CLI is unavailable or probing fails. */
+/** Static fallback models used when Antigravity CLI is unavailable or probing fails. */
 export const GEMINI_MODELS: readonly ModelOption[] = [
-  { id: 'default', label: 'Default', note: 'Your Gemini CLI setting' },
-  { id: 'auto', label: 'Auto', note: 'Gemini CLI automatic model routing' },
+  { id: 'default', label: 'Default', note: 'Your Antigravity setting' },
+  { id: 'auto', label: 'Auto', note: 'Antigravity automatic model routing' },
   { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', note: 'Most capable reasoning model' },
   { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', note: 'Fast and balanced' },
   { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', note: 'Fastest' },
 ]
 
-function buildGeminiSpawnArgs(model?: string): string[] {
-  const args: string[] = [
-    '--acp',
-    '--approval-mode',
-    'default',
-    '--allowed-mcp-server-names',
-    'corvus',
-  ]
-  if (model && model !== 'default') {
-    args.push('--model', model)
-  }
-  return args
+function buildAntigravitySpawnArgs(): string[] {
+  return ['acp']
 }
 
 export async function probeGeminiModels(opts: {
@@ -76,7 +69,7 @@ export async function probeGeminiModels(opts: {
   }
   const client = createAcpClient({
     bin: opts.bin,
-    args: ['--acp', '--approval-mode', 'default', '--allowed-mcp-server-names', 'corvus'],
+    args: buildAntigravitySpawnArgs(),
     cwd: opts.workDir,
     spawnFn: opts.spawnFn,
     onServerRequest: createCorvusAcpServerRequestHandler('corvus'),
@@ -93,7 +86,7 @@ export async function probeGeminiModels(opts: {
       timeout,
     )
     if (isRecord(init) && isRecord(init._meta)) {
-      const fromInit = parseAcpModelState(init._meta.modelState, 'Your Gemini CLI setting')
+      const fromInit = parseAcpModelState(init._meta.modelState, 'Your Antigravity setting')
       if (fromInit) return fromInit
     }
     const session = await client.request(
@@ -102,8 +95,19 @@ export async function probeGeminiModels(opts: {
       timeout,
     )
     if (isRecord(session)) {
-      const fromSession = parseAcpModelState(session.models, 'Your Gemini CLI setting')
-      if (fromSession) return fromSession
+      const fromSession = parseAcpModelState(session.models, 'Your Antigravity setting')
+      if (fromSession) {
+        const effortConfig = parseAcpConfigOptions(session).find(
+          (c) => c.category === 'thought_level' || c.id === 'thought_level' || c.id === 'effort',
+        )
+        if (effortConfig && effortConfig.options.length > 0) {
+          const efforts = effortConfig.options.map((o) => o.value)
+          return fromSession.map((m) => (m.efforts ? m : { ...m, efforts: [...efforts] }))
+        }
+        return fromSession
+      }
+      const fromConfig = parseAcpModelsFromConfigOptions(session, 'Your Antigravity setting')
+      if (fromConfig) return fromConfig
     }
     return null
   } catch {
@@ -121,12 +125,16 @@ function extractGeminiSessionModel(
     const id = sessionResult.models.currentModelId
     if (typeof id === 'string' && id.length > 0) return id
   }
+  const modelConfig = parseAcpConfigOptions(sessionResult).find(
+    (c) => c.category === 'model' || c.id === 'model',
+  )
+  if (modelConfig?.currentValue) return modelConfig.currentValue
   if (requestedModel && requestedModel !== 'default') return requestedModel
   return undefined
 }
 
 export function createGeminiProvider(opts: GeminiProviderOptions): ChatProvider {
-  const bin = opts.bin ?? 'gemini'
+  const bin = opts.bin ?? 'agy'
   const spawnImpl = opts.spawnFn ?? spawn
   const listModels = cachedModelList(
     () => probeGeminiModels({ bin, workDir: opts.workDir, spawnFn: spawnImpl }),
@@ -135,19 +143,19 @@ export function createGeminiProvider(opts: GeminiProviderOptions): ChatProvider 
 
   return {
     id: 'gemini',
-    label: 'Gemini CLI',
+    label: 'Antigravity',
     listModels,
 
     detect(): Promise<Detection> {
-      return execCliVersion(bin, 'Gemini CLI')
+      return execCliVersion(bin, 'Antigravity')
     },
 
     complete(input: CompleteInput): Promise<CompleteResult> {
       return acpComplete(
         {
-          label: 'Gemini CLI',
+          label: 'Antigravity',
           bin,
-          args: buildGeminiSpawnArgs(input.model),
+          args: buildAntigravitySpawnArgs(),
           workDir: opts.workDir,
           spawnFn: spawnImpl,
           inlineSystem: true,
@@ -181,7 +189,7 @@ export function createGeminiProvider(opts: GeminiProviderOptions): ChatProvider 
         return
       }
 
-      const args = buildGeminiSpawnArgs(input.model)
+      const args = buildAntigravitySpawnArgs()
       const queue = createEventQueue<ChatEvent>()
       const normalizer = createAcpUpdateNormalizer()
       let promptActive = false
@@ -283,7 +291,7 @@ export function createGeminiProvider(opts: GeminiProviderOptions): ChatProvider 
                 ? sessionResult.sessionId
                 : undefined
             if (!newId) {
-              throw new Error('Gemini CLI ACP session/new returned no sessionId')
+              throw new Error('Antigravity ACP session/new returned no sessionId')
             }
             activeSessionId = newId
             queue.push({ type: 'session', sessionId: newId })
@@ -291,19 +299,15 @@ export function createGeminiProvider(opts: GeminiProviderOptions): ChatProvider 
 
           if (aborted) return
 
-          let reportedModel = extractGeminiSessionModel(sessionResult, input.model)
-          if (input.model && input.model !== 'default' && reportedModel !== input.model) {
-            try {
-              await client.request(
-                'session/set_model',
-                { sessionId: activeSessionId, modelId: input.model },
-                SESSION_TIMEOUT_MS,
-              )
-              reportedModel = input.model
-            } catch {
-              // CLI --model flag already set the model.
-            }
-          }
+          const reportedModel = await applyAcpModelAndEffort({
+            client,
+            sessionId: activeSessionId,
+            sessionResult,
+            model: input.model,
+            effort: input.effort,
+            currentModel: extractGeminiSessionModel(sessionResult, input.model),
+            timeoutMs: SESSION_TIMEOUT_MS,
+          })
 
           if (reportedModel) {
             queue.push({ type: 'model', model: reportedModel })

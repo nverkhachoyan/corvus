@@ -36,36 +36,36 @@ There is no background job queue or separate worker process.
 
 ## Modules (`apps/server/src/`)
 
-| Module            | Responsibility                                                            |
-| ----------------- | ------------------------------------------------------------------------- |
-| `sources/`        | `Source` interface, git/folder/file/book sources, refs, path safety       |
-| `store/`          | SQLite connection (`node:sqlite`) and numbered SQL migrations             |
-| `config.ts`       | Data directory and port from environment variables                        |
-| `settings.ts`     | Global settings (default model, `showThinking`)                           |
-| `notebooks.ts`    | Notebook CRUD and cascade deletion                                        |
-| `notebook-*.ts`   | Notebook home: cover images, cached overview, pick-up rows and prompts    |
-| `registry.ts`     | Source registration, loading, and removal                                 |
-| `index/`          | Chunking, FTS5 indexing, incremental re-index, and search                 |
-| `watch/`          | Chokidar file watchers for incremental re-indexing                        |
-| `agent/`          | System prompt, workspace/book/review context builders, tool definitions   |
-| `generators/`     | Quiz and flashcard schemas, citation validation, provenance               |
-| `providers/`      | CLI harness adapters (Claude Code, Codex, Gemini, Grok), model detection  |
-| `chat/`           | Threads, auto-titling, turn execution, event normalization                |
-| `mcp/`            | `corvus mcp` stdio MCP server exposing agent tools                        |
-| `books.ts`        | `corvus book add`: chapter splitting, block IDs, replacement alignment    |
-| `book-flags.ts`   | PDF extraction flags, user block overrides, agent edits                   |
-| `book-agent.ts`   | Optional PDF agent cleanup pass and single-block redo                     |
-| `ingest.ts`       | Single-concurrency web PDF ingest job runner                              |
-| `website.ts`      | Books from websites: fetch, HTML → Markdown chapters, add as a book       |
-| `asides.ts`       | Book asides: validation, pinning, staleness checks                        |
-| `annotations.ts`  | User tags and notes on book blocks, cross-device reading progress         |
-| `study-log.ts`    | Study log entries: validation, dedupe, history and undo, re-checks        |
-| `source-edits.ts` | The agent's file edits: checks, `source_edits` records, diff stats, undo  |
-| `explorers.ts`    | Agent-built interactive explorers: static checks, storage, render reports |
-| `format.ts`       | Line-numbered output for the `read` tool and CLI                          |
-| `evals/`          | `corvus eval` runner, isolated copies for study log scenarios             |
-| `http/`           | REST routes, SSE streaming, static serving of `apps/web` build            |
-| `cli.ts`          | `corvus` CLI entrypoint                                                   |
+| Module            | Responsibility                                                                |
+| ----------------- | ----------------------------------------------------------------------------- |
+| `sources/`        | `Source` interface, git/folder/file/book sources, refs, path safety           |
+| `store/`          | SQLite connection (`node:sqlite`) and numbered SQL migrations                 |
+| `config.ts`       | Data directory and port from environment variables                            |
+| `settings.ts`     | Global settings (default model, `showThinking`)                               |
+| `notebooks.ts`    | Notebook CRUD and cascade deletion                                            |
+| `notebook-*.ts`   | Notebook home: cover images, cached overview, pick-up rows and prompts        |
+| `registry.ts`     | Source registration, loading, and removal                                     |
+| `index/`          | Chunking, FTS5 indexing, incremental re-index, and search                     |
+| `watch/`          | Chokidar file watchers for incremental re-indexing                            |
+| `agent/`          | System prompt, workspace/book/review context builders, tool definitions       |
+| `generators/`     | Quiz and flashcard schemas, citation validation, provenance                   |
+| `providers/`      | CLI harness adapters (Claude Code, Codex, Antigravity, Grok), model detection |
+| `chat/`           | Threads, auto-titling, turn execution, event normalization                    |
+| `mcp/`            | `corvus mcp` stdio MCP server exposing agent tools                            |
+| `books.ts`        | `corvus book add`: chapter splitting, block IDs, replacement alignment        |
+| `book-flags.ts`   | PDF extraction flags, user block overrides, agent edits                       |
+| `book-agent.ts`   | Optional PDF agent cleanup pass and single-block redo                         |
+| `ingest.ts`       | Single-concurrency web PDF ingest job runner                                  |
+| `website.ts`      | Books from websites: fetch, HTML → Markdown chapters, add as a book           |
+| `asides.ts`       | Book asides: validation, pinning, staleness checks                            |
+| `annotations.ts`  | User tags and notes on book blocks, cross-device reading progress             |
+| `study-log.ts`    | Study log entries: validation, dedupe, history and undo, re-checks            |
+| `source-edits.ts` | The agent's file edits: checks, `source_edits` records, diff stats, undo      |
+| `explorers.ts`    | Agent-built interactive explorers: static checks, storage, render reports     |
+| `format.ts`       | Line-numbered output for the `read` tool and CLI                              |
+| `evals/`          | `corvus eval` runner, isolated copies for study log scenarios                 |
+| `http/`           | REST routes, SSE streaming, static serving of `apps/web` build                |
+| `cli.ts`          | `corvus` CLI entrypoint                                                       |
 
 Dependencies flow one way: `sources/` and `store/` do not depend on `agent/`,
 and `http/` and `cli.ts` sit at the top.
@@ -241,7 +241,7 @@ tools/pdf-extract pdf-extract …`, overridable via `CORVUS_PDF_EXTRACT`).
   - `outline` also extracts document Title and Author metadata when present.
 - **Optional agent pass (`--agent <provider>[:<model>]`):** runs on flagged or
   all pages using any provider implementing `complete()` with image input
-  (Claude Code directly; Gemini and Grok via single ACP `session/prompt` calls
+  (Claude Code directly; Antigravity and Grok via single ACP `session/prompt` calls
   with MCP tools disabled). `pdf-extract agent-check` validates each returned
   page against `wording.py`: layout may change, but wording may not, markup
   counts must move toward the PDF's, `FIGURE: x0 y0 x1 y1` boxes are cropped
@@ -342,7 +342,7 @@ Chat turns run through a `ChatProvider` that streams normalized `ChatEvent`
 objects (`text`, `thinking`, `tool_call`, `tool_result`, `done`, `error`).
 
 - **Harness providers:** spawn installed agent CLIs headless (Claude Code,
-  Codex, Gemini, Grok) in a scratch directory with built-in edit/shell tools
+  Codex, Antigravity, Grok) in a scratch directory with built-in edit/shell tools
   disabled. The CLI connects to `corvus mcp` for tools and receives the system
   prompt and workspace digest via prompt flags. Claude Code runs with
   `--include-partial-messages` so text streams incrementally and long tool
@@ -350,7 +350,7 @@ objects (`text`, `thinking`, `tool_call`, `tool_result`, `done`, `error`).
 - **Reasoning (`thinking` events):**
   - Claude Code uses `--thinking-display summarized` (returns reasoning
     summaries; redacted blocks emit nothing).
-  - Grok and Gemini map ACP `agent_thought_chunk` updates.
+  - Grok and Antigravity map ACP `agent_thought_chunk` updates.
   - Codex requests `summary: 'auto'` on `turn/start` and maps
     `item/reasoning/summaryTextDelta`.
   - Providers/models without reasoning emit no `thinking` events.

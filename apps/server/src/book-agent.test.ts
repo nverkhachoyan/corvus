@@ -285,7 +285,7 @@ if (cmd === 'render') {
 
   it('classifies fatal quota/auth errors vs transient provider errors', () => {
     expect(
-      isFatalProviderError('Gemini CLI failed: Resource exhausted: quota exceeded (429)'),
+      isFatalProviderError('Antigravity failed: Resource exhausted: quota exceeded (429)'),
     ).toBe(true)
     expect(isFatalProviderError('Rate limit reached for model')).toBe(true)
     expect(isFatalProviderError('Insufficient credits on account')).toBe(true)
@@ -304,7 +304,7 @@ if (cmd === 'render') {
     const askedPages: number[] = []
     const quotaProvider: ChatProvider = {
       id: 'gemini',
-      label: 'Gemini CLI',
+      label: 'Antigravity',
       listModels: async () => [],
       detect: async () => ({ available: true, detail: '' }),
       async *turn() {},
@@ -319,7 +319,7 @@ if (cmd === 'render') {
           }
         }
         askedPages.push(2)
-        throw new Error('Gemini CLI failed: Resource exhausted: quota exceeded (429)')
+        throw new Error('Antigravity failed: Resource exhausted: quota exceeded (429)')
       },
     }
 
@@ -416,7 +416,7 @@ if (cmd === 'render') {
     const askedPages: number[] = []
     const transientProvider: ChatProvider = {
       id: 'gemini',
-      label: 'Gemini CLI',
+      label: 'Antigravity',
       listModels: async () => [],
       detect: async () => ({ available: true, detail: '' }),
       async *turn() {},
