@@ -43,6 +43,7 @@ describe('HTTP podcast routes', () => {
               startTurn: 0,
               endTurn: 1,
               startSec: 0,
+              gapAfterSec: 0,
             },
           ],
           scriptWithTimestamps: {

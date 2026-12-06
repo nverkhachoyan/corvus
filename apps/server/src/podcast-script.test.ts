@@ -2,7 +2,12 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { chunkScriptTurns, generatePodcastScript, parsePodcastScript } from './podcast-script.ts'
+import {
+  acceptPerformance,
+  chunkScriptTurns,
+  generatePodcastScript,
+  parsePodcastScript,
+} from './podcast-script.ts'
 import { DEFAULT_SPEAKERS } from './podcasts.ts'
 import type { ChatProvider, TurnInput } from './providers/types.ts'
 import { addSource } from './registry.ts'
@@ -31,15 +36,90 @@ describe('parsePodcastScript & chunkScriptTurns', () => {
     expect(parsed.turns[0]?.text).toBe('Welcome back!')
   })
 
+  it('takes chapters from their first turn and drops turns that were only stage directions', () => {
+    const parsed = parsePodcastScript(
+      JSON.stringify({
+        title: 'T',
+        summary: 'S',
+        turns: [
+          { speaker: 'Host1', chapter: 'Cold open', text: '(laughs) Okay, so.' },
+          { speaker: 'Host2', chapter: 'Holes', text: '[music fades in]' },
+          { speaker: 'Host2', chapter: null, text: "It's **sparse**." },
+        ],
+      }),
+    )
+    expect(parsed.turns.map((t) => t.text)).toEqual(['<laugh> Okay, so.', "It's sparse."])
+    expect(parsed.chapters).toEqual([
+      { title: 'Cold open', turnIndex: 0 },
+      { title: 'Holes', turnIndex: 1 },
+    ])
+  })
+
   it('splits turns into bounded chunks and respects chapter boundaries', () => {
     const turns = Array.from({ length: 12 }, (_, i) => ({
       speaker: (i % 2 === 0 ? 'Host1' : 'Host2') as 'Host1' | 'Host2',
       text: `Turn ${i} `.padEnd(150, 'a'),
     }))
-    const chunks = chunkScriptTurns(turns, [{ turnIndex: 4 }], 8, 1200)
+    const chunks = chunkScriptTurns(turns, [{ turnIndex: 4 }], 1200, 400)
     expect(chunks.length).toBeGreaterThanOrEqual(2)
     expect(chunks[0]?.endTurn).toBe(4)
     expect(chunks.flatMap((c) => c.turns)).toHaveLength(12)
+  })
+
+  it('never starts a chunk on a quick reaction', () => {
+    const long = 'a'.repeat(150)
+    const turns = [long, long, long, 'Wait, really?', 'Yep.', long].map((text, i) => ({
+      speaker: (i % 2 === 0 ? 'Host1' : 'Host2') as 'Host1' | 'Host2',
+      text,
+    }))
+    const chunks = chunkScriptTurns(turns, [], 510)
+    expect(chunks.map((c) => [c.startTurn, c.endTurn])).toEqual([
+      [0, 2],
+      [2, 6],
+    ])
+  })
+})
+
+describe('acceptPerformance', () => {
+  const draft = {
+    title: 'Holes',
+    summary: 'Sparse files.',
+    chapters: [{ title: 'Open', turnIndex: 0 }],
+    turns: [
+      { speaker: 'Host1' as const, text: 'Why does du disagree with ls?', citations: ['a:b#L1-2'] },
+      { speaker: 'Host2' as const, text: 'Because the file has a hole in it.' },
+    ],
+  }
+
+  it("takes the rewrite but keeps the draft's title and refs", () => {
+    const accepted = acceptPerformance(draft, {
+      ...draft,
+      title: 'Something catchier',
+      turns: [
+        {
+          speaker: 'Host1',
+          text: 'Okay, why does du, um... why does it disagree with ls?',
+          citations: ['a:b#L1-2', 'made:up#L1-1'],
+        },
+        { speaker: 'Host2', text: "<chuckle> 'Cause the file's got a hole in it." },
+      ],
+    })
+    expect(accepted?.title).toBe('Holes')
+    expect(accepted?.turns[0]?.citations).toEqual(['a:b#L1-2'])
+    expect(accepted?.turns[1]?.text).toContain('<chuckle>')
+  })
+
+  it('rejects a rewrite that lost the content, chapters or citations', () => {
+    const [first, second] = draft.turns
+    if (!first || !second) throw new Error('draft has two turns')
+    expect(acceptPerformance(draft, { ...draft, turns: [{ ...first, text: 'Holes.' }] })).toBeNull()
+    expect(acceptPerformance(draft, { ...draft, chapters: [] })).toBeNull()
+    expect(
+      acceptPerformance(draft, {
+        ...draft,
+        turns: [{ speaker: first.speaker, text: first.text }, second],
+      }),
+    ).toBeNull()
   })
 })
 
@@ -90,6 +170,9 @@ describe('generatePodcastScript', () => {
       provider,
     })
 
+    // The draft, then the rewrite.
+    expect(captured).toHaveLength(2)
+    expect(captured[1]?.prompt).toContain('Let us look at the first two lines.')
     expect(captured[0]?.mcpEnv).toEqual({
       CORVUS_NOTEBOOK_ID: 'default',
       CORVUS_MCP_READONLY: '1',

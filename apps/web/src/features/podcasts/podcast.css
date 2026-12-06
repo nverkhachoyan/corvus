@@ -262,6 +262,10 @@
     overflow-wrap: break-word;
   }
 
+  .podcast-aside {
+    color: var(--ink-2);
+  }
+
   .podcast-cites {
     display: flex;
     flex-wrap: wrap;

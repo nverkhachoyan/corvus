@@ -12,7 +12,7 @@ import {
   RotateCw,
   Trash2,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Progress } from '@/components/ui/progress'
@@ -35,6 +35,7 @@ import {
   isPodcastRunning,
   nextPlaybackRate,
   progressFraction,
+  transcriptSpans,
 } from './podcast.logic.ts'
 
 function speakerLabel(podcast: PodcastDto, speaker: 'Host1' | 'Host2'): string {
@@ -450,7 +451,19 @@ export function PodcastView({ podcastId }: { podcastId: string }) {
                           {speakerLabel(podcast, turn.speaker)}
                         </span>
                       </div>
-                      <p className="podcast-turn-text">{turn.text}</p>
+                      <p className="podcast-turn-text">
+                        {transcriptSpans(turn.text).map((span, i) => (
+                          // biome-ignore lint/suspicious/noArrayIndexKey: a turn's spans never change
+                          <Fragment key={i}>
+                            {i > 0 && ' '}
+                            {span.quiet ? (
+                              <span className="podcast-aside">{span.text}</span>
+                            ) : (
+                              span.text
+                            )}
+                          </Fragment>
+                        ))}
+                      </p>
                       {turn.citations && turn.citations.length > 0 && (
                         <div className="podcast-cites">
                           {turn.citations.map((ref) => (
