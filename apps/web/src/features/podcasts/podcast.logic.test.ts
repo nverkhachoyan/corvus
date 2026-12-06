@@ -6,6 +6,7 @@ import {
   isPodcastRunning,
   nextPlaybackRate,
   progressFraction,
+  transcriptSpans,
 } from './podcast.logic.ts'
 
 function summary(overrides: Partial<PodcastSummaryDto> = {}): PodcastSummaryDto {
@@ -68,5 +69,17 @@ describe('podcast.logic', () => {
     expect(
       progressFraction(summary({ status: 'synthesizing', progressDone: 2, progressTotal: 4 })),
     ).toBeGreaterThan(0.5)
+  })
+
+  it('shows laughs and asides quietly and hides pauses in the transcript', () => {
+    expect(transcriptSpans('Plain old line.')).toEqual([{ text: 'Plain old line.', quiet: false }])
+    expect(
+      transcriptSpans('<laugh> So it just <short pause> vanishes |no way| and du says eight K.'),
+    ).toEqual([
+      { text: '(laughs)', quiet: true },
+      { text: 'So it just vanishes', quiet: false },
+      { text: '(no way)', quiet: true },
+      { text: 'and du says eight K.', quiet: false },
+    ])
   })
 })

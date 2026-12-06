@@ -1,4 +1,5 @@
 import type { PodcastStatus, PodcastSummaryDto, PodcastVoice } from '@corvus/shared'
+import { PODCAST_CUES, parseTurnText } from '@corvus/shared/podcast-markup'
 import { formatShortAge } from '../../lib/time.ts'
 
 export type VoicePreset = {
@@ -8,9 +9,10 @@ export type VoicePreset = {
 }
 
 export const VOICE_PRESETS: readonly [VoicePreset, ...VoicePreset[]] = [
-  { id: 'kore-puck', label: 'Alex (Kore) & Sam (Puck)', voices: ['Kore', 'Puck'] },
-  { id: 'aoede-charon', label: 'Alex (Aoede) & Sam (Charon)', voices: ['Aoede', 'Charon'] },
-  { id: 'zephyr-fenrir', label: 'Alex (Zephyr) & Sam (Fenrir)', voices: ['Zephyr', 'Fenrir'] },
+  { id: 'easygoing', label: 'Easygoing', voices: ['Callirrhoe', 'Umbriel'] },
+  { id: 'breezy', label: 'Breezy', voices: ['Aoede', 'Zubenelgenubi'] },
+  { id: 'warm', label: 'Warm', voices: ['Sulafat', 'Achird'] },
+  { id: 'upbeat', label: 'Upbeat', voices: ['Kore', 'Puck'] },
 ]
 
 export const PLAYBACK_RATES = [1, 1.25, 1.5, 2] as const
@@ -70,4 +72,22 @@ export function progressFraction(
   if (podcast.status === 'stitching') return 0.94
   if (podcast.status === 'ready') return 1
   return 0
+}
+
+export type TranscriptSpan = { text: string; quiet: boolean }
+
+/** A turn as the transcript shows it: speech, with laughs and the other host's asides set quietly. */
+export function transcriptSpans(text: string): TranscriptSpan[] {
+  const spans: TranscriptSpan[] = []
+  for (const segment of parseTurnText(text)) {
+    if (segment.type === 'speech') {
+      const last = spans.at(-1)
+      if (last && !last.quiet) last.text += ` ${segment.text}`
+      else spans.push({ text: segment.text, quiet: false })
+      continue
+    }
+    const label = segment.type === 'cue' ? PODCAST_CUES[segment.cue] : segment.text
+    if (label) spans.push({ text: `(${label})`, quiet: true })
+  }
+  return spans
 }
