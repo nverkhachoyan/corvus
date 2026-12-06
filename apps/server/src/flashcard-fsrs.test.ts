@@ -5,6 +5,7 @@ import {
   getDeckDueSummary,
   getNotebookDeckDueSummaries,
   getNotebookDueQueue,
+  matchRegeneratedCards,
   reviewFlashcard,
 } from './flashcard-fsrs.ts'
 import { saveArtifact } from './generators/artifacts.ts'
@@ -200,5 +201,25 @@ describe('flashcard FSRS scheduling', () => {
     expect(() => reviewFlashcard(db, quizId, 0, 'good')).toThrow(/not a flashcard deck/)
     expect(() => reviewFlashcard(db, deckId, -1, 'good')).toThrow(/out of range/)
     expect(() => reviewFlashcard(db, deckId, 1, 'good')).toThrow(/out of range/)
+  })
+
+  it('matches regenerated cards by exact front, fuzzy front, and leaves new cards unmapped', () => {
+    const oldCards = [
+      { front: 'What does EINTR mean?' },
+      { front: 'What does O_CLOEXEC do on open()?' },
+      { front: 'Removed legacy concept' },
+    ]
+    const newCards = [
+      { front: '  what does O_CLOEXEC do on open() and exec()?  ' },
+      { front: 'What does EINTR mean?' },
+      { front: 'Brand new epoll edge-triggered question' },
+    ]
+    const mapping = matchRegeneratedCards(oldCards, newCards)
+    // Exact match: new[1] -> old[0]
+    expect(mapping.get(1)).toBe(0)
+    // Fuzzy token overlap match: new[0] -> old[1]
+    expect(mapping.get(0)).toBe(1)
+    // Brand new card: unmapped
+    expect(mapping.has(2)).toBe(false)
   })
 })

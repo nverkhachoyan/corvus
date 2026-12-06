@@ -7,11 +7,11 @@ import { describe, expect, it } from 'vitest'
 import { migrate, openDb, openMemoryDb } from './index.ts'
 
 describe('store', () => {
-  it('fresh migrate sets user_version to 22', () => {
+  it('fresh migrate sets user_version to 23', () => {
     const db = new DatabaseSync(':memory:')
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(22)
+    expect(row.user_version).toBe(23)
     db.close()
   })
 
@@ -20,7 +20,7 @@ describe('store', () => {
     migrate(db)
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(22)
+    expect(row.user_version).toBe(23)
     db.close()
   })
 
@@ -242,7 +242,7 @@ describe('store', () => {
       expect(existsSync(dbPath)).toBe(true)
 
       const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-      expect(row.user_version).toBe(22)
+      expect(row.user_version).toBe(23)
 
       const journalMode = db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
       expect(journalMode.journal_mode.toLowerCase()).toBe('wal')
@@ -353,6 +353,29 @@ describe('store', () => {
       .prepare("SELECT count(*) AS count FROM flashcard_schedule WHERE artifact_id = 'd1'")
       .get() as { count: number }
     expect(remaining.count).toBe(0)
+    db.close()
+  })
+
+  it('0023 adds revision and updated_at to artifacts and artifact_revision to attempts', () => {
+    const db = openMemoryDb()
+    db.prepare(
+      `INSERT INTO artifacts (id, kind, title, scope_json, payload_json, model, created_at, notebook_id)
+       VALUES ('q1', 'quiz', 'Quiz', '{}', '{"questions":[]}', 'm', '2026-12-05T00:00:00.000Z', 'default')`,
+    ).run()
+    db.prepare(
+      `INSERT INTO attempts (artifact_id, answers_json, score, created_at)
+       VALUES ('q1', '[0]', 1, '2026-12-05T01:00:00.000Z')`,
+    ).run()
+
+    const artifact = db
+      .prepare("SELECT revision, updated_at FROM artifacts WHERE id = 'q1'")
+      .get() as { revision: number; updated_at: string | null }
+    expect(artifact).toEqual({ revision: 1, updated_at: null })
+
+    const attempt = db
+      .prepare("SELECT artifact_revision FROM attempts WHERE artifact_id = 'q1'")
+      .get() as { artifact_revision: number }
+    expect(attempt).toEqual({ artifact_revision: 1 })
     db.close()
   })
 

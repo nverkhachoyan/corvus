@@ -2,6 +2,7 @@ import type { ArtifactKind } from '@corvus/shared'
 import { create } from 'zustand'
 import type { GenerateTool } from '../features/library/GenerateDialog.tsx'
 import type { PinTarget } from '../features/reader/pin.logic.ts'
+import type { RegenerateTarget } from '../lib/artifacts.ts'
 
 type DialogsState = {
   paletteOpen: boolean
@@ -16,7 +17,7 @@ type DialogsState = {
   togglePalette: () => void
   setShortcutsOpen: (open: boolean) => void
   toggleShortcuts: () => void
-  openGenerate: (kind: ArtifactKind, topic?: string) => void
+  openGenerate: (kind: ArtifactKind, topic?: string, replaces?: RegenerateTarget) => void
   closeGenerate: () => void
   openFileBrowser: (ref: string) => void
   closeFileBrowser: () => void
@@ -42,7 +43,8 @@ export const useDialogsStore = create<DialogsState>()((set) => ({
   togglePalette: () => set((s) => ({ paletteOpen: !s.paletteOpen })),
   setShortcutsOpen: (open) => set({ shortcutsOpen: open }),
   toggleShortcuts: () => set((s) => ({ shortcutsOpen: !s.shortcutsOpen })),
-  openGenerate: (kind, topic = '') => set({ generateTool: { kind, topic } }),
+  openGenerate: (kind, topic = '', replaces) =>
+    set({ generateTool: replaces ? { kind, topic, replaces } : { kind, topic } }),
   closeGenerate: () => set({ generateTool: null }),
   openFileBrowser: (ref) => set({ browseRef: ref }),
   closeFileBrowser: () => set({ browseRef: null }),

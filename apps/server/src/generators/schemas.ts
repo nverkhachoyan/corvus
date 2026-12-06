@@ -79,16 +79,27 @@ export const flashcardSchema = z
 
 const titleSchema = z.string().min(1).max(120).describe('Short title, e.g. "Chapter 6: inodes".')
 
+const replacesSchema = z
+  .string()
+  .min(1)
+  .optional()
+  .describe(
+    'Id of an existing quiz or flashcard deck in this notebook to regenerate in place, ' +
+      'updating its content and provenance while preserving past attempts and review history.',
+  )
+
 export const saveQuizInput = {
   title: titleSchema,
   scope: scopeSchema,
   questions: z.array(quizQuestionSchema).min(1).max(MAX_QUESTIONS),
+  replaces: replacesSchema,
 }
 
 export const saveFlashcardsInput = {
   title: titleSchema,
   scope: scopeSchema,
   cards: z.array(flashcardSchema).min(1).max(MAX_CARDS),
+  replaces: replacesSchema,
 }
 
 export const quizPayloadSchema = z.object({ questions: z.array(quizQuestionSchema) })

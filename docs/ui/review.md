@@ -12,12 +12,14 @@ place. Below 820px, Review hides the global top bar.
 Shows artifact kind, item count, title, and current standing (latest score,
 cards known such as `Knew 7/15 · 19h ago`, or resume position), with **Start**,
 **Resume**, or **Practice N missed** in the footer. Stale/missing cited files
-show a notice with **Regenerate**.
+show a notice with **Regenerate**, which regenerates the artifact in place from
+current sources while keeping past attempts and flashcard FSRS scheduling.
 
 Below the header sit a **Shuffle** toggle (persisted per browser) and a
 collapsible **Details** section showing scope, cited files with versions
-(`changed` / `missing` status), age, model label, chat link, past attempts
-(clickable to review), and **Delete**.
+(`changed` / `missing` status), age (and last updated time after regeneration),
+model label, chat link, past attempts/passes (current-version quiz attempts
+clickable to review; earlier versions labeled `prior version`), and **Delete**.
 
 ## Quiz
 

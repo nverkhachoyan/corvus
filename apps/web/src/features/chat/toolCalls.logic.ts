@@ -176,10 +176,17 @@ export function describeToolCall(
     case 'save_flashcards': {
       const quiz = name === 'save_quiz'
       const title = str(args, 'title')
+      const replacing = Boolean(str(args, 'replaces'))
       return {
         ...base,
         kind: quiz ? 'quiz' : 'cards',
-        verb: quiz ? 'Saved a quiz' : 'Saved flashcards',
+        verb: replacing
+          ? quiz
+            ? 'Regenerated quiz'
+            : 'Regenerated flashcards'
+          : quiz
+            ? 'Saved a quiz'
+            : 'Saved flashcards',
         target: title ? { kind: 'text', text: `“${title}”` } : null,
         detail: ok ? savedCount(output, quiz ? 'questions' : 'cards') : null,
         showOutput: isError,

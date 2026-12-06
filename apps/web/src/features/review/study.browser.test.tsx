@@ -2,7 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { App } from '../../app/App.tsx'
-import { createFakeApi, makeFlashcardsArtifact, makeQuizArtifact } from '../../test/fakeApi.ts'
+import {
+  createFakeApi,
+  createSseStream,
+  makeFlashcardsArtifact,
+  makeQuizArtifact,
+  sseResponse,
+} from '../../test/fakeApi.ts'
 
 describe('Study flows', () => {
   let restoreApi: (() => void) | null = null
@@ -237,5 +243,160 @@ describe('Study flows', () => {
       .element(panel.getByRole('tab', { name: 'Chat' }))
       .toHaveAttribute('aria-selected', 'true')
     await expect.element(panel.getByRole('combobox', { name: 'Side chat' })).toBeVisible()
+  })
+
+  it('triggers in-place regeneration from a stale quiz notice and preserves prior attempt history', async () => {
+    await page.viewport(1440, 900)
+    const quizId = '0f8e2b7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b'
+    const quiz = makeQuizArtifact({
+      id: quizId,
+      title: 'Inodes quiz',
+      staleFiles: 1,
+      revision: 1,
+      provenance: [
+        {
+          sourceId: 'sysprog',
+          path: 'ch06/inodes.md',
+          version: 'abc1234',
+          currentVersion: 'def5678',
+          stale: true,
+          missing: false,
+        },
+      ],
+      attempts: [
+        {
+          id: 1,
+          answers: [0, 1],
+          score: 0.5,
+          createdAt: new Date(Date.now() - 3600_000).toISOString(),
+          revision: 1,
+        },
+      ],
+      attemptCount: 1,
+      lastScore: 0.5,
+    })
+    let turnText = ''
+    const api = createFakeApi({
+      artifacts: [quiz],
+      onPostTurn: (_threadId, body) => {
+        turnText = body.text
+        // Simulate the agent regenerating the quiz in place and updating provenance.
+        quiz.staleFiles = 0
+        quiz.revision = 2
+        quiz.updatedAt = new Date().toISOString()
+        quiz.provenance = [
+          {
+            sourceId: 'sysprog',
+            path: 'ch06/inodes.md',
+            version: 'def5678',
+            currentVersion: 'def5678',
+            stale: false,
+            missing: false,
+          },
+        ]
+        const sse = createSseStream()
+        sse.send({
+          type: 'event',
+          event: {
+            type: 'tool_call',
+            id: 'tc-1',
+            name: 'save_quiz',
+            input: { title: 'Inodes quiz', replaces: quizId },
+          },
+        })
+        sse.send({
+          type: 'event',
+          event: {
+            type: 'tool_result',
+            id: 'tc-1',
+            output: `Updated quiz "Inodes quiz" with 2 questions (id ${quizId}). Past attempts and review history were preserved.`,
+            isError: false,
+          },
+        })
+        sse.send({ type: 'event', event: { type: 'done', status: 'completed' } })
+        sse.close()
+        return sseResponse(sse.stream)
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = `#/review/${quizId}`
+
+    const screen = await render(<App />)
+    await expect.element(screen.getByRole('heading', { name: 'Inodes quiz' })).toBeVisible()
+    await expect
+      .element(screen.getByText(/A cited file has changed since this quiz was made/))
+      .toBeVisible()
+
+    // Click Regenerate from the stale notice -> opens Regenerate quiz dialog with history note
+    await screen.getByRole('button', { name: 'Regenerate' }).click()
+    await expect.element(screen.getByRole('heading', { name: 'Regenerate quiz' })).toBeVisible()
+    await expect.element(screen.getByText(/keeping past attempts and score history/)).toBeVisible()
+
+    // Submit regeneration -> sends turn to companion chat with replaces="<id>" and refreshes Review live
+    await screen.getByRole('button', { name: 'Regenerate', exact: true }).last().click()
+    await expect.poll(() => turnText).toContain(`replaces="${quizId}"`)
+    expect(turnText).toContain('Inodes quiz')
+
+    // Stale notice clears automatically, prior attempt score stays, Practice missed is hidden for prior version
+    await expect
+      .element(screen.getByText(/A cited file has changed since this quiz was made/))
+      .not.toBeInTheDocument()
+    await expect.element(screen.getByText(/Last score 1\/2/)).toBeVisible()
+    await expect
+      .element(screen.getByRole('button', { name: /Practice .* missed/ }))
+      .not.toBeInTheDocument()
+    await screen.getByRole('button', { name: 'Details' }).click()
+    await expect.element(screen.getByText(/prior version/)).toBeVisible()
+    await expect.element(screen.getByText('Updated', { exact: true })).toBeVisible()
+  })
+
+  it('triggers in-place regeneration from a stale flashcard deck notice', async () => {
+    await page.viewport(1440, 900)
+    const deckId = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d'
+    const deck = makeFlashcardsArtifact({
+      id: deckId,
+      title: 'Syscalls deck',
+      staleFiles: 2,
+      provenance: [
+        {
+          sourceId: 'sysprog',
+          path: 'src/load_buf.c',
+          version: 'abc1234',
+          currentVersion: 'def5678',
+          stale: true,
+          missing: false,
+        },
+      ],
+    })
+    let turnText = ''
+    const api = createFakeApi({
+      artifacts: [deck],
+      onPostTurn: (_threadId, body) => {
+        turnText = body.text
+        const sse = createSseStream()
+        sse.send({ type: 'event', event: { type: 'done', status: 'completed' } })
+        sse.close()
+        return sseResponse(sse.stream)
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = `#/review/${deckId}`
+
+    const screen = await render(<App />)
+    await expect
+      .element(screen.getByText(/2 cited files have changed since this deck was made/))
+      .toBeVisible()
+
+    await screen.getByRole('button', { name: 'Regenerate' }).click()
+    await expect
+      .element(screen.getByRole('heading', { name: 'Regenerate flashcards' }))
+      .toBeVisible()
+    await expect
+      .element(screen.getByText(/keeping past attempts and spaced-repetition scheduling/))
+      .toBeVisible()
+
+    await screen.getByRole('button', { name: 'Regenerate', exact: true }).last().click()
+    await expect.poll(() => turnText).toContain(`replaces="${deckId}"`)
+    expect(turnText).toContain('Syscalls deck')
   })
 })

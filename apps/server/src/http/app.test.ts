@@ -1589,6 +1589,58 @@ describe('HTTP API (app.ts)', () => {
     expect(staleDetail.provenance[0]?.missing).toBe(false)
     expect(staleDetail.provenance[0]?.currentVersion).not.toBe(staleDetail.provenance[0]?.version)
 
+    // Record an attempt before regenerating, then regenerate in place: staleness clears while history stays.
+    const attemptRes = await app.request(`/api/artifacts/${saved.id}/attempts`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ answers: [0] }),
+    })
+    expect(attemptRes.status).toBe(201)
+
+    const regenerated = await saveGenerated(
+      db,
+      (id) => loadSource(db, id),
+      {
+        kind: 'quiz',
+        title: 'Stale test (updated)',
+        scope: { refs: ['study:notes.md'] },
+        payload: {
+          questions: [
+            {
+              prompt: 'What does ch6 cover now?',
+              choices: ['Extents', 'Sockets'],
+              answer: 0,
+              explanation: 'Line 3 mentions extents.',
+              citations: ['study:notes.md#L3'],
+            },
+          ],
+        },
+        replaces: saved.id,
+      },
+      { notebookId: 'default', threadId: null, model: 'test' },
+    )
+    if (!regenerated.ok) throw new Error(regenerated.errors.join('\n'))
+    expect(regenerated.replaced).toBe(true)
+
+    const refreshedList = (await (
+      await app.request('/api/notebooks/default/artifacts')
+    ).json()) as ArtifactSummaryDto[]
+    expect(refreshedList).toHaveLength(1)
+    expect(refreshedList[0]?.staleFiles).toBe(0)
+    expect(refreshedList[0]?.attemptCount).toBe(1)
+    expect(refreshedList[0]?.revision).toBe(2)
+
+    const refreshedDetail = (await (
+      await app.request(`/api/artifacts/${saved.id}`)
+    ).json()) as ArtifactDto
+    expect(refreshedDetail.staleFiles).toBe(0)
+    expect(refreshedDetail.provenance[0]?.stale).toBe(false)
+    expect(refreshedDetail.provenance[0]?.version).toBe(
+      refreshedDetail.provenance[0]?.currentVersion,
+    )
+    expect(refreshedDetail.attempts).toHaveLength(1)
+    expect(refreshedDetail.attempts[0]?.revision).toBe(1)
+
     // Remove the cited file: marked stale and missing.
     await rm(filePath)
     const missingDetail = (await (

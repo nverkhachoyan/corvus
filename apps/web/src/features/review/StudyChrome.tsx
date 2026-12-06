@@ -318,6 +318,12 @@ export function ArtifactDetails({
               )}
             </dd>
           </div>
+          {artifact.updatedAt && (
+            <div className="study-fact">
+              <dt>Updated</dt>
+              <dd>{formatRelativeTime(artifact.updatedAt)}</dd>
+            </div>
+          )}
           {children}
         </dl>
         <button type="button" className="link-button study-delete" onClick={onDelete}>

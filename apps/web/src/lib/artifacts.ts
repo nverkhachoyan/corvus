@@ -58,6 +58,13 @@ export function formatScore(score: number | null, total: number): string {
   return score === null ? '—' : `${Math.round(score * total)}/${total}`
 }
 
+export type RegenerateTarget = {
+  id: string
+  title: string
+  attemptCount?: number
+  staleFiles?: number
+}
+
 /** The chat message that asks the agent to generate an artifact. */
 export function generatePrompt(kind: ArtifactKind, scope: string, count?: number): string {
   const what =
@@ -65,6 +72,27 @@ export function generatePrompt(kind: ArtifactKind, scope: string, count?: number
       ? `a quiz${count ? ` with ${count} questions` : ''}`
       : `a flashcard deck${count ? ` with ${count} cards` : ''}`
   return `Make ${what} on ${scope.trim().replace(/[.\s]+$/, '')}.`
+}
+
+/** The chat message that asks the agent to regenerate an existing artifact in place. */
+export function regeneratePrompt(
+  kind: ArtifactKind,
+  target: Pick<RegenerateTarget, 'id' | 'title'>,
+  scope: string,
+  count?: number,
+): string {
+  const noun = kind === 'quiz' ? 'quiz' : 'flashcard deck'
+  const countNote = count ? ` with ${count} ${kind === 'quiz' ? 'questions' : 'cards'}` : ''
+  const cleanScope = scope.trim().replace(/[.\s]+$/, '')
+  const historyNote =
+    kind === 'quiz'
+      ? 'past attempts and history are preserved'
+      : 'past attempts and spaced-repetition scheduling are preserved'
+  return (
+    `Regenerate the existing ${noun} "${target.title}" (id ${target.id})${countNote} ` +
+    `from the current sources on ${cleanScope}. ` +
+    `Save it with replaces="${target.id}" so ${historyNote}.`
+  )
 }
 
 /** What a Generate request covers when the topic is left empty. */
@@ -92,13 +120,17 @@ export type GenerateOptions = {
   difficulty: GenerateDifficulty
   /** Limit the material to one source; null uses them all. */
   sourceId: string | null
+  /** Existing artifact to regenerate in place, preserving attempts and history. */
+  replaces?: Pick<RegenerateTarget, 'id' | 'title'>
 }
 
 /** The chat message for the Generate dialog's choices. */
 export function generateRequest(options: GenerateOptions): string {
   const count = options.size === 'standard' ? undefined : SIZE_COUNTS[options.kind][options.size]
   const topic = options.topic.trim().replace(/\s*\n\s*/g, '; ') || DEFAULT_SCOPE
-  let text = generatePrompt(options.kind, topic, count)
+  let text = options.replaces
+    ? regeneratePrompt(options.kind, options.replaces, topic, count)
+    : generatePrompt(options.kind, topic, count)
   text += DIFFICULTY_NOTE[options.difficulty]
   if (options.sourceId) text += ` Use only the ${options.sourceId} source.`
   return text

@@ -49,6 +49,20 @@ describe('describeToolCall', () => {
     expect(quiz).toMatchObject({ verb: 'Saved a quiz', detail: '8 questions', showOutput: false })
     const cards = describeToolCall('save_flashcards', { title: 'x' }, 'with 1 cards', false)
     expect(cards.detail).toBe('1 card')
+    const regenQuiz = describeToolCall(
+      'save_quiz',
+      { title: 'Chapter 6', replaces: '0f8e2b7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b' },
+      'Updated quiz "Chapter 6" with 5 questions (id 0f8e2b7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b).',
+      false,
+    )
+    expect(regenQuiz).toMatchObject({ verb: 'Regenerated quiz', detail: '5 questions' })
+    const regenCards = describeToolCall(
+      'save_flashcards',
+      { title: 'Cards', replaces: '0f8e2b7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b' },
+      'Updated flashcard deck "Cards" with 10 cards (id 0f8e2b7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b).',
+      false,
+    )
+    expect(regenCards).toMatchObject({ verb: 'Regenerated flashcards', detail: '10 cards' })
     expect(
       describeToolCall('save_quiz', { title: 'x' }, 'Rejected: bad ref', true).showOutput,
     ).toBe(true)

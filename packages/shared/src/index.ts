@@ -820,6 +820,8 @@ export type AttemptDto = {
   /** Fraction correct (or known), 0–1. */
   score: number
   createdAt: string
+  /** Artifact revision this attempt was taken against (1-based). */
+  revision?: number
 }
 
 export type ArtifactSummaryDto = {
@@ -835,6 +837,10 @@ export type ArtifactSummaryDto = {
   /** The chat thread that generated it, if it still exists. */
   threadId: string | null
   createdAt: string
+  /** When the artifact was last regenerated in place, or null if never regenerated. */
+  updatedAt?: string | null
+  /** 1-based revision incremented each time the artifact is regenerated in place. */
+  revision?: number
   /** How many distinct files it cites. */
   files: number
   /** How many cited files changed or disappeared since generation. */

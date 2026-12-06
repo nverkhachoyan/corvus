@@ -47,6 +47,21 @@
     overflow-y: auto;
   }
 
+  .gen-dialog-note {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    color: var(--ink-2);
+    font-size: var(--text-base);
+    line-height: 1.45;
+  }
+
+  .gen-dialog-note strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
   .gen-dialog-row {
     display: flex;
     flex-wrap: wrap;

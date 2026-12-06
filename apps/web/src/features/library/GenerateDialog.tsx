@@ -11,12 +11,13 @@ import {
   type GenerateDifficulty,
   type GenerateSize,
   generateRequest,
+  type RegenerateTarget,
   SIZE_COUNTS,
 } from '../../lib/artifacts.ts'
 import { ChoiceGroup } from '../../ui/ChoiceGroup.tsx'
 import { Hint } from '../../ui/Hint.tsx'
 
-export type GenerateTool = { kind: ArtifactKind; topic: string }
+export type GenerateTool = { kind: ArtifactKind; topic: string; replaces?: RegenerateTarget }
 
 type GenerateDialogProps = {
   tool: GenerateTool
@@ -26,6 +27,10 @@ type GenerateDialogProps = {
 }
 
 const TITLE: Record<ArtifactKind, string> = { quiz: 'Quiz', flashcards: 'Flashcards' }
+const REGEN_TITLE: Record<ArtifactKind, string> = {
+  quiz: 'Regenerate quiz',
+  flashcards: 'Regenerate flashcards',
+}
 const EXAMPLE: Record<ArtifactKind, string> = {
   quiz: 'e.g. indirect blocks, only what I wrote notes on',
   flashcards: 'e.g. the terms in my chapter 6 notes',
@@ -47,12 +52,21 @@ export function GenerateDialog({ tool, sourceIds, onGenerate, onClose }: Generat
     }
   }, [])
 
-  const { kind } = tool
+  const { kind, replaces } = tool
   const counts = SIZE_COUNTS[kind]
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault()
-    onGenerate(generateRequest({ kind, topic, size, difficulty, sourceId: sourceId || null }))
+    onGenerate(
+      generateRequest({
+        kind,
+        topic,
+        size,
+        difficulty,
+        sourceId: sourceId || null,
+        ...(replaces ? { replaces } : {}),
+      }),
+    )
     onClose()
   }
 
@@ -74,7 +88,9 @@ export function GenerateDialog({ tool, sourceIds, onGenerate, onClose }: Generat
       >
         <form className="gen-dialog-form" onSubmit={handleSubmit}>
           <header className="gen-dialog-head">
-            <DialogTitle className="gen-dialog-title">{TITLE[kind]}</DialogTitle>
+            <DialogTitle className="gen-dialog-title">
+              {replaces ? REGEN_TITLE[kind] : TITLE[kind]}
+            </DialogTitle>
             <DialogClose
               render={
                 <Button
@@ -90,6 +106,14 @@ export function GenerateDialog({ tool, sourceIds, onGenerate, onClose }: Generat
           </header>
 
           <div className="gen-dialog-body">
+            {replaces && (
+              <p className="gen-dialog-note">
+                Updates <strong>{replaces.title}</strong> from current sources while keeping{' '}
+                {kind === 'flashcards'
+                  ? 'past attempts and spaced-repetition scheduling.'
+                  : 'past attempts and score history.'}
+              </p>
+            )}
             <div className="gen-dialog-row">
               <ChoiceGroup
                 name="gen-size"
@@ -152,9 +176,13 @@ export function GenerateDialog({ tool, sourceIds, onGenerate, onClose }: Generat
 
           <footer className="gen-dialog-foot">
             <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-            <Hint label="Generate (Ctrl+Enter)" side="top" align="end">
+            <Hint
+              label={`${replaces ? 'Regenerate' : 'Generate'} (Ctrl+Enter)`}
+              side="top"
+              align="end"
+            >
               <Button type="submit" className="gen-dialog-submit">
-                Generate
+                {replaces ? 'Regenerate' : 'Generate'}
               </Button>
             </Hint>
           </footer>

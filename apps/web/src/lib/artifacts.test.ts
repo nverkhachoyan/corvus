@@ -71,5 +71,25 @@ describe('generateRequest', () => {
     ).toBe(
       "Make a flashcard deck with 6 cards on this week's work. Keep it easy: key facts, definitions and what things are for. Use only the notes source.",
     )
+    expect(
+      generateRequest({
+        ...base,
+        topic: 'notes:inode.md',
+        replaces: { id: ID, title: 'Inodes' },
+      }),
+    ).toBe(
+      `Regenerate the existing quiz "Inodes" (id ${ID}) from the current sources on notes:inode.md. Save it with replaces="${ID}" so past attempts and history are preserved.`,
+    )
+    expect(
+      generateRequest({
+        ...base,
+        kind: 'flashcards',
+        size: 'fewer',
+        topic: 'notes:inode.md',
+        replaces: { id: ID, title: 'Inode cards' },
+      }),
+    ).toBe(
+      `Regenerate the existing flashcard deck "Inode cards" (id ${ID}) with 6 cards from the current sources on notes:inode.md. Save it with replaces="${ID}" so past attempts and spaced-repetition scheduling are preserved.`,
+    )
   })
 })

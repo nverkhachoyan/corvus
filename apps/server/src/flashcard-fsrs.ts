@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type {
   DueFlashcardDto,
   DueQueueDto,
+  Flashcard,
   FlashcardRatingPreviewsDto,
   FlashcardScheduleDto,
   FsrsCardState,
@@ -444,5 +445,139 @@ export function getNotebookDueQueue(
     totalCards,
     nextDueAt: earliestFutureMs !== null ? new Date(earliestFutureMs).toISOString() : null,
     items: ranked.map((r) => r.item),
+  }
+}
+
+function normalizeFront(text: string): string {
+  return text.trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+function tokenizeFront(text: string): Set<string> {
+  const matches = normalizeFront(text).match(/[a-z0-9_]+/g)
+  return new Set(matches ?? [])
+}
+
+function tokenSimilarity(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0
+  let shared = 0
+  for (const token of a) {
+    if (b.has(token)) shared += 1
+  }
+  return (2 * shared) / (a.size + b.size)
+}
+
+const FUZZY_FRONT_THRESHOLD = 0.6
+
+/**
+ * Maps regenerated card indices (`newIndex`) back to prior card indices (`oldIndex`) so FSRS
+ * scheduling state survives deck regeneration. Matches exact normalized fronts first, then
+ * high-overlap fronts (Dice similarity >= 0.6) greedily 1-to-1.
+ */
+export function matchRegeneratedCards(
+  oldCards: readonly Pick<Flashcard, 'front'>[],
+  newCards: readonly Pick<Flashcard, 'front'>[],
+  scheduledOldIndices?: ReadonlySet<number>,
+): Map<number, number> {
+  const mapping = new Map<number, number>()
+  const claimedOld = new Set<number>()
+  const eligible = (oldIndex: number): boolean =>
+    !claimedOld.has(oldIndex) && (!scheduledOldIndices || scheduledOldIndices.has(oldIndex))
+
+  const oldByNorm = new Map<string, number[]>()
+  oldCards.forEach((card, i) => {
+    const key = normalizeFront(card.front)
+    const list = oldByNorm.get(key)
+    if (list) list.push(i)
+    else oldByNorm.set(key, [i])
+  })
+
+  // Pass 1: exact normalized front match.
+  newCards.forEach((card, newIdx) => {
+    const candidates = oldByNorm.get(normalizeFront(card.front))
+    if (!candidates) return
+    const match = candidates.find((oldIdx) => eligible(oldIdx))
+    if (match !== undefined) {
+      mapping.set(newIdx, match)
+      claimedOld.add(match)
+    }
+  })
+
+  // Pass 2: fuzzy token match for remaining unmatched cards.
+  const unmatchedNew: { index: number; tokens: Set<string> }[] = []
+  newCards.forEach((card, i) => {
+    if (!mapping.has(i)) unmatchedNew.push({ index: i, tokens: tokenizeFront(card.front) })
+  })
+  const unmatchedOld: { index: number; tokens: Set<string> }[] = []
+  oldCards.forEach((card, i) => {
+    if (eligible(i)) unmatchedOld.push({ index: i, tokens: tokenizeFront(card.front) })
+  })
+
+  if (unmatchedNew.length > 0 && unmatchedOld.length > 0) {
+    const pairs: { newIdx: number; oldIdx: number; score: number }[] = []
+    for (const n of unmatchedNew) {
+      for (const o of unmatchedOld) {
+        const score = tokenSimilarity(n.tokens, o.tokens)
+        if (score >= FUZZY_FRONT_THRESHOLD) {
+          pairs.push({ newIdx: n.index, oldIdx: o.index, score })
+        }
+      }
+    }
+    pairs.sort((a, b) => b.score - a.score || a.newIdx - b.newIdx || a.oldIdx - b.oldIdx)
+    for (const pair of pairs) {
+      if (mapping.has(pair.newIdx) || claimedOld.has(pair.oldIdx)) continue
+      mapping.set(pair.newIdx, pair.oldIdx)
+      claimedOld.add(pair.oldIdx)
+    }
+  }
+
+  return mapping
+}
+
+/**
+ * Carries over FSRS scheduling rows for a flashcard deck that is being regenerated in place.
+ * Intended to run inside the caller's transaction.
+ */
+export function remapDeckSchedule(
+  db: DatabaseSync,
+  artifactId: string,
+  oldCards: readonly Pick<Flashcard, 'front'>[],
+  newCards: readonly Pick<Flashcard, 'front'>[],
+): void {
+  const existingRows = db
+    .prepare('SELECT * FROM flashcard_schedule WHERE artifact_id = ?')
+    .all(artifactId)
+  if (existingRows.length === 0) return
+
+  const byOldIndex = new Map<number, Record<string, unknown>>()
+  for (const row of existingRows) {
+    byOldIndex.set(num(row, 'card_index'), row)
+  }
+
+  const mapping = matchRegeneratedCards(oldCards, newCards, new Set(byOldIndex.keys()))
+  db.prepare('DELETE FROM flashcard_schedule WHERE artifact_id = ?').run(artifactId)
+
+  const insert = db.prepare(
+    `INSERT INTO flashcard_schedule
+       (artifact_id, card_index, state, due_at, stability, difficulty, scheduled_days,
+        learning_steps, reps, lapses, last_review_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+  for (const [newIdx, oldIdx] of mapping) {
+    const row = byOldIndex.get(oldIdx)
+    if (!row) continue
+    insert.run(
+      artifactId,
+      newIdx,
+      num(row, 'state'),
+      str(row, 'due_at'),
+      num(row, 'stability'),
+      num(row, 'difficulty'),
+      num(row, 'scheduled_days'),
+      num(row, 'learning_steps'),
+      num(row, 'reps'),
+      num(row, 'lapses'),
+      strOrNull(row, 'last_review_at'),
+      str(row, 'updated_at'),
+    )
   }
 }

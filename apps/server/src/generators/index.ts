@@ -5,6 +5,7 @@ export {
   listArtifacts,
   setArtifactModel,
   UNKNOWN_MODEL,
+  updateArtifact,
 } from './artifacts.ts'
 export { checkCitations } from './citations.ts'
 export type { ArtifactOrigin, SaveResult } from './save.ts'

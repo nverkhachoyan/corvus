@@ -608,13 +608,20 @@ function savedMessage(
   kind: string,
   title: string,
   items: string,
-  result: { id: string; provenance: { sourceId: string; path: string; version: string }[] },
+  result: {
+    id: string
+    provenance: { sourceId: string; path: string; version: string }[]
+    replaced: boolean
+  },
 ): string {
   const files = result.provenance.map(
     (p) => `  ${p.sourceId}:${p.path} @ ${p.version.slice(0, 12)}`,
   )
+  const headline = result.replaced
+    ? `Updated ${kind} "${title}" with ${items} (id ${result.id}). Past attempts and review history were preserved.`
+    : `Saved ${kind} "${title}" with ${items} (id ${result.id}).`
   return [
-    `Saved ${kind} "${title}" with ${items} (id ${result.id}).`,
+    headline,
     `Provenance (${plural(result.provenance.length, 'file')}):`,
     ...files,
     'The learner can take it from the Library. Do not repeat the answers in chat.',
@@ -636,7 +643,8 @@ const saveQuizTool = defineTool({
     "Save a multiple-choice quiz on the learner's material to Corvus's library (never to a source). " +
     'Gather and read the material first; every question must be answerable from lines you read and ' +
     'cite them. Citations are checked against the live files and their versions recorded, so ' +
-    'an invalid ref rejects the whole save with a list of what to fix.',
+    'an invalid ref rejects the whole save with a list of what to fix. Pass replaces with an ' +
+    'existing quiz id to regenerate it in place while preserving past attempts.',
   input: saveQuizInput,
   readOnly: false,
   async run(ctx, args) {
@@ -648,6 +656,7 @@ const saveQuizTool = defineTool({
         title: args.title,
         scope: args.scope,
         payload: { questions: args.questions },
+        ...(args.replaces !== undefined ? { replaces: args.replaces } : {}),
       },
       originFor(ctx),
     )
@@ -662,14 +671,21 @@ const saveFlashcardsTool = defineTool({
     "Save a flashcard deck on the learner's material to Corvus's library (never to a source). " +
     'Gather and read the material first; every card must be grounded in lines you read and cite ' +
     'them. Citations are checked against the live files and their versions recorded, so an ' +
-    'invalid ref rejects the whole save with a list of what to fix.',
+    'invalid ref rejects the whole save with a list of what to fix. Pass replaces with an ' +
+    'existing deck id to regenerate it in place while preserving past attempts and spaced-repetition scheduling.',
   input: saveFlashcardsInput,
   readOnly: false,
   async run(ctx, args) {
     const result = await saveGenerated(
       ctx.db,
       ctx.loadSource,
-      { kind: 'flashcards', title: args.title, scope: args.scope, payload: { cards: args.cards } },
+      {
+        kind: 'flashcards',
+        title: args.title,
+        scope: args.scope,
+        payload: { cards: args.cards },
+        ...(args.replaces !== undefined ? { replaces: args.replaces } : {}),
+      },
       originFor(ctx),
     )
     if (!result.ok) notSaved(result.errors)

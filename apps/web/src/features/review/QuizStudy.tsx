@@ -187,10 +187,15 @@ export function QuizStudy({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [view.name, run, select, check, advance, resume, start])
 
+  const currentRevision = artifact.revision ?? 1
   const lastAttempt = attempts[0] ?? null
+  const lastAttemptCurrent = lastAttempt !== null && (lastAttempt.revision ?? 1) === currentRevision
   const lastMissed = useMemo(
-    () => (lastAttempt ? missedQuestionIndices(questions, lastAttempt.answers) : []),
-    [lastAttempt, questions],
+    () =>
+      lastAttempt && lastAttemptCurrent
+        ? missedQuestionIndices(questions, lastAttempt.answers)
+        : [],
+    [lastAttempt, lastAttemptCurrent, questions],
   )
   const refProps = { sourceIds, activeRef, onSelectRef }
 
@@ -231,13 +236,17 @@ export function QuizStudy({
 
   const staleFiles = artifact.staleFiles ?? artifact.provenance.filter((p) => p.stale).length
   const lastCorrect = questions.length - lastMissed.length
-  const canPractice = lastMissed.length > 0 && lastMissed.length < questions.length
+  const canPractice =
+    lastAttemptCurrent && lastMissed.length > 0 && lastMissed.length < questions.length
+  const lastAttemptTotal = lastAttempt?.answers.length || questions.length
   const meta = run
     ? run.practice
       ? `Practicing missed questions: ${run.pos + 1} of ${run.order.length}`
       : `You stopped at question ${run.pos + 1} of ${run.order.length}`
     : lastAttempt
-      ? `Last score ${lastCorrect}/${questions.length} · ${formatRelativeTime(lastAttempt.createdAt)}`
+      ? lastAttemptCurrent
+        ? `Last score ${lastCorrect}/${questions.length} · ${formatRelativeTime(lastAttempt.createdAt)}`
+        : `Last score ${formatScore(lastAttempt.score, lastAttemptTotal)} · ${formatRelativeTime(lastAttempt.createdAt)}`
       : null
 
   return (
@@ -308,21 +317,39 @@ export function QuizStudy({
             <div className="study-fact">
               <dt>Attempts</dt>
               <dd className="study-fact-list">
-                {attempts.slice(0, 8).map((attempt) => (
-                  <button
-                    key={attempt.id}
-                    type="button"
-                    className="study-attempt"
-                    onClick={() =>
-                      dispatch({ type: 'show_attempt', questionCount: questions.length, attempt })
-                    }
-                  >
-                    <span className="tabular">{formatScore(attempt.score, questions.length)}</span>
-                    <span className="study-attempt-age">
-                      {formatRelativeTime(attempt.createdAt)}
-                    </span>
-                  </button>
-                ))}
+                {attempts.slice(0, 8).map((attempt) => {
+                  const total = attempt.answers.length || questions.length
+                  const isCurrent = (attempt.revision ?? 1) === currentRevision
+                  if (!isCurrent) {
+                    return (
+                      <span
+                        key={attempt.id}
+                        className="study-attempt study-attempt--prior"
+                        title="Attempt from a prior version of this quiz"
+                      >
+                        <span className="tabular">{formatScore(attempt.score, total)}</span>
+                        <span className="study-attempt-age">
+                          {formatRelativeTime(attempt.createdAt)} · prior version
+                        </span>
+                      </span>
+                    )
+                  }
+                  return (
+                    <button
+                      key={attempt.id}
+                      type="button"
+                      className="study-attempt"
+                      onClick={() =>
+                        dispatch({ type: 'show_attempt', questionCount: questions.length, attempt })
+                      }
+                    >
+                      <span className="tabular">{formatScore(attempt.score, total)}</span>
+                      <span className="study-attempt-age">
+                        {formatRelativeTime(attempt.createdAt)}
+                      </span>
+                    </button>
+                  )
+                })}
               </dd>
             </div>
           )}
