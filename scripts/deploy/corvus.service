@@ -9,6 +9,7 @@ Type=simple
 WorkingDirectory=@REPO@
 Environment=CORVUS_DATA_DIR=@DATA_DIR@
 Environment=CORVUS_PORT=4321
+EnvironmentFile=-%h/.config/corvus/env
 # mise provides node; agent CLIs (claude, codex) are found in ~/.local/bin.
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 # Never let mise install missing tools from the global config at startup.

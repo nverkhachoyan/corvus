@@ -151,12 +151,13 @@ default):
 
 - [Home page](ui/home.md) — notebook list (`#/`)
 - [Chat](ui/chat.md) — messages, thinking blocks, inline explorers, composer
-- [Library](ui/library.md) — quizzes, flashcards, and saved explorers
+- [Library](ui/library.md) — quizzes, flashcards, audio overviews, and saved explorers
 - [File viewer and file browser](ui/file.md) — inline rail viewer and modal
   browser
 - [Reader](ui/reader.md) — chapter contents, sections, annotations, asides,
   companion
 - [Review](ui/review.md) — quiz and flashcard study flows
+- [Podcasts](ui/podcast.md) — two-host audio overviews, player, and transcript
 - [Command palette and shortcuts](ui/palette.md) — `⌘K` search/switcher and `?`
   help
 - [Generate dialog](ui/generate.md) — quiz/flashcard prompt builder
@@ -173,5 +174,5 @@ default):
 ## Out of scope for the UI
 
 Accounts, avatars, notification feeds, separate settings pages, LLM sampling
-controls (temperature, top-p), token/throughput metrics, podcasts, pagination,
+controls (temperature, top-p), token/throughput metrics, pagination,
 and FSRS spaced-repetition controls.

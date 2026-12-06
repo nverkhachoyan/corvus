@@ -3,20 +3,27 @@
 Shared tokens, layout, and conventions are in [ui.md](../ui.md).
 
 The Library lives in the right panel as the `Library <count>` tab (the count
-includes saved explorers), beside the **Study log** tab. Beside Chat those are
-the only two tabs; beside the Reader and Review they follow Chat (and Notes).
+includes quizzes, decks, audio overviews, and saved explorers), beside the
+**Study log** tab. Beside Chat those are the only two tabs; beside the Reader,
+Podcasts, and Review they follow Chat (and Notes).
 
 ## Creation buttons
 
-A top row with **+ Quiz** and **+ Flashcards**, each opening the
-[Generate dialog](generate.md). There is no kind filter; icons and kind colors
-distinguish quizzes, flashcard decks, and explorers.
+A top row with **+ Quiz**, **+ Flashcards**, and **+ Audio**. **+ Quiz** and
+**+ Flashcards** open the [Generate dialog](generate.md); **+ Audio** opens the
+[Audio overview dialog](podcast.md). There is no kind filter; icons and kind
+colors distinguish quizzes, flashcard decks, audio overviews, and explorers.
 
 ## List
 
-Quizzes and flashcard decks appear newest-first in one ungrouped list, followed
-by an **Explorers** section (newest-first, excluding failed or replaced
-explorers).
+Audio overviews appear in an **Audio overviews** section (when present), followed
+by quizzes and flashcard decks newest-first in one ungrouped list, followed by an
+**Explorers** section (newest-first, excluding failed or replaced explorers).
+
+- **Audio overview row:** headphones (or spinner while generating) icon, title,
+  live stage/progress or duration and age, and `· sources changed` when cited
+  files changed. Clicking opens [Podcasts](podcast.md). Hover/focus reveals
+  Delete with confirmation.
 
 - **Quiz / deck row:** kind icon, title (up to 2 lines), item count, latest
   result (`6/8`, `not taken`, or `knew 7/15`), age, and `· sources changed` in
