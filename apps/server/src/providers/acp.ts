@@ -635,11 +635,143 @@ export function createAcpUpdateNormalizer(): AcpUpdateNormalizer {
   }
 }
 
+const EFFORT_ORDER = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+const EFFORT_SUFFIX_RE = /^(.+?)\s*\((minimal|low|medium|high|xhigh|max)\)$/i
+const CANONICAL_EFFORT_PREFERENCE = ['medium', 'high', 'low', 'xhigh', 'max', 'minimal']
+
+function sortEffortValues(values: string[]): string[] {
+  return [...values].sort((a, b) => {
+    const ia = EFFORT_ORDER.indexOf(a)
+    const ib = EFFORT_ORDER.indexOf(b)
+    if (ia === -1 && ib === -1) return a.localeCompare(b)
+    if (ia === -1) return 1
+    if (ib === -1) return -1
+    return ia - ib
+  })
+}
+
+type EffortVariantGroup = {
+  baseLabel: string
+  canonicalId: string
+  /** Lowercased effort name -> raw ACP modelId. */
+  variants: Map<string, string>
+  option: ModelOption
+}
+
+type CollapsedAcpModels = {
+  models: ModelOption[]
+  hasEffortVariants: boolean
+  /** Maps any raw variant modelId in a collapsed group to its canonical ModelOption id. */
+  toCanonical(rawId: string): string
+  /** Resolves a (modelId, effort) pair to the exact raw ACP modelId when a variant matches. */
+  resolveVariant(modelId: string, effort: string): string | null
+}
+
 /**
- * Parses an ACP `models` / `modelState` object (`{ currentModelId, availableModels }`)
- * into Corvus `ModelOption[]` starting with `default`.
+ * Collapses ACP model entries that encode effort in their label (e.g.
+ * `Gemini 4 Hydrogen (Low)`, `Gemini 4 Hydrogen (Medium)`, `Gemini 4 Hydrogen (XHigh)`)
+ * into a single `ModelOption` with `efforts`, leaving non-effort parentheticals
+ * (e.g. `Orchestrator (Neon)`) untouched.
  */
-export function parseAcpModelState(modelState: unknown, defaultNote: string): ModelOption[] | null {
+function collapseAcpEffortModels(rawModels: readonly ModelOption[]): CollapsedAcpModels {
+  const groupsByBase = new Map<
+    string,
+    {
+      baseLabel: string
+      variants: Map<string, ModelOption>
+      orderIndex: number
+    }
+  >()
+  const entries: (
+    | { kind: 'single'; option: ModelOption }
+    | { kind: 'group'; baseLabel: string }
+  )[] = []
+
+  for (const option of rawModels) {
+    const match = EFFORT_SUFFIX_RE.exec(option.label)
+    if (!match?.[1] || !match[2]) {
+      entries.push({ kind: 'single', option })
+      continue
+    }
+    const baseLabel = match[1].trim()
+    const effort = match[2].toLowerCase()
+    let group = groupsByBase.get(baseLabel)
+    if (!group) {
+      group = { baseLabel, variants: new Map(), orderIndex: entries.length }
+      groupsByBase.set(baseLabel, group)
+      entries.push({ kind: 'group', baseLabel })
+    }
+    if (!group.variants.has(effort)) {
+      group.variants.set(effort, option)
+    }
+  }
+
+  const resolvedGroups = new Map<string, EffortVariantGroup>()
+  const rawIdToGroup = new Map<string, EffortVariantGroup>()
+
+  for (const [baseLabel, group] of groupsByBase) {
+    const efforts = sortEffortValues([...group.variants.keys()])
+    const preferredEffort =
+      CANONICAL_EFFORT_PREFERENCE.find((e) => group.variants.has(e)) ?? efforts[0]
+    const canonicalEntry =
+      (preferredEffort ? group.variants.get(preferredEffort) : undefined) ??
+      group.variants.values().next().value
+    if (!canonicalEntry) continue
+
+    const note =
+      canonicalEntry.note ?? [...group.variants.values()].find((v) => v.note !== undefined)?.note
+    const fastMode = [...group.variants.values()].some((v) => v.fastMode)
+    const variants = new Map<string, string>()
+    for (const [eff, opt] of group.variants) {
+      variants.set(eff, opt.id)
+    }
+    const option: ModelOption = {
+      id: canonicalEntry.id,
+      label: baseLabel,
+      ...(note ? { note } : {}),
+      efforts,
+      ...(fastMode ? { fastMode: true } : {}),
+    }
+    const resolved: EffortVariantGroup = {
+      baseLabel,
+      canonicalId: canonicalEntry.id,
+      variants,
+      option,
+    }
+    resolvedGroups.set(baseLabel, resolved)
+    for (const opt of group.variants.values()) {
+      rawIdToGroup.set(opt.id, resolved)
+    }
+  }
+
+  const models: ModelOption[] = []
+  for (const entry of entries) {
+    if (entry.kind === 'single') {
+      models.push(entry.option)
+    } else {
+      const resolved = resolvedGroups.get(entry.baseLabel)
+      if (resolved) models.push(resolved.option)
+    }
+  }
+
+  return {
+    models,
+    hasEffortVariants: resolvedGroups.size > 0,
+    toCanonical(rawId: string): string {
+      return rawIdToGroup.get(rawId)?.canonicalId ?? rawId
+    },
+    resolveVariant(modelId: string, effort: string): string | null {
+      const group = rawIdToGroup.get(modelId)
+      if (!group) return null
+      return group.variants.get(effort.toLowerCase()) ?? null
+    },
+  }
+}
+
+function extractRawAcpModels(modelState: unknown): {
+  currentModelId?: string
+  rawModels: ModelOption[]
+} | null {
   if (!isRecord(modelState) || !Array.isArray(modelState.availableModels)) {
     return null
   }
@@ -648,7 +780,7 @@ export function parseAcpModelState(modelState: unknown, defaultNote: string): Mo
       ? modelState.currentModelId
       : undefined
 
-  const discovered: ModelOption[] = []
+  const rawModels: ModelOption[] = []
   for (const entry of modelState.availableModels) {
     if (!isRecord(entry)) continue
     const id =
@@ -675,48 +807,45 @@ export function parseAcpModelState(modelState: unknown, defaultNote: string): Mo
         }
       }
       if (efforts.length > 0) {
-        // Order low -> medium -> high -> xhigh -> max when present for clean picker ordering.
-        const order = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
-        efforts.sort((a, b) => {
-          const ia = order.indexOf(a)
-          const ib = order.indexOf(b)
-          if (ia === -1 && ib === -1) return a.localeCompare(b)
-          if (ia === -1) return 1
-          if (ib === -1) return -1
-          return ia - ib
-        })
-        option.efforts = efforts
+        option.efforts = sortEffortValues(efforts)
       }
     }
-    discovered.push(option)
+    rawModels.push(option)
   }
 
-  if (discovered.length === 0) return null
+  return { currentModelId, rawModels }
+}
 
-  const defaultMatch = currentModelId ? discovered.find((m) => m.id === currentModelId) : undefined
+function buildModelOptionsWithDefault(
+  collapsed: CollapsedAcpModels,
+  currentModelId: string | undefined,
+  defaultNote: string,
+): ModelOption[] {
+  const resolvedCurrentId = currentModelId ? collapsed.toCanonical(currentModelId) : undefined
+  const defaultMatch = resolvedCurrentId
+    ? collapsed.models.find((m) => m.id === resolvedCurrentId)
+    : undefined
   const defaultOption: ModelOption = {
     id: 'default',
     label: defaultMatch ? `Default · ${defaultMatch.label}` : 'Default',
     note: defaultNote,
-    ...(currentModelId ? { resolved: currentModelId } : {}),
+    ...(resolvedCurrentId ? { resolved: resolvedCurrentId } : {}),
     ...(defaultMatch?.efforts ? { efforts: [...defaultMatch.efforts] } : {}),
     ...(defaultMatch?.fastMode ? { fastMode: true } : {}),
   }
 
-  return [defaultOption, ...discovered.filter((m) => m.id !== 'default')]
+  return [defaultOption, ...collapsed.models.filter((m) => m.id !== 'default')]
 }
 
-const EFFORT_ORDER = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
-
-function sortEffortValues(values: string[]): string[] {
-  return [...values].sort((a, b) => {
-    const ia = EFFORT_ORDER.indexOf(a)
-    const ib = EFFORT_ORDER.indexOf(b)
-    if (ia === -1 && ib === -1) return a.localeCompare(b)
-    if (ia === -1) return 1
-    if (ib === -1) return -1
-    return ia - ib
-  })
+/**
+ * Parses an ACP `models` / `modelState` object (`{ currentModelId, availableModels }`)
+ * into Corvus `ModelOption[]` starting with `default`.
+ */
+export function parseAcpModelState(modelState: unknown, defaultNote: string): ModelOption[] | null {
+  const extracted = extractRawAcpModels(modelState)
+  if (!extracted || extracted.rawModels.length === 0) return null
+  const collapsed = collapseAcpEffortModels(extracted.rawModels)
+  return buildModelOptionsWithDefault(collapsed, extracted.currentModelId, defaultNote)
 }
 
 export type AcpConfigOptionInfo = {
@@ -798,29 +927,47 @@ export function parseAcpModelsFromConfigOptions(
       ? sortEffortValues(effortConfig.options.map((o) => o.value))
       : undefined
 
-  const discovered: ModelOption[] = modelConfig.options.map((opt) => ({
+  const rawModels: ModelOption[] = modelConfig.options.map((opt) => ({
     id: opt.value,
     label: opt.name ?? opt.value,
     ...(opt.description ? { note: opt.description } : {}),
-    ...(sharedEfforts ? { efforts: [...sharedEfforts] } : {}),
   }))
 
-  const currentModelId = modelConfig.currentValue
-  const defaultMatch = currentModelId ? discovered.find((m) => m.id === currentModelId) : undefined
-  const defaultOption: ModelOption = {
-    id: 'default',
-    label: defaultMatch ? `Default · ${defaultMatch.label}` : 'Default',
-    note: defaultNote,
-    ...(currentModelId ? { resolved: currentModelId } : {}),
-    ...(defaultMatch?.efforts ? { efforts: [...defaultMatch.efforts] } : {}),
+  const collapsed = collapseAcpEffortModels(rawModels)
+  if (!collapsed.hasEffortVariants && sharedEfforts) {
+    for (const model of collapsed.models) {
+      if (!model.efforts) model.efforts = [...sharedEfforts]
+    }
   }
 
-  return [defaultOption, ...discovered.filter((m) => m.id !== 'default')]
+  return buildModelOptionsWithDefault(collapsed, modelConfig.currentValue, defaultNote)
+}
+
+function getCollapsedSessionModels(sessionResult: unknown): CollapsedAcpModels | null {
+  if (!isRecord(sessionResult)) return null
+  const fromState = extractRawAcpModels(sessionResult.models)
+  if (fromState && fromState.rawModels.length > 0) {
+    return collapseAcpEffortModels(fromState.rawModels)
+  }
+  const modelConfig = parseAcpConfigOptions(sessionResult).find(
+    (c) => c.category === 'model' || c.id === 'model',
+  )
+  if (modelConfig && modelConfig.options.length > 0) {
+    return collapseAcpEffortModels(
+      modelConfig.options.map((opt) => ({
+        id: opt.value,
+        label: opt.name ?? opt.value,
+        ...(opt.description ? { note: opt.description } : {}),
+      })),
+    )
+  }
+  return null
 }
 
 /**
  * Applies `session/set_model` (falling back to `session/set_config_option` for `model`)
- * and optional effort (`thought_level` config option) on an active ACP session.
+ * and optional effort (`thought_level` config option or effort-variant model ID) on an
+ * active ACP session. Returns the normalized canonical model ID for UI display.
  */
 export async function applyAcpModelAndEffort(opts: {
   client: AcpClient
@@ -831,18 +978,36 @@ export async function applyAcpModelAndEffort(opts: {
   currentModel?: string
   timeoutMs: number
 }): Promise<string | undefined> {
-  let reportedModel = opts.currentModel
   const configs = parseAcpConfigOptions(opts.sessionResult)
+  const collapsed = getCollapsedSessionModels(opts.sessionResult)
 
-  if (opts.model && opts.model !== 'default' && reportedModel !== opts.model) {
+  let activeRawModel = opts.currentModel
+  let targetRawModel: string | undefined
+  let effortAppliedViaModelVariant = false
+
+  const baseModelId = opts.model && opts.model !== 'default' ? opts.model : activeRawModel
+
+  if (opts.effort && opts.effort !== 'default' && baseModelId && collapsed) {
+    const variantId = collapsed.resolveVariant(baseModelId, opts.effort)
+    if (variantId) {
+      targetRawModel = variantId
+      effortAppliedViaModelVariant = true
+    }
+  }
+
+  if (!targetRawModel && opts.model && opts.model !== 'default') {
+    targetRawModel = opts.model
+  }
+
+  if (targetRawModel && targetRawModel !== activeRawModel) {
     let updated = false
     try {
       await opts.client.request(
         'session/set_model',
-        { sessionId: opts.sessionId, modelId: opts.model },
+        { sessionId: opts.sessionId, modelId: targetRawModel },
         opts.timeoutMs,
       )
-      reportedModel = opts.model
+      activeRawModel = targetRawModel
       updated = true
     } catch {
       // Fall through to session/set_config_option when supported.
@@ -853,10 +1018,10 @@ export async function applyAcpModelAndEffort(opts: {
         try {
           await opts.client.request(
             'session/set_config_option',
-            { sessionId: opts.sessionId, configId: modelConfig.id, value: opts.model },
+            { sessionId: opts.sessionId, configId: modelConfig.id, value: targetRawModel },
             opts.timeoutMs,
           )
-          reportedModel = opts.model
+          activeRawModel = targetRawModel
         } catch {
           // Best-effort; keep current model if unsupported.
         }
@@ -864,7 +1029,7 @@ export async function applyAcpModelAndEffort(opts: {
     }
   }
 
-  if (opts.effort && opts.effort !== 'default') {
+  if (!effortAppliedViaModelVariant && opts.effort && opts.effort !== 'default') {
     const effortConfig = configs.find(
       (c) => c.category === 'thought_level' || c.id === 'thought_level' || c.id === 'effort',
     )
@@ -881,7 +1046,8 @@ export async function applyAcpModelAndEffort(opts: {
     }
   }
 
-  return reportedModel
+  if (!activeRawModel) return undefined
+  return collapsed ? collapsed.toCanonical(activeRawModel) : activeRawModel
 }
 
 const ACP_INIT_TIMEOUT_MS = 30_000

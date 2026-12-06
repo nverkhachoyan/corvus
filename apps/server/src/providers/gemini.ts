@@ -97,12 +97,15 @@ export async function probeGeminiModels(opts: {
     if (isRecord(session)) {
       const fromSession = parseAcpModelState(session.models, 'Your Antigravity setting')
       if (fromSession) {
-        const effortConfig = parseAcpConfigOptions(session).find(
-          (c) => c.category === 'thought_level' || c.id === 'thought_level' || c.id === 'effort',
-        )
-        if (effortConfig && effortConfig.options.length > 0) {
-          const efforts = effortConfig.options.map((o) => o.value)
-          return fromSession.map((m) => (m.efforts ? m : { ...m, efforts: [...efforts] }))
+        const hasAnyEfforts = fromSession.some((m) => m.efforts && m.efforts.length > 0)
+        if (!hasAnyEfforts) {
+          const effortConfig = parseAcpConfigOptions(session).find(
+            (c) => c.category === 'thought_level' || c.id === 'thought_level' || c.id === 'effort',
+          )
+          if (effortConfig && effortConfig.options.length > 0) {
+            const efforts = effortConfig.options.map((o) => o.value)
+            return fromSession.map((m) => ({ ...m, efforts: [...efforts] }))
+          }
         }
         return fromSession
       }

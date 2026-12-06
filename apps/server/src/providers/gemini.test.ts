@@ -646,4 +646,139 @@ rl.on('line', (line) => {
       params: { sessionId: 'agy-cfg-1', configId: 'thought_level', value: 'high' },
     })
   })
+
+  it('collapses effort-suffixed models into one option with efforts and resolves variants on turn', async () => {
+    const dir = await tempDir('corvus-antigravity-efforts-')
+    const traceFile = join(dir, 'efforts-trace.json')
+
+    const fakeBin = await writeFakeCli(
+      dir,
+      'fake-agy-efforts',
+      `
+import { writeFileSync } from 'node:fs'
+import { createInterface } from 'node:readline'
+
+const requests = []
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+const rl = createInterface({ input: process.stdin })
+
+rl.on('line', (line) => {
+  if (!line.trim()) return
+  const msg = JSON.parse(line)
+  requests.push({ method: msg.method, params: msg.params })
+  if (msg.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } })
+  } else if (msg.method === 'session/new') {
+    send({
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: {
+        sessionId: 'agy-eff-1',
+        models: {
+          currentModelId: 'neon-high',
+          availableModels: [
+            { modelId: 'h-xhigh', name: 'Gemini 4 Hydrogen (XHigh)' },
+            { modelId: 'h-med', name: 'Gemini 4 Hydrogen (Medium)' },
+            { modelId: 'h-low', name: 'Gemini 4 Hydrogen (Low)' },
+            { modelId: 'orch-neon', name: 'Orchestrator (Neon)' },
+            { modelId: 'orch-carbon', name: 'Orchestrator (Carbon)' },
+            { modelId: 'opus-low', name: 'Claude Opus 5.5 (Low)' },
+            { modelId: 'opus-med', name: 'Claude Opus 5.5 (Medium)' },
+            { modelId: 'opus-high', name: 'Claude Opus 5.5 (High)' },
+            { modelId: 'neon-low', name: 'Gemini 4 Neon (Low)' },
+            { modelId: 'neon-med', name: 'Gemini 4 Neon (Medium)' },
+            { modelId: 'neon-high', name: 'Gemini 4 Neon (High)' },
+          ],
+        },
+        configOptions: [
+          {
+            id: 'thought_level',
+            category: 'thought_level',
+            currentValue: 'medium',
+            options: [
+              { value: 'low', name: 'Low' },
+              { value: 'medium', name: 'Medium' },
+              { value: 'high', name: 'High' },
+              { value: 'xhigh', name: 'XHigh' },
+            ],
+          },
+        ],
+      },
+    })
+  } else if (msg.method === 'session/set_model') {
+    send({ jsonrpc: '2.0', id: msg.id, result: {} })
+  } else if (msg.method === 'session/prompt') {
+    writeFileSync(${JSON.stringify(traceFile)}, JSON.stringify(requests))
+    send({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: 'agy-eff-1',
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Ok.' } },
+      },
+    })
+    send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } })
+  }
+})
+`,
+    )
+
+    const provider = createGeminiProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
+    const models = await provider.listModels()
+    expect(models).toEqual([
+      {
+        id: 'default',
+        label: 'Default · Gemini 4 Neon',
+        note: 'Your Antigravity setting',
+        resolved: 'neon-med',
+        efforts: ['low', 'medium', 'high'],
+      },
+      { id: 'h-med', label: 'Gemini 4 Hydrogen', efforts: ['low', 'medium', 'xhigh'] },
+      { id: 'orch-neon', label: 'Orchestrator (Neon)' },
+      { id: 'orch-carbon', label: 'Orchestrator (Carbon)' },
+      { id: 'opus-med', label: 'Claude Opus 5.5', efforts: ['low', 'medium', 'high'] },
+      { id: 'neon-med', label: 'Gemini 4 Neon', efforts: ['low', 'medium', 'high'] },
+    ])
+
+    // Explicit model + effort resolves to exact variant ID and reports canonical ID.
+    const events = await collect(
+      provider.turn({
+        prompt: 'Hi',
+        system: 'Sys',
+        history: [],
+        model: 'h-med',
+        effort: 'xhigh',
+      }),
+    )
+    expect(events).toContainEqual({ type: 'model', model: 'h-med' })
+    const requests = JSON.parse(await readFile(traceFile, 'utf8')) as {
+      method: string
+      params: Record<string, unknown>
+    }[]
+    expect(requests).toContainEqual({
+      method: 'session/set_model',
+      params: { sessionId: 'agy-eff-1', modelId: 'h-xhigh' },
+    })
+    expect(requests.some((r) => r.method === 'session/set_config_option')).toBe(false)
+
+    // Default model + explicit effort resolves against currentModelId's group.
+    const defaultEvents = await collect(
+      provider.turn({
+        prompt: 'Hi again',
+        system: 'Sys',
+        history: [],
+        model: 'default',
+        effort: 'low',
+      }),
+    )
+    expect(defaultEvents).toContainEqual({ type: 'model', model: 'neon-med' })
+    const defaultReqs = JSON.parse(await readFile(traceFile, 'utf8')) as {
+      method: string
+      params: Record<string, unknown>
+    }[]
+    expect(defaultReqs).toContainEqual({
+      method: 'session/set_model',
+      params: { sessionId: 'agy-eff-1', modelId: 'neon-low' },
+    })
+  })
 })
