@@ -1297,7 +1297,8 @@ const createPodcastTool = defineTool({
       .optional()
       .describe('Optional focus or instructions for the hosts.'),
     voices: z
-      .tuple([z.enum(PODCAST_VOICES), z.enum(PODCAST_VOICES)])
+      .array(z.enum(PODCAST_VOICES))
+      .length(2)
       .optional()
       .describe('Optional pair of Gemini prebuilt voices for Host1 and Host2.'),
   },
@@ -1311,12 +1312,13 @@ const createPodcastTool = defineTool({
       options: {
         length: args.length ?? 'standard',
         ...(args.focus ? { focus: args.focus } : {}),
-        speakers: args.voices
-          ? [
-              { speaker: 'Host1', name: DEFAULT_SPEAKERS[0].name, voice: args.voices[0] },
-              { speaker: 'Host2', name: DEFAULT_SPEAKERS[1].name, voice: args.voices[1] },
-            ]
-          : DEFAULT_SPEAKERS,
+        speakers:
+          args.voices?.[0] && args.voices[1]
+            ? [
+                { speaker: 'Host1', name: DEFAULT_SPEAKERS[0].name, voice: args.voices[0] },
+                { speaker: 'Host2', name: DEFAULT_SPEAKERS[1].name, voice: args.voices[1] },
+              ]
+            : DEFAULT_SPEAKERS,
       },
     })
     return `Queued podcast "${podcast.title}" (id ${podcast.id}). It will generate in the background and appear in the Library.`

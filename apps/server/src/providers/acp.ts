@@ -1,6 +1,6 @@
 /**
  * Minimal Agent Client Protocol (ACP) JSON-RPC 2.0 over stdio transport shared by
- * ACP-compatible harness providers (Grok CLI, Gemini CLI).
+ * ACP-compatible harness providers (Grok CLI, Antigravity CLI).
  */
 
 import { type ChildProcess, spawn } from 'node:child_process'
@@ -359,11 +359,19 @@ export function isCorvusAcpToolCall(toolCall: unknown, allowedServer = 'corvus')
   const meta = isRecord(toolCall._meta) ? toolCall._meta : undefined
   const rawInput = isRecord(toolCall.rawInput) ? toolCall.rawInput : undefined
 
-  // 1. Gemini CLI metadata: _meta['gemini-cli'].mcp.server_name
-  if (meta && isRecord(meta['gemini-cli']) && isRecord(meta['gemini-cli'].mcp)) {
-    const serverName = meta['gemini-cli'].mcp.server_name
-    if (typeof serverName === 'string') {
-      return serverName === allowedServer
+  // 1. Antigravity / Gemini CLI metadata: _meta.{antigravity,'gemini-cli'}.mcp.{server_name,serverName}
+  for (const ns of ['antigravity', 'gemini-cli'] as const) {
+    if (meta && isRecord(meta[ns]) && isRecord(meta[ns].mcp)) {
+      const mcpMeta = meta[ns].mcp
+      const serverName =
+        typeof mcpMeta.server_name === 'string'
+          ? mcpMeta.server_name
+          : typeof mcpMeta.serverName === 'string'
+            ? mcpMeta.serverName
+            : undefined
+      if (serverName !== undefined) {
+        return serverName === allowedServer
+      }
     }
   }
 
@@ -383,8 +391,16 @@ export function isCorvusAcpToolCall(toolCall: unknown, allowedServer = 'corvus')
   if (meta && typeof meta.mcpServer === 'string') {
     return meta.mcpServer === allowedServer
   }
-  if (meta && isRecord(meta.mcp) && typeof meta.mcp.serverName === 'string') {
-    return meta.mcp.serverName === allowedServer
+  if (meta && isRecord(meta.mcp)) {
+    const serverName =
+      typeof meta.mcp.serverName === 'string'
+        ? meta.mcp.serverName
+        : typeof meta.mcp.server_name === 'string'
+          ? meta.mcp.server_name
+          : undefined
+    if (serverName !== undefined) {
+      return serverName === allowedServer
+    }
   }
   if (rawInput && typeof rawInput.server === 'string') {
     return rawInput.server === allowedServer
@@ -392,6 +408,9 @@ export function isCorvusAcpToolCall(toolCall: unknown, allowedServer = 'corvus')
   if (rawInput && typeof rawInput.tool_name === 'string' && hasCorvusPrefix(rawInput.tool_name)) {
     return true
   }
+
+  const title = typeof toolCall.title === 'string' ? toolCall.title : ''
+  if (hasCorvusPrefix(title)) return true
 
   // Never allow shell/edit/delete/move/read/fetch built-in kinds unless explicitly from our MCP server.
   const kind = typeof toolCall.kind === 'string' ? toolCall.kind : ''
@@ -405,9 +424,6 @@ export function isCorvusAcpToolCall(toolCall: unknown, allowedServer = 'corvus')
   ) {
     return false
   }
-
-  const title = typeof toolCall.title === 'string' ? toolCall.title : ''
-  if (hasCorvusPrefix(title)) return true
 
   return false
 }
@@ -497,16 +513,28 @@ function extractToolNameAndInput(update: Record<string, unknown>): {
     return { name: cleanName, input: innerInput }
   }
 
-  // Gemini CLI metadata: _meta['gemini-cli'].mcp.tool_name
-  if (
-    meta &&
-    isRecord(meta['gemini-cli']) &&
-    isRecord(meta['gemini-cli'].mcp) &&
-    typeof meta['gemini-cli'].mcp.tool_name === 'string'
-  ) {
-    return {
-      name: stripCorvusPrefix(meta['gemini-cli'].mcp.tool_name),
-      input: update.rawInput ?? {},
+  // Antigravity / Gemini CLI / generic MCP metadata: _meta.{antigravity,'gemini-cli',mcp}.{tool_name,toolName}
+  for (const mcpMeta of [
+    meta && isRecord(meta.antigravity) && isRecord(meta.antigravity.mcp)
+      ? meta.antigravity.mcp
+      : undefined,
+    meta && isRecord(meta['gemini-cli']) && isRecord(meta['gemini-cli'].mcp)
+      ? meta['gemini-cli'].mcp
+      : undefined,
+    meta && isRecord(meta.mcp) ? meta.mcp : undefined,
+  ]) {
+    if (!mcpMeta) continue
+    const toolName =
+      typeof mcpMeta.tool_name === 'string'
+        ? mcpMeta.tool_name
+        : typeof mcpMeta.toolName === 'string'
+          ? mcpMeta.toolName
+          : undefined
+    if (toolName) {
+      return {
+        name: stripCorvusPrefix(toolName),
+        input: update.rawInput ?? {},
+      }
     }
   }
 
@@ -607,11 +635,143 @@ export function createAcpUpdateNormalizer(): AcpUpdateNormalizer {
   }
 }
 
+const EFFORT_ORDER = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+const EFFORT_SUFFIX_RE = /^(.+?)\s*\((minimal|low|medium|high|xhigh|max)\)$/i
+const CANONICAL_EFFORT_PREFERENCE = ['medium', 'high', 'low', 'xhigh', 'max', 'minimal']
+
+function sortEffortValues(values: string[]): string[] {
+  return [...values].sort((a, b) => {
+    const ia = EFFORT_ORDER.indexOf(a)
+    const ib = EFFORT_ORDER.indexOf(b)
+    if (ia === -1 && ib === -1) return a.localeCompare(b)
+    if (ia === -1) return 1
+    if (ib === -1) return -1
+    return ia - ib
+  })
+}
+
+type EffortVariantGroup = {
+  baseLabel: string
+  canonicalId: string
+  /** Lowercased effort name -> raw ACP modelId. */
+  variants: Map<string, string>
+  option: ModelOption
+}
+
+type CollapsedAcpModels = {
+  models: ModelOption[]
+  hasEffortVariants: boolean
+  /** Maps any raw variant modelId in a collapsed group to its canonical ModelOption id. */
+  toCanonical(rawId: string): string
+  /** Resolves a (modelId, effort) pair to the exact raw ACP modelId when a variant matches. */
+  resolveVariant(modelId: string, effort: string): string | null
+}
+
 /**
- * Parses an ACP `models` / `modelState` object (`{ currentModelId, availableModels }`)
- * into Corvus `ModelOption[]` starting with `default`.
+ * Collapses ACP model entries that encode effort in their label (e.g.
+ * `Gemini 4 Hydrogen (Low)`, `Gemini 4 Hydrogen (Medium)`, `Gemini 4 Hydrogen (XHigh)`)
+ * into a single `ModelOption` with `efforts`, leaving non-effort parentheticals
+ * (e.g. `Orchestrator (Neon)`) untouched.
  */
-export function parseAcpModelState(modelState: unknown, defaultNote: string): ModelOption[] | null {
+function collapseAcpEffortModels(rawModels: readonly ModelOption[]): CollapsedAcpModels {
+  const groupsByBase = new Map<
+    string,
+    {
+      baseLabel: string
+      variants: Map<string, ModelOption>
+      orderIndex: number
+    }
+  >()
+  const entries: (
+    | { kind: 'single'; option: ModelOption }
+    | { kind: 'group'; baseLabel: string }
+  )[] = []
+
+  for (const option of rawModels) {
+    const match = EFFORT_SUFFIX_RE.exec(option.label)
+    if (!match?.[1] || !match[2]) {
+      entries.push({ kind: 'single', option })
+      continue
+    }
+    const baseLabel = match[1].trim()
+    const effort = match[2].toLowerCase()
+    let group = groupsByBase.get(baseLabel)
+    if (!group) {
+      group = { baseLabel, variants: new Map(), orderIndex: entries.length }
+      groupsByBase.set(baseLabel, group)
+      entries.push({ kind: 'group', baseLabel })
+    }
+    if (!group.variants.has(effort)) {
+      group.variants.set(effort, option)
+    }
+  }
+
+  const resolvedGroups = new Map<string, EffortVariantGroup>()
+  const rawIdToGroup = new Map<string, EffortVariantGroup>()
+
+  for (const [baseLabel, group] of groupsByBase) {
+    const efforts = sortEffortValues([...group.variants.keys()])
+    const preferredEffort =
+      CANONICAL_EFFORT_PREFERENCE.find((e) => group.variants.has(e)) ?? efforts[0]
+    const canonicalEntry =
+      (preferredEffort ? group.variants.get(preferredEffort) : undefined) ??
+      group.variants.values().next().value
+    if (!canonicalEntry) continue
+
+    const note =
+      canonicalEntry.note ?? [...group.variants.values()].find((v) => v.note !== undefined)?.note
+    const fastMode = [...group.variants.values()].some((v) => v.fastMode)
+    const variants = new Map<string, string>()
+    for (const [eff, opt] of group.variants) {
+      variants.set(eff, opt.id)
+    }
+    const option: ModelOption = {
+      id: canonicalEntry.id,
+      label: baseLabel,
+      ...(note ? { note } : {}),
+      efforts,
+      ...(fastMode ? { fastMode: true } : {}),
+    }
+    const resolved: EffortVariantGroup = {
+      baseLabel,
+      canonicalId: canonicalEntry.id,
+      variants,
+      option,
+    }
+    resolvedGroups.set(baseLabel, resolved)
+    for (const opt of group.variants.values()) {
+      rawIdToGroup.set(opt.id, resolved)
+    }
+  }
+
+  const models: ModelOption[] = []
+  for (const entry of entries) {
+    if (entry.kind === 'single') {
+      models.push(entry.option)
+    } else {
+      const resolved = resolvedGroups.get(entry.baseLabel)
+      if (resolved) models.push(resolved.option)
+    }
+  }
+
+  return {
+    models,
+    hasEffortVariants: resolvedGroups.size > 0,
+    toCanonical(rawId: string): string {
+      return rawIdToGroup.get(rawId)?.canonicalId ?? rawId
+    },
+    resolveVariant(modelId: string, effort: string): string | null {
+      const group = rawIdToGroup.get(modelId)
+      if (!group) return null
+      return group.variants.get(effort.toLowerCase()) ?? null
+    },
+  }
+}
+
+function extractRawAcpModels(modelState: unknown): {
+  currentModelId?: string
+  rawModels: ModelOption[]
+} | null {
   if (!isRecord(modelState) || !Array.isArray(modelState.availableModels)) {
     return null
   }
@@ -620,7 +780,7 @@ export function parseAcpModelState(modelState: unknown, defaultNote: string): Mo
       ? modelState.currentModelId
       : undefined
 
-  const discovered: ModelOption[] = []
+  const rawModels: ModelOption[] = []
   for (const entry of modelState.availableModels) {
     if (!isRecord(entry)) continue
     const id =
@@ -647,35 +807,247 @@ export function parseAcpModelState(modelState: unknown, defaultNote: string): Mo
         }
       }
       if (efforts.length > 0) {
-        // Order low -> medium -> high -> xhigh -> max when present for clean picker ordering.
-        const order = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
-        efforts.sort((a, b) => {
-          const ia = order.indexOf(a)
-          const ib = order.indexOf(b)
-          if (ia === -1 && ib === -1) return a.localeCompare(b)
-          if (ia === -1) return 1
-          if (ib === -1) return -1
-          return ia - ib
-        })
-        option.efforts = efforts
+        option.efforts = sortEffortValues(efforts)
       }
     }
-    discovered.push(option)
+    rawModels.push(option)
   }
 
-  if (discovered.length === 0) return null
+  return { currentModelId, rawModels }
+}
 
-  const defaultMatch = currentModelId ? discovered.find((m) => m.id === currentModelId) : undefined
+function buildModelOptionsWithDefault(
+  collapsed: CollapsedAcpModels,
+  currentModelId: string | undefined,
+  defaultNote: string,
+): ModelOption[] {
+  const resolvedCurrentId = currentModelId ? collapsed.toCanonical(currentModelId) : undefined
+  const defaultMatch = resolvedCurrentId
+    ? collapsed.models.find((m) => m.id === resolvedCurrentId)
+    : undefined
   const defaultOption: ModelOption = {
     id: 'default',
     label: defaultMatch ? `Default · ${defaultMatch.label}` : 'Default',
     note: defaultNote,
-    ...(currentModelId ? { resolved: currentModelId } : {}),
+    ...(resolvedCurrentId ? { resolved: resolvedCurrentId } : {}),
     ...(defaultMatch?.efforts ? { efforts: [...defaultMatch.efforts] } : {}),
     ...(defaultMatch?.fastMode ? { fastMode: true } : {}),
   }
 
-  return [defaultOption, ...discovered.filter((m) => m.id !== 'default')]
+  return [defaultOption, ...collapsed.models.filter((m) => m.id !== 'default')]
+}
+
+/**
+ * Parses an ACP `models` / `modelState` object (`{ currentModelId, availableModels }`)
+ * into Corvus `ModelOption[]` starting with `default`.
+ */
+export function parseAcpModelState(modelState: unknown, defaultNote: string): ModelOption[] | null {
+  const extracted = extractRawAcpModels(modelState)
+  if (!extracted || extracted.rawModels.length === 0) return null
+  const collapsed = collapseAcpEffortModels(extracted.rawModels)
+  return buildModelOptionsWithDefault(collapsed, extracted.currentModelId, defaultNote)
+}
+
+export type AcpConfigOptionInfo = {
+  id: string
+  category?: string
+  currentValue?: string
+  options: { value: string; name?: string; description?: string }[]
+}
+
+/**
+ * Extracts normalized ACP `configOptions` entries from a `session/new` or `session/load` result.
+ */
+export function parseAcpConfigOptions(sessionResult: unknown): AcpConfigOptionInfo[] {
+  if (!isRecord(sessionResult) || !Array.isArray(sessionResult.configOptions)) {
+    return []
+  }
+  const result: AcpConfigOptionInfo[] = []
+  for (const entry of sessionResult.configOptions) {
+    if (!isRecord(entry) || typeof entry.id !== 'string' || entry.id.length === 0) continue
+    const options: { value: string; name?: string; description?: string }[] = []
+    if (Array.isArray(entry.options)) {
+      for (const opt of entry.options) {
+        if (!isRecord(opt)) continue
+        if (typeof opt.value === 'string' && opt.value.length > 0) {
+          options.push({
+            value: opt.value,
+            ...(typeof opt.name === 'string' && opt.name.trim().length > 0
+              ? { name: opt.name.trim() }
+              : {}),
+            ...(typeof opt.description === 'string' && opt.description.trim().length > 0
+              ? { description: opt.description.trim() }
+              : {}),
+          })
+        } else if (Array.isArray(opt.options)) {
+          for (const nested of opt.options) {
+            if (!isRecord(nested) || typeof nested.value !== 'string' || nested.value.length === 0)
+              continue
+            options.push({
+              value: nested.value,
+              ...(typeof nested.name === 'string' && nested.name.trim().length > 0
+                ? { name: nested.name.trim() }
+                : {}),
+              ...(typeof nested.description === 'string' && nested.description.trim().length > 0
+                ? { description: nested.description.trim() }
+                : {}),
+            })
+          }
+        }
+      }
+    }
+    result.push({
+      id: entry.id,
+      ...(typeof entry.category === 'string' ? { category: entry.category } : {}),
+      ...(typeof entry.currentValue === 'string' && entry.currentValue.length > 0
+        ? { currentValue: entry.currentValue }
+        : {}),
+      options,
+    })
+  }
+  return result
+}
+
+/**
+ * Parses models (and optional thought_level efforts) from ACP `session/new` `configOptions`.
+ */
+export function parseAcpModelsFromConfigOptions(
+  sessionResult: unknown,
+  defaultNote: string,
+): ModelOption[] | null {
+  const configs = parseAcpConfigOptions(sessionResult)
+  const modelConfig = configs.find((c) => c.category === 'model' || c.id === 'model')
+  if (!modelConfig || modelConfig.options.length === 0) return null
+
+  const effortConfig = configs.find(
+    (c) => c.category === 'thought_level' || c.id === 'thought_level' || c.id === 'effort',
+  )
+  const sharedEfforts =
+    effortConfig && effortConfig.options.length > 0
+      ? sortEffortValues(effortConfig.options.map((o) => o.value))
+      : undefined
+
+  const rawModels: ModelOption[] = modelConfig.options.map((opt) => ({
+    id: opt.value,
+    label: opt.name ?? opt.value,
+    ...(opt.description ? { note: opt.description } : {}),
+  }))
+
+  const collapsed = collapseAcpEffortModels(rawModels)
+  if (!collapsed.hasEffortVariants && sharedEfforts) {
+    for (const model of collapsed.models) {
+      if (!model.efforts) model.efforts = [...sharedEfforts]
+    }
+  }
+
+  return buildModelOptionsWithDefault(collapsed, modelConfig.currentValue, defaultNote)
+}
+
+function getCollapsedSessionModels(sessionResult: unknown): CollapsedAcpModels | null {
+  if (!isRecord(sessionResult)) return null
+  const fromState = extractRawAcpModels(sessionResult.models)
+  if (fromState && fromState.rawModels.length > 0) {
+    return collapseAcpEffortModels(fromState.rawModels)
+  }
+  const modelConfig = parseAcpConfigOptions(sessionResult).find(
+    (c) => c.category === 'model' || c.id === 'model',
+  )
+  if (modelConfig && modelConfig.options.length > 0) {
+    return collapseAcpEffortModels(
+      modelConfig.options.map((opt) => ({
+        id: opt.value,
+        label: opt.name ?? opt.value,
+        ...(opt.description ? { note: opt.description } : {}),
+      })),
+    )
+  }
+  return null
+}
+
+/**
+ * Applies `session/set_model` (falling back to `session/set_config_option` for `model`)
+ * and optional effort (`thought_level` config option or effort-variant model ID) on an
+ * active ACP session. Returns the normalized canonical model ID for UI display.
+ */
+export async function applyAcpModelAndEffort(opts: {
+  client: AcpClient
+  sessionId: string
+  sessionResult: unknown
+  model?: string
+  effort?: string
+  currentModel?: string
+  timeoutMs: number
+}): Promise<string | undefined> {
+  const configs = parseAcpConfigOptions(opts.sessionResult)
+  const collapsed = getCollapsedSessionModels(opts.sessionResult)
+
+  let activeRawModel = opts.currentModel
+  let targetRawModel: string | undefined
+  let effortAppliedViaModelVariant = false
+
+  const baseModelId = opts.model && opts.model !== 'default' ? opts.model : activeRawModel
+
+  if (opts.effort && opts.effort !== 'default' && baseModelId && collapsed) {
+    const variantId = collapsed.resolveVariant(baseModelId, opts.effort)
+    if (variantId) {
+      targetRawModel = variantId
+      effortAppliedViaModelVariant = true
+    }
+  }
+
+  if (!targetRawModel && opts.model && opts.model !== 'default') {
+    targetRawModel = opts.model
+  }
+
+  if (targetRawModel && targetRawModel !== activeRawModel) {
+    let updated = false
+    try {
+      await opts.client.request(
+        'session/set_model',
+        { sessionId: opts.sessionId, modelId: targetRawModel },
+        opts.timeoutMs,
+      )
+      activeRawModel = targetRawModel
+      updated = true
+    } catch {
+      // Fall through to session/set_config_option when supported.
+    }
+    if (!updated) {
+      const modelConfig = configs.find((c) => c.category === 'model' || c.id === 'model')
+      if (modelConfig) {
+        try {
+          await opts.client.request(
+            'session/set_config_option',
+            { sessionId: opts.sessionId, configId: modelConfig.id, value: targetRawModel },
+            opts.timeoutMs,
+          )
+          activeRawModel = targetRawModel
+        } catch {
+          // Best-effort; keep current model if unsupported.
+        }
+      }
+    }
+  }
+
+  if (!effortAppliedViaModelVariant && opts.effort && opts.effort !== 'default') {
+    const effortConfig = configs.find(
+      (c) => c.category === 'thought_level' || c.id === 'thought_level' || c.id === 'effort',
+    )
+    if (effortConfig) {
+      try {
+        await opts.client.request(
+          'session/set_config_option',
+          { sessionId: opts.sessionId, configId: effortConfig.id, value: opts.effort },
+          opts.timeoutMs,
+        )
+      } catch {
+        // Best-effort; ignore if unsupported.
+      }
+    }
+  }
+
+  if (!activeRawModel) return undefined
+  return collapsed ? collapsed.toCanonical(activeRawModel) : activeRawModel
 }
 
 const ACP_INIT_TIMEOUT_MS = 30_000
@@ -827,19 +1199,15 @@ export async function acpComplete(
     activeSessionId = sessionId
     if (aborted) throw new Error('Cancelled')
 
-    let reportedModel = extractAcpSessionModel(sessionResult, initResult, input.model)
-    if (input.model && input.model !== 'default' && reportedModel !== input.model) {
-      try {
-        await client.request(
-          'session/set_model',
-          { sessionId, modelId: input.model },
-          sessionTimeout,
-        )
-        reportedModel = input.model
-      } catch {
-        // CLI --model flag already requested it; continue if session/set_model is unsupported.
-      }
-    }
+    const reportedModel =
+      (await applyAcpModelAndEffort({
+        client,
+        sessionId,
+        sessionResult,
+        model: input.model,
+        currentModel: extractAcpSessionModel(sessionResult, initResult, input.model) ?? undefined,
+        timeoutMs: sessionTimeout,
+      })) ?? null
     if (aborted) throw new Error('Cancelled')
 
     const promptText = opts.inlineSystem
