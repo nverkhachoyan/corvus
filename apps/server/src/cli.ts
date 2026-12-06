@@ -7,9 +7,15 @@ import type { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { addAsides, listAsides, parseAsideFile, removeAside } from './asides.ts'
-import { agentPass, readJobEdits } from './book-agent.ts'
+import {
+  agentPass,
+  proposeBookChapterSplits,
+  readJobEdits,
+  readJobSplits,
+  splitJobChapters,
+} from './book-agent.ts'
 import { listBookFlags, listEdits, listOverrides } from './book-flags.ts'
-import { addBook } from './books.ts'
+import { addBook, splitBookChapter } from './books.ts'
 import { createThread, getThread, listThreads, updateThread } from './chat/threads.ts'
 import { runChatTurn } from './chat/turn.ts'
 import { loadConfig, parsePort } from './config.ts'
@@ -74,6 +80,7 @@ Commands:
   book extract <file.pdf> [--pages <a-b>] [--chapter <NN>] [--title <t>]
                [--agent <provider>[:<model>]] [--agent-pages flagged|all] [--book <id>]
   book add <id> (<folder> | --job <job>) --chapter <NN> [--title <t>] [--author <a>] [--replace]
+  book split <id> --chapter <NN> [--provider <provider>[:<model>]] [--dry-run] [--reset]
   book flags <id> [--chapter <chNN>] [--all]
   book edits <id> [--chapter <chNN>] [--refused]
   aside add <book> <file.yaml>
@@ -1535,6 +1542,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 const BOOK_USAGE = `Usage: corvus book extract <file.pdf> [--pages <a-b>] [--chapter <NN>] [--title <t>]
               [--agent <provider>[:<model>]] [--agent-pages flagged|all] [--book <id>]
        corvus book add <id> (<folder> | --job <job>) --chapter <NN> [--title <t>] [--author <a>] [--replace]
+       corvus book split <id> --chapter <NN> [--provider <provider>[:<model>]] [--dry-run] [--reset]
        corvus book flags <id> [--chapter <chNN>] [--all]
        corvus book edits <id> [--chapter <chNN>] [--refused]`
 
@@ -1557,6 +1565,9 @@ async function runBook(
     'agent-pages': { type: 'string' },
     book: { type: 'string' },
     refused: { type: 'boolean' },
+    provider: { type: 'string' },
+    'dry-run': { type: 'boolean' },
+    reset: { type: 'boolean' },
   } as const
   let parsed: ReturnType<typeof parseArgs<{ options: typeof options; allowPositionals: true }>>
   try {
@@ -1616,6 +1627,12 @@ async function runBook(
             `${pass.refused.length} refused, $${pass.costUsd.toFixed(2)}`,
         )
         for (const r of pass.refused) io.out(`  refused ${r.chapter} p${r.pdfPage}: ${r.reason}`)
+        const splitPass = await splitJobChapters({ job, provider, model })
+        if (splitPass.chapters.size > 0) {
+          for (const [ch, splits] of splitPass.chapters) {
+            io.out(`  proposed ${splits.length} sections for ${ch}`)
+          }
+        }
       }
       io.out(`Add a chapter with: corvus book add <id> --job ${job.id} --chapter <NN>`)
     } catch (err) {
@@ -1637,6 +1654,7 @@ async function runBook(
     if (!notebookId) return 1
     try {
       const job = values.job ? await readIngestJob(dataDir(), values.job) : null
+      const jobSplits = job ? await readJobSplits(job) : null
       const result = await addBook(db, {
         id,
         notebookId,
@@ -1648,6 +1666,7 @@ async function runBook(
         replace: values.replace === true,
         pdf: job?.pdf,
         edits: job ? await readJobEdits(job) : undefined,
+        splits: jobSplits?.get(`ch${chapter}`),
       })
       const kept = result.replaced ? `, ${result.kept} of ${result.oldBlocks} block ids kept` : ''
       const { open, settled } = result.flags
@@ -1668,6 +1687,64 @@ async function runBook(
           `${result.sections} sections, ${result.blocks} blocks${kept}, ` +
           `${result.figures} figures${flags}${fixes}, ${result.index.chunks} chunks indexed (${result.root})`,
       )
+    } catch (err) {
+      io.err(err instanceof Error ? err.message : String(err))
+      return 1
+    }
+    return 0
+  }
+
+  if (sub === 'split') {
+    const [id] = positionals
+    const chapter = values.chapter
+    if (positionals.length !== 1 || !id || !chapter) {
+      io.err(BOOK_USAGE)
+      return 2
+    }
+    try {
+      if (values.reset) {
+        const result = await splitBookChapter(db, {
+          bookId: id,
+          chapter,
+          splits: [],
+          booksDir: booksDirFor(dataDir()),
+        })
+        io.out(`Reset ${result.chapter} in book ${id} to ${result.sections.length} section`)
+        return 0
+      }
+      const [providerId, model] = values.provider
+        ? values.provider.split(':')
+        : [undefined, undefined]
+      const provider = await resolveProvider(io, providerId)
+      const proposal = await proposeBookChapterSplits(db, {
+        bookId: id,
+        chapter,
+        provider,
+        model,
+      })
+      if (proposal.splits.length < 2) {
+        io.out(
+          `No section splits proposed for ${chapter.startsWith('ch') ? chapter : `ch${chapter}`}`,
+        )
+        return 0
+      }
+      if (values['dry-run']) {
+        io.out(`Proposed ${proposal.splits.length} sections:`)
+        for (const [i, s] of proposal.splits.entries()) {
+          io.out(`  ${i + 1}. ${s.block}  ${s.title}`)
+        }
+        return 0
+      }
+      const result = await splitBookChapter(db, {
+        bookId: id,
+        chapter,
+        splits: proposal.splits,
+        booksDir: booksDirFor(dataDir()),
+      })
+      io.out(`Split ${result.chapter} in book ${id} into ${result.sections.length} sections:`)
+      for (const [i, s] of result.sections.entries()) {
+        io.out(`  ${i + 1}. ${s.file}  ${s.title}`)
+      }
     } catch (err) {
       io.err(err instanceof Error ? err.message : String(err))
       return 1

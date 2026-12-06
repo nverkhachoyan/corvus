@@ -120,7 +120,9 @@ interface Source {
     the source PDF when extracted from one.
   - `chNN/` — section Markdown files (`00-front.md` for title/contents/opener,
     `NN-<slug>.md` per `##` heading; chapters without `##` headings stay a
-    single section).
+    single section unless split by an agent into paragraph-bounded sections with
+    plain labels marked `generated: true` in `book.yaml`, never inserting
+    headings into the book text).
   - `assets/chNN/`, `flags/chNN/`, and `pages/` (on-demand rendered PDF page
     cache).
 
@@ -247,7 +249,13 @@ tools/pdf-extract pdf-extract …`, overridable via `CORVUS_PDF_EXTRACT`).
   preserved unless the code grid was flagged. Quota/auth errors abort
   immediately; two consecutive provider errors also abort, preserving accepted
   pages. Accepted and refused edits are logged in `edits.json` and persisted in
-  `book_edits`.
+  `book_edits`. For long chapters without `##` headings (novels, essays),
+  `splitJobChapters` also proposes paragraph split points and plain labels saved
+  in `splits.json` and applied on `book add`. Existing headingless chapters can
+  be proposed and split on demand via
+  `POST /api/notebooks/:nb/books/:id/chapters/:ch/splits/propose` +
+  `POST …/splits` or `corvus book split <id> --chapter <NN>`; custom splits keep
+  block IDs and survive block fixes and re-extraction.
 - **Replay on re-extract:** `book add --replace` replays accepted `book_edits`
   on unchanged extracted pages, then user `book_overrides` where the old text
   still matches (user fixes override agent edits). Passing `--book <id>` to

@@ -813,4 +813,73 @@ console.log(JSON.stringify({ chapters: [{ number: '06', title: 'Files', file: 'c
     expect((await run('book', 'add', 'x', 'folder', '--job', job, '--chapter', '06')).code).toBe(2)
     expect((await run('book', 'extract', pdf, '--pages', 'all')).code).toBe(2)
   })
+
+  it('splits and resets a headingless book chapter via `book split`', async () => {
+    const db = openMemoryDb()
+    const dir = await tempDir('corvus-cli-split-')
+    const dataDir = join(dir, 'data')
+    const folder = join(dir, 'novel')
+    await mkdir(join(folder, 'chapters'), { recursive: true })
+    const text = '# Chapter I\n\nFirst para.\n\nSecond para.\n\nThird para.\n\nFourth para.\n'
+    await writeFile(join(folder, 'chapters', '01-chapter-i.md'), text)
+
+    const { io: addIo } = createIo()
+    expect(
+      await runCli(
+        ['book', 'add', 'novel', folder, '--chapter', '01', '--title', 'Novel', '--author', 'A'],
+        db,
+        { ...addIo, dataDir },
+      ),
+    ).toBe(0)
+
+    const provider: ChatProvider = {
+      id: 'fake',
+      label: 'Fake',
+      listModels: async () => [],
+      detect: async () => ({ available: true, detail: '' }),
+      async *turn() {},
+      async complete(input) {
+        const ids = [...input.text.matchAll(/^\[(b[0-9a-f]{6,})\]/gm)].map((m) => m[1] ?? '')
+        return {
+          text: `<splits>${JSON.stringify([
+            { block: ids[0], title: 'Opening' },
+            { block: ids[2], title: 'Later' },
+          ])}</splits>`,
+          model: 'fake-1',
+          costUsd: 0.01,
+        }
+      },
+    }
+
+    const dry = createIo()
+    expect(
+      await runCli(
+        ['book', 'split', 'novel', '--chapter', '01', '--provider', 'fake', '--dry-run'],
+        db,
+        { ...dry.io, dataDir, providers: [provider] },
+      ),
+    ).toBe(0)
+    expect(dry.out[0]).toBe('Proposed 2 sections:')
+
+    const applied = createIo()
+    expect(
+      await runCli(['book', 'split', 'novel', '--chapter', '01', '--provider', 'fake'], db, {
+        ...applied.io,
+        dataDir,
+        providers: [provider],
+      }),
+    ).toBe(0)
+    expect(applied.out[0]).toBe('Split ch01 in book novel into 2 sections:')
+    expect(applied.out[1]).toContain('ch01/01-opening.md')
+    expect(applied.out[2]).toContain('ch01/02-later.md')
+
+    const reset = createIo()
+    expect(
+      await runCli(['book', 'split', 'novel', '--chapter', '01', '--reset'], db, {
+        ...reset.io,
+        dataDir,
+      }),
+    ).toBe(0)
+    expect(reset.out[0]).toBe('Reset ch01 in book novel to 1 section')
+  })
 })

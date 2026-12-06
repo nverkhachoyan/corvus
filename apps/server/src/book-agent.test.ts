@@ -5,14 +5,31 @@ import { describe, expect, it } from 'vitest'
 import {
   agentPass,
   askBlock,
+  formatBlocksForSplit,
   isFatalProviderError,
+  needsSectionSplits,
   outline,
   pngSize,
+  proposeBookChapterSplits,
+  proposeSectionSplits,
   readJobEdits,
+  readJobSplits,
   replyPage,
+  replySplits,
+  splitJobChapters,
+  validateProposedSplits,
 } from './book-agent.ts'
 import { listBookFlags, parseFlagsFile } from './book-flags.ts'
-import { addBook, keepHyphenFlags, pageSpan, splicePages } from './books.ts'
+import {
+  addBook,
+  assignBlockIds,
+  chapterBodyStart,
+  keepHyphenFlags,
+  pageSpan,
+  scanBlocks,
+  splicePages,
+  splitLines,
+} from './books.ts'
 import type { ChatProvider, CompleteInput } from './providers/types.ts'
 import { emptyIngestState } from './sources/books.ts'
 import type { IngestJob } from './sources/index.ts'
@@ -545,5 +562,177 @@ console.log(JSON.stringify({ ok, reasons: ok ? [] : ['characters added'], change
       changed: false,
       text: 'A dis-\nk is round.',
     })
+  })
+})
+
+describe('section split proposals', () => {
+  const longNovel = (paragraphs = 15, wordsPerPara = 100): string => {
+    const body = Array.from({ length: paragraphs }, (_, i) => {
+      const filler = Array.from({ length: wordsPerPara }, (_, j) => `word${i}_${j}`).join(' ')
+      return `Paragraph ${i + 1}. ${filler}.`
+    }).join('\n\n')
+    return `# Chapter I\n\n> Extracted from \`novel.pdf\`.\n\n${body}\n`
+  }
+
+  function fakeProvider(reply: string, asked?: CompleteInput[]): ChatProvider {
+    return {
+      id: 'fake',
+      label: 'Fake',
+      listModels: async () => [],
+      detect: async () => ({ available: true, detail: '' }),
+      async *turn() {},
+      async complete(input) {
+        asked?.push(input)
+        return { text: reply, model: 'fake-1', costUsd: 0.02 }
+      },
+    }
+  }
+
+  it('detects long chapters without ## headings via needsSectionSplits', () => {
+    expect(needsSectionSplits(longNovel(15, 100))).toBe(true)
+    expect(needsSectionSplits(longNovel(4, 100))).toBe(false)
+    expect(needsSectionSplits(longNovel(15, 10))).toBe(false)
+    expect(needsSectionSplits(`# Ch\n\n## Already Headed\n\n${longNovel(15, 100)}`)).toBe(false)
+  })
+
+  it('parses <splits> JSON and strips Markdown heading prefixes from labels', () => {
+    expect(
+      replySplits(
+        'Here you go:\n<splits>\n[{"block":"b111111","title":"## Opening scene"},{"block":"b222222","title":"The twist"}]\n</splits>',
+      ),
+    ).toEqual([
+      { block: 'b111111', title: 'Opening scene' },
+      { block: 'b222222', title: 'The twist' },
+    ])
+    expect(replySplits('```json\n[{"block":"b111111","title":"Part A"}]\n```')).toEqual([
+      { block: 'b111111', title: 'Part A' },
+    ])
+    expect(replySplits('no json here')).toBeNull()
+  })
+
+  it('validates proposed splits, dropping unknown/out-of-order ids and prepending the opening block', () => {
+    const body = [{ id: 'b000001' }, { id: 'b000002' }, { id: 'b000003' }, { id: 'b000004' }]
+    expect(
+      validateProposedSplits(
+        [
+          { block: 'b999999', title: 'Bogus' },
+          { block: 'b000003', title: 'Middle' },
+          { block: 'b000002', title: 'Out of order' },
+          { block: 'b000004', title: 'Ending' },
+        ],
+        body,
+        'Chapter I',
+      ),
+    ).toEqual([
+      { block: 'b000001', title: 'Chapter I' },
+      { block: 'b000003', title: 'Middle' },
+      { block: 'b000004', title: 'Ending' },
+    ])
+    expect(validateProposedSplits([{ block: 'b000001', title: 'Only one' }], body, 'Ch')).toEqual(
+      [],
+    )
+  })
+
+  it('formats long chapters within the character budget while keeping every block id', () => {
+    const blocks = Array.from({ length: 10 }, (_, i) => ({
+      id: `b00000${i}`,
+      text: `Start ${i} ${'x'.repeat(500)} End ${i}`,
+    }))
+    const formatted = formatBlocksForSplit(blocks, 1500)
+    expect(formatted.length).toBeLessThanOrEqual(2000)
+    for (const b of blocks) expect(formatted).toContain(`[${b.id}]`)
+    expect(formatted).toContain('…')
+  })
+
+  it('proposes splits for a headingless chapter and refuses chapters with ## headings', async () => {
+    const text = longNovel(6, 20)
+    const blocks = assignBlockIds('ch01', scanBlocks(splitLines(text)))
+    const body = blocks.slice(chapterBodyStart(blocks))
+    const asked: CompleteInput[] = []
+    const reply = `<splits>${JSON.stringify([
+      { block: body[0]?.id, title: 'Opening' },
+      { block: body[3]?.id, title: 'Second half' },
+    ])}</splits>`
+    const proposal = await proposeSectionSplits({
+      chapterId: 'ch01',
+      text,
+      provider: fakeProvider(reply, asked),
+    })
+    expect(proposal).toEqual({
+      splits: [
+        { block: body[0]?.id, title: 'Opening' },
+        { block: body[3]?.id, title: 'Second half' },
+      ],
+      model: 'fake-1',
+      costUsd: 0.02,
+    })
+    expect(asked[0]?.text).toContain(`[${body[0]?.id}]`)
+    expect(asked[0]?.images).toBeUndefined()
+
+    await expect(
+      proposeSectionSplits({
+        chapterId: 'ch06',
+        text: CHAPTER,
+        provider: fakeProvider('[]'),
+      }),
+    ).rejects.toThrow(/already has ## headings/)
+  })
+
+  it('proposes splits for an existing book chapter and writes/reads splits.json for ingest jobs', async () => {
+    const root = await tempDir('corvus-split-job-')
+    const jobDir = join(root, 'job')
+    await mkdir(join(jobDir, 'chapters'), { recursive: true })
+    const novel = longNovel(14, 100)
+    await writeFile(join(jobDir, 'chapters', '01-chapter-i.md'), novel)
+    await writeFile(join(jobDir, 'chapters', '02-headed.md'), CHAPTER)
+    const job: IngestJob = {
+      id: 'j1',
+      folder: jobDir,
+      pdf: { file: 'novel.pdf', sha256: 'a'.repeat(64), path: join(jobDir, 'novel.pdf') },
+      pages: null,
+      createdAt: '2026-01-01T00:00:00Z',
+      state: emptyIngestState('2026-01-01T00:00:00Z'),
+    }
+
+    const blocks = assignBlockIds('ch01', scanBlocks(splitLines(novel)))
+    const body = blocks.slice(chapterBodyStart(blocks))
+    const reply = `<splits>${JSON.stringify([
+      { block: body[0]?.id, title: 'Part One' },
+      { block: body[7]?.id, title: 'Part Two' },
+    ])}</splits>`
+    const jobResult = await splitJobChapters({
+      job,
+      provider: fakeProvider(reply),
+    })
+    expect(jobResult.costUsd).toBe(0.02)
+    expect(jobResult.chapters.get('ch01')).toEqual([
+      { block: body[0]?.id, title: 'Part One' },
+      { block: body[7]?.id, title: 'Part Two' },
+    ])
+    expect(jobResult.chapters.has('ch02')).toBe(false)
+
+    const persisted = await readJobSplits(job)
+    expect(persisted.get('ch01')).toEqual(jobResult.chapters.get('ch01'))
+
+    // Also verify proposeBookChapterSplits on an added book.
+    const db = openMemoryDb()
+    await addBook(db, {
+      id: 'novel',
+      notebookId: 'default',
+      folder: jobDir,
+      chapter: '01',
+      title: 'Novel',
+      author: 'Author',
+      booksDir: join(root, 'books'),
+    })
+    const bookProposal = await proposeBookChapterSplits(db, {
+      bookId: 'novel',
+      chapter: 'ch01',
+      provider: fakeProvider(reply),
+    })
+    expect(bookProposal.splits).toEqual([
+      { block: body[0]?.id, title: 'Part One' },
+      { block: body[7]?.id, title: 'Part Two' },
+    ])
   })
 })

@@ -29,6 +29,7 @@ import {
   shiftFlags,
   slugify,
   splicePages,
+  splitBookChapter,
   splitChapter,
   splitLines,
   stripMarkers,
@@ -960,5 +961,179 @@ describe('overrideBlock', () => {
         joinAbove: true,
       }),
     ).rejects.toThrow(/heading|no block above/)
+  })
+})
+
+describe('custom section splits for chapters without ## headings', () => {
+  const NOVEL = [
+    '# Chapter I',
+    '',
+    '> Extracted from `kafka.pdf`. Printed pages 4–6.',
+    '',
+    '## Contents',
+    '',
+    '<a id="book-page-4"></a>',
+    '<!-- source: kafka.pdf | chapter-pdf-page: 1 | full-pdf-page: 4 | book-page: 4 -->',
+    '',
+    'One morning, Gregor Samsa woke from troubled dreams.',
+    '',
+    'He lay on his armor-like back.',
+    '',
+    '<a id="book-page-5"></a>',
+    '<!-- source: kafka.pdf | chapter-pdf-page: 2 | full-pdf-page: 5 | book-page: 5 -->',
+    '',
+    'A gentle knock came at the door.',
+    '',
+    'His mother called out softly.',
+    '',
+    '<a id="book-page-6"></a>',
+    '<!-- source: kafka.pdf | chapter-pdf-page: 3 | full-pdf-page: 6 | book-page: 6 -->',
+    '',
+    'The chief clerk arrived to inquire.',
+    '',
+  ].join('\n')
+
+  it('splits a headingless chapter between paragraphs, stores plain labels, and round-trips byte for byte', () => {
+    const base = splitChapter('ch01', NOVEL)
+    const body = base.sections[0]?.blocks ?? []
+    expect(body).toHaveLength(5)
+    const splits = [
+      { block: body[0]?.id ?? '', title: 'Gregor wakes up' },
+      { block: body[2]?.id ?? '', title: 'Knock at the door' },
+      { block: body[4]?.id ?? '', title: 'The chief clerk' },
+    ]
+    const s = splitChapter('ch01', NOVEL, splits)
+    expect(s.sections.map((p) => [p.slug, p.title, p.pages, p.generated])).toEqual([
+      ['gregor-wakes-up', 'Gregor wakes up', '4', true],
+      ['knock-at-the-door', 'Knock at the door', '5', true],
+      ['the-chief-clerk', 'The chief clerk', '6', true],
+    ])
+    // Anchors and page markers above a split paragraph open its section.
+    expect(s.sections[1]?.text.startsWith('<a id="book-page-5"></a>\n')).toBe(true)
+    expect(s.sections[2]?.text.startsWith('<a id="book-page-6"></a>\n')).toBe(true)
+    // Round-trip byte for byte without inserting headings into the chapter text.
+    const lines = splitLines(NOVEL)
+    const joined = [s.front, ...s.sections].map((p) => stripMarkers(markBlocks(lines, p))).join('')
+    expect(joined).toBe(NOVEL)
+  })
+
+  it('prepends the chapter title when the first split starts after the opening paragraph and deduplicates slugs', () => {
+    const base = splitChapter('ch01', NOVEL)
+    const body = base.sections[0]?.blocks ?? []
+    const s = splitChapter('ch01', NOVEL, [
+      { block: body[2]?.id ?? '', title: 'Scene' },
+      { block: body[4]?.id ?? '', title: 'Scene' },
+    ])
+    expect(s.sections.map((p) => [p.slug, p.title])).toEqual([
+      ['chapter-i', 'Chapter I'],
+      ['scene', 'Scene'],
+      ['scene-2', 'Scene'],
+    ])
+  })
+
+  it('rejects splits on chapters that already have ## headings or invalid block order', () => {
+    const base = splitChapter('ch06', CHAPTER)
+    const first = base.sections[0]?.blocks[0]?.id ?? ''
+    expect(() => splitChapter('ch06', CHAPTER, [{ block: first, title: 'Custom' }])).toThrow(
+      /already has ## headings/,
+    )
+    const novelBlocks = splitChapter('ch01', NOVEL).sections[0]?.blocks ?? []
+    expect(() =>
+      splitChapter('ch01', NOVEL, [
+        { block: novelBlocks[3]?.id ?? '', title: 'Second' },
+        { block: novelBlocks[1]?.id ?? '', title: 'First' },
+      ]),
+    ).toThrow(/ascending order/)
+    expect(() => splitChapter('ch01', NOVEL, [{ block: 'b000000', title: 'Missing' }])).toThrow(
+      /not a body block/,
+    )
+  })
+
+  it('splits an existing book chapter, preserves block ids and asides, survives block fixes, and can reset', async () => {
+    const db = openMemoryDb()
+    const folder = await tempDir('corvus-novel-')
+    await mkdir(join(folder, 'chapters'))
+    await writeFile(join(folder, 'chapters', '01-chapter-i.md'), NOVEL)
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
+    await addBook(db, {
+      id: 'kafka',
+      notebookId: 'default',
+      folder,
+      chapter: '01',
+      title: 'Metamorphosis',
+      author: 'Franz Kafka',
+      booksDir,
+    })
+
+    const beforeBlocks = [...(await bookBlocks(await loadSource(db, 'kafka'))).values()].filter(
+      (b) => b.file !== 'ch01/00-front.md',
+    )
+    expect(beforeBlocks).toHaveLength(5)
+    const knockBlock = beforeBlocks[2]
+    const clerkBlock = beforeBlocks[4]
+    if (!knockBlock || !clerkBlock) throw new Error('missing blocks')
+
+    // Pin an aside on the paragraph that will move into section 2.
+    await addAsides(
+      db,
+      'kafka',
+      parseAsideFile(`- block: ${knockBlock.id}\n  title: Door\n  body: Turning point.`),
+    )
+
+    // Split the chapter into 3 sections.
+    const splitResult = await splitBookChapter(db, {
+      bookId: 'kafka',
+      chapter: '01',
+      booksDir,
+      splits: [
+        { block: beforeBlocks[0]?.id ?? '', title: 'Awakening' },
+        { block: knockBlock.id, title: 'At the door' },
+        { block: clerkBlock.id, title: 'The clerk arrives' },
+      ],
+    })
+    expect(splitResult.chapter).toBe('ch01')
+    expect(splitResult.sections.map((s) => [s.file, s.title, s.generated])).toEqual([
+      ['ch01/01-awakening.md', 'Awakening', true],
+      ['ch01/02-at-the-door.md', 'At the door', true],
+      ['ch01/03-the-clerk-arrives.md', 'The clerk arrives', true],
+    ])
+
+    // Every block kept its original id and the aside followed its block into the new file.
+    const afterBlocks = await bookBlocks(await loadSource(db, 'kafka'))
+    for (const b of beforeBlocks) {
+      expect(afterBlocks.get(b.id)).toBeDefined()
+    }
+    const asides = await listAsides(db, 'kafka')
+    expect(asides.map((a) => [a.block, a.file, a.stale, a.missing])).toEqual([
+      [knockBlock.id, 'ch01/02-at-the-door.md', false, false],
+    ])
+
+    // Fixing a typo in the split-start block preserves the custom sections and labels!
+    await overrideBlock(db, {
+      bookId: 'kafka',
+      blockId: knockBlock.id,
+      text: 'A gentle knock sounded at the door.',
+      booksDir,
+    })
+    const afterFix = await readBook(await loadSource(db, 'kafka'))
+    expect(afterFix.chapters[0]?.sections.map((s) => [s.slug, s.title, s.generated])).toEqual([
+      ['awakening', 'Awakening', true],
+      ['at-the-door', 'At the door', true],
+      ['the-clerk-arrives', 'The clerk arrives', true],
+    ])
+    expect(afterFix.chapters[0]?.sections[1]?.block).toBe(knockBlock.id)
+
+    // Resetting custom splits restores the single chapter section and keeps block ids.
+    const resetResult = await splitBookChapter(db, {
+      bookId: 'kafka',
+      chapter: 'ch01',
+      booksDir,
+      splits: [],
+    })
+    expect(resetResult.sections.map((s) => [s.slug, s.title, s.generated])).toEqual([
+      ['chapter-i', 'Chapter I', undefined],
+    ])
+    const afterReset = await bookBlocks(await loadSource(db, 'kafka'))
+    expect(afterReset.get(knockBlock.id)?.file).toBe('ch01/01-chapter-i.md')
   })
 })

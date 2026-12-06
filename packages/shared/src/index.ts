@@ -242,6 +242,8 @@ export type BookSectionDto = {
   pages: string | null
   /** The `<a id>` anchors in it, so `#anchor` links resolve to the right section. */
   anchors: string[]
+  /** True when the section boundary and label were chosen for a chapter without `##` headings. */
+  generated?: boolean
 }
 
 export type BookChapterDto = {
@@ -498,6 +500,33 @@ export type BlockAnswerDto = {
   reasons: string[]
   changed: boolean
   text: string
+}
+
+/** A proposed or applied section split point for a chapter without `##` headings. */
+export type SectionSplitDto = {
+  /** Block id (`b7f3a2c`) where the section starts. */
+  block: string
+  /** Plain section label stored in `book.yaml`. */
+  title: string
+}
+
+/** POST /api/notebooks/:nb/books/:id/chapters/:chapter/splits/propose */
+export type ChapterSplitProposeRequest = { provider?: string; model?: string }
+
+/** Proposed section splits for a headingless chapter; nothing is written yet. */
+export type ChapterSplitProposalDto = {
+  splits: SectionSplitDto[]
+  model: string | null
+  costUsd: number | null
+}
+
+/** POST /api/notebooks/:nb/books/:id/chapters/:chapter/splits (empty resets to one section). */
+export type ChapterSplitApplyRequest = { splits: SectionSplitDto[] }
+
+/** The resulting sections after applying or resetting custom splits on a chapter. */
+export type ChapterSplitResultDto = {
+  chapter: string
+  sections: BookSectionDto[]
 }
 
 export type StatusDto = {

@@ -14,7 +14,7 @@ import {
   type IngestProgress,
   sameChapters,
 } from '@corvus/shared/ingest'
-import { agentPass, readJobEdits } from './book-agent.ts'
+import { agentPass, readJobEdits, readJobSplits, splitJobChapters } from './book-agent.ts'
 import { listEdits, listOverrides } from './book-flags.ts'
 import { addBook, addBookChapters, BOOK_META_FILE, parseBookMeta } from './books.ts'
 import { createNotebook, deleteNotebook, getNotebook } from './notebooks.ts'
@@ -118,12 +118,21 @@ export function createIngestRunner(deps: {
               cur.progress = { phase: 'agent', done, total }
             },
           })
+          const splitPass = await splitJobChapters({
+            job,
+            provider,
+            model: request.agent.model ?? undefined,
+            signal,
+          }).catch((err) => {
+            if (signal.aborted) throw err
+            return { chapters: new Map(), costUsd: 0 }
+          })
           agentSummary = {
             pages: pass.pages,
             accepted: pass.accepted,
             unchanged: pass.unchanged,
             refused: pass.refused.length,
-            costUsd: pass.costUsd,
+            costUsd: pass.costUsd + splitPass.costUsd,
           }
         } catch (err) {
           if (signal.aborted) throw err
@@ -274,6 +283,7 @@ export async function addJobBook(
     throw new Error('The chapters changed since they were extracted; extract them again first')
   }
   const edits = await readJobEdits(job)
+  const splitsByChapter = await readJobSplits(job)
   const flagsOf = (r: { flags: { open: number } }) => r.flags.open
 
   if (state.target) {
@@ -288,6 +298,7 @@ export async function addJobBook(
       replace: true,
       pdf: job.pdf,
       edits,
+      splits: splitsByChapter.get(`ch${state.target.chapter}`),
     })
     await removeIngestJob(input.dataDir, job.id)
     return {
@@ -323,6 +334,7 @@ export async function addJobBook(
       booksDir: input.dirs.booksDir,
       pdf: job.pdf,
       edits,
+      splitsByChapter: splitsByChapter.size > 0 ? splitsByChapter : undefined,
     })
     await removeIngestJob(input.dataDir, job.id)
     return { notebookId, bookId, chapters: added.chapters, flags: added.flags }
