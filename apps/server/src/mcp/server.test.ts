@@ -181,6 +181,18 @@ describe('mcp server (InMemoryTransport)', () => {
       expect(artifact?.provenance).toEqual([
         { sourceId: 'notes', path: 'fs.md', version: expect.stringMatching(/^sha256:/) },
       ])
+
+      const regen = await client.callTool({
+        name: 'save_quiz',
+        arguments: { ...quiz('notes:fs.md#L3'), title: 'FS v2', replaces: id },
+      })
+      expect(regen.isError).toBeFalsy()
+      expect(firstText(regen)).toMatch(
+        new RegExp(
+          `Updated quiz "FS v2".*\\(id ${id}\\).*Past attempts and review history were preserved`,
+        ),
+      )
+      expect(getArtifact(db, id ?? '')).toMatchObject({ title: 'FS v2', revision: 2 })
     } finally {
       await client.close()
       await server.close()

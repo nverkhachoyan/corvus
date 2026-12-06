@@ -320,6 +320,7 @@ export function DeckStudy({
   }
 
   const staleFiles = artifact.staleFiles ?? artifact.provenance.filter((p) => p.stale).length
+  const currentRevision = artifact.revision ?? 1
   const lastAttempt = artifact.attempts[0] ?? null
   const nextDueLabel = formatNextDue(nextDueAt)
   const canStartFsrs = (dueQueue?.items.length ?? 0) > 0
@@ -334,8 +335,9 @@ export function DeckStudy({
       metaParts.push(nextDueLabel ? `All caught up · next ${nextDueLabel}` : 'All caught up')
     }
     if (lastAttempt) {
+      const attemptTotal = lastAttempt.answers.length || cards.length
       metaParts.push(
-        `Knew ${Math.round(lastAttempt.score * cards.length)}/${cards.length} · ${formatRelativeTime(lastAttempt.createdAt)}`,
+        `Knew ${Math.round(lastAttempt.score * attemptTotal)}/${attemptTotal} · ${formatRelativeTime(lastAttempt.createdAt)}`,
       )
     }
   }
@@ -413,7 +415,37 @@ export function DeckStudy({
           onDelete={onDelete}
           activeRef={activeRef}
           onSelectRef={onSelectRef}
-        />
+        >
+          {artifact.attempts.length > 0 && (
+            <div className="study-fact">
+              <dt>Passes</dt>
+              <dd className="study-fact-list">
+                {artifact.attempts.slice(0, 8).map((attempt) => {
+                  const total = attempt.answers.length || cards.length
+                  const isCurrent = (attempt.revision ?? 1) === currentRevision
+                  return (
+                    <span
+                      key={attempt.id}
+                      className={
+                        isCurrent
+                          ? 'study-attempt study-attempt--static'
+                          : 'study-attempt study-attempt--prior'
+                      }
+                    >
+                      <span className="tabular">
+                        {Math.round(attempt.score * total)}/{total}
+                      </span>
+                      <span className="study-attempt-age">
+                        {formatRelativeTime(attempt.createdAt)}
+                        {!isCurrent && ' · prior version'}
+                      </span>
+                    </span>
+                  )
+                })}
+              </dd>
+            </div>
+          )}
+        </ArtifactDetails>
       </StudyIntro>
     </StudyScreen>
   )

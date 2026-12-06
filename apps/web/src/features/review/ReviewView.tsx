@@ -97,12 +97,20 @@ export function ReviewView({ artifactId }: ReviewViewProps) {
     )
   }
 
-  const regenerate = () => openGenerate(artifact.kind, scopeToTopic(artifact))
+  const staleFiles = artifact.staleFiles ?? artifact.provenance.filter((p) => p.stale).length
+  const regenerate = () =>
+    openGenerate(artifact.kind, scopeToTopic(artifact), {
+      id: artifact.id,
+      title: artifact.title,
+      attemptCount: artifact.attempts.length,
+      staleFiles,
+    })
   const modelName = modelNameForId(artifact.model, providers)
+  const studyKey = `${artifact.id}:${artifact.revision ?? 1}`
 
   return artifact.kind === 'quiz' ? (
     <QuizStudy
-      key={artifact.id}
+      key={studyKey}
       artifact={artifact}
       questions={artifact.payload.questions}
       onBack={leaveReview}
@@ -116,7 +124,7 @@ export function ReviewView({ artifactId }: ReviewViewProps) {
     />
   ) : (
     <DeckStudy
-      key={artifact.id}
+      key={studyKey}
       artifact={artifact}
       cards={artifact.payload.cards}
       onBack={leaveReview}

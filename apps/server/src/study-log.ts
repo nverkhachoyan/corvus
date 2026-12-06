@@ -231,7 +231,7 @@ export function listStudyLog(
          SELECT 1 FROM artifacts a
          JOIN json_each(a.payload_json, CASE a.kind WHEN 'quiz' THEN '$.questions' ELSE '$.cards' END) item
          JOIN json_each(item.value, '$.studyLogIds') tagged ON tagged.value = study_log.id
-         JOIN attempts t ON t.artifact_id = a.id AND t.created_at > study_log.resolved_at
+         JOIN attempts t ON t.artifact_id = a.id AND t.artifact_revision = a.revision AND t.created_at > study_log.resolved_at
          WHERE a.notebook_id = study_log.notebook_id
            AND json_extract(t.answers_json, '$[' || item.key || ']') =
              CASE a.kind WHEN 'quiz' THEN json_extract(item.value, '$.answer') ELSE 1 END)`,

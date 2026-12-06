@@ -94,13 +94,19 @@ export function useTurn(
     return () => abortController(streamAbortRef)
   }, [])
 
-  // Refresh the library as soon as a running turn saves something, not only when it ends.
-  const liveSavedCount = savedArtifacts(turnEvents(state)).length
+  // Refresh the library (and any regenerated artifact open in Review) as soon as a running turn
+  // saves something, not only when it ends.
+  const liveSavedIds = savedArtifacts(turnEvents(state))
+    .map((a) => a.id)
+    .join(',')
   useEffect(() => {
-    if (liveSavedCount > 0) {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.artifactLists })
+    if (!liveSavedIds) return
+    void queryClient.invalidateQueries({ queryKey: queryKeys.artifactLists })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.dueQueues })
+    for (const id of liveSavedIds.split(',')) {
+      if (id) void queryClient.invalidateQueries({ queryKey: queryKeys.artifact(id) })
     }
-  }, [liveSavedCount, queryClient])
+  }, [liveSavedIds, queryClient])
 
   const liveLogged = loggedEntries(turnEvents(state))
     .map((e) => `${e.id}:${e.action}:${e.title}`)
@@ -169,6 +175,7 @@ export function useTurn(
         void queryClient.invalidateQueries({ queryKey: queryKeys.threadLists })
         void queryClient.invalidateQueries({ queryKey: queryKeys.statuses })
         void queryClient.invalidateQueries({ queryKey: queryKeys.artifactLists })
+        void queryClient.invalidateQueries({ queryKey: queryKeys.dueQueues })
       }
     },
     [queryClient],

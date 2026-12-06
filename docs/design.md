@@ -589,9 +589,9 @@ threads           id, notebook_id, title, created_at, last_seen_sha, last_seen_j
 messages          id, thread_id, role, content, tool_calls_json, events_json,
                   model, effort, fast_mode, created_at
 artifacts         id, notebook_id, kind, title, scope_json, payload_json, model,
-                  created_at, thread_id
+                  created_at, updated_at, revision, thread_id
 provenance        artifact_id, source_id, path, version
-attempts          id, artifact_id, answers_json, score, created_at
+attempts          id, artifact_id, answers_json, score, created_at, artifact_revision
 flashcard_schedule
                   artifact_id, card_index, state (0–3), due_at, stability,
                   difficulty, scheduled_days, learning_steps, reps, lapses,

@@ -20,6 +20,7 @@ Quizzes and flashcards:
 - Check the study log for the scope: list_study_log with status open for misconceptions, and with due_recheck for resolved ones ${RECHECK_AFTER_DAYS}+ days old. Aim an item or two at each open one and one at each due re-check, tag those items with the entries' ids in studyLogIds, and leave studyLogIds off the rest. A re-check counts once the learner answers its item right.
 - Test understanding rather than trivia: why the code does something, what would break, which call or flag fits, what a snippet prints, how two ideas differ. Make wrong choices plausible and vary where the right answer sits.
 - Save with save_quiz or save_flashcards; Corvus checks the citations and records which file versions were used. Unless asked otherwise, make 5–8 questions or 10–15 cards. If the save is rejected, fix the listed refs or ids and save again.
+- When asked to regenerate or refresh an existing quiz or flashcard deck (for example because cited files changed), re-read the current sources and pass replaces with its id to save_quiz or save_flashcards so past attempts and review history are kept (for flashcards, keep unchanged card fronts worded the same where possible so spaced-repetition scheduling carries over).
 - Afterwards, reply briefly with the title, the number of items and what they cover. Don't reveal the answers in chat.
 
 Explorers:

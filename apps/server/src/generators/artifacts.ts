@@ -10,6 +10,7 @@ import type {
   ProvenanceDto,
 } from '@corvus/shared'
 import { z } from 'zod'
+import { remapDeckSchedule } from '../flashcard-fsrs.ts'
 import { flashcardsPayloadSchema, quizPayloadSchema, scopeSchema } from './schemas.ts'
 
 export const UNKNOWN_MODEL = 'unknown'
@@ -99,6 +100,72 @@ export function saveArtifact(db: DatabaseSync, input: NewArtifact): string {
   return id
 }
 
+export type UpdateArtifact = ArtifactContent & {
+  title: string
+  scope: ArtifactScope
+  model: string | null
+  threadId: string | null
+  provenance: ProvenanceDto[]
+}
+
+/**
+ * Regenerates an existing artifact in place: replaces its payload, title, scope, model, and
+ * provenance, increments `revision`, sets `updated_at`, and preserves prior attempts (and
+ * remaps FSRS scheduling state for flashcard decks) in one transaction.
+ */
+export function updateArtifact(
+  db: DatabaseSync,
+  id: string,
+  input: UpdateArtifact,
+): { revision: number; updatedAt: string } {
+  const existing = db
+    .prepare('SELECT kind, payload_json, revision FROM artifacts WHERE id = ?')
+    .get(id)
+  if (!existing) throw new Error(`Artifact not found: ${id}`)
+  const existingKind = parseKind(str(existing, 'kind'))
+  if (existingKind !== input.kind) {
+    throw new Error(`Artifact kind mismatch: ${id} is ${existingKind}, not ${input.kind}`)
+  }
+  const oldContent = parseContent(existingKind, str(existing, 'payload_json'))
+  const nextRevision = num(existing, 'revision') + 1
+  const updatedAt = new Date().toISOString()
+
+  db.exec('BEGIN')
+  try {
+    db.prepare(
+      `UPDATE artifacts
+       SET title = ?, scope_json = ?, payload_json = ?, model = ?,
+           thread_id = COALESCE(?, thread_id),
+           revision = ?, updated_at = ?
+       WHERE id = ?`,
+    ).run(
+      input.title,
+      JSON.stringify(input.scope),
+      JSON.stringify(input.payload),
+      input.model ?? UNKNOWN_MODEL,
+      input.threadId,
+      nextRevision,
+      updatedAt,
+      id,
+    )
+    db.prepare('DELETE FROM provenance WHERE artifact_id = ?').run(id)
+    const insert = db.prepare(
+      'INSERT INTO provenance (artifact_id, source_id, path, version) VALUES (?, ?, ?, ?)',
+    )
+    for (const p of input.provenance) {
+      insert.run(id, p.sourceId, p.path, p.version)
+    }
+    if (oldContent.kind === 'flashcards' && input.kind === 'flashcards') {
+      remapDeckSchedule(db, id, oldContent.payload.cards, input.payload.cards)
+    }
+    db.exec('COMMIT')
+  } catch (err) {
+    db.exec('ROLLBACK')
+    throw err
+  }
+  return { revision: nextRevision, updatedAt }
+}
+
 const SUMMARY_SQL = `
   SELECT a.*,
     (SELECT COUNT(*) FROM provenance p WHERE p.artifact_id = a.id) AS files,
@@ -123,6 +190,8 @@ function toSummary(row: Record<string, unknown>): {
       notebookId: str(row, 'notebook_id'),
       threadId: strOrNull(row, 'thread_id'),
       createdAt: str(row, 'created_at'),
+      updatedAt: strOrNull(row, 'updated_at'),
+      revision: num(row, 'revision'),
       files: num(row, 'files'),
       attemptCount: num(row, 'attempt_count'),
       lastScore: numOrNull(row, 'last_score'),
@@ -172,6 +241,7 @@ function toAttempt(row: Record<string, unknown>): AttemptDto {
     answers: answersSchema.parse(JSON.parse(str(row, 'answers_json'))),
     score: numOrNull(row, 'score') ?? 0,
     createdAt: str(row, 'created_at'),
+    revision: num(row, 'artifact_revision'),
   }
 }
 
@@ -207,17 +277,18 @@ export function addAttempt(
   })
   const score = items.length === 0 ? 0 : correct / items.length
   const createdAt = new Date().toISOString()
+  const revision = artifact.revision ?? 1
   const result = db
     .prepare(
-      'INSERT INTO attempts (artifact_id, answers_json, score, created_at) VALUES (?, ?, ?, ?)',
+      'INSERT INTO attempts (artifact_id, answers_json, score, created_at, artifact_revision) VALUES (?, ?, ?, ?, ?)',
     )
-    .run(artifactId, JSON.stringify(answers), score, createdAt)
-  return { id: Number(result.lastInsertRowid), answers, score, createdAt }
+    .run(artifactId, JSON.stringify(answers), score, createdAt, revision)
+  return { id: Number(result.lastInsertRowid), answers, score, createdAt, revision }
 }
 
 /**
- * Records the model a thread's turn actually ran on for artifacts it saved during that turn,
- * since the MCP server only knows the requested model.
+ * Records the model a thread's turn actually ran on for artifacts it saved or regenerated
+ * during that turn, since the MCP server only knows the requested model.
  */
 export function setArtifactModel(
   db: DatabaseSync,
@@ -227,7 +298,9 @@ export function setArtifactModel(
 ): number {
   return Number(
     db
-      .prepare('UPDATE artifacts SET model = ? WHERE thread_id = ? AND created_at >= ?')
+      .prepare(
+        'UPDATE artifacts SET model = ? WHERE thread_id = ? AND COALESCE(updated_at, created_at) >= ?',
+      )
       .run(model, threadId, since).changes,
   )
 }

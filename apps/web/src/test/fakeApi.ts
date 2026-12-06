@@ -387,6 +387,8 @@ function toArtifactSummary(
     notebookId: a.notebookId,
     threadId: a.threadId,
     createdAt: a.createdAt,
+    ...(a.updatedAt !== undefined ? { updatedAt: a.updatedAt } : {}),
+    ...(a.revision !== undefined ? { revision: a.revision } : {}),
     files: a.files,
     staleFiles: a.staleFiles,
     attemptCount: a.attemptCount,
@@ -1606,6 +1608,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         answers: req.answers,
         score,
         createdAt: new Date().toISOString(),
+        revision: artifact.revision ?? 1,
       }
       artifact.attempts.unshift(attempt)
       artifact.attemptCount = artifact.attempts.length

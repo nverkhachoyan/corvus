@@ -400,6 +400,16 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  .study-attempt--static,
+  .study-attempt--prior {
+    cursor: default;
+  }
+
+  .study-attempt--prior {
+    background: var(--surface-2);
+    border-style: dashed;
+  }
+
   .study-attempt-age {
     color: var(--ink-2);
   }
