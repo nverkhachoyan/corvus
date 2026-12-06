@@ -28,6 +28,7 @@ import type {
   MessageDto,
   NotebookDto,
   NotebookFileDto,
+  PodcastCapabilityDto,
   ProvenanceDto,
   ProviderDto,
   ReadingProgressDto,
@@ -92,6 +93,7 @@ import {
   updateThread,
 } from '../chat/threads.ts'
 import { runChatTurn } from '../chat/turn.ts'
+import { DEFAULT_GEMINI_TTS_MODEL } from '../config.ts'
 import {
   boundReport,
   deleteExplorer,
@@ -118,6 +120,7 @@ import {
   listNotebooks,
   renameNotebook,
 } from '../notebooks.ts'
+import type { PodcastRunner } from '../podcast-runner.ts'
 import { pickProvider } from '../providers/index.ts'
 import type { ChatProvider } from '../providers/types.ts'
 import type { SourceKind, SourceRecord } from '../registry.ts'
@@ -160,10 +163,14 @@ import { flashcardRoutes } from './flashcards.ts'
 import { kitCors, localOnly } from './guard.ts'
 import { ingestRoutes } from './ingest.ts'
 import { notebookHomeRoutes } from './notebook-home.ts'
+import { podcastRoutes } from './podcasts.ts'
+import { parseByteRange } from './range.ts'
 import { sourceEditRoutes } from './source-edits.ts'
 import { studyLogRoutes } from './study-log.ts'
 import type { TurnRegistry } from './turns.ts'
 import { createTurnRegistry } from './turns.ts'
+
+export { parseByteRange }
 
 export type AppDependencies = {
   db: DatabaseSync
@@ -181,6 +188,12 @@ export type AppDependencies = {
   turns?: TurnRegistry
   /** PDF ingest jobs: the data dir they live in and the runner that extracts them. */
   ingest?: { dataDir: string; runner: IngestRunner; extractor?: ExtractorCommand }
+  /** Podcast generation runner and capability probe. */
+  podcast?: {
+    runner: PodcastRunner
+    capability: () => Promise<PodcastCapabilityDto>
+    ttsModel?: string
+  }
 }
 
 const SOURCE_ID_RE = /^[a-z0-9][a-z0-9-]*$/
@@ -556,6 +569,13 @@ export function createApp(deps: AppDependencies): Hono {
     return c.json({ ok: true })
   })
 
+  const podcastCapability: () => Promise<PodcastCapabilityDto> =
+    deps.podcast?.capability ??
+    (async () => ({
+      available: false,
+      reason: 'Podcast generation is not configured on this server',
+    }))
+
   // 1. GET /api/notebooks/:notebookId/status
   app.get('/api/notebooks/:notebookId/status', async (c) => {
     const notebook = routeNotebook(c)
@@ -563,10 +583,12 @@ export function createApp(deps: AppDependencies): Hono {
     const sources = listSources(deps.db, notebook.id)
     const sourceDtos = await Promise.all(sources.map((s) => buildSourceDto(s)))
     const providers = await getDetectedProviders()
+    const podcast = await podcastCapability()
     const status: StatusDto = {
       sources: sourceDtos,
       providers,
       defaultModel: resolveNotebookDefault(deps.db, notebook.id, providers),
+      capabilities: { podcast },
     }
     return c.json(status)
   })
@@ -2423,6 +2445,17 @@ export function createApp(deps: AppDependencies): Hono {
   app.route('/', studyLogRoutes({ db: deps.db }))
   app.route('/', sourceEditRoutes({ db: deps.db, buildSourceDto }))
   app.route('/', flashcardRoutes({ db: deps.db }))
+  app.route(
+    '/',
+    podcastRoutes({
+      db: deps.db,
+      notebooksDir: deps.notebooksDir,
+      runner: deps.podcast?.runner,
+      capability: podcastCapability,
+      ttsModel: deps.podcast?.ttsModel ?? DEFAULT_GEMINI_TTS_MODEL,
+      resolveLiveVersions,
+    }),
+  )
 
   // Books from PDFs in the web app.
   if (deps.ingest) {
@@ -2461,37 +2494,4 @@ export function createApp(deps: AppDependencies): Hono {
   app.notFound((c) => c.json({ error: 'Not found' }, 404))
 
   return app
-}
-
-/**
- * Parse a single HTTP `Range: bytes=...` header against a file of `size` bytes.
- * Returns `{ start, end }` (inclusive) for a valid satisfiable range, `'unsatisfiable'` for a
- * malformed or out-of-bounds single byte range (HTTP 416), or `null` when the header should be
- * ignored (non-byte unit or multi-range).
- */
-export function parseByteRange(
-  header: string,
-  size: number,
-): { start: number; end: number } | 'unsatisfiable' | null {
-  const match = /^bytes=(.+)$/i.exec(header.trim())
-  if (!match?.[1]) return null
-  const spec = match[1].trim()
-  if (spec.includes(',')) return null
-  if (size <= 0) return 'unsatisfiable'
-  const parts = /^(\d*)-(\d*)$/.exec(spec)
-  if (!parts) return 'unsatisfiable'
-  const [, startStr, endStr] = parts
-  if (!startStr && !endStr) return 'unsatisfiable'
-  if (!startStr && endStr) {
-    const suffix = Number(endStr)
-    if (!Number.isSafeInteger(suffix) || suffix <= 0) return 'unsatisfiable'
-    const start = Math.max(0, size - suffix)
-    return { start, end: size - 1 }
-  }
-  const start = Number(startStr)
-  if (!Number.isSafeInteger(start) || start < 0 || start >= size) return 'unsatisfiable'
-  if (!endStr) return { start, end: size - 1 }
-  const rawEnd = Number(endStr)
-  if (!Number.isSafeInteger(rawEnd) || rawEnd < start) return 'unsatisfiable'
-  return { start, end: Math.min(rawEnd, size - 1) }
 }

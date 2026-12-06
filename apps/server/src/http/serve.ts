@@ -3,8 +3,11 @@ import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
+import { type Config, loadConfig } from '../config.ts'
 import { createIngestRunner, STALE_JOB_MS } from '../ingest.ts'
 import { notebooksDirFor } from '../notebook-cover.ts'
+import { createPodcastRunner } from '../podcast-runner.ts'
+import { createPodcastCapabilityChecker } from '../podcasts.ts'
 import { defaultMcpLaunch, listProviders } from '../providers/index.ts'
 import { listAllSources, loadSource } from '../registry.ts'
 import { booksDirFor, settleIngestJobs } from '../sources/books.ts'
@@ -20,6 +23,7 @@ export type ServeOptions = {
   port: number
   /** Serve the web build; off in dev, where the Vite dev server serves the UI. Default true. */
   web?: boolean
+  config?: Pick<Config, 'geminiApiKey' | 'geminiTtsModel' | 'ffmpegBin' | 'ffprobeBin'>
   signal?: AbortSignal
   log: (line: string) => void
 }
@@ -98,10 +102,31 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     opts.log(`ingest: removed ${settled.removed.length} stale job(s)`)
   }
   const ingest = createIngestRunner({ db, dataDir: opts.dataDir, providers })
+  const cfg = opts.config ?? loadConfig()
+  const notebooksDir = notebooksDirFor(opts.dataDir)
+  const podcastCapability = createPodcastCapabilityChecker({
+    geminiApiKey: cfg.geminiApiKey,
+    ffmpegBin: cfg.ffmpegBin,
+  })
+  const podcastRunner = createPodcastRunner({
+    db,
+    notebooksDir,
+    providers,
+    geminiApiKey: cfg.geminiApiKey,
+    ttsModel: cfg.geminiTtsModel,
+    ffmpegBin: cfg.ffmpegBin,
+    ffprobeBin: cfg.ffprobeBin,
+    log: opts.log,
+  })
 
   const turns = createTurnRegistry()
   const app = createApp({
     ingest: { dataDir: opts.dataDir, runner: ingest },
+    podcast: {
+      runner: podcastRunner,
+      capability: podcastCapability,
+      ttsModel: cfg.geminiTtsModel,
+    },
     turns,
     db,
     providers,
@@ -109,7 +134,7 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     startWatcher,
     uploadsDir: uploadsDirFor(opts.dataDir),
     booksDir: booksDirFor(opts.dataDir),
-    notebooksDir: notebooksDirFor(opts.dataDir),
+    notebooksDir,
     webDist,
   })
 
@@ -155,8 +180,9 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     }
   })
 
-  // Stop running turns so their CLI processes don't outlive the server.
+  // Stop running turns and background jobs so their CLI/ffmpeg processes don't outlive the server.
   await turns.cancelAll()
+  await podcastRunner.close()
   const extracting = ingest.running()
   if (extracting) await ingest.cancel(extracting)
   await Promise.all([...watchers.values()].map((w) => w.close()))

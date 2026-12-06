@@ -53,6 +53,7 @@ describe('mcp server (InMemoryTransport)', () => {
       const names = tools.map((t) => t.name).sort()
       expect(names).toEqual([
         'book_toc',
+        'create_podcast',
         'edit_file',
         'git',
         'list',
@@ -198,6 +199,27 @@ describe('mcp server (InMemoryTransport)', () => {
       await server.close()
     }
   })
+
+  it('omits write tools when readOnly is true', async () => {
+    const db = openMemoryDb()
+    const server = createMcpServer(createToolContext(db, 'default'), { readOnly: true })
+    const client = new Client({ name: 'corvus-ro-test', version: '0.1.0' })
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
+    try {
+      const { tools } = await client.listTools()
+      const names = tools.map((t) => t.name)
+      expect(names).toContain('read')
+      expect(names).toContain('search')
+      expect(names).not.toContain('edit_file')
+      expect(names).not.toContain('write_file')
+      expect(names).not.toContain('create_podcast')
+      expect(names).not.toContain('save_quiz')
+    } finally {
+      await client.close()
+      await server.close()
+    }
+  })
 })
 
 describe('mcp stdio end-to-end', () => {
@@ -239,6 +261,7 @@ describe('mcp stdio end-to-end', () => {
       const { tools } = await client.listTools()
       expect(tools.map((t) => t.name).sort()).toEqual([
         'book_toc',
+        'create_podcast',
         'edit_file',
         'git',
         'list',

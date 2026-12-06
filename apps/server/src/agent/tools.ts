@@ -3,6 +3,8 @@ import {
   EXERCISE_STATUSES,
   type ExplorerReport,
   MISCONCEPTION_STATUSES,
+  PODCAST_LENGTHS,
+  PODCAST_VOICES,
   STUDY_LOG_KINDS,
 } from '@corvus/shared'
 import { kitModuleLines, MAX_FRAME_HEIGHT } from '@corvus/shared/kit'
@@ -22,7 +24,9 @@ import { formatLines } from '../format.ts'
 import { checkCitations } from '../generators/citations.ts'
 import type { ArtifactOrigin } from '../generators/index.ts'
 import { saveFlashcardsInput, saveGenerated, saveQuizInput } from '../generators/index.ts'
+import { scopeSchema } from '../generators/schemas.ts'
 import { search, shortTermsNotice } from '../index/search.ts'
+import { createPodcast, DEFAULT_SPEAKERS } from '../podcasts.ts'
 import { getSource, listSources, loadSource } from '../registry.ts'
 import { type AppliedEdit, applySourceEdit, type EditChange } from '../source-edits.ts'
 import type { Changes, Source } from '../sources/index.ts'
@@ -1277,6 +1281,48 @@ const gitTool = defineTool({
   },
 })
 
+const createPodcastTool = defineTool({
+  name: 'create_podcast',
+  description:
+    'Enqueue a background two-host audio overview (podcast) from selected notebook sources or topics. ' +
+    'Returns the queued podcast id immediately; synthesis runs in the background.',
+  input: {
+    title: z.string().trim().min(1).max(120).optional().describe('Optional episode title.'),
+    scope: scopeSchema,
+    length: z.enum(PODCAST_LENGTHS).optional().describe('short, standard (default), or deep.'),
+    focus: z
+      .string()
+      .trim()
+      .max(1000)
+      .optional()
+      .describe('Optional focus or instructions for the hosts.'),
+    voices: z
+      .tuple([z.enum(PODCAST_VOICES), z.enum(PODCAST_VOICES)])
+      .optional()
+      .describe('Optional pair of Gemini prebuilt voices for Host1 and Host2.'),
+  },
+  readOnly: false,
+  async run(ctx, args) {
+    const podcast = createPodcast(ctx.db, {
+      notebookId: ctx.notebookId,
+      threadId: ctx.origin.threadId,
+      title: args.title ?? (args.scope.query || 'Audio overview'),
+      scope: args.scope,
+      options: {
+        length: args.length ?? 'standard',
+        ...(args.focus ? { focus: args.focus } : {}),
+        speakers: args.voices
+          ? [
+              { speaker: 'Host1', name: DEFAULT_SPEAKERS[0].name, voice: args.voices[0] },
+              { speaker: 'Host2', name: DEFAULT_SPEAKERS[1].name, voice: args.voices[1] },
+            ]
+          : DEFAULT_SPEAKERS,
+      },
+    })
+    return `Queued podcast "${podcast.title}" (id ${podcast.id}). It will generate in the background and appear in the Library.`
+  },
+})
+
 export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   sourcesTool,
   searchTool,
@@ -1286,6 +1332,7 @@ export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   gitTool,
   saveQuizTool,
   saveFlashcardsTool,
+  createPodcastTool,
   renderExplorerTool,
   pinAsideTool,
   bookTocTool,

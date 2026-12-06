@@ -529,11 +529,20 @@ export type ChapterSplitResultDto = {
   sections: BookSectionDto[]
 }
 
+export type PodcastCapabilityDto = {
+  available: boolean
+  reason: string | null
+}
+
 export type StatusDto = {
   sources: SourceDto[]
   providers: ProviderDto[]
   /** What a new chat in this notebook starts on: notebook default → global → first installed. */
   defaultModel: ResolvedModel | null
+  /** Optional capability flags (e.g., whether podcast TTS + ffmpeg are available). */
+  capabilities?: {
+    podcast: PodcastCapabilityDto
+  }
 }
 
 export type ProviderDto = {
@@ -964,4 +973,99 @@ export type NotebookFileDto = {
   title: string | null
   /** Short location hint for book sections (e.g. `Ch. 6 · p. 281`), null otherwise. */
   detail: string | null
+}
+
+/* Podcasts: two-host audio overviews (issue #8) */
+
+export const PODCAST_STATUSES = [
+  'queued',
+  'scripting',
+  'synthesizing',
+  'stitching',
+  'ready',
+  'failed',
+  'cancelled',
+] as const
+export type PodcastStatus = (typeof PODCAST_STATUSES)[number]
+
+export const PODCAST_LENGTHS = ['short', 'standard', 'deep'] as const
+export type PodcastLength = (typeof PODCAST_LENGTHS)[number]
+
+export const PODCAST_VOICES = ['Kore', 'Puck', 'Charon', 'Fenrir', 'Aoede', 'Zephyr'] as const
+export type PodcastVoice = (typeof PODCAST_VOICES)[number]
+
+export type PodcastSpeakerConfig = {
+  /** Speaker alias used in the generated script and multiSpeakerVoiceConfig. */
+  speaker: 'Host1' | 'Host2'
+  /** Display name shown in the UI transcript. */
+  name: string
+  voice: PodcastVoice
+}
+
+export type PodcastOptions = {
+  length: PodcastLength
+  focus?: string
+  speakers: [PodcastSpeakerConfig, PodcastSpeakerConfig]
+}
+
+export type PodcastTurn = {
+  speaker: 'Host1' | 'Host2'
+  text: string
+  citations?: string[]
+}
+
+export type PodcastChapter = {
+  title: string
+  turnIndex: number
+  /** Approximate start offset in seconds computed from synthesized chunk durations. */
+  startSec?: number
+}
+
+export type PodcastScript = {
+  title: string
+  summary: string
+  chapters: PodcastChapter[]
+  turns: PodcastTurn[]
+}
+
+export type PodcastSummaryDto = {
+  id: string
+  notebookId: string
+  threadId: string | null
+  title: string
+  status: PodcastStatus
+  stageDetail: string | null
+  progressDone: number
+  progressTotal: number
+  scope: ArtifactScope
+  options: PodcastOptions
+  durationSec: number | null
+  bytes: number | null
+  model: string | null
+  ttsModel: string | null
+  error: string | null
+  files: number
+  staleFiles: number
+  createdAt: string
+  updatedAt: string
+  completedAt: string | null
+}
+
+export type PodcastDto = PodcastSummaryDto & {
+  script: PodcastScript | null
+  provenance: ProvenanceDto[]
+  audioUrl: string | null
+}
+
+export type CreatePodcastRequest = {
+  title?: string
+  scope: ArtifactScope
+  length?: PodcastLength
+  focus?: string
+  voices?: [PodcastVoice, PodcastVoice]
+  threadId?: string | null
+}
+
+export type RetryPodcastRequest = {
+  regenerateScript?: boolean
 }

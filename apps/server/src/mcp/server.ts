@@ -13,17 +13,20 @@ export type RunMcpStdioOptions = {
   notebookId: string
   signal?: AbortSignal
   origin?: ToolContext['origin']
+  /** When true, expose only read-only tools (used by headless script generation). */
+  readOnly?: boolean
   stdin?: Readable
   stdout?: Writable
 }
 
-export function createMcpServer(ctx: ToolContext): McpServer {
+export function createMcpServer(ctx: ToolContext, opts?: { readOnly?: boolean }): McpServer {
   const server = new McpServer({
     name: 'corvus',
     version: '0.1.0',
   })
 
   for (const tool of corvusTools) {
+    if (opts?.readOnly && tool.readOnly === false) continue
     server.registerTool(
       tool.name,
       {
@@ -57,7 +60,7 @@ export function createMcpServer(ctx: ToolContext): McpServer {
 export async function runMcpStdio(db: DatabaseSync, opts: RunMcpStdioOptions): Promise<void> {
   const ctx = createToolContext(db, opts.notebookId, opts.origin)
   const watchers: Watcher[] = []
-  const server = createMcpServer(ctx)
+  const server = createMcpServer(ctx, { readOnly: opts.readOnly })
   const stdin = opts?.stdin ?? process.stdin
   const stdout = opts?.stdout ?? process.stdout
 

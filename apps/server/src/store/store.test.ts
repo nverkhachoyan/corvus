@@ -7,11 +7,11 @@ import { describe, expect, it } from 'vitest'
 import { migrate, openDb, openMemoryDb } from './index.ts'
 
 describe('store', () => {
-  it('fresh migrate sets user_version to 23', () => {
+  it('fresh migrate sets user_version to 24', () => {
     const db = new DatabaseSync(':memory:')
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(23)
+    expect(row.user_version).toBe(24)
     db.close()
   })
 
@@ -20,7 +20,7 @@ describe('store', () => {
     migrate(db)
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(23)
+    expect(row.user_version).toBe(24)
     db.close()
   })
 
@@ -242,7 +242,7 @@ describe('store', () => {
       expect(existsSync(dbPath)).toBe(true)
 
       const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-      expect(row.user_version).toBe(23)
+      expect(row.user_version).toBe(24)
 
       const journalMode = db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
       expect(journalMode.journal_mode.toLowerCase()).toBe('wal')
@@ -376,6 +376,52 @@ describe('store', () => {
       .prepare("SELECT artifact_revision FROM attempts WHERE artifact_id = 'q1'")
       .get() as { artifact_revision: number }
     expect(attempt).toEqual({ artifact_revision: 1 })
+    db.close()
+  })
+
+  it('0024 adds podcasts table cascading on notebook delete', () => {
+    const db = openMemoryDb()
+    db.prepare(
+      "INSERT INTO notebooks (id, name, created_at) VALUES ('nb1', 'NB1', '2026-12-06T00:00:00.000Z')",
+    ).run()
+    db.prepare(
+      `INSERT INTO podcasts
+         (id, notebook_id, title, status, scope_json, options_json, created_at, updated_at)
+       VALUES ('pod1', 'nb1', 'Episode 1', 'queued', '{}', '{}', '2026-12-06T00:00:00.000Z', '2026-12-06T00:00:00.000Z')`,
+    ).run()
+
+    const row = db
+      .prepare(
+        "SELECT status, progress_done, progress_total, provenance_json FROM podcasts WHERE id = 'pod1'",
+      )
+      .get() as {
+      status: string
+      progress_done: number
+      progress_total: number
+      provenance_json: string
+    }
+    expect(row).toEqual({
+      status: 'queued',
+      progress_done: 0,
+      progress_total: 0,
+      provenance_json: '[]',
+    })
+
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO podcasts
+             (id, notebook_id, title, status, scope_json, options_json, created_at, updated_at)
+           VALUES ('pod2', 'nb1', 'Bad', 'bogus', '{}', '{}', '2026-12-06T00:00:00.000Z', '2026-12-06T00:00:00.000Z')`,
+        )
+        .run(),
+    ).toThrow()
+
+    db.prepare("DELETE FROM notebooks WHERE id = 'nb1'").run()
+    const count = db.prepare("SELECT COUNT(*) AS count FROM podcasts WHERE id = 'pod1'").get() as {
+      count: number
+    }
+    expect(count.count).toBe(0)
     db.close()
   })
 

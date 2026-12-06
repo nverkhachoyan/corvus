@@ -1068,7 +1068,12 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
         viewer: process.env.CORVUS_VIEWER === 'web' ? ('web' as const) : null,
         turnStartedAt: process.env.CORVUS_TURN_STARTED_AT || null,
       }
-      await runMcpStdio(db, { notebookId, signal: io.signal, origin })
+      await runMcpStdio(db, {
+        notebookId,
+        signal: io.signal,
+        origin,
+        readOnly: process.env.CORVUS_MCP_READONLY === '1',
+      })
     } catch (err) {
       io.err(err instanceof Error ? err.message : String(err))
       return 1
@@ -1397,6 +1402,7 @@ async function runServeCommand(args: string[], db: DatabaseSync, io: CliIo): Pro
       host,
       port,
       web: parsed.values.web !== false,
+      config,
       signal: io.signal,
       log: io.out,
     })
