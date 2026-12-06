@@ -235,13 +235,17 @@ export function Shell() {
       ? 'collapsed'
       : 'open'
 
+  const isReviewView = route.view === 'review' || route.view === 'due'
+
   const library = (
     <LibraryPanel
       artifacts={artifacts}
       loading={artifactsQuery.isPending}
       error={artifactsError}
       activeArtifactId={route.view === 'review' ? route.artifactId : null}
+      activeDueQueue={route.view === 'due'}
       onOpen={(artifactId) => navigate({ view: 'review', artifactId })}
+      onOpenDueQueue={() => navigate({ view: 'due' })}
       onDelete={(a) => void handleDeleteArtifact(a)}
       onOpenTool={(kind) => openGenerate(kind, '')}
       onRetry={() => {
@@ -259,7 +263,7 @@ export function Shell() {
   return (
     <div
       className="app-shell"
-      data-view={route.view}
+      data-view={isReviewView ? 'review' : route.view}
       data-rail={railState}
       data-panel={panelOpen ? 'open' : 'closed'}
       data-resizing={
@@ -304,10 +308,10 @@ export function Shell() {
               resizeHandleProps={drawerMode ? undefined : panelResize.handleProps}
               resizing={panelResize.dragging}
               onHide={() => showPanel(false, true)}
-              study={route.view === 'book' || route.view === 'review'}
+              study={route.view === 'book' || isReviewView}
               tabs={
                 <CompanionTabs
-                  view={route.view === 'book' || route.view === 'review' ? route.view : 'chat'}
+                  view={route.view === 'book' ? 'book' : isReviewView ? 'review' : 'chat'}
                   libraryBadge={
                     <LibraryBadge
                       count={artifacts.length + explorers.length}
@@ -321,7 +325,7 @@ export function Shell() {
                 place={
                   route.view === 'book'
                     ? { view: 'book', bookId: route.bookId }
-                    : route.view === 'review'
+                    : isReviewView
                       ? { view: 'review' }
                       : { view: 'chat' }
                 }

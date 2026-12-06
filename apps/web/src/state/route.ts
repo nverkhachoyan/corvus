@@ -5,6 +5,7 @@ export type Route =
   | { view: 'chat'; threadId: string | null }
   | { view: 'sources' }
   | { view: 'review'; artifactId: string }
+  | { view: 'due' }
   /** A book from a PDF in the making: an ingest job's chapters, progress and add. */
   | { view: 'pdf'; jobId: string }
   /**
@@ -62,6 +63,9 @@ export function routeFromMatch(
   if (routeId === `${NB}/books/new/$jobId` && params.jobId) {
     return { view: 'pdf', jobId: params.jobId }
   }
+  if (routeId === `${NB}/review/due`) {
+    return { view: 'due' }
+  }
   if (routeId === `${NB}/review/$artifactId` && params.artifactId) {
     return { view: 'review', artifactId: params.artifactId }
   }
@@ -96,6 +100,9 @@ export function formatRoute(route: Route, notebookId: string): string {
   if (route.view === 'sources') {
     return `${base}/sources`
   }
+  if (route.view === 'due') {
+    return `${base}/review/due`
+  }
   if (route.view === 'review') {
     return `${base}/review/${encodeURIComponent(route.artifactId)}`
   }
@@ -122,7 +129,12 @@ export function formatRoute(route: Route, notebookId: string): string {
  * making.
  */
 export function hasSidePanel(route: Route): boolean {
-  return route.view === 'chat' || route.view === 'review' || route.view === 'book'
+  return (
+    route.view === 'chat' ||
+    route.view === 'review' ||
+    route.view === 'due' ||
+    route.view === 'book'
+  )
 }
 
 let router: AppRouter | null = null
@@ -150,7 +162,9 @@ function rememberOutsideReview(state: RouterState): void {
   const notebookId = notebookFromState(state)
   if (notebookId === null) return
   const route = routeFromState(state)
-  if (route.view !== 'review') lastOutsideReview = { notebookId, route }
+  if (route.view !== 'review' && route.view !== 'due') {
+    lastOutsideReview = { notebookId, route }
+  }
 }
 
 /**
@@ -204,6 +218,12 @@ export function navigate(
       return router.navigate({
         to: '/n/$notebookId/books/new/$jobId',
         params: { notebookId, jobId: next.jobId },
+        replace,
+      })
+    case 'due':
+      return router.navigate({
+        to: '/n/$notebookId/review/due',
+        params: { notebookId },
         replace,
       })
     case 'review':

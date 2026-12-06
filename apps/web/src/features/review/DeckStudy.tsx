@@ -1,6 +1,7 @@
-import type { ArtifactDto, Flashcard } from '@corvus/shared'
+import type { ArtifactDto, Flashcard, FsrsRating } from '@corvus/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSubmitAttempt } from '../../api/artifacts.ts'
+import { useDueQueue, useReviewFlashcard, useSubmitAttempt } from '../../api/artifacts.ts'
+import { queryErrorMessage } from '../../api/status.ts'
 import {
   type CardRating,
   clearRun,
@@ -16,6 +17,15 @@ import {
 import { formatRelativeTime } from '../../lib/time.ts'
 import { usePublishReview } from '../../state/companion.ts'
 import { DeckCardScreen, DeckResultsScreen } from './DeckScreens.tsx'
+import {
+  applyDueRating,
+  type DueSession,
+  formatNextDue,
+  isDueSessionDone,
+  revealDueCard,
+  startDueSession,
+} from './dueQueue.logic.ts'
+import { FsrsCardScreen, FsrsCompleteScreen } from './FsrsReviewScreens.tsx'
 import { deckReviewContext } from './reviewContext.logic.ts'
 import {
   ArtifactDetails,
@@ -54,21 +64,46 @@ export function DeckStudy({
   onSelectRef,
 }: DeckStudyProps) {
   const artifactId = artifact.id
+  const dueQuery = useDueQueue(artifactId)
+  const reviewMutation = useReviewFlashcard()
+
   const [run, setRun] = useState<DeckRun | null>(() => {
     const saved = loadRun(artifactId, (value) => parseDeckRun(value, cards.length))
     return saved && !saved.done ? saved : null
   })
-  const [view, setView] = useState<'intro' | 'run'>('intro')
+  const [fsrsSession, setFsrsSession] = useState<DueSession | null>(null)
+  const [rateError, setRateError] = useState<string | null>(null)
+  const [view, setView] = useState<'intro' | 'practice' | 'fsrs'>('intro')
   const [shuffle, setShuffle] = useState(() => readShufflePref('flashcards'))
 
+  const dueQueue = dueQuery.data ?? null
+  const dueCount = dueQueue?.dueCount ?? artifact.dueCount ?? 0
+  const nextDueAt = dueQueue?.nextDueAt ?? artifact.nextDueAt ?? null
+
+  const activeFsrsItem =
+    view === 'fsrs' && fsrsSession && !isDueSessionDone(fsrsSession)
+      ? (fsrsSession.queue[0] ?? null)
+      : null
+
   const screenKey =
-    view === 'run' && run
-      ? run.done
-        ? 'done'
-        : `card:${run.pos}:${run.order[run.pos]}:${run.revealed ? 'back' : 'front'}`
-      : 'intro'
+    view === 'fsrs' && fsrsSession
+      ? isDueSessionDone(fsrsSession)
+        ? 'fsrs:done'
+        : activeFsrsItem
+          ? `fsrs:${activeFsrsItem.cardIndex}:${activeFsrsItem.schedule.reps}:${fsrsSession.revealed ? 'back' : 'front'}`
+          : 'intro'
+      : view === 'practice' && run
+        ? run.done
+          ? 'done'
+          : `card:${run.pos}:${run.order[run.pos]}:${run.revealed ? 'back' : 'front'}`
+        : 'intro'
+
   const { bodyRef, setFocusTarget } = useScreenFocus(screenKey)
-  usePublishReview(deckReviewContext(artifactId, run, view === 'run'))
+  usePublishReview(
+    view === 'fsrs' && fsrsSession && activeFsrsItem
+      ? { artifactId, item: activeFsrsItem.cardIndex, revealed: fsrsSession.revealed }
+      : deckReviewContext(artifactId, run, view === 'practice'),
+  )
 
   // A pass in progress survives reloads; a finished one is not resumed.
   useEffect(() => {
@@ -86,20 +121,32 @@ export function DeckStudy({
     submitAttempt({ answers: deckAnswers(run) })
   }, [run, cards.length, submitAttempt])
 
-  const show = useCallback((next: 'intro' | 'run') => setView(next), [])
-
-  const start = useCallback(
+  const startPractice = useCallback(
     (subset?: number[]) => {
       setRun(startDeckRun(cards.length, subset ? { subset, shuffle } : { shuffle }))
-      show('run')
+      setView('practice')
     },
-    [cards.length, shuffle, show],
+    [cards.length, shuffle],
   )
 
-  const leave = useCallback(() => {
+  const startFsrs = useCallback(() => {
+    if (!dueQueue || dueQueue.items.length === 0) return
+    setRateError(null)
+    setFsrsSession(startDueSession(dueQueue.items))
+    setView('fsrs')
+  }, [dueQueue])
+
+  const leavePractice = useCallback(() => {
     setRun((r) => (r?.done ? null : r))
-    show('intro')
-  }, [show])
+    setView('intro')
+  }, [])
+
+  const leaveFsrs = useCallback(() => {
+    setFsrsSession(null)
+    setRateError(null)
+    setView('intro')
+    void dueQuery.refetch()
+  }, [dueQuery])
 
   const reveal = useCallback(() => {
     setRun((r) => (r && !r.revealed && !r.done ? { ...r, revealed: true } : r))
@@ -108,6 +155,30 @@ export function DeckStudy({
   const rate = useCallback((rating: CardRating) => {
     setRun((r) => (r?.revealed ? rateCurrentCard(r, rating) : r))
   }, [])
+
+  const revealFsrs = useCallback(() => {
+    setFsrsSession((s) => (s ? revealDueCard(s) : s))
+  }, [])
+
+  const rateFsrs = useCallback(
+    async (rating: FsrsRating) => {
+      if (!fsrsSession?.revealed || reviewMutation.isPending) return
+      const item = fsrsSession.queue[0]
+      if (!item) return
+      setRateError(null)
+      try {
+        const updated = await reviewMutation.mutateAsync({
+          artifactId: item.artifactId,
+          cardIndex: item.cardIndex,
+          rating,
+        })
+        setFsrsSession((s) => (s ? applyDueRating(s, rating, updated) : s))
+      } catch (err) {
+        setRateError(queryErrorMessage(err, 'Failed to save rating'))
+      }
+    },
+    [fsrsSession, reviewMutation],
+  )
 
   const step = useCallback((delta: number) => {
     setRun((r) => {
@@ -118,7 +189,7 @@ export function DeckStudy({
     })
   }, [])
 
-  // Keyboard: Space or Enter shows the answer, 1 again, 2 got it, ←/→ move.
+  // Keyboard: Space/Enter shows answer; 1/2 in practice, 1-4 in FSRS due review, ←/→ in practice.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
@@ -128,11 +199,34 @@ export function DeckStudy({
       if (view === 'intro') {
         if (event.key === 'Enter' && ownKey) {
           event.preventDefault()
-          if (run) show('run')
-          else start()
+          if (run) setView('practice')
+          else if (dueQueue && dueQueue.items.length > 0) startFsrs()
+          else startPractice()
         }
         return
       }
+
+      if (view === 'fsrs') {
+        if (!fsrsSession || isDueSessionDone(fsrsSession)) return
+        if ((event.key === ' ' || event.key === 'Enter') && ownKey && !fsrsSession.revealed) {
+          event.preventDefault()
+          revealFsrs()
+        } else if (fsrsSession.revealed && !reviewMutation.isPending) {
+          const keyMap: Record<string, FsrsRating> = {
+            '1': 'again',
+            '2': 'hard',
+            '3': 'good',
+            '4': 'easy',
+          }
+          const chosen = keyMap[event.key]
+          if (chosen) {
+            event.preventDefault()
+            void rateFsrs(chosen)
+          }
+        }
+        return
+      }
+
       if (!run || run.done) return
       if ((event.key === ' ' || event.key === 'Enter') && ownKey && !run.revealed) {
         event.preventDefault()
@@ -153,11 +247,51 @@ export function DeckStudy({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [view, run, show, start, reveal, rate, step])
+  }, [
+    view,
+    run,
+    fsrsSession,
+    dueQueue,
+    startPractice,
+    startFsrs,
+    reveal,
+    rate,
+    revealFsrs,
+    rateFsrs,
+    reviewMutation.isPending,
+    step,
+  ])
 
   const refProps = { sourceIds, activeRef, onSelectRef }
 
-  if (view === 'run' && run) {
+  if (view === 'fsrs' && fsrsSession) {
+    if (isDueSessionDone(fsrsSession)) {
+      return (
+        <FsrsCompleteScreen
+          session={fsrsSession}
+          nextDueAt={nextDueAt}
+          bodyRef={bodyRef}
+          setFocusTarget={setFocusTarget}
+          onDone={leaveFsrs}
+        />
+      )
+    }
+    return (
+      <FsrsCardScreen
+        session={fsrsSession}
+        submitting={reviewMutation.isPending}
+        error={rateError}
+        bodyRef={bodyRef}
+        setFocusTarget={setFocusTarget}
+        onReveal={revealFsrs}
+        onRate={(r) => void rateFsrs(r)}
+        onLeave={leaveFsrs}
+        {...refProps}
+      />
+    )
+  }
+
+  if (view === 'practice' && run) {
     if (run.done) {
       return (
         <DeckResultsScreen
@@ -165,8 +299,8 @@ export function DeckStudy({
           cards={cards}
           bodyRef={bodyRef}
           setFocusTarget={setFocusTarget}
-          onStart={start}
-          onLeave={leave}
+          onStart={startPractice}
+          onLeave={leavePractice}
           {...refProps}
         />
       )
@@ -179,7 +313,7 @@ export function DeckStudy({
         setFocusTarget={setFocusTarget}
         onReveal={reveal}
         onRate={rate}
-        onLeave={leave}
+        onLeave={leavePractice}
         {...refProps}
       />
     )
@@ -187,6 +321,25 @@ export function DeckStudy({
 
   const staleFiles = artifact.staleFiles ?? artifact.provenance.filter((p) => p.stale).length
   const lastAttempt = artifact.attempts[0] ?? null
+  const nextDueLabel = formatNextDue(nextDueAt)
+  const canStartFsrs = (dueQueue?.items.length ?? 0) > 0
+
+  const metaParts: string[] = []
+  if (run) {
+    metaParts.push(`You stopped at card ${run.pos + 1} of ${run.order.length}`)
+  } else {
+    if (dueCount > 0) {
+      metaParts.push(`${dueCount} due today`)
+    } else if (dueQueue && dueQueue.totalCards > 0) {
+      metaParts.push(nextDueLabel ? `All caught up · next ${nextDueLabel}` : 'All caught up')
+    }
+    if (lastAttempt) {
+      metaParts.push(
+        `Knew ${Math.round(lastAttempt.score * cards.length)}/${cards.length} · ${formatRelativeTime(lastAttempt.createdAt)}`,
+      )
+    }
+  }
+
   return (
     <StudyScreen
       label="Flashcards"
@@ -198,21 +351,38 @@ export function DeckStudy({
             <button
               type="button"
               className="study-btn study-btn--secondary"
-              onClick={() => start()}
+              onClick={() => startPractice()}
             >
               Start over
             </button>
             <button
               type="button"
               className="study-btn study-btn--primary"
-              onClick={() => show('run')}
+              onClick={() => setView('practice')}
             >
               Resume
             </button>
           </>
+        ) : canStartFsrs ? (
+          <>
+            <button
+              type="button"
+              className="study-btn study-btn--secondary"
+              onClick={() => startPractice()}
+            >
+              Practice all
+            </button>
+            <button type="button" className="study-btn study-btn--primary" onClick={startFsrs}>
+              Review {dueCount} due
+            </button>
+          </>
         ) : (
-          <button type="button" className="study-btn study-btn--primary" onClick={() => start()}>
-            Start
+          <button
+            type="button"
+            className="study-btn study-btn--primary"
+            onClick={() => startPractice()}
+          >
+            Practice all
           </button>
         )
       }
@@ -220,13 +390,7 @@ export function DeckStudy({
       <StudyIntro
         kicker={`Flashcards · ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}`}
         title={artifact.title}
-        meta={
-          run
-            ? `You stopped at card ${run.pos + 1} of ${run.order.length}`
-            : lastAttempt
-              ? `Knew ${Math.round(lastAttempt.score * cards.length)}/${cards.length} · ${formatRelativeTime(lastAttempt.createdAt)}`
-              : null
-        }
+        meta={metaParts.length > 0 ? metaParts.join(' · ') : null}
         titleRef={setFocusTarget}
       >
         {staleFiles > 0 && (

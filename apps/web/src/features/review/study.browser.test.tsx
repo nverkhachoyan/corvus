@@ -120,7 +120,7 @@ describe('Study flows', () => {
 
     const screen = await render(<App />)
     await expect.element(screen.getByRole('heading', { name: 'Syscalls deck' })).toBeVisible()
-    await screen.getByRole('button', { name: 'Start' }).click()
+    await screen.getByRole('button', { name: 'Practice all' }).click()
 
     // Card 1: Space reveals back, then click Again
     await expect.element(screen.getByText(/What does/)).toBeVisible()
@@ -145,7 +145,79 @@ describe('Study flows', () => {
     // The full pass is kept: the cover says how it went.
     await expect.poll(() => api.artifacts[0]?.attempts[0]?.answers).toEqual([0, 1])
     await screen.getByRole('button', { name: 'Done' }).click()
-    await expect.element(screen.getByText(/^Knew 1\/2 · /)).toBeVisible()
+    await expect.element(screen.getByText(/Knew 1\/2 · /)).toBeVisible()
+  })
+
+  it('runs FSRS due review for a deck, re-queues Again cards, and persists ratings', async () => {
+    await page.viewport(1440, 900)
+    const deck = makeFlashcardsArtifact({ id: 'd1', title: 'Syscalls deck' })
+    const api = createFakeApi({ artifacts: [deck] })
+    restoreApi = api.install()
+    window.location.hash = '#/review/d1'
+
+    const screen = await render(<App />)
+    await expect.element(screen.getByRole('heading', { name: 'Syscalls deck' })).toBeVisible()
+    await expect.element(screen.getByRole('button', { name: 'Review 2 due' })).toBeVisible()
+    await screen.getByRole('button', { name: 'Review 2 due' }).click()
+
+    // Card 1: Space reveals, click Again -> re-queued after card 2
+    await expect.element(screen.getByText(/What does/)).toBeVisible()
+    await userEvent.keyboard(' ')
+    await screen.getByRole('button', { name: /Again/ }).click()
+
+    // Card 2: Space reveals, press '3' (Good)
+    await expect.element(screen.getByText(/O_CLOEXEC/)).toBeVisible()
+    await userEvent.keyboard(' ')
+    await userEvent.keyboard('3')
+
+    // Re-queued Card 1 comes back as Learning; press Space then '4' (Easy)
+    await expect.element(screen.getByText(/What does/)).toBeVisible()
+    await expect.element(screen.getByText('Learning', { exact: true })).toBeVisible()
+    await userEvent.keyboard(' ')
+    await userEvent.keyboard('4')
+
+    // Session complete: 2 cards reviewed, 3 FSRS review POSTs made
+    await expect.element(screen.getByText('Cards reviewed')).toBeVisible()
+    expect(
+      api.calls.filter(
+        (c) => c.method === 'POST' && /^\/api\/artifacts\/d1\/cards\/\d+\/review$/.test(c.pathname),
+      ).length,
+    ).toBe(3)
+
+    // Done returns to deck cover, now caught up
+    await screen.getByRole('button', { name: 'Done' }).click()
+    await expect.element(screen.getByText(/All caught up/)).toBeVisible()
+  })
+
+  it('opens the notebook-wide daily due queue from the Library and completes it', async () => {
+    await page.viewport(1440, 900)
+    const deck = makeFlashcardsArtifact({ id: 'd1', title: 'Syscalls deck' })
+    const api = createFakeApi({ artifacts: [deck] })
+    restoreApi = api.install()
+    window.location.hash = '#/n/default/chat'
+
+    const screen = await render(<App />)
+    const dailyBtn = screen.getByRole('button', { name: /Daily review/ })
+    await expect.element(dailyBtn).toBeVisible()
+    await expect.element(dailyBtn.getByText('2 cards due')).toBeVisible()
+    await dailyBtn.click()
+
+    await expect.element(screen.getByRole('heading', { name: '2 cards due' })).toBeVisible()
+    await screen.getByRole('button', { name: 'Start daily review' }).click()
+
+    // Card 1: shows deck title, reveal & rate Good
+    await expect.element(screen.getByText('Syscalls deck').first()).toBeVisible()
+    await userEvent.keyboard(' ')
+    await userEvent.keyboard('3')
+
+    // Card 2: reveal & rate Easy
+    await expect.element(screen.getByText(/O_CLOEXEC/)).toBeVisible()
+    await userEvent.keyboard(' ')
+    await userEvent.keyboard('4')
+
+    await expect.element(screen.getByText('Cards reviewed')).toBeVisible()
+    await screen.getByRole('button', { name: 'Done' }).click()
+    await expect.element(screen.getByRole('heading', { name: 'All caught up' })).toBeVisible()
   })
   it('opens the companion full screen over Review from its own header on a phone', async () => {
     await page.viewport(390, 844)

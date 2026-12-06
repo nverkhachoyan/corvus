@@ -9,6 +9,7 @@ describe('routeFromMatch', () => {
       view: 'chat',
       threadId: 'a b',
     })
+    expect(routeFromMatch('/n/$notebookId/review/due', {})).toEqual({ view: 'due' })
     expect(routeFromMatch('/n/$notebookId/review/$artifactId', { artifactId: 'q-1' })).toEqual({
       view: 'review',
       artifactId: 'q-1',
@@ -51,6 +52,7 @@ describe('formatRoute', () => {
   it('formats hrefs for every view', () => {
     expect(formatRoute({ view: 'chat', threadId: null }, 'nb')).toBe('#/n/nb/chat')
     expect(formatRoute({ view: 'chat', threadId: 't1' }, 'nb')).toBe('#/n/nb/chat/t1')
+    expect(formatRoute({ view: 'due' }, 'nb')).toBe('#/n/nb/review/due')
     expect(formatRoute({ view: 'review', artifactId: 'q1' }, 'nb')).toBe('#/n/nb/review/q1')
     expect(formatRoute({ view: 'sources' }, 'nb')).toBe('#/n/nb/sources')
   })

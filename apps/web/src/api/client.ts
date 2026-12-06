@@ -18,6 +18,7 @@ import type {
   CreateNotebookRequest,
   CreateStudyLogRequest,
   CreateThreadRequest,
+  DueQueueDto,
   ExplorerDto,
   ExplorerReportRequest,
   ExplorerSummaryDto,
@@ -30,6 +31,8 @@ import type {
   NotebookOverviewDto,
   ProviderDto,
   ReadingProgressDto,
+  ReviewFlashcardRequest,
+  ReviewFlashcardResponse,
   Role,
   SaveProgressRequest,
   SearchHitDto,
@@ -634,6 +637,29 @@ export function submitAttempt(id: string, body: SubmitAttemptRequest): Promise<A
     method: 'POST',
     body: JSON.stringify(body),
   })
+}
+
+export function getDueQueue(
+  notebookId: string,
+  artifactId?: string,
+  signal?: AbortSignal,
+): Promise<DueQueueDto> {
+  const query = artifactId ? `?artifactId=${encodeURIComponent(artifactId)}` : ''
+  return requestJson<DueQueueDto>(inNotebook(notebookId, `/flashcards/due${query}`), { signal })
+}
+
+export function reviewFlashcardCard(
+  artifactId: string,
+  cardIndex: number,
+  body: ReviewFlashcardRequest,
+): Promise<ReviewFlashcardResponse> {
+  return requestJson<ReviewFlashcardResponse>(
+    `/api/artifacts/${encodeURIComponent(artifactId)}/cards/${cardIndex}/review`,
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
+    },
+  )
 }
 
 export function getExplorer(id: string, signal?: AbortSignal): Promise<ExplorerDto> {

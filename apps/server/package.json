@@ -23,6 +23,7 @@
     "rehype-remark": "10.0.1",
     "remark-gfm": "4.0.1",
     "remark-stringify": "11.0.0",
+    "ts-fsrs": "^6.0.1",
     "unified": "11.0.5",
     "yaml": "2.9.0",
     "zod": "4.6.7"

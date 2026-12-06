@@ -294,4 +294,50 @@
   .lib-new svg {
     color: var(--kind);
   }
+
+  .lib-due {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease;
+  }
+
+  @media (hover: hover) {
+    .lib-due:hover {
+      border-color: var(--line-strong);
+      background: var(--surface-3);
+    }
+  }
+
+  @media (pointer: coarse) {
+    .lib-due {
+      min-height: 52px;
+    }
+  }
+
+  .lib-due--active {
+    background: var(--primary-soft);
+    border-color: var(--primary-line);
+  }
+
+  .lib-due--active .lib-row-title {
+    color: var(--primary);
+  }
+
+  .lib-due-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
 }

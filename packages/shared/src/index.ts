@@ -841,6 +841,10 @@ export type ArtifactSummaryDto = {
   staleFiles?: number
   attemptCount: number
   lastScore: number | null
+  /** For flashcard decks: how many cards are currently due (including new cards). */
+  dueCount?: number
+  /** For flashcard decks: earliest future due time across scheduled cards, if any. */
+  nextDueAt?: string | null
 }
 
 export type ArtifactContent =
@@ -856,6 +860,63 @@ export type ArtifactDto = Omit<ArtifactSummaryDto, 'kind'> &
 
 /** A quiz attempt or a full pass through a deck; see `AttemptDto.answers`. */
 export type SubmitAttemptRequest = { answers: (number | null)[] }
+
+/* FSRS spaced repetition for flashcard decks */
+
+export const FSRS_RATINGS = ['again', 'hard', 'good', 'easy'] as const
+export type FsrsRating = (typeof FSRS_RATINGS)[number]
+
+export type FsrsCardState = 'new' | 'learning' | 'review' | 'relearning'
+
+export type FlashcardScheduleDto = {
+  artifactId: string
+  cardIndex: number
+  state: FsrsCardState
+  dueAt: string
+  stability: number
+  difficulty: number
+  scheduledDays: number
+  learningSteps: number
+  reps: number
+  lapses: number
+  lastReviewAt: string | null
+  isDue: boolean
+}
+
+export type FlashcardRatingPreviewDto = {
+  dueAt: string
+  intervalMs: number
+}
+
+export type FlashcardRatingPreviewsDto = Record<FsrsRating, FlashcardRatingPreviewDto>
+
+export type DueFlashcardDto = {
+  artifactId: string
+  deckTitle: string
+  cardIndex: number
+  card: Flashcard
+  schedule: FlashcardScheduleDto
+  previews: FlashcardRatingPreviewsDto
+}
+
+export type DueQueueDto = {
+  dueCount: number
+  newCount: number
+  learningCount: number
+  reviewCount: number
+  totalCards: number
+  /** Earliest future due timestamp across non-due cards, or null when none are scheduled ahead. */
+  nextDueAt: string | null
+  items: DueFlashcardDto[]
+}
+
+/** POST /api/artifacts/:id/cards/:cardIndex/review */
+export type ReviewFlashcardRequest = { rating: FsrsRating }
+
+export type ReviewFlashcardResponse = {
+  schedule: FlashcardScheduleDto
+  previews: FlashcardRatingPreviewsDto
+}
 
 /** One taggable file or book section in a notebook (for `@` mentions in the chat composer). */
 export type NotebookFileDto = {

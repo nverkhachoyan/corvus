@@ -1,7 +1,14 @@
-import type { SubmitAttemptRequest } from '@corvus/shared'
+import type { FsrsRating, SubmitAttemptRequest } from '@corvus/shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
-import { deleteArtifact, getArtifact, listArtifacts, submitAttempt } from './client.ts'
+import {
+  deleteArtifact,
+  getArtifact,
+  getDueQueue,
+  listArtifacts,
+  reviewFlashcardCard,
+  submitAttempt,
+} from './client.ts'
 import { queryKeys } from './keys.ts'
 
 export function useArtifacts() {
@@ -19,6 +26,15 @@ export function useArtifact(id: string) {
   })
 }
 
+export function useDueQueue(artifactId?: string) {
+  const notebookId = useNotebookId()
+  return useQuery({
+    queryKey: queryKeys.dueQueue(notebookId, artifactId),
+    queryFn: ({ signal }) => getDueQueue(notebookId, artifactId, signal),
+    enabled: Boolean(notebookId),
+  })
+}
+
 export function useDeleteArtifact() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -28,6 +44,7 @@ export function useDeleteArtifact() {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.artifactLists })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dueQueues })
     },
   })
 }
@@ -39,6 +56,26 @@ export function useSubmitAttempt(artifactId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.artifact(artifactId) })
       void queryClient.invalidateQueries({ queryKey: queryKeys.artifactLists })
+    },
+  })
+}
+
+export function useReviewFlashcard() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      artifactId,
+      cardIndex,
+      rating,
+    }: {
+      artifactId: string
+      cardIndex: number
+      rating: FsrsRating
+    }) => reviewFlashcardCard(artifactId, cardIndex, { rating }),
+    onSuccess: (_data, { artifactId }) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.artifact(artifactId) })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.artifactLists })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dueQueues })
     },
   })
 }
