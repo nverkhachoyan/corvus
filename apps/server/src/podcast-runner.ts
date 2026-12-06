@@ -133,6 +133,11 @@ export function createPodcastRunner(deps: PodcastRunnerDeps): PodcastRunner {
           model: resolved?.choice.model,
           geminiApiKey: deps.geminiApiKey,
           signal,
+          log,
+          onPerformance: () => {
+            if (signal.aborted) return
+            updatePodcast(deps.db, id, { stageDetail: 'Rewriting as a conversation' })
+          },
         })
         if (signal.aborted) throw new Error('Cancelled')
 
