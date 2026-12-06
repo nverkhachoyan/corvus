@@ -464,6 +464,11 @@ export function bookPageUrl(notebookId: string, bookId: string, page: number): s
   return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/pages/${page}`)
 }
 
+/** The original PDF of a book, served with HTTP Range support for pdf.js. */
+export function bookPdfUrl(notebookId: string, bookId: string): string {
+  return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/pdf`)
+}
+
 export function listProviders(signal?: AbortSignal): Promise<ProviderDto[]> {
   return requestJson<ProviderDto[]>('/api/providers', { signal })
 }
