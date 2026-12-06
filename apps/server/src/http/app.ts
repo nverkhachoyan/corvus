@@ -141,7 +141,10 @@ import {
   BOOK_ROLES,
   type ExtractorCommand,
   readBookFigure,
+  readBookPdf,
+  readBookPdfRange,
   renderBookPage,
+  statBookPdf,
 } from '../sources/books.ts'
 import { isEnoent } from '../sources/files.ts'
 import { isRefablePath, parseRef, resolveBlock } from '../sources/refs.ts'
@@ -1263,6 +1266,55 @@ export function createApp(deps: AppDependencies): Hono {
     }
   })
 
+  app.on(['GET', 'HEAD'], '/api/notebooks/:notebookId/books/:id/pdf', async (c) => {
+    const notebook = routeNotebook(c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    try {
+      const meta = parseBookMeta(await (await loadSource(deps.db, id)).read(BOOK_META_FILE))
+      const pdfFile = meta.origin?.kind === 'pdf' ? meta.origin.file : null
+      if (!pdfFile) return c.json({ error: `No PDF for ${id}` }, 404)
+      const { size } = await statBookPdf(record.rootPath, pdfFile)
+      const baseHeaders = {
+        'Content-Type': 'application/pdf',
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'private, max-age=86400',
+      }
+      const rangeHeader = c.req.header('range')
+      if (rangeHeader) {
+        const parsed = parseByteRange(rangeHeader, size)
+        if (parsed === 'unsatisfiable') {
+          return c.body(null, 416, {
+            'Content-Range': `bytes */${size}`,
+            'Accept-Ranges': 'bytes',
+          })
+        }
+        if (parsed) {
+          const { start, end } = parsed
+          const length = end - start + 1
+          const headers = {
+            ...baseHeaders,
+            'Content-Range': `bytes ${start}-${end}/${size}`,
+            'Content-Length': String(length),
+          }
+          if (c.req.method === 'HEAD') return c.body(null, 206, headers)
+          const slice = await readBookPdfRange(record.rootPath, pdfFile, start, end)
+          return c.body(new Uint8Array(slice), 206, headers)
+        }
+      }
+      const headers = { ...baseHeaders, 'Content-Length': String(size) }
+      if (c.req.method === 'HEAD') return c.body(null, 200, headers)
+      const data = await readBookPdf(record.rootPath, pdfFile)
+      return c.body(new Uint8Array(data), 200, headers)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 404)
+    }
+  })
+
   app.get('/api/notebooks/:notebookId/books/:id/pages/:page', async (c) => {
     const notebook = routeNotebook(c)
     if (!notebook) return unknownNotebook(c)
@@ -2293,4 +2345,37 @@ export function createApp(deps: AppDependencies): Hono {
   app.notFound((c) => c.json({ error: 'Not found' }, 404))
 
   return app
+}
+
+/**
+ * Parse a single HTTP `Range: bytes=...` header against a file of `size` bytes.
+ * Returns `{ start, end }` (inclusive) for a valid satisfiable range, `'unsatisfiable'` for a
+ * malformed or out-of-bounds single byte range (HTTP 416), or `null` when the header should be
+ * ignored (non-byte unit or multi-range).
+ */
+export function parseByteRange(
+  header: string,
+  size: number,
+): { start: number; end: number } | 'unsatisfiable' | null {
+  const match = /^bytes=(.+)$/i.exec(header.trim())
+  if (!match?.[1]) return null
+  const spec = match[1].trim()
+  if (spec.includes(',')) return null
+  if (size <= 0) return 'unsatisfiable'
+  const parts = /^(\d*)-(\d*)$/.exec(spec)
+  if (!parts) return 'unsatisfiable'
+  const [, startStr, endStr] = parts
+  if (!startStr && !endStr) return 'unsatisfiable'
+  if (!startStr && endStr) {
+    const suffix = Number(endStr)
+    if (!Number.isSafeInteger(suffix) || suffix <= 0) return 'unsatisfiable'
+    const start = Math.max(0, size - suffix)
+    return { start, end: size - 1 }
+  }
+  const start = Number(startStr)
+  if (!Number.isSafeInteger(start) || start < 0 || start >= size) return 'unsatisfiable'
+  if (!endStr) return { start, end: size - 1 }
+  const rawEnd = Number(endStr)
+  if (!Number.isSafeInteger(rawEnd) || rawEnd < start) return 'unsatisfiable'
+  return { start, end: Math.min(rawEnd, size - 1) }
 }

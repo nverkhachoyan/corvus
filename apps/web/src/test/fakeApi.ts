@@ -458,6 +458,8 @@ export type FakeApiOptions = {
   /** Files returned by `GET /api/notebooks/:id/files`; derived from `files` and `books` when omitted. */
   notebookFiles?: NotebookFileDto[]
   books?: Record<string, BookDto>
+  /** Raw original PDF bytes by book id, served with HTTP Range support at `/books/:id/pdf`. */
+  bookPdfs?: Record<string, Uint8Array>
   /** Asides by book id; the fake ignores `?chapter=`. */
   asides?: Record<string, AsideDto[]>
   /** The learner's tags and notes (M16). */
@@ -525,6 +527,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   const artifacts = [...(options.artifacts ?? [])]
   const files = new Map<string, FileDto>(Object.entries(options.files ?? {}))
   const books = new Map<string, BookDto>(Object.entries(options.books ?? {}))
+  const bookPdfs = new Map<string, Uint8Array>(Object.entries(options.bookPdfs ?? {}))
   const asides = new Map<string, AsideDto[]>(Object.entries(options.asides ?? {}))
   const flags = new Map<string, BookFlagDto[]>(
     Object.entries(options.flags ?? {}).map(([id, list]) => [id, list.map((f) => ({ ...f }))]),
@@ -608,7 +611,10 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
           body: parsedBody,
         })
 
-        return handleApiRequest(api, method, url, parsedBody, init?.signal ?? undefined)
+        const headers = new Headers(
+          init?.headers ?? (input instanceof Request ? input.headers : undefined),
+        )
+        return handleApiRequest(api, method, url, parsedBody, init?.signal ?? undefined, headers)
       }
       return api.restore
     },
@@ -626,6 +632,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     url: URL,
     body: unknown,
     signal?: AbortSignal,
+    headers?: Headers,
   ): Promise<Response> {
     const { searchParams } = url
     let pathname = url.pathname
@@ -1074,8 +1081,48 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       }
     }
 
-    if (method === 'GET' && pathname.startsWith('/api/books/')) {
+    if ((method === 'GET' || method === 'HEAD') && pathname.startsWith('/api/books/')) {
       const rest = decodeURIComponent(pathname.slice('/api/books/'.length))
+      if (rest.endsWith('/pdf')) {
+        const bookId = rest.slice(0, -'/pdf'.length)
+        const bytes = bookPdfs.get(bookId)
+        if (!bytes) return jsonResponse({ error: `No PDF for ${bookId}` }, 404)
+        const baseHeaders = {
+          'Content-Type': 'application/pdf',
+          'Accept-Ranges': 'bytes',
+        }
+        const range = headers?.get('range')
+        if (range) {
+          const match = /^bytes=(\d+)-(\d*)$/i.exec(range.trim())
+          if (match?.[1]) {
+            const start = Number(match[1])
+            const end = match[2]
+              ? Math.min(Number(match[2]), bytes.byteLength - 1)
+              : bytes.byteLength - 1
+            if (start >= bytes.byteLength || end < start) {
+              return new Response(null, {
+                status: 416,
+                headers: { 'Content-Range': `bytes */${bytes.byteLength}` },
+              })
+            }
+            const slice = bytes.slice(start, end + 1)
+            const rangeHeaders = {
+              ...baseHeaders,
+              'Content-Range': `bytes ${start}-${end}/${bytes.byteLength}`,
+              'Content-Length': String(slice.byteLength),
+            }
+            return new Response(method === 'HEAD' ? null : slice, {
+              status: 206,
+              headers: rangeHeaders,
+            })
+          }
+        }
+        const fullHeaders = { ...baseHeaders, 'Content-Length': String(bytes.byteLength) }
+        return new Response(method === 'HEAD' ? null : new Uint8Array(bytes), {
+          status: 200,
+          headers: fullHeaders,
+        })
+      }
       if (rest.endsWith('/asides')) return jsonResponse(asides.get(rest.split('/')[0] ?? '') ?? [])
       if (rest.endsWith('/flags')) return jsonResponse(flags.get(rest.split('/')[0] ?? '') ?? [])
       if (rest.endsWith('/fixes')) {

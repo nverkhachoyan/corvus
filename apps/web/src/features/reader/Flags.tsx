@@ -1,11 +1,12 @@
 import './flags.css'
 import type { BookFixDto, BookFlagDto } from '@corvus/shared'
 import { Flag, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAskBlock, useFixBlock, useSetFlagStatus, useUndoFix } from '../../api/books.ts'
-import { bookFigureUrl, bookPageUrl } from '../../api/client.ts'
+import { bookFigureUrl, bookPageUrl, bookPdfUrl } from '../../api/client.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { useFixStore } from '../../state/flags.ts'
 import { useNotebookId } from '../../state/route.ts'
@@ -13,18 +14,51 @@ import { StateLine } from '../../ui/StateLine.tsx'
 import { LineDiff } from '../diff/LineDiff.tsx'
 import { lineDiff } from '../diff/lineDiff.logic.ts'
 import { blockAbove, blockText, flagPages, joinBlockTexts, reasonSentence } from './flags.logic.ts'
+import { MIN_ZOOM, ZOOM_PRESET } from './pdfView.logic.ts'
+
+// Loaded in its own chunk (with pdfjs-dist and its worker) only when the user opens the PDF tab.
+const PdfPagesView = lazy(() => import('./PdfPagesView.tsx'))
+
+type PageViewMode = 'image' | 'pdf'
+
+function PageViewToggle({
+  mode,
+  onChange,
+}: {
+  mode: PageViewMode
+  onChange: (mode: PageViewMode) => void
+}) {
+  return (
+    <ToggleGroup
+      className="page-view-toggle"
+      variant="outline"
+      size="sm"
+      spacing={0}
+      aria-label="Page view"
+      value={[mode]}
+      onValueChange={(next) => {
+        const picked = next[0]
+        if ((picked === 'image' || picked === 'pdf') && picked !== mode) onChange(picked)
+      }}
+    >
+      <ToggleGroupItem value="image">Image</ToggleGroupItem>
+      <ToggleGroupItem value="pdf">PDF</ToggleGroupItem>
+    </ToggleGroup>
+  )
+}
 
 /** The original PDF page, rendered when the reader asks for it. */
 export function PageSheet({
   bookId,
   page,
+  fromPdf = true,
   onClose,
 }: {
   bookId: string
   page: number | null
+  fromPdf?: boolean
   onClose: () => void
 }) {
-  const notebookId = useNotebookId()
   return (
     <Dialog
       open={page !== null}
@@ -34,25 +68,87 @@ export function PageSheet({
     >
       <DialogContent showCloseButton={false} className="page-sheet gap-0 p-0">
         {page !== null && (
-          <>
-            <div className="fix-sheet-head">
-              <DialogTitle className="fix-sheet-title">PDF page {page}</DialogTitle>
-              <Button type="button" variant="ghost" size="icon-sm" onClick={onClose}>
-                <X size={16} aria-hidden="true" />
-                <span className="sr-only">Close</span>
-              </Button>
-            </div>
-            <div className="page-sheet-body">
-              <img
-                className="page-sheet-img"
-                src={bookPageUrl(notebookId, bookId, page)}
-                alt={`PDF page ${page}`}
-              />
-            </div>
-          </>
+          <PageSheetBody
+            key={`${bookId}:${page}`}
+            bookId={bookId}
+            page={page}
+            fromPdf={fromPdf}
+            onClose={onClose}
+          />
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+function PageSheetBody({
+  bookId,
+  page,
+  fromPdf,
+  onClose,
+}: {
+  bookId: string
+  page: number
+  fromPdf: boolean
+  onClose: () => void
+}) {
+  const notebookId = useNotebookId()
+  const [mode, setMode] = useState<PageViewMode>('image')
+  const [pdfZoom, setPdfZoom] = useState(MIN_ZOOM)
+  const zoomed = pdfZoom > MIN_ZOOM
+
+  return (
+    <>
+      <div className="fix-sheet-head">
+        <DialogTitle className="fix-sheet-title">PDF page {page}</DialogTitle>
+        {fromPdf && <PageViewToggle mode={mode} onChange={setMode} />}
+        {mode === 'pdf' && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={zoomed ? 'Fit the page' : 'Zoom in'}
+            aria-pressed={zoomed}
+            onClick={() => setPdfZoom((z) => (z > MIN_ZOOM ? MIN_ZOOM : ZOOM_PRESET))}
+          >
+            {zoomed ? (
+              <ZoomOut size={16} aria-hidden="true" />
+            ) : (
+              <ZoomIn size={16} aria-hidden="true" />
+            )}
+          </Button>
+        )}
+        <Button type="button" variant="ghost" size="icon-sm" onClick={onClose}>
+          <X size={16} aria-hidden="true" />
+          <span className="sr-only">Close</span>
+        </Button>
+      </div>
+      {mode === 'pdf' ? (
+        <Suspense
+          fallback={
+            <div className="page-sheet-body">
+              <StateLine className="pdf-page-status">Loading PDF viewer…</StateLine>
+            </div>
+          }
+        >
+          <PdfPagesView
+            url={bookPdfUrl(notebookId, bookId)}
+            pages={[page]}
+            zoom={pdfZoom}
+            onZoomChange={setPdfZoom}
+            maxBaseWidth={720}
+          />
+        </Suspense>
+      ) : (
+        <div className="page-sheet-body">
+          <img
+            className="page-sheet-img"
+            src={bookPageUrl(notebookId, bookId, page)}
+            alt={`PDF page ${page}`}
+          />
+        </div>
+      )}
+    </>
   )
 }
 
@@ -119,12 +215,15 @@ export function FixSheet({
   chapter,
   fileText,
   flags,
+  fromPdf = false,
 }: {
   bookId: string
   chapter: string
   /** The section file's reading copy, markers included. */
   fileText: string | undefined
   flags: readonly BookFlagDto[]
+  /** Whether the book has an original PDF to render in the PDF tab. */
+  fromPdf?: boolean
 }) {
   const block = useFixStore((s) => s.block)
   const close = useFixStore((s) => s.close)
@@ -146,6 +245,7 @@ export function FixSheet({
             original={fileText === undefined ? null : blockText(fileText, block)}
             above={fileText === undefined ? null : blockAbove(fileText, block)}
             flags={flags.filter((f) => f.block === block && f.status === 'open')}
+            fromPdf={fromPdf}
             onDone={close}
           />
         )}
@@ -161,6 +261,7 @@ function FixBody({
   original,
   above,
   flags,
+  fromPdf,
   onDone,
 }: {
   bookId: string
@@ -170,11 +271,14 @@ function FixBody({
   /** The block above in the section, which a paragraph the PDF broke in two can join. */
   above: { id: string; text: string } | null
   flags: readonly BookFlagDto[]
+  fromPdf: boolean
   onDone: () => void
 }) {
   const notebookId = useNotebookId()
   const [draft, setDraft] = useState(original ?? '')
+  const [viewMode, setViewMode] = useState<PageViewMode>('image')
   const [zoom, setZoom] = useState(false)
+  const [pdfZoom, setPdfZoom] = useState(MIN_ZOOM)
   const [note, setNote] = useState<string | null>(null)
   const [joined, setJoined] = useState(false)
   const fix = useFixBlock(bookId, chapter)
@@ -189,6 +293,7 @@ function FixBody({
   const before = original !== null && joined && above ? `${above.text}\n\n${original}` : original
   const changed = before !== null && draft.trim() !== '' && (joined || draft !== before)
   const agentEdit = flags.find((f) => f.agentEdit)?.agentEdit ?? null
+  const isZoomed = viewMode === 'pdf' ? pdfZoom > MIN_ZOOM : zoom
 
   async function askAgent(): Promise<void> {
     setNote(null)
@@ -233,15 +338,22 @@ function FixBody({
         <DialogTitle className="fix-sheet-title">
           Page {pages.map((p) => p.page).join(', ')} of the PDF
         </DialogTitle>
+        {fromPdf && pages.length > 0 && <PageViewToggle mode={viewMode} onChange={setViewMode} />}
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label={zoom ? 'Fit the page' : 'Zoom in'}
-          aria-pressed={zoom}
-          onClick={() => setZoom((z) => !z)}
+          aria-label={isZoomed ? 'Fit the page' : 'Zoom in'}
+          aria-pressed={isZoomed}
+          onClick={() => {
+            if (viewMode === 'pdf') {
+              setPdfZoom((z) => (z > MIN_ZOOM ? MIN_ZOOM : ZOOM_PRESET))
+            } else {
+              setZoom((z) => !z)
+            }
+          }}
         >
-          {zoom ? (
+          {isZoomed ? (
             <ZoomOut size={16} aria-hidden="true" />
           ) : (
             <ZoomIn size={16} aria-hidden="true" />
@@ -253,17 +365,35 @@ function FixBody({
       </header>
 
       <div className="fix-sheet-body">
-        <div className="fix-page" data-zoom={zoom ? 'true' : undefined}>
-          {pages.map((p) =>
-            p.image ? (
-              <img
-                key={p.page}
-                src={bookFigureUrl(notebookId, bookId, p.image)}
-                alt={`Page ${p.page} of the PDF`}
-              />
-            ) : null,
-          )}
-        </div>
+        {viewMode === 'pdf' ? (
+          <Suspense
+            fallback={
+              <div className="fix-page">
+                <StateLine className="pdf-page-status">Loading PDF viewer…</StateLine>
+              </div>
+            }
+          >
+            <PdfPagesView
+              className="fix-page-pdf"
+              url={bookPdfUrl(notebookId, bookId)}
+              pages={pages.map((p) => p.page)}
+              zoom={pdfZoom}
+              onZoomChange={setPdfZoom}
+            />
+          </Suspense>
+        ) : (
+          <div className="fix-page" data-zoom={zoom ? 'true' : undefined}>
+            {pages.map((p) =>
+              p.image ? (
+                <img
+                  key={p.page}
+                  src={bookFigureUrl(notebookId, bookId, p.image)}
+                  alt={`Page ${p.page} of the PDF`}
+                />
+              ) : null,
+            )}
+          </div>
+        )}
 
         <div className="fix-edit">
           <ul className="fix-reasons">

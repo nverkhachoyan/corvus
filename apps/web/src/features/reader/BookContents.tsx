@@ -134,7 +134,12 @@ export function BookContents({
             />
           )}
 
-          <PageSheet bookId={book.id} page={pdfPage} onClose={() => setPdfPage(null)} />
+          <PageSheet
+            bookId={book.id}
+            page={pdfPage}
+            fromPdf={book.fromPdf}
+            onClose={() => setPdfPage(null)}
+          />
 
           <ChapterToc
             book={book}

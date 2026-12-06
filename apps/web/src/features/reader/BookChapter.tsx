@@ -437,13 +437,24 @@ export function BookChapter({
             />
           )}
 
-          <PageSheet bookId={book.id} page={pdfPage} onClose={() => setPdfPage(null)} />
+          <PageSheet
+            bookId={book.id}
+            page={pdfPage}
+            fromPdf={book.fromPdf}
+            onClose={() => setPdfPage(null)}
+          />
 
           <ChapterNote book={book} chapter={chapter} flags={flags} />
         </article>
       </div>
 
-      <FixSheet bookId={book.id} chapter={chapter.id} fileText={fixText} flags={flags} />
+      <FixSheet
+        bookId={book.id}
+        chapter={chapter.id}
+        fileText={fixText}
+        flags={flags}
+        fromPdf={book.fromPdf}
+      />
 
       <nav className="reader-bar" aria-label="Section navigation">
         {prev !== null ? (

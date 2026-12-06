@@ -34,7 +34,7 @@ import { addSource, loadSource } from '../registry.ts'
 import { writeBook } from '../sources/index.ts'
 import { openMemoryDb } from '../store/index.ts'
 import type { Watcher } from '../watch/index.ts'
-import { createApp } from './app.ts'
+import { createApp, parseByteRange } from './app.ts'
 import { runServe } from './serve.ts'
 
 class FakeChatProvider implements ChatProvider {
@@ -493,6 +493,96 @@ describe('HTTP API (app.ts)', () => {
     expect(ask.status).toBe(400)
     expect(await ask.json()).toEqual({ error: 'No provider that takes page images is available' })
     expect((await post(`blocks/${flags[0]?.block}/ask`, { provider: 'codex' })).status).toBe(400)
+    db.close()
+  })
+
+  it('serves a book’s original PDF with HTTP Range support and 404s when none exists', async () => {
+    expect(parseByteRange('bytes=0-9', 100)).toEqual({ start: 0, end: 9 })
+    expect(parseByteRange('bytes=90-999', 100)).toEqual({ start: 90, end: 99 })
+    expect(parseByteRange('bytes=95-', 100)).toEqual({ start: 95, end: 99 })
+    expect(parseByteRange('bytes=-10', 100)).toEqual({ start: 90, end: 99 })
+    expect(parseByteRange('bytes=100-105', 100)).toBe('unsatisfiable')
+    expect(parseByteRange('bytes=10-5', 100)).toBe('unsatisfiable')
+    expect(parseByteRange('bytes=-0', 100)).toBe('unsatisfiable')
+    expect(parseByteRange('bytes=0-0', 0)).toBe('unsatisfiable')
+    expect(parseByteRange('items=0-5', 100)).toBeNull()
+    expect(parseByteRange('bytes=0-1, 4-5', 100)).toBeNull()
+
+    const db = openMemoryDb()
+    const dataDir = await tempDir('corvus-book-pdf-')
+    const booksDir = join(dataDir, 'books')
+    const folder = join(dataDir, 'job')
+    await mkdir(join(folder, 'chapters'), { recursive: true })
+    await writeFile(join(folder, 'chapters', '01-intro.md'), '# Chapter 1: Intro\n\nHello.\n')
+    const pdfBytes = Buffer.from('%PDF-1.4\n0123456789abcdef\n%%EOF\n')
+    const pdfPath = join(folder, 'sample.pdf')
+    await writeFile(pdfPath, pdfBytes)
+
+    await addBook(db, {
+      id: 'with-pdf',
+      notebookId: 'default',
+      folder,
+      chapter: '01',
+      title: 'With PDF',
+      booksDir,
+      pdf: { file: 'sample.pdf', sha256: 'a'.repeat(64), path: pdfPath },
+    })
+    await addBook(db, {
+      id: 'no-pdf',
+      notebookId: 'default',
+      folder,
+      chapter: '01',
+      title: 'No PDF',
+      booksDir,
+    })
+
+    const app = createApp({
+      db,
+      providers: [],
+      watchers: new Map(),
+      startWatcher: async () => {},
+      booksDir,
+    })
+    const url = '/api/notebooks/default/books/with-pdf/pdf'
+
+    // HEAD reports total length and range support without sending a body.
+    const head = await app.request(url, { method: 'HEAD' })
+    expect(head.status).toBe(200)
+    expect(head.headers.get('content-type')).toBe('application/pdf')
+    expect(head.headers.get('accept-ranges')).toBe('bytes')
+    expect(head.headers.get('content-length')).toBe(String(pdfBytes.length))
+    expect((await head.arrayBuffer()).byteLength).toBe(0)
+
+    // Full GET returns all bytes.
+    const full = await app.request(url)
+    expect(full.status).toBe(200)
+    expect(full.headers.get('accept-ranges')).toBe('bytes')
+    expect(Buffer.from(await full.arrayBuffer())).toEqual(pdfBytes)
+
+    // Partial Range request returns 206 with exact slice and Content-Range.
+    const partial = await app.request(url, { headers: { Range: 'bytes=0-7' } })
+    expect(partial.status).toBe(206)
+    expect(partial.headers.get('content-range')).toBe(`bytes 0-7/${pdfBytes.length}`)
+    expect(partial.headers.get('content-length')).toBe('8')
+    expect(Buffer.from(await partial.arrayBuffer()).toString('utf8')).toBe('%PDF-1.4')
+
+    // Open-ended tail Range request.
+    const tailStart = pdfBytes.length - 6
+    const tail = await app.request(url, { headers: { Range: `bytes=${tailStart}-` } })
+    expect(tail.status).toBe(206)
+    expect(tail.headers.get('content-range')).toBe(
+      `bytes ${tailStart}-${pdfBytes.length - 1}/${pdfBytes.length}`,
+    )
+    expect(Buffer.from(await tail.arrayBuffer()).toString('utf8')).toBe('%%EOF\n')
+
+    // Unsatisfiable range returns 416 with total size.
+    const badRange = await app.request(url, { headers: { Range: 'bytes=99999-' } })
+    expect(badRange.status).toBe(416)
+    expect(badRange.headers.get('content-range')).toBe(`bytes */${pdfBytes.length}`)
+
+    // Books without an original PDF and unknown books return 404.
+    expect((await app.request('/api/notebooks/default/books/no-pdf/pdf')).status).toBe(404)
+    expect((await app.request('/api/notebooks/default/books/missing/pdf')).status).toBe(404)
     db.close()
   })
 

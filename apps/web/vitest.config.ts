@@ -87,6 +87,7 @@ export default defineConfig({
             'src/features/explorer/explorerLifecycle.browser.test.tsx',
             'src/features/explorer/kitCss.browser.test.tsx',
             'src/features/explorer/explorerContextLoss.browser.test.tsx',
+            'src/features/reader/pdfPageView.browser.test.tsx',
           ],
           setupFiles: ['src/test/browserSetup.ts'],
           browser: {

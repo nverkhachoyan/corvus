@@ -10,7 +10,17 @@
  */
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -261,7 +271,42 @@ export async function listBookPaths(root: string): Promise<string[]> {
 /** The PDF a book was added from, as the byte copy in its `original/`. */
 export async function readBookPdf(root: string, pdfFile: string): Promise<Buffer> {
   if (!SEGMENT.test(pdfFile)) throw new Error(`Invalid PDF name: ${pdfFile}`)
-  return readFile(join(resolve(root), 'original', pdfFile))
+  return readFile(await resolveInside(root, `original/${pdfFile}`))
+}
+
+/** Size in bytes of the PDF a book was added from. */
+export async function statBookPdf(root: string, pdfFile: string): Promise<{ size: number }> {
+  if (!SEGMENT.test(pdfFile)) throw new Error(`Invalid PDF name: ${pdfFile}`)
+  const info = await stat(await resolveInside(root, `original/${pdfFile}`))
+  if (!info.isFile()) throw new Error(`Not a PDF file: ${pdfFile}`)
+  return { size: info.size }
+}
+
+/** Inclusive byte slice `[start, end]` of the PDF a book was added from. */
+export async function readBookPdfRange(
+  root: string,
+  pdfFile: string,
+  start: number,
+  end: number,
+): Promise<Uint8Array> {
+  if (!SEGMENT.test(pdfFile)) throw new Error(`Invalid PDF name: ${pdfFile}`)
+  const length = end - start + 1
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || length <= 0) {
+    throw new Error(`Invalid byte range: ${start}-${end}`)
+  }
+  const handle = await open(await resolveInside(root, `original/${pdfFile}`), 'r')
+  try {
+    const buf = new Uint8Array(length)
+    let offset = 0
+    while (offset < length) {
+      const { bytesRead } = await handle.read(buf, offset, length - offset, start + offset)
+      if (bytesRead === 0) break
+      offset += bytesRead
+    }
+    return offset === length ? buf : buf.subarray(0, offset)
+  } finally {
+    await handle.close()
+  }
 }
 
 /**

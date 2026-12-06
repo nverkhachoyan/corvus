@@ -1,0 +1,123 @@
+@layer features {
+  .pdf-pages-viewport {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 12px;
+    background: var(--bg);
+    -webkit-overflow-scrolling: touch;
+    /* Allow 1-finger pan & long-press text selection; 2-finger pinch is handled in JS so we redraw sharply. */
+    touch-action: pan-x pan-y;
+  }
+
+  .pdf-pages-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    min-width: fit-content;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+
+  .pdf-page-frame {
+    --user-unit: 1;
+    --total-scale-factor: calc(var(--scale-factor, 1) * var(--user-unit));
+    --scale-round-x: 1px;
+    --scale-round-y: 1px;
+
+    position: relative;
+    flex-shrink: 0;
+    direction: ltr;
+    background: #fff;
+    box-shadow: 0 0 0 1px var(--line);
+    overflow: hidden;
+  }
+
+  .pdf-page-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  /*
+   * Text layer aligned over the PDF canvas (matching pdf.js TextLayer layout variables).
+   * Keeps native long-press selection handles on iOS Safari and Android Chrome.
+   */
+  .pdf-page-frame .textLayer {
+    --min-font-size: 1;
+    --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+    --min-font-size-inv: calc(1 / var(--min-font-size));
+
+    color-scheme: only light;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: clip;
+    opacity: 1;
+    text-align: initial;
+    line-height: 1;
+    letter-spacing: normal;
+    word-spacing: normal;
+    -webkit-text-size-adjust: none;
+    text-size-adjust: none;
+    forced-color-adjust: none;
+    transform-origin: 0 0;
+    caret-color: CanvasText;
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+
+  .pdf-page-frame .textLayer :is(span, br) {
+    position: absolute;
+    color: transparent;
+    white-space: pre;
+    cursor: text;
+    transform-origin: 0% 0%;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .pdf-page-frame .textLayer > :not(.markedContent),
+  .pdf-page-frame .textLayer .markedContent span:not(.markedContent) {
+    z-index: 1;
+    --font-height: 0;
+    font-size: calc(var(--text-scale-factor) * var(--font-height));
+    --scale-x: 1;
+    --rotate: 0deg;
+    transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+  }
+
+  .pdf-page-frame .textLayer .markedContent {
+    display: contents;
+  }
+
+  .pdf-page-frame .textLayer span[role="img"] {
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: default;
+  }
+
+  .pdf-page-frame .textLayer ::selection {
+    background: rgb(0 90 255 / 0.25);
+    color: transparent;
+  }
+
+  .pdf-page-frame .textLayer .endOfContent {
+    display: block;
+    position: absolute;
+    inset: 100% 0 0;
+    z-index: 0;
+    cursor: default;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .pdf-page-status {
+    padding: 24px 16px;
+    text-align: center;
+  }
+}

@@ -399,7 +399,12 @@ export function BookSection({
             />
           )}
 
-          <PageSheet bookId={book.id} page={pdfPage} onClose={() => setPdfPage(null)} />
+          <PageSheet
+            bookId={book.id}
+            page={pdfPage}
+            fromPdf={book.fromPdf}
+            onClose={() => setPdfPage(null)}
+          />
 
           <nav className="reader-pager" aria-label="Sections">
             {prev ? (
@@ -432,7 +437,13 @@ export function BookSection({
         </article>
       </div>
 
-      <FixSheet bookId={book.id} chapter={chapter.id} fileText={text} flags={flags} />
+      <FixSheet
+        bookId={book.id}
+        chapter={chapter.id}
+        fileText={text}
+        flags={flags}
+        fromPdf={book.fromPdf}
+      />
 
       <nav className="reader-bar" aria-label="Section navigation">
         {prev ? (
