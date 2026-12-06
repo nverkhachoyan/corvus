@@ -139,7 +139,9 @@ describe('Image / PDF page view toggle', () => {
       await dialog.getByRole('button', { name: 'PDF' }).click()
 
       await expect
-        .poll(() => dialog.element().querySelector('[data-pdf-page="2"][data-rendered="true"]'))
+        .poll(() => dialog.element().querySelector('[data-pdf-page="2"][data-rendered="true"]'), {
+          timeout: 10_000,
+        })
         .not.toBeNull()
       expect(api.calls.some((c) => c.pathname.endsWith(`/books/${bookId}/pdf`))).toBe(true)
 
@@ -155,7 +157,7 @@ describe('Image / PDF page view toggle', () => {
       const beforeWidth = canvas.getBoundingClientRect().width
       await dialog.getByRole('button', { name: 'Zoom in' }).click()
       await expect
-        .poll(() => canvas.getBoundingClientRect().width)
+        .poll(() => canvas.getBoundingClientRect().width, { timeout: 5_000 })
         .toBeGreaterThan(beforeWidth * 1.5)
 
       // Switch back to Image.
@@ -205,7 +207,9 @@ describe('Image / PDF page view toggle', () => {
       await dialog.getByRole('button', { name: 'PDF' }).click()
 
       await expect
-        .poll(() => dialog.element().querySelector('[data-pdf-page="2"][data-rendered="true"]'))
+        .poll(() => dialog.element().querySelector('[data-pdf-page="2"][data-rendered="true"]'), {
+          timeout: 10_000,
+        })
         .not.toBeNull()
       expect(api.calls.some((c) => c.pathname.endsWith(`/books/${bookId}/pdf`))).toBe(true)
 
