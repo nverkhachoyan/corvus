@@ -67,6 +67,7 @@ describe('podcast-runner', () => {
               startTurn: 0,
               endTurn: 2,
               startSec: 0,
+              gapAfterSec: 0,
             },
           ],
           scriptWithTimestamps: {

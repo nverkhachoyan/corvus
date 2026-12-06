@@ -31,8 +31,8 @@ const PODCAST_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9-]*$/
 export const PODCAST_AUDIO_FILENAME = 'audio.mp3'
 
 export const DEFAULT_SPEAKERS: PodcastOptions['speakers'] = [
-  { speaker: 'Host1', name: 'Alex', voice: 'Kore' },
-  { speaker: 'Host2', name: 'Sam', voice: 'Puck' },
+  { speaker: 'Host1', name: 'Alex', voice: 'Callirrhoe' },
+  { speaker: 'Host2', name: 'Sam', voice: 'Umbriel' },
 ]
 
 export const podcastSpeakerSchema = z.object({

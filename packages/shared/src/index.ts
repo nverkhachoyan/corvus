@@ -991,7 +991,19 @@ export type PodcastStatus = (typeof PODCAST_STATUSES)[number]
 export const PODCAST_LENGTHS = ['short', 'standard', 'deep'] as const
 export type PodcastLength = (typeof PODCAST_LENGTHS)[number]
 
-export const PODCAST_VOICES = ['Kore', 'Puck', 'Charon', 'Fenrir', 'Aoede', 'Zephyr'] as const
+export const PODCAST_VOICES = [
+  'Callirrhoe',
+  'Umbriel',
+  'Aoede',
+  'Zubenelgenubi',
+  'Sulafat',
+  'Achird',
+  'Kore',
+  'Puck',
+  'Charon',
+  'Fenrir',
+  'Zephyr',
+] as const
 export type PodcastVoice = (typeof PODCAST_VOICES)[number]
 
 export type PodcastSpeakerConfig = {
@@ -1010,6 +1022,7 @@ export type PodcastOptions = {
 
 export type PodcastTurn = {
   speaker: 'Host1' | 'Host2'
+  /** What is said, with performance markup (`<laugh>`, `|mhm|`): see `podcast-markup.ts`. */
   text: string
   citations?: string[]
 }

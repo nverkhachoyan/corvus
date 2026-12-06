@@ -1,15 +1,34 @@
 import { existsSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import {
-  buildMultiSpeakerRequestBody,
+  buildTtsRequest,
+  isImplausibleDuration,
   parseAudioMimeSampleRate,
   pcmDurationSec,
   synthesizePodcastChunks,
+  trimSilence,
 } from './podcast-tts.ts'
 import { DEFAULT_SPEAKERS } from './podcasts.ts'
+
+const OPTIONS = { length: 'short' as const, speakers: DEFAULT_SPEAKERS }
+
+const CHUNK = {
+  index: 0,
+  startTurn: 0,
+  endTurn: 2,
+  turns: [
+    { speaker: 'Host1' as const, text: 'Hello Sam! |hey| <laugh> Ready?' },
+    { speaker: 'Host2' as const, text: 'Hey Alex!' },
+  ],
+}
+
+/** A 24 kHz tone: something that isn't silence. */
+function pcmTone(seconds: number): Uint8Array {
+  const samples = Int16Array.from({ length: 24_000 * seconds }, (_, i) => 8000 * Math.sin(i / 10))
+  return new Uint8Array(samples.buffer)
+}
 
 describe('podcast-tts', () => {
   it('parses PCM sample rate and computes duration', () => {
@@ -19,29 +38,92 @@ describe('podcast-tts', () => {
     expect(pcmDurationSec(48000, 24000)).toBe(1)
   })
 
-  it('builds multiSpeakerVoiceConfig payload and synthesizes chunks with retry & resume', async () => {
-    const tmp = await tempDir('corvus-tts-tmp-')
-    const samplePcm = new Uint8Array(24_000 * 2) // 1 second of 24kHz 16-bit mono PCM
-    const b64 = Buffer.from(samplePcm).toString('base64')
-
-    const body = buildMultiSpeakerRequestBody(
-      {
-        index: 0,
-        startTurn: 0,
-        endTurn: 2,
-        turns: [
-          { speaker: 'Host1', text: 'Hello Sam!' },
-          { speaker: 'Host2', text: 'Hey Alex!' },
-        ],
+  it('sends one item per turn to current models, with the performance markup intact', () => {
+    const { url, body } = buildTtsRequest(CHUNK, OPTIONS, 'gemini-3.8-flash-tts', 1)
+    expect(url).toMatch(/\/v1beta\/interactions$/)
+    expect(JSON.parse(body)).toMatchObject({
+      model: 'gemini-3.8-flash-tts',
+      store: false,
+      input: [
+        {
+          type: 'user_input',
+          content: [
+            {
+              type: 'text',
+              text: 'Hello Sam! |hey| <laugh> Ready?',
+              annotations: [{ type: 'speech_metadata', speaker: 'Alex' }],
+            },
+            {
+              type: 'text',
+              text: 'Hey Alex!',
+              annotations: [{ type: 'speech_metadata', speaker: 'Sam' }],
+            },
+          ],
+        },
+      ],
+      response_format: { type: 'audio', mime_type: 'audio/l16' },
+      generation_config: {
+        speech_config: {
+          speakers: [
+            { speaker: 'Alex', voice: 'Callirrhoe' },
+            { speaker: 'Sam', voice: 'Umbriel' },
+          ],
+        },
       },
-      { length: 'short', speakers: DEFAULT_SPEAKERS },
-      1,
-    )
-    expect(body.generationConfig.responseModalities).toEqual(['AUDIO'])
-    expect(body.generationConfig.speechConfig.multiSpeakerVoiceConfig.speakerVoiceConfigs).toEqual([
-      { speaker: 'Alex', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } },
-      { speaker: 'Sam', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } },
-    ])
+    })
+  })
+
+  it('sends older models one prompt in the markup they understand', () => {
+    const { url, body } = buildTtsRequest(CHUNK, OPTIONS, 'gemini-2.5-flash-preview-tts', 1)
+    expect(url).toMatch(/gemini-2\.5-flash-preview-tts:generateContent$/)
+    const parsed: unknown = JSON.parse(body)
+    expect(parsed).toMatchObject({
+      contents: [
+        { parts: [{ text: expect.stringContaining('Alex: Hello Sam! [laugh] Ready?\nSam: Hey') }] },
+      ],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          multiSpeakerVoiceConfig: {
+            speakerVoiceConfigs: [
+              {
+                speaker: 'Alex',
+                voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Callirrhoe' } },
+              },
+              { speaker: 'Sam', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Umbriel' } } },
+            ],
+          },
+        },
+      },
+    })
+  })
+
+  it('trims silence at the ends of a take and caps the pauses inside it', () => {
+    const take = (...parts: Uint8Array[]): Uint8Array => new Uint8Array(Buffer.concat(parts))
+    const silence = (seconds: number): Uint8Array => new Uint8Array(48_000 * seconds)
+    const seconds = (pcm: Uint8Array): number => pcmDurationSec(pcm.byteLength)
+
+    expect(seconds(trimSilence(take(silence(0.5), pcmTone(1), silence(0.5))))).toBeCloseTo(1.16, 1)
+    // Pauses stay as performed, except dead air.
+    expect(seconds(trimSilence(take(pcmTone(1), silence(0.8), pcmTone(1))))).toBeCloseTo(2.8, 2)
+    expect(seconds(trimSilence(take(pcmTone(1), silence(4), pcmTone(1))))).toBeCloseTo(3.1, 1)
+    const silent = silence(1)
+    expect(trimSilence(silent)).toBe(silent)
+  })
+
+  it('spots takes that were cut off or looped', () => {
+    const chunk = {
+      ...CHUNK,
+      turns: [{ speaker: 'Host1' as const, text: 'word '.repeat(200).trim() }],
+    }
+    expect(isImplausibleDuration(chunk, 60)).toBe(false)
+    expect(isImplausibleDuration(chunk, 5)).toBe(true)
+    expect(isImplausibleDuration(chunk, 400)).toBe(true)
+  })
+
+  it('synthesizes chunks with retry & resume', async () => {
+    const tmp = await tempDir('corvus-tts-tmp-')
+    const b64 = Buffer.from(pcmTone(1)).toString('base64')
 
     let calls = 0
     const fetchMock: typeof fetch = async (_url, init) => {
@@ -53,11 +135,11 @@ describe('podcast-tts', () => {
       }
       return new Response(
         JSON.stringify({
-          candidates: [
+          status: 'completed',
+          steps: [
             {
-              content: {
-                parts: [{ inlineData: { mimeType: 'audio/L16;codec=pcm;rate=24000', data: b64 } }],
-              },
+              type: 'model_output',
+              content: [{ type: 'audio', mime_type: 'audio/l16; rate=24000', data: b64 }],
             },
           ],
         }),
@@ -78,9 +160,9 @@ describe('podcast-tts', () => {
     const progress: [number, number][] = []
     const res = await synthesizePodcastChunks({
       apiKey: 'test-key',
-      model: 'gemini-2.5-flash-preview-tts',
+      model: 'gemini-3.8-flash-tts',
       script,
-      options: { length: 'short', speakers: DEFAULT_SPEAKERS },
+      options: OPTIONS,
       tmpDir: tmp,
       fetchFn: fetchMock,
       retryDelayMs: 1,
@@ -100,13 +182,12 @@ describe('podcast-tts', () => {
     expect(existsSync(join(tmp, 'chunk-000.pcm'))).toBe(true)
 
     // Re-running on the same tmpDir reuses cached chunk without fetching again.
-    await writeFile(join(tmp, 'chunk-000.pcm'), samplePcm)
     let secondCalls = 0
     const resumed = await synthesizePodcastChunks({
       apiKey: 'test-key',
-      model: 'gemini-2.5-flash-preview-tts',
+      model: 'gemini-3.8-flash-tts',
       script,
-      options: { length: 'short', speakers: DEFAULT_SPEAKERS },
+      options: OPTIONS,
       tmpDir: tmp,
       fetchFn: async () => {
         secondCalls += 1
@@ -115,5 +196,16 @@ describe('podcast-tts', () => {
     })
     expect(secondCalls).toBe(0)
     expect(resumed.chunks[0]?.durationSec).toBe(1)
+
+    // A changed script doesn't play back the old take.
+    await synthesizePodcastChunks({
+      apiKey: 'test-key',
+      model: 'gemini-3.8-flash-tts',
+      script: { ...script, turns: [{ speaker: 'Host1', text: 'Something else' }] },
+      options: OPTIONS,
+      tmpDir: tmp,
+      fetchFn: fetchMock,
+    })
+    expect(calls).toBe(3)
   })
 })

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-export const DEFAULT_GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts'
+export const DEFAULT_GEMINI_TTS_MODEL = 'gemini-3.8-flash-tts'
 
 export type Config = {
   dataDir: string
