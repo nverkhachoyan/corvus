@@ -5,6 +5,7 @@ export type Route =
   | { view: 'chat'; threadId: string | null }
   | { view: 'sources' }
   | { view: 'review'; artifactId: string }
+  | { view: 'podcast'; podcastId: string }
   | { view: 'due' }
   /** A book from a PDF in the making: an ingest job's chapters, progress and add. */
   | { view: 'pdf'; jobId: string }
@@ -69,6 +70,9 @@ export function routeFromMatch(
   if (routeId === `${NB}/review/$artifactId` && params.artifactId) {
     return { view: 'review', artifactId: params.artifactId }
   }
+  if (routeId === `${NB}/podcast/$podcastId` && params.podcastId) {
+    return { view: 'podcast', podcastId: params.podcastId }
+  }
   if (routeId === `${NB}/read/$bookId/{-$chapter}/{-$section}/{-$at}` && params.bookId) {
     return bookRoute(params.bookId, params.chapter, params.section, params.at)
   }
@@ -106,6 +110,9 @@ export function formatRoute(route: Route, notebookId: string): string {
   if (route.view === 'review') {
     return `${base}/review/${encodeURIComponent(route.artifactId)}`
   }
+  if (route.view === 'podcast') {
+    return `${base}/podcast/${encodeURIComponent(route.podcastId)}`
+  }
   if (route.view === 'pdf') {
     return `${base}/books/new/${encodeURIComponent(route.jobId)}`
   }
@@ -132,6 +139,7 @@ export function hasSidePanel(route: Route): boolean {
   return (
     route.view === 'chat' ||
     route.view === 'review' ||
+    route.view === 'podcast' ||
     route.view === 'due' ||
     route.view === 'book'
   )
@@ -230,6 +238,12 @@ export function navigate(
       return router.navigate({
         to: '/n/$notebookId/review/$artifactId',
         params: { notebookId, artifactId: next.artifactId },
+        replace,
+      })
+    case 'podcast':
+      return router.navigate({
+        to: '/n/$notebookId/podcast/$podcastId',
+        params: { notebookId, podcastId: next.podcastId },
         replace,
       })
     case 'book':

@@ -1,12 +1,39 @@
 import type { ArtifactKind, ArtifactScope, ChatEvent } from '@corvus/shared'
 
 export type SavedArtifact = { id: string; kind: ArtifactKind; title: string | null }
+export type SavedPodcast = { id: string; title: string | null }
 
 const SAVE_TOOLS: Record<string, ArtifactKind> = {
   save_quiz: 'quiz',
   save_flashcards: 'flashcards',
 }
 const SAVED_ID_RE = /\(id ([0-9a-f-]{36})\)/
+
+/** Podcasts queued during a turn via `create_podcast`. */
+export function savedPodcasts(events: readonly ChatEvent[]): SavedPodcast[] {
+  const calls = new Map<string, string | null>()
+  const saved: SavedPodcast[] = []
+  for (const event of events) {
+    if (event.type === 'tool_call') {
+      const name = event.name.replace(/^mcp__corvus__/, '')
+      if (name === 'create_podcast') {
+        const input = event.input
+        const title =
+          typeof input === 'object' &&
+          input !== null &&
+          'title' in input &&
+          typeof input.title === 'string'
+            ? input.title
+            : null
+        calls.set(event.id, title)
+      }
+    } else if (event.type === 'tool_result' && !event.isError && calls.has(event.id)) {
+      const id = SAVED_ID_RE.exec(event.output)?.[1]
+      if (id) saved.push({ id, title: calls.get(event.id) ?? null })
+    }
+  }
+  return saved
+}
 
 /** Artifacts a turn saved, from its save_* tool calls and their successful results. */
 export function savedArtifacts(events: readonly ChatEvent[]): SavedArtifact[] {

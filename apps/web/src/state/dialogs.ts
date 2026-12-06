@@ -8,6 +8,7 @@ type DialogsState = {
   paletteOpen: boolean
   shortcutsOpen: boolean
   generateTool: GenerateTool | null
+  podcastTopic: string | null
   browseRef: string | null
   addSourceOpen: boolean
   settingsOpen: boolean
@@ -19,6 +20,8 @@ type DialogsState = {
   toggleShortcuts: () => void
   openGenerate: (kind: ArtifactKind, topic?: string, replaces?: RegenerateTarget) => void
   closeGenerate: () => void
+  openPodcast: (topic?: string) => void
+  closePodcast: () => void
   openFileBrowser: (ref: string) => void
   closeFileBrowser: () => void
   setAddSourceOpen: (open: boolean) => void
@@ -31,6 +34,7 @@ const INITIAL_STATE = {
   paletteOpen: false,
   shortcutsOpen: false,
   generateTool: null as GenerateTool | null,
+  podcastTopic: null as string | null,
   browseRef: null as string | null,
   addSourceOpen: false,
   settingsOpen: false,
@@ -46,6 +50,8 @@ export const useDialogsStore = create<DialogsState>()((set) => ({
   openGenerate: (kind, topic = '', replaces) =>
     set({ generateTool: replaces ? { kind, topic, replaces } : { kind, topic } }),
   closeGenerate: () => set({ generateTool: null }),
+  openPodcast: (topic = '') => set({ podcastTopic: topic }),
+  closePodcast: () => set({ podcastTopic: null }),
   openFileBrowser: (ref) => set({ browseRef: ref }),
   closeFileBrowser: () => set({ browseRef: null }),
   setAddSourceOpen: (open) => set({ addSourceOpen: open }),

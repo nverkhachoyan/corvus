@@ -13,6 +13,7 @@ import type {
   CreateAsideRequest,
   CreateAsideResponse,
   CreateNotebookRequest,
+  CreatePodcastRequest,
   CreateStudyLogRequest,
   CreateThreadRequest,
   DueFlashcardDto,
@@ -31,6 +32,9 @@ import type {
   NotebookFileDto,
   NotebookHomeDto,
   NotebookOverviewDto,
+  PodcastCapabilityDto,
+  PodcastDto,
+  PodcastSummaryDto,
   ProviderDto,
   QuizPayload,
   ReadingProgressDto,
@@ -495,6 +499,9 @@ export type FakeApiOptions = {
   searchHits?: SearchHitDto[]
   /** Built explorers by id. */
   explorers?: ExplorerDto[]
+  /** Podcasts by id. */
+  podcasts?: PodcastDto[]
+  podcastCapability?: PodcastCapabilityDto
   /** PDF ingest jobs. Extracting sets a job `extracting`; tests move it on. */
   ingestJobs?: IngestJobDto[]
   onPostTurn?: (
@@ -521,6 +528,8 @@ export type FakeApi = {
   directories: Map<string, ListDto>
   searchHits: SearchHitDto[]
   explorers: Map<string, ExplorerDto>
+  podcasts: Map<string, PodcastDto>
+  podcastCapability: PodcastCapabilityDto
   ingestJobs: IngestJobDto[]
   annotations: AnnotationDto[]
   studyLog: StudyLogEntryDto[]
@@ -657,6 +666,11 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   const directories = new Map<string, ListDto>(Object.entries(options.directories ?? {}))
   const searchHits = [...(options.searchHits ?? [])]
   const explorers = new Map<string, ExplorerDto>((options.explorers ?? []).map((e) => [e.id, e]))
+  const podcasts = new Map<string, PodcastDto>((options.podcasts ?? []).map((p) => [p.id, p]))
+  const podcastCapability: PodcastCapabilityDto = options.podcastCapability ?? {
+    available: true,
+    reason: null,
+  }
   const ingestJobs = (options.ingestJobs ?? []).map((j) => ({ ...j }))
   const annotations = (options.annotations ?? []).map((a) => ({ ...a }))
   const studyLog = (options.studyLog ?? []).map((e) => ({ ...e }))
@@ -691,6 +705,8 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     directories,
     searchHits,
     explorers,
+    podcasts,
+    podcastCapability,
     ingestJobs,
     annotations,
     studyLog,
@@ -1284,6 +1300,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
           ],
           state.providers,
         ),
+        capabilities: { podcast: state.podcastCapability },
       }
       return jsonResponse(dto)
     }
@@ -1660,6 +1677,89 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
 
     if (/^\/api\/threads\/[^/]+\/explorer-reports$/.test(pathname) && method === 'POST') {
       return jsonResponse({ ok: true })
+    }
+
+    if (pathname === '/api/podcasts' && method === 'GET') {
+      const list: PodcastSummaryDto[] = [...state.podcasts.values()].map(
+        ({ script: _s, provenance: _p, audioUrl: _a, ...summary }) => summary,
+      )
+      return jsonResponse(list)
+    }
+
+    if (pathname === '/api/podcasts' && method === 'POST') {
+      if (!state.podcastCapability.available) {
+        return jsonResponse({ error: state.podcastCapability.reason ?? 'Unavailable' }, 503)
+      }
+      const req = body as CreatePodcastRequest
+      const id = `pod-${state.podcasts.size + 1}`
+      const now = new Date().toISOString()
+      const created: PodcastDto = {
+        id,
+        notebookId: nestedNotebook ?? 'default',
+        threadId: req.threadId ?? null,
+        title: req.title ?? 'Audio overview',
+        status: 'queued',
+        stageDetail: 'Queued',
+        progressDone: 0,
+        progressTotal: 0,
+        scope: req.scope ?? {},
+        options: {
+          length: req.length ?? 'standard',
+          ...(req.focus ? { focus: req.focus } : {}),
+          speakers: [
+            { speaker: 'Host1', name: 'Alex', voice: req.voices?.[0] ?? 'Kore' },
+            { speaker: 'Host2', name: 'Sam', voice: req.voices?.[1] ?? 'Puck' },
+          ],
+        },
+        durationSec: null,
+        bytes: null,
+        model: null,
+        ttsModel: 'gemini-2.5-flash-preview-tts',
+        error: null,
+        files: 0,
+        staleFiles: 0,
+        createdAt: now,
+        updatedAt: now,
+        completedAt: null,
+        script: null,
+        provenance: [],
+        audioUrl: null,
+      }
+      state.podcasts.set(id, created)
+      return jsonResponse(created, 202)
+    }
+
+    const podcastActionMatch = /^\/api\/podcasts\/([^/]+)(\/cancel|\/retry)?$/.exec(pathname)
+    if (podcastActionMatch) {
+      const id = decodeURIComponent(podcastActionMatch[1] ?? '')
+      const action = podcastActionMatch[2] ?? ''
+      const podcast = state.podcasts.get(id)
+      if (!podcast) return jsonResponse({ error: 'Podcast not found' }, 404)
+      if (!action && method === 'GET') return jsonResponse(podcast)
+      if (!action && method === 'DELETE') {
+        state.podcasts.delete(id)
+        return jsonResponse({ ok: true })
+      }
+      if (action === '/cancel' && method === 'POST') {
+        const next: PodcastDto = {
+          ...podcast,
+          status: 'cancelled',
+          stageDetail: 'Cancelled',
+          error: 'Cancelled',
+        }
+        state.podcasts.set(id, next)
+        return jsonResponse(next)
+      }
+      if (action === '/retry' && method === 'POST') {
+        const next: PodcastDto = {
+          ...podcast,
+          status: 'queued',
+          stageDetail: 'Queued',
+          error: null,
+        }
+        state.podcasts.set(id, next)
+        return jsonResponse(next, 202)
+      }
     }
 
     return jsonResponse({ error: `Unhandled fakeApi route: ${method} ${pathname}` }, 500)

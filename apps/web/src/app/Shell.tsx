@@ -1,13 +1,15 @@
 import './shell.css'
-import type { ArtifactSummaryDto, ExplorerSummaryDto } from '@corvus/shared'
+import type { ArtifactSummaryDto, ExplorerSummaryDto, PodcastSummaryDto } from '@corvus/shared'
 import { Outlet } from '@tanstack/react-router'
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import { useArtifacts, useDeleteArtifact } from '../api/artifacts.ts'
 import { useDeleteExplorer, useExplorers } from '../api/explorers.ts'
+import { useDeletePodcast, usePodcasts } from '../api/podcasts.ts'
 import { queryErrorMessage } from '../api/status.ts'
 import { ExplorerDialog } from '../features/library/ExplorerDialog.tsx'
 import { LibraryPanel } from '../features/library/LibraryPanel.tsx'
 import { LibraryBadge, SidePanel } from '../features/library/SidePanel.tsx'
+import { PodcastMiniPlayer } from '../features/podcasts/PodcastMiniPlayer.tsx'
 import { CompanionPanel, CompanionTabs } from '../features/reader/CompanionPanel.tsx'
 import { useResizableWidth } from '../lib/resize.ts'
 import { useMediaQuery } from '../lib/storage.ts'
@@ -27,6 +29,7 @@ import {
   RAIL_MIN_WIDTH,
   useLayoutStore,
 } from '../state/layout.ts'
+import { usePodcastPlayerStore } from '../state/podcastPlayer.ts'
 import {
   formatRoute,
   getRoute,
@@ -56,6 +59,9 @@ export function Shell() {
   const explorersQuery = useExplorers()
   const deleteExplorerMutation = useDeleteExplorer()
   const explorers = explorersQuery.data ?? []
+  const podcastsQuery = usePodcasts()
+  const deletePodcastMutation = useDeletePodcast()
+  const podcasts = podcastsQuery.data ?? []
   const [openExplorerId, setOpenExplorerId] = useState<string | null>(null)
   const artifactsError = deleteArtifactMutation.error
     ? queryErrorMessage(deleteArtifactMutation.error, 'Failed to delete')
@@ -87,6 +93,7 @@ export function Shell() {
   const setPanelWidth = useLayoutStore((s) => s.setPanelWidth)
 
   const openGenerate = useDialogsStore((s) => s.openGenerate)
+  const openPodcast = useDialogsStore((s) => s.openPodcast)
 
   const fileOpen = fileRef !== null
   // A docked rail hidden by the learner still opens to show a cited file.
@@ -172,6 +179,30 @@ export function Shell() {
     [deleteExplorerMutation.mutateAsync],
   )
 
+  const handleDeletePodcast = useCallback(
+    async (podcast: PodcastSummaryDto) => {
+      const confirmed = await confirm({
+        title: `Delete "${podcast.title}"?`,
+        description: 'This will permanently delete this audio overview and its audio file.',
+        confirmLabel: 'Delete',
+        destructive: true,
+      })
+      if (!confirmed) return
+      try {
+        const player = usePodcastPlayerStore.getState()
+        if (player.podcastId === podcast.id) player.stop()
+        await deletePodcastMutation.mutateAsync(podcast.id)
+        const current = getRoute()
+        if (current.view === 'podcast' && current.podcastId === podcast.id) {
+          navigate({ view: 'chat', threadId: null })
+        }
+      } catch {
+        // Refreshed via onSettled.
+      }
+    },
+    [deletePodcastMutation.mutateAsync],
+  )
+
   const panelAvailable = hasSidePanel(route)
   const panelVisible = panelAvailable && panelOpen
   const panelDocked = panelVisible && !drawerMode
@@ -248,11 +279,18 @@ export function Shell() {
       onOpenDueQueue={() => navigate({ view: 'due' })}
       onDelete={(a) => void handleDeleteArtifact(a)}
       onOpenTool={(kind) => openGenerate(kind, '')}
+      onOpenAudio={() => openPodcast('')}
+      podcasts={podcasts}
+      activePodcastId={route.view === 'podcast' ? route.podcastId : null}
+      onOpenPodcast={(podcastId) => navigate({ view: 'podcast', podcastId })}
+      onDeletePodcast={(p) => void handleDeletePodcast(p)}
       onRetry={() => {
         deleteArtifactMutation.reset()
         deleteExplorerMutation.reset()
+        deletePodcastMutation.reset()
         void artifactsQuery.refetch()
         void explorersQuery.refetch()
+        void podcastsQuery.refetch()
       }}
       explorers={explorers}
       onOpenExplorer={setOpenExplorerId}
@@ -314,7 +352,7 @@ export function Shell() {
                   view={route.view === 'book' ? 'book' : isReviewView ? 'review' : 'chat'}
                   libraryBadge={
                     <LibraryBadge
-                      count={artifacts.length + explorers.length}
+                      count={artifacts.length + explorers.length + podcasts.length}
                       unseen={unseenArtifacts}
                     />
                   }
@@ -334,6 +372,7 @@ export function Shell() {
             </SidePanel>
           )}
         </div>
+        <PodcastMiniPlayer />
       </div>
 
       {openExplorerId !== null && (

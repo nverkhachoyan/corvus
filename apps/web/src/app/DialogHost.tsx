@@ -5,6 +5,7 @@ import { FileBrowserDialog } from '../features/files/FileBrowserDialog.tsx'
 import { GenerateDialog } from '../features/library/GenerateDialog.tsx'
 import { CommandPalette } from '../features/palette/CommandPalette.tsx'
 import { ShortcutsDialog } from '../features/palette/ShortcutsDialog.tsx'
+import { PodcastDialog } from '../features/podcasts/PodcastDialog.tsx'
 import { PinDialog } from '../features/reader/PinDialog.tsx'
 import { useOpenRef } from '../features/reader/useOpenRef.ts'
 import { SettingsDialog } from '../features/settings/SettingsDialog.tsx'
@@ -28,6 +29,8 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
   const generateTool = useDialogsStore((s) => s.generateTool)
   const openGenerate = useDialogsStore((s) => s.openGenerate)
   const closeGenerate = useDialogsStore((s) => s.closeGenerate)
+  const podcastTopic = useDialogsStore((s) => s.podcastTopic)
+  const closePodcast = useDialogsStore((s) => s.closePodcast)
   const browseRef = useDialogsStore((s) => s.browseRef)
   const closeFileBrowser = useDialogsStore((s) => s.closeFileBrowser)
   const addSourceOpen = useDialogsStore((s) => s.addSourceOpen)
@@ -75,6 +78,15 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
           sourceIds={sourceIds}
           onGenerate={(text) => sendToChat(text, { send: true })}
           onClose={closeGenerate}
+        />
+      )}
+
+      {podcastTopic !== null && (
+        <PodcastDialog
+          initialTopic={podcastTopic}
+          sourceIds={sourceIds}
+          capability={statusQuery.data?.capabilities?.podcast ?? null}
+          onClose={closePodcast}
         />
       )}
 

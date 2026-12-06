@@ -16,6 +16,10 @@
     --kind: var(--kind-explorer);
   }
 
+  [data-kind="podcast"] {
+    --kind: var(--kind-podcast);
+  }
+
   *,
   *::before,
   *::after {

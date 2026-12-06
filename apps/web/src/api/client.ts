@@ -16,6 +16,7 @@ import type {
   CreateAsideRequest,
   CreateAsideResponse,
   CreateNotebookRequest,
+  CreatePodcastRequest,
   CreateStudyLogRequest,
   CreateThreadRequest,
   DueQueueDto,
@@ -29,8 +30,11 @@ import type {
   NotebookFileDto,
   NotebookHomeDto,
   NotebookOverviewDto,
+  PodcastDto,
+  PodcastSummaryDto,
   ProviderDto,
   ReadingProgressDto,
+  RetryPodcastRequest,
   ReviewFlashcardRequest,
   ReviewFlashcardResponse,
   Role,
@@ -878,4 +882,41 @@ export function reextractChapter(
     ),
     { method: 'POST' },
   )
+}
+
+// Podcasts -----------------------------------------------------------------------
+
+export function listPodcasts(
+  notebookId: string,
+  signal?: AbortSignal,
+): Promise<PodcastSummaryDto[]> {
+  return requestJson<PodcastSummaryDto[]>(inNotebook(notebookId, '/podcasts'), { signal })
+}
+
+export function getPodcast(id: string, signal?: AbortSignal): Promise<PodcastDto> {
+  return requestJson<PodcastDto>(`/api/podcasts/${encodeURIComponent(id)}`, { signal })
+}
+
+export function createPodcast(notebookId: string, body: CreatePodcastRequest): Promise<PodcastDto> {
+  return requestJson<PodcastDto>(inNotebook(notebookId, '/podcasts'), {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function cancelPodcast(id: string): Promise<PodcastDto> {
+  return requestJson<PodcastDto>(`/api/podcasts/${encodeURIComponent(id)}/cancel`, {
+    method: 'POST',
+  })
+}
+
+export function retryPodcast(id: string, body: RetryPodcastRequest = {}): Promise<PodcastDto> {
+  return requestJson<PodcastDto>(`/api/podcasts/${encodeURIComponent(id)}/retry`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function deletePodcast(id: string): Promise<void> {
+  return requestVoid(`/api/podcasts/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }

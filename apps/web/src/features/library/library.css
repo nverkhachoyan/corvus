@@ -267,6 +267,7 @@
   .lib-tools {
     flex-shrink: 0;
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     padding: 10px;
     border-bottom: 1px solid var(--line);

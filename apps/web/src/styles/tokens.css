@@ -45,11 +45,12 @@
     --cat-5: #773ac1;
     --cat-6: #04896a;
 
-    /* Library item kinds, each tied to a categorical hue so a quiz, a deck and an
-       explorer read apart at a glance. Mapped through [data-kind] in base.css. */
+    /* Library item kinds, each tied to a categorical hue so a quiz, a deck, an
+       explorer and a podcast read apart at a glance. Mapped through [data-kind] in base.css. */
     --kind-quiz: var(--cat-1);
     --kind-flashcards: var(--cat-3);
     --kind-explorer: var(--cat-6);
+    --kind-podcast: var(--cat-4);
 
     /* Source kinds in the rail's tree, from the hues the library kinds leave free, so a
        repository, a book and a plain folder or file read apart at a glance. */

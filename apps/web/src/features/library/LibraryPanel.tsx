@@ -1,10 +1,25 @@
-import type { ArtifactKind, ArtifactSummaryDto, ExplorerSummaryDto } from '@corvus/shared'
-import { CalendarClock, Layers, ListChecks, Plus, SlidersHorizontal, Trash2 } from 'lucide-react'
+import type {
+  ArtifactKind,
+  ArtifactSummaryDto,
+  ExplorerSummaryDto,
+  PodcastSummaryDto,
+} from '@corvus/shared'
+import {
+  CalendarClock,
+  Headphones,
+  Layers,
+  ListChecks,
+  Loader2,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { describeScope, formatScore, KIND_LABEL } from '../../lib/artifacts.ts'
 import { formatShortAge } from '../../lib/time.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
+import { describePodcastRow, isPodcastRunning } from '../podcasts/podcast.logic.ts'
 
 type LibraryPanelProps = {
   artifacts: readonly ArtifactSummaryDto[]
@@ -24,6 +39,11 @@ type LibraryPanelProps = {
   explorers: readonly ExplorerSummaryDto[]
   onOpenExplorer: (explorerId: string) => void
   onDeleteExplorer: (explorer: ExplorerSummaryDto) => void
+  podcasts?: readonly PodcastSummaryDto[]
+  activePodcastId?: string | null
+  onOpenPodcast?: (podcastId: string) => void
+  onDeletePodcast?: (podcast: PodcastSummaryDto) => void
+  onOpenAudio?: () => void
 }
 
 const TOOLS = [
@@ -146,6 +166,55 @@ function ExplorerRow({
   )
 }
 
+function PodcastRow({
+  podcast,
+  active,
+  onOpen,
+  onDelete,
+}: {
+  podcast: PodcastSummaryDto
+  active: boolean
+  onOpen: (podcastId: string) => void
+  onDelete?: (podcast: PodcastSummaryDto) => void
+}) {
+  const running = isPodcastRunning(podcast.status)
+  return (
+    <li className={active ? 'lib-row lib-row--active' : 'lib-row'}>
+      <button
+        type="button"
+        className="lib-row-main"
+        aria-current={active ? 'page' : undefined}
+        title={`${podcast.title}\n${describeScope(podcast.scope)}`}
+        onClick={() => onOpen(podcast.id)}
+      >
+        <span className="lib-row-icon" data-kind="podcast" aria-hidden="true">
+          {running ? <Loader2 size={15} className="spin" /> : <Headphones size={15} />}
+        </span>
+        <span className="lib-row-title">{podcast.title}</span>
+        <span className="lib-row-meta tabular">
+          <span className="sr-only">Podcast: </span>
+          {describePodcastRow(podcast)}
+          {podcast.staleFiles > 0 && <span className="lib-row-stale">· sources changed</span>}
+        </span>
+      </button>
+      {onDelete && (
+        <Hint label="Delete" side="left">
+          <Button
+            type="button"
+            variant="ghost-destructive"
+            size="icon-sm"
+            className="lib-row-delete"
+            aria-label={`Delete ${podcast.title}`}
+            onClick={() => onDelete(podcast)}
+          >
+            <Trash2 size={13} aria-hidden="true" />
+          </Button>
+        </Hint>
+      )}
+    </li>
+  )
+}
+
 export function LibraryPanel({
   artifacts,
   loading,
@@ -160,6 +229,11 @@ export function LibraryPanel({
   explorers,
   onOpenExplorer,
   onDeleteExplorer,
+  podcasts = [],
+  activePodcastId = null,
+  onOpenPodcast,
+  onDeletePodcast,
+  onOpenAudio,
 }: LibraryPanelProps) {
   const sorted = [...artifacts].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
   const decks = artifacts.filter((a) => a.kind === 'flashcards')
@@ -183,6 +257,20 @@ export function LibraryPanel({
             <span>{label}</span>
           </Button>
         ))}
+        {onOpenAudio && (
+          <Button
+            type="button"
+            variant="outline"
+            className="lib-new"
+            data-kind="podcast"
+            aria-haspopup="dialog"
+            aria-label="New audio overview"
+            onClick={onOpenAudio}
+          >
+            <Plus size={14} aria-hidden="true" />
+            <span>Audio</span>
+          </Button>
+        )}
       </div>
       <div className="library-panel-scroll">
         {decks.length > 0 && onOpenDueQueue && (
@@ -211,9 +299,9 @@ export function LibraryPanel({
           </StateLine>
         ) : loading && artifacts.length === 0 ? (
           <StateLine className="library-state">Loading library…</StateLine>
-        ) : artifacts.length === 0 && explorers.length === 0 ? (
+        ) : artifacts.length === 0 && explorers.length === 0 && podcasts.length === 0 ? (
           <StateLine className="library-state">
-            Your quizzes, decks and explorers will show up here.
+            Your quizzes, decks, podcasts and explorers will show up here.
           </StateLine>
         ) : (
           <>
@@ -221,6 +309,24 @@ export function LibraryPanel({
               <StateLine className="library-state" error>
                 {error}
               </StateLine>
+            )}
+            {podcasts.length > 0 && onOpenPodcast && (
+              <section className="lib-section" aria-labelledby="lib-podcasts">
+                <h3 id="lib-podcasts" className="lib-section-title">
+                  Audio overviews
+                </h3>
+                <ul className="lib-list" aria-label="Audio overviews, newest first">
+                  {podcasts.map((p) => (
+                    <PodcastRow
+                      key={p.id}
+                      podcast={p}
+                      active={p.id === activePodcastId}
+                      onOpen={onOpenPodcast}
+                      onDelete={onDeletePodcast}
+                    />
+                  ))}
+                </ul>
+              </section>
             )}
             {sorted.length > 0 && (
               <ul className="lib-list" aria-label="Quizzes and decks, newest first">
