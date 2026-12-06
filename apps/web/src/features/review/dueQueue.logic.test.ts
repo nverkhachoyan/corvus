@@ -1,0 +1,106 @@
+import type { DueFlashcardDto, ReviewFlashcardResponse } from '@corvus/shared'
+import { describe, expect, it } from 'vitest'
+import {
+  applyDueRating,
+  formatFsrsInterval,
+  formatNextDue,
+  isDueSessionDone,
+  revealDueCard,
+  startDueSession,
+} from './dueQueue.logic.ts'
+
+function makeDueCard(cardIndex: number, overrides: Partial<DueFlashcardDto> = {}): DueFlashcardDto {
+  return {
+    artifactId: 'd1',
+    deckTitle: 'Syscalls',
+    cardIndex,
+    card: {
+      front: `Front ${cardIndex}`,
+      back: `Back ${cardIndex}`,
+      citations: ['sysprog:src/io.c#L1-2'],
+    },
+    schedule: {
+      artifactId: 'd1',
+      cardIndex,
+      state: 'new',
+      dueAt: '2026-12-05T12:00:00.000Z',
+      stability: 0,
+      difficulty: 0,
+      scheduledDays: 0,
+      learningSteps: 0,
+      reps: 0,
+      lapses: 0,
+      lastReviewAt: null,
+      isDue: true,
+    },
+    previews: {
+      again: { dueAt: '2026-12-05T12:01:00.000Z', intervalMs: 60_000 },
+      hard: { dueAt: '2026-12-05T12:05:30.000Z', intervalMs: 330_000 },
+      good: { dueAt: '2026-12-05T12:10:00.000Z', intervalMs: 600_000 },
+      easy: { dueAt: '2026-12-13T12:00:00.000Z', intervalMs: 8 * 86_400_000 },
+    },
+    ...overrides,
+  }
+}
+
+describe('dueQueue.logic', () => {
+  it('advances cards on Good/Hard/Easy and re-queues cards on Again', () => {
+    const c0 = makeDueCard(0)
+    const c1 = makeDueCard(1)
+    let session = startDueSession([c0, c1])
+    expect(session.totalInitial).toBe(2)
+    expect(session.completedCount).toBe(0)
+    expect(isDueSessionDone(session)).toBe(false)
+
+    session = revealDueCard(session)
+    expect(session.revealed).toBe(true)
+
+    const againUpdate: ReviewFlashcardResponse = {
+      schedule: { ...c0.schedule, state: 'learning', reps: 1 },
+      previews: {
+        ...c0.previews,
+        good: { dueAt: '2026-12-05T12:10:00.000Z', intervalMs: 600_000 },
+      },
+    }
+    session = applyDueRating(session, 'again', againUpdate)
+    expect(session.revealed).toBe(false)
+    expect(session.completedCount).toBe(0)
+    expect(session.counts.again).toBe(1)
+    expect(session.queue.map((c) => c.cardIndex)).toEqual([1, 0])
+    expect(session.queue[1]?.schedule.state).toBe('learning')
+
+    // Complete card 1 with Good
+    session = applyDueRating(session, 'good', {
+      schedule: { ...c1.schedule, state: 'learning', reps: 1 },
+      previews: c1.previews,
+    })
+    expect(session.completedCount).toBe(1)
+    expect(session.counts.good).toBe(1)
+    expect(session.queue.map((c) => c.cardIndex)).toEqual([0])
+
+    // Complete re-queued card 0 with Easy
+    session = applyDueRating(session, 'easy', {
+      schedule: { ...c0.schedule, state: 'review', reps: 2 },
+      previews: c0.previews,
+    })
+    expect(session.completedCount).toBe(2)
+    expect(session.counts.easy).toBe(1)
+    expect(isDueSessionDone(session)).toBe(true)
+  })
+
+  it('formats FSRS interval previews and next-due countdowns', () => {
+    expect(formatFsrsInterval(15_000)).toBe('< 1m')
+    expect(formatFsrsInterval(60_000)).toBe('1m')
+    expect(formatFsrsInterval(600_000)).toBe('10m')
+    expect(formatFsrsInterval(3 * 3_600_000)).toBe('3h')
+    expect(formatFsrsInterval(4 * 86_400_000)).toBe('4d')
+    expect(formatFsrsInterval(60 * 86_400_000)).toBe('2mo')
+    expect(formatFsrsInterval(400 * 86_400_000)).toBe('1y')
+
+    const now = Date.parse('2026-12-05T12:00:00.000Z')
+    expect(formatNextDue(null, now)).toBeNull()
+    expect(formatNextDue('2026-12-05T12:00:30.000Z', now)).toBe('soon')
+    expect(formatNextDue('2026-12-05T12:10:00.000Z', now)).toBe('in 10m')
+    expect(formatNextDue('2026-12-09T12:00:00.000Z', now)).toBe('in 4d')
+  })
+})

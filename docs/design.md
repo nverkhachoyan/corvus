@@ -592,6 +592,10 @@ artifacts         id, notebook_id, kind, title, scope_json, payload_json, model,
                   created_at, thread_id
 provenance        artifact_id, source_id, path, version
 attempts          id, artifact_id, answers_json, score, created_at
+flashcard_schedule
+                  artifact_id, card_index, state (0–3), due_at, stability,
+                  difficulty, scheduled_days, learning_steps, reps, lapses,
+                  last_review_at, updated_at; PK (artifact_id, card_index)
 asides            id, notebook_id, book_id, block_id, scope, kind, title, body,
                   cites_json, outside_json, explorer_id, source_thread_id,
                   created_at, created_by

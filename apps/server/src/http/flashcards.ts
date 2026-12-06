@@ -1,0 +1,71 @@
+import type { DatabaseSync } from 'node:sqlite'
+import { FSRS_RATINGS } from '@corvus/shared'
+import { Hono } from 'hono'
+import { z } from 'zod'
+import { getNotebookDueQueue, reviewFlashcard } from '../flashcard-fsrs.ts'
+import { getArtifact } from '../generators/artifacts.ts'
+import { getNotebook } from '../notebooks.ts'
+
+const ReviewCardSchema = z
+  .object({
+    rating: z.enum(FSRS_RATINGS),
+  })
+  .strict()
+
+export function flashcardRoutes(deps: { db: DatabaseSync }): Hono {
+  const app = new Hono()
+
+  app.get('/api/notebooks/:notebookId/flashcards/due', (c) => {
+    const notebookId = c.req.param('notebookId')
+    const notebook = getNotebook(deps.db, notebookId)
+    if (!notebook) {
+      return c.json({ error: `Notebook not found: ${notebookId}` }, 404)
+    }
+    const artifactId = c.req.query('artifactId')?.trim() || undefined
+    if (artifactId) {
+      const artifact = getArtifact(deps.db, artifactId)
+      if (!artifact || artifact.notebookId !== notebook.id) {
+        return c.json({ error: `Artifact not found: ${artifactId}` }, 404)
+      }
+      if (artifact.kind !== 'flashcards') {
+        return c.json({ error: `Artifact is not a flashcard deck: ${artifactId}` }, 400)
+      }
+    }
+    return c.json(getNotebookDueQueue(deps.db, notebook.id, new Date(), { artifactId }))
+  })
+
+  app.post('/api/artifacts/:id/cards/:cardIndex/review', async (c) => {
+    const id = c.req.param('id')
+    const rawIndex = c.req.param('cardIndex')
+    if (!/^\d+$/.test(rawIndex)) {
+      return c.json({ error: `Invalid card index: ${rawIndex}` }, 400)
+    }
+    const cardIndex = Number.parseInt(rawIndex, 10)
+    const artifact = getArtifact(deps.db, id)
+    if (!artifact) {
+      return c.json({ error: `Artifact not found: ${id}` }, 404)
+    }
+    if (artifact.kind !== 'flashcards') {
+      return c.json({ error: `Artifact is not a flashcard deck: ${id}` }, 400)
+    }
+    if (cardIndex < 0 || cardIndex >= artifact.payload.cards.length) {
+      return c.json({ error: `Card index out of range: ${cardIndex}` }, 400)
+    }
+
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400)
+    }
+    const parsed = ReviewCardSchema.safeParse(body)
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid body' }, 400)
+    }
+
+    const result = reviewFlashcard(deps.db, id, cardIndex, parsed.data.rating)
+    return c.json(result)
+  })
+
+  return app
+}

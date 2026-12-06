@@ -15,10 +15,15 @@ import type {
   CreateNotebookRequest,
   CreateStudyLogRequest,
   CreateThreadRequest,
+  DueFlashcardDto,
+  DueQueueDto,
   ExplorerDto,
   ExplorerSummaryDto,
   FileDto,
+  FlashcardRatingPreviewsDto,
+  FlashcardScheduleDto,
   FlashcardsPayload,
+  FsrsRating,
   IndexResultDto,
   ListDto,
   MessageDto,
@@ -29,6 +34,8 @@ import type {
   ProviderDto,
   QuizPayload,
   ReadingProgressDto,
+  ReviewFlashcardRequest,
+  ReviewFlashcardResponse,
   SaveProgressRequest,
   SearchHitDto,
   SettingsDto,
@@ -366,7 +373,10 @@ export function makeFile(overrides: Partial<FileDto> = {}): FileDto {
   }
 }
 
-function toArtifactSummary(a: ArtifactDto): ArtifactSummaryDto {
+function toArtifactSummary(
+  a: ArtifactDto,
+  due?: { dueCount: number; nextDueAt: string | null },
+): ArtifactSummaryDto {
   return {
     id: a.id,
     kind: a.kind,
@@ -381,6 +391,12 @@ function toArtifactSummary(a: ArtifactDto): ArtifactSummaryDto {
     staleFiles: a.staleFiles,
     attemptCount: a.attemptCount,
     lastScore: a.lastScore,
+    ...(a.kind === 'flashcards'
+      ? {
+          dueCount: due?.dueCount ?? a.dueCount ?? a.payload.cards.length,
+          nextDueAt: due?.nextDueAt ?? a.nextDueAt ?? null,
+        }
+      : {}),
   }
 }
 
@@ -525,6 +541,108 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     Object.entries(options.messagesByThread ?? {}).map(([id, msgs]) => [id, [...msgs]]),
   )
   const artifacts = [...(options.artifacts ?? [])]
+  const flashcardSchedules = new Map<string, FlashcardScheduleDto>()
+
+  const RATING_INTERVALS: Record<FsrsRating, number> = {
+    again: 60_000,
+    hard: 330_000,
+    good: 600_000,
+    easy: 8 * 86_400_000,
+  }
+
+  function makeFakePreviews(nowMs: number): FlashcardRatingPreviewsDto {
+    return {
+      again: {
+        dueAt: new Date(nowMs + RATING_INTERVALS.again).toISOString(),
+        intervalMs: RATING_INTERVALS.again,
+      },
+      hard: {
+        dueAt: new Date(nowMs + RATING_INTERVALS.hard).toISOString(),
+        intervalMs: RATING_INTERVALS.hard,
+      },
+      good: {
+        dueAt: new Date(nowMs + RATING_INTERVALS.good).toISOString(),
+        intervalMs: RATING_INTERVALS.good,
+      },
+      easy: {
+        dueAt: new Date(nowMs + RATING_INTERVALS.easy).toISOString(),
+        intervalMs: RATING_INTERVALS.easy,
+      },
+    }
+  }
+
+  function getSchedule(artifactId: string, cardIndex: number, nowMs: number): FlashcardScheduleDto {
+    const key = `${artifactId}:${cardIndex}`
+    const existing = flashcardSchedules.get(key)
+    if (existing) {
+      return {
+        ...existing,
+        isDue: existing.state === 'new' || Date.parse(existing.dueAt) <= nowMs,
+      }
+    }
+    return {
+      artifactId,
+      cardIndex,
+      state: 'new',
+      dueAt: new Date(nowMs).toISOString(),
+      stability: 0,
+      difficulty: 0,
+      scheduledDays: 0,
+      learningSteps: 0,
+      reps: 0,
+      lapses: 0,
+      lastReviewAt: null,
+      isDue: true,
+    }
+  }
+
+  function buildFakeDueQueue(filterArtifactId?: string): DueQueueDto {
+    const nowMs = Date.now()
+    const decks = artifacts.filter(
+      (a): a is Extract<ArtifactDto, { kind: 'flashcards' }> =>
+        a.kind === 'flashcards' && (!filterArtifactId || a.id === filterArtifactId),
+    )
+    const items: DueFlashcardDto[] = []
+    let totalCards = 0
+    let newCount = 0
+    let learningCount = 0
+    let reviewCount = 0
+    let earliestFutureMs: number | null = null
+
+    for (const deck of decks) {
+      deck.payload.cards.forEach((card, cardIndex) => {
+        totalCards += 1
+        const schedule = getSchedule(deck.id, cardIndex, nowMs)
+        if (!schedule.isDue) {
+          const dueMs = Date.parse(schedule.dueAt)
+          if (earliestFutureMs === null || dueMs < earliestFutureMs) earliestFutureMs = dueMs
+          return
+        }
+        if (schedule.state === 'new') newCount += 1
+        else if (schedule.state === 'learning' || schedule.state === 'relearning')
+          learningCount += 1
+        else reviewCount += 1
+        items.push({
+          artifactId: deck.id,
+          deckTitle: deck.title,
+          cardIndex,
+          card,
+          schedule,
+          previews: makeFakePreviews(nowMs),
+        })
+      })
+    }
+
+    return {
+      dueCount: items.length,
+      newCount,
+      learningCount,
+      reviewCount,
+      totalCards,
+      nextDueAt: earliestFutureMs !== null ? new Date(earliestFutureMs).toISOString() : null,
+      items,
+    }
+  }
   const files = new Map<string, FileDto>(Object.entries(options.files ?? {}))
   const books = new Map<string, BookDto>(Object.entries(options.books ?? {}))
   const bookPdfs = new Map<string, Uint8Array>(Object.entries(options.bookPdfs ?? {}))
@@ -1412,8 +1530,55 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       }
     }
 
+    if (method === 'GET' && pathname === '/api/flashcards/due') {
+      const filterArtifactId = searchParams.get('artifactId') ?? undefined
+      return jsonResponse(buildFakeDueQueue(filterArtifactId))
+    }
+
+    const cardReviewMatch = /^\/api\/artifacts\/([^/]+)\/cards\/(\d+)\/review$/.exec(pathname)
+    if (method === 'POST' && cardReviewMatch) {
+      const id = decodeURIComponent(cardReviewMatch[1] ?? '')
+      const cardIndex = Number.parseInt(cardReviewMatch[2] ?? '', 10)
+      const artifact = state.artifacts.find((a) => a.id === id)
+      if (artifact?.kind !== 'flashcards') {
+        return jsonResponse({ error: `Artifact not found: ${id}` }, 404)
+      }
+      const req = body as ReviewFlashcardRequest
+      const nowMs = Date.now()
+      const prev = getSchedule(id, cardIndex, nowMs)
+      const intervalMs = RATING_INTERVALS[req.rating]
+      const nextDueAt = new Date(nowMs + intervalMs).toISOString()
+      const nextState =
+        req.rating === 'easy'
+          ? 'review'
+          : prev.state === 'review' && req.rating === 'again'
+            ? 'relearning'
+            : 'learning'
+      const nextSchedule: FlashcardScheduleDto = {
+        ...prev,
+        state: nextState,
+        dueAt: nextDueAt,
+        reps: prev.reps + 1,
+        lapses: prev.lapses + (prev.state === 'review' && req.rating === 'again' ? 1 : 0),
+        lastReviewAt: new Date(nowMs).toISOString(),
+        isDue: false,
+      }
+      flashcardSchedules.set(`${id}:${cardIndex}`, nextSchedule)
+      const response: ReviewFlashcardResponse = {
+        schedule: nextSchedule,
+        previews: makeFakePreviews(nowMs),
+      }
+      return jsonResponse(response)
+    }
+
     if (method === 'GET' && pathname === '/api/artifacts') {
-      return jsonResponse(state.artifacts.map(toArtifactSummary))
+      return jsonResponse(
+        state.artifacts.map((a) => {
+          if (a.kind !== 'flashcards') return toArtifactSummary(a)
+          const q = buildFakeDueQueue(a.id)
+          return toArtifactSummary(a, { dueCount: q.dueCount, nextDueAt: q.nextDueAt })
+        }),
+      )
     }
 
     const attemptMatch = /^\/api\/artifacts\/([^/]+)\/attempts$/.exec(pathname)
@@ -1454,6 +1619,10 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       if (method === 'GET') {
         const artifact = state.artifacts.find((a) => a.id === id)
         if (!artifact) return jsonResponse({ error: `Artifact not found: ${id}` }, 404)
+        if (artifact.kind === 'flashcards') {
+          const q = buildFakeDueQueue(artifact.id)
+          return jsonResponse({ ...artifact, dueCount: q.dueCount, nextDueAt: q.nextDueAt })
+        }
         return jsonResponse(artifact)
       }
       if (method === 'DELETE') {

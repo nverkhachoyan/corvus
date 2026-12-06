@@ -1,5 +1,5 @@
 import type { ArtifactKind, ArtifactSummaryDto, ExplorerSummaryDto } from '@corvus/shared'
-import { Layers, ListChecks, Plus, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { CalendarClock, Layers, ListChecks, Plus, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { describeScope, formatScore, KIND_LABEL } from '../../lib/artifacts.ts'
 import { formatShortAge } from '../../lib/time.ts'
@@ -12,7 +12,10 @@ type LibraryPanelProps = {
   error: string | null
   /** The artifact being reviewed, if any. */
   activeArtifactId: string | null
+  /** Whether the daily due queue view is currently open. */
+  activeDueQueue?: boolean
   onOpen: (artifactId: string) => void
+  onOpenDueQueue?: () => void
   onDelete: (artifact: ArtifactSummaryDto) => void
   /** Opens the Generate dialog for a kind. */
   onOpenTool: (kind: ArtifactKind) => void
@@ -32,11 +35,12 @@ const KIND_ICON = { quiz: ListChecks, flashcards: Layers } as const
 
 function describeItems(artifact: ArtifactSummaryDto): string {
   if (artifact.kind === 'flashcards') {
+    const due = (artifact.dueCount ?? 0) > 0 ? ` · ${artifact.dueCount} due` : ''
     const known =
       artifact.attemptCount > 0
         ? ` · knew ${formatScore(artifact.lastScore, artifact.itemCount)}`
         : ''
-    return `${artifact.itemCount} cards${known}`
+    return `${artifact.itemCount} cards${due}${known}`
   }
   const score =
     artifact.attemptCount > 0 ? formatScore(artifact.lastScore, artifact.itemCount) : 'not taken'
@@ -147,7 +151,9 @@ export function LibraryPanel({
   loading,
   error,
   activeArtifactId,
+  activeDueQueue = false,
   onOpen,
+  onOpenDueQueue,
   onDelete,
   onOpenTool,
   onRetry,
@@ -156,6 +162,8 @@ export function LibraryPanel({
   onDeleteExplorer,
 }: LibraryPanelProps) {
   const sorted = [...artifacts].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+  const decks = artifacts.filter((a) => a.kind === 'flashcards')
+  const totalDue = decks.reduce((sum, d) => sum + (d.dueCount ?? 0), 0)
 
   return (
     <div className="library-panel">
@@ -177,6 +185,26 @@ export function LibraryPanel({
         ))}
       </div>
       <div className="library-panel-scroll">
+        {decks.length > 0 && onOpenDueQueue && (
+          <button
+            type="button"
+            className={activeDueQueue ? 'lib-due lib-due--active' : 'lib-due'}
+            aria-current={activeDueQueue ? 'page' : undefined}
+            onClick={onOpenDueQueue}
+          >
+            <span className="lib-row-icon" data-kind="flashcards" aria-hidden="true">
+              <CalendarClock size={15} />
+            </span>
+            <span className="lib-due-text">
+              <span className="lib-row-title">Daily review</span>
+              <span className="lib-row-meta tabular">
+                {totalDue > 0
+                  ? `${totalDue} ${totalDue === 1 ? 'card' : 'cards'} due`
+                  : 'All caught up'}
+              </span>
+            </span>
+          </button>
+        )}
         {error && artifacts.length === 0 ? (
           <StateLine className="library-state" error onRetry={onRetry}>
             {error}

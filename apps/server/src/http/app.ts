@@ -100,6 +100,7 @@ import {
   recordReport,
   saveExplorerState,
 } from '../explorers.ts'
+import { getDeckDueSummary, getNotebookDeckDueSummaries } from '../flashcard-fsrs.ts'
 import { addAttempt, deleteArtifact, getArtifact, listArtifacts } from '../generators/index.ts'
 import { indexSource, SourceRemovedError } from '../index/indexer.ts'
 import { search } from '../index/search.ts'
@@ -152,6 +153,7 @@ import type { Ref, Source, SourceConfig } from '../sources/types.ts'
 import { checkUpload, removeUpload, writeUpload } from '../sources/uploads.ts'
 import type { Watcher } from '../watch/index.ts'
 import { addWebsiteBook, checkSiteUrl } from '../website.ts'
+import { flashcardRoutes } from './flashcards.ts'
 import { kitCors, localOnly } from './guard.ts'
 import { ingestRoutes } from './ingest.ts'
 import { notebookHomeRoutes } from './notebook-home.ts'
@@ -2214,10 +2216,16 @@ export function createApp(deps: AppDependencies): Hono {
       }
     }
 
-    const enriched: ArtifactSummaryDto[] = artifacts.map((artifact) => ({
-      ...artifact,
-      staleFiles: staleByArtifact.get(artifact.id) ?? 0,
-    }))
+    const dueSummaries = getNotebookDeckDueSummaries(deps.db, notebook.id)
+
+    const enriched: ArtifactSummaryDto[] = artifacts.map((artifact) => {
+      const due = artifact.kind === 'flashcards' ? dueSummaries.get(artifact.id) : undefined
+      return {
+        ...artifact,
+        staleFiles: staleByArtifact.get(artifact.id) ?? 0,
+        ...(due ? { dueCount: due.dueCount, nextDueAt: due.nextDueAt } : {}),
+      }
+    })
     return c.json(enriched)
   })
 
@@ -2240,10 +2248,15 @@ export function createApp(deps: AppDependencies): Hono {
         missing,
       }
     })
+    const due =
+      artifact.kind === 'flashcards'
+        ? getDeckDueSummary(deps.db, artifact.id, artifact.payload.cards.length)
+        : undefined
     const enriched: ArtifactDto = {
       ...artifact,
       staleFiles,
       provenance,
+      ...(due ? { dueCount: due.dueCount, nextDueAt: due.nextDueAt } : {}),
     }
     return c.json(enriched)
   })
@@ -2307,6 +2320,7 @@ export function createApp(deps: AppDependencies): Hono {
 
   app.route('/', studyLogRoutes({ db: deps.db }))
   app.route('/', sourceEditRoutes({ db: deps.db, buildSourceDto }))
+  app.route('/', flashcardRoutes({ db: deps.db }))
 
   // Books from PDFs in the web app.
   if (deps.ingest) {

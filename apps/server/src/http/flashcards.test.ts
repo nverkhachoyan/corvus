@@ -1,0 +1,130 @@
+import type { DatabaseSync } from 'node:sqlite'
+import type {
+  ArtifactDto,
+  ArtifactSummaryDto,
+  DueQueueDto,
+  ReviewFlashcardResponse,
+} from '@corvus/shared'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { saveArtifact } from '../generators/artifacts.ts'
+import { openMemoryDb } from '../store/index.ts'
+import { createApp } from './app.ts'
+
+describe('flashcard FSRS HTTP routes', () => {
+  let db: DatabaseSync
+  let app: ReturnType<typeof createApp>
+
+  beforeEach(() => {
+    db = openMemoryDb()
+    app = createApp({
+      db,
+      providers: [],
+      watchers: new Map(),
+      startWatcher: async () => {},
+    })
+  })
+
+  afterEach(() => {
+    db.close()
+  })
+
+  function saveDeck(title: string, cardCount = 2): string {
+    return saveArtifact(db, {
+      kind: 'flashcards',
+      title,
+      scope: { query: 'test' },
+      model: 'test-model',
+      notebookId: 'default',
+      threadId: null,
+      provenance: [],
+      payload: {
+        cards: Array.from({ length: cardCount }, (_, i) => ({
+          front: `${title} Q${i + 1}`,
+          back: `${title} A${i + 1}`,
+          citations: ['src:file.md#L1-2'],
+        })),
+      },
+    })
+  }
+
+  it('serves the notebook due queue, persists ratings, and updates artifact due counts', async () => {
+    const d1 = saveDeck('Deck 1', 2)
+    saveDeck('Deck 2', 1)
+
+    const initialRes = await app.request('/api/notebooks/default/flashcards/due')
+    expect(initialRes.status).toBe(200)
+    const initial = (await initialRes.json()) as DueQueueDto
+    expect(initial.dueCount).toBe(3)
+    expect(initial.newCount).toBe(3)
+    expect(initial.totalCards).toBe(3)
+
+    // Filter to one deck.
+    const singleRes = await app.request(`/api/notebooks/default/flashcards/due?artifactId=${d1}`)
+    expect(singleRes.status).toBe(200)
+    const single = (await singleRes.json()) as DueQueueDto
+    expect(single.dueCount).toBe(2)
+    expect(single.items.every((item) => item.artifactId === d1)).toBe(true)
+
+    // Review card 0 of Deck 1 as Easy.
+    const reviewRes = await app.request(`/api/artifacts/${d1}/cards/0/review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rating: 'easy' }),
+    })
+    expect(reviewRes.status).toBe(200)
+    const reviewed = (await reviewRes.json()) as ReviewFlashcardResponse
+    expect(reviewed.schedule.state).toBe('review')
+    expect(reviewed.schedule.reps).toBe(1)
+    expect(reviewed.schedule.isDue).toBe(false)
+
+    // Artifact list and detail reflect updated dueCount.
+    const listRes = await app.request('/api/notebooks/default/artifacts')
+    expect(listRes.status).toBe(200)
+    const list = (await listRes.json()) as ArtifactSummaryDto[]
+    const d1Summary = list.find((a) => a.id === d1)
+    expect(d1Summary?.dueCount).toBe(1)
+    expect(d1Summary?.nextDueAt).toBe(reviewed.schedule.dueAt)
+
+    const detailRes = await app.request(`/api/artifacts/${d1}`)
+    expect(detailRes.status).toBe(200)
+    const detail = (await detailRes.json()) as ArtifactDto
+    expect(detail.dueCount).toBe(1)
+    expect(detail.nextDueAt).toBe(reviewed.schedule.dueAt)
+  })
+
+  it('validates notebook, artifact, card index, and rating payload', async () => {
+    const d1 = saveDeck('Deck 1', 1)
+
+    expect((await app.request('/api/notebooks/missing/flashcards/due')).status).toBe(404)
+    expect(
+      (await app.request('/api/notebooks/default/flashcards/due?artifactId=nope')).status,
+    ).toBe(404)
+    expect(
+      (
+        await app.request(`/api/artifacts/${d1}/cards/abc/review`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rating: 'good' }),
+        })
+      ).status,
+    ).toBe(400)
+    expect(
+      (
+        await app.request(`/api/artifacts/${d1}/cards/5/review`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rating: 'good' }),
+        })
+      ).status,
+    ).toBe(400)
+    expect(
+      (
+        await app.request(`/api/artifacts/${d1}/cards/0/review`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rating: 'invalid' }),
+        })
+      ).status,
+    ).toBe(400)
+  })
+})

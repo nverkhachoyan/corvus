@@ -1,0 +1,153 @@
+import type {
+  DueFlashcardDto,
+  FsrsCardState,
+  FsrsRating,
+  ReviewFlashcardResponse,
+} from '@corvus/shared'
+
+export type DueSession = {
+  /** Cards remaining in the current session; the head is on screen. */
+  queue: DueFlashcardDto[]
+  /** Whether the current card's answer is revealed. */
+  revealed: boolean
+  /** Number of cards graduated/advanced out of this session. */
+  completedCount: number
+  /** Number of cards the session started with. */
+  totalInitial: number
+  /** Ratings submitted during this session. */
+  counts: Record<FsrsRating, number>
+}
+
+export function startDueSession(items: readonly DueFlashcardDto[]): DueSession {
+  return {
+    queue: [...items],
+    revealed: false,
+    completedCount: 0,
+    totalInitial: items.length,
+    counts: { again: 0, hard: 0, good: 0, easy: 0 },
+  }
+}
+
+export function revealDueCard(session: DueSession): DueSession {
+  if (session.queue.length === 0 || session.revealed) return session
+  return { ...session, revealed: true }
+}
+
+/**
+ * Applies a persisted FSRS rating to the active card.
+ * "Again" re-queues the card at the back of the session with its updated schedule/previews;
+ * Hard, Good, and Easy advance the card out of the session.
+ */
+export function applyDueRating(
+  session: DueSession,
+  rating: FsrsRating,
+  updated: ReviewFlashcardResponse,
+): DueSession {
+  const [current, ...rest] = session.queue
+  if (!current) return session
+  const counts: Record<FsrsRating, number> = {
+    ...session.counts,
+    [rating]: session.counts[rating] + 1,
+  }
+  if (rating === 'again') {
+    const requeued: DueFlashcardDto = {
+      ...current,
+      schedule: updated.schedule,
+      previews: updated.previews,
+    }
+    return {
+      ...session,
+      queue: [...rest, requeued],
+      revealed: false,
+      counts,
+    }
+  }
+  return {
+    ...session,
+    queue: rest,
+    revealed: false,
+    completedCount: session.completedCount + 1,
+    counts,
+  }
+}
+
+export function isDueSessionDone(session: DueSession): boolean {
+  return session.queue.length === 0
+}
+
+export const STATE_LABELS: Record<FsrsCardState, string> = {
+  new: 'New',
+  learning: 'Learning',
+  review: 'Review',
+  relearning: 'Relearning',
+}
+
+type DurationFormatLike = {
+  format(duration: {
+    years?: number
+    months?: number
+    days?: number
+    hours?: number
+    minutes?: number
+  }): string
+}
+
+function narrowDuration(parts: {
+  years?: number
+  months?: number
+  days?: number
+  hours?: number
+  minutes?: number
+}): string | null {
+  const intlRecord = Intl as unknown as Record<string, unknown>
+  const Ctor = intlRecord.DurationFormat
+  if (typeof Ctor !== 'function') return null
+  try {
+    const fmt = new (Ctor as new (locale: string, opts: { style: 'narrow' }) => DurationFormatLike)(
+      'en',
+      { style: 'narrow' },
+    )
+    return fmt.format(parts)
+  } catch {
+    return null
+  }
+}
+
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+const DAY_MS = 24 * HOUR_MS
+const MONTH_MS = 30 * DAY_MS
+const YEAR_MS = 365 * DAY_MS
+
+/** Compact interval label for FSRS rating buttons: `< 1m`, `1m`, `10m`, `6h`, `4d`, `2mo`, `1y`. */
+export function formatFsrsInterval(intervalMs: number): string {
+  if (intervalMs < MINUTE_MS) return '< 1m'
+  if (intervalMs < HOUR_MS) {
+    const minutes = Math.round(intervalMs / MINUTE_MS)
+    return narrowDuration({ minutes }) ?? `${minutes}m`
+  }
+  if (intervalMs < DAY_MS) {
+    const hours = Math.round(intervalMs / HOUR_MS)
+    return narrowDuration({ hours }) ?? `${hours}h`
+  }
+  if (intervalMs < MONTH_MS) {
+    const days = Math.round(intervalMs / DAY_MS)
+    return narrowDuration({ days }) ?? `${days}d`
+  }
+  if (intervalMs < YEAR_MS) {
+    const months = Math.max(1, Math.round(intervalMs / MONTH_MS))
+    return `${months}mo`
+  }
+  const years = Math.max(1, Math.round(intervalMs / YEAR_MS))
+  return narrowDuration({ years }) ?? `${years}y`
+}
+
+/** Human-readable countdown for the next scheduled review when all due cards are caught up. */
+export function formatNextDue(dueAt: string | null, nowMs: number = Date.now()): string | null {
+  if (!dueAt) return null
+  const dueMs = Date.parse(dueAt)
+  if (Number.isNaN(dueMs)) return null
+  const delta = dueMs - nowMs
+  if (delta <= MINUTE_MS) return 'soon'
+  return `in ${formatFsrsInterval(delta)}`
+}

@@ -79,14 +79,21 @@ export function useCompanionFollow(route: Route): void {
   useLayoutEffect(() => {
     const store = useCompanionStore.getState()
     if (route.view === 'chat') store.visitChat(threadId)
-    else if (route.view === 'book' || route.view === 'review') store.enter()
+    else if (route.view === 'book' || route.view === 'review' || route.view === 'due') store.enter()
   }, [route.view, threadId])
 }
 
 /** Review tells the companion what is on screen while it's open, so its turns can carry it. */
-export function usePublishReview(review: ReviewContext): void {
-  const { artifactId, item, answer, revealed } = review
+export function usePublishReview(review: ReviewContext | null): void {
+  const artifactId = review?.artifactId ?? null
+  const item = review?.item
+  const answer = review?.answer
+  const revealed = review?.revealed
   useEffect(() => {
+    if (artifactId === null) {
+      useCompanionStore.getState().setReview(null)
+      return
+    }
     useCompanionStore.getState().setReview({
       artifactId,
       ...(item === undefined ? {} : { item }),

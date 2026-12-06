@@ -7,11 +7,11 @@ import { describe, expect, it } from 'vitest'
 import { migrate, openDb, openMemoryDb } from './index.ts'
 
 describe('store', () => {
-  it('fresh migrate sets user_version to 21', () => {
+  it('fresh migrate sets user_version to 22', () => {
     const db = new DatabaseSync(':memory:')
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(21)
+    expect(row.user_version).toBe(22)
     db.close()
   })
 
@@ -20,7 +20,7 @@ describe('store', () => {
     migrate(db)
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(21)
+    expect(row.user_version).toBe(22)
     db.close()
   })
 
@@ -242,7 +242,7 @@ describe('store', () => {
       expect(existsSync(dbPath)).toBe(true)
 
       const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-      expect(row.user_version).toBe(21)
+      expect(row.user_version).toBe(22)
 
       const journalMode = db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
       expect(journalMode.journal_mode.toLowerCase()).toBe('wal')
@@ -314,6 +314,45 @@ describe('store', () => {
       .get('"st_dev"') as { count: number }
     expect(ftsCount.count).toBe(0)
 
+    db.close()
+  })
+
+  it('0022 creates flashcard_schedule and cascades deletes from artifacts', () => {
+    const db = openMemoryDb()
+    db.prepare(
+      `INSERT INTO artifacts (id, kind, title, scope_json, payload_json, model, created_at, notebook_id)
+       VALUES ('d1', 'flashcards', 'Deck', '{}', '{"cards":[]}', 'm', '2026-12-05T00:00:00.000Z', 'default')`,
+    ).run()
+    db.prepare(
+      `INSERT INTO flashcard_schedule
+         (artifact_id, card_index, state, due_at, stability, difficulty, scheduled_days, learning_steps, reps, lapses, last_review_at, updated_at)
+       VALUES ('d1', 0, 1, '2026-12-05T00:10:00.000Z', 2.3, 2.1, 0, 1, 1, 0, '2026-12-05T00:00:00.000Z', '2026-12-05T00:00:00.000Z')`,
+    ).run()
+
+    // Invalid state and negative card_index are rejected by CHECK constraints.
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO flashcard_schedule (artifact_id, card_index, state, due_at, updated_at)
+           VALUES ('d1', 1, 9, '2026-12-05T00:10:00.000Z', '2026-12-05T00:00:00.000Z')`,
+        )
+        .run(),
+    ).toThrow()
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO flashcard_schedule (artifact_id, card_index, state, due_at, updated_at)
+           VALUES ('d1', -1, 0, '2026-12-05T00:10:00.000Z', '2026-12-05T00:00:00.000Z')`,
+        )
+        .run(),
+    ).toThrow()
+
+    // Deleting the artifact cascades into flashcard_schedule.
+    db.prepare("DELETE FROM artifacts WHERE id = 'd1'").run()
+    const remaining = db
+      .prepare("SELECT count(*) AS count FROM flashcard_schedule WHERE artifact_id = 'd1'")
+      .get() as { count: number }
+    expect(remaining.count).toBe(0)
     db.close()
   })
 
