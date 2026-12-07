@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addAttempt, saveGenerated } from './generators/index.ts'
+import { addAttempt, saveGenerated } from './artifacts/index.ts'
 import { removeSource } from './registry.ts'
 import { studyLogWorkspace } from './study-log.fixtures.ts'
 import {

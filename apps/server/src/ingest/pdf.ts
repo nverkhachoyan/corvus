@@ -15,18 +15,18 @@ import {
   type IngestProgress,
   sameChapters,
 } from '@corvus/shared/ingest'
-import { addBook, addBookChapters } from './books/add.ts'
-import { agentPass, readJobEdits, readJobSplits, splitJobChapters } from './books/agent.ts'
-import { listEdits, listOverrides } from './books/flags.ts'
-import { BOOK_META_FILE, parseBookMeta } from './books/meta.ts'
-import { createNotebook, deleteNotebook, getNotebook } from './notebooks/notebooks.ts'
+import { addBook, addBookChapters } from '../books/add.ts'
+import { agentPass, readJobEdits, readJobSplits, splitJobChapters } from '../books/agent.ts'
+import { listEdits, listOverrides } from '../books/flags.ts'
+import { BOOK_META_FILE, parseBookMeta } from '../books/meta.ts'
+import { createNotebook, deleteNotebook, getNotebook } from '../notebooks/notebooks.ts'
 import {
   assertNewSourceId,
   deleteSource,
   getSource,
   loadSource,
   type OwnedDirs,
-} from './registry.ts'
+} from '../registry.ts'
 import {
   createIngestJob,
   type ExtractorCommand,
@@ -37,7 +37,7 @@ import {
   removeIngestJob,
   runJobExtraction,
   updateIngestJob,
-} from './sources/books.ts'
+} from '../sources/books.ts'
 
 /** Jobs not updated for this long are deleted when the server starts. */
 export const STALE_JOB_MS = 7 * 24 * 60 * 60 * 1000

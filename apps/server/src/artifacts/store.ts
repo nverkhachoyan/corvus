@@ -10,7 +10,7 @@ import type {
   ProvenanceDto,
 } from '@corvus/shared/artifacts'
 import { z } from 'zod'
-import { remapDeckSchedule } from '../flashcard-fsrs.ts'
+import { remapDeckSchedule } from './fsrs.ts'
 import { flashcardsPayloadSchema, quizPayloadSchema, scopeSchema } from './schemas.ts'
 
 export const UNKNOWN_MODEL = 'unknown'

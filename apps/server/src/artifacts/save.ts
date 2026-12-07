@@ -2,8 +2,8 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { ArtifactContent, ArtifactScope, ProvenanceDto } from '@corvus/shared/artifacts'
 import type { Source } from '../sources/index.ts'
 import { listStudyLog } from '../study-log.ts'
-import { getArtifact, saveArtifact, updateArtifact } from './artifacts.ts'
 import { checkCitations } from './citations.ts'
+import { getArtifact, saveArtifact, updateArtifact } from './store.ts'
 
 /** Who is generating: the notebook it lands in, the chat thread and the requested model. */
 export type ArtifactOrigin = { notebookId: string; threadId: string | null; model: string | null }

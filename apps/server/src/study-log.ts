@@ -13,7 +13,7 @@ import {
   type UndoStudyLogResponse,
 } from '@corvus/shared/study-log'
 import { z } from 'zod'
-import { checkCitations } from './generators/citations.ts'
+import { checkCitations } from './artifacts/citations.ts'
 import { getSource } from './registry.ts'
 import type { Source } from './sources/index.ts'
 import { parseRef } from './sources/index.ts'

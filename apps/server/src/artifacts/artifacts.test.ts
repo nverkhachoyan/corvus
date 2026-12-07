@@ -4,11 +4,11 @@ import type { QuizQuestion } from '@corvus/shared/artifacts'
 import { tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createThread, deleteThread } from '../chat/threads.ts'
-import { getCardSchedule, reviewFlashcard } from '../flashcard-fsrs.ts'
 import { createNotebook } from '../notebooks/notebooks.ts'
 import { addSource, loadSource } from '../registry.ts'
 import { openMemoryDb } from '../store/index.ts'
 import { writeStudyLog } from '../study-log.ts'
+import { getCardSchedule, reviewFlashcard } from './fsrs.ts'
 import {
   addAttempt,
   checkCitations,

@@ -17,7 +17,7 @@ import {
   type PodcastSummaryDto,
 } from '@corvus/shared/podcasts'
 import { z } from 'zod'
-import { scopeSchema } from '../generators/schemas.ts'
+import { scopeSchema } from '../artifacts/schemas.ts'
 import { notebookDir } from '../notebooks/cover.ts'
 
 const execFileAsync = promisify(execFile)

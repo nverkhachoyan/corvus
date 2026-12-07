@@ -15,10 +15,10 @@ import rehypeRemark, { type Options as RehypeRemarkOptions } from 'rehype-remark
 import remarkGfm from 'remark-gfm'
 import remarkStringify from 'remark-stringify'
 import { unified } from 'unified'
-import { addBookChapters } from './books/add.ts'
-import { slugify } from './books/split.ts'
-import { assertNewSourceId, deleteSource, getSource, type OwnedDirs } from './registry.ts'
-import { removeIngestJob, writeTranscriptionFolder } from './sources/index.ts'
+import { addBookChapters } from '../books/add.ts'
+import { slugify } from '../books/split.ts'
+import { assertNewSourceId, deleteSource, getSource, type OwnedDirs } from '../registry.ts'
+import { removeIngestJob, writeTranscriptionFolder } from '../sources/index.ts'
 
 // ---------------------------------------------------------------------------------------------
 // Fetching

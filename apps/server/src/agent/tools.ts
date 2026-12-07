@@ -8,6 +8,10 @@ import {
   STUDY_LOG_KINDS,
 } from '@corvus/shared/study-log'
 import { z } from 'zod'
+import { checkCitations } from '../artifacts/citations.ts'
+import type { ArtifactOrigin } from '../artifacts/index.ts'
+import { saveFlashcardsInput, saveGenerated, saveQuizInput } from '../artifacts/index.ts'
+import { scopeSchema } from '../artifacts/schemas.ts'
 import { createAside } from '../books/asides.ts'
 import { getThread } from '../chat/threads.ts'
 import {
@@ -20,10 +24,6 @@ import {
   waitForReport,
 } from '../explorers.ts'
 import { formatLines } from '../format.ts'
-import { checkCitations } from '../generators/citations.ts'
-import type { ArtifactOrigin } from '../generators/index.ts'
-import { saveFlashcardsInput, saveGenerated, saveQuizInput } from '../generators/index.ts'
-import { scopeSchema } from '../generators/schemas.ts'
 import { search, shortTermsNotice } from '../index/search.ts'
 import { createPodcast, DEFAULT_SPEAKERS } from '../podcasts/store.ts'
 import { getSource, listSources, loadSource } from '../registry.ts'

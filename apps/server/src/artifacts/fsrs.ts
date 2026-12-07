@@ -10,8 +10,8 @@ import type {
   ReviewFlashcardResponse,
 } from '@corvus/shared/artifacts'
 import { type Card, createEmptyCard, fsrs, type Grade, Rating, State } from 'ts-fsrs'
-import { getArtifact } from './generators/artifacts.ts'
-import { flashcardsPayloadSchema } from './generators/schemas.ts'
+import { flashcardsPayloadSchema } from './schemas.ts'
+import { getArtifact } from './store.ts'
 
 const scheduler = fsrs({ enable_fuzz: false, enable_short_term: true })
 

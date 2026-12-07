@@ -3,17 +3,9 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
-import { listBookFlags } from './books/flags.ts'
-import { FAKE_EXTRACTOR } from './ingest.fixtures.ts'
-import {
-  addJobBook,
-  createIngestRunner,
-  createReextractJob,
-  IngestBusyError,
-  ingestJobDto,
-} from './ingest.ts'
-import { getNotebook } from './notebooks/notebooks.ts'
-import { getSource } from './registry.ts'
+import { listBookFlags } from '../books/flags.ts'
+import { getNotebook } from '../notebooks/notebooks.ts'
+import { getSource } from '../registry.ts'
 import {
   createIngestJob,
   jobPageImage,
@@ -21,8 +13,16 @@ import {
   readIngestJob,
   settleIngestJobs,
   updateIngestJob,
-} from './sources/books.ts'
-import { openMemoryDb } from './store/index.ts'
+} from '../sources/books.ts'
+import { openMemoryDb } from '../store/index.ts'
+import { FAKE_EXTRACTOR } from './pdf.fixtures.ts'
+import {
+  addJobBook,
+  createIngestRunner,
+  createReextractJob,
+  IngestBusyError,
+  ingestJobDto,
+} from './pdf.ts'
 
 const dirs: string[] = []
 afterEach(async () => {
