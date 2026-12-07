@@ -1,4 +1,4 @@
-import type { CreateAnnotationRequest, UpdateAnnotationRequest } from '@corvus/shared'
+import type { CreateAnnotationRequest, UpdateAnnotationRequest } from '@corvus/shared/books'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
 import {

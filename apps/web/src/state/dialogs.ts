@@ -1,4 +1,4 @@
-import type { ArtifactKind } from '@corvus/shared'
+import type { ArtifactKind } from '@corvus/shared/artifacts'
 import { create } from 'zustand'
 import type { GenerateTool } from '../features/library/GenerateDialog.tsx'
 import type { PinTarget } from '../features/reader/pin.logic.ts'

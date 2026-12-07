@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
+import type { ProvenanceDto } from '@corvus/shared/artifacts'
 import type {
   ExplorerDto,
   ExplorerPinDto,
   ExplorerReport,
   ExplorerSummaryDto,
-  ProvenanceDto,
-} from '@corvus/shared'
+} from '@corvus/shared/explorers'
 import { isKitSpecifier, KIT_VERSION } from '@corvus/shared/kit'
 import { parseRef } from './sources/index.ts'
 

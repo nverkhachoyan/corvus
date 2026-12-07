@@ -1,4 +1,4 @@
-import type { BookFixDto, BookFlagDto } from '@corvus/shared'
+import type { BookFixDto, BookFlagDto } from '@corvus/shared/books'
 import { markedBlocks } from './book.logic.ts'
 
 /**

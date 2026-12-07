@@ -1,4 +1,4 @@
-import type { ProviderDto } from '@corvus/shared'
+import type { ProviderDto } from '@corvus/shared/providers'
 import { describe, expect, it } from 'vitest'
 import { fallbackNote, shownChoice } from './settings.logic.ts'
 

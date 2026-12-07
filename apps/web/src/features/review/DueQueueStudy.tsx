@@ -1,6 +1,6 @@
 import { useOpenRef } from '../reader/useOpenRef.ts'
 import './study-screens.css'
-import type { FsrsRating } from '@corvus/shared'
+import type { FsrsRating } from '@corvus/shared/artifacts'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useDueQueue, useReviewFlashcard } from '../../api/artifacts.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'

@@ -1,4 +1,4 @@
-import type { FsrsRating } from '@corvus/shared'
+import type { FsrsRating } from '@corvus/shared/artifacts'
 import type { RefObject } from 'react'
 import { Markdown } from '../../ui/Markdown.tsx'
 import {

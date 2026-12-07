@@ -1,4 +1,4 @@
-import type { PodcastSummaryDto } from '@corvus/shared'
+import type { PodcastSummaryDto } from '@corvus/shared/podcasts'
 import { describe, expect, it } from 'vitest'
 import {
   describePodcastRow,

@@ -1,4 +1,4 @@
-import type { ListDto } from '@corvus/shared'
+import type { ListDto } from '@corvus/shared/sources'
 import { FileCode2, FileText, Folder, Search } from 'lucide-react'
 import { useMemo } from 'react'
 import { languageFromPath } from '../../lib/highlight.ts'

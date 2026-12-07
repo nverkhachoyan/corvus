@@ -1,5 +1,7 @@
 import './composer-plus-menu.css'
-import type { NotebookFileDto, SourceDto, TagCountDto } from '@corvus/shared'
+import type { TagCountDto } from '@corvus/shared/books'
+import type { NotebookFileDto } from '@corvus/shared/notebooks'
+import type { SourceDto } from '@corvus/shared/sources'
 import { BookOpen, FilePlus2, FileText, Folder, Hash, Plus, Slash, Wrench } from 'lucide-react'
 import { Fragment, type KeyboardEvent, useEffect, useState } from 'react'
 import {

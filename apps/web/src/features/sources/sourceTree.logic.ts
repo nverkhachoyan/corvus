@@ -1,4 +1,4 @@
-import type { SourceDto } from '@corvus/shared'
+import type { SourceDto } from '@corvus/shared/sources'
 import { formatBytes } from './uploadSources.logic.ts'
 
 /** One letter per uncommitted file, as editors show them. */

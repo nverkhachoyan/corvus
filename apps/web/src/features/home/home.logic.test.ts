@@ -1,4 +1,4 @@
-import type { NotebookDto } from '@corvus/shared'
+import type { NotebookDto } from '@corvus/shared/notebooks'
 import { describe, expect, it } from 'vitest'
 import { notebookActivity, notebookContents } from './home.logic.ts'
 

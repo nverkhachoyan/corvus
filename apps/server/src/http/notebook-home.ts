@@ -3,7 +3,7 @@
  * with suggested prompts.
  */
 import type { DatabaseSync } from 'node:sqlite'
-import { MAX_COVER_BYTES, type NotebookDto } from '@corvus/shared'
+import { MAX_COVER_BYTES, type NotebookDto } from '@corvus/shared/notebooks'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { readCover, removeCover, setCover } from '../notebook-cover.ts'

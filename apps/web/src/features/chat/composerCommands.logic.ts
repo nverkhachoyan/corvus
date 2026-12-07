@@ -1,4 +1,6 @@
-import type { NotebookFileDto, SourceDto, TagCountDto } from '@corvus/shared'
+import type { TagCountDto } from '@corvus/shared/books'
+import type { NotebookFileDto } from '@corvus/shared/notebooks'
+import type { SourceDto } from '@corvus/shared/sources'
 import type { ChatContext } from '../../state/draft.ts'
 
 export type ComposerTriggerKind = 'slash' | 'mention' | 'tag'

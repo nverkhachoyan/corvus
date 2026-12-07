@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ExplorerDto } from '@corvus/shared'
+import type { ExplorerDto } from '@corvus/shared/explorers'
 import { KIT_VERSION } from '@corvus/shared/kit'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'

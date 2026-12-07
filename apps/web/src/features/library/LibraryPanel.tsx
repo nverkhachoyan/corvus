@@ -1,9 +1,6 @@
-import type {
-  ArtifactKind,
-  ArtifactSummaryDto,
-  ExplorerSummaryDto,
-  PodcastSummaryDto,
-} from '@corvus/shared'
+import type { ArtifactKind, ArtifactSummaryDto } from '@corvus/shared/artifacts'
+import type { ExplorerSummaryDto } from '@corvus/shared/explorers'
+import type { PodcastSummaryDto } from '@corvus/shared/podcasts'
 import {
   CalendarClock,
   Headphones,

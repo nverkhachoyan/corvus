@@ -1,4 +1,4 @@
-import type { ChatEvent } from '@corvus/shared'
+import type { ChatEvent } from '@corvus/shared/chat'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { queryErrorMessage } from '../../api/status.ts'

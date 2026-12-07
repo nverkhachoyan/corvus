@@ -1,4 +1,4 @@
-import type { ThreadDto } from '@corvus/shared'
+import type { ThreadDto } from '@corvus/shared/chat'
 import { useDeleteThread, useRenameThread } from '../../api/threads.ts'
 import { confirm } from '../../state/confirm.ts'
 import { getRoute, navigate } from '../../state/route.ts'

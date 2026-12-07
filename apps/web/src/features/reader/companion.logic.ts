@@ -1,4 +1,5 @@
-import type { BookDto, ReadingContext, ReadingProgressDto } from '@corvus/shared'
+import type { BookDto, ReadingProgressDto } from '@corvus/shared/books'
+import type { ReadingContext } from '@corvus/shared/chat'
 import type { BookAt } from '../../state/route.ts'
 import { sectionSlug } from './book.logic.ts'
 

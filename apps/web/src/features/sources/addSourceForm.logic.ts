@@ -1,4 +1,4 @@
-import type { Role } from '@corvus/shared'
+import type { Role } from '@corvus/shared/common'
 
 export type RoleGlob = { glob: string; role: Role }
 

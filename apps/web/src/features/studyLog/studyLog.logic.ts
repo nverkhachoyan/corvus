@@ -1,12 +1,12 @@
+import type { ChatEvent } from '@corvus/shared/chat'
 import {
-  type ChatEvent,
   EXERCISE_STATUSES,
   MISCONCEPTION_STATUSES,
   STUDY_LOG_KINDS,
   type StudyLogEntryDto,
   type StudyLogKind,
   type StudyLogStatus,
-} from '@corvus/shared'
+} from '@corvus/shared/study-log'
 
 export const MAX_TITLE = 120
 export const MAX_BODY = 800

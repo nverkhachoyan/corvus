@@ -1,6 +1,6 @@
 import { useOpenRef } from '../reader/useOpenRef.ts'
 import './chat.css'
-import type { ReadingContext, ReviewContext } from '@corvus/shared'
+import type { ReadingContext, ReviewContext } from '@corvus/shared/chat'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStickToBottomContext } from 'use-stick-to-bottom'
 import {

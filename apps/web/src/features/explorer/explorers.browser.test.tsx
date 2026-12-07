@@ -1,4 +1,4 @@
-import type { ExplorerDto } from '@corvus/shared'
+import type { ExplorerDto } from '@corvus/shared/explorers'
 import { sleep, waitFor } from '@corvus/testing/web'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'

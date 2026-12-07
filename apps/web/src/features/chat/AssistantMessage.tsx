@@ -1,4 +1,5 @@
-import type { ChatEvent, MessageDto, ProviderDto } from '@corvus/shared'
+import type { ChatEvent, MessageDto } from '@corvus/shared/chat'
+import type { ProviderDto } from '@corvus/shared/providers'
 import { RotateCw } from 'lucide-react'
 import { Message, MessageContent } from '@/components/ai-elements/message'
 import { Shimmer } from '@/components/ai-elements/shimmer'

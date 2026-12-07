@@ -3,7 +3,7 @@
  * agent CLI that reaches Corvus tools over MCP; API providers (later) run the tool loop in-process.
  */
 
-import type { ChatEvent } from '@corvus/shared'
+import type { ChatEvent } from '@corvus/shared/chat'
 
 export type { ChatEvent }
 

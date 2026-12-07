@@ -1,0 +1,130 @@
+export type ArtifactKind = 'quiz' | 'flashcards'
+
+export type ArtifactScope = {
+  refs?: string[]
+  changesSince?: string
+  query?: string
+}
+
+export type QuizQuestion = {
+  prompt: string
+  choices: string[]
+  /** 0-based index into `choices`. */
+  answer: number
+  explanation: string
+  citations: string[]
+  studyLogIds?: string[]
+}
+
+export type Flashcard = {
+  front: string
+  back: string
+  citations: string[]
+  studyLogIds?: string[]
+}
+
+export type QuizPayload = { questions: QuizQuestion[] }
+export type FlashcardsPayload = { cards: Flashcard[] }
+
+export type ProvenanceDto = {
+  sourceId: string
+  path: string
+  version: string
+  currentVersion?: string | null
+  stale?: boolean
+  missing?: boolean
+}
+
+export type AttemptDto = {
+  id: number
+  /** Choice index for quizzes, or 1 (known) / 0 (again) for flashcards; null when skipped. */
+  answers: (number | null)[]
+  score: number
+  createdAt: string
+  revision?: number
+}
+
+export type ArtifactSummaryDto = {
+  id: string
+  kind: ArtifactKind
+  title: string
+  scope: ArtifactScope
+  itemCount: number
+  model: string
+  notebookId: string
+  threadId: string | null
+  createdAt: string
+  updatedAt?: string | null
+  revision?: number
+  files: number
+  staleFiles?: number
+  attemptCount: number
+  lastScore: number | null
+  dueCount?: number
+  nextDueAt?: string | null
+}
+
+export type ArtifactContent =
+  | { kind: 'quiz'; payload: QuizPayload }
+  | { kind: 'flashcards'; payload: FlashcardsPayload }
+
+export type ArtifactDto = Omit<ArtifactSummaryDto, 'kind'> &
+  ArtifactContent & {
+    provenance: ProvenanceDto[]
+    attempts: AttemptDto[]
+  }
+
+export type SubmitAttemptRequest = { answers: (number | null)[] }
+
+export const FSRS_RATINGS = ['again', 'hard', 'good', 'easy'] as const
+export type FsrsRating = (typeof FSRS_RATINGS)[number]
+
+export type FsrsCardState = 'new' | 'learning' | 'review' | 'relearning'
+
+export type FlashcardScheduleDto = {
+  artifactId: string
+  cardIndex: number
+  state: FsrsCardState
+  dueAt: string
+  stability: number
+  difficulty: number
+  scheduledDays: number
+  learningSteps: number
+  reps: number
+  lapses: number
+  lastReviewAt: string | null
+  isDue: boolean
+}
+
+export type FlashcardRatingPreviewDto = {
+  dueAt: string
+  intervalMs: number
+}
+
+export type FlashcardRatingPreviewsDto = Record<FsrsRating, FlashcardRatingPreviewDto>
+
+export type DueFlashcardDto = {
+  artifactId: string
+  deckTitle: string
+  cardIndex: number
+  card: Flashcard
+  schedule: FlashcardScheduleDto
+  previews: FlashcardRatingPreviewsDto
+}
+
+export type DueQueueDto = {
+  dueCount: number
+  newCount: number
+  learningCount: number
+  reviewCount: number
+  totalCards: number
+  nextDueAt: string | null
+  items: DueFlashcardDto[]
+}
+
+export type ReviewFlashcardRequest = { rating: FsrsRating }
+
+export type ReviewFlashcardResponse = {
+  schedule: FlashcardScheduleDto
+  previews: FlashcardRatingPreviewsDto
+}

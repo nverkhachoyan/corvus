@@ -1,4 +1,5 @@
-import type { ChatEvent, SourceEditDto } from '@corvus/shared'
+import type { ChatEvent } from '@corvus/shared/chat'
+import type { SourceEditDto } from '@corvus/shared/sources'
 import { describe, expect, it } from 'vitest'
 import { editsByFile, groupVerb, idsToUndo, reportedEdits } from './sourceEdits.logic.ts'
 

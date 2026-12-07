@@ -2,8 +2,9 @@
  * Prompts for the two script passes: a grounded draft written with the read-only tools, then a
  * tool-free rewrite that turns the draft into something two people would actually say.
  */
-import type { ArtifactScope, PodcastLength, PodcastOptions, PodcastScript } from '@corvus/shared'
+import type { ArtifactScope } from '@corvus/shared/artifacts'
 import { PODCAST_CUES } from '@corvus/shared/podcast-markup'
+import type { PodcastLength, PodcastOptions, PodcastScript } from '@corvus/shared/podcasts'
 
 /** Gemini 3.8 TTS speaks this dialogue at about 175 words a minute, pauses included. */
 const LENGTH_GUIDANCE: Record<PodcastLength, string> = {

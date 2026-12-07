@@ -8,7 +8,7 @@ import type {
   ArtifactSummaryDto,
   AttemptDto,
   ProvenanceDto,
-} from '@corvus/shared'
+} from '@corvus/shared/artifacts'
 import { z } from 'zod'
 import { remapDeckSchedule } from '../flashcard-fsrs.ts'
 import { flashcardsPayloadSchema, quizPayloadSchema, scopeSchema } from './schemas.ts'

@@ -1,30 +1,18 @@
 /**
- * The explorer kit: the libraries a built explorer may import, served by Corvus under
- * `/kit/<version>/`. Plain data, read by the kit build (which checks the installed versions and
- * writes `manifest.json` with hashes), by the web app's import map, and by the server's
- * render_explorer description, so what the agent is told is what's served.
- *
- * A change to what's served goes to a new version; stored explorers keep loading theirs.
- */
-
-/**
- * v2: canvases let vertical swipes scroll the chat unless they have class "drag".
- * v3: a span or div in a label spans its cross axis, so a column label's name/value row spreads.
+ * v2: canvases let vertical swipes scroll chat unless they have class "drag".
+ * v3: a span/div in a label spans its cross axis so name/value rows spread.
  */
 export const KIT_VERSION = 'v3'
 
-/** Every kit version still served. A stored explorer loads the one it was written against. */
+/** Served kit versions; stored explorers keep loading the version they were written against. */
 export const KIT_VERSIONS: readonly string[] = ['v1', 'v2', 'v3']
 
 export type KitModule = {
-  /** The import specifier; one ending in `/` maps a folder. */
+  /** Import specifier; a trailing `/` maps a directory prefix. */
   specifier: string
-  /** The file or folder under `/kit/<version>/`. */
   file: string
-  /** The npm package it's built from, and the exact version installed. */
   package: string
   version: string
-  /** How to import and use it, for the agent. */
   use: string
 }
 
@@ -66,18 +54,13 @@ export const KIT_MODULES: readonly KitModule[] = [
   },
 ]
 
-/**
- * The tallest a built explorer's frame gets. Below it the frame is exactly as tall as its
- * content; past it the rest is cut off and reported as an error. Told to the agent.
- */
+/** Maximum explorer frame height in pixels before overflow is cut off and reported as an error. */
 export const MAX_FRAME_HEIGHT = 2000
 
-/** The kit's base URL on Corvus's origin, e.g. `https://host/kit/v1/`. */
 export function kitBase(origin: string, version: string = KIT_VERSION): string {
   return `${origin}/kit/${version}/`
 }
 
-/** The import map an explorer runs with. */
 export function kitImportMap(
   origin: string,
   version: string = KIT_VERSION,
@@ -88,15 +71,12 @@ export function kitImportMap(
   return { imports }
 }
 
-/** The stylesheets every explorer gets, relative to the kit base. */
 export const KIT_STYLESHEETS: readonly string[] = ['corvus.css', 'katex/katex.min.css']
 
-/** One line per module, for the agent. */
 export function kitModuleLines(): string[] {
   return KIT_MODULES.map((m) => `- ${m.specifier} (${m.version}): ${m.use}`)
 }
 
-/** Whether a module specifier resolves through the kit's import map. */
 export function isKitSpecifier(specifier: string): boolean {
   return KIT_MODULES.some((m) =>
     m.specifier.endsWith('/') ? specifier.startsWith(m.specifier) : specifier === m.specifier,

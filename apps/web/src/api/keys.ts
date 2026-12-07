@@ -1,4 +1,4 @@
-import type { StudyLogQuery } from '@corvus/shared'
+import type { StudyLogQuery } from '@corvus/shared/study-log'
 
 // Notebook-wide lists carry the notebook id; items fetched by their global id don't.
 // The prefix keys (`statuses`, `threadLists`, `artifactLists`) match every notebook's entry.

@@ -1,5 +1,5 @@
 import './home.css'
-import type { NotebookDto } from '@corvus/shared'
+import type { NotebookDto } from '@corvus/shared/notebooks'
 import { Link } from '@tanstack/react-router'
 import { Bird, Plus, Settings } from 'lucide-react'
 import { type FormEvent, useState } from 'react'

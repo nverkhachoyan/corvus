@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import { MAX_COVER_BYTES } from '@corvus/shared'
+import { MAX_COVER_BYTES } from '@corvus/shared/notebooks'
 
 export type CoverType = { ext: 'png' | 'jpg' | 'webp'; mediaType: string }
 

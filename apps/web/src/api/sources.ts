@@ -3,7 +3,7 @@ import type {
   UpdateSourceRequest,
   UploadSourceRequest,
   WebsiteSourceRequest,
-} from '@corvus/shared'
+} from '@corvus/shared/sources'
 import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
 import {

@@ -7,7 +7,7 @@ import {
   STUDY_LOG_KINDS,
   type StudyLogKind,
   type StudyLogStatus,
-} from '@corvus/shared'
+} from '@corvus/shared/study-log'
 import { parse } from 'yaml'
 import { z } from 'zod'
 import { createThread, deleteThread } from '../chat/threads.ts'

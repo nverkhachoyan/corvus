@@ -1,4 +1,4 @@
-import type { TurnStreamEvent } from '@corvus/shared'
+import type { TurnStreamEvent } from '@corvus/shared/chat'
 import { describe, expect, it } from 'vitest'
 import { bufferEvent } from './turns.ts'
 

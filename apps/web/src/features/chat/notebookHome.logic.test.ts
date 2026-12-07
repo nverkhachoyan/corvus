@@ -1,4 +1,4 @@
-import type { PickUpRowDto } from '@corvus/shared'
+import type { PickUpRowDto } from '@corvus/shared/notebooks'
 import { describe, expect, it } from 'vitest'
 import { homeMeta, homePrompts, overviewSegments, rowRoute } from './notebookHome.logic.ts'
 

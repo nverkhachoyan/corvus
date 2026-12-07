@@ -1,6 +1,7 @@
 import './composer.css'
-import type { ProviderDto, SourceDto } from '@corvus/shared'
 import { type ModelChoice, shortModelName } from '@corvus/shared/models'
+import type { ProviderDto } from '@corvus/shared/providers'
+import type { SourceDto } from '@corvus/shared/sources'
 import {
   BookOpen,
   ChevronDown,

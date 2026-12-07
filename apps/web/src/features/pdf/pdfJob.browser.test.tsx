@@ -1,4 +1,4 @@
-import type { BookDto } from '@corvus/shared'
+import type { BookDto } from '@corvus/shared/books'
 import type { IngestExtractRequest } from '@corvus/shared/ingest'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'

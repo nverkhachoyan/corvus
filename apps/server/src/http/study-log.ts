@@ -5,7 +5,7 @@ import {
   STUDY_LOG_KINDS,
   type StudyLogEntryDto,
   type UndoStudyLogResponse,
-} from '@corvus/shared'
+} from '@corvus/shared/study-log'
 import { type Context, Hono } from 'hono'
 import { z } from 'zod'
 import { createToolContext } from '../agent/tools.ts'

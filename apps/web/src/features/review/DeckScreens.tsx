@@ -1,4 +1,4 @@
-import type { Flashcard } from '@corvus/shared'
+import type { Flashcard } from '@corvus/shared/artifacts'
 import { Check, RotateCcw } from 'lucide-react'
 import type { RefObject } from 'react'
 import { againCards, type CardRating, type DeckRun, splitLead } from '../../lib/study.ts'

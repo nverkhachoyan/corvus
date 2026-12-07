@@ -1,4 +1,5 @@
-import type { ChatEvent, StudyLogEntryDto } from '@corvus/shared'
+import type { ChatEvent } from '@corvus/shared/chat'
+import type { StudyLogEntryDto } from '@corvus/shared/study-log'
 import { describe, expect, it } from 'vitest'
 import {
   draftErrors,

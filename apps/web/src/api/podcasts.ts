@@ -1,4 +1,4 @@
-import type { CreatePodcastRequest, PodcastDto, RetryPodcastRequest } from '@corvus/shared'
+import type { CreatePodcastRequest, PodcastDto, RetryPodcastRequest } from '@corvus/shared/podcasts'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isPodcastRunning } from '../features/podcasts/podcast.logic.ts'
 import { useNotebookId } from '../state/route.ts'

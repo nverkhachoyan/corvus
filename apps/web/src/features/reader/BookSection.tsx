@@ -4,7 +4,7 @@ import type {
   BookDto,
   BookFixDto,
   BookFlagDto,
-} from '@corvus/shared'
+} from '@corvus/shared/books'
 import { ArrowLeft, ArrowRight, Layers, ListChecks, MessageSquare } from 'lucide-react'
 import {
   createElement,

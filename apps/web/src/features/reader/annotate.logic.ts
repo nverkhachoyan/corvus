@@ -1,4 +1,4 @@
-import type { AnnotationDto } from '@corvus/shared'
+import type { AnnotationDto } from '@corvus/shared/books'
 import type { ChatContext } from '../../state/draft.ts'
 
 /** The tags one tap puts on a paragraph. */

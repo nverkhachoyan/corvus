@@ -2,25 +2,19 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
 import { join } from 'node:path'
+import type { ArtifactDto, ArtifactSummaryDto, AttemptDto } from '@corvus/shared/artifacts'
+import type { BookDto, BookFlagDto } from '@corvus/shared/books'
+import type { ThreadDetailDto, ThreadDto, TurnStreamEvent } from '@corvus/shared/chat'
+import type { ApiError } from '@corvus/shared/common'
+import type { NotebookDto, StatusDto } from '@corvus/shared/notebooks'
+import type { ProviderDto } from '@corvus/shared/providers'
 import type {
-  ApiError,
-  ArtifactDto,
-  ArtifactSummaryDto,
-  AttemptDto,
-  BookDto,
-  BookFlagDto,
   FileDto,
   IndexResultDto,
   ListDto,
-  NotebookDto,
-  ProviderDto,
   SearchHitDto,
   SourceDto,
-  StatusDto,
-  ThreadDetailDto,
-  ThreadDto,
-  TurnStreamEvent,
-} from '@corvus/shared'
+} from '@corvus/shared/sources'
 import { commitAll, git, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { saveEdits } from '../book-flags.ts'

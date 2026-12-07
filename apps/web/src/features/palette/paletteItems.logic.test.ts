@@ -1,4 +1,6 @@
-import type { ArtifactSummaryDto, SearchHitDto, SourceDto, ThreadDto } from '@corvus/shared'
+import type { ArtifactSummaryDto } from '@corvus/shared/artifacts'
+import type { ThreadDto } from '@corvus/shared/chat'
+import type { SearchHitDto, SourceDto } from '@corvus/shared/sources'
 import { describe, expect, it } from 'vitest'
 import {
   buildPaletteItems,

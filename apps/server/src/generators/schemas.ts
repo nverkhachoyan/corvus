@@ -4,7 +4,7 @@ import type {
   FlashcardsPayload,
   QuizPayload,
   QuizQuestion,
-} from '@corvus/shared'
+} from '@corvus/shared/artifacts'
 import { z } from 'zod'
 
 export const MAX_QUESTIONS = 20

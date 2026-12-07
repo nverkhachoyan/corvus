@@ -4,7 +4,7 @@ import type {
   ArtifactSummaryDto,
   DueQueueDto,
   ReviewFlashcardResponse,
-} from '@corvus/shared'
+} from '@corvus/shared/artifacts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { saveArtifact } from '../generators/artifacts.ts'
 import { openMemoryDb } from '../store/index.ts'

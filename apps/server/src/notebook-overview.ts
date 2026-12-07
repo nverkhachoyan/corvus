@@ -8,7 +8,8 @@
  * commit never rewrites it.
  */
 import type { DatabaseSync } from 'node:sqlite'
-import type { NotebookOverviewDto, ProviderDto } from '@corvus/shared'
+import type { NotebookOverviewDto } from '@corvus/shared/notebooks'
+import type { ProviderDto } from '@corvus/shared/providers'
 import { BOOK_META_FILE, readBook } from './books.ts'
 import type { ChatProvider } from './providers/types.ts'
 import { listSources, loadSource } from './registry.ts'

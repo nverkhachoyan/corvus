@@ -1,5 +1,5 @@
-import type { PodcastStatus, PodcastSummaryDto, PodcastVoice } from '@corvus/shared'
 import { PODCAST_CUES, parseTurnText } from '@corvus/shared/podcast-markup'
+import type { PodcastStatus, PodcastSummaryDto, PodcastVoice } from '@corvus/shared/podcasts'
 import { formatShortAge } from '../../lib/time.ts'
 
 export type VoicePreset = {

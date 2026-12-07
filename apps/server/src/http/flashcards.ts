@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { FSRS_RATINGS } from '@corvus/shared'
+import { FSRS_RATINGS } from '@corvus/shared/artifacts'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { getNotebookDueQueue, reviewFlashcard } from '../flashcard-fsrs.ts'

@@ -1,5 +1,5 @@
 import './flags.css'
-import type { BookFixDto, BookFlagDto } from '@corvus/shared'
+import type { BookFixDto, BookFlagDto } from '@corvus/shared/books'
 import { Flag, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { Button } from '@/components/ui/button'

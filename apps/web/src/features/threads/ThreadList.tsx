@@ -1,5 +1,5 @@
 import './threads.css'
-import type { ThreadDto } from '@corvus/shared'
+import type { ThreadDto } from '@corvus/shared/chat'
 import { Pencil, Search, Trash2, X } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { type DayGroup, dayGroup, formatRelativeTime, formatShortAge } from '../../lib/time.ts'

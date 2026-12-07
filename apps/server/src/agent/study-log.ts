@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { StudyLogEntryDto } from '@corvus/shared'
+import type { StudyLogEntryDto } from '@corvus/shared/study-log'
 import type { StudyLogChange } from '../study-log.ts'
 import { listStudyLog, studyLogCounts } from '../study-log.ts'
 

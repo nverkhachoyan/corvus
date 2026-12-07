@@ -1,10 +1,8 @@
-import type { NotebookDto, ProviderDto, SettingsDto, StatusDto, ThreadDto } from '@corvus/shared'
-import {
-  choiceLabel,
-  clampChoice,
-  type ModelChoice,
-  resolveModelChoice,
-} from '@corvus/shared/models'
+import type { ThreadDto } from '@corvus/shared/chat'
+import type { ModelChoice } from '@corvus/shared/models'
+import type { NotebookDto, StatusDto } from '@corvus/shared/notebooks'
+import type { ProviderDto } from '@corvus/shared/providers'
+import type { SettingsDto } from '@corvus/shared/settings'
 import { describe, expect, it } from 'vitest'
 import { createApp } from './http/app.ts'
 import { createNotebook } from './notebooks.ts'
@@ -38,68 +36,9 @@ const gemini: ProviderDto = {
     { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
   ],
 }
-const grokMissing: ProviderDto = {
-  id: 'grok',
-  label: 'Grok CLI',
-  available: false,
-  detail: 'not installed',
-  models: [],
-}
-
 function choice(provider: string, model = 'default', effort = 'default'): ModelChoice {
   return { provider, model, effort, fastMode: false }
 }
-
-describe('resolveModelChoice', () => {
-  const providers = [grokMissing, claude, gemini]
-
-  it('takes the first level that is set and installed', () => {
-    const resolved = resolveModelChoice(
-      [
-        { level: 'chat', choice: choice('gemini', 'gemini-2.5-pro') },
-        { level: 'global', choice: choice('claude-code') },
-      ],
-      providers,
-    )
-    expect(resolved).toEqual({
-      choice: choice('gemini', 'gemini-2.5-pro'),
-      level: 'chat',
-      skipped: [],
-    })
-  })
-
-  it('passes over a provider that is not installed and says so', () => {
-    const resolved = resolveModelChoice(
-      [null, { level: 'global', choice: choice('grok', 'grok-4.7') }],
-      providers,
-    )
-    expect(resolved?.level).toBe('first')
-    expect(resolved?.choice).toEqual(choice('claude-code'))
-    expect(resolved?.skipped).toEqual([{ level: 'global', choice: choice('grok', 'grok-4.7') }])
-  })
-
-  it('is null with nothing installed', () => {
-    expect(resolveModelChoice([], [grokMissing])).toBeNull()
-  })
-
-  it('clamps a model, effort or fast mode the provider no longer offers', () => {
-    expect(
-      clampChoice({ ...choice('claude-code', 'gone', 'max'), fastMode: true }, claude),
-    ).toEqual({ ...choice('claude-code'), fastMode: true })
-    expect(
-      clampChoice({ ...choice('claude-code', 'sonnet', 'high'), fastMode: true }, claude),
-    ).toEqual(choice('claude-code', 'sonnet'))
-    expect(clampChoice(choice('claude-code', 'default', 'high'), claude).effort).toBe('high')
-  })
-
-  it('labels a choice by provider and short model name', () => {
-    expect(choiceLabel(choice('claude-code'), providers)).toBe('Claude Code · Opus 5.5')
-    expect(choiceLabel(choice('gemini'), providers)).toBe('Antigravity')
-    expect(choiceLabel(choice('gemini', 'gemini-2.5-pro'), providers)).toBe(
-      'Antigravity · Gemini 2.5 Pro',
-    )
-  })
-})
 
 describe('stored defaults', () => {
   it('keeps a global default and a notebook override, and resolves notebook → global', () => {
@@ -192,7 +131,7 @@ describe('settings over HTTP', () => {
     db.close()
   })
 
-  it('turns Show thinking off and on without touching the default model (M25)', async () => {
+  it('turns Show thinking off and on without touching the default model', async () => {
     const { db, app } = setup()
     const put = (body: unknown) =>
       app.request('/api/settings', {

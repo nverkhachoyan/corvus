@@ -1,4 +1,4 @@
-import type { ReviewContext } from '@corvus/shared'
+import type { ReviewContext } from '@corvus/shared/chat'
 import type { DeckRun, QuizRun } from '../../lib/study.ts'
 
 /**

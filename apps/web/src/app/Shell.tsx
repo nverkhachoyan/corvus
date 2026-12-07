@@ -1,5 +1,7 @@
 import './shell.css'
-import type { ArtifactSummaryDto, ExplorerSummaryDto, PodcastSummaryDto } from '@corvus/shared'
+import type { ArtifactSummaryDto } from '@corvus/shared/artifacts'
+import type { ExplorerSummaryDto } from '@corvus/shared/explorers'
+import type { PodcastSummaryDto } from '@corvus/shared/podcasts'
 import { Outlet } from '@tanstack/react-router'
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import { useArtifacts, useDeleteArtifact } from '../api/artifacts.ts'

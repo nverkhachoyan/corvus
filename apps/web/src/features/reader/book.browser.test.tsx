@@ -1,4 +1,4 @@
-import type { AsideDto, BookDto, BookFlagDto } from '@corvus/shared'
+import type { AsideDto, BookDto, BookFlagDto } from '@corvus/shared/books'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'

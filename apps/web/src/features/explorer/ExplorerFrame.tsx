@@ -1,5 +1,6 @@
 import './explorer.css'
-import type { ChatEvent, ExplorerError, ExplorerReport } from '@corvus/shared'
+import type { ChatEvent } from '@corvus/shared/chat'
+import type { ExplorerError, ExplorerReport } from '@corvus/shared/explorers'
 import { Pin } from 'lucide-react'
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 import {

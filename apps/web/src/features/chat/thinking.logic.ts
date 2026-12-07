@@ -1,4 +1,4 @@
-import type { ChatEvent } from '@corvus/shared'
+import type { ChatEvent } from '@corvus/shared/chat'
 
 /** One stretch of the model's reasoning: deltas with no text or tool call between them. */
 export type ThinkingSegment = {

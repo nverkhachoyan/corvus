@@ -11,7 +11,7 @@ import {
   type StudyLogSnapshot,
   type StudyLogStatus,
   type UndoStudyLogResponse,
-} from '@corvus/shared'
+} from '@corvus/shared/study-log'
 import { z } from 'zod'
 import { checkCitations } from './generators/citations.ts'
 import { getSource } from './registry.ts'

@@ -1,4 +1,4 @@
-import type { NotebookDto } from '@corvus/shared'
+import type { NotebookDto } from '@corvus/shared/notebooks'
 import { formatRelativeTime } from '../../lib/time.ts'
 
 function count(n: number, one: string, many: string): string {

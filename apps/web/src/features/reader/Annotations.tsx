@@ -1,5 +1,5 @@
 import './annotation.css'
-import type { AnnotationDto } from '@corvus/shared'
+import type { AnnotationDto } from '@corvus/shared/books'
 import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'

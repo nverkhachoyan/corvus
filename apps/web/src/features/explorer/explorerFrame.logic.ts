@@ -1,4 +1,5 @@
-import type { ChatEvent, ExplorerError, ExplorerReport } from '@corvus/shared'
+import type { ChatEvent } from '@corvus/shared/chat'
+import type { ExplorerError, ExplorerReport } from '@corvus/shared/explorers'
 import {
   KIT_STYLESHEETS,
   KIT_VERSION,

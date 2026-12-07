@@ -1,4 +1,4 @@
-import type { FileDto } from '@corvus/shared'
+import type { FileDto } from '@corvus/shared/sources'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import { refBase } from '../lib/refs.ts'

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { NotebookDto, NotebookHomeDto, NotebookOverviewDto } from '@corvus/shared'
+import type { NotebookDto, NotebookHomeDto, NotebookOverviewDto } from '@corvus/shared/notebooks'
 import { commitAll, git, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { saveProgress } from '../annotations.ts'

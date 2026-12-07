@@ -4,13 +4,27 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
+    "test": "vitest run",
     "typecheck": "tsc -p . --noEmit"
   },
   "exports": {
-    ".": "./src/index.ts",
-    "./kit": "./src/kit.ts",
+    "./artifacts": "./src/artifacts.ts",
+    "./books": "./src/books.ts",
+    "./chat": "./src/chat.ts",
+    "./common": "./src/common.ts",
+    "./explorers": "./src/explorers.ts",
     "./ingest": "./src/ingest.ts",
+    "./kit": "./src/kit.ts",
     "./models": "./src/models.ts",
-    "./podcast-markup": "./src/podcast-markup.ts"
+    "./notebooks": "./src/notebooks.ts",
+    "./podcast-markup": "./src/podcast-markup.ts",
+    "./podcasts": "./src/podcasts.ts",
+    "./providers": "./src/providers.ts",
+    "./settings": "./src/settings.ts",
+    "./sources": "./src/sources.ts",
+    "./study-log": "./src/study-log.ts"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2"
   }
 }

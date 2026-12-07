@@ -1,6 +1,6 @@
 import { useOpenRef } from '../reader/useOpenRef.ts'
 import './study-screens.css'
-import type { ArtifactDto } from '@corvus/shared'
+import type { ArtifactDto } from '@corvus/shared/artifacts'
 import { useCallback, useMemo } from 'react'
 import { useArtifact, useDeleteArtifact } from '../../api/artifacts.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'

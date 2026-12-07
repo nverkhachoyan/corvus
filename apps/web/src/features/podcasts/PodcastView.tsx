@@ -1,5 +1,5 @@
 import './podcast.css'
-import type { PodcastDto } from '@corvus/shared'
+import type { PodcastDto } from '@corvus/shared/podcasts'
 import {
   ArrowLeft,
   ChevronDown,

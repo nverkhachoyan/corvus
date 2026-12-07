@@ -1,4 +1,4 @@
-import type { QuizQuestion } from '@corvus/shared'
+import type { QuizQuestion } from '@corvus/shared/artifacts'
 import { readStored, writeStored } from './storage.ts'
 
 /** Returns a Fisher-Yates shuffled permutation of `0..length-1`. */

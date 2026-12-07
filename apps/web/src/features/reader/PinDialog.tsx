@@ -1,7 +1,7 @@
 import '../library/generate-dialog.css'
 import './pin-dialog.css'
 import { Radio } from '@base-ui/react/radio'
-import type { CreateAsideResponse } from '@corvus/shared'
+import type { CreateAsideResponse } from '@corvus/shared/books'
 import { Check, X } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Button } from '@/components/ui/button'

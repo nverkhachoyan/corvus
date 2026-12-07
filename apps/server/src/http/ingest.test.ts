@@ -1,6 +1,6 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { BookDto } from '@corvus/shared'
+import type { BookDto } from '@corvus/shared/books'
 import type { IngestAddResult, IngestJobDto } from '@corvus/shared/ingest'
 import { tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'

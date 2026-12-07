@@ -1,5 +1,5 @@
 import './study-log.css'
-import type { StudyLogEntryDto, StudyLogKind, StudyLogStatus } from '@corvus/shared'
+import type { StudyLogEntryDto, StudyLogKind, StudyLogStatus } from '@corvus/shared/study-log'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'

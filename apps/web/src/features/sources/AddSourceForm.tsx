@@ -1,5 +1,5 @@
 import './add-source-form.css'
-import type { AddSourceRequest } from '@corvus/shared'
+import type { AddSourceRequest } from '@corvus/shared/sources'
 import { ChevronRight } from 'lucide-react'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'

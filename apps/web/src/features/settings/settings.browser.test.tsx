@@ -1,4 +1,4 @@
-import type { ProviderDto } from '@corvus/shared'
+import type { ProviderDto } from '@corvus/shared/providers'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'

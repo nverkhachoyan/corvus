@@ -1,13 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { ExplorerReport } from '@corvus/shared/explorers'
+import { kitModuleLines, MAX_FRAME_HEIGHT } from '@corvus/shared/kit'
+import { PODCAST_LENGTHS, PODCAST_VOICES } from '@corvus/shared/podcasts'
 import {
   EXERCISE_STATUSES,
-  type ExplorerReport,
   MISCONCEPTION_STATUSES,
-  PODCAST_LENGTHS,
-  PODCAST_VOICES,
   STUDY_LOG_KINDS,
-} from '@corvus/shared'
-import { kitModuleLines, MAX_FRAME_HEIGHT } from '@corvus/shared/kit'
+} from '@corvus/shared/study-log'
 import { z } from 'zod'
 import { createAside } from '../asides.ts'
 import { getThread } from '../chat/threads.ts'

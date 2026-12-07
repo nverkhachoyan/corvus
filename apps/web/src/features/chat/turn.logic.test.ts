@@ -1,4 +1,4 @@
-import type { MessageDto, TurnStreamEvent } from '@corvus/shared'
+import type { MessageDto, TurnStreamEvent } from '@corvus/shared/chat'
 import { describe, expect, it } from 'vitest'
 import {
   chatRows,

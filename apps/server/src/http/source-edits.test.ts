@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { SourceDto, SourceEditDetailDto, SourceEditDto } from '@corvus/shared'
+import type { SourceDto, SourceEditDetailDto, SourceEditDto } from '@corvus/shared/sources'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { createThread } from '../chat/threads.ts'

@@ -1,4 +1,5 @@
-import type { ChatEvent, SourceEditDto } from '@corvus/shared'
+import type { ChatEvent } from '@corvus/shared/chat'
+import type { SourceEditDto } from '@corvus/shared/sources'
 import { toolName } from './toolCalls.logic.ts'
 
 export type EditAction = 'edited' | 'created' | 'rewrote'

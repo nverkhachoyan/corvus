@@ -1,4 +1,4 @@
-import type { BookChapterDto } from '@corvus/shared'
+import type { BookChapterDto } from '@corvus/shared/books'
 import { type RefObject, useEffect, useState } from 'react'
 import { chapterLabel } from './book.logic.ts'
 import { currentHeading, type SectionHeading } from './reader.logic.ts'

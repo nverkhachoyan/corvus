@@ -1,4 +1,4 @@
-import type { ReviewContext } from '@corvus/shared'
+import type { ReviewContext } from '@corvus/shared/chat'
 import { useEffect, useLayoutEffect } from 'react'
 import { create } from 'zustand'
 import {

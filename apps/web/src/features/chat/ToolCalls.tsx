@@ -1,4 +1,4 @@
-import type { ChatEvent } from '@corvus/shared'
+import type { ChatEvent } from '@corvus/shared/chat'
 import {
   BookmarkCheck,
   ChevronDown,

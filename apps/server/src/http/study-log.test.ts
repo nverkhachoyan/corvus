@@ -1,4 +1,4 @@
-import type { StudyLogEntryDto, UndoStudyLogResponse } from '@corvus/shared'
+import type { StudyLogEntryDto, UndoStudyLogResponse } from '@corvus/shared/study-log'
 import { describe, expect, it } from 'vitest'
 import { studyLogWorkspace } from '../study-log.fixtures.ts'
 import { createApp } from './app.ts'

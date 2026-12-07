@@ -1,5 +1,5 @@
 import { Radio } from '@base-ui/react/radio'
-import type { QuizQuestion } from '@corvus/shared'
+import type { QuizQuestion } from '@corvus/shared/artifacts'
 import { Check, X } from 'lucide-react'
 import { type RefObject, useId } from 'react'
 import { RadioGroup } from '@/components/ui/radio-group'

@@ -1,4 +1,5 @@
-import type { NotebookDto, SourceDto } from '@corvus/shared'
+import type { NotebookDto } from '@corvus/shared/notebooks'
+import type { SourceDto } from '@corvus/shared/sources'
 import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
 import { useTags } from '../../api/annotations.ts'
 import { useNotebookHome } from '../../api/home.ts'

@@ -1,4 +1,4 @@
-import type { QuizQuestion } from '@corvus/shared'
+import type { QuizQuestion } from '@corvus/shared/artifacts'
 import { describe, expect, it } from 'vitest'
 import {
   againCards,
