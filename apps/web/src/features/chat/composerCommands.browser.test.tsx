@@ -258,7 +258,7 @@ describe('Chat composer commands and mentions', () => {
     await screen.getByRole('button', { name: 'Add context, command, or tool' }).click()
     await screen.getByRole('menuitem', { name: 'Commands' }).click()
     await screen.getByRole('menuitem', { name: /\/sources/ }).click()
-    await expect.element(screen.getByRole('heading', { name: 'Sources' })).toBeVisible()
+    await expect.element(screen.getByRole('heading', { name: 'Sources', level: 1 })).toBeVisible()
   })
 
   it('renders scrollable submenus with live search inside the + Files flyout', async () => {
