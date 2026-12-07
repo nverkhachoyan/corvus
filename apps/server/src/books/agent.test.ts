@@ -4,9 +4,9 @@ import type { ChatProvider, CompleteInput } from '@corvus/provider-core/types'
 import { createFakeProvider } from '@corvus/provider-testing/fake'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
+import type { IngestJob } from '../sources/books.ts'
 import { emptyIngestState } from '../sources/books.ts'
-import type { IngestJob } from '../sources/index.ts'
-import { openMemoryDb } from '../store/index.ts'
+import { openMemoryDb } from '../store/db.ts'
 import { addBook } from './add.ts'
 import {
   agentPass,

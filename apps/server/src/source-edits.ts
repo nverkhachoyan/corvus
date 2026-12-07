@@ -1,17 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import type { LineRange, Source } from './sources/index.ts'
-
-/**
- * The agent's edits to files in git and folder sources (#36). The bytes go through the
- * source's `writeFile` (in `sources/`); this module checks the change, records it with the
- * file's text before and after, and undoes it while the file still reads as the edit left it.
- */
+import type { LineRange, Source } from './sources/types.ts'
 
 export type EditChange =
-  /** Replace `old` with `new`: exactly one match, or every match with `all`. */
   | { kind: 'replace'; old: string; new: string; all?: boolean }
-  /** Write the whole file: creates it, or replaces it only with `overwrite`. */
   | { kind: 'write'; text: string; overwrite?: boolean }
 
 export type SourceEdit = {
@@ -19,7 +11,6 @@ export type SourceEdit = {
   sourceId: string
   path: string
   threadId: string | null
-  /** Null when the edit created the file. */
   before: string | null
   after: string
   afterVersion: string
@@ -32,13 +23,10 @@ export type SourceEdit = {
 export type AppliedEdit = {
   edit: SourceEdit
   action: 'edited' | 'created' | 'rewrote'
-  /** How many places a replace changed. */
   replacements: number
-  /** The changed lines in the new file, or null when lines were only removed. */
   range: LineRange | null
 }
 
-/** A refused edit or undo; `status` is the HTTP status it maps to. */
 export class SourceEditError extends Error {
   readonly status: 400 | 404 | 409
   constructor(message: string, status: 400 | 404 | 409 = 400) {
@@ -51,7 +39,6 @@ function errorCode(err: unknown): unknown {
   return typeof err === 'object' && err !== null && 'code' in err ? err.code : undefined
 }
 
-/** The file's text, or null when it doesn't exist (or the source leaves it out). */
 async function readIfExists(source: Source, path: string): Promise<string | null> {
   try {
     return await source.read(path)
@@ -74,10 +61,6 @@ function splitLines(text: string): string[] {
   return (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n')
 }
 
-/**
- * Lines added and removed, and the changed lines' range in `after`, from the common prefix and
- * suffix (several replacements far apart count everything between them).
- */
 export function diffStats(
   before: string | null,
   after: string,
@@ -135,7 +118,6 @@ function applyReplace(
   return { text: text.split(oldText).join(newText), count }
 }
 
-/** Applies `change` to `source:path` and records it. Throws SourceEditError when refused. */
 export async function applySourceEdit(
   db: DatabaseSync,
   input: { source: Source; path: string; change: EditChange; threadId: string | null },
@@ -212,10 +194,7 @@ export async function applySourceEdit(
   return { edit, action, replacements, range: stats.range }
 }
 
-/**
- * Puts the file back as it was before the edit (deleting a file the edit created). Refused
- * when the file has changed since, e.g. by a later edit: undo that one first.
- */
+// Refuses undo if the file version changed since this edit.
 export async function undoSourceEdit(
   db: DatabaseSync,
   id: string,
@@ -261,7 +240,6 @@ export function getSourceEdit(db: DatabaseSync, id: string): SourceEdit | null {
   return row ? toEdit(row) : null
 }
 
-/** A thread's edits, oldest first. */
 export function listThreadEdits(db: DatabaseSync, threadId: string): SourceEdit[] {
   return db
     .prepare(`SELECT ${COLUMNS} FROM source_edits WHERE thread_id = ? ORDER BY created_at, rowid`)

@@ -7,13 +7,13 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
 }
 
-export function placeOf(entry: StudyLogEntryDto): string {
+function placeOf(entry: StudyLogEntryDto): string {
   return [entry.sourceId, entry.chapter, entry.exercise ? `ex ${entry.exercise}` : null]
     .filter((p): p is string => p !== null)
     .join(' ')
 }
 
-export function entryHeadline(entry: StudyLogEntryDto): string {
+function entryHeadline(entry: StudyLogEntryDto): string {
   const place = placeOf(entry)
   return `[${entry.id}] ${entry.kind}${entry.status ? ` · ${entry.status}` : ''}${place ? ` · ${place}` : ''} — ${entry.title}`
 }
@@ -59,7 +59,6 @@ function countsLine(db: DatabaseSync, notebookId: string): string | null {
   return counts.map((c) => `${c.kind}${c.status ? ` ${c.status}` : ''} ${c.count}`).join(', ')
 }
 
-/** Open misconceptions and in-progress exercises, those in `chapters` first. */
 export function studyLogDigest(
   db: DatabaseSync,
   notebookId: string,

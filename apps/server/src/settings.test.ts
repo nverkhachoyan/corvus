@@ -14,7 +14,7 @@ import {
   setGlobalDefault,
   setNotebookDefault,
 } from './settings.ts'
-import { openMemoryDb } from './store/index.ts'
+import { openMemoryDb } from './store/db.ts'
 
 const claude: ProviderDto = {
   id: 'claude-code',

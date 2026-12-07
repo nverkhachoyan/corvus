@@ -22,7 +22,7 @@ tracked in [GitHub Issues](https://github.com/nverkhachoyan/corvus/issues) and
 ## Layout
 
 ```text
-apps/server                    Node server: sources, index, agent, generators, HTTP, CLI
+apps/server                    Node server: sources, index, agent, artifacts, ingest, HTTP, CLI
 apps/web                       React + Vite web UI
 packages/shared                Shared API types and contracts
 packages/client                Pure client logic: SSE, query keys, turns, explorer framing, refs, models, artifacts

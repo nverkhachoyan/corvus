@@ -1,11 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { ArtifactContent, ArtifactScope, ProvenanceDto } from '@corvus/shared/artifacts'
-import type { Source } from '../sources/index.ts'
+import type { Source } from '../sources/types.ts'
 import { listStudyLog } from '../study-log.ts'
-import { getArtifact, saveArtifact, updateArtifact } from './artifacts.ts'
 import { checkCitations } from './citations.ts'
+import { getArtifact, saveArtifact, updateArtifact } from './store.ts'
 
-/** Who is generating: the notebook it lands in, the chat thread and the requested model. */
 export type ArtifactOrigin = { notebookId: string; threadId: string | null; model: string | null }
 
 export type SaveResult =
@@ -48,12 +47,6 @@ function normalize(content: ArtifactContent, map: Map<string, string>): Artifact
       }
 }
 
-/**
- * The end of the generator pipeline: checks every citation against the live sources, records
- * the version of each cited file as provenance, and stores (or updates in place when `replaces`
- * is provided) the artifact. Nothing is stored or modified if any citation, study log id, or
- * target artifact is invalid.
- */
 export async function saveGenerated(
   db: DatabaseSync,
   loadSource: (id: string) => Promise<Source>,

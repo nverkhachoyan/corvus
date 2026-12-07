@@ -1,15 +1,10 @@
 import type { ChatEvent } from '@corvus/shared/chat'
 
-/** A stored thinking segment is cut here so a long reasoning run can't bloat `events_json`. */
+// Caps stored thinking length so long reasoning runs cannot bloat `events_json`.
 export const MAX_THINKING_CHARS = 20_000
 export const THINKING_CUT_MARKER = '\n\n… (the rest of this reasoning was not kept)'
 
-/**
- * What Corvus adds to a provider's events as they pass through a turn: where in the answer a tool
- * call or thinking segment sat (`at`), when a tool call started and how long it took, and how long
- * each thinking segment lasted. A segment ends at the next text, tool call or `done`; Corvus then
- * sends an empty `thinking` delta carrying its `durationMs` ahead of that event.
- */
+// Stamps text offsets (`at`) and durations; closes thinking segments with an empty `thinking` delta.
 export function createEventStamper(now: () => number = Date.now) {
   const toolStarts = new Map<string, number>()
   let segment: { at: number; startedAt: number } | null = null
@@ -49,11 +44,7 @@ export function createEventStamper(now: () => number = Date.now) {
   }
 }
 
-/**
- * The events an assistant message keeps: tool calls and results, thinking merged into segments
- * (deltas with no text or tool call between them become one, capped at MAX_THINKING_CHARS), and
- * the turn's `done` for its duration. Text, progress and session events are not kept.
- */
+// Persists tool calls/results, merged capped thinking segments, and `done` (drops text/progress/session).
 export function storedEvents(events: readonly ChatEvent[]): ChatEvent[] {
   const out: ChatEvent[] = []
   let open: Extract<ChatEvent, { type: 'thinking' }> | null = null

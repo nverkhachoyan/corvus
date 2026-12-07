@@ -7,8 +7,9 @@ import { deleteExplorer, insertExplorer, listExplorers } from '../explorers.ts'
 import { createApp } from '../http/app.ts'
 import { createNotebook } from '../notebooks/notebooks.ts'
 import { addSource, deleteSource, loadSource } from '../registry.ts'
-import { blockRange, parseRef, writeBook } from '../sources/index.ts'
-import { openMemoryDb } from '../store/index.ts'
+import { writeBook } from '../sources/books.ts'
+import { blockRange, parseRef } from '../sources/refs.ts'
+import { openMemoryDb } from '../store/db.ts'
 import {
   addAsides,
   bodyRefs,

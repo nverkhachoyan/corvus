@@ -6,8 +6,8 @@ import type {
   ReviewFlashcardResponse,
 } from '@corvus/shared/artifacts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { saveArtifact } from '../generators/artifacts.ts'
-import { openMemoryDb } from '../store/index.ts'
+import { saveArtifact } from '../artifacts/store.ts'
+import { openMemoryDb } from '../store/db.ts'
 import { createApp } from './app.ts'
 
 describe('flashcard FSRS HTTP routes', () => {

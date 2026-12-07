@@ -12,7 +12,7 @@ import {
   renderJobPages,
   runExtractorTool,
   writeJobFile,
-} from '../sources/index.ts'
+} from '../sources/books.ts'
 import { type ExtractedFlag, listBookFlags, parseFlagsFile } from './flags.ts'
 import { BOOK_META_FILE, parseBookMeta } from './meta.ts'
 import { locateBlock } from './overrides.ts'

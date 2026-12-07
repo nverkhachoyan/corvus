@@ -1,7 +1,7 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
-import type { Source } from '../sources/index.ts'
-import { isRefablePath, roleFor } from '../sources/index.ts'
-import { isIncluded } from '../sources/paths.ts'
+import { isIncluded, roleFor } from '../sources/paths.ts'
+import { isRefablePath } from '../sources/refs.ts'
+import type { Source } from '../sources/types.ts'
 import { CHUNKER_VERSION, chunkFile } from './chunk.ts'
 
 export type IndexStats = {
@@ -14,7 +14,6 @@ export type IndexStats = {
 
 const FOLDER_SKIPPED_DIRS = new Set(['.git', 'node_modules'])
 
-/** Stored version = chunker version + file version, so chunker changes force a re-chunk. */
 function indexVersion(fileVersion: string): string {
   return `c${CHUNKER_VERSION}/${fileVersion}`
 }
@@ -26,7 +25,6 @@ function assertSourceExists(db: DatabaseSync, sourceId: string): void {
   }
 }
 
-/** Thrown when a source is removed while it is being indexed. */
 export class SourceRemovedError extends Error {
   readonly sourceId: string
   constructor(sourceId: string) {
@@ -40,10 +38,7 @@ function sourceExists(db: DatabaseSync, sourceId: string): boolean {
   return db.prepare('SELECT 1 FROM sources WHERE id = ?').get(sourceId) !== undefined
 }
 
-/**
- * Runs an index pass, reporting a source removed partway through (whose chunk writes then fail
- * on the foreign key, or whose files vanish) as a SourceRemovedError rather than a raw error.
- */
+// Translates FK/ENOENT failures caused by concurrent source removal into SourceRemovedError.
 async function whileSourceExists<T>(
   db: DatabaseSync,
   sourceId: string,
@@ -119,13 +114,7 @@ function replacePathChunks(
   })
 }
 
-/**
- * Checks whether `path` is eligible to be indexed for `source` without calling
- * `source.list()` for the entire tree. Verifies include/ignore globs and probes
- * readability via `source.read()`, which enforces path safety, regular-file,
- * size-limit and binary checks, and refuses any path `list()` would leave out
- * (for git sources, gitignored files), so the watcher and a full index agree.
- */
+// Probes readability via `source.read()` so watcher eligibility matches `source.list()`.
 export async function isIndexable(source: Source, path: string): Promise<boolean> {
   if (!isRefablePath(path) || !isIncluded(source.config, path)) {
     return false
@@ -209,8 +198,7 @@ async function indexListedPaths(db: DatabaseSync, source: Source): Promise<Index
 
     const fileChunks = chunkFile(entry.path, text)
     if (fileChunks.length === 0) {
-      // With the current schema (versions live on chunks), empty files have no row to record
-      // their version; skip new empty files and drop old chunks if an indexed file became empty.
+      // Empty files have no chunk row to carry a version; skip new ones and drop stale chunks.
       if (storedVersion !== undefined) {
         inTransaction(db, () => {
           deletePathStmt.run(source.id, entry.path)

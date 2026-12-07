@@ -5,13 +5,14 @@ import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { buildDigest } from '../agent/digest.ts'
 import { corvusTools, createToolContext } from '../agent/tools.ts'
+import { saveGenerated } from '../artifacts/save.ts'
+import { listArtifacts } from '../artifacts/store.ts'
 import { createThread, getThread, listThreads } from '../chat/threads.ts'
-import { listArtifacts, saveGenerated } from '../generators/index.ts'
 import { indexSource } from '../index/indexer.ts'
 import { search } from '../index/search.ts'
 import { addSource, getSource, listSources, loadSource } from '../registry.ts'
 import { writeUpload } from '../sources/uploads.ts'
-import { openMemoryDb } from '../store/index.ts'
+import { openMemoryDb } from '../store/db.ts'
 import {
   createNotebook,
   deleteNotebook,

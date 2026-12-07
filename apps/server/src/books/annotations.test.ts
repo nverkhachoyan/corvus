@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { createApp } from '../http/app.ts'
 import { createNotebook } from '../notebooks/notebooks.ts'
 import { addSource, deleteSource, loadSource } from '../registry.ts'
-import { writeBook } from '../sources/index.ts'
-import { openMemoryDb } from '../store/index.ts'
+import { writeBook } from '../sources/books.ts'
+import { openMemoryDb } from '../store/db.ts'
 import {
   bookProgress,
   createAnnotation,

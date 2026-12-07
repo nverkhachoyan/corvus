@@ -5,8 +5,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { ToolContext } from '../agent/tools.ts'
 import { corvusTools, createToolContext } from '../agent/tools.ts'
 import { listSources } from '../registry.ts'
-import type { Watcher } from '../watch/index.ts'
-import { watchSource } from '../watch/index.ts'
+import type { Watcher } from '../watch/watcher.ts'
+import { watchSource } from '../watch/watcher.ts'
 
 export type RunMcpStdioOptions = {
   /** The notebook whose sources the tools see. */

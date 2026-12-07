@@ -14,7 +14,7 @@ import {
   IngestBusyError,
   type IngestRunner,
   ingestJobDto,
-} from '../ingest.ts'
+} from '../ingest/pdf.ts'
 import { getNotebook } from '../notebooks/notebooks.ts'
 import { getSource } from '../registry.ts'
 import {

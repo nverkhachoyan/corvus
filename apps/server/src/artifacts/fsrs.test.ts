@@ -1,5 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createNotebook } from '../notebooks/notebooks.ts'
+import { openMemoryDb } from '../store/db.ts'
 import {
   getCardSchedule,
   getDeckDueSummary,
@@ -7,10 +9,8 @@ import {
   getNotebookDueQueue,
   matchRegeneratedCards,
   reviewFlashcard,
-} from './flashcard-fsrs.ts'
-import { saveArtifact } from './generators/artifacts.ts'
-import { createNotebook } from './notebooks/notebooks.ts'
-import { openMemoryDb } from './store/index.ts'
+} from './fsrs.ts'
+import { saveArtifact } from './store.ts'
 
 function makeDeck(
   db: DatabaseSync,

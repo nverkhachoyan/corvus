@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
-import type { Role } from '../sources/index.ts'
-import { formatRef, isRefablePath } from '../sources/index.ts'
+import { formatRef, isRefablePath } from '../sources/refs.ts'
+import type { Role } from '../sources/types.ts'
 
 export type SearchHit = {
   ref: string
@@ -15,7 +15,6 @@ export type SearchHit = {
 }
 
 export type SearchOptions = {
-  /** Only this notebook's sources. */
   notebookId?: string
   sourceIds?: string[]
   roles?: Role[]
@@ -65,7 +64,6 @@ function quoteFtsTerm(term: string): string {
   return `"${term.replaceAll('"', '""')}"`
 }
 
-/** The query's words too short to search (the trigram index needs 3 characters), deduplicated. */
 export function shortTerms(input: string): string[] {
   const short = new Set<string>()
   for (const raw of input.match(TERM_PATTERN) ?? []) {
@@ -74,7 +72,6 @@ export function shortTerms(input: string): string[] {
   return [...short]
 }
 
-/** A line telling the user which words were left out of a search, or null when none were. */
 export function shortTermsNotice(input: string): string | null {
   const short = shortTerms(input)
   if (short.length === 0) return null
@@ -82,14 +79,12 @@ export function shortTermsNotice(input: string): string | null {
   return `Search words need at least ${MIN_TERM_LENGTH} characters; ignored ${list}.`
 }
 
-// Hidden markup in a book's reading copy: block markers, other comments, and section anchors.
-// A snippet can start or end inside a comment, so a cut-off head or tail goes too.
+// Strips hidden book markers/anchors, including partial comments cut off at snippet boundaries.
 const COMMENT_LINE_RE = /^[ \t]*(?:<!--[\s\S]*?-->|<a id="[^"]*"><\/a>)[ \t]*\n/gm
 const COMMENT_RE = /<!--[\s\S]*?(?:-->|$)/g
 const COMMENT_TAIL_RE = /^…[^<\n]*?-->/
 const ANCHOR_RE = /<a id="[^"]*"><\/a>/g
 
-/** A snippet without hidden markup, with the blank lines it leaves collapsed. */
 export function cleanSnippet(snippet: string): string {
   return snippet
     .replace(COMMENT_TAIL_RE, '…')

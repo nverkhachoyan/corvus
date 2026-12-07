@@ -3,9 +3,10 @@ import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { git, tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Source } from '../sources/index.ts'
-import { createFolderSource, createGitSource } from '../sources/index.ts'
-import { openMemoryDb } from '../store/index.ts'
+import { createFolderSource } from '../sources/folder.ts'
+import { createGitSource } from '../sources/git.ts'
+import type { Source } from '../sources/types.ts'
+import { openMemoryDb } from '../store/db.ts'
 import { indexPath, indexSource, isIndexable, SourceRemovedError } from './indexer.ts'
 
 const openDbs: DatabaseSync[] = []

@@ -23,7 +23,7 @@ deploys are described in [deploy.md](deploy.md).
                        │ http ──▶ agent ──tools──▶ sources ◀── watcher│
                        │            │                 │        + git  │
                        │            ▼                 ▼               │
-                       │        generators          index (FTS5)      │
+                       │        artifacts           index (FTS5)      │
                        │            │                 │               │
                        │            └──────▶ store ◀──┘               │
                        └── data/corvus.db, uploads/, books/, ingest/ ┘
@@ -48,13 +48,12 @@ There is no background job queue or separate worker process.
 | `index/`          | Chunking, FTS5 indexing, incremental re-index, and search                              |
 | `watch/`          | Chokidar file watchers for incremental re-indexing                                     |
 | `agent/`          | System prompt, workspace/book/review context builders, tool definitions                |
-| `generators/`     | Quiz and flashcard schemas, citation validation, provenance                            |
+| `artifacts/`      | Quiz and flashcard store, schemas, citations, provenance, and FSRS scheduling          |
 | `providers.ts`    | Harness provider wiring (`defaultMcpLaunch`, `listProviders`) for `@corvus/provider-*` |
 | `chat/`           | Threads, auto-titling, turn execution, event normalization                             |
 | `mcp/`            | `corvus mcp` stdio MCP server exposing agent tools                                     |
 | `books/`          | Book meta, splitting, block IDs, building, overrides, flags, agent pass, asides, marks |
-| `ingest.ts`       | Single-concurrency web PDF ingest job runner                                           |
-| `website.ts`      | Books from websites: fetch, HTML → Markdown chapters, add as a book                    |
+| `ingest/`         | PDF ingest job runner (`pdf.ts`) and website-to-book importer (`website.ts`)           |
 | `study-log.ts`    | Study log entries: validation, dedupe, history and undo, re-checks                     |
 | `source-edits.ts` | The agent's file edits: checks, `source_edits` records, diff stats, undo               |
 | `explorers.ts`    | Agent-built interactive explorers: static checks, storage, render reports              |
@@ -273,7 +272,7 @@ tools/pdf-extract pdf-extract …`, overridable via `CORVUS_PDF_EXTRACT`).
   reads as it did when flagged. Any block with a PDF
   page can also render that page on demand via
   `GET /api/notebooks/:nb/books/:id/pages/:page` (cached under `pages/`).
-- **Web ingest flow (`ingest.ts`):** `POST /api/ingest` accepts a PDF (up to
+- **Web ingest flow (`ingest/pdf.ts`):** `POST /api/ingest` accepts a PDF (up to
   100 MB), creates a job under `data/ingest/<job>/` (written only by
   `sources/books.ts`), and proposes chapters via `pdf-extract outline`. Page
   thumbnails (40 dpi) are rendered on demand (`GET /api/ingest/:job/pages/:n`).
@@ -286,7 +285,7 @@ tools/pdf-extract pdf-extract …`, overridable via `CORVUS_PDF_EXTRACT`).
 
 ## Books from websites
 
-`website.ts` turns a web page into a book (`POST
+`ingest/website.ts` turns a web page into a book (`POST
 /api/notebooks/:nb/sources/website` with `{ id, url, title? }`, synchronous).
 Pages are fetched with `fetch` (http/https only, 30 s timeout, 20 MB per page,
 5 MB per image, at most 400 images), parsed with `rehype-parse`, cleaned, and

@@ -2,16 +2,16 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { stringify as stringifyYaml } from 'yaml'
-import { type IndexStats, indexPath, indexSource } from '../index/index.ts'
+import { type IndexStats, indexPath, indexSource } from '../index/indexer.ts'
 import { addSource, getSource, loadSource } from '../registry.ts'
 import {
   type BookFile,
   type IngestPdf,
   listBookPaths,
-  type Source,
   writeBook,
   writeBookChapter,
-} from '../sources/index.ts'
+} from '../sources/books.ts'
+import type { Source } from '../sources/types.ts'
 import { type BuiltBook, buildBook } from './build.ts'
 import {
   type BookEditInput,

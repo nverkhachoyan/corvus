@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { migrate, openDb, openMemoryDb } from './index.ts'
+import { openDb, openMemoryDb } from './db.ts'
+import { migrate } from './migrate.ts'
 
 describe('store', () => {
   it('fresh migrate sets user_version to 24', () => {

@@ -1,8 +1,3 @@
-/**
- * Books from PDFs in the web app: the runner that extracts one job at a time in the
- * background, adding a job's chapters as a book, and jobs that re-extract a chapter of a book.
- * Every write to a job or a book goes through `sources/books.ts` and `addBook`.
- */
 import type { DatabaseSync } from 'node:sqlite'
 import type { ChatProvider } from '@corvus/provider-core/types'
 import {
@@ -15,18 +10,18 @@ import {
   type IngestProgress,
   sameChapters,
 } from '@corvus/shared/ingest'
-import { addBook, addBookChapters } from './books/add.ts'
-import { agentPass, readJobEdits, readJobSplits, splitJobChapters } from './books/agent.ts'
-import { listEdits, listOverrides } from './books/flags.ts'
-import { BOOK_META_FILE, parseBookMeta } from './books/meta.ts'
-import { createNotebook, deleteNotebook, getNotebook } from './notebooks/notebooks.ts'
+import { addBook, addBookChapters } from '../books/add.ts'
+import { agentPass, readJobEdits, readJobSplits, splitJobChapters } from '../books/agent.ts'
+import { listEdits, listOverrides } from '../books/flags.ts'
+import { BOOK_META_FILE, parseBookMeta } from '../books/meta.ts'
+import { createNotebook, deleteNotebook, getNotebook } from '../notebooks/notebooks.ts'
 import {
   assertNewSourceId,
   deleteSource,
   getSource,
   loadSource,
   type OwnedDirs,
-} from './registry.ts'
+} from '../registry.ts'
 import {
   createIngestJob,
   type ExtractorCommand,
@@ -37,12 +32,10 @@ import {
   removeIngestJob,
   runJobExtraction,
   updateIngestJob,
-} from './sources/books.ts'
+} from '../sources/books.ts'
 
-/** Jobs not updated for this long are deleted when the server starts. */
 export const STALE_JOB_MS = 7 * 24 * 60 * 60 * 1000
 
-/** Another job is extracting; one runs at a time. */
 export class IngestBusyError extends Error {
   readonly jobId: string
   constructor(jobId: string) {
@@ -52,15 +45,10 @@ export class IngestBusyError extends Error {
 }
 
 export type IngestRunner = {
-  /** Saves the chapters and options and starts extracting. Throws when another job runs. */
   start(id: string, request: IngestExtractRequest): Promise<IngestJob>
-  /** The running job's progress, or null when that job isn't running. */
   progress(id: string): IngestProgress | null
-  /** The id of the running job. */
   running(): string | null
-  /** Stops a running job (it becomes failed, "Cancelled"); false when it wasn't running. */
   cancel(id: string): Promise<boolean>
-  /** Resolves when the running job, if any, has finished. */
   idle(): Promise<void>
 }
 
@@ -224,7 +212,6 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-/** A job as the web app sees it. */
 export function ingestJobDto(job: IngestJob, progress: IngestProgress | null): IngestJobDto {
   const s = job.state
   return {
@@ -259,11 +246,6 @@ export function ingestJobDto(job: IngestJob, progress: IngestProgress | null): I
 
 const BOOK_ID = /^[a-z0-9][a-z0-9-]*$/
 
-/**
- * Adds an extracted job as a book: every chapter in page order into a new book, or,
- * for a re-extract, its one chapter in place of the book's (as `--replace`). Deletes the job.
- * A new book that fails part-way is removed again, and so is a notebook made for it.
- */
 export async function addJobBook(
   db: DatabaseSync,
   input: {
@@ -348,10 +330,6 @@ export async function addJobBook(
   }
 }
 
-/**
- * A job that extracts one chapter of a PDF book again, from the PDF in the book's
- * `original/`, with the chapter's PDF pages read from its page markers.
- */
 export async function createReextractJob(
   db: DatabaseSync,
   input: { dataDir: string; bookId: string; chapter: string; extractor?: ExtractorCommand },

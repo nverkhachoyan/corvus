@@ -4,11 +4,7 @@ const PASSAGE = /^About `[^`\n]+` \(([^\n]*)\):(?:\n> [^\n]*)?$/
 const TAG_HEADER = /^Tagged `(#[^`\n]+)`:$/
 const TOOL_HEADER = /^Using tool `[^`\n]+` \([^\n]*\):$/
 
-/**
- * A message with attached passages, files, tags, or tools opens with one header paragraph per
- * item. The title uses the first passage/file/tag label plus the question after them
- * (`Disks: Why sectors?`), skipping tool headers so chats on different items still tell apart.
- */
+// Strips leading passage/tag/tool attachment headers while keeping the first label for the title.
 function withoutPassages(text: string): string {
   const parts = text.trim().split(/\n\s*\n/)
   let section: string | null = null
@@ -36,10 +32,7 @@ function withoutPassages(text: string): string {
   return question || section || text
 }
 
-/**
- * A chat title from its first message (or the quiz or deck its first turn saved): one line, cut
- * on a word boundary with an ellipsis. Migrations can call it in SQL as `title_from_text()`.
- */
+// Also registered in SQLite migrations as `title_from_text()`.
 export function titleFromText(text: string): string {
   const line = withoutPassages(text).replace(/\s+/g, ' ').trim()
   if (line.length <= TITLE_MAX) return line

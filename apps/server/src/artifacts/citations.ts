@@ -1,13 +1,10 @@
 import type { ProvenanceDto } from '@corvus/shared/artifacts'
-import type { Source } from '../sources/index.ts'
-import { blockRange, formatRef, parseRef } from '../sources/index.ts'
+import { blockRange, formatRef, parseRef } from '../sources/refs.ts'
+import type { Source } from '../sources/types.ts'
 
 export type CitationCheck = {
-  /** Each input ref in canonical form (`#L10-L20` becomes `#L10-20`), keyed by the input. */
   normalized: Map<string, string>
-  /** One entry per cited file, with its version at check time. */
   provenance: ProvenanceDto[]
-  /** Human-readable problems, one per bad ref. Empty when every ref is valid. */
   errors: string[]
 }
 
@@ -24,10 +21,6 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message.replace(/\s+/g, ' ').trim() : String(err)
 }
 
-/**
- * Checks that every ref names a registered source and an existing file, and that its line
- * range lies inside the file. Records the version of each cited file for provenance.
- */
 export async function checkCitations(
   refs: readonly string[],
   loadSource: (id: string) => Promise<Source>,

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { stringify as stringifyYaml } from 'yaml'
-import type { BookFile } from '../sources/index.ts'
+import type { BookFile } from '../sources/books.ts'
 import { BOOK_META_FILE, type BookMeta } from './meta.ts'
 import {
   markBlocks,

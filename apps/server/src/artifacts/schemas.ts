@@ -7,8 +7,8 @@ import type {
 } from '@corvus/shared/artifacts'
 import { z } from 'zod'
 
-export const MAX_QUESTIONS = 20
-export const MAX_CARDS = 40
+const MAX_QUESTIONS = 20
+const MAX_CARDS = 40
 const MAX_CITATIONS = 6
 
 const citationsSchema = z
@@ -68,7 +68,7 @@ export const quizQuestionSchema = z
     path: ['choices'],
   })
 
-export const flashcardSchema = z
+const flashcardSchema = z
   .object({
     front: z.string().min(1).describe('Prompt side: a question, term or code to explain.'),
     back: z.string().min(1).describe('Answer side, concise. Markdown allowed.'),

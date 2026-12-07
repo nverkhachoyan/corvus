@@ -6,7 +6,7 @@ import { buildSystemPrompt } from '../agent/prompt.ts'
 import { reviewHeader } from '../agent/review.ts'
 import { readingHeader } from '../agent/study.ts'
 import { createToolContext } from '../agent/tools.ts'
-import { getArtifact, setArtifactModel } from '../generators/index.ts'
+import { getArtifact, setArtifactModel } from '../artifacts/store.ts'
 import { createEventStamper, storedEvents } from './events.ts'
 import type { Message } from './threads.ts'
 import { addMessage, getMessages, getThread, updateThread } from './threads.ts'
@@ -18,7 +18,7 @@ export type TurnCallbacks = {
   onAssistantMessage?: (m: Message) => unknown
 }
 
-export function isSessionNotFoundError(error: string | undefined): boolean {
+function isSessionNotFoundError(error: string | undefined): boolean {
   if (!error) return false
   const lower = error.toLowerCase()
   if (!lower.includes('session')) return false
@@ -29,7 +29,6 @@ export function isSessionNotFoundError(error: string | undefined): boolean {
   )
 }
 
-/** The title of the first quiz or deck a turn saved, if any. */
 export function savedArtifactTitle(events: readonly ChatEvent[]): string | null {
   const titles = new Map<string, string>()
   for (const event of events) {
@@ -47,18 +46,14 @@ export function savedArtifactTitle(events: readonly ChatEvent[]): string | null 
   return null
 }
 
-/** The last user message when only answers follow it; -1 when there is none. */
 function lastQuestionIndex(messages: readonly Message[]): number {
   let i = messages.length - 1
   while (i >= 0 && messages[i]?.role === 'assistant') i -= 1
   return i
 }
 
-/**
- * Messages as the conversation went on: of several answers to one question (regenerated
- * versions, stored one after another), only the latest.
- */
-export function latestVersions<T extends { role: string }>(messages: readonly T[]): T[] {
+// Collapses consecutive regenerated assistant versions down to the latest answer per question.
+function latestVersions<T extends { role: string }>(messages: readonly T[]): T[] {
   return messages.filter(
     (m, i) => !(m.role === 'assistant' && messages[i + 1]?.role === 'assistant'),
   )
@@ -74,13 +69,9 @@ export async function runChatTurn(
     model?: string
     effort?: string
     fastMode?: boolean
-    /** 'web' when a browser watches the turn: render_explorer then waits for its report. */
     viewer?: 'web'
-    /** Answer the thread's last question again (unanswered, or regenerating) instead of adding `userText`. */
     retry?: boolean
-    /** What the Reader has open beside the chat; the agent gets it ahead of the message. */
     reading?: ReadingContext
-    /** What Review has on screen beside the chat (M18); the agent gets it ahead of the message. */
     review?: ReviewContext
   } & TurnCallbacks,
 ): Promise<{
@@ -97,7 +88,6 @@ export async function runChatTurn(
     throw new Error(`Thread not found: ${threadId}`)
   }
 
-  // Record provider id on thread if null, or clear stale resume session when switching provider.
   if (thread.provider === null) {
     updateThread(db, threadId, { provider: provider.id })
     thread.provider = provider.id
@@ -112,7 +102,6 @@ export async function runChatTurn(
   const selectedEffort = rawEffort === 'default' ? undefined : rawEffort
   const selectedFastMode = opts?.fastMode ?? thread.fastMode
 
-  // Title a new thread from its first message; a quiz or deck it saves renames it below.
   const autoTitled = thread.title === null
   if (autoTitled) {
     const title = titleFromText(userText)
@@ -120,16 +109,12 @@ export async function runChatTurn(
     thread.title = title
   }
 
-  // history = previous messages (excluding the new one) as {role, content}
   const stored = getMessages(db, threadId)
-  // A retry answers the last question again rather than asking it twice: one left without an
-  // answer, or (regenerating) one already answered, whose new answer is stored as a further
-  // version right after the others.
   const retryAt = opts?.retry ? lastQuestionIndex(stored) : -1
   const retried = retryAt >= 0 ? stored[retryAt] : undefined
   const prevMessages = retried ? stored.slice(0, retryAt) : stored
   if (retried && retryAt < stored.length - 1 && thread.providerSession) {
-    // The provider's session holds the earlier answer; replay history without it instead.
+    // Drop the provider session when regenerating so history replays without the prior answer.
     updateThread(db, threadId, { providerSession: null })
     thread.providerSession = null
   }
@@ -139,18 +124,15 @@ export async function runChatTurn(
     content: m.content,
   }))
 
-  // Store the user message first
   const userMessage = retried ?? addMessage(db, threadId, { role: 'user', content: question })
   await opts?.onUserMessage?.(userMessage)
 
-  // The digest covers the thread's notebook only.
   const toolCtx = createToolContext(db, thread.notebookId)
   const digest = await buildDigest(db, thread.notebookId, toolCtx.loadSource, {
     lastSeen: thread.lastSeen,
   })
   const system = buildSystemPrompt(digest.text)
-  // The Reader's place, or Review's screen, goes to the agent with this message only; the thread
-  // keeps what was typed.
+  // Transient Reader/Review context goes to the model only; the stored message keeps raw text.
   const header = opts?.reading
     ? await readingHeaderFor(toolCtx, opts.reading)
     : opts?.review
@@ -160,8 +142,7 @@ export async function runChatTurn(
 
   const resumeId = thread.providerSession ?? undefined
 
-  // Tell this turn's MCP server who is asking, so save_* tools can record the thread and a
-  // best guess at the model; the model is corrected below once the provider reports it.
+  // Pass turn metadata to MCP so `save_*` can tag thread/model (corrected below once reported).
   const turnStartedAt = new Date().toISOString()
   const modelOption = (await provider.listModels()).find(
     (m) => m.id === (selectedModel ?? 'default'),
@@ -202,8 +183,6 @@ export async function runChatTurn(
         mcpEnv,
         signal: opts?.signal,
       })) {
-        // Where a call or thinking sat in the answer, so it renders at that point, and
-        // how long tools and thinking took (M25).
         for (const event of stamp(raw, text.length)) {
           if (
             event.type === 'done' &&
@@ -277,8 +256,7 @@ export async function runChatTurn(
 
   let result = await executeTurn(resumeId)
 
-  // If the turn failed AND a resume id was used AND the error suggests the session wasn't found,
-  // retry ONCE without resume (history replay) and forward that run's events instead.
+  // Retry once via history replay if the resumed provider session expired.
   if (result.sessionNotFound && resumeId) {
     updateThread(db, threadId, { providerSession: null })
     result = await executeTurn(undefined)
@@ -288,11 +266,9 @@ export async function runChatTurn(
     setArtifactModel(db, threadId, turnStartedAt, result.reportedModel)
   }
 
-  // "Make a flashcard deck on sysprog:…" says less than the deck's own title.
   const artifactTitle = autoTitled ? savedArtifactTitle(result.events) : null
   if (artifactTitle) updateThread(db, threadId, { title: titleFromText(artifactTitle) })
 
-  // Thinking is kept for display only: never sent back as history, never part of the text.
   const toolEvents = storedEvents(result.events)
 
   if (result.status === 'completed') {
@@ -316,8 +292,7 @@ export async function runChatTurn(
     }
   }
 
-  // On failed/interrupted still store whatever text arrived (if any) as an assistant message
-  // and return the error; don't update lastSeen.
+  // Persist partial text on failure/interruption without advancing `lastSeen`.
   if (result.text.length > 0) {
     const assistantMessage = addMessage(db, threadId, {
       role: 'assistant',

@@ -5,7 +5,7 @@ import { normalizeTurnText, spokenText } from '@corvus/shared/podcast-markup'
 import type { PodcastOptions, PodcastScript, PodcastTurn } from '@corvus/shared/podcasts'
 import { z } from 'zod'
 import { buildDigest } from '../agent/digest.ts'
-import { checkCitations } from '../generators/citations.ts'
+import { checkCitations } from '../artifacts/citations.ts'
 import { getSource, loadSource } from '../registry.ts'
 import type { Source } from '../sources/types.ts'
 import {

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { git, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { addSource, loadSource } from '../registry.ts'
-import { openMemoryDb } from '../store/index.ts'
+import { openMemoryDb } from '../store/db.ts'
 import { buildDigest } from './digest.ts'
 
 async function repo(): Promise<string> {

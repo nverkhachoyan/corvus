@@ -1,35 +1,27 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { bookProgress } from '../books/annotations.ts'
 import { listSources } from '../registry.ts'
-import type { Changes, Source } from '../sources/index.ts'
-import { roleFor } from '../sources/index.ts'
+import { roleFor } from '../sources/paths.ts'
+import type { Changes, Source } from '../sources/types.ts'
 import { bookDigest } from './study.ts'
 import { studyLogDigest } from './study-log.ts'
 
 export type DigestOptions = {
-  /** Per-source HEAD seen at the end of the previous thread; commits after it are "new". */
   lastSeen?: Record<string, string>
   maxCommits?: number
   maxUncommitted?: number
-  /** How many recently changed progress files to excerpt, and how many tail lines of each. */
   progressFiles?: number
   progressTailLines?: number
-  /** Defaults to the current time; injectable for tests. */
   now?: Date
 }
 
 export type Digest = {
   text: string
-  /** Current HEAD per git source, to store as the thread's next `lastSeen`. */
   heads: Record<string, string>
 }
 
 const HISTORY_SCAN = 50
 
-/**
- * A short, model-free summary of what changed in each source, for the start of a chat:
- * new commits, uncommitted files, and the tail of the most recently touched progress files.
- */
 export async function buildDigest(
   db: DatabaseSync,
   notebookId: string,
@@ -120,7 +112,6 @@ function describeUncommitted(changes: Changes, max: number): string[] {
   return out
 }
 
-/** Progress-role files, most recently touched first: uncommitted edits, then commit order. */
 function recentProgressPaths(source: Source, history: Changes, count: number): string[] {
   const ordered: string[] = []
   const add = (path: string) => {
@@ -131,7 +122,6 @@ function recentProgressPaths(source: Source, history: Changes, count: number): s
   return ordered.slice(0, count)
 }
 
-/** What was most recently added to a progress file, or its tail when that isn't available. */
 async function latestExcerpt(source: Source, path: string, max: number): Promise<string[]> {
   const added = source.latestAdditions ? await source.latestAdditions(path).catch(() => []) : []
   if (added.some((line) => line.trim() !== '')) {

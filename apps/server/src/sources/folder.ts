@@ -13,12 +13,8 @@ import {
 import type { Entry, LineRange, Source, SourceConfig } from './types.ts'
 
 export type FolderSourceOptions = {
-  /**
-   * Refuse to read paths `list()` would leave out. Default true. Books turn it off: Corvus
-   * reads its own `book.yaml` and `original/` copy, which their listing hides.
-   */
+  // Default true; books disable this to read hidden `book.yaml` and `original/`.
   readOnlyListed?: boolean
-  /** Give it `writeFile` and `deleteFile`, for a folder source the agent may edit. */
   writable?: boolean
 }
 
@@ -31,7 +27,6 @@ export function createFolderSource(
   const resolvedRoot = resolve(root)
   const maxFileBytes = maxBytesFor(config)
 
-  /** Whether `list()` could return `relPath`, judged by its path alone. */
   const readOnlyListed = options.readOnlyListed ?? true
 
   function assertListed(relPath: string): void {

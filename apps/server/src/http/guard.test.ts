@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
-import { openMemoryDb } from '../store/index.ts'
+import { openMemoryDb } from '../store/db.ts'
 import { createApp, MAX_REQUEST_BYTES } from './app.ts'
 import { isAllowedHostname, localOnly } from './guard.ts'
 

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { addSource, getSource, listSources, loadSource, removeSource } from './registry.ts'
-import { openMemoryDb } from './store/index.ts'
+import { openMemoryDb } from './store/db.ts'
 
 async function tempFolder(): Promise<string> {
   const dir = await tempDir('corvus-registry-')

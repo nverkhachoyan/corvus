@@ -2,8 +2,8 @@ import type { DatabaseSync } from 'node:sqlite'
 import { FSRS_RATINGS } from '@corvus/shared/artifacts'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { getNotebookDueQueue, reviewFlashcard } from '../flashcard-fsrs.ts'
-import { getArtifact } from '../generators/artifacts.ts'
+import { getNotebookDueQueue, reviewFlashcard } from '../artifacts/fsrs.ts'
+import { getArtifact } from '../artifacts/store.ts'
 import { getNotebook } from '../notebooks/notebooks.ts'
 
 const ReviewCardSchema = z

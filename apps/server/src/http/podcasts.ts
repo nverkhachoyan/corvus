@@ -16,7 +16,7 @@ import {
 } from '@corvus/shared/podcasts'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { scopeSchema } from '../generators/schemas.ts'
+import { scopeSchema } from '../artifacts/schemas.ts'
 import { getNotebook } from '../notebooks/notebooks.ts'
 import type { PodcastRunner } from '../podcasts/runner.ts'
 import {

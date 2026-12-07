@@ -62,6 +62,8 @@ import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
+import { getDeckDueSummary, getNotebookDeckDueSummaries } from '../artifacts/fsrs.ts'
+import { addAttempt, deleteArtifact, getArtifact, listArtifacts } from '../artifacts/store.ts'
 import { askBlock, proposeBookChapterSplits } from '../books/agent.ts'
 import {
   annotationNotebook,
@@ -106,11 +108,10 @@ import {
   recordReport,
   saveExplorerState,
 } from '../explorers.ts'
-import { getDeckDueSummary, getNotebookDeckDueSummaries } from '../flashcard-fsrs.ts'
-import { addAttempt, deleteArtifact, getArtifact, listArtifacts } from '../generators/index.ts'
 import { indexSource, SourceRemovedError } from '../index/indexer.ts'
 import { search } from '../index/search.ts'
-import type { IngestRunner } from '../ingest.ts'
+import type { IngestRunner } from '../ingest/pdf.ts'
+import { addWebsiteBook, checkSiteUrl } from '../ingest/website.ts'
 import { coverUrl, getCover, removeNotebookDir } from '../notebooks/cover.ts'
 import type { Notebook } from '../notebooks/notebooks.ts'
 import {
@@ -156,8 +157,7 @@ import { isEnoent } from '../sources/files.ts'
 import { isRefablePath, parseRef, resolveBlock } from '../sources/refs.ts'
 import type { Ref, Source, SourceConfig } from '../sources/types.ts'
 import { checkUpload, removeUpload, writeUpload } from '../sources/uploads.ts'
-import type { Watcher } from '../watch/index.ts'
-import { addWebsiteBook, checkSiteUrl } from '../website.ts'
+import type { Watcher } from '../watch/watcher.ts'
 import { flashcardRoutes } from './flashcards.ts'
 import { kitCors, localOnly } from './guard.ts'
 import { ingestRoutes } from './ingest.ts'

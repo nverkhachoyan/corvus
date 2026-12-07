@@ -1,27 +1,22 @@
-/**
- * Corvus's own copies of uploaded files. This is the one module allowed to write
- * inside a source root, and only under `<data dir>/uploads/<id>/`.
- */
+// Writes uploaded copies strictly under `<data dir>/uploads/<id>/`.
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { DEFAULT_MAX_FILE_BYTES } from './files.ts'
 import { createFolderSource } from './folder.ts'
 import type { Source, SourceConfig } from './types.ts'
 
-export const UPLOAD_EXTENSIONS: readonly string[] = ['.md', '.markdown', '.mdx']
-export const MAX_UPLOAD_BYTES = DEFAULT_MAX_FILE_BYTES
+const UPLOAD_EXTENSIONS: readonly string[] = ['.md', '.markdown', '.mdx']
+const MAX_UPLOAD_BYTES = DEFAULT_MAX_FILE_BYTES
 
-/** Where uploaded copies live inside Corvus's data dir. */
 export function uploadsDirFor(dataDir: string): string {
   return join(resolve(dataDir), 'uploads')
 }
 
 export type UploadCheck = { ok: true; name: string } | { ok: false; error: string }
 
-/** The file name an upload is stored under, or why it can't be uploaded. */
 export function checkUpload(name: string, text: string): UploadCheck {
   const trimmed = name.trim()
-  // A browser sends a bare name, but never trust it to have no folders in it.
+  // Never trust client filenames not to contain directory separators.
   const base = basename(trimmed.replaceAll('\\', '/'))
   if (base !== trimmed || base === '' || base.startsWith('.')) {
     return { ok: false, error: `Invalid file name: ${name}` }
@@ -41,7 +36,6 @@ export function checkUpload(name: string, text: string): UploadCheck {
   return { ok: true, name: base }
 }
 
-/** Writes the copy and returns its folder, the source's root. Fails if the folder exists. */
 export async function writeUpload(
   uploadsDir: string,
   id: string,
@@ -63,7 +57,6 @@ export async function writeUpload(
   return root
 }
 
-/** Deletes an upload's folder. Refuses anything that isn't directly under `uploadsDir`. */
 export async function removeUpload(uploadsDir: string, root: string): Promise<void> {
   assertUploadRoot(uploadsDir, root)
   await rm(resolve(root), { recursive: true, force: true })
@@ -76,7 +69,6 @@ function assertUploadRoot(uploadsDir: string, root: string): void {
   }
 }
 
-/** An uploaded file: its folder read like a folder source, holding the one file. */
 export function createFileSource(id: string, root: string, config: SourceConfig = {}): Source {
   return { ...createFolderSource(id, root, config), kind: 'file' }
 }

@@ -13,10 +13,10 @@ import {
   type UndoStudyLogResponse,
 } from '@corvus/shared/study-log'
 import { z } from 'zod'
-import { checkCitations } from './generators/citations.ts'
+import { checkCitations } from './artifacts/citations.ts'
 import { getSource } from './registry.ts'
-import type { Source } from './sources/index.ts'
-import { parseRef } from './sources/index.ts'
+import { parseRef } from './sources/refs.ts'
+import type { Source } from './sources/types.ts'
 
 export const MAX_TITLE_LENGTH = 120
 export const MAX_BODY_LENGTH = 800
@@ -83,7 +83,7 @@ const STOPWORDS = new Set(
   ),
 )
 
-export function titleTokens(text: string): Set<string> {
+function titleTokens(text: string): Set<string> {
   const words = text.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []
   return new Set(words.filter((w) => w.length >= 3 && !STOPWORDS.has(w)))
 }
@@ -168,7 +168,7 @@ function snapshot(entry: StudyLogSnapshot): StudyLogSnapshot {
   }
 }
 
-export function getStudyLogEntry(db: DatabaseSync, id: string): StudyLogEntryDto | null {
+function getStudyLogEntry(db: DatabaseSync, id: string): StudyLogEntryDto | null {
   const row = db.prepare('SELECT * FROM study_log WHERE id = ?').get(id)
   return row ? toEntry(row) : null
 }
@@ -180,7 +180,7 @@ export function studyLogNotebook(db: DatabaseSync, id: string): string | null {
 
 export type StudyLogFilters = StudyLogQuery & { ids?: readonly string[]; limit?: number }
 
-export function recheckCutoff(now: Date): string {
+function recheckCutoff(now: Date): string {
   return new Date(now.getTime() - RECHECK_AFTER_DAYS * DAY_MS).toISOString()
 }
 
@@ -282,15 +282,13 @@ export type StudyLogInput = {
   allowDuplicate?: boolean
 }
 
-export type StudyLogAction = 'created' | 'updated' | 'resolved' | 'reopened' | 'unchanged'
+type StudyLogAction = 'created' | 'updated' | 'resolved' | 'reopened' | 'unchanged'
 export type StudyLogChange = { action: StudyLogAction; entry: StudyLogEntryDto }
 
 export type WriteOptions = {
   loadSource: (id: string) => Promise<Source>
   threadId: string | null
-  /** The agent must ground misconceptions and insights in at least one ref. */
   requireRefs: boolean
-  /** Refuse new entries that look like existing ones. */
   dedupe: boolean
   now?: () => Date
 }

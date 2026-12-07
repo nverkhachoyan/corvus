@@ -1,13 +1,4 @@
-/**
- * Books Corvus keeps: a chapter transcription split into sections, under
- * `<data dir>/books/<id>/`. Besides uploads.ts, this is the one
- * module allowed to write inside a source root, and only there. A new book is written whole:
- * into a temporary folder first, then renamed into place, so a failed write never leaves half a
- * book behind. A chapter added to a book that exists is written in place, file by file.
- *
- * It also owns `<data dir>/ingest/`: one folder per PDF extraction, which the
- * extractor writes in the transcription layout `book add` reads.
- */
+// Owns writes under `<data dir>/books/<id>/` and `<data dir>/ingest/`.
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import {
@@ -32,26 +23,18 @@ import { createFolderSource } from './folder.ts'
 import { resolveInside } from './paths.ts'
 import type { Role, Source, SourceConfig } from './types.ts'
 
-/** A file in a book, by its path inside the book (`/` separators). Figures are bytes. */
 export type BookFile = { path: string; data: string | Uint8Array }
 
-/** The reading copy is reference text; nothing else in a book is indexed. */
 export const BOOK_ROLES: { glob: string; role: Role }[] = [{ glob: 'ch*/*.md', role: 'reference' }]
 
-/**
- * The metadata, the byte copies of the transcription and the page images of flags stay out of
- * the index and the rail.
- */
-export const BOOK_IGNORE: readonly string[] = ['book.yaml', 'original/**', 'flags/**', 'pages/**']
+const BOOK_IGNORE: readonly string[] = ['book.yaml', 'original/**', 'flags/**', 'pages/**']
 
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
-/** Where books live inside Corvus's data dir. */
 export function booksDirFor(dataDir: string): string {
   return join(resolve(dataDir), 'books')
 }
 
-/** Problems with a book's files, one per line; empty when they can be written. */
 export function checkBookFiles(files: readonly BookFile[]): string[] {
   const errors: string[] = []
   if (!files.some((f) => f.path === 'book.yaml')) errors.push('A book needs a book.yaml')
@@ -72,10 +55,7 @@ export function checkBookFiles(files: readonly BookFile[]): string[] {
   return errors
 }
 
-/**
- * Writes a book's files and returns its folder, the source's root. Without `replace` it fails if
- * the book exists; with it, the old folder is swapped out only once the new one is complete.
- */
+// Stages files in a temp dir and renames into place so failed writes leave no partial book.
 export async function writeBook(
   booksDir: string,
   id: string,
@@ -115,11 +95,7 @@ export async function writeBook(
   return root
 }
 
-/**
- * Writes files into a book that already exists, then removes `remove`. Each file is staged as a
- * dot-file in its own directory and renamed into place, so a reader never sees half a file.
- * `book.yaml` is never removed. Nothing is removed that this call also writes.
- */
+// Stages dot-files and renames into place before removing dropped paths; never removes `book.yaml`.
 export async function writeBookChapter(
   booksDir: string,
   id: string,
@@ -169,7 +145,6 @@ export async function writeBookChapter(
   return root
 }
 
-/** Deletes a book's folder. Refuses anything that isn't directly under `booksDir`. */
 export async function removeBook(booksDir: string, root: string): Promise<void> {
   assertBookRoot(booksDir, root)
   await rm(resolve(root), { recursive: true, force: true })
@@ -189,7 +164,6 @@ function isExistsError(err: unknown): boolean {
   )
 }
 
-/** A book: its folder read like a folder source, with fixed roles and its metadata unindexed. */
 export function createBookSource(id: string, root: string, config: SourceConfig = {}): Source {
   const ignore = [...BOOK_IGNORE, ...(config.ignore ?? [])]
   return {
@@ -212,7 +186,6 @@ const FIGURE_TYPES: Readonly<Record<string, string>> = {
   svg: 'image/svg+xml',
 }
 
-/** A figure of a book, from its `assets/` folder, or a flag's page image from `flags/`. */
 export async function readBookFigure(
   root: string,
   path: string,
@@ -231,10 +204,6 @@ export async function readBookFigure(
   return { data: await readFile(await resolveInside(root, path)), type }
 }
 
-/**
- * Every file of a book as it is on disk, figures and metadata included, so a chapter can be
- * added or replaced while the rest of the book is written back unchanged.
- */
 export async function readBookFiles(root: string): Promise<BookFile[]> {
   const files: BookFile[] = []
   async function walk(dir: string, prefix: string): Promise<void> {
@@ -251,7 +220,6 @@ export async function readBookFiles(root: string): Promise<BookFile[]> {
   return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
 }
 
-/** Every file path in a book, page-image cache left out. Dot-files are skipped. */
 export async function listBookPaths(root: string): Promise<string[]> {
   const paths: string[] = []
   async function walk(dir: string, prefix: string): Promise<void> {
@@ -268,13 +236,11 @@ export async function listBookPaths(root: string): Promise<string[]> {
   return paths.sort()
 }
 
-/** The PDF a book was added from, as the byte copy in its `original/`. */
 export async function readBookPdf(root: string, pdfFile: string): Promise<Buffer> {
   if (!SEGMENT.test(pdfFile)) throw new Error(`Invalid PDF name: ${pdfFile}`)
   return readFile(await resolveInside(root, `original/${pdfFile}`))
 }
 
-/** Size in bytes of the PDF a book was added from. */
 export async function statBookPdf(root: string, pdfFile: string): Promise<{ size: number }> {
   if (!SEGMENT.test(pdfFile)) throw new Error(`Invalid PDF name: ${pdfFile}`)
   const info = await stat(await resolveInside(root, `original/${pdfFile}`))
@@ -282,7 +248,6 @@ export async function statBookPdf(root: string, pdfFile: string): Promise<{ size
   return { size: info.size }
 }
 
-/** Inclusive byte slice `[start, end]` of the PDF a book was added from. */
 export async function readBookPdfRange(
   root: string,
   pdfFile: string,
@@ -309,10 +274,6 @@ export async function readBookPdfRange(
   }
 }
 
-/**
- * One page of the PDF kept in `original/`, rendered on demand and cached under `pages/`.
- * An empty cache file is rendered again. The extractor's error (a page the PDF hasn't) throws.
- */
 export async function renderBookPage(
   root: string,
   pdfFile: string,
@@ -341,32 +302,22 @@ export async function renderBookPage(
   return data
 }
 
-// ---------------------------------------------------------------------------------------------
-// PDF extraction jobs
-
 const execFileAsync = promisify(execFile)
 
-/** The Python extractor's project, run with `uv run --project`. */
-export const PDF_EXTRACTOR_DIR = fileURLToPath(
-  new URL('../../../../tools/pdf-extract', import.meta.url),
-)
+const PDF_EXTRACTOR_DIR = fileURLToPath(new URL('../../../../tools/pdf-extract', import.meta.url))
 
-/** Where extraction jobs live inside Corvus's data dir. */
-export function ingestDirFor(dataDir: string): string {
+function ingestDirFor(dataDir: string): string {
   return join(resolve(dataDir), 'ingest')
 }
 
-/** The PDF a job was extracted from: its name, hash and Corvus's copy in the job folder. */
 export type IngestPdf = { file: string; sha256: string; path: string }
 
 export type IngestJob = {
   id: string
-  /** The job folder: `chapters/`, `assets/`, `extract.json`, `flags.json`, `flags/`. */
   folder: string
   pdf: IngestPdf
   pages: string | null
   createdAt: string
-  /** Where the job is. A job the CLI made reads as extracted. */
   state: IngestState
 }
 
@@ -385,7 +336,6 @@ const summarySchema = z.object({
   seconds: z.number(),
 })
 
-/** What the extractor prints when it's done. */
 export type ExtractSummary = z.infer<typeof summarySchema>
 
 const chapterSchema = z.object({
@@ -399,7 +349,6 @@ const stateSchema = z.object({
   status: z.enum(['ready', 'extracting', 'extracted', 'failed']),
   pageCount: z.number().int().min(0),
   outline: z.boolean(),
-  /** PDF document info. Absent on a job written before metadata was kept. */
   pdfTitle: z.string().nullable().optional(),
   pdfAuthor: z.string().nullable().optional(),
   chapters: z.array(chapterSchema),
@@ -432,7 +381,6 @@ const stateSchema = z.object({
   updatedAt: z.string(),
 })
 
-/** A job's state in its `job.json`; `sources/books.ts` is its only writer. */
 export type IngestState = z.infer<typeof stateSchema>
 
 const jobSchema = z.object({
@@ -442,10 +390,9 @@ const jobSchema = z.object({
   state: stateSchema.optional(),
 })
 
-/** The command that runs the extractor: `uv run …` unless CORVUS_PDF_EXTRACT names another. */
 export type ExtractorCommand = { file: string; args: string[] }
 
-export function defaultExtractor(env: NodeJS.ProcessEnv = process.env): ExtractorCommand {
+function defaultExtractor(env: NodeJS.ProcessEnv = process.env): ExtractorCommand {
   const custom = env.CORVUS_PDF_EXTRACT
   if (custom) return { file: custom, args: [] }
   return { file: 'uv', args: ['run', '--quiet', '--project', PDF_EXTRACTOR_DIR, 'pdf-extract'] }
@@ -458,10 +405,6 @@ function jobFolder(dataDir: string, id: string): string {
   return join(ingestDirFor(dataDir), id)
 }
 
-/** The largest PDF a job takes from an upload. */
-export { MAX_PDF_BYTES }
-
-/** Checks the bytes are a PDF and makes a job folder holding Corvus's copy. */
 async function newJobFolder(
   dataDir: string,
   name: string,
@@ -487,11 +430,6 @@ async function newJobFolder(
   return { id, folder, pdf: { file, sha256, path: copy } }
 }
 
-/**
- * Extracts a PDF into a new job folder under `<data dir>/ingest/` (the CLI's `book extract`).
- * The PDF is only read; the job keeps its own copy, which `book add` puts in the book's
- * `original/`. A failed run leaves no job.
- */
 export async function extractPdf(input: {
   dataDir: string
   pdf: string
@@ -531,7 +469,6 @@ export async function extractPdf(input: {
   }
 }
 
-/** A job state before anything has happened to it. */
 export function emptyIngestState(at: string): IngestState {
   return {
     status: 'ready',
@@ -558,10 +495,6 @@ const outlineSchema = z.object({
   chapters: z.array(chapterSchema),
 })
 
-/**
- * A job from an uploaded PDF, ready for its chapters to be reviewed: the extractor's
- * `outline` proposes them without reading the pages. A PDF it can't open leaves no job.
- */
 export async function createIngestJob(input: {
   dataDir: string
   name: string
@@ -609,13 +542,12 @@ export async function createIngestJob(input: {
 async function writeJobJson(job: IngestJob): Promise<void> {
   const data = { pdf: { file: job.pdf.file, sha256: job.pdf.sha256 }, pages: job.pages }
   const text = `${JSON.stringify({ ...data, createdAt: job.createdAt, state: job.state }, null, 1)}\n`
-  // Written whole and renamed into place, so a reader never sees half a file.
+  // Atomic write via temp + rename so readers never see a partial `job.json`.
   const tmp = join(job.folder, `job.json.${randomUUID().slice(0, 8)}`)
   await writeFile(tmp, text)
   await rename(tmp, join(job.folder, 'job.json'))
 }
 
-/** Changes a job's state; `updatedAt` is set. Returns the job as written. */
 export async function updateIngestJob(
   dataDir: string,
   id: string,
@@ -658,10 +590,6 @@ const progressSchema = z.object({
   }),
 })
 
-/**
- * Runs the extractor with argument arrays and returns its stdout. Progress lines on stderr
- * (`{"progress": …}`) go to `onProgress` as they come and stay out of an error's message.
- */
 function runExtractor(
   cmd: ExtractorCommand,
   args: string[],
@@ -702,14 +630,13 @@ function runExtractor(
           const parsed = progressSchema.safeParse(JSON.parse(line))
           if (parsed.success) onProgress(parsed.data.progress)
         } catch {
-          // Not a progress line after all.
+          // Ignore non-JSON lines on stderr.
         }
       }
     })
   })
 }
 
-/** What a run writes into a job folder; a new run replaces all of it. */
 const RUN_OUTPUTS: readonly string[] = [
   'chapters',
   'assets',
@@ -721,10 +648,7 @@ const RUN_OUTPUTS: readonly string[] = [
   'edits.json',
 ]
 
-/**
- * Extracts a job's chapters in one run into a fresh folder inside the job, and swaps
- * its output in only when it succeeds, so a failed or cancelled run keeps the last one.
- */
+// Extracts into a temp subfolder and swaps outputs on success so failures keep the prior run.
 export async function runJobExtraction(input: {
   job: IngestJob
   chapters: readonly IngestState['chapters'][number][]
@@ -759,14 +683,12 @@ export async function runJobExtraction(input: {
   }
 }
 
-/** The 1-based PDF pages a chapter's Markdown covers, from its page markers. */
 export function pdfPageRange(text: string): { first: number; last: number } | null {
   const pages = [...text.matchAll(/full-pdf-page: (\d+)/g)].map((m) => Number(m[1]))
   if (pages.length === 0) return null
   return { first: Math.min(...pages), last: Math.max(...pages) }
 }
 
-/** A job folder's chapters as written, for a job made before chapters were kept in its state. */
 async function chaptersOfFolder(
   folder: string,
   summary?: ExtractSummary,
@@ -802,7 +724,7 @@ async function pageCountOf(folder: string): Promise<number> {
   }
 }
 
-/** A job by id. A job the CLI made before web ingest existed gets a state read from its folder. */
+// Backfills state from folder contents for legacy CLI jobs written without `state`.
 export async function readIngestJob(dataDir: string, id: string): Promise<IngestJob> {
   const folder = jobFolder(dataDir, id)
   let text: string
@@ -827,7 +749,6 @@ export async function readIngestJob(dataDir: string, id: string): Promise<Ingest
   return { pdf, pages: job.pages, createdAt: job.createdAt, id, folder, state }
 }
 
-/** Every job under `<data dir>/ingest/`, newest first. Folders that aren't jobs are skipped. */
 export async function listIngestJobs(dataDir: string): Promise<IngestJob[]> {
   let names: string[]
   try {
@@ -840,22 +761,15 @@ export async function listIngestJobs(dataDir: string): Promise<IngestJob[]> {
     if (!JOB.test(name)) continue
     try {
       jobs.push(await readIngestJob(dataDir, name))
-    } catch {
-      // Not a job, or one being written.
-    }
+    } catch {}
   }
   return jobs.sort((a, b) => b.state.updatedAt.localeCompare(a.state.updatedAt))
 }
 
-/** Deletes a job folder. */
 export async function removeIngestJob(dataDir: string, id: string): Promise<void> {
   await rm(jobFolder(dataDir, id), { recursive: true, force: true })
 }
 
-/**
- * On a server's start: a job still marked extracting was cut off by a restart and
- * becomes failed; jobs not updated for `maxAgeMs` are deleted. Returns what changed.
- */
 export async function settleIngestJobs(
   dataDir: string,
   opts: { maxAgeMs: number; now?: Date },
@@ -878,7 +792,6 @@ export async function settleIngestJobs(
   return { interrupted, removed }
 }
 
-/** A small image of one PDF page for the chapter review, rendered once into `thumbs/`. */
 export async function jobPageImage(
   job: IngestJob,
   page: number,
@@ -899,11 +812,7 @@ export async function jobPageImage(
   }
 }
 
-/**
- * Writes a transcription folder (`chapters/NN-*.md`, `assets/chNN/*`) built in memory, such as a
- * website's pages, under `<data dir>/ingest/` for `addBookChapters` to read. It has no job file,
- * so it never lists as a job; remove it with `removeIngestJob` and the returned id.
- */
+// Omits `job.json` so transient web transcription folders never list as PDF ingest jobs.
 export async function writeTranscriptionFolder(
   dataDir: string,
   chapters: readonly {
@@ -932,7 +841,6 @@ export async function writeTranscriptionFolder(
   return { id, folder }
 }
 
-/** Writes a file inside a job folder (the agent pass's pages, the chapter it edited). */
 export async function writeJobFile(
   job: IngestJob,
   path: string,
@@ -946,7 +854,6 @@ export async function writeJobFile(
   return target
 }
 
-/** Runs one of the extractor's other commands on a job and returns its JSON output. */
 export async function runExtractorTool(
   args: string[],
   extractor: ExtractorCommand = defaultExtractor(),
@@ -972,10 +879,6 @@ const wordingSchema = z.object({
   figures: z.number(),
 })
 
-/**
- * The wording check on one page of a book added from a PDF, against the PDF kept in
- * its `original/`. The two versions of the page go through a temporary folder, not the book.
- */
 export async function checkBookPage(input: {
   bookRoot: string
   pdfFile: string
@@ -1005,7 +908,6 @@ export async function checkBookPage(input: {
   }
 }
 
-/** Renders PDF pages of a job into `pages/page-NNN.png` at 150 dpi. */
 export async function renderJobPages(
   job: IngestJob,
   pages: readonly number[],

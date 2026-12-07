@@ -19,7 +19,7 @@ import {
 } from './explorers.ts'
 import { createApp } from './http/app.ts'
 import { addSource } from './registry.ts'
-import { openMemoryDb } from './store/index.ts'
+import { openMemoryDb } from './store/db.ts'
 
 const HTML = '<input type="range" id="a"><output class="readout">1</output>'
 const BASE = 'http://127.0.0.1:4321'
