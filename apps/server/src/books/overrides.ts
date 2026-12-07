@@ -19,22 +19,16 @@ import {
   splitLines,
 } from './split.ts'
 
-/** Where a block of a book is in its chapter's `original/` transcription. */
-export type BlockPlace = {
+type BlockPlace = {
   rootPath: string
   notebookId: string
   meta: BookMeta
   chapter: BookMeta['chapters'][number]
   files: BookFile[]
-  /** The chapter's original transcription. */
   original: string
-  /** The block's text, without trailing newlines. */
   oldText: string
-  /** Its offset in `original`. */
   at: number
-  /** The PDF page it starts on, for a book from a PDF. */
   page: number | null
-  /** The block above it in the same reading-copy file, if any, placed in `original` too. */
   above: { id: string; text: string; at: number; heading: boolean } | null
 }
 
@@ -52,7 +46,6 @@ export async function locateBlock(
   const chapter = meta.chapters.find((c) => c.id === target.chapter)
   if (!chapter) throw new Error(`No chapter ${target.chapter} in ${bookId}`)
 
-  // The block's text, and which of the chapter's blocks with that same text it is.
   const all: (FileBlock & { file: string })[] = []
   for (const file of [chapter.front, ...chapter.sections.map((s) => s.file)]) {
     all.push(...fileBlocks(await source.read(file)).map((b) => ({ ...b, file })))
@@ -94,11 +87,6 @@ export async function locateBlock(
   }
 }
 
-/**
- * A person's fix to one block: the chapter is written again with the block's new text, as
- * `--replace` writes it, so block ids and asides stay. The fix is kept and replayed on every
- * re-extraction; the block's flags close as fixed, and its asides take the new text as theirs.
- */
 export async function overrideBlock(
   db: DatabaseSync,
   input: {
@@ -106,7 +94,6 @@ export async function overrideBlock(
     blockId: string
     text: string
     booksDir: string
-    /** The text replaces this block and the one above it, joined into one. */
     joinAbove?: boolean
   },
 ): Promise<{ blockIds: string[] }> {
@@ -155,10 +142,6 @@ export async function overrideBlock(
   return { blockIds: kept ? [kept.id] : [] }
 }
 
-/**
- * Writes a chapter again from new text for its `original/` transcription, as `--replace` writes
- * it (block ids kept where the blocks line up), keeping its figures and page images.
- */
 async function writeChapterText(
   db: DatabaseSync,
   input: {
@@ -199,12 +182,6 @@ async function writeChapterText(
   })
 }
 
-/**
- * Applies (or with `splits: []`, clears) custom section splits on an existing book chapter
- * that has no `##` headings. Writes only that chapter's section files and `book.yaml` through
- * `sources/books.ts`, preserves existing block ids (so asides, annotations and flags stay
- * attached), and re-indexes the chapter's files.
- */
 export async function splitBookChapter(
   db: DatabaseSync,
   input: {
@@ -232,8 +209,7 @@ export async function splitBookChapter(
     )
   }
 
-  // Map current reading-copy block ids (which may come from earlier edits/reuse) to the
-  // freshly-assigned ids in `original`, since reading-copy and original blocks correspond 1-to-1.
+  // Map live reading-copy ids to freshly-assigned `original/` ids (1-to-1 correspondence).
   const currentBlocks: FileBlock[] = []
   for (const file of [chapter.front, ...chapter.sections.map((s) => s.file)]) {
     currentBlocks.push(...fileBlocks(await source.read(file)))
@@ -265,11 +241,6 @@ export async function splitBookChapter(
   return { chapter: chapterId, sections: updatedChapter.sections }
 }
 
-/**
- * Undoes a person's fix: its text goes back to what the extraction wrote, the fix is no longer
- * replayed, and flags it closed open again where their block reads as it did when flagged. A
- * join comes apart this way too; the upper block keeps its id.
- */
 export async function undoOverride(
   db: DatabaseSync,
   input: { bookId: string; overrideId: string; booksDir: string },
@@ -309,11 +280,7 @@ export async function undoOverride(
   return { blockIds: kept ? [kept.id] : [] }
 }
 
-/**
- * Where a block joined into the one above it starts in `original`, and what stands between them:
- * only page markers, anchors and blank lines may, which the join keeps (trimmed of blank lines).
- */
-export function joinSpan(place: Pick<BlockPlace, 'original' | 'at' | 'above'>): {
+function joinSpan(place: Pick<BlockPlace, 'original' | 'at' | 'above'>): {
   id: string
   at: number
   between: string
@@ -339,7 +306,6 @@ export function joinSpan(place: Pick<BlockPlace, 'original' | 'at' | 'above'>): 
   }
 }
 
-/** The PDF page (full-pdf-page) of the page marker above an offset, if there is one. */
 function pageOf(text: string, offset: number): number | null {
   const before = text.slice(0, offset)
   const matches = [...before.matchAll(/full-pdf-page:\s*(\d+)/g)]
@@ -347,10 +313,6 @@ function pageOf(text: string, offset: number): number | null {
   return last ? Number(last) : null
 }
 
-/**
- * Asides and annotations on a block joined into another move to the joined block, as its text
- * now stands.
- */
 function moveNotes(db: DatabaseSync, bookId: string, from: string, to: string, hash: string): void {
   const rows = db
     .prepare('SELECT id, block_id, cites_json FROM asides WHERE book_id = ?')
@@ -379,7 +341,6 @@ function moveNotes(db: DatabaseSync, bookId: string, from: string, to: string, h
   ).run(to, hash, bookId, from)
 }
 
-/** Asides citing a block take its new text as the text they were written against. */
 function repinAsides(db: DatabaseSync, bookId: string, blockId: string, hash: string): void {
   const rows = db.prepare('SELECT id, cites_json FROM asides WHERE book_id = ?').all(bookId)
   const update = db.prepare('UPDATE asides SET cites_json = ? WHERE id = ?')

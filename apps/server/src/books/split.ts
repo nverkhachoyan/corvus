@@ -2,57 +2,38 @@ import { createHash } from 'node:crypto'
 
 export type BlockKind = 'heading' | 'code' | 'list' | 'quote' | 'other'
 
-/** A top-level Markdown block of the transcription, by its lines (0-based, end exclusive). */
-export type Block = {
+type Block = {
   start: number
   end: number
   kind: BlockKind
-  /** For headings: the `#` count and the heading's text. */
   level: number | null
   title: string | null
-  /** The block's lines as written. */
   text: string
 }
 
-/** A block with its id and the hash of its normalized text. */
 export type MarkedBlock = Block & { id: string; hash: string }
 
-/**
- * An agent-chosen section split point for a chapter without `##` headings: the block where a
- * section begins and the plain label stored for it in `book.yaml` (never inserted into the text).
- */
+/** Split point for a headingless chapter; `title` lives only in `book.yaml`, never in the text. */
 export type SectionSplit = {
-  /** Block id (`b7f3a2c`) of the first block of this section. */
   block: string
-  /** Plain section label stored in `book.yaml`. */
   title: string
 }
 
-export type ChapterPart = {
-  /** Lines of the transcription it holds (0-based, end exclusive). */
+type ChapterPart = {
   start: number
   end: number
   text: string
-  /**
-   * The `##` heading that opens a section; null for the front matter, for the one section
-   * of a chapter with no `##` headings, and for agent-split sections.
-   */
   heading: MarkedBlock | null
-  /** Plain section label when split without `##` headings (stored in `book.yaml`). */
   title?: string
-  /** True when the section boundary and label were chosen for a chapter without `##` headings. */
   generated?: boolean
   slug: string
   blocks: MarkedBlock[]
-  /** `<a id>` anchors in it, in order. */
   anchors: string[]
-  /** Printed pages it covers, from the page markers, e.g. `248–250`. */
   pages: string | null
 }
 
 export type SplitChapter = {
   title: string
-  /** The `#` heading's block, which names the chapter. */
   block: MarkedBlock | null
   pages: string | null
   front: ChapterPart
@@ -69,25 +50,19 @@ const LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/
 const QUOTE = /^ {0,3}>/
 const MARKER = /^<!-- b:([0-9a-f]{6,}) -->$/
 
-/** Lines with their line endings, so joining them gives the text back exactly. */
+// Preserves line endings so joining lines reproduces the original byte-for-byte.
 export function splitLines(text: string): string[] {
   return text.match(/[^\n]*\n|[^\n]+$/g) ?? []
 }
 
 const bare = (line: string): string => line.replace(/\r?\n$/, '')
 
-/** A line that is part of no block: blank, an `<a id>` anchor or the transcription's comment. */
 export function isUnmarked(line: string): boolean {
   const l = bare(line)
   return BLANK.test(l) || ANCHOR.test(l) || COMMENT.test(l)
 }
 
-/**
- * The top-level blocks of a transcription. A line-based reading of CommonMark that is enough for
- * the transcriptions: blocks are separated by blank lines, a heading is one line, a fenced code
- * block runs to its closing fence, and a list runs on across blank lines while the next line is
- * another item or indented. Anchors, comments and blank lines belong to no block.
- */
+// Line-based CommonMark block scanner; anchors, comments, and blank lines belong to no block.
 export function scanBlocks(lines: readonly string[]): Block[] {
   const blocks: Block[] = []
   let i = 0
@@ -158,22 +133,17 @@ export function scanBlocks(lines: readonly string[]): Block[] {
   return blocks
 }
 
-/** A block's text with runs of whitespace made one space, for hashing. */
 export function normalizeBlock(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
 }
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
 
-/** The hash of a block's normalized text, stored with citations to see when it changes. */
 export function blockHash(text: string): string {
   return sha256(normalizeBlock(text)).slice(0, 16)
 }
 
-/**
- * Ids for a chapter's blocks: `b` plus the first six hex digits of sha256(chapter id, normalized
- * text, how many times that text came before in the chapter), lengthened while two collide.
- */
+// Ids are `b` + shortest prefix (>=6 hex) of sha256(chapterId, normalizedText, occurrence) with no collisions.
 export function assignBlockIds(chapterId: string, blocks: readonly Block[]): MarkedBlock[] {
   const seen = new Map<string, number>()
   const digests = blocks.map((b) => {
@@ -193,7 +163,6 @@ export function assignBlockIds(chapterId: string, blocks: readonly Block[]): Mar
   }))
 }
 
-/** `my heading’s text` → `my-heading-s-text`, as the transcription names its anchors. */
 export function slugify(title: string): string {
   return title
     .toLowerCase()
@@ -207,20 +176,14 @@ function pageRange(first: number | null, last: number | null): string | null {
   return last === null || last === first ? String(first) : `${first}–${last}`
 }
 
-/** Whether a block is a `## Contents` heading (which stays in front matter). */
-export function isContentsHeading(b: Block): boolean {
+function isContentsHeading(b: Block): boolean {
   return b.level === 2 && b.title?.trim().toLowerCase() === 'contents'
 }
 
-/** Whether a chapter has any `##` section headings (other than `## Contents`). */
 export function chapterHasSectionHeadings(blocks: readonly Block[]): boolean {
   return blocks.some((b) => b.level === 2 && !isContentsHeading(b))
 }
 
-/**
- * The index of the first body block of a chapter without `##` headings: the first block after
- * the `#` title, opening source-note quote, and `## Contents` list.
- */
 export function chapterBodyStart(blocks: readonly Block[]): number {
   let k = 0
   while (k < blocks.length) {
@@ -238,15 +201,6 @@ export function chapterBodyStart(blocks: readonly Block[]): number {
   return k
 }
 
-/**
- * Splits a chapter at its `##` headings. A section starts at the anchors, page markers and blank
- * lines directly above its heading, so it opens with its own anchor and page number. Everything
- * before the first section (the title, the source note, the contents and the chapter's opening
- * paragraphs) is the front matter. A `## Contents` heading doesn't start a section.
- *
- * When a chapter has no `##` headings, optional `splits` divide its body blocks into named
- * sections whose plain labels are stored in `book.yaml` without altering the chapter text.
- */
 export function splitChapter(
   chapterId: string,
   text: string,
@@ -288,7 +242,6 @@ export function splitChapter(
       previousEnd = block.end
     }
   } else {
-    // A chapter with no `##` headings (a novel's or essay's): body starts after title/note/contents.
     const k = chapterBodyStart(blocks)
     const bodyBlocks = blocks.slice(k)
     if (splits && splits.length > 0) {
@@ -348,7 +301,6 @@ export function splitChapter(
     }
   }
 
-  // The page in effect at each line, for a section that starts mid-page.
   const pageAt: (number | null)[] = []
   let page: number | null = null
   lines.forEach((line, i) => {
@@ -374,7 +326,6 @@ export function splitChapter(
       const p = COMMENT.test(l) ? PAGE.exec(l)?.[1] : undefined
       if (p) pages.push(Number(p))
     }
-    // The lines above the first block: a section's own anchor and opening page marker.
     const lead = partLines.slice(
       0,
       Math.max(
@@ -433,12 +384,7 @@ export function splitChapter(
   }
 }
 
-/**
- * For each new block, the old block whose id it keeps, by position; null for a new id. The old
- * and new hash lists are lined up by their longest common subsequence: an unchanged block keeps
- * its id, and so does a changed block that sits alone between two unchanged ones (or between one
- * and the section's start or end). Anything else gets a new id.
- */
+// LCS alignment by hash; a 1-for-1 gap between anchors keeps its id unless `inPlace: false`.
 export function alignBlocks(
   oldHashes: readonly string[],
   newHashes: readonly string[],
@@ -446,7 +392,6 @@ export function alignBlocks(
 ): (number | null)[] {
   const n = oldHashes.length
   const m = newHashes.length
-  // lcs(i, j): the LCS length of old[i..] and new[j..], in one flat table.
   const table = new Int32Array((n + 1) * (m + 1))
   const lcs = (i: number, j: number): number => table[i * (m + 1) + j] ?? 0
   for (let i = n - 1; i >= 0; i--) {
@@ -479,10 +424,8 @@ export function alignBlocks(
   return result
 }
 
-/** A block of a reading-copy file: its id from the marker above it and its text hash. */
 export type FileBlock = { id: string; hash: string; block: Block }
 
-/** The marked blocks of one reading-copy file, in order. */
 export function fileBlocks(text: string): FileBlock[] {
   const lines = splitLines(text)
   const out: FileBlock[] = []
@@ -493,11 +436,7 @@ export function fileBlocks(text: string): FileBlock[] {
   return out
 }
 
-/**
- * Gives a re-split chapter the ids of the blocks it had before, section by section (matched by
- * slug; the front matter is `front`). New blocks get ids no old block had, so an aside never
- * moves onto a paragraph that took its old one's place. Returns how many ids were kept.
- */
+// Reuses prior block ids per slug; unmatched new blocks never reuse any old id so asides don't drift.
 export function reuseBlockIds(
   chapterId: string,
   split: SplitChapter,
@@ -526,9 +465,7 @@ export function reuseBlockIds(
       } else bucket.push(block)
     })
   }
-  // When section slugs changed (e.g. splitting a headingless chapter into named sections, or
-  // resetting splits), match blocks from removed slugs against added slugs by exact hash LCS
-  // so existing block ids stay put, while blocks moved between unchanged sections still get new ids.
+  // Match removed-slug blocks against added-slug blocks by exact hash LCS (preserves ids across splits/resets).
   const unusedOld: { id: string; hash: string }[] = []
   for (const [slug, list] of previous) {
     if (slug === 'front' || newSlugs.has(slug)) continue
@@ -566,7 +503,6 @@ export function reuseBlockIds(
   return kept
 }
 
-/** A part's text with a marker line directly above each of its blocks. */
 export function markBlocks(lines: readonly string[], part: ChapterPart): string {
   const at = new Map(part.blocks.map((b) => [b.start, b.id]))
   let out = ''
@@ -578,7 +514,6 @@ export function markBlocks(lines: readonly string[], part: ChapterPart): string 
   return out
 }
 
-/** A reading copy without its marker lines. */
 export function stripMarkers(text: string): string {
   return splitLines(text)
     .filter((line) => !MARKER.test(bare(line)))

@@ -37,28 +37,22 @@ import {
 } from './split.ts'
 import { readChaptersDir, readTranscription, type Transcription } from './transcription.ts'
 
-export type AddBookResult = {
+type AddBookResult = {
   id: string
   root: string
   chapter: string
   sections: number
   blocks: number
   figures: number
-  /** Whether the chapter was in the book already and was replaced. */
   replaced: boolean
-  /** Flags the chapter came with: still open, and settled before on the same block. */
   flags: { open: number; settled: number }
-  /** The person's fixes replayed on the new text, and those whose old text wasn't found. */
   overrides: { applied: number; missed: number }
-  /** The agent's recorded edits replayed on pages whose extracted text is the same. */
   agentEdits: number
-  /** Of the chapter's old blocks, how many kept their ids (0 for a new chapter). */
   kept: number
   oldBlocks: number
   index: IndexStats
 }
 
-/** A chapter's files inside a book: its reading copy, its figures and its original. */
 function chapterFiles(chapter: BookMeta['chapters'][number]): (path: string) => boolean {
   return (path) =>
     path.startsWith(`${chapter.id}/`) ||
@@ -69,7 +63,6 @@ function chapterFiles(chapter: BookMeta['chapters'][number]): (path: string) => 
 
 const READING_COPY = /^ch\d+\/.+\.md$/
 
-/** Agent crops kept in the book, read back when a re-extract still cites them. */
 async function carriedAgentFigures(
   root: string,
   chapterId: string,
@@ -100,7 +93,6 @@ function countChunks(db: DatabaseSync, sourceId: string): number {
   return 0
 }
 
-/** Indexes the reading-copy files that changed and stamps `last_indexed_at`. */
 async function indexPaths(
   db: DatabaseSync,
   source: Source,
@@ -126,10 +118,6 @@ type ChapterPlan = {
   overridesMissed: number
 }
 
-/**
- * Maps an existing chapter's generated section splits onto updated chapter text by aligning old
- * and new body blocks. Returns undefined when the new text now has `##` headings or no splits match.
- */
 function carryCustomSplits(
   chapterId: string,
   text: string,
@@ -162,10 +150,6 @@ function carryCustomSplits(
   return splits.length > 0 ? splits : undefined
 }
 
-/**
- * One chapter ready to write: overrides and accepted agent edits replayed, figures carried,
- * checks passed. The PDF bytes are included only when `pdfData` is set.
- */
 async function planChapter(
   db: DatabaseSync,
   input: {
@@ -180,14 +164,12 @@ async function planChapter(
     oldMeta: BookMeta | null
     oldRoot: string | null
     previous?: ReadonlyMap<string, readonly { id: string; hash: string }[]>
-    /** Explicit splits to apply; `[]` resets custom splits; undefined carries existing ones. */
+    // `[]` resets custom splits; undefined carries existing splits across edits.
     splits?: readonly SectionSplit[]
-    /** Existing chapter's generated sections and body blocks, for carrying splits across edits. */
     carriedSplits?: {
       sections: readonly { block: string; title: string }[]
       oldBody: readonly { id: string; hash: string }[]
     }
-    /** Where a new book came from, when not a PDF or a transcription folder (a website). */
     origin?: NonNullable<BookMeta['origin']>
   },
 ): Promise<ChapterPlan> {
@@ -278,14 +260,6 @@ function flagRows(plan: ChapterPlan) {
   }))
 }
 
-/**
- * Splits one chapter of a transcription folder into a book and registers and indexes it. A new
- * id makes a new book, written whole. An existing book gains the chapter, or with `replace` has
- * it replaced, and only that chapter's files and `book.yaml` are written: blocks keep their ids
- * where they are unchanged or changed in place (reuseBlockIds), so asides stay on their passages
- * and those whose passage changed read as stale. Nothing is written unless the new reading copy
- * passes its checks.
- */
 export async function addBook(
   db: DatabaseSync,
   input: {
@@ -297,20 +271,11 @@ export async function addBook(
     author?: string
     booksDir: string
     replace?: boolean
-    /** Set when the folder is a PDF extraction job. */
     pdf?: IngestPdf
-    /** The chapter as it is to be written, instead of reading it from `folder`. */
     transcription?: Transcription
-    /** The agent pass's edits from the job, kept with the book. */
     edits?: readonly BookEditInput[]
-    /**
-     * Changes to the old blocks the new ones are lined up with (reuseBlockIds). `drop`: a block
-     * joined into the one above, left out so the joined block keeps the upper one's id.
-     * `rehash`: a block whose fix is undone, given the hash of the text it goes back to, so it
-     * keeps its id.
-     */
+    // Adjusts prior blocks for `reuseBlockIds`: `drop` on join, `rehash` when undoing a fix.
     lineUp?: { drop?: string; rehash?: { id: string; hash: string } }
-    /** Agent-chosen section splits for a chapter without `##` headings (`[]` resets custom splits). */
     splits?: readonly SectionSplit[]
   },
 ): Promise<AddBookResult> {
@@ -448,10 +413,6 @@ export async function addBook(
   }
 }
 
-/**
- * Adds every chapter of a new book in one write, one flag transaction and one index pass.
- * The book must not exist yet; a chapter of a book that does is `addBook`.
- */
 export async function addBookChapters(
   db: DatabaseSync,
   input: {
@@ -465,7 +426,6 @@ export async function addBookChapters(
     pdf?: IngestPdf
     edits?: readonly BookEditInput[]
     origin?: NonNullable<BookMeta['origin']>
-    /** Agent-chosen section splits keyed by chapter id (`chNN`) or two-digit number (`NN`). */
     splitsByChapter?: ReadonlyMap<string, readonly SectionSplit[]>
   },
 ): Promise<{ id: string; root: string; chapters: string[]; flags: number; index: IndexStats }> {

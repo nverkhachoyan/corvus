@@ -1,9 +1,3 @@
-/**
- * Flags of a book from a PDF: checks the extractor's run failed, each on a block of
- * the reading copy (or on a page), with an image of its PDF page in the book. Rows in corvus.db,
- * so closing one doesn't rewrite the book. Re-adding a chapter replaces its flags; a flag the
- * user had closed stays closed when the same check fails on the same unchanged block.
- */
 import { randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
@@ -21,18 +15,16 @@ const extractedFlagSchema = z.object({
   image: z.string().regex(/^flags\/page-\d{3,}\.png$/),
 })
 
-/** A flag as the extractor writes it into `flags.json`. */
 export type ExtractedFlag = z.infer<typeof extractedFlagSchema>
 
-/** Parses an extraction's `flags.json`. */
 export function parseFlagsFile(text: string): ExtractedFlag[] {
   const value: unknown = JSON.parse(text)
   return z.object({ version: z.literal(1), flags: z.array(extractedFlagSchema) }).parse(value).flags
 }
 
-export type FlagStatus = 'open' | 'accepted' | 'fixed'
+type FlagStatus = 'open' | 'accepted' | 'fixed'
 
-export type BookFlag = {
+type BookFlag = {
   id: string
   bookId: string
   chapter: string
@@ -41,22 +33,16 @@ export type BookFlag = {
   kind: string
   reason: string
   pdfPage: number
-  /** The page image's path inside the book. */
   image: string | null
   status: FlagStatus
   createdAt: string
   resolvedAt: string | null
 }
 
-/** Where a chapter's page images go inside the book. */
 export function flagImagePath(chapterId: string, image: string): string {
   return `flags/${chapterId}/${image.slice('flags/'.length)}`
 }
 
-/**
- * The block a flag is on: the one whose lines hold the flagged block's first line, else the
- * first block after it. Page-level flags have none.
- */
 export function blockOfFlag(split: SplitChapter, flag: ExtractedFlag): MarkedBlock | null {
   const line = flag.line
   if (line === null) return null
@@ -100,7 +86,6 @@ function toFlag(row: z.infer<typeof rowSchema>): BookFlag {
   }
 }
 
-/** A book's flags, open ones first, in page order; optionally one chapter's. */
 export function listBookFlags(
   db: DatabaseSync,
   bookId: string,
@@ -115,10 +100,7 @@ export function listBookFlags(
   return rows.map((r) => toFlag(rowSchema.parse(r)))
 }
 
-/**
- * Replaces a chapter's flags with a new extraction's. A new flag stays closed when a closed one
- * had the same kind on a block with the same hash: that check was already settled.
- */
+// Preserves closed status across re-extraction when kind and block hash are unchanged.
 export function replaceChapterFlags(
   db: DatabaseSync,
   bookId: string,
@@ -131,7 +113,7 @@ export function replaceChapterFlags(
     image: string | null
   }[],
   now: string = new Date().toISOString(),
-  /** When false, the caller already holds the transaction. Nested BEGIN is not used. */
+  // False when the caller already holds a SQLite transaction (node:sqlite forbids nested BEGIN).
   ownTransaction = true,
 ): { open: number; settled: number } {
   const closed = new Map<string, { status: FlagStatus; at: string | null }>()
@@ -177,7 +159,6 @@ export function replaceChapterFlags(
   return { open, settled }
 }
 
-/** Closes or reopens a flag. */
 export function setFlagStatus(
   db: DatabaseSync,
   bookId: string,
@@ -193,7 +174,6 @@ export function setFlagStatus(
   return toFlag(rowSchema.parse(row))
 }
 
-/** Closes a block's open flags as fixed: the person changed its text. */
 export function setBlockFlagsFixed(
   db: DatabaseSync,
   bookId: string,
@@ -206,10 +186,6 @@ export function setBlockFlagsFixed(
   ).run(now, bookId, blockId)
 }
 
-/**
- * Opens a chapter's fixed flags again where a block reads as it did when flagged (a fix undone),
- * moved onto that block's id.
- */
 export function reopenFixedFlags(
   db: DatabaseSync,
   bookId: string,
@@ -231,7 +207,7 @@ export function reopenFixedFlags(
   return n
 }
 
-export type BookOverride = {
+type BookOverride = {
   id: string
   bookId: string
   chapter: string
@@ -253,7 +229,6 @@ const overrideRow = z.object({
   created_at: z.string(),
 })
 
-/** A chapter's fixes, oldest first: the order they're replayed in. */
 export function listOverrides(db: DatabaseSync, bookId: string, chapter?: string): BookOverride[] {
   return db
     .prepare(
@@ -276,10 +251,7 @@ export function listOverrides(db: DatabaseSync, bookId: string, chapter?: string
     })
 }
 
-/**
- * Keeps a fix. A second fix to text an earlier one wrote folds into it, so replaying goes from
- * the extracted text to the latest in one step.
- */
+// Folds chained fixes into the earlier override so replay jumps from extracted text to latest.
 export function saveOverride(
   db: DatabaseSync,
   o: Omit<BookOverride, 'id' | 'createdAt'>,
@@ -313,7 +285,6 @@ export function saveOverride(
   )
 }
 
-/** An agent pass's edit of one page, as a job records it. */
 export type BookEditInput = {
   chapter: string
   pdfPage: number
@@ -326,7 +297,7 @@ export type BookEditInput = {
   at: string
 }
 
-export type BookEdit = BookEditInput & { id: string }
+type BookEdit = BookEditInput & { id: string }
 
 const editRow = z.object({
   id: z.string(),
@@ -341,7 +312,6 @@ const editRow = z.object({
   created_at: z.string(),
 })
 
-/** A book's agent edits, by chapter and page; optionally one chapter's. */
 export function listEdits(db: DatabaseSync, bookId: string, chapter?: string): BookEdit[] {
   return db
     .prepare(
@@ -366,10 +336,7 @@ export function listEdits(db: DatabaseSync, bookId: string, chapter?: string): B
     })
 }
 
-/**
- * Keeps an agent pass's edits. A later accepted edit of a page replaces the earlier one for the
- * same extracted text, so replaying uses the latest; the same edit twice is kept once.
- */
+// Replaces older accepted edits for the same page text so replay applies the latest version.
 export function saveEdits(db: DatabaseSync, bookId: string, edits: readonly BookEditInput[]): void {
   if (edits.length === 0) return
   const existing = listEdits(db, bookId)
@@ -417,7 +384,6 @@ export function saveEdits(db: DatabaseSync, bookId: string, edits: readonly Book
   }
 }
 
-/** The latest accepted agent edit of a page, as the fix view shows it. */
 export function agentEditOf(
   edits: readonly BookEdit[],
   chapter: string,

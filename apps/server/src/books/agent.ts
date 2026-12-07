@@ -1,11 +1,3 @@
-/**
- * The agent pass over a PDF extraction. A provider that takes images gets each page
- * to fix, as its image and its extracted Markdown, and returns Markdown. The wording check
- * (`pdf-extract agent-check`) decides each page: layout may change, wording may not. An accepted
- * page goes into the job's chapter and its flags close; a refused one keeps the extractor's
- * version and its flags. Every edit is recorded in the job's `edits.json`, so `book add` can keep
- * them and replay accepted ones on a re-extraction without calling the agent again.
- */
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
@@ -36,7 +28,7 @@ import {
   splitLines,
 } from './split.ts'
 
-export const AGENT_SYSTEM = `You repair the layout of one page of a book that was extracted from a PDF into Markdown. You get the printed page as an image, the chapter's heading outline, what the extractor's checks found on the page, and the extracted Markdown for that page.
+const AGENT_SYSTEM = `You repair the layout of one page of a book that was extracted from a PDF into Markdown. You get the printed page as an image, the chapter's heading outline, what the extractor's checks found on the page, and the extracted Markdown for that page.
 
 Make the Markdown's layout match the printed page:
 
@@ -56,7 +48,7 @@ Rules:
 
 Reply with the corrected Markdown between \`<page>\` and \`</page>\`, and nothing else.`
 
-export const BLOCK_SYSTEM = `You repair the layout of one block of a book page that was extracted from a PDF into Markdown. You get the printed page as an image, the extracted Markdown of the whole page, what the extractor's checks found in the block, and the block itself.
+const BLOCK_SYSTEM = `You repair the layout of one block of a book page that was extracted from a PDF into Markdown. You get the printed page as an image, the extracted Markdown of the whole page, what the extractor's checks found in the block, and the block itself.
 
 Make the block's layout match the printed page: heading level, paragraphs split or joined, lists, table rows and columns, code and terminal output (line breaks and indentation exactly as printed), inline code and emphasis.
 
@@ -68,7 +60,7 @@ Rules:
 
 Reply with the corrected block between \`<block>\` and \`</block>\`, and nothing else.`
 
-export type AgentEdit = {
+type AgentEdit = {
   chapter: string
   pdfPage: number
   provider: string
@@ -94,7 +86,6 @@ const editSchema = z.object({
   at: z.string(),
 })
 
-/** The edits an agent pass recorded in a job; none when it had no pass. */
 export async function readJobEdits(job: IngestJob): Promise<AgentEdit[]> {
   let text: string
   try {
@@ -112,7 +103,6 @@ const verdictSchema = z.object({
   markdown: z.string().nullable(),
 })
 
-/** The `## ` and deeper headings of a chapter, as the outline the agent follows. */
 export function outline(chapterText: string): string {
   return chapterText
     .split('\n')
@@ -120,20 +110,18 @@ export function outline(chapterText: string): string {
     .join('\n')
 }
 
-/** Width and height of a PNG, from its header. */
 export function pngSize(data: Uint8Array): { width: number; height: number } {
   const view = Buffer.from(data)
   if (view.length < 24 || view.toString('latin1', 1, 4) !== 'PNG') throw new Error('Not a PNG')
   return { width: view.readUInt32BE(16), height: view.readUInt32BE(20) }
 }
 
-/** The Markdown between `<page>` and `</page>` in a reply, or null. */
 export function replyPage(reply: string): string | null {
   const m = /<page>\n?([\s\S]*?)\n?<\/page>/.exec(reply)
   return m?.[1] ?? null
 }
 
-export type AgentPassResult = {
+type AgentPassResult = {
   pages: number
   accepted: number
   unchanged: number
@@ -148,19 +136,13 @@ const MAX_CONSECUTIVE_PROVIDER_ERRORS = 2
 const FATAL_PROVIDER_ERROR_RE =
   /\bquota\b|\brate[-_ ]limit|\b429\b|too many requests|resource[-_ ]exhausted|insufficient[-_ ](?:credits?|funds?|quota)|credit balance|out of credits|\bunauthorized\b|\bunauthenticated\b|\bauthentication\b|\bapi[-_ ]?key\b|\blogin required\b|\bnot logged in\b|\bplease log ?in\b|\bauth[-_ ]?required\b|\bbilling\b|payment required|\bout of tokens\b|\busage limit\b|\bhit your limit\b|(?:http|status|code|error)\s*(?:401|402|403)\b/i
 
-/** Recognizable quota, rate-limit, billing, or authentication errors that won't clear on retry. */
 export function isFatalProviderError(message: string): boolean {
   return FATAL_PROVIDER_ERROR_RE.test(message)
 }
 
-/** A recorded accepted edit for a page whose extracted text is the same: replayed, not asked. */
-export type RecordedEdit = { chapter: string; pdfPage: number; oldText: string; newText: string }
+type RecordedEdit = { chapter: string; pdfPage: number; oldText: string; newText: string }
 
-/**
- * Runs the pass over a job: its flagged pages, or every page. Pages a recorded edit covers are
- * left for `book add` to replay, and so are pages where a person's fix (`fixed`) was made on the
- * extractor's text: the page keeps that text, so the fix replays onto it.
- */
+// Skips pages covered by `recorded` edits or user `fixed` overrides so `addBook` can replay them.
 export async function agentPass(input: {
   job: IngestJob
   provider: ChatProvider
@@ -171,7 +153,6 @@ export async function agentPass(input: {
   extractor?: ExtractorCommand
   parallel?: number
   onPage?: (done: number, total: number) => void
-  /** Stops the pass between pages; it then throws and writes nothing to the job. */
   signal?: AbortSignal
   now?: () => string
 }): Promise<AgentPassResult> {
@@ -329,8 +310,6 @@ export async function agentPass(input: {
   )
   if (input.signal?.aborted) throw new Error('Cancelled')
 
-  // Accepted pages go into their chapters; flags on them close, the rest move with the lines.
-  // A line-end hyphen is wording, which the agent can't settle either: its flag stays open.
   edits.sort((a, b) => a.chapter.localeCompare(b.chapter) || a.pdfPage - b.pdfPage)
   let kept: ExtractedFlag[] = flags
   for (const [chapter, file] of chapterFiles) {
@@ -367,22 +346,15 @@ export async function agentPass(input: {
   }
 }
 
-export type BlockAnswer = {
-  /** The wording check passed. */
+type BlockAnswer = {
   ok: boolean
   reasons: string[]
   changed: boolean
-  /** The agent's block; the block as it is when the reply had none. */
   text: string
   model: string | null
   costUsd: number | null
 }
 
-/**
- * Asks the agent to redo one block of a book from a PDF, from the fix view. The answer is a
- * proposal for the person to save as their fix: the wording check runs on the page with the
- * new block in it, and nothing is written.
- */
 export async function askBlock(
   db: DatabaseSync,
   input: {
@@ -473,13 +445,10 @@ async function chapterFilesOf(job: IngestJob): Promise<[string, string][]> {
   return names.map((n) => [`ch${n.slice(0, 2)}`, `chapters/${n}`])
 }
 
-// ---------------------------------------------------------------------------------------------
-// Agent-chosen section splits for long chapters without ## headings
+const MIN_SPLIT_BLOCKS = 12
+const MIN_SPLIT_WORDS = 1200
 
-export const MIN_SPLIT_BLOCKS = 12
-export const MIN_SPLIT_WORDS = 1200
-
-export const SPLIT_SYSTEM = `You divide a long book chapter that has no section headings into sensible reading sections. You get the chapter title and its body blocks in order, each prefixed with its block id in brackets (for example \`[b7f3a2c]\`).
+const SPLIT_SYSTEM = `You divide a long book chapter that has no section headings into sensible reading sections. You get the chapter title and its body blocks in order, each prefixed with its block id in brackets (for example \`[b7f3a2c]\`).
 
 Choose natural section boundaries between paragraphs—such as scene breaks, shifts in topic, argument, time, place, or speaker—so each section is a comfortable reading unit (typically 3–10 sections depending on chapter length).
 
@@ -512,7 +481,6 @@ const jobSplitsSchema = z.object({
   chapters: z.record(z.string(), splitsArraySchema),
 })
 
-/** Whether a chapter lacks `##` headings and is long enough to benefit from section splits. */
 export function needsSectionSplits(
   text: string,
   options?: { minBlocks?: number; minWords?: number },
@@ -532,7 +500,6 @@ export function needsSectionSplits(
   return false
 }
 
-/** Formats body blocks with their `[id]` prefixes, trimming long paragraphs to fit `maxChars`. */
 export function formatBlocksForSplit(
   blocks: readonly { id: string; text: string }[],
   maxChars = 60_000,
@@ -559,7 +526,6 @@ function sanitizeSplitTitle(raw: string): string {
     .slice(0, 200)
 }
 
-/** Extracts a JSON array of section splits from `<splits>…</splits>` (or a fenced JSON block). */
 export function replySplits(reply: string): SectionSplit[] | null {
   const tagged = /<splits>\s*([\s\S]*?)\s*<\/splits>/.exec(reply)?.[1]
   const fenced = tagged ?? /```(?:json)?\s*([\s\S]*?)\s*```/.exec(reply)?.[1]
@@ -581,10 +547,6 @@ export function replySplits(reply: string): SectionSplit[] | null {
   return out
 }
 
-/**
- * Keeps only valid body block ids in strictly ascending order, ensures the opening section starts
- * at the first body block, and returns `[]` when fewer than two sections remain.
- */
 export function validateProposedSplits(
   proposed: readonly SectionSplit[],
   bodyBlocks: readonly { id: string }[],
@@ -611,23 +573,18 @@ export function validateProposedSplits(
   return valid.map(({ block, title }) => ({ block, title }))
 }
 
-export type SplitProposal = {
+type SplitProposal = {
   splits: SectionSplit[]
   model: string | null
   costUsd: number | null
 }
 
-/**
- * Asks an agent to propose section split points and plain labels for a chapter without `##`
- * headings. Nothing is written; callers apply accepted splits via `splitBookChapter` or `addBook`.
- */
 export async function proposeSectionSplits(input: {
   chapterId: string
   text: string
   provider: ChatProvider
   model?: string
   signal?: AbortSignal
-  /** Live reading-copy block ids (same order as `scanBlocks`), when proposing for an existing book. */
   blockIds?: readonly string[]
 }): Promise<SplitProposal> {
   const complete = input.provider.complete?.bind(input.provider)
@@ -671,10 +628,6 @@ export async function proposeSectionSplits(input: {
   }
 }
 
-/**
- * Proposes section splits for an existing book chapter without `##` headings, using its live
- * reading-copy block ids. Returns the proposal without modifying the book.
- */
 export async function proposeBookChapterSplits(
   db: DatabaseSync,
   input: {
@@ -710,7 +663,6 @@ export async function proposeBookChapterSplits(
   })
 }
 
-/** Reads agent-proposed chapter splits saved in an ingest job's `splits.json`, if any. */
 export async function readJobSplits(job: IngestJob): Promise<Map<string, SectionSplit[]>> {
   let text: string
   try {
@@ -722,10 +674,6 @@ export async function readJobSplits(job: IngestJob): Promise<Map<string, Section
   return new Map(Object.entries(parsed.chapters))
 }
 
-/**
- * Proposes section splits for long chapters without `##` headings in an ingest job, and writes
- * them to `splits.json` in the job folder so `book add` applies them.
- */
 export async function splitJobChapters(input: {
   job: IngestJob
   provider: ChatProvider

@@ -14,7 +14,6 @@ import {
 } from './split.ts'
 import type { Transcription } from './transcription.ts'
 
-/** Image link targets: `![alt](target)`. */
 const IMAGE = /!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g
 
 export type BuiltBook = {
@@ -22,26 +21,18 @@ export type BuiltBook = {
   meta: BookMeta
   split: SplitChapter
   errors: string[]
-  /** Block ids kept from the chapter as it was. */
   kept: number
 }
 
-/**
- * The files of a new book with one chapter, and the problems that keep it from being written:
- * the reading copy must join back to the original byte for byte, every block id must be unique
- * and every figure must resolve inside the book.
- */
+// Builds one chapter's reading copy and verifies byte-for-byte round-trip, unique ids, and figures.
 export function buildBook(input: {
   chapter: string
   transcription: Transcription
   title: string
   author: string
   origin: NonNullable<BookMeta['origin']>
-  /** The PDF it was extracted from, kept in `original/`. */
   pdf?: { file: string; data: Buffer }
-  /** The chapter's blocks as they were, by section slug, to keep their ids (--replace). */
   previous?: ReadonlyMap<string, readonly { id: string; hash: string }[]>
-  /** Agent-chosen section splits for a chapter without `##` headings. */
   splits?: readonly SectionSplit[]
 }): BuiltBook {
   const chapterId = `ch${input.chapter}`

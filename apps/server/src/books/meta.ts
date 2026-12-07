@@ -27,7 +27,7 @@ const chapterSchema = z.object({
   sections: z.array(sectionSchema).min(1),
 })
 
-export const bookMetaSchema = z.object({
+const bookMetaSchema = z.object({
   title: z.string().min(1),
   author: z.string(),
   origin: z
@@ -44,7 +44,6 @@ export const bookMetaSchema = z.object({
 
 export type BookMeta = z.infer<typeof bookMetaSchema>
 
-/** Parses `book.yaml`, or throws with the first problem in it. */
 export function parseBookMeta(text: string): BookMeta {
   let value: unknown
   try {
@@ -62,7 +61,6 @@ export function parseBookMeta(text: string): BookMeta {
   return result.data
 }
 
-/** A book source as the reader sees it, read from its `book.yaml`. */
 export async function readBook(source: Source): Promise<BookDto> {
   const meta = parseBookMeta(await source.read(BOOK_META_FILE))
   return {
@@ -90,19 +88,15 @@ export async function readBook(source: Source): Promise<BookDto> {
   }
 }
 
-/** A block of a book's reading copy as it is now. */
 export type BookBlock = {
   id: string
-  /** Its file, e.g. `ch06/01-disks-and-disk-partitions.md`. */
   file: string
   chapter: string
   hash: string
   kind: BlockKind
-  /** Set when it heads a section or names a chapter. */
   heads: 'section' | 'chapter' | null
 }
 
-/** Every block of a book, by id, read from its reading copy and its markers. */
 export async function bookBlocks(source: Source): Promise<Map<string, BookBlock>> {
   const meta = parseBookMeta(await source.read(BOOK_META_FILE))
   const blocks = new Map<string, BookBlock>()

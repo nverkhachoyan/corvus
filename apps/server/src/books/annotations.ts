@@ -1,9 +1,3 @@
-/**
- * The learner's own marks on a book (M16): tags and a short note on one block, optionally on
- * words selected inside it, plus where they are in each chapter (reading progress). Both are
- * rows in corvus.db and never touch the book. A mark keeps its block's text hash, so one whose
- * passage changed shows as stale, the way asides do.
- */
 import { randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { AnnotationDto, ReadingProgressDto, TagCountDto } from '@corvus/shared/books'
@@ -11,12 +5,11 @@ import { z } from 'zod'
 import { getSource, loadSource } from '../registry.ts'
 import { type BookBlock, bookBlocks } from './meta.ts'
 
-export const MAX_TAGS = 12
-export const MAX_TAG_LENGTH = 40
+const MAX_TAGS = 12
+const MAX_TAG_LENGTH = 40
 export const MAX_NOTE_LENGTH = 4000
 export const MAX_QUOTE_LENGTH = 1000
 
-/** Tags as stored: trimmed, lower case, without a leading `#`, once each. */
 export function normalizeTags(tags: readonly string[]): string[] {
   const out: string[] = []
   for (const raw of tags) {
@@ -34,7 +27,7 @@ async function blocksOf(db: DatabaseSync, notebookId: string, sourceId: string) 
   return bookBlocks(await loadSource(db, sourceId))
 }
 
-export type NewAnnotation = {
+type NewAnnotation = {
   sourceId: string
   block: string
   quote?: string | null
@@ -47,7 +40,6 @@ function cleanQuote(quote: string | null | undefined): string | null {
   return text ? text.slice(0, MAX_QUOTE_LENGTH) : null
 }
 
-/** Marks one block of a book; throws when the book or block doesn't exist. */
 export async function createAnnotation(
   db: DatabaseSync,
   notebookId: string,
@@ -81,7 +73,6 @@ export async function createAnnotation(
   return created
 }
 
-/** Changes the fields given; false when there is no such annotation. */
 export function updateAnnotation(
   db: DatabaseSync,
   id: string,
@@ -114,7 +105,6 @@ export function deleteAnnotation(db: DatabaseSync, id: string): boolean {
   return db.prepare('DELETE FROM annotations WHERE id = ?').run(id).changes > 0
 }
 
-/** The notebook an annotation belongs to, or null. */
 export function annotationNotebook(db: DatabaseSync, id: string): string | null {
   const row = db.prepare('SELECT notebook_id FROM annotations WHERE id = ?').get(id)
   return row && typeof row.notebook_id === 'string' ? row.notebook_id : null
@@ -135,19 +125,14 @@ const rowSchema = z.object({
 
 const tagsSchema = z.array(z.string())
 
-export type AnnotationFilters = {
+type AnnotationFilters = {
   id?: string
   sourceId?: string
-  /** A chapter id (`ch06`): annotations on blocks in it. */
   chapter?: string
   path?: string
   tag?: string
 }
 
-/**
- * A notebook's annotations, filtered, each placed and checked against its book as it is now:
- * by file, then in the order their blocks come in it.
- */
 export async function listAnnotations(
   db: DatabaseSync,
   notebookId: string,
@@ -208,7 +193,6 @@ export async function listAnnotations(
   )
 }
 
-/** Each tag in use in a notebook, most used first. */
 export function listTags(db: DatabaseSync, notebookId: string): TagCountDto[] {
   const rows = db
     .prepare(
@@ -241,7 +225,6 @@ function toProgress(raw: unknown): ReadingProgressDto {
   }
 }
 
-/** Where the learner is in each chapter of a book, most recently read first. */
 export function bookProgress(db: DatabaseSync, bookId: string): ReadingProgressDto[] {
   return db
     .prepare(
@@ -252,10 +235,6 @@ export function bookProgress(db: DatabaseSync, bookId: string): ReadingProgressD
     .map(toProgress)
 }
 
-/**
- * Records a visit to a section (or a scroll in it): it becomes the chapter's last section, joins
- * the opened ones, and keeps its scroll offset and top block when given.
- */
 export function saveProgress(
   db: DatabaseSync,
   notebookId: string,

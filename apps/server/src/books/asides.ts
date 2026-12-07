@@ -1,11 +1,3 @@
-/**
- * Asides: Corvus's additions to a book, rows in corvus.db hung from one of its blocks
- * and never written into it. An aside is added only at the learner's request (a CLI batch, a pin
- * from chat or the pin_aside tool), so adding one is the confirmation. Every entry of a batch is
- * checked before any is written: its block exists, every ref it cites resolves, and a built
- * explorer it mounts belongs to the book's notebook. Each cited book block is stored with its
- * text hash, so an aside whose passage changed shows as stale.
- */
 import { randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { AsideDto, CreateAsideResponse } from '@corvus/shared/books'
@@ -23,7 +15,7 @@ const outsideSchema = z.object({
   by: z.string().nullish(),
 })
 
-export const asideEntrySchema = z.object({
+const asideEntrySchema = z.object({
   block: z.string().regex(/^b[0-9a-f]{6,}$/, 'a block id looks like b5d20aa'),
   scope: z.enum(['paragraph', 'section', 'chapter']).default('paragraph'),
   kind: z.enum(['explain', 'update']).default('explain'),
@@ -33,15 +25,13 @@ export const asideEntrySchema = z.object({
   by: z.string().min(1).default('corvus'),
 })
 
-export type AsideEntry = z.infer<typeof asideEntrySchema>
+type AsideEntry = z.infer<typeof asideEntrySchema>
 
-/** An aside to add: an entry, plus the built explorer it mounts and the chat it came from. */
-export type NewAside = AsideEntry & {
+type NewAside = AsideEntry & {
   explorerId?: string | null
   sourceThreadId?: string | null
 }
 
-/** Parses an aside file: a YAML list of entries. Throws with every problem in it. */
 export function parseAsideFile(text: string): AsideEntry[] {
   let value: unknown
   try {
@@ -60,10 +50,8 @@ export function parseAsideFile(text: string): AsideEntry[] {
   return result.data
 }
 
-/** Markdown link targets and bare refs in a body: `[p. 248](book:ch06/01-x.md#b5d20aa)`. */
 const LINK_TARGET = /\]\(([^)\s]+)\)/g
 
-/** The refs a body cites: link targets that start with a registered source id. */
 export function bodyRefs(body: string, sourceIds: ReadonlySet<string>): string[] {
   const refs = new Set<string>()
   for (const match of body.matchAll(LINK_TARGET)) {
@@ -81,7 +69,6 @@ function notebookOf(db: DatabaseSync, table: 'explorers' | 'threads', id: string
   return row && typeof row.notebook_id === 'string' ? row.notebook_id : null
 }
 
-/** Problems with one entry against the book as it is now; the cites to store when there are none. */
 async function checkEntry(
   db: DatabaseSync,
   bookId: string,
@@ -117,7 +104,7 @@ async function checkEntry(
     const parsed = parseRef(ref)
     if (parsed.sourceId !== bookId || !parsed.block) continue
     const block = blocks.get(parsed.block)
-    if (!block) continue // reported by checkCitations
+    if (!block) continue
     if (block.file !== parsed.path) {
       errors.push(`${ref}: block ${parsed.block} is in ${block.file}`)
       continue
@@ -177,7 +164,6 @@ function insertAsides(
   return ids
 }
 
-/** Adds a batch of asides to a book; nothing is written unless every entry passes. */
 export async function addAsides(
   db: DatabaseSync,
   bookId: string,
@@ -196,10 +182,6 @@ export async function addAsides(
   return insertAsides(db, bookId, book.notebookId, checked, now)
 }
 
-/**
- * The block a pin lands on: a block id as it is, or for a ref into the book the block holding
- * its first line (a whole file: its first block). Throws when there is none.
- */
 async function pinBlock(
   bookId: string,
   source: Source,
@@ -235,8 +217,7 @@ async function pinBlock(
   return found
 }
 
-export type CreateAside = {
-  /** A block id or a ref into the book; see pinBlock. */
+type CreateAside = {
   at: string
   title: string
   body: string
@@ -246,7 +227,6 @@ export type CreateAside = {
   by: string
 }
 
-/** Pins one paragraph aside, from the web or the pin_aside tool. Throws with every problem. */
 export async function createAside(
   db: DatabaseSync,
   bookId: string,
@@ -298,10 +278,6 @@ const rowSchema = z.object({
   created_by: z.string(),
 })
 
-/**
- * A book's asides, in the order they were written, each placed and checked against the book as
- * it is now. With a chapter, only the asides that show in it.
- */
 export async function listAsides(
   db: DatabaseSync,
   bookId: string,
@@ -321,7 +297,7 @@ export async function listAsides(
     const row = rowSchema.parse(raw)
     const cites = storedCites.parse(JSON.parse(row.cites_json))
     const own = blocks.get(row.block_id)
-    // Where it was written, from its own block's stored ref, when the block is gone.
+    // Fall back to the stored ref path when the block has been removed so missing asides still list by chapter.
     const writtenIn = cites[0] ? parseRef(cites[0].ref).path : ''
     const file = own?.file ?? writtenIn
     if (chapter && !file.startsWith(`${chapter}/`)) continue
@@ -358,7 +334,6 @@ export async function listAsides(
   return asides
 }
 
-/** Removes one aside by id; false when there is none. */
 export function removeAside(db: DatabaseSync, id: string): boolean {
   return db.prepare('DELETE FROM asides WHERE id = ?').run(id).changes > 0
 }

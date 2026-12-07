@@ -2,18 +2,15 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type ExtractedFlag, parseFlagsFile } from './flags.ts'
 
-/** The transcription folder's layout: `chapters/NN-*.md` and `assets/chNN/`. */
 export type Transcription = {
   chapterFile: string
   text: string
   bytes: Buffer
   figures: { name: string; data: Buffer }[]
-  /** From a PDF extraction: the chapter's flags and the page images they name. */
   flags?: ExtractedFlag[]
   pageImages?: { name: string; data: Buffer }[]
 }
 
-/** The chapter files of a transcription folder, or a plain error when there's no such folder. */
 export async function readChaptersDir(folder: string): Promise<string[]> {
   try {
     return await readdir(join(folder, 'chapters'))
