@@ -33,14 +33,10 @@ export type AcpCompleteOptions = {
   bin: string
   args: readonly string[]
   workDir: string
-  env?: NodeJS.ProcessEnv
   spawnFn?: typeof spawn
   initMeta?: Record<string, unknown>
   cancelMeta?: Record<string, unknown>
-  /** Prepend `input.system` to the prompt text when the CLI has no system-prompt flag/profile. */
   inlineSystem?: boolean
-  initTimeoutMs?: number
-  sessionTimeoutMs?: number
 }
 
 export type AcpTurnPrepared = {
@@ -64,16 +60,13 @@ export type AcpTurnOptions = {
   args?: readonly string[]
   workDir: string
   mcp: McpLaunch
-  env?: NodeJS.ProcessEnv
   spawnFn?: typeof spawn
   initMeta?: Record<string, unknown>
   cancelMeta?: Record<string, unknown>
   /** `'load'` always calls `session/load`; `'auto'` prefers `session/resume` when advertised in `initialize`. */
   resumeMethod?: 'load' | 'auto'
-  initTimeoutMs?: number
-  sessionTimeoutMs?: number
   prepare?: () => Promise<AcpTurnPrepared>
-  applyModel?: (ctx: AcpTurnModelContext) => Promise<string | undefined>
+  applyModel: (ctx: AcpTurnModelContext) => Promise<string | undefined>
   formatPrompt?: (input: TurnInput, isResume: boolean) => string
 }
 
@@ -171,7 +164,6 @@ export async function* acpTurn(opts: AcpTurnOptions, input: TurnInput): AsyncIte
       bin: opts.bin,
       args,
       cwd: opts.workDir,
-      env: opts.env,
       spawnFn: opts.spawnFn,
       onServerRequest: createCorvusAcpServerRequestHandler('corvus'),
       onNotification: (method, params) => {
@@ -212,9 +204,6 @@ export async function* acpTurn(opts: AcpTurnOptions, input: TurnInput): AsyncIte
     onAbort()
   }
 
-  const initTimeout = opts.initTimeoutMs ?? ACP_INIT_TIMEOUT_MS
-  const sessionTimeout = opts.sessionTimeoutMs ?? ACP_SESSION_TIMEOUT_MS
-
   const runPromise = (async (): Promise<void> => {
     try {
       if (aborted) return
@@ -227,7 +216,7 @@ export async function* acpTurn(opts: AcpTurnOptions, input: TurnInput): AsyncIte
           clientInfo: { name: 'corvus', version: '0.1.0' },
           ...(opts.initMeta ? { _meta: opts.initMeta } : {}),
         },
-        initTimeout,
+        ACP_INIT_TIMEOUT_MS,
       )
       if (aborted) return
 
@@ -248,7 +237,7 @@ export async function* acpTurn(opts: AcpTurnOptions, input: TurnInput): AsyncIte
               cwd: opts.workDir,
               mcpServers,
             },
-            sessionTimeout,
+            ACP_SESSION_TIMEOUT_MS,
           )
           activeSessionId = input.resume
         } catch (err) {
@@ -268,7 +257,7 @@ export async function* acpTurn(opts: AcpTurnOptions, input: TurnInput): AsyncIte
             cwd: opts.workDir,
             mcpServers,
           },
-          sessionTimeout,
+          ACP_SESSION_TIMEOUT_MS,
         )
         const newId =
           isRecord(sessionResult) && typeof sessionResult.sessionId === 'string'
@@ -283,25 +272,15 @@ export async function* acpTurn(opts: AcpTurnOptions, input: TurnInput): AsyncIte
 
       if (aborted) return
 
-      const reportedModel = opts.applyModel
-        ? await opts.applyModel({
-            client,
-            sessionId: activeSessionId,
-            initResult,
-            sessionResult,
-            model: input.model,
-            effort: input.effort,
-            timeoutMs: sessionTimeout,
-          })
-        : await applyAcpModelAndEffort({
-            client,
-            sessionId: activeSessionId,
-            sessionResult,
-            model: input.model,
-            effort: input.effort,
-            currentModel: extractAcpSessionModel(sessionResult, initResult, input.model),
-            timeoutMs: sessionTimeout,
-          })
+      const reportedModel = await opts.applyModel({
+        client,
+        sessionId: activeSessionId,
+        initResult,
+        sessionResult,
+        model: input.model,
+        effort: input.effort,
+        timeoutMs: ACP_SESSION_TIMEOUT_MS,
+      })
 
       if (reportedModel) {
         queue.push({ type: 'model', model: reportedModel })
@@ -390,7 +369,6 @@ export async function acpComplete(
       bin: opts.bin,
       args: opts.args,
       cwd: opts.workDir,
-      env: opts.env,
       spawnFn: opts.spawnFn,
       onServerRequest: createCorvusAcpServerRequestHandler(null),
       onNotification: (method, params) => {
@@ -426,8 +404,6 @@ export async function acpComplete(
     onAbort()
   }
 
-  const initTimeout = opts.initTimeoutMs ?? ACP_INIT_TIMEOUT_MS
-  const sessionTimeout = opts.sessionTimeoutMs ?? ACP_SESSION_TIMEOUT_MS
   const promptTimeout = input.timeoutMs ?? ACP_COMPLETE_TIMEOUT_MS
 
   try {
@@ -441,7 +417,7 @@ export async function acpComplete(
         clientInfo: { name: 'corvus', version: '0.1.0' },
         ...(opts.initMeta ? { _meta: opts.initMeta } : {}),
       },
-      initTimeout,
+      ACP_INIT_TIMEOUT_MS,
     )
     if (aborted) throw new Error('Cancelled')
 
@@ -451,7 +427,7 @@ export async function acpComplete(
         cwd: opts.workDir,
         mcpServers: [],
       },
-      sessionTimeout,
+      ACP_SESSION_TIMEOUT_MS,
     )
     const sessionId =
       isRecord(sessionResult) && typeof sessionResult.sessionId === 'string'
@@ -470,7 +446,7 @@ export async function acpComplete(
         sessionResult,
         model: input.model,
         currentModel: extractAcpSessionModel(sessionResult, initResult, input.model),
-        timeoutMs: sessionTimeout,
+        timeoutMs: ACP_SESSION_TIMEOUT_MS,
       })) ?? null
     if (aborted) throw new Error('Cancelled')
 

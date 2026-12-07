@@ -7,7 +7,10 @@ import { expectTerminalDone } from '@corvus/provider-testing/contract'
 import { TEST_MCP } from '@corvus/provider-testing/fake'
 import { collect, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
+import { applyAcpModelAndEffort } from './models.ts'
 import { acpComplete, acpTurn, extractAcpSessionModel } from './session.ts'
+
+const noopApplyModel = async () => undefined
 
 describe('extractAcpSessionModel', () => {
   it('prefers sessionResult.models, then initResult._meta.modelState, then non-default requestedModel', () => {
@@ -98,6 +101,16 @@ describe('acpTurn', () => {
               cleanedUp = true
             },
           }),
+          applyModel: ({ client, sessionId, initResult, sessionResult, model, effort, timeoutMs }) =>
+            applyAcpModelAndEffort({
+              client,
+              sessionId,
+              sessionResult,
+              model,
+              effort,
+              currentModel: extractAcpSessionModel(sessionResult, initResult, model),
+              timeoutMs,
+            }),
           formatPrompt: (input, isResume) =>
             isResume ? input.prompt : `CUSTOM:${input.system}:${input.prompt}`,
         },
@@ -193,7 +206,14 @@ describe('acpTurn', () => {
 
     const loadEvents = await collect(
       acpTurn(
-        { label: 'LoadOnly', bin: fakeBin, args: [], workDir: dir, mcp: TEST_MCP },
+        {
+          label: 'LoadOnly',
+          bin: fakeBin,
+          args: [],
+          workDir: dir,
+          mcp: TEST_MCP,
+          applyModel: noopApplyModel,
+        },
         { prompt: 'Follow up', system: 'Sys', history: [], resume: 'prev-1' },
       ),
     )
@@ -214,6 +234,7 @@ describe('acpTurn', () => {
           workDir: dir,
           mcp: TEST_MCP,
           resumeMethod: 'auto',
+          applyModel: noopApplyModel,
         },
         { prompt: 'Follow up', system: 'Sys', history: [], resume: 'prev-2' },
       ),
@@ -238,7 +259,14 @@ describe('acpTurn', () => {
     })
     const notFoundEvents = await collect(
       acpTurn(
-        { label: 'Test', bin: notFoundBin, args: [], workDir: dir, mcp: TEST_MCP },
+        {
+          label: 'Test',
+          bin: notFoundBin,
+          args: [],
+          workDir: dir,
+          mcp: TEST_MCP,
+          applyModel: noopApplyModel,
+        },
         { prompt: 'Hi', system: 'Sys', history: [], resume: 'gone-1' },
       ),
     )
@@ -254,7 +282,14 @@ describe('acpTurn', () => {
     })
     const invalidParamsEvents = await collect(
       acpTurn(
-        { label: 'Test', bin: invalidParamsBin, args: [], workDir: dir, mcp: TEST_MCP },
+        {
+          label: 'Test',
+          bin: invalidParamsBin,
+          args: [],
+          workDir: dir,
+          mcp: TEST_MCP,
+          applyModel: noopApplyModel,
+        },
         { prompt: 'Hi', system: 'Sys', history: [], resume: 'gone-2' },
       ),
     )
@@ -270,7 +305,14 @@ describe('acpTurn', () => {
     })
     const noIdEvents = await collect(
       acpTurn(
-        { label: 'MyHarness', bin: noIdBin, args: [], workDir: dir, mcp: TEST_MCP },
+        {
+          label: 'MyHarness',
+          bin: noIdBin,
+          args: [],
+          workDir: dir,
+          mcp: TEST_MCP,
+          applyModel: noopApplyModel,
+        },
         { prompt: 'Hi', system: 'Sys', history: [] },
       ),
     )
@@ -286,7 +328,14 @@ describe('acpTurn', () => {
     preAborted.abort()
     const preEvents = await collect(
       acpTurn(
-        { label: 'Test', bin: join(dir, 'unused'), args: [], workDir: dir, mcp: TEST_MCP },
+        {
+          label: 'Test',
+          bin: join(dir, 'unused'),
+          args: [],
+          workDir: dir,
+          mcp: TEST_MCP,
+          applyModel: noopApplyModel,
+        },
         { prompt: 'Hi', system: 'Sys', history: [], signal: preAborted.signal },
       ),
     )
@@ -322,6 +371,7 @@ if (msg.method === 'initialize') {
         workDir: dir,
         mcp: TEST_MCP,
         cancelMeta: { cancelTrigger: 'ctrl_c' },
+        applyModel: noopApplyModel,
         prepare: async () => ({
           cleanup: async () => {
             cleanedUp = true
@@ -347,7 +397,14 @@ if (msg.method === 'initialize') {
     })
     const cancelledEvents = await collect(
       acpTurn(
-        { label: 'Test', bin: cancelledBin, args: [], workDir: dir, mcp: TEST_MCP },
+        {
+          label: 'Test',
+          bin: cancelledBin,
+          args: [],
+          workDir: dir,
+          mcp: TEST_MCP,
+          applyModel: noopApplyModel,
+        },
         { prompt: 'Stop', system: 'Sys', history: [] },
       ),
     )
@@ -361,7 +418,14 @@ if (msg.method === 'initialize') {
 
     const badDirEvents = await collect(
       acpTurn(
-        { label: 'Test', bin: 'unused', args: [], workDir: fileAsDir, mcp: TEST_MCP },
+        {
+          label: 'Test',
+          bin: 'unused',
+          args: [],
+          workDir: fileAsDir,
+          mcp: TEST_MCP,
+          applyModel: noopApplyModel,
+        },
         { prompt: 'Hi', system: 'Sys', history: [] },
       ),
     )
@@ -377,6 +441,7 @@ if (msg.method === 'initialize') {
           args: [],
           workDir: dir,
           mcp: TEST_MCP,
+          applyModel: noopApplyModel,
           prepare: async () => {
             throw new Error('profile write failed')
           },
@@ -399,6 +464,7 @@ if (msg.method === 'initialize') {
           workDir: dir,
           mcp: TEST_MCP,
           spawnFn: syncThrowSpawn,
+          applyModel: noopApplyModel,
           prepare: async () => ({
             cleanup: async () => {
               spawnCleanupRan = true
@@ -419,7 +485,14 @@ if (msg.method === 'initialize') {
     })
     const crashEvents = await collect(
       acpTurn(
-        { label: 'Test', bin: crashBin, args: [], workDir: dir, mcp: TEST_MCP },
+        {
+          label: 'Test',
+          bin: crashBin,
+          args: [],
+          workDir: dir,
+          mcp: TEST_MCP,
+          applyModel: noopApplyModel,
+        },
         { prompt: 'Hi', system: 'Sys', history: [] },
       ),
     )
