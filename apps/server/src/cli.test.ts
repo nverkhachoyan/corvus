@@ -1,14 +1,48 @@
+import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { createFakeProvider, type FakeProvider } from '@corvus/provider-testing/fake'
 import { git, tempDir } from '@corvus/testing/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createThread, listThreads } from './chat/threads.ts'
-import { type CliIo, runCli } from './cli.ts'
+import { type CliIo, resolveNotebook, takeNotebookFlag } from './cli/args.ts'
+import { runCli } from './cli.ts'
+import { createNotebook, deleteNotebook } from './notebooks/notebooks.ts'
 import { getSource } from './registry.ts'
 import { openMemoryDb } from './store/db.ts'
+
+const CLI_ENV_KEYS = [
+  'CORVUS_NOTEBOOK',
+  'CORVUS_NOTEBOOK_ID',
+  'CORVUS_PORT',
+  'CORVUS_DATA_DIR',
+  'CORVUS_THREAD_ID',
+  'CORVUS_MODEL',
+  'CORVUS_VIEWER',
+  'CORVUS_TURN_STARTED_AT',
+  'CORVUS_MCP_READONLY',
+] as const
+
+const savedEnv = new Map<string, string | undefined>()
+
+beforeEach(() => {
+  savedEnv.clear()
+  for (const key of CLI_ENV_KEYS) {
+    savedEnv.set(key, process.env[key])
+    delete process.env[key]
+  }
+})
+
+afterEach(() => {
+  for (const [key, value] of savedEnv) {
+    if (value === undefined) delete process.env[key]
+    else process.env[key] = value
+  }
+})
 
 function createIo(): { io: CliIo; out: string[]; err: string[] } {
   const out: string[] = []
@@ -667,7 +701,6 @@ describe('providers and eval', () => {
       return { code, out, err }
     }
 
-    // With one notebook, it's used without asking.
     expect((await run('threads')).code).toBe(0)
 
     expect(await run('notebook', 'add', 'Operating', 'systems')).toMatchObject({
@@ -839,5 +872,127 @@ console.log(JSON.stringify({ chapters: [{ number: '06', title: 'Files', file: 'c
       }),
     ).toBe(0)
     expect(reset.out[0]).toBe('Reset ch01 in book novel to 1 section')
+  })
+})
+
+describe('takeNotebookFlag and resolveNotebook', () => {
+  it('extracts --notebook <id> and --notebook=<id> from any position', () => {
+    expect(takeNotebookFlag(['threads', '--notebook', 'nb1', '--limit', '5'])).toEqual({
+      args: ['threads', '--limit', '5'],
+      notebook: 'nb1',
+    })
+    expect(takeNotebookFlag(['--notebook=nb2', 'search', 'paging'])).toEqual({
+      args: ['search', 'paging'],
+      notebook: 'nb2',
+    })
+    expect(takeNotebookFlag(['threads', '--notebook', 'a', '--notebook=b'])).toEqual({
+      args: ['threads'],
+      notebook: 'b',
+    })
+    expect(takeNotebookFlag(['threads'])).toEqual({ args: ['threads'], notebook: undefined })
+  })
+
+  it('throws when --notebook is missing a value', () => {
+    expect(() => takeNotebookFlag(['threads', '--notebook'])).toThrow(
+      '--notebook needs a notebook id',
+    )
+    expect(() => takeNotebookFlag(['threads', '--notebook', '--limit', '1'])).toThrow(
+      '--notebook needs a notebook id',
+    )
+  })
+
+  it('resolves notebook precedence, single default, unknown, ambiguous, and empty cases', async () => {
+    const db = openMemoryDb()
+    expect(resolveNotebook(db)).toBe('default')
+    expect(resolveNotebook(db, undefined, '', 'default')).toBe('default')
+    expect(() => resolveNotebook(db, 'missing')).toThrow('Unknown notebook: missing')
+
+    createNotebook(db, { id: 'nb2', name: 'Second' })
+    expect(resolveNotebook(db, 'nb2', 'default')).toBe('nb2')
+    expect(resolveNotebook(db, undefined, 'nb2')).toBe('nb2')
+    expect(() => resolveNotebook(db)).toThrow(
+      'Choose a notebook with --notebook <id> or CORVUS_NOTEBOOK:\n  default  My notebook\n  nb2  Second',
+    )
+
+    const dir = await tempDir('corvus-cli-empty-nb-')
+    await deleteNotebook(db, 'default', { uploadsDir: dir, booksDir: dir })
+    await deleteNotebook(db, 'nb2', { uploadsDir: dir, booksDir: dir })
+    expect(() => resolveNotebook(db)).toThrow(
+      'No notebooks yet; create one with `corvus notebook add <name>`',
+    )
+  })
+
+  it('prefers --notebook over CORVUS_NOTEBOOK in runCli', async () => {
+    const db = openMemoryDb()
+    createNotebook(db, { id: 'nb2', name: 'Second' })
+    createThread(db, { notebookId: 'default', title: 'In Default' })
+    createThread(db, { notebookId: 'nb2', title: 'In Second' })
+
+    process.env.CORVUS_NOTEBOOK = 'nb2'
+    const fromEnv = createIo()
+    expect(await runCli(['threads'], db, fromEnv.io)).toBe(0)
+    expect(fromEnv.out[0]).toContain('In Second')
+
+    const fromFlag = createIo()
+    expect(await runCli(['threads', '--notebook', 'default'], db, fromFlag.io)).toBe(0)
+    expect(fromFlag.out[0]).toContain('In Default')
+
+    const missingVal = createIo()
+    expect(await runCli(['threads', '--notebook'], db, missingVal.io)).toBe(2)
+    expect(missingVal.err).toEqual(['--notebook needs a notebook id'])
+  })
+})
+
+describe('serve and mcp argument validation', () => {
+  it('rejects invalid serve flags, positionals, and ports', async () => {
+    const db = openMemoryDb()
+
+    const extraPos = createIo()
+    expect(await runCli(['serve', 'extra'], db, extraPos.io)).toBe(2)
+    expect(extraPos.err).toEqual(['Usage: corvus serve [--port <n>] [--host <h>] [--no-web]'])
+
+    const badFlag = createIo()
+    expect(await runCli(['serve', '--unknown'], db, badFlag.io)).toBe(2)
+    expect(badFlag.err[0]).toContain("Unknown option '--unknown'")
+
+    const zeroPort = createIo()
+    expect(await runCli(['serve', '--port', '0'], db, zeroPort.io)).toBe(2)
+    expect(zeroPort.err).toEqual(['Port must be from 1 to 65535, got 0'])
+
+    const badPort = createIo()
+    expect(await runCli(['serve', '--port', 'abc'], db, badPort.io)).toBe(2)
+    expect(badPort.err).toEqual(['Port must be from 1 to 65535, got abc'])
+  })
+
+  it('rejects extra arguments to mcp', async () => {
+    const db = openMemoryDb()
+    const { io, err } = createIo()
+    expect(await runCli(['mcp', 'extra'], db, io)).toBe(2)
+    expect(err).toEqual(['Usage: corvus mcp'])
+  })
+
+  it('spawns the real cli.ts executable and prints book usage on stderr with exit 2', async () => {
+    const dataDir = await tempDir('corvus-cli-book-usage-')
+    const cliPath = resolve(fileURLToPath(new URL('./cli.ts', import.meta.url)))
+    const execFileAsync = promisify(execFile)
+    let code = 0
+    let stdout = ''
+    let stderr = ''
+    try {
+      const res = await execFileAsync(process.execPath, [cliPath, 'book'], {
+        env: { PATH: process.env.PATH ?? '', CORVUS_DATA_DIR: dataDir },
+      })
+      stdout = res.stdout
+      stderr = res.stderr
+    } catch (err: unknown) {
+      if (err && typeof err === 'object') {
+        if ('code' in err && typeof err.code === 'number') code = err.code
+        if ('stdout' in err && typeof err.stdout === 'string') stdout = err.stdout
+        if ('stderr' in err && typeof err.stderr === 'string') stderr = err.stderr
+      }
+    }
+    expect(code).toBe(2)
+    expect(stdout).toBe('')
+    expect(stderr).toContain('Usage: corvus book extract')
   })
 })
