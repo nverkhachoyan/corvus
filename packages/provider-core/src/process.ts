@@ -2,12 +2,11 @@ import { type ChildProcess, execFile } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import type { ChatHistoryMessage, Detection, ModelOption } from './types.ts'
 
-export const DETECT_TIMEOUT_MS = 5_000
+const DETECT_TIMEOUT_MS = 5_000
 export const SIGKILL_GRACE_MS = 3_000
 export const STDERR_FLUSH_WAIT_MS = 100
-export const MAX_STDERR_LINES = 200
-export const STDERR_TAIL_LINES = 20
-export const MAX_MALFORMED_LINES = 20
+const MAX_STDERR_LINES = 200
+const STDERR_TAIL_LINES = 20
 
 const CORVUS_PREFIXES = ['mcp__corvus__', 'mcp_corvus_', 'corvus__', 'corvus.', 'corvus:'] as const
 
@@ -30,10 +29,6 @@ export function stripCorvusPrefix(name: string): string {
     }
   }
   return name
-}
-
-export function hasCorvusPrefix(name: string): boolean {
-  return CORVUS_PREFIXES.some((prefix) => name.startsWith(prefix))
 }
 
 export function extractTextOutput(content: unknown): string {
@@ -156,7 +151,7 @@ export type StderrCollector = {
   tail: (count?: number) => string
 }
 
-export function collectStderr(child: ChildProcess): StderrCollector {
+export function collectStderr(child: Pick<ChildProcess, 'stderr'>): StderrCollector {
   const lines: string[] = []
   let pending = ''
   const decoder = new StringDecoder('utf8')

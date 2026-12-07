@@ -9,6 +9,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import type { ChatProvider, CompleteResult } from '@corvus/provider-core/types'
 import { z } from 'zod'
 import { type ExtractedFlag, listBookFlags, parseFlagsFile } from './book-flags.ts'
 import {
@@ -28,7 +29,6 @@ import {
   splicePages,
   splitLines,
 } from './books.ts'
-import type { ChatProvider, CompleteResult } from './providers/types.ts'
 import { getSource, loadSource } from './registry.ts'
 import {
   checkBookPage,

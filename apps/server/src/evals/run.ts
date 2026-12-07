@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join, matchesGlob } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import type { ChatProvider } from '@corvus/provider-core/types'
+import type { ChatEvent } from '@corvus/shared/chat'
 import {
   EXERCISE_STATUSES,
   MISCONCEPTION_STATUSES,
@@ -12,7 +14,6 @@ import { parse } from 'yaml'
 import { z } from 'zod'
 import { createThread, deleteThread } from '../chat/threads.ts'
 import { runChatTurn } from '../chat/turn.ts'
-import type { ChatEvent, ChatProvider } from '../providers/index.ts'
 import { getSource } from '../registry.ts'
 import { listStudyLog } from '../study-log.ts'
 

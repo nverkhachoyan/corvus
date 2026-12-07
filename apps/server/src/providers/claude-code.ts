@@ -2,9 +2,7 @@ import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { StringDecoder } from 'node:string_decoder'
-import { cachedModels, probeClaudeModels } from './claude-models.ts'
 import type {
-  ChatEvent,
   ChatHistoryMessage,
   ChatProvider,
   CompleteInput,
@@ -13,7 +11,9 @@ import type {
   McpLaunch,
   ModelOption,
   TurnInput,
-} from './types.ts'
+} from '@corvus/provider-core/types'
+import type { ChatEvent } from '@corvus/shared/chat'
+import { cachedModels, probeClaudeModels } from './claude-models.ts'
 
 const DETECT_TIMEOUT_MS = 5_000
 const SIGKILL_GRACE_MS = 3_000

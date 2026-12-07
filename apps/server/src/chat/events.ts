@@ -1,4 +1,4 @@
-import type { ChatEvent } from '../providers/types.ts'
+import type { ChatEvent } from '@corvus/shared/chat'
 
 /** A stored thinking segment is cut here so a long reasoning run can't bloat `events_json`. */
 export const MAX_THINKING_CHARS = 20_000

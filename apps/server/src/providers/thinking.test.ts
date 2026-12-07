@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
+import type { ChatEvent } from '@corvus/shared/chat'
 import { describe, expect, it } from 'vitest'
 import { createAcpUpdateNormalizer } from './acp.ts'
 import { createStreamState, parseNdjsonLine } from './claude-code.ts'
 import { codexReasoningEvents, createCodexReasoningState } from './codex.ts'
-import type { ChatEvent } from './types.ts'
 
 /** Real turns recorded through Corvus (M25 step 0), with long tool results trimmed. */
 function fixtureLines(name: string): string[] {

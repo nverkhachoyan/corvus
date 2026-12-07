@@ -1,5 +1,5 @@
+import type { ChatEvent } from '@corvus/shared/chat'
 import { describe, expect, it } from 'vitest'
-import type { ChatEvent } from '../providers/types.ts'
 import {
   createEventStamper,
   MAX_THINKING_CHARS,

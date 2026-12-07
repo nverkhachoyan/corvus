@@ -1,5 +1,12 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type {
+  ChatProvider,
+  CompleteInput,
+  CompleteResult,
+  Detection,
+} from '@corvus/provider-core/types'
+import type { ChatEvent } from '@corvus/shared/chat'
 import type { ProviderDto } from '@corvus/shared/providers'
 import { commitAll, git, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
@@ -11,13 +18,6 @@ import {
   overviewBasis,
   overviewInput,
 } from './notebook-overview.ts'
-import type {
-  ChatEvent,
-  ChatProvider,
-  CompleteInput,
-  CompleteResult,
-  Detection,
-} from './providers/types.ts'
 import { addSource, deleteSource } from './registry.ts'
 import { writeBook } from './sources/index.ts'
 import { openMemoryDb } from './store/index.ts'

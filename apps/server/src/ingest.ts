@@ -4,6 +4,7 @@
  * Every write to a job or a book goes through `sources/books.ts` and `addBook`.
  */
 import type { DatabaseSync } from 'node:sqlite'
+import type { ChatProvider } from '@corvus/provider-core/types'
 import {
   chapterProblems,
   type IngestAddRequest,
@@ -18,7 +19,6 @@ import { agentPass, readJobEdits, readJobSplits, splitJobChapters } from './book
 import { listEdits, listOverrides } from './book-flags.ts'
 import { addBook, addBookChapters, BOOK_META_FILE, parseBookMeta } from './books.ts'
 import { createNotebook, deleteNotebook, getNotebook } from './notebooks.ts'
-import type { ChatProvider } from './providers/types.ts'
 import {
   assertNewSourceId,
   deleteSource,

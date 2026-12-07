@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { ChatProvider, TurnInput } from '@corvus/provider-core/types'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import {
@@ -9,7 +10,6 @@ import {
   parsePodcastScript,
 } from './podcast-script.ts'
 import { DEFAULT_SPEAKERS } from './podcasts.ts'
-import type { ChatProvider, TurnInput } from './providers/types.ts'
 import { addSource } from './registry.ts'
 import { openMemoryDb } from './store/index.ts'
 

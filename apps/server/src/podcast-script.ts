@@ -8,6 +8,7 @@
  * Both fall back to Gemini text REST if no CLI provider is present.
  */
 import type { DatabaseSync } from 'node:sqlite'
+import type { ChatProvider } from '@corvus/provider-core/types'
 import type { ArtifactScope, ProvenanceDto } from '@corvus/shared/artifacts'
 import { normalizeTurnText, spokenText } from '@corvus/shared/podcast-markup'
 import type { PodcastOptions, PodcastScript, PodcastTurn } from '@corvus/shared/podcasts'
@@ -21,7 +22,6 @@ import {
   buildScriptUserPrompt,
 } from './podcast-prompt.ts'
 import { podcastScriptSchema, podcastTurnSchema } from './podcasts.ts'
-import type { ChatProvider } from './providers/types.ts'
 import { getSource, loadSource } from './registry.ts'
 import type { Source } from './sources/index.ts'
 

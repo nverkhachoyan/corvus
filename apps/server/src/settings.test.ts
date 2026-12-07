@@ -1,4 +1,5 @@
-import type { ThreadDto } from '@corvus/shared/chat'
+import type { ChatProvider, Detection } from '@corvus/provider-core/types'
+import type { ChatEvent, ThreadDto } from '@corvus/shared/chat'
 import type { ModelChoice } from '@corvus/shared/models'
 import type { NotebookDto, StatusDto } from '@corvus/shared/notebooks'
 import type { ProviderDto } from '@corvus/shared/providers'
@@ -6,7 +7,6 @@ import type { SettingsDto } from '@corvus/shared/settings'
 import { describe, expect, it } from 'vitest'
 import { createApp } from './http/app.ts'
 import { createNotebook } from './notebooks.ts'
-import type { ChatEvent, ChatProvider, Detection } from './providers/types.ts'
 import {
   getGlobalDefault,
   getNotebookDefault,

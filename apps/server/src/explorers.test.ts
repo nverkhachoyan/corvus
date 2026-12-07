@@ -1,5 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { ChatProvider, Detection } from '@corvus/provider-core/types'
+import type { ChatEvent } from '@corvus/shared/chat'
 import type { ExplorerDto } from '@corvus/shared/explorers'
 import { KIT_VERSION } from '@corvus/shared/kit'
 import { tempDir } from '@corvus/testing/server'
@@ -17,7 +19,6 @@ import {
   waitForReport,
 } from './explorers.ts'
 import { createApp } from './http/app.ts'
-import type { ChatEvent, ChatProvider, Detection } from './providers/types.ts'
 import { addSource } from './registry.ts'
 import { openMemoryDb } from './store/index.ts'
 

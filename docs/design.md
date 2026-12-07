@@ -338,8 +338,12 @@ converted with `rehype-remark` + `remark-gfm`.
 
 ## Agent
 
-Chat turns run through a `ChatProvider` that streams normalized `ChatEvent`
-objects (`text`, `thinking`, `tool_call`, `tool_result`, `done`, `error`).
+Chat turns run through a `ChatProvider` (`@corvus/provider-core/types`) that
+streams normalized `ChatEvent` objects (`@corvus/shared/chat`: `text`,
+`thinking`, `tool_call`, `tool_result`, `done`, `error`). The provider contract,
+`pickProvider`, shared subprocess/stdio utilities, and generic stdio JSON-RPC
+2.0 transport live in `packages/provider-core` (`@corvus/provider-core`, subpath
+exports with no root barrel).
 
 - **Harness providers:** spawn installed agent CLIs headless (Claude Code,
   Codex, Antigravity, Grok) in a scratch directory with built-in edit/shell tools

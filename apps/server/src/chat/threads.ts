@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import type { ChatEvent } from '../providers/types.ts'
+import type { ChatEvent } from '@corvus/shared/chat'
 
 export type Thread = {
   id: string

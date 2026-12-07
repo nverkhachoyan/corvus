@@ -1,0 +1,22 @@
+{
+  "name": "@corvus/provider-core",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "exports": {
+    "./jsonrpc": "./src/jsonrpc.ts",
+    "./process": "./src/process.ts",
+    "./registry": "./src/registry.ts",
+    "./types": "./src/types.ts"
+  },
+  "dependencies": {
+    "@corvus/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2"
+  }
+}
