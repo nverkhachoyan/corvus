@@ -1,3 +1,4 @@
+import { queryKeys } from '@corvus/client/query-keys'
 import type { CreatePodcastRequest, PodcastDto, RetryPodcastRequest } from '@corvus/shared/podcasts'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isPodcastRunning } from '../features/podcasts/podcast.logic.ts'
@@ -10,7 +11,6 @@ import {
   listPodcasts,
   retryPodcast,
 } from './client.ts'
-import { queryKeys } from './keys.ts'
 
 export const PODCAST_POLL_MS = 1_500
 

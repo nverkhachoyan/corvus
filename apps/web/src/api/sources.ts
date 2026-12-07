@@ -1,3 +1,4 @@
+import { queryKeys } from '@corvus/client/query-keys'
 import type {
   AddSourceRequest,
   UpdateSourceRequest,
@@ -14,7 +15,6 @@ import {
   updateSource,
   uploadSource,
 } from './client.ts'
-import { queryKeys } from './keys.ts'
 
 /** A source came or went: the status, and the notebook home's overview and rows (M20). */
 export function invalidateSourceViews(queryClient: QueryClient): void {

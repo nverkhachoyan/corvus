@@ -1,5 +1,5 @@
 import './brand-icon.css'
-import type { ModelBrand } from '../lib/models.ts'
+import type { ModelBrand } from '@corvus/client/models'
 
 // Marks from Simple Icons (Claude, Gemini; CC0) and LobeHub Icons (OpenAI, Grok; MIT), 24×24.
 const PATHS: Record<ModelBrand, string> = {

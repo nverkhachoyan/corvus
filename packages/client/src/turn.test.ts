@@ -15,7 +15,7 @@ import {
   turnText,
   turnWriting,
   writingLabel,
-} from './turn.logic.ts'
+} from './turn.ts'
 
 function makeMessage(role: 'user' | 'assistant', content: string): MessageDto {
   return {

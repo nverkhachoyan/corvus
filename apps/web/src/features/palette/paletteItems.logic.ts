@@ -1,8 +1,8 @@
+import { describeScope, formatScore } from '@corvus/client/artifacts'
+import { shortRefLabel } from '@corvus/client/refs'
 import type { ArtifactKind, ArtifactSummaryDto } from '@corvus/shared/artifacts'
 import type { ThreadDto } from '@corvus/shared/chat'
 import type { SearchHitDto, SourceDto } from '@corvus/shared/sources'
-import { describeScope, formatScore } from '../../lib/artifacts.ts'
-import { shortRefLabel } from '../../lib/refs.ts'
 import type { ThemePreference } from '../../lib/theme.ts'
 import { formatShortAge } from '../../lib/time.ts'
 

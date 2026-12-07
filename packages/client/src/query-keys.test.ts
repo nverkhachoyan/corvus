@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { queryKeys } from './keys.ts'
+import { queryKeys } from './query-keys.ts'
 
 describe('queryKeys', () => {
   it('shares prefixes between collection keys and notebook-scoped keys', () => {

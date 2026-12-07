@@ -1,5 +1,16 @@
 import { useOpenRef } from '../reader/useOpenRef.ts'
 import './chat.css'
+import {
+  chatRows,
+  hasLiveTurnDraft,
+  isTurnStreaming,
+  turnAnnouncement,
+  turnEvents,
+  turnMessageId,
+  turnTerminal,
+  turnText,
+  turnWriting,
+} from '@corvus/client/turn'
 import type { ReadingContext, ReviewContext } from '@corvus/shared/chat'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStickToBottomContext } from 'use-stick-to-bottom'
@@ -20,17 +31,6 @@ import { AnswerCard, RetryButton } from './AssistantMessage.tsx'
 import { ChatEmpty } from './ChatEmpty.tsx'
 import { Composer } from './Composer.tsx'
 import { contextPrompt, mergeContext } from './context.logic.ts'
-import {
-  chatRows,
-  hasLiveTurnDraft,
-  isTurnStreaming,
-  turnAnnouncement,
-  turnEvents,
-  turnMessageId,
-  turnTerminal,
-  turnText,
-  turnWriting,
-} from './turn.logic.ts'
 import { UserMessage } from './UserMessage.tsx'
 import { useModelSelection } from './useModelSelection.ts'
 import { useTurn } from './useTurn.ts'

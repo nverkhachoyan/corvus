@@ -1,0 +1,26 @@
+{
+  "name": "@corvus/client",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "exports": {
+    "./artifacts": "./src/artifacts.ts",
+    "./explorer-frame": "./src/explorer-frame.ts",
+    "./models": "./src/models.ts",
+    "./query-keys": "./src/query-keys.ts",
+    "./refs": "./src/refs.ts",
+    "./sse": "./src/sse.ts",
+    "./thinking": "./src/thinking.ts",
+    "./turn": "./src/turn.ts"
+  },
+  "dependencies": {
+    "@corvus/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2"
+  }
+}

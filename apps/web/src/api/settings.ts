@@ -1,11 +1,15 @@
+import { queryKeys } from '@corvus/client/query-keys'
 import type { ModelChoice } from '@corvus/shared/models'
 import type { NotebookDto } from '@corvus/shared/notebooks'
 import type { SettingsDto } from '@corvus/shared/settings'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import { clearLegacyModelPrefs, hasLegacyModelPrefs, readLegacyModelPrefs } from '../lib/models.ts'
+import {
+  clearLegacyModelPrefs,
+  hasLegacyModelPrefs,
+  readLegacyModelPrefs,
+} from '../lib/legacyModelPrefs.ts'
 import { getSettings, listProviders, putSettings, updateNotebook } from './client.ts'
-import { queryKeys } from './keys.ts'
 
 /** The global default model, as stored and as it resolves (M19). */
 export function useSettings() {

@@ -1,11 +1,4 @@
 import './generate-dialog.css'
-import type { ArtifactKind } from '@corvus/shared/artifacts'
-import { X } from 'lucide-react'
-import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import {
   DEFAULT_SCOPE,
   type GenerateDifficulty,
@@ -13,7 +6,14 @@ import {
   generateRequest,
   type RegenerateTarget,
   SIZE_COUNTS,
-} from '../../lib/artifacts.ts'
+} from '@corvus/client/artifacts'
+import type { ArtifactKind } from '@corvus/shared/artifacts'
+import { X } from 'lucide-react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { ChoiceGroup } from '../../ui/ChoiceGroup.tsx'
 import { Hint } from '../../ui/Hint.tsx'
 

@@ -1,3 +1,4 @@
+import { queryKeys } from '@corvus/client/query-keys'
 import type { IngestAddRequest, IngestExtractRequest, IngestJobDto } from '@corvus/shared/ingest'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -10,7 +11,6 @@ import {
   reextractChapter,
   uploadPdf,
 } from './client.ts'
-import { queryKeys } from './keys.ts'
 
 /** How often a job is fetched while it extracts. */
 export const INGEST_POLL_MS = 1_000

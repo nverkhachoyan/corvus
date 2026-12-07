@@ -1,4 +1,5 @@
 import './podcast.css'
+import { describeScope } from '@corvus/client/artifacts'
 import type { PodcastDto } from '@corvus/shared/podcasts'
 import {
   ArrowLeft,
@@ -23,7 +24,6 @@ import {
   useRetryPodcast,
 } from '../../api/podcasts.ts'
 import { queryErrorMessage } from '../../api/status.ts'
-import { describeScope } from '../../lib/artifacts.ts'
 import { formatShortAge } from '../../lib/time.ts'
 import { confirm } from '../../state/confirm.ts'
 import { usePodcastPlayerStore } from '../../state/podcastPlayer.ts'

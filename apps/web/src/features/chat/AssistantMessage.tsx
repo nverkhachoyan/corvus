@@ -1,3 +1,7 @@
+import { modelBrandForId, modelNameForId } from '@corvus/client/models'
+import { expandBareRanges, isParsedRef, splitRefs } from '@corvus/client/refs'
+import { thinkingSegments, unfinishedToolCallId } from '@corvus/client/thinking'
+import { type TerminalStatus, type ToolInput, writingLabel } from '@corvus/client/turn'
 import type { ChatEvent, MessageDto } from '@corvus/shared/chat'
 import type { ProviderDto } from '@corvus/shared/providers'
 import { RotateCw } from 'lucide-react'
@@ -5,8 +9,6 @@ import { Message, MessageContent } from '@/components/ai-elements/message'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { useShowThinking } from '../../api/settings.ts'
 import { useBookIds } from '../../api/status.ts'
-import { modelBrandForId, modelNameForId } from '../../lib/models.ts'
-import { expandBareRanges, isParsedRef, splitRefs } from '../../lib/refs.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { AnswerBody } from '../explorer/ExplorerFrame.tsx'
 import { answerTitle, pinPlaces } from '../reader/pin.logic.ts'
@@ -16,8 +18,6 @@ import { type AnswerVersions, AssistantMessageActions, type ModelTag } from './M
 import { StudyLogChips } from './StudyLogChips.tsx'
 import { ThinkingBlock } from './ThinkingBlock.tsx'
 import { ToolCalls, ToolStepName } from './ToolCalls.tsx'
-import { thinkingSegments, unfinishedToolCallId } from './thinking.logic.ts'
-import { type TerminalStatus, type ToolInput, writingLabel } from './turn.logic.ts'
 
 function formatAssistantTag(
   model: string | null | undefined,

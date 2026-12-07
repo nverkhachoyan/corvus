@@ -1,4 +1,4 @@
-import type { LineRange } from '../../lib/refs.ts'
+import type { LineRange } from '@corvus/client/refs'
 
 export type LineSelectionState = {
   readonly range: LineRange | null

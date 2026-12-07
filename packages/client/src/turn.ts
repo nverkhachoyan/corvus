@@ -1,5 +1,5 @@
 import type { ChatEvent, MessageDto, TurnStreamEvent } from '@corvus/shared/chat'
-import { appendLiveEvent } from './thinking.logic.ts'
+import { appendLiveEvent } from './thinking.ts'
 
 export type TerminalStatus = 'failed' | 'interrupted'
 
@@ -12,7 +12,7 @@ export type TurnState =
       readonly text: string
       readonly events: readonly ChatEvent[]
       readonly model: string | null
-      /** The tool call the model is writing, before it arrives (`tool_input`). */
+      /** Tool call whose input is still streaming before `tool_call` arrives. */
       readonly writing: ToolInput | null
       readonly terminal: {
         readonly status: TerminalStatus
@@ -51,11 +51,7 @@ export type TurnAction =
 
 export const IDLE_TURN_STATE: TurnState = { status: 'idle' }
 
-/*
- * A finished turn keeps its text and events, and the id of the message it was stored as
- * (`messageId`), until that message is in the thread: the chat then shows the stored message in
- * the live answer's place, as the same component, so nothing in it remounts (see ChatView).
- */
+// Finished turns retain text, events, and messageId until the stored message lands in the thread.
 
 export function turnReducer(state: TurnState, action: TurnAction): TurnState {
   switch (action.type) {
@@ -246,12 +242,10 @@ function applyStreamEvent(state: TurnState, streamEvent: TurnStreamEvent): TurnS
   }
 }
 
-/** The tool call being written while the turn runs, if any. */
 export function turnWriting(state: TurnState): ToolInput | null {
   return state.status === 'running' ? state.writing : null
 }
 
-/** What the live answer says while the model writes a tool call's input. */
 export function writingLabel(input: ToolInput): string | null {
   const what =
     input.name === 'render_explorer'
@@ -287,7 +281,6 @@ export function turnTerminal(
   return null
 }
 
-/** The id of the message a finished turn was stored as, once the server has sent it. */
 export function turnMessageId(state: TurnState): number | null {
   return state.status === 'done' || state.status === 'failed' || state.status === 'interrupted'
     ? state.messageId
@@ -308,17 +301,11 @@ export function turnAnnouncement(state: TurnState): string {
   return ''
 }
 
-/** One row of a chat: a question, or the answers to it (regenerated versions, oldest first). */
 export type ChatRow =
   | { kind: 'user'; message: MessageDto }
   | { kind: 'answer'; key: string; versions: MessageDto[]; prompt: MessageDto | null }
 
-/**
- * A chat's rows. Answers stored one after another answer the same question (Regenerate keeps
- * each version), so they share a row. An answer row is keyed by the question it answers, so the
- * running turn and the message it is stored as share a key (ChatView renders both through
- * AnswerCard); `live` is that key for the running turn.
- */
+// Key answer rows by their prompt so a live turn and its stored message share one component key.
 export function chatRows(messages: readonly MessageDto[]): { rows: ChatRow[]; live: string } {
   const rows: ChatRow[] = []
   let prompt: MessageDto | null = null

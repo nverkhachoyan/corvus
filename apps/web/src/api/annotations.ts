@@ -1,3 +1,4 @@
+import { queryKeys } from '@corvus/client/query-keys'
 import type { CreateAnnotationRequest, UpdateAnnotationRequest } from '@corvus/shared/books'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
@@ -9,7 +10,6 @@ import {
   listTags,
   updateAnnotation,
 } from './client.ts'
-import { queryKeys } from './keys.ts'
 
 /** The learner's tags and notes on book blocks (M16), filtered by book, chapter or tag. */
 export function useAnnotations(query: AnnotationQuery, enabled = true) {

@@ -1,3 +1,4 @@
+import { queryKeys } from '@corvus/client/query-keys'
 import type {
   CreateStudyLogRequest,
   StudyLogQuery,
@@ -12,7 +13,6 @@ import {
   undoStudyLogEntry,
   updateStudyLogEntry,
 } from './client.ts'
-import { queryKeys } from './keys.ts'
 
 export function useStudyLog(query: StudyLogQuery = {}, enabled = true) {
   const notebookId = useNotebookId()

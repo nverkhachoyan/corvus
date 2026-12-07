@@ -1,3 +1,4 @@
+import { queryKeys } from '@corvus/client/query-keys'
 import type {
   CreateAsideRequest,
   ReadingProgressDto,
@@ -19,7 +20,6 @@ import {
   setBookFlagStatus,
   undoBookFix,
 } from './client.ts'
-import { queryKeys } from './keys.ts'
 
 /** A book's chapters and sections. It changes only when Corvus writes it. */
 export function useBook(id: string | null) {

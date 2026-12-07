@@ -1,3 +1,4 @@
+import { queryKeys } from '@corvus/client/query-keys'
 import type { NotebookDto, NotebookOverviewDto } from '@corvus/shared/notebooks'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
@@ -8,7 +9,6 @@ import {
   removeCover,
   uploadCover,
 } from './client.ts'
-import { queryKeys } from './keys.ts'
 
 /** How often a running overview write is checked on. */
 const OVERVIEW_POLL_MS = 3_000

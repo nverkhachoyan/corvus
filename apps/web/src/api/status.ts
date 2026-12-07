@@ -1,8 +1,8 @@
+import { queryKeys } from '@corvus/client/query-keys'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useNotebookId } from '../state/route.ts'
 import { getStatus } from './client.ts'
-import { queryKeys } from './keys.ts'
 
 const STATUS_POLL_MS = 10_000
 
