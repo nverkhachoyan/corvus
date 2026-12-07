@@ -1,16 +1,11 @@
 import { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
+import { isRecord, killProcessGroup } from '@corvus/provider-core/process'
 import type { ModelOption } from '@corvus/provider-core/types'
 
-/**
- * Claude Code's model list, read from its startup handshake: a stream-json `initialize`
- * control request that the CLI answers without calling a model. The handshake is the Agent
- * SDK's internal protocol, not a documented CLI feature, so every failure returns null and
- * callers fall back to a static list. The reply also carries account details; only `models`
- * is read.
- */
-
-export type ProbedModel = {
+// Uses the Agent SDK's undocumented stream-json `initialize` handshake to read models without
+// invoking a model; failures return null so callers fall back to static defaults.
+type ProbedModel = {
   value: string
   resolvedModel?: string
   displayName: string
@@ -19,7 +14,7 @@ export type ProbedModel = {
   fastMode?: boolean
 }
 
-export type ProbeResult = {
+type ProbeResult = {
   models: ProbedModel[]
   fastModeReason: string | null
 }
@@ -69,12 +64,8 @@ export async function probeClaudeModels(opts: {
       settled = true
       clearTimeout(timer)
       child.stdin?.end()
-      if (child.exitCode === null && child.pid !== undefined) {
-        try {
-          process.kill(-child.pid, 'SIGTERM')
-        } catch {
-          child.kill('SIGTERM')
-        }
+      if (child.exitCode === null) {
+        killProcessGroup(child.pid, 'SIGTERM')
       }
       resolve(result)
     }
@@ -102,7 +93,6 @@ export async function probeClaudeModels(opts: {
   })
 }
 
-/** The probe result of our control_response, null if it's malformed, undefined for other lines. */
 export function parseControlResponse(
   line: string,
   requestId: string,
@@ -154,10 +144,6 @@ export function parseControlResponse(
   return models.length > 0 ? { models, fastModeReason } : null
 }
 
-/**
- * Picker options from a probe: only the aliases (`default`, `opus`, `sonnet`, ...), not pinned
- * versions. Default is labeled with what it resolves to, e.g. "Default · Opus 5.5".
- */
 export function toModelOptions(probed: readonly ProbedModel[]): ModelOption[] {
   const aliases = probed.filter((m) => !m.value.startsWith('claude-'))
   const def = aliases.find((m) => m.value === 'default')
@@ -180,7 +166,7 @@ export function toModelOptions(probed: readonly ProbedModel[]): ModelOption[] {
   return options
 }
 
-export function mapFastModeReason(reason: string | null): string | null {
+function mapFastModeReason(reason: string | null): string | null {
   if (!reason) return null
   switch (reason) {
     case 'not_first_party':
@@ -198,12 +184,12 @@ export function mapFastModeReason(reason: string | null): string | null {
   }
 }
 
-export type CachedModels = {
+type CachedModels = {
   listModels: (opts?: { probe?: boolean }) => Promise<readonly ModelOption[]>
   fastModeUnavailable: () => Promise<string | null>
 }
 
-/** Caches a model probe: successes for 10 minutes, fallbacks for 1, one probe in flight. */
+// Caches probe results for 10 min (fallbacks for 1 min) with one probe in flight.
 export function cachedModels(
   probe: () => Promise<ProbeResult | null>,
   fallback: readonly ModelOption[],
@@ -259,8 +245,4 @@ export function cachedModels(
       return mapFastModeReason(res.fastModeReason)
     },
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

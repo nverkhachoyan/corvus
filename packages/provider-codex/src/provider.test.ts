@@ -5,7 +5,8 @@ import { describeProviderContract, expectTerminalDone } from '@corvus/provider-t
 import { TEST_MCP } from '@corvus/provider-testing/fake'
 import { collect, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { CODEX_MODELS, createCodexProvider } from './codex.ts'
+import { parseCodexModelList } from './models.ts'
+import { CODEX_MODELS, createCodexProvider } from './provider.ts'
 
 describeProviderContract({
   id: 'codex',
@@ -271,5 +272,118 @@ if (approvalCount === 2) {
     expect(crashEvents).toHaveLength(1)
     const done = expectTerminalDone(crashEvents, 'failed')
     expect(done.error).toContain('not logged in')
+  })
+
+  it('enforces MCP and legacy approval policies, surfaces MCP errors, and handles missing resume sessions', async () => {
+    const dir = await tempDir('corvus-codex-approvals-')
+    const traceFile = join(dir, 'trace.json')
+
+    const fakeBin = await writeFakeJsonRpcCli(dir, 'fake-codex-approvals', {
+      traceFile,
+      setupBody: `let replyCount = 0`,
+      handlerBody: `
+if (msg.method) {
+  if (msg.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { userAgent: 'codex/0.159.0' } })
+  } else if (msg.method === 'thread/start') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { thread: { id: 'codex-thr-2' } } })
+  } else if (msg.method === 'turn/start') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { turn: { id: 'turn-2' } } })
+    send({ jsonrpc: '2.0', id: 301, method: 'execCommandApproval', params: {} })
+    send({ jsonrpc: '2.0', id: 302, method: 'applyPatchApproval', params: {} })
+    send({ jsonrpc: '2.0', id: 303, method: 'mcp/requestApproval', params: { server: 'corvus' } })
+    send({ jsonrpc: '2.0', id: 304, method: 'mcp/requestApproval', params: { mcpServer: 'corvus' } })
+    send({ jsonrpc: '2.0', id: 305, method: 'mcp/requestApproval', params: { server: 'evil' } })
+    send({ jsonrpc: '2.0', id: 306, method: 'unknown/request', params: {} })
+  }
+  return
+}
+
+trace.replies[msg.id] = msg.result ?? msg.error
+replyCount += 1
+if (replyCount === 6) {
+  send({
+    jsonrpc: '2.0',
+    method: 'item/completed',
+    params: {
+      item: {
+        type: 'mcpToolCall',
+        id: 'call-err',
+        tool: 'mcp__corvus__read',
+        arguments: { ref: 'notes:missing.md' },
+        error: { message: 'File not found' },
+      },
+    },
+  })
+  saveTrace()
+  send({
+    jsonrpc: '2.0',
+    method: 'turn/completed',
+    params: { turn: { id: 'turn-2', status: 'completed' } },
+  })
+}
+`,
+    })
+
+    const provider = createCodexProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
+    const events = await collect(provider.turn({ prompt: 'Test', system: 'Sys', history: [] }))
+
+    const trace = JSON.parse(await readFile(traceFile, 'utf8')) as {
+      replies: Record<string, unknown>
+    }
+    expect(trace.replies['301']).toEqual({ decision: 'decline' })
+    expect(trace.replies['302']).toEqual({ decision: 'decline' })
+    expect(trace.replies['303']).toEqual({ decision: 'accept' })
+    expect(trace.replies['304']).toEqual({ decision: 'accept' })
+    expect(trace.replies['305']).toEqual({ decision: 'decline' })
+    expect(trace.replies['306']).toMatchObject({ code: -32601 })
+    expect(events).toContainEqual({
+      type: 'tool_result',
+      id: 'call-err',
+      output: 'File not found',
+      isError: true,
+    })
+    expectTerminalDone(events, 'completed')
+
+    const missingResumeBin = await writeFakeJsonRpcCli(dir, 'fake-codex-resume', {
+      methods: {
+        initialize: { result: { userAgent: 'codex/0.159.0' } },
+        'thread/resume': { error: { code: -32602, message: 'Unknown thread id' } },
+      },
+    })
+    const resumeProvider = createCodexProvider({
+      mcp: TEST_MCP,
+      bin: missingResumeBin,
+      workDir: dir,
+    })
+    const resumeEvents = await collect(
+      resumeProvider.turn({
+        prompt: 'Follow up',
+        system: 'Sys',
+        history: [],
+        resume: 'thr-missing',
+      }),
+    )
+    const done = expectTerminalDone(resumeEvents, 'failed')
+    expect(done.error).toContain("Session 'thr-missing' not found")
+  })
+})
+
+describe('parseCodexModelList', () => {
+  it('returns null for empty lists and handles string efforts, additionalSpeedTiers, and missing default', () => {
+    expect(parseCodexModelList([])).toBeNull()
+    expect(parseCodexModelList([null, { displayName: 'No id' }])).toBeNull()
+    expect(
+      parseCodexModelList([
+        {
+          id: 'o4-mini',
+          supportedReasoningEfforts: ['low', 'high'],
+          additionalSpeedTiers: ['fast'],
+        },
+      ]),
+    ).toEqual([
+      { id: 'default', label: 'Default', note: 'Your Codex setting' },
+      { id: 'o4-mini', label: 'o4-mini', efforts: ['low', 'high'], fastMode: true },
+    ])
   })
 })

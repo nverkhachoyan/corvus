@@ -1,16 +1,15 @@
 import { readFile } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
-import { pickProvider } from '@corvus/provider-core/registry'
+import { join } from 'node:path'
 import type { ChatProvider } from '@corvus/provider-core/types'
 import { writeFakeNdjsonCli } from '@corvus/provider-testing/cli'
 import { describeProviderContract, expectTerminalDone } from '@corvus/provider-testing/contract'
-import { createFakeProvider, TEST_MCP } from '@corvus/provider-testing/fake'
+import { TEST_MCP } from '@corvus/provider-testing/fake'
 import { isProcessAlive, readArgv, readPrompt, waitForFile } from '@corvus/provider-testing/process'
 import type { ChatEvent } from '@corvus/shared/chat'
 import { collect, tempDir, writeFakeCli } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { createClaudeCodeProvider, createStreamState, parseNdjsonLine } from './claude-code.ts'
-import { defaultMcpLaunch, listProviders } from './registry.ts'
+import { createClaudeCodeProvider } from './provider.ts'
+import { createStreamState, parseNdjsonLine } from './stream.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -559,60 +558,117 @@ describe('partial messages', () => {
   })
 })
 
-describe('provider registry', () => {
-  it('builds defaultMcpLaunch pointing at cli.ts with CORVUS_DATA_DIR', () => {
-    const launch = defaultMcpLaunch('/tmp/corvus-data')
-    expect(launch.command).toBe(process.execPath)
-    expect(launch.args).toHaveLength(2)
-    expect(isAbsolute(launch.args[0] ?? '')).toBe(true)
-    expect(launch.args[0]?.endsWith('/apps/server/src/cli.ts')).toBe(true)
-    expect(launch.args[1]).toBe('mcp')
-    expect(launch.env).toEqual({ CORVUS_DATA_DIR: '/tmp/corvus-data' })
+describe('NDJSON parser characterization', () => {
+  it('extracts tool_result output preserving exact local behavior on non-text items and objects', () => {
+    const parseResult = (content: unknown, isError?: boolean) => {
+      const state = createStreamState()
+      return parseNdjsonLine(
+        JSON.stringify({
+          type: 'user',
+          message: {
+            content: [
+              {
+                type: 'tool_result',
+                tool_use_id: 'tu_1',
+                content,
+                ...(isError !== undefined ? { is_error: isError } : {}),
+              },
+            ],
+          },
+        }),
+        state,
+      )
+    }
+
+    expect(parseResult('plain text')).toEqual([
+      { type: 'tool_result', id: 'tu_1', output: 'plain text', isError: false },
+    ])
+    expect(
+      parseResult([
+        'raw',
+        { type: 'text', text: 'first' },
+        { text: 'missing-type' },
+        { type: 'image', data: 'abc' },
+        { type: 'text', text: 'second' },
+      ]),
+    ).toEqual([{ type: 'tool_result', id: 'tu_1', output: 'raw\nfirst\nsecond', isError: false }])
+    expect(parseResult(null, true)).toEqual([
+      { type: 'tool_result', id: 'tu_1', output: '', isError: true },
+    ])
+    expect(parseResult(undefined)).toEqual([
+      { type: 'tool_result', id: 'tu_1', output: '', isError: false },
+    ])
+    expect(parseResult({ type: 'text', text: 'object-not-array' })).toEqual([
+      {
+        type: 'tool_result',
+        id: 'tu_1',
+        output: '{"type":"text","text":"object-not-array"}',
+        isError: false,
+      },
+    ])
   })
 
-  it('listProviders returns all four harness providers in order', () => {
-    const providers = listProviders({ mcp: TEST_MCP, workDir: '/tmp/work' })
-    expect(providers.map((p) => p.id)).toEqual(['claude-code', 'codex', 'gemini', 'grok'])
+  it('caps malformed lines at 20 and keeps the most recent ones', () => {
+    const state = createStreamState()
+    for (let i = 1; i <= 25; i++) {
+      expect(parseNdjsonLine(`bad-line-${i}`, state)).toEqual([])
+    }
+    expect(state.malformedLines).toHaveLength(20)
+    expect(state.malformedLines[0]).toBe('bad-line-6')
+    expect(state.malformedLines[19]).toBe('bad-line-25')
   })
 
-  it('pickProvider selects preferred, CORVUS_PROVIDER env, or first available and reports details on failure', async () => {
-    const unavailableA = createFakeProvider({
-      id: 'a',
-      label: 'Provider A',
-      detect: { available: false, detail: 'missing a' },
-    })
-    const availableB = createFakeProvider({
-      id: 'b',
-      label: 'Provider B',
-      detect: { available: true, detail: 'v1.0' },
-    })
-    const availableD = createFakeProvider({
-      id: 'd',
-      label: 'Provider D',
-      detect: { available: true, detail: 'v2.0' },
-    })
-    const unavailableC = createFakeProvider({
-      id: 'c',
-      label: 'Provider C',
-      detect: { available: false, detail: 'missing c' },
+  it('emits model from assistant message if init had none, and only once', () => {
+    const state = createStreamState()
+    expect(parseNdjsonLine(JSON.stringify({ type: 'system', subtype: 'init' }), state)).toEqual([])
+    expect(
+      parseNdjsonLine(
+        JSON.stringify({
+          type: 'assistant',
+          message: { model: 'claude-sonnet-5-5', content: [] },
+        }),
+        state,
+      ),
+    ).toEqual([{ type: 'model', model: 'claude-sonnet-5-5' }])
+    expect(
+      parseNdjsonLine(
+        JSON.stringify({
+          type: 'assistant',
+          message: { model: 'claude-opus-5-5', content: [] },
+        }),
+        state,
+      ),
+    ).toEqual([])
+  })
+})
+
+describe('Claude Code detect() detail strings', () => {
+  it('returns exact not-found and failure detail messages', async () => {
+    const dir = await tempDir('corvus-claude-detect-')
+    const missingBin = join(dir, 'no-such-claude')
+    const missing = await createClaudeCodeProvider({
+      mcp: TEST_MCP,
+      bin: missingBin,
+      workDir: dir,
+    }).detect()
+    expect(missing).toEqual({
+      available: false,
+      detail: `Claude Code CLI ('${missingBin}') not found in PATH`,
     })
 
-    expect(await pickProvider([unavailableA, availableB], undefined, {})).toBe(availableB)
-    expect(await pickProvider([unavailableA, availableB], 'b', {})).toBe(availableB)
-    expect(await pickProvider([availableB, availableD], undefined, { CORVUS_PROVIDER: 'd' })).toBe(
-      availableD,
-    )
-    expect(await pickProvider([availableB, availableD], 'b', { CORVUS_PROVIDER: 'd' })).toBe(
-      availableB,
-    )
-
-    await expect(pickProvider([unavailableA, availableB], 'unknown', {})).rejects.toThrow(
-      /Unknown chat provider 'unknown'/,
-    )
-    await expect(pickProvider([unavailableA, availableB], 'a', {})).rejects.toThrow(/missing a/)
-    await expect(pickProvider([unavailableA, unavailableC], undefined, {})).rejects.toThrow(
-      /missing a[\s\S]*missing c/,
-    )
+    const failBin = await writeFakeNdjsonCli(dir, 'fail-claude', {
+      stderr: 'auth broken\n',
+      exitCode: 2,
+    })
+    const failed = await createClaudeCodeProvider({
+      mcp: TEST_MCP,
+      bin: failBin,
+      workDir: dir,
+    }).detect()
+    expect(failed).toEqual({
+      available: false,
+      detail: `Failed to run '${failBin} --version': auth broken`,
+    })
   })
 })
 
@@ -694,5 +750,36 @@ process.stdin.on('end', () => {
     await expect(provider.complete?.({ system: 's', text: 't' })).rejects.toThrow(
       'Claude Code failed: Credit balance is too low',
     )
+  })
+
+  it('reports ENOENT, stderr failure, and abort cancellation', async () => {
+    const dir = await tempDir('corvus-claude-complete-err-')
+    const missingBin = join(dir, 'missing-claude')
+    const missingProvider = createClaudeCodeProvider({
+      bin: missingBin,
+      workDir: dir,
+      mcp: TEST_MCP,
+    })
+    await expect(missingProvider.complete?.({ system: 's', text: 't' })).rejects.toThrow(
+      `Claude Code CLI ('${missingBin}') not found in PATH`,
+    )
+
+    const crashBin = await writeFakeNdjsonCli(dir, 'crash-claude', {
+      stderr: 'boom line\n',
+      exitCode: 1,
+    })
+    const crashProvider = createClaudeCodeProvider({ bin: crashBin, workDir: dir, mcp: TEST_MCP })
+    await expect(crashProvider.complete?.({ system: 's', text: 't' })).rejects.toThrow(
+      'Claude Code failed: boom line',
+    )
+
+    const pidFile = join(dir, 'hang.pid')
+    const hangBin = await writeFakeNdjsonCli(dir, 'hang-claude', { pidFile, hang: true })
+    const hangProvider = createClaudeCodeProvider({ bin: hangBin, workDir: dir, mcp: TEST_MCP })
+    const ac = new AbortController()
+    const pending = hangProvider.complete?.({ system: 's', text: 't', signal: ac.signal })
+    await waitForFile(pidFile)
+    ac.abort()
+    await expect(pending).rejects.toThrow('Cancelled')
   })
 })

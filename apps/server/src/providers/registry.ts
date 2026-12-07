@@ -1,8 +1,8 @@
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createClaudeCodeProvider } from '@corvus/provider-claude-code'
+import { createCodexProvider } from '@corvus/provider-codex'
 import type { ChatProvider, McpLaunch } from '@corvus/provider-core/types'
-import { createClaudeCodeProvider } from './claude-code.ts'
-import { createCodexProvider } from './codex.ts'
 import { createGeminiProvider } from './gemini.ts'
 import { createGrokProvider } from './grok.ts'
 

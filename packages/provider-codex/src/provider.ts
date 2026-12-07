@@ -18,8 +18,15 @@ import type {
   TurnInput,
 } from '@corvus/provider-core/types'
 import type { ChatEvent } from '@corvus/shared/chat'
+import { probeCodexModels } from './models.ts'
+import {
+  buildCodexSpawnArgs,
+  codexReasoningEvents,
+  createCodexReasoningState,
+  extractCodexMcpResult,
+  handleCodexServerRequest,
+} from './protocol.ts'
 
-const PROBE_TIMEOUT_MS = 10_000
 const INIT_TIMEOUT_MS = 20_000
 const THREAD_TIMEOUT_MS = 20_000
 const SESSION_NOT_FOUND_RE =
@@ -32,7 +39,6 @@ export type CodexProviderOptions = {
   spawnFn?: typeof spawn
 }
 
-/** Static fallback models used when Codex CLI is unavailable or probing fails. */
 export const CODEX_MODELS: readonly ModelOption[] = [
   {
     id: 'default',
@@ -64,247 +70,6 @@ export const CODEX_MODELS: readonly ModelOption[] = [
     efforts: ['low', 'medium', 'high'],
   },
 ]
-
-function formatTomlInlineTable(env: Record<string, string>): string {
-  const entries = Object.entries(env).map(
-    ([key, value]) => `${JSON.stringify(key)} = ${JSON.stringify(value)}`,
-  )
-  return `{ ${entries.join(', ')} }`
-}
-
-function buildCodexSpawnArgs(mcp?: McpLaunch, mcpEnv?: Record<string, string>): string[] {
-  const args: string[] = [
-    'app-server',
-    '--disable',
-    'apps',
-    '--disable',
-    'connectors',
-    '--disable',
-    'plugins',
-    '-c',
-    'approval_policy="on-request"',
-    '-c',
-    'sandbox_mode="read-only"',
-  ]
-  if (mcp) {
-    const mergedEnv = { ...mcp.env, ...mcpEnv }
-    args.push(
-      '-c',
-      `mcp_servers.corvus.command=${JSON.stringify(mcp.command)}`,
-      '-c',
-      `mcp_servers.corvus.args=${JSON.stringify(mcp.args)}`,
-      '-c',
-      `mcp_servers.corvus.env=${formatTomlInlineTable(mergedEnv)}`,
-    )
-  }
-  return args
-}
-
-export function parseCodexModelList(data: readonly unknown[]): ModelOption[] | null {
-  const discovered: ModelOption[] = []
-  let defaultEntry: ModelOption | undefined
-
-  for (const item of data) {
-    if (!isRecord(item)) continue
-    const id =
-      typeof item.model === 'string' && item.model.length > 0
-        ? item.model
-        : typeof item.id === 'string' && item.id.length > 0
-          ? item.id
-          : undefined
-    if (!id) continue
-    const label =
-      typeof item.displayName === 'string' && item.displayName.trim().length > 0
-        ? item.displayName.trim()
-        : id
-    const option: ModelOption = { id, label }
-    if (typeof item.description === 'string' && item.description.trim().length > 0) {
-      option.note = item.description.trim()
-    }
-    if (Array.isArray(item.supportedReasoningEfforts)) {
-      const efforts: string[] = []
-      for (const eff of item.supportedReasoningEfforts) {
-        if (
-          isRecord(eff) &&
-          typeof eff.reasoningEffort === 'string' &&
-          eff.reasoningEffort.length > 0
-        ) {
-          efforts.push(eff.reasoningEffort)
-        } else if (typeof eff === 'string' && eff.length > 0) {
-          efforts.push(eff)
-        }
-      }
-      if (efforts.length > 0) {
-        option.efforts = efforts
-      }
-    }
-    const hasFastTier =
-      (Array.isArray(item.serviceTiers) &&
-        item.serviceTiers.some((tier) => isRecord(tier) && tier.id === 'fast')) ||
-      (Array.isArray(item.additionalSpeedTiers) && item.additionalSpeedTiers.includes('fast'))
-    if (hasFastTier) {
-      option.fastMode = true
-    }
-    if (item.isDefault === true) {
-      defaultEntry = option
-    }
-    discovered.push(option)
-  }
-
-  if (discovered.length === 0) return null
-
-  const defaultOption: ModelOption = {
-    id: 'default',
-    label: defaultEntry ? `Default · ${defaultEntry.label}` : 'Default',
-    note: 'Your Codex setting',
-    ...(defaultEntry ? { resolved: defaultEntry.id } : {}),
-    ...(defaultEntry?.efforts ? { efforts: [...defaultEntry.efforts] } : {}),
-    ...(defaultEntry?.fastMode ? { fastMode: true } : {}),
-  }
-
-  return [defaultOption, ...discovered.filter((m) => m.id !== 'default')]
-}
-
-export async function probeCodexModels(opts: {
-  bin: string
-  workDir: string
-  spawnFn?: typeof spawn
-  timeoutMs?: number
-}): Promise<readonly ModelOption[] | null> {
-  try {
-    await mkdir(opts.workDir, { recursive: true })
-  } catch {
-    return null
-  }
-  const client = createJsonRpcClient({
-    bin: opts.bin,
-    args: buildCodexSpawnArgs(),
-    cwd: opts.workDir,
-    spawnFn: opts.spawnFn,
-  })
-  try {
-    const timeout = opts.timeoutMs ?? PROBE_TIMEOUT_MS
-    await client.request(
-      'initialize',
-      {
-        clientInfo: { name: 'corvus', version: '0.1.0' },
-        capabilities: {},
-      },
-      timeout,
-    )
-    client.notify('initialized', {})
-
-    const allItems: unknown[] = []
-    let cursor: string | null | undefined
-    let pages = 0
-    do {
-      const response = await client.request('model/list', cursor ? { cursor } : {}, timeout)
-      if (!isRecord(response) || !Array.isArray(response.data)) break
-      allItems.push(...response.data)
-      cursor = typeof response.nextCursor === 'string' ? response.nextCursor : null
-      pages += 1
-    } while (cursor && pages < 5)
-
-    return parseCodexModelList(allItems)
-  } catch {
-    return null
-  } finally {
-    await client.close()
-  }
-}
-
-function handleCodexServerRequest(method: string, params: unknown): unknown {
-  // Always decline shell command execution and file modification approvals to enforce read-only sources.
-  if (
-    method === 'item/commandExecution/requestApproval' ||
-    method === 'item/fileChange/requestApproval' ||
-    method === 'execCommandApproval' ||
-    method === 'applyPatchApproval'
-  ) {
-    return { decision: 'decline' }
-  }
-  if (method.includes('mcp') && method.includes('Approval')) {
-    const server =
-      isRecord(params) && typeof params.server === 'string'
-        ? params.server
-        : isRecord(params) && typeof params.mcpServer === 'string'
-          ? params.mcpServer
-          : ''
-    return { decision: server === 'corvus' ? 'accept' : 'decline' }
-  }
-  throw new JsonRpcError(-32601, `Unsupported server request: ${method}`)
-}
-
-function extractCodexMcpResult(item: Record<string, unknown>): {
-  output: string
-  isError: boolean
-} {
-  if (item.error !== null && item.error !== undefined) {
-    const errMsg =
-      isRecord(item.error) && typeof item.error.message === 'string'
-        ? item.error.message
-        : extractTextOutput(item.error)
-    return { output: errMsg, isError: true }
-  }
-  const result = item.result
-  if (isRecord(result)) {
-    const isError = result.isError === true
-    const output =
-      result.content !== undefined ? extractTextOutput(result.content) : extractTextOutput(result)
-    return { output, isError }
-  }
-  return {
-    output: extractTextOutput(result),
-    isError: item.status === 'failed',
-  }
-}
-
-export type CodexReasoningState = {
-  /** Reasoning items whose summary streamed as deltas, with the summary part last seen. */
-  streamed: Map<string, number>
-}
-
-export function createCodexReasoningState(): CodexReasoningState {
-  return { streamed: new Map() }
-}
-
-/**
- * Reasoning summaries as `thinking` events: `item/reasoning/summaryTextDelta` while they stream
- * (a new summary part starts a new paragraph), else the `reasoning` item's summary on
- * `item/completed`. Raw reasoning text (`item/reasoning/textDelta`) isn't shown.
- */
-export function codexReasoningEvents(
-  method: string,
-  params: Record<string, unknown>,
-  state: CodexReasoningState,
-): ChatEvent[] {
-  if (method === 'item/reasoning/summaryTextDelta') {
-    const delta = typeof params.delta === 'string' ? params.delta : ''
-    const itemId = typeof params.itemId === 'string' ? params.itemId : ''
-    const part = typeof params.summaryIndex === 'number' ? params.summaryIndex : 0
-    const last = state.streamed.get(itemId)
-    state.streamed.set(itemId, part)
-    if (delta.length === 0) return []
-    const text = last !== undefined && last !== part ? `\n\n${delta}` : delta
-    return [{ type: 'thinking', text }]
-  }
-  if (method === 'item/completed' && isRecord(params.item) && params.item.type === 'reasoning') {
-    const item = params.item
-    if (typeof item.id === 'string' && state.streamed.has(item.id)) return []
-    const parts = Array.isArray(item.summary)
-      ? item.summary.flatMap((part) =>
-          typeof part === 'string'
-            ? [part]
-            : isRecord(part) && typeof part.text === 'string'
-              ? [part.text]
-              : [],
-        )
-      : []
-    const text = parts.filter((part) => part.length > 0).join('\n\n')
-    return text.length > 0 ? [{ type: 'thinking', text }] : []
-  }
-  return []
-}
 
 export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
   const bin = opts.bin ?? 'codex'

@@ -36,36 +36,36 @@ There is no background job queue or separate worker process.
 
 ## Modules (`apps/server/src/`)
 
-| Module            | Responsibility                                                                |
-| ----------------- | ----------------------------------------------------------------------------- |
-| `sources/`        | `Source` interface, git/folder/file/book sources, refs, path safety           |
-| `store/`          | SQLite connection (`node:sqlite`) and numbered SQL migrations                 |
-| `config.ts`       | Data directory and port from environment variables                            |
-| `settings.ts`     | Global settings (default model, `showThinking`)                               |
-| `notebooks.ts`    | Notebook CRUD and cascade deletion                                            |
-| `notebook-*.ts`   | Notebook home: cover images, cached overview, pick-up rows and prompts        |
-| `registry.ts`     | Source registration, loading, and removal                                     |
-| `index/`          | Chunking, FTS5 indexing, incremental re-index, and search                     |
-| `watch/`          | Chokidar file watchers for incremental re-indexing                            |
-| `agent/`          | System prompt, workspace/book/review context builders, tool definitions       |
-| `generators/`     | Quiz and flashcard schemas, citation validation, provenance                   |
-| `providers/`      | CLI harness adapters (Claude Code, Codex, Antigravity, Grok), model detection |
-| `chat/`           | Threads, auto-titling, turn execution, event normalization                    |
-| `mcp/`            | `corvus mcp` stdio MCP server exposing agent tools                            |
-| `books.ts`        | `corvus book add`: chapter splitting, block IDs, replacement alignment        |
-| `book-flags.ts`   | PDF extraction flags, user block overrides, agent edits                       |
-| `book-agent.ts`   | Optional PDF agent cleanup pass and single-block redo                         |
-| `ingest.ts`       | Single-concurrency web PDF ingest job runner                                  |
-| `website.ts`      | Books from websites: fetch, HTML → Markdown chapters, add as a book           |
-| `asides.ts`       | Book asides: validation, pinning, staleness checks                            |
-| `annotations.ts`  | User tags and notes on book blocks, cross-device reading progress             |
-| `study-log.ts`    | Study log entries: validation, dedupe, history and undo, re-checks            |
-| `source-edits.ts` | The agent's file edits: checks, `source_edits` records, diff stats, undo      |
-| `explorers.ts`    | Agent-built interactive explorers: static checks, storage, render reports     |
-| `format.ts`       | Line-numbered output for the `read` tool and CLI                              |
-| `evals/`          | `corvus eval` runner, isolated copies for study log scenarios                 |
-| `http/`           | REST routes, SSE streaming, static serving of `apps/web` build                |
-| `cli.ts`          | `corvus` CLI entrypoint                                                       |
+| Module            | Responsibility                                                                               |
+| ----------------- | -------------------------------------------------------------------------------------------- |
+| `sources/`        | `Source` interface, git/folder/file/book sources, refs, path safety                          |
+| `store/`          | SQLite connection (`node:sqlite`) and numbered SQL migrations                                |
+| `config.ts`       | Data directory and port from environment variables                                           |
+| `settings.ts`     | Global settings (default model, `showThinking`)                                              |
+| `notebooks.ts`    | Notebook CRUD and cascade deletion                                                           |
+| `notebook-*.ts`   | Notebook home: cover images, cached overview, pick-up rows and prompts                       |
+| `registry.ts`     | Source registration, loading, and removal                                                    |
+| `index/`          | Chunking, FTS5 indexing, incremental re-index, and search                                    |
+| `watch/`          | Chokidar file watchers for incremental re-indexing                                           |
+| `agent/`          | System prompt, workspace/book/review context builders, tool definitions                      |
+| `generators/`     | Quiz and flashcard schemas, citation validation, provenance                                  |
+| `providers/`      | Provider registry (`defaultMcpLaunch`, `listProviders`) and ACP adapters (Antigravity, Grok) |
+| `chat/`           | Threads, auto-titling, turn execution, event normalization                                   |
+| `mcp/`            | `corvus mcp` stdio MCP server exposing agent tools                                           |
+| `books.ts`        | `corvus book add`: chapter splitting, block IDs, replacement alignment                       |
+| `book-flags.ts`   | PDF extraction flags, user block overrides, agent edits                                      |
+| `book-agent.ts`   | Optional PDF agent cleanup pass and single-block redo                                        |
+| `ingest.ts`       | Single-concurrency web PDF ingest job runner                                                 |
+| `website.ts`      | Books from websites: fetch, HTML → Markdown chapters, add as a book                          |
+| `asides.ts`       | Book asides: validation, pinning, staleness checks                                           |
+| `annotations.ts`  | User tags and notes on book blocks, cross-device reading progress                            |
+| `study-log.ts`    | Study log entries: validation, dedupe, history and undo, re-checks                           |
+| `source-edits.ts` | The agent's file edits: checks, `source_edits` records, diff stats, undo                     |
+| `explorers.ts`    | Agent-built interactive explorers: static checks, storage, render reports                    |
+| `format.ts`       | Line-numbered output for the `read` tool and CLI                                             |
+| `evals/`          | `corvus eval` runner, isolated copies for study log scenarios                                |
+| `http/`           | REST routes, SSE streaming, static serving of `apps/web` build                               |
+| `cli.ts`          | `corvus` CLI entrypoint                                                                      |
 
 Dependencies flow one way: `sources/` and `store/` do not depend on `agent/`,
 and `http/` and `cli.ts` sit at the top.
@@ -347,7 +347,9 @@ exports with no root barrel). Shared Agent Client Protocol (ACP) permission
 gating, `session/update` normalization, model/effort parsing, and session
 lifecycles (`acpTurn`, `acpComplete`) live in `packages/provider-acp`
 (`@corvus/provider-acp`, subpath exports `./permissions`, `./normalizer`,
-`./models`, `./session`).
+`./models`, `./session`). The Claude Code and Codex providers live in their own
+workspace packages (`packages/provider-claude-code`, `@corvus/provider-claude-code`,
+and `packages/provider-codex`, `@corvus/provider-codex`).
 
 - **Harness providers:** spawn installed agent CLIs headless (Claude Code,
   Codex, Antigravity, Grok) in a scratch directory with built-in edit/shell tools
