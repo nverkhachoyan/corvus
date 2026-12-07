@@ -14,6 +14,7 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
+    "@corvus/provider-acp": "workspace:*",
     "@corvus/provider-core": "workspace:*",
     "@corvus/shared": "workspace:*",
     "@hono/node-server": "2.1.11",

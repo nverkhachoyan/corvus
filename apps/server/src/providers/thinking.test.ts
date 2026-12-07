@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
+import { createAcpUpdateNormalizer } from '@corvus/provider-acp/normalizer'
 import type { ChatEvent } from '@corvus/shared/chat'
 import { describe, expect, it } from 'vitest'
-import { createAcpUpdateNormalizer } from './acp.ts'
 import { createStreamState, parseNdjsonLine } from './claude-code.ts'
 import { codexReasoningEvents, createCodexReasoningState } from './codex.ts'
 
