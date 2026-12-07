@@ -455,4 +455,25 @@ describe('store', () => {
       rmSync(tempDir, { recursive: true, force: true })
     }
   })
+
+  it('applies pending migrations together or not at all', () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'corvus-migrations-atomic-'))
+    try {
+      writeFileSync(join(tempDir, '0001-a.sql'), 'CREATE TABLE a (id INT);')
+      const db = new DatabaseSync(':memory:')
+      const dirUrl = pathToFileURL(`${tempDir}/`)
+      migrate(db, dirUrl)
+
+      writeFileSync(join(tempDir, '0002-b.sql'), 'CREATE TABLE b (id INT);')
+      writeFileSync(join(tempDir, '0003-c.sql'), 'CREATE TABLE a (id INT);')
+      expect(() => migrate(db, dirUrl)).toThrow(/table a already exists/)
+      expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 1 })
+      expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()).toEqual([
+        { name: 'a' },
+      ])
+      db.close()
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true })
+    }
+  })
 })

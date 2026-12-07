@@ -17,9 +17,10 @@ this sequence before adding a migration file.
 - Place files in `apps/server/src/store/migrations/` named `00NN-<kebab-name>.sql`.
   Numbering must be contiguous with no gaps or duplicates.
 - Do **not** include `BEGIN`, `COMMIT`, or `PRAGMA foreign_keys` in the SQL file:
-  `migrate()` wraps each file in a transaction, temporarily disables
-  `foreign_keys` (so table rebuilds do not cascade-delete referencing rows),
-  runs `PRAGMA foreign_key_check`, and advances `PRAGMA user_version`.
+  `migrate()` runs all pending files in one transaction, temporarily disables
+  `foreign_keys` (so table rebuilds do not cascade-delete referencing rows), and
+  after each file runs `PRAGMA foreign_key_check` and advances
+  `PRAGMA user_version`.
 - Never edit an already-applied migration once merged; add a new numbered file.
 
 ## Steps

@@ -64,27 +64,25 @@ export function migrate(
     typeof text === 'string' ? titleFromText(text) : null,
   )
 
-  // A migration may rebuild a table (SQLite can't alter a CHECK), and with foreign keys on,
-  // dropping the old table would cascade into the rows that reference it. So they run with
-  // foreign keys off, as SQLite recommends, and are checked before each commit.
+  // Foreign keys are off so a table rebuild doesn't cascade into referencing rows. One transaction
+  // for all files: each commit waits for the disk, and a failed upgrade must change nothing.
   const foreignKeys = readPragmaNumber(db, 'foreign_keys') === 1
   if (foreignKeys) db.exec('PRAGMA foreign_keys = OFF')
   try {
-    for (const m of pending) {
-      const sql = readFileSync(new URL(m.filename, migrationsDir), 'utf-8')
-      db.exec('BEGIN')
-      try {
-        db.exec(sql)
+    db.exec('BEGIN')
+    try {
+      for (const m of pending) {
+        db.exec(readFileSync(new URL(m.filename, migrationsDir), 'utf-8'))
         const violation = db.prepare('PRAGMA foreign_key_check').get()
         if (violation) {
           throw new Error(`${m.filename} left a broken foreign key: ${JSON.stringify(violation)}`)
         }
         db.exec(`PRAGMA user_version = ${m.number}`)
-        db.exec('COMMIT')
-      } catch (error) {
-        db.exec('ROLLBACK')
-        throw error
       }
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
     }
   } finally {
     if (foreignKeys) db.exec('PRAGMA foreign_keys = ON')
