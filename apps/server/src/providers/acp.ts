@@ -10,7 +10,6 @@ import {
   collectStderr,
   extractTextOutput,
   formatPromptWithSystemAndHistory,
-  hasCorvusPrefix,
   isRecord,
   killProcessGroup,
   SIGKILL_GRACE_MS,
@@ -348,6 +347,16 @@ export function createAcpClient(opts: AcpClientOptions): AcpClient {
   }
 }
 
+function hasServerPrefix(name: string, server: string): boolean {
+  return (
+    name.startsWith(`mcp__${server}__`) ||
+    name.startsWith(`mcp_${server}_`) ||
+    name.startsWith(`${server}__`) ||
+    name.startsWith(`${server}.`) ||
+    name.startsWith(`${server}:`)
+  )
+}
+
 /**
  * Checks whether an ACP `session/request_permission` tool call belongs to Corvus's MCP server.
  * Only Corvus's read-only MCP tools (plus `save_quiz`/`save_flashcards`) are allowed;
@@ -383,7 +392,7 @@ export function isCorvusAcpToolCall(toolCall: unknown, allowedServer = 'corvus')
       return target.startsWith(`${allowedServer}__`)
     }
     if (typeof xaiToolName === 'string' && xaiToolName.length > 0) {
-      return hasCorvusPrefix(xaiToolName)
+      return hasServerPrefix(xaiToolName, allowedServer)
     }
   }
 
@@ -405,12 +414,22 @@ export function isCorvusAcpToolCall(toolCall: unknown, allowedServer = 'corvus')
   if (rawInput && typeof rawInput.server === 'string') {
     return rawInput.server === allowedServer
   }
-  if (rawInput && typeof rawInput.tool_name === 'string' && hasCorvusPrefix(rawInput.tool_name)) {
+  if (
+    rawInput &&
+    typeof rawInput.tool_name === 'string' &&
+    hasServerPrefix(rawInput.tool_name, allowedServer)
+  ) {
     return true
   }
 
+  // 4. Canonical ACP tool name (e.g. Antigravity CLI sends `name: 'mcp_corvus_recent_changes'`
+  //    alongside a human-readable `title: 'Run mcp_corvus_recent_changes'` and no `_meta`).
+  if (typeof toolCall.name === 'string' && toolCall.name.length > 0) {
+    return hasServerPrefix(toolCall.name, allowedServer)
+  }
+
   const title = typeof toolCall.title === 'string' ? toolCall.title : ''
-  if (hasCorvusPrefix(title)) return true
+  if (hasServerPrefix(title, allowedServer)) return true
 
   // Never allow shell/edit/delete/move/read/fetch built-in kinds unless explicitly from our MCP server.
   const kind = typeof toolCall.kind === 'string' ? toolCall.kind : ''
@@ -540,8 +559,8 @@ function extractToolNameAndInput(update: Record<string, unknown>): {
 
   const rawName =
     (typeof rawInput?.tool_name === 'string' && rawInput.tool_name) ||
-    (typeof update.title === 'string' && update.title) ||
     (typeof update.name === 'string' && update.name) ||
+    (typeof update.title === 'string' && update.title) ||
     'tool'
 
   return {
