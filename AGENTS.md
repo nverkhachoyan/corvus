@@ -25,7 +25,8 @@ Repo conventions and technical invariants for coding agents and contributors.
   `.ts` files directly, so stick to erasable syntax (no `enum`, no parameter
   properties) and include `.ts` extensions on relative imports.
 - **Keep dependencies scoped.** Add a package to the narrowest workspace that
-  needs it.
+  needs it. Versions several workspaces share live in `pnpm-workspace.yaml`'s
+  `catalog` and are referenced as `catalog:`.
 
 ## Code & workspace conventions
 

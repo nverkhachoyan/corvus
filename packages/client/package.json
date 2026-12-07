@@ -21,6 +21,6 @@
     "@corvus/shared": "workspace:*"
   },
   "devDependencies": {
-    "vitest": "5.1.2"
+    "vitest": "catalog:"
   }
 }
