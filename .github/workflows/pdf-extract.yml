@@ -1,18 +1,18 @@
 name: pdf-extract
 
 # The extractor is a separate uv project; its tests run only when it (or the chapter splitter
-# its donetest tests call, apps/server/src/books.ts) changes.
+# its donetest tests call, apps/server/src/books/split.ts) changes.
 on:
   push:
     branches: [main]
     paths:
       - tools/pdf-extract/**
-      - apps/server/src/books.ts
+      - apps/server/src/books/split.ts
       - .github/workflows/pdf-extract.yml
   pull_request:
     paths:
       - tools/pdf-extract/**
-      - apps/server/src/books.ts
+      - apps/server/src/books/split.ts
       - .github/workflows/pdf-extract.yml
 
 concurrency:
@@ -29,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # test_donetest.py runs apps/server/src/books.ts with node, so it needs the server's
+      # test_donetest.py runs apps/server/src/books/split.ts with node, so it needs the server's
       # dependencies.
       - uses: pnpm/action-setup@v6
 

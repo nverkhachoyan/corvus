@@ -85,7 +85,7 @@ cd tools/pdf-extract && uv run pytest   # PDF extractor tests (no model download
 
 CI runs `pnpm check` under `xvfb-run` (Chromium + Firefox WebGL) on PRs and
 pushes to `main`, and runs `pytest` when `tools/pdf-extract/` or
-`apps/server/src/books.ts` changes.
+`apps/server/src/books/split.ts` changes.
 
 ## Commits and branches
 
