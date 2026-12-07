@@ -307,7 +307,9 @@ trace.profileText = profileIdx !== -1 && argv[profileIdx + 1] ? readFileSync(arg
             _meta: { modelState: { currentModelId: 'grok-4.7', availableModels: [] } },
           },
         },
-        'session/resume': { result: { models: { currentModelId: 'grok-4.7', availableModels: [] } } },
+        'session/resume': {
+          result: { models: { currentModelId: 'grok-4.7', availableModels: [] } },
+        },
         'session/set_model': { error: { code: -32601, message: 'Method not found' } },
         'session/prompt': {
           notifications: [

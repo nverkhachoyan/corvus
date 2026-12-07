@@ -101,7 +101,15 @@ describe('acpTurn', () => {
               cleanedUp = true
             },
           }),
-          applyModel: ({ client, sessionId, initResult, sessionResult, model, effort, timeoutMs }) =>
+          applyModel: ({
+            client,
+            sessionId,
+            initResult,
+            sessionResult,
+            model,
+            effort,
+            timeoutMs,
+          }) =>
             applyAcpModelAndEffort({
               client,
               sessionId,
