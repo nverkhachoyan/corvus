@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { collect, tempDir, writeFakeCli } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
+import { createAcpUpdateNormalizer, isCorvusAcpToolCall } from './acp.ts'
 import { createGeminiProvider, GEMINI_MODELS } from './gemini.ts'
 import type { McpLaunch } from './types.ts'
 
@@ -780,5 +781,72 @@ rl.on('line', (line) => {
       method: 'session/set_model',
       params: { sessionId: 'agy-eff-1', modelId: 'neon-low' },
     })
+  })
+
+  it('approves and normalizes Antigravity MCP tool calls identified by name without _meta', () => {
+    // Matches the real `agy acp` 1.5.25 payload: `name` has the `mcp_corvus_` prefix,
+    // `title` is prefixed with `Run `, and `_meta` is omitted.
+    const antigravityMcpCall = {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call_10023789135128874034',
+      name: 'mcp_corvus_recent_changes',
+      args: { limit: 20, toolSummary: 'Recent git commits' },
+      status: 'pending',
+      kind: 'other',
+      title: 'Run mcp_corvus_recent_changes',
+      rawInput: { limit: 20, toolSummary: 'Recent git commits' },
+    }
+    expect(isCorvusAcpToolCall(antigravityMcpCall, 'corvus')).toBe(true)
+    expect(isCorvusAcpToolCall(antigravityMcpCall, 'other')).toBe(false)
+
+    // Built-in tools with a non-Corvus `name` must be denied even if `title` looks Corvus-prefixed.
+    expect(
+      isCorvusAcpToolCall(
+        {
+          toolCallId: 'call_shell',
+          name: 'run_command',
+          kind: 'execute',
+          title: 'corvus: echo hi',
+        },
+        'corvus',
+      ),
+    ).toBe(false)
+
+    const normalizer = createAcpUpdateNormalizer()
+    const startEvents = normalizer.handleNotification('session/update', {
+      sessionId: 'sess-1',
+      update: { ...antigravityMcpCall, status: 'in_progress' },
+    })
+    expect(startEvents).toEqual([
+      {
+        type: 'tool_call',
+        id: 'call_10023789135128874034',
+        name: 'recent_changes',
+        input: { limit: 20, toolSummary: 'Recent git commits' },
+      },
+    ])
+
+    const doneEvents = normalizer.handleNotification('session/update', {
+      sessionId: 'sess-1',
+      update: {
+        ...antigravityMcpCall,
+        status: 'completed',
+        rawOutput: '37a799f tokenizer: add control operators',
+        content: [
+          {
+            type: 'content',
+            content: { type: 'text', text: '37a799f tokenizer: add control operators' },
+          },
+        ],
+      },
+    })
+    expect(doneEvents).toEqual([
+      {
+        type: 'tool_result',
+        id: 'call_10023789135128874034',
+        output: '37a799f tokenizer: add control operators',
+        isError: false,
+      },
+    ])
   })
 })
