@@ -1,12 +1,8 @@
-/**
- * Prompts for the two script passes: a grounded draft written with the read-only tools, then a
- * tool-free rewrite that turns the draft into something two people would actually say.
- */
 import type { ArtifactScope } from '@corvus/shared/artifacts'
 import { PODCAST_CUES } from '@corvus/shared/podcast-markup'
 import type { PodcastLength, PodcastOptions, PodcastScript } from '@corvus/shared/podcasts'
 
-/** Gemini 3.8 TTS speaks this dialogue at about 175 words a minute, pauses included. */
+// Gemini 3.8 TTS averages ~175 wpm including pauses.
 const LENGTH_GUIDANCE: Record<PodcastLength, string> = {
   short: '650 to 850 words in total (about 4 minutes), usually 40 to 60 turns, 2 or 3 chapters',
   standard:
@@ -27,7 +23,6 @@ function hosts(options: PodcastOptions): string[] {
   ]
 }
 
-/** How the conversation should be built. Shared by both passes. */
 function conversationRules(options: PodcastOptions): string[] {
   const [host1, host2] = options.speakers
   return [
@@ -99,7 +94,7 @@ export function buildScriptUserPrompt(scope: ArtifactScope, options: PodcastOpti
   return parts.join('\n')
 }
 
-/** A passage the rewrite imitates for texture. Deliberately off-topic so nothing gets copied. */
+// Deliberately off-topic so the rewrite imitates texture without copying content.
 function example(options: PodcastOptions): string {
   const [host1, host2] = options.speakers
   return [
@@ -127,7 +122,6 @@ function example(options: PodcastOptions): string {
   ].join('\n')
 }
 
-/** The second pass: the draft is right, now make it sound like people. */
 export function buildPerformanceSystemPrompt(options: PodcastOptions): string {
   return [
     'You are the dialogue editor on a two-host podcast. You get a script whose facts are right but whose dialogue was written, not spoken. Rewrite it as a transcript of two people actually having that conversation, ready for a voice model that performs exactly what is on the page.',

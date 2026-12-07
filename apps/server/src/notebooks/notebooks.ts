@@ -2,11 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { OwnedDirs } from '../registry.ts'
 import { deleteSource, listSources } from '../registry.ts'
 
-/** A named workspace with its own sources, chats and library. */
 export type Notebook = { id: string; name: string; createdAt: string }
-
-/** The notebook the 0010 migration moved everything into. */
-export const DEFAULT_NOTEBOOK_ID = 'default'
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/
 const MAX_NAME_LENGTH = 80
@@ -28,8 +24,7 @@ function cleanName(name: string): string {
   return trimmed
 }
 
-/** A URL-safe id from a name: "Systems programming in C" → "systems-programming-in-c". */
-export function slugify(name: string): string {
+function slugify(name: string): string {
   const slug = name
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
@@ -50,7 +45,6 @@ export function getNotebook(db: DatabaseSync, id: string): Notebook | null {
   return row ? toNotebook(row) : null
 }
 
-/** Creates a notebook. Without an id, one is made from the name, with a number if taken. */
 export function createNotebook(db: DatabaseSync, input: { name: string; id?: string }): Notebook {
   const name = cleanName(input.name)
   let id = input.id
@@ -76,11 +70,7 @@ export function renameNotebook(db: DatabaseSync, id: string, name: string): Note
   return changes.changes > 0 ? getNotebook(db, id) : null
 }
 
-/**
- * Deletes a notebook with its chats and library. Its sources are unregistered first, so
- * Corvus's own copies of uploads and books go too; the learner's repos are never touched.
- * Returns the ids of the removed sources, so the caller can stop their watchers.
- */
+// Unregisters sources first so Corvus's copies are removed without touching user repos; returns removed source ids for watcher cleanup.
 export async function deleteNotebook(
   db: DatabaseSync,
   id: string,

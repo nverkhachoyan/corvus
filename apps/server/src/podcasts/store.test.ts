@@ -14,7 +14,6 @@ import {
   listPodcasts,
   listQueuedPodcastIds,
   podcastAudioPath,
-  podcastDirFor,
   removePodcastFiles,
   settleInterruptedPodcasts,
   toPodcastDto,
@@ -65,8 +64,8 @@ describe('podcasts persistence & capability checks', () => {
 
   it('guards podcast paths and cleans up directories', async () => {
     const dir = await tempDir('corvus-podcasts-dir-')
-    expect(() => podcastDirFor(dir, '../evil', 'abc')).toThrow(/Invalid notebook id/)
-    expect(() => podcastDirFor(dir, 'default', '../evil')).toThrow(/Invalid podcast id/)
+    expect(() => podcastAudioPath(dir, '../evil', 'abc')).toThrow(/Invalid notebook id/)
+    expect(() => podcastAudioPath(dir, 'default', '../evil')).toThrow(/Invalid podcast id/)
     expect(() => podcastAudioPath(dir, 'default', 'pod-1', '../other.mp3')).toThrow(
       /Invalid podcast audio file/,
     )

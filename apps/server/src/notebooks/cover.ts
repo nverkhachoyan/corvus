@@ -1,33 +1,26 @@
-/**
- * Notebook cover images (M20): one optional PNG, JPEG or WebP per notebook, kept in Corvus's own
- * data dir at `<data dir>/notebooks/<id>/cover.<ext>`, never in a source.
- */
 import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { MAX_COVER_BYTES } from '@corvus/shared/notebooks'
 
-export type CoverType = { ext: 'png' | 'jpg' | 'webp'; mediaType: string }
+type CoverType = { ext: 'png' | 'jpg' | 'webp'; mediaType: string }
 
-export type Cover = { file: string; version: string }
+type Cover = { file: string; version: string }
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/
 const COVER_FILE = /^cover\.(png|jpg|webp)$/
 
-/** Where notebooks' own files live inside Corvus's data dir. */
 export function notebooksDirFor(dataDir: string): string {
   return join(resolve(dataDir), 'notebooks')
 }
 
-/** A notebook's own folder, refusing ids that could leave `notebooksDir`. */
 export function notebookDir(notebooksDir: string, id: string): string {
   if (!ID_PATTERN.test(id)) throw new Error(`Invalid notebook id: ${id}`)
   return join(resolve(notebooksDir), id)
 }
 
-/** The image type of `bytes` from their magic numbers, or null when it isn't one we take. */
-export function sniffCover(bytes: Uint8Array): CoverType | null {
+function sniffCover(bytes: Uint8Array): CoverType | null {
   const starts = (sig: number[], at = 0) => sig.every((b, i) => bytes[at + i] === b)
   if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
     return { ext: 'png', mediaType: 'image/png' }
@@ -40,7 +33,7 @@ export function sniffCover(bytes: Uint8Array): CoverType | null {
   return null
 }
 
-export function mediaTypeOf(file: string): string {
+function mediaTypeOf(file: string): string {
   if (file.endsWith('.png')) return 'image/png'
   if (file.endsWith('.webp')) return 'image/webp'
   return 'image/jpeg'
@@ -58,14 +51,12 @@ export function getCover(db: DatabaseSync, notebookId: string): Cover | null {
   return { file, version }
 }
 
-/** The cover's URL, versioned so a new upload is never served from a cache. */
 export function coverUrl(notebookId: string, cover: Cover | null): string | null {
   return cover
     ? `/api/notebooks/${encodeURIComponent(notebookId)}/cover?v=${encodeURIComponent(cover.version)}`
     : null
 }
 
-/** Stores `bytes` as the notebook's cover, replacing any earlier one. */
 export async function setCover(
   db: DatabaseSync,
   notebooksDir: string,
@@ -93,7 +84,6 @@ export async function setCover(
   return cover
 }
 
-/** Removes the notebook's cover; false when it had none. */
 export async function removeCover(
   db: DatabaseSync,
   notebooksDir: string,
@@ -108,7 +98,6 @@ export async function removeCover(
   return true
 }
 
-/** The cover's bytes and type, or null when there is none (or its file went missing). */
 export async function readCover(
   db: DatabaseSync,
   notebooksDir: string,
@@ -124,7 +113,6 @@ export async function readCover(
   }
 }
 
-/** Removes everything Corvus keeps for a deleted notebook. */
 export async function removeNotebookDir(notebooksDir: string, notebookId: string): Promise<void> {
   await rm(notebookDir(notebooksDir, notebookId), { recursive: true, force: true })
 }

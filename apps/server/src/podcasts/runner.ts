@@ -1,8 +1,3 @@
-/**
- * Lightweight single-process background job queue for podcast generation.
- * Processes one `queued` podcast at a time, persisted in SQLite `podcasts`.
- */
-
 import { rm } from 'node:fs/promises'
 import type { DatabaseSync } from 'node:sqlite'
 import { pickProvider } from '@corvus/provider-core/registry'
@@ -28,19 +23,14 @@ import { synthesizePodcastChunks, type TtsFetch } from './tts.ts'
 const DEFAULT_POLL_MS = 2_000
 
 export type PodcastRunner = {
-  /** Wakes the queue loop immediately (e.g. after inserting or retrying a job). */
   wake(): void
-  /** Cancels a queued or active job; returns true if the job was active or queued. */
   cancel(id: string): Promise<boolean>
-  /** Resolves once the active job and drain loop settle. */
   idle(): Promise<void>
-  /** Currently running podcast id, or null when idle. */
   running(): string | null
-  /** Stops background polling and cancels any running job. */
   close(): Promise<void>
 }
 
-export type PodcastRunnerDeps = {
+type PodcastRunnerDeps = {
   db: DatabaseSync
   notebooksDir: string
   providers: readonly ChatProvider[]
@@ -51,7 +41,7 @@ export type PodcastRunnerDeps = {
   ffprobeBin?: string
   fetchFn?: TtsFetch
   retryDelayMs?: number
-  /** Periodic check (ms) so jobs queued by `corvus mcp` are picked up. 0 disables polling. */
+  // Polls for jobs queued out-of-process (e.g. by `corvus mcp`); 0 disables polling.
   pollIntervalMs?: number
   generateScriptFn?: typeof generatePodcastScript
   synthesizeChunksFn?: typeof synthesizePodcastChunks
@@ -90,7 +80,6 @@ export function createPodcastRunner(deps: PodcastRunnerDeps): PodcastRunner {
   let drainPromise: Promise<void> | null = null
   let closed = false
 
-  // Recover cleanly from any crash/restart before starting.
   const interrupted = settleInterruptedPodcasts(deps.db)
   if (interrupted > 0) {
     log(`podcasts: marked ${interrupted} interrupted job(s) as failed`)
@@ -106,7 +95,6 @@ export function createPodcastRunner(deps: PodcastRunnerDeps): PodcastRunner {
       }
       const dirs = await ensurePodcastDirs(deps.notebooksDir, notebookId, id)
 
-      // 1. Scripting (reused when retrying a job whose script was already written).
       let script: PodcastScript | null = podcast.script
       if (!script) {
         updatePodcast(deps.db, id, {
@@ -153,7 +141,6 @@ export function createPodcastRunner(deps: PodcastRunnerDeps): PodcastRunner {
 
       if (signal.aborted) throw new Error('Cancelled')
 
-      // 2. Synthesizing audio via Gemini multi-speaker TTS.
       updatePodcast(deps.db, id, {
         status: 'synthesizing',
         stageDetail: 'Synthesizing audio',
@@ -184,7 +171,6 @@ export function createPodcastRunner(deps: PodcastRunnerDeps): PodcastRunner {
 
       if (signal.aborted) throw new Error('Cancelled')
 
-      // 3. Stitching & mastering with ffmpeg.
       updatePodcast(deps.db, id, {
         status: 'stitching',
         stageDetail: 'Stitching and normalizing audio',
@@ -200,7 +186,6 @@ export function createPodcastRunner(deps: PodcastRunnerDeps): PodcastRunner {
         signal,
       })
 
-      // Clean up temporary PCM chunks once final audio is written.
       await rm(podcastTmpDir(deps.notebooksDir, notebookId, id), {
         recursive: true,
         force: true,
@@ -218,7 +203,7 @@ export function createPodcastRunner(deps: PodcastRunnerDeps): PodcastRunner {
       })
     } catch (err) {
       const row = getPodcast(deps.db, id)
-      if (!row) return // Deleted while running
+      if (!row) return
       const cancelled = signal.aborted || row.status === 'cancelled'
       updatePodcast(deps.db, id, {
         status: cancelled ? 'cancelled' : 'failed',
@@ -265,7 +250,6 @@ export function createPodcastRunner(deps: PodcastRunnerDeps): PodcastRunner {
       : null
   pollTimer?.unref()
 
-  // Pick up any queued jobs left over from before startup.
   if (listQueuedPodcastIds(deps.db).length > 0) {
     wake()
   }

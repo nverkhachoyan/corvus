@@ -1,7 +1,3 @@
-/**
- * Podcast persistence, disk path guards, and capability detection.
- * Audio files live under `<data dir>/notebooks/<notebookId>/podcasts/<podcastId>/audio.mp3`.
- */
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
@@ -34,13 +30,13 @@ export const DEFAULT_SPEAKERS: PodcastOptions['speakers'] = [
   { speaker: 'Host2', name: 'Sam', voice: 'Umbriel' },
 ]
 
-export const podcastSpeakerSchema = z.object({
+const podcastSpeakerSchema = z.object({
   speaker: z.enum(['Host1', 'Host2']),
   name: z.string().min(1).max(40),
   voice: z.enum(PODCAST_VOICES),
 })
 
-export const podcastOptionsSchema = z.object({
+const podcastOptionsSchema = z.object({
   length: z.enum(PODCAST_LENGTHS),
   focus: z.string().optional(),
   speakers: z.tuple([podcastSpeakerSchema, podcastSpeakerSchema]),
@@ -52,7 +48,7 @@ export const podcastTurnSchema = z.object({
   citations: z.array(z.string().min(1)).optional(),
 })
 
-export const podcastChapterSchema = z.object({
+const podcastChapterSchema = z.object({
   title: z.string().min(1).max(120),
   turnIndex: z.number().int().min(0),
   startSec: z.number().min(0).optional(),
@@ -154,11 +150,11 @@ function toRow(row: Record<string, unknown>): PodcastRow {
   }
 }
 
-export function podcastsDirFor(notebooksDir: string, notebookId: string): string {
+function podcastsDirFor(notebooksDir: string, notebookId: string): string {
   return join(notebookDir(notebooksDir, notebookId), 'podcasts')
 }
 
-export function podcastDirFor(notebooksDir: string, notebookId: string, podcastId: string): string {
+function podcastDirFor(notebooksDir: string, notebookId: string, podcastId: string): string {
   if (!PODCAST_ID_RE.test(podcastId)) throw new Error(`Invalid podcast id: ${podcastId}`)
   return join(resolve(podcastsDirFor(notebooksDir, notebookId)), podcastId)
 }
@@ -179,7 +175,7 @@ export function podcastTmpDir(notebooksDir: string, notebookId: string, podcastI
   return join(podcastDirFor(notebooksDir, notebookId, podcastId), 'tmp')
 }
 
-export type CreatePodcastInput = {
+type CreatePodcastInput = {
   notebookId: string
   threadId?: string | null
   title: string
@@ -232,7 +228,7 @@ export function listQueuedPodcastIds(db: DatabaseSync): string[] {
     .map((row) => str(row, 'id'))
 }
 
-export type PodcastPatch = {
+type PodcastPatch = {
   title?: string
   status?: PodcastStatus
   stageDetail?: string | null
@@ -306,7 +302,6 @@ export function updatePodcast(
   return getPodcast(db, id)
 }
 
-/** Marks any jobs left mid-flight by an earlier restart as failed so Retry can resume them. */
 export function settleInterruptedPodcasts(db: DatabaseSync): number {
   const now = new Date().toISOString()
   const result = db
@@ -395,7 +390,7 @@ export function isPodcastActive(status: PodcastStatus): boolean {
   )
 }
 
-export async function detectFfmpeg(
+async function detectFfmpeg(
   ffmpegBin = 'ffmpeg',
   execFn: typeof execFileAsync = execFileAsync,
 ): Promise<boolean> {

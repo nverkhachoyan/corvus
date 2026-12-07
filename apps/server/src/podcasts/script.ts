@@ -1,12 +1,3 @@
-/**
- * Grounded two-host podcast script generation and segment chunking.
- *
- * Two passes. The draft uses the configured ChatProvider's read-only MCP session (via
- * CORVUS_MCP_READONLY=1) so the model can search, read chapters/files, check annotations, and
- * inspect the study log. The performance pass then rewrites that draft, without tools, into
- * spoken dialogue with the laughs, pauses and interjections of `@corvus/shared/podcast-markup`.
- * Both fall back to Gemini text REST if no CLI provider is present.
- */
 import type { DatabaseSync } from 'node:sqlite'
 import type { ChatProvider } from '@corvus/provider-core/types'
 import type { ArtifactScope, ProvenanceDto } from '@corvus/shared/artifacts'
@@ -16,7 +7,7 @@ import { z } from 'zod'
 import { buildDigest } from '../agent/digest.ts'
 import { checkCitations } from '../generators/citations.ts'
 import { getSource, loadSource } from '../registry.ts'
-import type { Source } from '../sources/index.ts'
+import type { Source } from '../sources/types.ts'
 import {
   buildPerformanceSystemPrompt,
   buildPerformanceUserPrompt,
@@ -25,18 +16,13 @@ import {
 } from './prompt.ts'
 import { podcastScriptSchema, podcastTurnSchema } from './store.ts'
 
-/**
- * About 3.5 minutes of audio. Each chunk is a separate take, so fewer and longer ones keep the
- * conversation flowing; Gemini caps one response at about 10 minutes.
- */
-export const DEFAULT_TTS_CHUNK_MAX_CHARS = 3600
-/** A chapter start ends the chunk early once it has this many characters. */
+// ~3.5 min of audio per take; Gemini caps one TTS response at ~10 min.
+const DEFAULT_TTS_CHUNK_MAX_CHARS = 3600
 const CHAPTER_BREAK_MIN_CHARS = 1000
-/** A chunk shouldn't start on a short reaction: its timing depends on the line before it. */
+// Avoid starting a chunk on a quick reaction whose timing depends on the prior line.
 const REACTION_MAX_CHARS = 60
 const REACTION_LOOKBACK_TURNS = 6
 
-/** A rewrite with less of the draft's words or citations than this lost content: keep the draft. */
 const MIN_PERFORMANCE_WORDS = 0.6
 const MIN_PERFORMANCE_CITATIONS = 0.5
 
@@ -51,7 +37,6 @@ function turnCost(turn: PodcastTurn): number {
   return turn.speaker.length + turn.text.length + 12
 }
 
-/** Splits turns into TTS chunks, at chapter starts where possible and never before a quick reaction. */
 export function chunkScriptTurns(
   turns: readonly PodcastTurn[],
   chapters: readonly { turnIndex: number }[] = [],
@@ -96,7 +81,7 @@ export function chunkScriptTurns(
   return chunks
 }
 
-/** What the model writes: a chapter sits on its first turn, so nothing depends on it counting turns. */
+// Chapters sit on their opening turn so the model never has to count turn indices.
 const modelScriptSchema = podcastScriptSchema.extend({
   chapters: podcastScriptSchema.shape.chapters.default([]),
   turns: z
@@ -104,7 +89,6 @@ const modelScriptSchema = podcastScriptSchema.extend({
     .min(1),
 })
 
-/** Extracts and validates a PodcastScript JSON object from raw LLM output. */
 export function parsePodcastScript(raw: string): PodcastScript {
   const trimmed = raw.trim()
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed)
@@ -116,7 +100,7 @@ export function parsePodcastScript(raw: string): PodcastScript {
   }
   const parsed: unknown = JSON.parse(candidate.slice(start, end + 1))
   const script = modelScriptSchema.parse(parsed)
-  // Turns left with nothing to say after clean-up go, and chapters move to the turn after.
+  // Dropped stage-direction-only turns shift their chapter marker to the next spoken turn.
   const turns: PodcastTurn[] = []
   const starts = new Map<number, string>()
   const listed = new Map(script.chapters.map((c) => [c.turnIndex, c.title]))
@@ -138,7 +122,7 @@ export function parsePodcastScript(raw: string): PodcastScript {
   return { title: script.title.trim(), summary: script.summary.trim(), chapters, turns }
 }
 
-export type GeneratedScriptResult = {
+type GeneratedScriptResult = {
   script: PodcastScript
   provenance: ProvenanceDto[]
   model: string | null
@@ -181,7 +165,6 @@ async function callGemini(
 
 type ModelReply = { text: string; model: string | null }
 
-/** Drains one provider turn; the read-only MCP session is there but a prompt need not use it. */
 async function runTurn(
   provider: ChatProvider,
   input: {
@@ -227,10 +210,6 @@ function citationSet(script: PodcastScript): Set<string> {
   return new Set(script.turns.flatMap((t) => t.citations ?? []))
 }
 
-/**
- * The rewritten script with refs the draft didn't have removed, or null when the rewrite threw
- * away too much of the draft to be trusted.
- */
 export function acceptPerformance(
   draft: PodcastScript,
   rewrite: PodcastScript,
@@ -256,7 +235,6 @@ export async function generatePodcastScript(opts: {
   model?: string
   geminiApiKey?: string | null
   signal?: AbortSignal
-  /** Called when the second pass starts. */
   onPerformance?: () => void
   log?: (message: string) => void
 }): Promise<GeneratedScriptResult> {
@@ -289,7 +267,7 @@ export async function generatePodcastScript(opts: {
   }
   const draft = parsePodcastScript(drafted.text)
 
-  // The rewrite only improves delivery, so a failure keeps the draft instead of losing the episode.
+  // Keep the draft if the delivery rewrite fails or drops too much content.
   let parsed = draft
   opts.onPerformance?.()
   try {
@@ -335,7 +313,6 @@ export async function generatePodcastScript(opts: {
       ? await checkCitations(allRefs, notebookLoadSource)
       : { normalized: new Map<string, string>(), provenance: [], errors: [] }
 
-  // Keep only verified citations so broken refs never leak into the UI or provenance.
   const sanitizedTurns = parsed.turns.map((turn) => {
     const valid = (turn.citations ?? [])
       .map((ref) => checked.normalized.get(ref) ?? null)

@@ -14,15 +14,12 @@ import { writeUpload } from '../sources/uploads.ts'
 import { openMemoryDb } from '../store/index.ts'
 import {
   createNotebook,
-  DEFAULT_NOTEBOOK_ID,
   deleteNotebook,
   getNotebook,
   listNotebooks,
   renameNotebook,
-  slugify,
 } from './notebooks.ts'
 
-/** Two notebooks, each with one indexed folder source mentioning "inode". */
 async function twoNotebooks() {
   const db = openMemoryDb()
   const os = createNotebook(db, { name: 'Operating systems' })
@@ -51,16 +48,17 @@ describe('notebooks', () => {
   it('starts with the default notebook the migration made', () => {
     const db = openMemoryDb()
     expect(listNotebooks(db)).toEqual([
-      { id: DEFAULT_NOTEBOOK_ID, name: 'My notebook', createdAt: expect.any(String) },
+      { id: 'default', name: 'My notebook', createdAt: expect.any(String) },
     ])
   })
 
   it('makes ids from names, numbering ones already taken', () => {
-    expect(slugify('Systems programming in C')).toBe('systems-programming-in-c')
-    expect(slugify('Ünïcode   &  Stuff!')).toBe('unicode-stuff')
-    expect(slugify('???')).toBe('notebook')
-
     const db = openMemoryDb()
+    expect(createNotebook(db, { name: 'Systems programming in C' }).id).toBe(
+      'systems-programming-in-c',
+    )
+    expect(createNotebook(db, { name: 'Ünïcode   &  Stuff!' }).id).toBe('unicode-stuff')
+    expect(createNotebook(db, { name: '???' }).id).toBe('notebook')
     expect(createNotebook(db, { name: '  OS  ' })).toMatchObject({ id: 'os', name: 'OS' })
     expect(createNotebook(db, { name: 'OS' }).id).toBe('os-2')
     expect(createNotebook(db, { name: 'Linux', id: 'lx' }).id).toBe('lx')
