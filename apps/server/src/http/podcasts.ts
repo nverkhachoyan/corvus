@@ -17,8 +17,8 @@ import {
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { scopeSchema } from '../generators/schemas.ts'
-import { getNotebook } from '../notebooks.ts'
-import type { PodcastRunner } from '../podcast-runner.ts'
+import { getNotebook } from '../notebooks/notebooks.ts'
+import type { PodcastRunner } from '../podcasts/runner.ts'
 import {
   createPodcast,
   DEFAULT_SPEAKERS,
@@ -34,7 +34,7 @@ import {
   toPodcastDto,
   toPodcastSummaryDto,
   updatePodcast,
-} from '../podcasts.ts'
+} from '../podcasts/store.ts'
 import { serveFileWithRange } from './range.ts'
 
 const CreatePodcastSchema = z.object({

@@ -118,17 +118,17 @@ import { addAttempt, deleteArtifact, getArtifact, listArtifacts } from '../gener
 import { indexSource, SourceRemovedError } from '../index/indexer.ts'
 import { search } from '../index/search.ts'
 import type { IngestRunner } from '../ingest.ts'
-import { coverUrl, getCover, removeNotebookDir } from '../notebook-cover.ts'
-import { createOverviewService } from '../notebook-overview.ts'
-import type { Notebook } from '../notebooks.ts'
+import { coverUrl, getCover, removeNotebookDir } from '../notebooks/cover.ts'
+import type { Notebook } from '../notebooks/notebooks.ts'
 import {
   createNotebook,
   deleteNotebook,
   getNotebook,
   listNotebooks,
   renameNotebook,
-} from '../notebooks.ts'
-import type { PodcastRunner } from '../podcast-runner.ts'
+} from '../notebooks/notebooks.ts'
+import { createOverviewService } from '../notebooks/overview.ts'
+import type { PodcastRunner } from '../podcasts/runner.ts'
 import type { SourceKind, SourceRecord } from '../registry.ts'
 import {
   addSource,

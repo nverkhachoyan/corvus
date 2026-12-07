@@ -3,7 +3,8 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { createPodcastRunner } from './podcast-runner.ts'
+import { openMemoryDb } from '../store/index.ts'
+import { createPodcastRunner } from './runner.ts'
 import {
   createPodcast,
   DEFAULT_SPEAKERS,
@@ -11,8 +12,7 @@ import {
   podcastAudioPath,
   podcastTmpDir,
   updatePodcast,
-} from './podcasts.ts'
-import { openMemoryDb } from './store/index.ts'
+} from './store.ts'
 
 describe('podcast-runner', () => {
   it('marks interrupted jobs failed on boot and processes queued jobs end-to-end', async () => {

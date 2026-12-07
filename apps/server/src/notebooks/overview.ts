@@ -11,10 +11,10 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { ChatProvider } from '@corvus/provider-core/types'
 import type { NotebookOverviewDto } from '@corvus/shared/notebooks'
 import type { ProviderDto } from '@corvus/shared/providers'
-import { BOOK_META_FILE, readBook } from './books.ts'
-import { listSources, loadSource } from './registry.ts'
-import { resolveNotebookDefault } from './settings.ts'
-import type { Source } from './sources/types.ts'
+import { BOOK_META_FILE, readBook } from '../books.ts'
+import { listSources, loadSource } from '../registry.ts'
+import { resolveNotebookDefault } from '../settings.ts'
+import type { Source } from '../sources/types.ts'
 
 /** How much of a README or uploaded file goes into the digest. */
 const START_CHARS = 1500

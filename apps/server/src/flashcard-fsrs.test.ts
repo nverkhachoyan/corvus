@@ -9,7 +9,7 @@ import {
   reviewFlashcard,
 } from './flashcard-fsrs.ts'
 import { saveArtifact } from './generators/artifacts.ts'
-import { createNotebook } from './notebooks.ts'
+import { createNotebook } from './notebooks/notebooks.ts'
 import { openMemoryDb } from './store/index.ts'
 
 function makeDeck(

@@ -18,7 +18,7 @@ import {
 import { agentPass, readJobEdits, readJobSplits, splitJobChapters } from './book-agent.ts'
 import { listEdits, listOverrides } from './book-flags.ts'
 import { addBook, addBookChapters, BOOK_META_FILE, parseBookMeta } from './books.ts'
-import { createNotebook, deleteNotebook, getNotebook } from './notebooks.ts'
+import { createNotebook, deleteNotebook, getNotebook } from './notebooks/notebooks.ts'
 import {
   assertNewSourceId,
   deleteSource,

@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
+import { openMemoryDb } from '../store/index.ts'
 import {
   createPodcast,
   createPodcastCapabilityChecker,
@@ -18,8 +19,7 @@ import {
   settleInterruptedPodcasts,
   toPodcastDto,
   updatePodcast,
-} from './podcasts.ts'
-import { openMemoryDb } from './store/index.ts'
+} from './store.ts'
 
 describe('podcasts persistence & capability checks', () => {
   it('creates, lists, updates, settles interrupted jobs, and deletes podcasts', () => {

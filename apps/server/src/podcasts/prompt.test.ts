@@ -6,7 +6,7 @@ import {
   buildPerformanceUserPrompt,
   buildScriptSystemPrompt,
   buildScriptUserPrompt,
-} from './podcast-prompt.ts'
+} from './prompt.ts'
 
 const OPTIONS: PodcastOptions = {
   length: 'standard',

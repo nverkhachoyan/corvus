@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { OwnedDirs } from './registry.ts'
-import { deleteSource, listSources } from './registry.ts'
+import type { OwnedDirs } from '../registry.ts'
+import { deleteSource, listSources } from '../registry.ts'
 
 /** A named workspace with its own sources, chats and library. */
 export type Notebook = { id: string; name: string; createdAt: string }

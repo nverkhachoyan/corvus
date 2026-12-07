@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process'
 import { rename, stat } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { z } from 'zod'
-import type { SynthesizedChunk } from './podcast-tts.ts'
+import type { SynthesizedChunk } from './tts.ts'
 
 const execFileAsync = promisify(execFile)
 

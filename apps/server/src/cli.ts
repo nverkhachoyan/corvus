@@ -40,7 +40,7 @@ import {
   getNotebook,
   listNotebooks,
   renameNotebook,
-} from './notebooks.ts'
+} from './notebooks/notebooks.ts'
 import { defaultMcpLaunch, listProviders } from './providers.ts'
 import type { SourceKind, SourceRecord } from './registry.ts'
 import {

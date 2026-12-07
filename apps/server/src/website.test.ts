@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseBookMeta } from './books.ts'
-import { createNotebook } from './notebooks.ts'
+import { createNotebook } from './notebooks/notebooks.ts'
 import { getSource } from './registry.ts'
 import { openMemoryDb } from './store/index.ts'
 import {

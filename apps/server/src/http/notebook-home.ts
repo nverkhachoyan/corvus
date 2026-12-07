@@ -6,10 +6,10 @@ import type { DatabaseSync } from 'node:sqlite'
 import { MAX_COVER_BYTES, type NotebookDto } from '@corvus/shared/notebooks'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { readCover, removeCover, setCover } from '../notebook-cover.ts'
-import { notebookHome } from '../notebook-home.ts'
-import type { OverviewService } from '../notebook-overview.ts'
-import { getNotebook } from '../notebooks.ts'
+import { readCover, removeCover, setCover } from '../notebooks/cover.ts'
+import { notebookHome } from '../notebooks/home.ts'
+import { getNotebook } from '../notebooks/notebooks.ts'
+import type { OverviewService } from '../notebooks/overview.ts'
 
 export function notebookHomeRoutes(deps: {
   db: DatabaseSync

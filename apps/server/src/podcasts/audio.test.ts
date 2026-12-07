@@ -7,8 +7,8 @@ import {
   type ExecFileFn,
   parseLoudness,
   stitchPodcastAudio,
-} from './podcast-audio.ts'
-import type { SynthesizedChunk } from './podcast-tts.ts'
+} from './audio.ts'
+import type { SynthesizedChunk } from './tts.ts'
 
 const LOUDNESS = {
   input_i: '-19.2',

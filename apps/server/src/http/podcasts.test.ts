@@ -4,7 +4,7 @@ import type { StatusDto } from '@corvus/shared/notebooks'
 import type { PodcastDto, PodcastSummaryDto } from '@corvus/shared/podcasts'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { createPodcastRunner } from '../podcast-runner.ts'
+import { createPodcastRunner } from '../podcasts/runner.ts'
 import { openMemoryDb } from '../store/index.ts'
 import { createApp } from './app.ts'
 

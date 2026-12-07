@@ -8,10 +8,10 @@ import type { DatabaseSync } from 'node:sqlite'
 import { pickProvider } from '@corvus/provider-core/registry'
 import type { ChatProvider } from '@corvus/provider-core/types'
 import type { PodcastScript } from '@corvus/shared/podcasts'
-import { DEFAULT_GEMINI_TTS_MODEL } from './config.ts'
-import { stitchPodcastAudio } from './podcast-audio.ts'
-import { generatePodcastScript } from './podcast-script.ts'
-import { synthesizePodcastChunks, type TtsFetch } from './podcast-tts.ts'
+import { DEFAULT_GEMINI_TTS_MODEL } from '../config.ts'
+import { resolveNotebookDefault } from '../settings.ts'
+import { stitchPodcastAudio } from './audio.ts'
+import { generatePodcastScript } from './script.ts'
 import {
   ensurePodcastDirs,
   getPodcast,
@@ -22,8 +22,8 @@ import {
   podcastTmpDir,
   settleInterruptedPodcasts,
   updatePodcast,
-} from './podcasts.ts'
-import { resolveNotebookDefault } from './settings.ts'
+} from './store.ts'
+import { synthesizePodcastChunks, type TtsFetch } from './tts.ts'
 
 const DEFAULT_POLL_MS = 2_000
 

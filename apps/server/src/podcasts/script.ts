@@ -13,17 +13,17 @@ import type { ArtifactScope, ProvenanceDto } from '@corvus/shared/artifacts'
 import { normalizeTurnText, spokenText } from '@corvus/shared/podcast-markup'
 import type { PodcastOptions, PodcastScript, PodcastTurn } from '@corvus/shared/podcasts'
 import { z } from 'zod'
-import { buildDigest } from './agent/digest.ts'
-import { checkCitations } from './generators/citations.ts'
+import { buildDigest } from '../agent/digest.ts'
+import { checkCitations } from '../generators/citations.ts'
+import { getSource, loadSource } from '../registry.ts'
+import type { Source } from '../sources/index.ts'
 import {
   buildPerformanceSystemPrompt,
   buildPerformanceUserPrompt,
   buildScriptSystemPrompt,
   buildScriptUserPrompt,
-} from './podcast-prompt.ts'
-import { podcastScriptSchema, podcastTurnSchema } from './podcasts.ts'
-import { getSource, loadSource } from './registry.ts'
-import type { Source } from './sources/index.ts'
+} from './prompt.ts'
+import { podcastScriptSchema, podcastTurnSchema } from './store.ts'
 
 /**
  * About 3.5 minutes of audio. Each chunk is a separate take, so fewer and longer ones keep the

@@ -3,12 +3,15 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { buildDigest } from './agent/digest.ts'
-import { corvusTools, createToolContext } from './agent/tools.ts'
-import { createThread, getThread, listThreads } from './chat/threads.ts'
-import { listArtifacts, saveGenerated } from './generators/index.ts'
-import { indexSource } from './index/indexer.ts'
-import { search } from './index/search.ts'
+import { buildDigest } from '../agent/digest.ts'
+import { corvusTools, createToolContext } from '../agent/tools.ts'
+import { createThread, getThread, listThreads } from '../chat/threads.ts'
+import { listArtifacts, saveGenerated } from '../generators/index.ts'
+import { indexSource } from '../index/indexer.ts'
+import { search } from '../index/search.ts'
+import { addSource, getSource, listSources, loadSource } from '../registry.ts'
+import { writeUpload } from '../sources/uploads.ts'
+import { openMemoryDb } from '../store/index.ts'
 import {
   createNotebook,
   DEFAULT_NOTEBOOK_ID,
@@ -18,9 +21,6 @@ import {
   renameNotebook,
   slugify,
 } from './notebooks.ts'
-import { addSource, getSource, listSources, loadSource } from './registry.ts'
-import { writeUpload } from './sources/uploads.ts'
-import { openMemoryDb } from './store/index.ts'
 
 /** Two notebooks, each with one indexed folder source mentioning "inode". */
 async function twoNotebooks() {

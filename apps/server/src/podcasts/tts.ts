@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { parseTurnText, spokenText, toLegacyTurnText } from '@corvus/shared/podcast-markup'
 import type { PodcastOptions, PodcastScript } from '@corvus/shared/podcasts'
 import { z } from 'zod'
-import { chunkScriptTurns, type ScriptChunk } from './podcast-script.ts'
+import { chunkScriptTurns, type ScriptChunk } from './script.ts'
 
 export const DEFAULT_PCM_SAMPLE_RATE = 24_000
 const MAX_RETRIES = 3
