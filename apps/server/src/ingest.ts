@@ -15,9 +15,10 @@ import {
   type IngestProgress,
   sameChapters,
 } from '@corvus/shared/ingest'
-import { agentPass, readJobEdits, readJobSplits, splitJobChapters } from './book-agent.ts'
-import { listEdits, listOverrides } from './book-flags.ts'
-import { addBook, addBookChapters, BOOK_META_FILE, parseBookMeta } from './books.ts'
+import { addBook, addBookChapters } from './books/add.ts'
+import { agentPass, readJobEdits, readJobSplits, splitJobChapters } from './books/agent.ts'
+import { listEdits, listOverrides } from './books/flags.ts'
+import { BOOK_META_FILE, parseBookMeta } from './books/meta.ts'
 import { createNotebook, deleteNotebook, getNotebook } from './notebooks/notebooks.ts'
 import {
   assertNewSourceId,

@@ -69,9 +69,9 @@ def pages_of(text: str) -> dict[int, str]:
 
 
 def sections_of(text: str) -> list[dict]:
-    """The chapter's sections as Corvus splits them (books.ts), by running it."""
+    """The chapter's sections as Corvus splits them (books/split.ts), by running it."""
     script = (
-        "import {splitChapter} from " + json.dumps(str(REPO / 'apps/server/src/books.ts')) + "\n"
+        "import {splitChapter} from " + json.dumps(str(REPO / 'apps/server/src/books/split.ts')) + "\n"
         "let t='';process.stdin.on('data',d=>t+=d).on('end',()=>{\n"
         "const s=splitChapter('ch',t)\n"
         "process.stdout.write(JSON.stringify(s.sections.map(p=>({slug:p.slug,"

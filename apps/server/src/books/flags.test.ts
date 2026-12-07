@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { openMemoryDb } from '../store/index.ts'
 import {
   agentEditOf,
   blockOfFlag,
@@ -14,9 +15,8 @@ import {
   saveOverride,
   setBlockFlagsFixed,
   setFlagStatus,
-} from './book-flags.ts'
-import { splitChapter } from './books.ts'
-import { openMemoryDb } from './store/index.ts'
+} from './flags.ts'
+import { splitChapter } from './split.ts'
 
 function sampleFlag(over: Partial<ExtractedFlag> = {}): ExtractedFlag {
   return {

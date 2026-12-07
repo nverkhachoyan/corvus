@@ -11,25 +11,7 @@ import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { ChatProvider, CompleteResult } from '@corvus/provider-core/types'
 import { z } from 'zod'
-import { type ExtractedFlag, listBookFlags, parseFlagsFile } from './book-flags.ts'
-import {
-  assignBlockIds,
-  BOOK_META_FILE,
-  chapterBodyStart,
-  chapterHasSectionHeadings,
-  fileBlocks,
-  keepHyphenFlags,
-  locateBlock,
-  normalizeBlock,
-  pageSpan,
-  parseBookMeta,
-  type SectionSplit,
-  scanBlocks,
-  shiftFlags,
-  splicePages,
-  splitLines,
-} from './books.ts'
-import { getSource, loadSource } from './registry.ts'
+import { getSource, loadSource } from '../registry.ts'
 import {
   checkBookPage,
   type ExtractorCommand,
@@ -38,7 +20,21 @@ import {
   renderJobPages,
   runExtractorTool,
   writeJobFile,
-} from './sources/index.ts'
+} from '../sources/index.ts'
+import { type ExtractedFlag, listBookFlags, parseFlagsFile } from './flags.ts'
+import { BOOK_META_FILE, parseBookMeta } from './meta.ts'
+import { locateBlock } from './overrides.ts'
+import { keepHyphenFlags, pageSpan, shiftFlags, splicePages } from './patch.ts'
+import {
+  assignBlockIds,
+  chapterBodyStart,
+  chapterHasSectionHeadings,
+  fileBlocks,
+  normalizeBlock,
+  type SectionSplit,
+  scanBlocks,
+  splitLines,
+} from './split.ts'
 
 export const AGENT_SYSTEM = `You repair the layout of one page of a book that was extracted from a PDF into Markdown. You get the printed page as an image, the chapter's heading outline, what the extractor's checks found on the page, and the extracted Markdown for that page.
 

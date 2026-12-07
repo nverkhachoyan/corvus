@@ -1,6 +1,11 @@
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
+import { createApp } from '../http/app.ts'
+import { createNotebook } from '../notebooks/notebooks.ts'
+import { addSource, deleteSource, loadSource } from '../registry.ts'
+import { writeBook } from '../sources/index.ts'
+import { openMemoryDb } from '../store/index.ts'
 import {
   bookProgress,
   createAnnotation,
@@ -11,12 +16,8 @@ import {
   saveProgress,
   updateAnnotation,
 } from './annotations.ts'
-import { bookBlocks, buildBook } from './books.ts'
-import { createApp } from './http/app.ts'
-import { createNotebook } from './notebooks/notebooks.ts'
-import { addSource, deleteSource, loadSource } from './registry.ts'
-import { writeBook } from './sources/index.ts'
-import { openMemoryDb } from './store/index.ts'
+import { buildBook } from './build.ts'
+import { bookBlocks } from './meta.ts'
 
 const CHAPTER = [
   '# Chapter 6: Files',

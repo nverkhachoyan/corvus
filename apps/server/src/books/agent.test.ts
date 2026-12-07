@@ -4,6 +4,10 @@ import type { ChatProvider, CompleteInput } from '@corvus/provider-core/types'
 import { createFakeProvider } from '@corvus/provider-testing/fake'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
+import { emptyIngestState } from '../sources/books.ts'
+import type { IngestJob } from '../sources/index.ts'
+import { openMemoryDb } from '../store/index.ts'
+import { addBook } from './add.ts'
 import {
   agentPass,
   askBlock,
@@ -20,21 +24,10 @@ import {
   replySplits,
   splitJobChapters,
   validateProposedSplits,
-} from './book-agent.ts'
-import { listBookFlags, parseFlagsFile } from './book-flags.ts'
-import {
-  addBook,
-  assignBlockIds,
-  chapterBodyStart,
-  keepHyphenFlags,
-  pageSpan,
-  scanBlocks,
-  splicePages,
-  splitLines,
-} from './books.ts'
-import { emptyIngestState } from './sources/books.ts'
-import type { IngestJob } from './sources/index.ts'
-import { openMemoryDb } from './store/index.ts'
+} from './agent.ts'
+import { listBookFlags, parseFlagsFile } from './flags.ts'
+import { keepHyphenFlags, pageSpan, splicePages } from './patch.ts'
+import { assignBlockIds, chapterBodyStart, scanBlocks, splitLines } from './split.ts'
 
 const page = (n: number, body: string): string =>
   `<a id="book-page-${n + 10}"></a>\n<!-- source: book.pdf | full-pdf-page: ${n} | book-page: ${n + 10} -->\n\n${body}\n\n`

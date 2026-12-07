@@ -11,10 +11,11 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { AsideDto, CreateAsideResponse } from '@corvus/shared/books'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
-import { type BookBlock, bookBlocks, fileBlocks } from './books.ts'
-import { checkCitations } from './generators/citations.ts'
-import { getSource, listSources, loadSource } from './registry.ts'
-import { blockRange, parseRef, type Source } from './sources/index.ts'
+import { checkCitations } from '../generators/citations.ts'
+import { getSource, listSources, loadSource } from '../registry.ts'
+import { blockRange, parseRef, type Source } from '../sources/index.ts'
+import { type BookBlock, bookBlocks } from './meta.ts'
+import { fileBlocks } from './split.ts'
 
 const outsideSchema = z.object({
   title: z.string().min(1),

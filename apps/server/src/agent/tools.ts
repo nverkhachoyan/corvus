@@ -8,7 +8,7 @@ import {
   STUDY_LOG_KINDS,
 } from '@corvus/shared/study-log'
 import { z } from 'zod'
-import { createAside } from '../asides.ts'
+import { createAside } from '../books/asides.ts'
 import { getThread } from '../chat/threads.ts'
 import {
   checkExplorerHtml,

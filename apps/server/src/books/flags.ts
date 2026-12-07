@@ -7,7 +7,7 @@
 import { randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
-import type { MarkedBlock, SplitChapter } from './books.ts'
+import type { MarkedBlock, SplitChapter } from './split.ts'
 
 const extractedFlagSchema = z.object({
   id: z.string(),

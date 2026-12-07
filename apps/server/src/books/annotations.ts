@@ -8,8 +8,8 @@ import { randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { AnnotationDto, ReadingProgressDto, TagCountDto } from '@corvus/shared/books'
 import { z } from 'zod'
-import { type BookBlock, bookBlocks } from './books.ts'
-import { getSource, loadSource } from './registry.ts'
+import { getSource, loadSource } from '../registry.ts'
+import { type BookBlock, bookBlocks } from './meta.ts'
 
 export const MAX_TAGS = 12
 export const MAX_TAG_LENGTH = 40

@@ -9,16 +9,17 @@ import { parseArgs } from 'node:util'
 import { pickProvider } from '@corvus/provider-core/registry'
 import type { ChatProvider } from '@corvus/provider-core/types'
 import type { ChatEvent } from '@corvus/shared/chat'
-import { addAsides, listAsides, parseAsideFile, removeAside } from './asides.ts'
+import { addBook } from './books/add.ts'
 import {
   agentPass,
   proposeBookChapterSplits,
   readJobEdits,
   readJobSplits,
   splitJobChapters,
-} from './book-agent.ts'
-import { listBookFlags, listEdits, listOverrides } from './book-flags.ts'
-import { addBook, splitBookChapter } from './books.ts'
+} from './books/agent.ts'
+import { addAsides, listAsides, parseAsideFile, removeAside } from './books/asides.ts'
+import { listBookFlags, listEdits, listOverrides } from './books/flags.ts'
+import { splitBookChapter } from './books/overrides.ts'
 import { createThread, getThread, listThreads, updateThread } from './chat/threads.ts'
 import { runChatTurn } from './chat/turn.ts'
 import { loadConfig, parsePort } from './config.ts'

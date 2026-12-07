@@ -62,6 +62,7 @@ import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
+import { askBlock, proposeBookChapterSplits } from '../books/agent.ts'
 import {
   annotationNotebook,
   bookProgress,
@@ -73,25 +74,17 @@ import {
   MAX_QUOTE_LENGTH,
   saveProgress,
   updateAnnotation,
-} from '../annotations.ts'
-import { createAside, listAsides, removeAside } from '../asides.ts'
-import { askBlock, proposeBookChapterSplits } from '../book-agent.ts'
+} from '../books/annotations.ts'
+import { createAside, listAsides, removeAside } from '../books/asides.ts'
 import {
   agentEditOf,
   listBookFlags,
   listEdits,
   listOverrides,
   setFlagStatus,
-} from '../book-flags.ts'
-import {
-  BOOK_META_FILE,
-  bookBlocks,
-  overrideBlock,
-  parseBookMeta,
-  readBook,
-  splitBookChapter,
-  undoOverride,
-} from '../books.ts'
+} from '../books/flags.ts'
+import { BOOK_META_FILE, bookBlocks, parseBookMeta, readBook } from '../books/meta.ts'
+import { overrideBlock, splitBookChapter, undoOverride } from '../books/overrides.ts'
 import type { Message, Thread } from '../chat/threads.ts'
 import {
   createThread,

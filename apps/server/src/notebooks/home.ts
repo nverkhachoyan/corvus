@@ -1,8 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { BookDto } from '@corvus/shared/books'
 import type { NotebookHomeDto, PickUpRowDto } from '@corvus/shared/notebooks'
-import { bookProgress } from '../annotations.ts'
-import { readBook } from '../books.ts'
+import { bookProgress } from '../books/annotations.ts'
+import { readBook } from '../books/meta.ts'
 import { listSources, loadSource } from '../registry.ts'
 import { listStudyLog } from '../study-log.ts'
 

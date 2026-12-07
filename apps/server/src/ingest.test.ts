@@ -3,7 +3,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
-import { listBookFlags } from './book-flags.ts'
+import { listBookFlags } from './books/flags.ts'
 import { FAKE_EXTRACTOR } from './ingest.fixtures.ts'
 import {
   addJobBook,
