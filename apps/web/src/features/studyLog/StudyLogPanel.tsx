@@ -1,4 +1,5 @@
 import './study-log.css'
+import { shortRefLabel } from '@corvus/client/refs'
 import type { StudyLogEntryDto, StudyLogKind, StudyLogStatus } from '@corvus/shared/study-log'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
@@ -13,7 +14,6 @@ import {
   useStudyLog,
   useUpdateStudyLogEntry,
 } from '../../api/studyLog.ts'
-import { shortRefLabel } from '../../lib/refs.ts'
 import { confirm } from '../../state/confirm.ts'
 import { NEW_ENTRY, useStudyLogStore } from '../../state/studyLog.ts'
 import { ChoiceGroup } from '../../ui/ChoiceGroup.tsx'

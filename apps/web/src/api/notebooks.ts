@@ -1,7 +1,7 @@
+import { queryKeys } from '@corvus/client/query-keys'
 import type { NotebookDto } from '@corvus/shared/notebooks'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createNotebook, deleteNotebook, listNotebooks, updateNotebook } from './client.ts'
-import { queryKeys } from './keys.ts'
 
 export function useNotebooks() {
   return useQuery({

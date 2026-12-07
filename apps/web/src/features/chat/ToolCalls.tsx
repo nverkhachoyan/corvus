@@ -1,3 +1,6 @@
+import { isParsedRef, splitRefs } from '@corvus/client/refs'
+import { toolDurationLabel, turnDurationLabel } from '@corvus/client/thinking'
+import type { TerminalStatus } from '@corvus/client/turn'
 import type { ChatEvent } from '@corvus/shared/chat'
 import {
   BookmarkCheck,
@@ -27,17 +30,14 @@ import {
   type ToolState,
 } from '@/components/ai-elements/tool'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { isParsedRef, splitRefs } from '../../lib/refs.ts'
 import { RefChip, useRefLabel } from '../files/RefChip.tsx'
 import { bookRef } from '../files/refChip.logic.ts'
-import { toolDurationLabel, turnDurationLabel } from './thinking.logic.ts'
 import {
   describeToolCall,
   type ToolDescription,
   type ToolKind,
   toolCallsSummary,
 } from './toolCalls.logic.ts'
-import type { TerminalStatus } from './turn.logic.ts'
 
 type ToolCallsProps = {
   events: readonly ChatEvent[]

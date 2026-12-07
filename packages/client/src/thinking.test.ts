@@ -2,13 +2,12 @@ import type { ChatEvent } from '@corvus/shared/chat'
 import { describe, expect, it } from 'vitest'
 import {
   appendLiveEvent,
-  formatDuration,
   thinkingSegments,
   thoughtLabel,
   toolDurationLabel,
   turnDurationLabel,
   unfinishedToolCallId,
-} from './thinking.logic.ts'
+} from './thinking.ts'
 
 const think = (text: string, at = 0, durationMs?: number): ChatEvent => ({
   type: 'thinking',
@@ -64,9 +63,9 @@ describe('appendLiveEvent', () => {
 
 describe('durations', () => {
   it('formats tool, turn and thought durations', () => {
-    expect(formatDuration(1234)).toBe('1.2s')
-    expect(formatDuration(14_400)).toBe('14s')
-    expect(formatDuration(125_000)).toBe('2m 5s')
+    expect(toolDurationLabel(1234)).toBe('1.2s')
+    expect(toolDurationLabel(14_400)).toBe('14s')
+    expect(toolDurationLabel(125_000)).toBe('2m 5s')
     expect(toolDurationLabel(undefined)).toBeNull()
     expect(toolDurationLabel(499)).toBeNull()
     expect(toolDurationLabel(500)).toBe('0.5s')

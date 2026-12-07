@@ -1,9 +1,9 @@
+import { refPath } from '@corvus/client/refs'
 import type { ArtifactKind } from '@corvus/shared/artifacts'
 import { ArrowLeft, FileText, PanelRightOpen, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { refPath } from '../../lib/refs.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { FilePanel } from './FilePanel.tsx'
 

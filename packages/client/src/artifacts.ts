@@ -10,7 +10,6 @@ const SAVE_TOOLS: Record<string, ArtifactKind> = {
 }
 const SAVED_ID_RE = /\(id ([0-9a-f-]{36})\)/
 
-/** Podcasts queued during a turn via `create_podcast`. */
 export function savedPodcasts(events: readonly ChatEvent[]): SavedPodcast[] {
   const calls = new Map<string, string | null>()
   const saved: SavedPodcast[] = []
@@ -36,7 +35,6 @@ export function savedPodcasts(events: readonly ChatEvent[]): SavedPodcast[] {
   return saved
 }
 
-/** Artifacts a turn saved, from its save_* tool calls and their successful results. */
 export function savedArtifacts(events: readonly ChatEvent[]): SavedArtifact[] {
   const calls = new Map<string, { kind: ArtifactKind; title: string | null }>()
   const saved: SavedArtifact[] = []
@@ -69,7 +67,6 @@ export const KIND_LABEL: Record<ArtifactKind, string> = {
   flashcards: 'Flashcards',
 }
 
-/** One line describing what an artifact covers. */
 export function describeScope(scope: ArtifactScope): string {
   const parts: string[] = []
   if (scope.query) parts.push(scope.query)
@@ -81,7 +78,6 @@ export function describeScope(scope: ArtifactScope): string {
   return parts.length > 0 ? parts.join(' · ') : '—'
 }
 
-/** A quiz score as questions right out of the total (`6/8`), the form Review shows it in. */
 export function formatScore(score: number | null, total: number): string {
   return score === null ? '—' : `${Math.round(score * total)}/${total}`
 }
@@ -93,8 +89,7 @@ export type RegenerateTarget = {
   staleFiles?: number
 }
 
-/** The chat message that asks the agent to generate an artifact. */
-export function generatePrompt(kind: ArtifactKind, scope: string, count?: number): string {
+function generatePrompt(kind: ArtifactKind, scope: string, count?: number): string {
   const what =
     kind === 'quiz'
       ? `a quiz${count ? ` with ${count} questions` : ''}`
@@ -102,8 +97,7 @@ export function generatePrompt(kind: ArtifactKind, scope: string, count?: number
   return `Make ${what} on ${scope.trim().replace(/[.\s]+$/, '')}.`
 }
 
-/** The chat message that asks the agent to regenerate an existing artifact in place. */
-export function regeneratePrompt(
+function regeneratePrompt(
   kind: ArtifactKind,
   target: Pick<RegenerateTarget, 'id' | 'title'>,
   scope: string,
@@ -123,13 +117,11 @@ export function regeneratePrompt(
   )
 }
 
-/** What a Generate request covers when the topic is left empty. */
 export const DEFAULT_SCOPE = "this week's work"
 
 export type GenerateSize = 'fewer' | 'standard' | 'more'
 export type GenerateDifficulty = 'easy' | 'medium' | 'hard'
 
-/** Item counts for Fewer and More; Standard leaves the count to the agent (5–8 / 10–15). */
 export const SIZE_COUNTS: Record<ArtifactKind, { fewer: number; more: number }> = {
   quiz: { fewer: 4, more: 12 },
   flashcards: { fewer: 6, more: 25 },
@@ -146,13 +138,10 @@ export type GenerateOptions = {
   topic: string
   size: GenerateSize
   difficulty: GenerateDifficulty
-  /** Limit the material to one source; null uses them all. */
   sourceId: string | null
-  /** Existing artifact to regenerate in place, preserving attempts and history. */
   replaces?: Pick<RegenerateTarget, 'id' | 'title'>
 }
 
-/** The chat message for the Generate dialog's choices. */
 export function generateRequest(options: GenerateOptions): string {
   const count = options.size === 'standard' ? undefined : SIZE_COUNTS[options.kind][options.size]
   const topic = options.topic.trim().replace(/\s*\n\s*/g, '; ') || DEFAULT_SCOPE

@@ -1,3 +1,6 @@
+import { savedArtifacts } from '@corvus/client/artifacts'
+import { queryKeys } from '@corvus/client/query-keys'
+import { IDLE_TURN_STATE, turnEvents, turnReducer } from '@corvus/client/turn'
 import type {
   MessageDto,
   ReadingContext,
@@ -16,13 +19,10 @@ import {
   HttpError,
   streamTurn,
 } from '../../api/client.ts'
-import { queryKeys } from '../../api/keys.ts'
 import { refreshStudyLog } from '../../api/studyLog.ts'
 import { seedThreadDetail, setThreadRunning, upsertThreadMessage } from '../../api/threads.ts'
-import { savedArtifacts } from '../../lib/artifacts.ts'
 import { navigate, useNotebookId } from '../../state/route.ts'
 import { loggedEntries } from '../studyLog/studyLog.logic.ts'
-import { IDLE_TURN_STATE, turnEvents, turnReducer } from './turn.logic.ts'
 
 export type TurnSendOptions = {
   provider: string | null

@@ -25,6 +25,7 @@ tracked in [GitHub Issues](https://github.com/nverkhachoyan/corvus/issues) and
 apps/server                    Node server: sources, index, agent, generators, HTTP, CLI
 apps/web                       React + Vite web UI
 packages/shared                Shared API types and contracts
+packages/client                Pure client logic: SSE, query keys, turns, explorer framing, refs, models, artifacts
 packages/provider-core         Chat provider contract, process helpers, and stdio JSON-RPC
 packages/provider-acp          Shared ACP permissions, update normalizer, models, and sessions
 packages/provider-claude-code  Claude Code CLI harness provider

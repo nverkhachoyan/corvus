@@ -1,6 +1,6 @@
+import { queryKeys } from '@corvus/client/query-keys'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getSourceEdit, listThreadSourceEdits, undoSourceEdit } from './client.ts'
-import { queryKeys } from './keys.ts'
 
 /** The agent's edits in a thread, to show which are undone. */
 export function useThreadSourceEdits(threadId: string | null, enabled = true) {

@@ -1,3 +1,4 @@
+import { queryKeys } from '@corvus/client/query-keys'
 import type { ExplorerDto, ExplorerReportRequest } from '@corvus/shared/explorers'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
@@ -8,7 +9,6 @@ import {
   reportExplorer,
   saveExplorerState,
 } from './client.ts'
-import { queryKeys } from './keys.ts'
 
 /** A built explorer; null id waits until the tool result names it. */
 export function useExplorer(id: string | null) {

@@ -1,6 +1,6 @@
+import { savedArtifacts, savedPodcasts } from '@corvus/client/artifacts'
 import type { ChatEvent } from '@corvus/shared/chat'
 import { Headphones, Layers, ListChecks } from 'lucide-react'
-import { savedArtifacts, savedPodcasts } from '../../lib/artifacts.ts'
 import { navigate } from '../../state/route.ts'
 
 export function ArtifactLinks({ events }: { events: readonly ChatEvent[] }) {

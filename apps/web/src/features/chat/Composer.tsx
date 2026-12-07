@@ -1,4 +1,5 @@
 import './composer.css'
+import { providerBrand } from '@corvus/client/models'
 import { type ModelChoice, shortModelName } from '@corvus/shared/models'
 import type { ProviderDto } from '@corvus/shared/providers'
 import type { SourceDto } from '@corvus/shared/sources'
@@ -35,7 +36,6 @@ import {
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { useTags } from '../../api/annotations.ts'
 import { useNotebookFiles } from '../../api/files.ts'
-import { modelDisplayName, providerBrand } from '../../lib/models.ts'
 import type { ChatContext } from '../../state/draft.ts'
 import { BrandIcon } from '../../ui/BrandIcon.tsx'
 import { Hint } from '../../ui/Hint.tsx'
@@ -128,7 +128,7 @@ function ModelPicker({
     provider.models.find((m) => m.id === 'default')
   const efforts = model?.efforts ?? []
   const showEffort = choice.effort !== 'default' && efforts.includes(choice.effort)
-  const name = model ? modelDisplayName(model.label) : provider.label
+  const name = model ? shortModelName(model.label) : provider.label
   const showFast = choice.fastMode && Boolean(model?.fastMode)
   const brand = providerBrand(provider.id)
   const triggerLabel = `Model: ${name} (${provider.label})${showEffort ? `, ${choice.effort} effort` : ''}${showFast ? ', fast' : ''}`

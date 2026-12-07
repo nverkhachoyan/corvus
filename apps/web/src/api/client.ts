@@ -1,3 +1,4 @@
+import { createSseParser } from '@corvus/client/sse'
 import type {
   ArtifactDto,
   ArtifactSummaryDto,
@@ -82,7 +83,6 @@ import type {
   UndoStudyLogResponse,
   UpdateStudyLogRequest,
 } from '@corvus/shared/study-log'
-import { createSseParser } from './sse.ts'
 
 export class HttpError extends Error {
   readonly status: number

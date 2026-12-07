@@ -1,3 +1,4 @@
+import { queryKeys } from '@corvus/client/query-keys'
 import type { FsrsRating, SubmitAttemptRequest } from '@corvus/shared/artifacts'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
@@ -9,7 +10,6 @@ import {
   reviewFlashcardCard,
   submitAttempt,
 } from './client.ts'
-import { queryKeys } from './keys.ts'
 
 export function useArtifacts() {
   const notebookId = useNotebookId()

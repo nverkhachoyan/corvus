@@ -1,4 +1,4 @@
-import { shortRefLabel } from '../../lib/refs.ts'
+import { shortRefLabel } from '@corvus/client/refs'
 import { splitLead } from '../../lib/study.ts'
 import { bookTarget } from './book.logic.ts'
 

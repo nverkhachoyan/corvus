@@ -1,3 +1,4 @@
+import { HANG_KEY } from '@corvus/client/explorer-frame'
 import type { ExplorerDto } from '@corvus/shared/explorers'
 import { sleep, waitFor } from '@corvus/testing/web'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -12,7 +13,6 @@ import {
   makeThread,
   sseResponse,
 } from '../../test/fakeApi.ts'
-import { HANG_KEY } from './explorerFrame.logic.ts'
 
 const ID_A = '0a0a0a0a-0000-4000-8000-00000000000a'
 const ID_B = '0b0b0b0b-0000-4000-8000-00000000000b'

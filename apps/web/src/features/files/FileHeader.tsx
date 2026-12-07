@@ -1,3 +1,4 @@
+import type { LineRange } from '@corvus/client/refs'
 import type { ArtifactKind } from '@corvus/shared/artifacts'
 import {
   BookOpen,
@@ -11,7 +12,6 @@ import {
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { LineRange } from '../../lib/refs.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { formatLineRangeLabel, lineRangeCount } from './lineSelection.logic.ts'
 

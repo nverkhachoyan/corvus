@@ -1,3 +1,4 @@
+import type { ModelBrand } from '@corvus/client/models'
 import {
   Check,
   ChevronLeft,
@@ -11,7 +12,6 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { MessageAction, MessageActions } from '@/components/ai-elements/message'
 import { copyToClipboard } from '../../lib/clipboard.ts'
-import type { ModelBrand } from '../../lib/models.ts'
 import { BrandIcon } from '../../ui/BrandIcon.tsx'
 
 /** Which model wrote an answer: its brand mark and "Opus 5.5 · high". */

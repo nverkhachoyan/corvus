@@ -8,7 +8,6 @@ export type ParsedRef = {
   sourceId: string
   path: string
   range: LineRange | null
-  /** A block of a book, e.g. `b5d20aa`. */
   block?: string
 }
 
@@ -20,20 +19,15 @@ const RANGE_SUFFIX_RE = /#L([1-9]\d*)(?:-L?([1-9]\d*))?$/
 const BLOCK_SUFFIX_RE = /^#(b[0-9a-f]{6,})$/
 const CANDIDATE_PATH_RE = /[^\s`"'<>()[\]{}]+/
 
-// What follows a ref's last `#` when it is (an attempt at) a fragment; mirrors the server's rule.
+// Mirrors server fragment detection so `#` inside file names (e.g. `notes #1.md`) stays intact.
 const FRAGMENT_LIKE_RE = /^(?:$|L[\d-]|b[0-9a-f]*$)/
 
-/**
- * A ref without its `#L…` or `#b…` fragment. A path may itself hold `#` (`notes #1.md`), so only
- * a fragment after the last `#` is removed.
- */
 export function refBase(ref: string): string {
   const hashIdx = ref.lastIndexOf('#')
   if (hashIdx === -1 || hashIdx < ref.indexOf(':')) return ref
   return FRAGMENT_LIKE_RE.test(ref.slice(hashIdx + 1)) ? ref.slice(0, hashIdx) : ref
 }
 
-/** The path part of a ref, without its source id or fragment. */
 export function refPath(ref: string): string {
   const colonIdx = ref.indexOf(':')
   return colonIdx === -1 ? '' : refBase(ref).slice(colonIdx + 1)
@@ -57,10 +51,6 @@ export function formatCanonicalRef(
   return `${sourceId}:${path}#L${range.start}-${range.end}`
 }
 
-/**
- * Splits `text` into plain string segments and parsed Corvus refs matching
- * `<sourceId>:<path>[#Lx[-[L]y]]` only for known source ids.
- */
 export function splitRefs(text: string, sourceIds: Iterable<string>): TextSegment[] {
   if (text.length === 0) return []
 
@@ -86,7 +76,6 @@ export function splitRefs(text: string, sourceIds: Iterable<string>): TextSegmen
       continue
     }
 
-    // Ensure `<sourceId>:` isn't embedded in a longer identifier, path, or URL.
     if (matchIndex > 0) {
       const prevChar = text[matchIndex - 1]
       if (prevChar !== undefined && BEFORE_ID_DISALLOWED_RE.test(prevChar)) {
@@ -94,13 +83,11 @@ export function splitRefs(text: string, sourceIds: Iterable<string>): TextSegmen
       }
     }
 
-    // Trim trailing sentence punctuation (e.g. `sysprog:main.c.` or `sysprog:main.c#L1-5,`).
     const trimmedBody = rawBody.replace(TRAILING_PUNCT_RE, '')
     if (trimmedBody.length === 0) {
       continue
     }
 
-    // Disallow absolute paths or URL schemes like `sysprog://...`.
     if (trimmedBody.startsWith('/')) {
       continue
     }
@@ -134,13 +121,10 @@ export function splitRefs(text: string, sourceIds: Iterable<string>): TextSegmen
           continue
         }
       } else {
-        // Malformed fragment (e.g., `#L0` or `#other`): do not treat as a valid ref.
         continue
       }
     }
 
-    // Also trim trailing punctuation on the path itself when no range was present
-    // or if somehow left before `#`.
     if (range === null && block === null) {
       const cleanPath = path.replace(TRAILING_PUNCT_RE, '')
       consumedBodyLen = cleanPath.length
@@ -175,7 +159,6 @@ export function isParsedRef(segment: TextSegment): segment is ParsedRef {
   return typeof segment !== 'string'
 }
 
-/** A short chip label: the file name and line range, e.g. `main.c:253-268`. */
 export function shortRefLabel(ref: string): string {
   const hashAt = ref.lastIndexOf('#L')
   const location = hashAt >= 0 ? ref.slice(0, hashAt) : ref
@@ -192,15 +175,9 @@ export function shortRefLabel(ref: string): string {
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/
 const BARE_RANGE_RE = /(?<![\w/.:#-])#L([1-9]\d*)(?:-L?([1-9]\d*))?(?![\w-])/g
 const BARE_BLOCK_RE = /(?<![\w/.:#-])#(b[0-9a-f]{6,})(?![\w-])/g
-/** A book section's file (`ch06/09-the-statx-system-call.md`), whose blocks a bare `#b…` names. */
 const BOOK_FILE_RE = /^ch\d+\/.+\.md$/
 
-/**
- * Agents often cite a file once in full and then write only `#L43` or `#L27-47` for later lines,
- * or `#b7f3a2c` for later paragraphs of a book. Expands each bare range to the most recent full
- * ref before it, and each bare block to the most recent book ref, so it becomes a chip too.
- * Text inside fenced code blocks is left alone, and a bare fragment with no ref before it stays.
- */
+// Expands bare `#L…` and `#b…` outside fenced code blocks using the most recent full/book ref.
 export function expandBareRanges(text: string, sourceIds: Iterable<string>): string {
   if (!text.includes('#L') && !text.includes('#b')) return text
   const ids = Array.from(sourceIds)
@@ -245,7 +222,6 @@ export function expandBareRanges(text: string, sourceIds: Iterable<string>): str
   return out.join('\n')
 }
 
-/** A file's name with its folder, e.g. `chapter06/README.md`, for lists of cited files. */
 export function pathWithFolder(path: string): string {
   return path.split('/').filter(Boolean).slice(-2).join('/')
 }

@@ -1,12 +1,12 @@
 import './model-fields.css'
 import { Radio } from '@base-ui/react/radio'
+import { providerBrand } from '@corvus/client/models'
 import { clampChoice, type ModelChoice } from '@corvus/shared/models'
 import type { ProviderDto } from '@corvus/shared/providers'
 import { type ReactNode, useId } from 'react'
 import { Label } from '@/components/ui/label'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
-import { providerBrand } from '../../lib/models.ts'
 import { BrandIcon } from '../../ui/BrandIcon.tsx'
 
 type Choice = { value: string; label: string; note?: string; icon?: ReactNode }

@@ -1,8 +1,8 @@
+import { queryKeys } from '@corvus/client/query-keys'
 import type { MessageDto, ThreadDetailDto, ThreadDto } from '@corvus/shared/chat'
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
 import { deleteThread, getThread, listThreads, updateThread } from './client.ts'
-import { queryKeys } from './keys.ts'
 
 const THREADS_POLL_MS = 3_000
 

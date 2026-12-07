@@ -1,3 +1,4 @@
+import { describeScope, formatScore, KIND_LABEL } from '@corvus/client/artifacts'
 import type { ArtifactKind, ArtifactSummaryDto } from '@corvus/shared/artifacts'
 import type { ExplorerSummaryDto } from '@corvus/shared/explorers'
 import type { PodcastSummaryDto } from '@corvus/shared/podcasts'
@@ -12,7 +13,6 @@ import {
   Trash2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { describeScope, formatScore, KIND_LABEL } from '../../lib/artifacts.ts'
 import { formatShortAge } from '../../lib/time.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'

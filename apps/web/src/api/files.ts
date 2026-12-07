@@ -1,10 +1,10 @@
+import { queryKeys } from '@corvus/client/query-keys'
+import { refBase } from '@corvus/client/refs'
 import type { FileDto } from '@corvus/shared/sources'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
-import { refBase } from '../lib/refs.ts'
 import { useNotebookId } from '../state/route.ts'
 import { getFile, listDirectory, listNotebookFiles } from './client.ts'
-import { queryKeys } from './keys.ts'
 
 const FILE_STALE_MS = 10_000
 

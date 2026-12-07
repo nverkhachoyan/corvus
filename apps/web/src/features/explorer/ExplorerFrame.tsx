@@ -1,24 +1,4 @@
 import './explorer.css'
-import type { ChatEvent } from '@corvus/shared/chat'
-import type { ExplorerError, ExplorerReport } from '@corvus/shared/explorers'
-import { Pin } from 'lucide-react'
-import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
-import {
-  useExplorer,
-  useExplorers,
-  useReportExplorer,
-  useSaveExplorerState,
-} from '../../api/explorers.ts'
-import { useBookIds } from '../../api/status.ts'
-import { expandBareRanges } from '../../lib/refs.ts'
-import { useAsidesStore } from '../../state/asides.ts'
-import { useDialogsStore } from '../../state/dialogs.ts'
-import { sendToChat } from '../../state/draft.ts'
-import { useLayoutStore } from '../../state/layout.ts'
-import { Markdown } from '../../ui/Markdown.tsx'
-import { RefChip } from '../files/RefChip.tsx'
-import { pinPlaces } from '../reader/pin.logic.ts'
-import { useOpenRef } from '../reader/useOpenRef.ts'
 import {
   clearMounting,
   DEFAULT_FRAME_HEIGHT,
@@ -35,7 +15,27 @@ import {
   splitAnswer,
   tooTallError,
   wrap,
-} from './explorerFrame.logic.ts'
+} from '@corvus/client/explorer-frame'
+import { expandBareRanges } from '@corvus/client/refs'
+import type { ChatEvent } from '@corvus/shared/chat'
+import type { ExplorerError, ExplorerReport } from '@corvus/shared/explorers'
+import { Pin } from 'lucide-react'
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
+import {
+  useExplorer,
+  useExplorers,
+  useReportExplorer,
+  useSaveExplorerState,
+} from '../../api/explorers.ts'
+import { useBookIds } from '../../api/status.ts'
+import { useAsidesStore } from '../../state/asides.ts'
+import { useDialogsStore } from '../../state/dialogs.ts'
+import { sendToChat } from '../../state/draft.ts'
+import { useLayoutStore } from '../../state/layout.ts'
+import { Markdown } from '../../ui/Markdown.tsx'
+import { RefChip } from '../files/RefChip.tsx'
+import { pinPlaces } from '../reader/pin.logic.ts'
+import { useOpenRef } from '../reader/useOpenRef.ts'
 
 const STATE_DEBOUNCE_MS = 500
 /** Mount a stored explorer's frame within about one screen of the chat's visible area. */

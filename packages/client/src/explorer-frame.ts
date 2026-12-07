@@ -8,12 +8,7 @@ import {
   MAX_FRAME_HEIGHT,
 } from '@corvus/shared/kit'
 
-// Built explorers: agent-written HTML run in <iframe sandbox="allow-scripts" srcdoc>.
-// wrap() turns that HTML into a whole document whose CSP and bootstrap come before any agent
-// markup. The frame talks to the host over JSON-RPC 2.0 notifications on postMessage, named
-// after MCP Apps where the meaning matches.
-
-/** The frame's whole policy: Corvus sends none, so nothing outside this applies. */
+// Sandboxed <iframe sandbox="allow-scripts" srcdoc> policy: kit-only, no network.
 export function explorerCsp(origin: string): string {
   const kit = `${origin}/kit/`
   return [
@@ -30,7 +25,6 @@ export function explorerCsp(origin: string): string {
   ].join('; ')
 }
 
-/** The theme tokens (styles/tokens.css) an explorer gets, read live from the host page. */
 export const TOKEN_NAMES = [
   '--bg',
   '--surface',
@@ -87,12 +81,12 @@ export function readTokens(getValue: (name: string) => string): Record<string, s
   return tokens
 }
 
-/** Keeps a token value from closing the <style> it is written into. */
+// Prevents a token value from closing the inline <style> tag.
 function cssValue(value: string): string {
   return value.replace(/[<>{};]/g, '')
 }
 
-/** JSON that is safe inside an inline <script> (no `</script>` or `<!--`). */
+// Escapes JSON so it cannot break out of an inline <script> tag.
 export function scriptJson(value: unknown): string {
   return JSON.stringify(value)
     .replace(/</g, '\\u003c')
@@ -101,11 +95,7 @@ export function scriptJson(value: unknown): string {
     .replace(/\u2029/g, '\\u2029')
 }
 
-/**
- * The agent's HTML as body content. A full document's wrapper tags (doctype, html, head,
- * body) are blanked out where they stand, so its head and body content keep their lines and
- * an error's line in the frame maps straight back to the agent's line.
- */
+// Strips document wrapper tags in place so error line numbers map back to agent HTML.
 export function agentBody(html: string): string {
   return html
     .replace(/<!doctype[^>]*>/gi, '')
@@ -115,22 +105,16 @@ export function agentBody(html: string): string {
 
 export type WrapContext = {
   origin: string
-  /** The kit version the explorer was written against; defaults to the current one. */
   kitVersion?: string
   scheme: 'light' | 'dark'
   tokens: Record<string, string>
   state: unknown
 }
 
-/** How long the frame watches for errors after `load`, and at most from the start. */
-export const DETECT_AFTER_LOAD_MS = 1500
-export const DETECT_MAX_MS = 6000
+const DETECT_AFTER_LOAD_MS = 1500
+const DETECT_MAX_MS = 6000
 
-/**
- * Runs in the frame before any agent code: error capture, size reports, `window.corvus`, and
- * the end-of-window render report. Plain ES5-ish so it parses everywhere. `__corvus` holds
- * the state, and `line` is where the agent's HTML starts in this document.
- */
+// Injected into the sandboxed iframe before agent markup; plain ES5 for broad parsing.
 const BOOTSTRAP = `(function () {
   var boot = window.__corvus
   var parentWin = window.parent
@@ -292,7 +276,6 @@ const BOOTSTRAP = `(function () {
   }
 })()`
 
-/** The whole srcdoc for an explorer, and the line its agent HTML starts on. */
 export function wrap(html: string, ctx: WrapContext): { doc: string; agentLine: number } {
   const kitVersion = ctx.kitVersion ?? KIT_VERSION
   const tokens = Object.entries(ctx.tokens)
@@ -309,10 +292,8 @@ export function wrap(html: string, ctx: WrapContext): { doc: string; agentLine: 
     ...KIT_STYLESHEETS.map(
       (sheet) => `<link rel="stylesheet" href="${kitBase(ctx.origin, kitVersion)}${sheet}">`,
     ),
-    // Never a scroll container: the frame fits the content, and wheel and touch reach the chat.
     `<style>:root{${tokens}}html{overflow:hidden!important}</style>`,
   ]
-  // The bootstrap needs the agent's start line, which depends on the bootstrap's own length.
   const bootLines = BOOTSTRAP.split('\n').length
   const agentLine = head.length + 1 + bootLines + 3 + 1
   head.push(
@@ -325,17 +306,13 @@ export function wrap(html: string, ctx: WrapContext): { doc: string; agentLine: 
   return { doc: `${head.join('\n')}\n${agentBody(html)}\n</body>\n</html>\n`, agentLine }
 }
 
-// Frame → host messages
-
 export type FrameMessage =
   | { method: 'size'; height: number }
   | { method: 'error'; error: ExplorerError }
   | { method: 'ready'; status: ExplorerReport['status']; errors: ExplorerError[] }
   | { method: 'state'; state: unknown }
   | { method: 'initialized' }
-  /** corvus.ask(text): a follow-up question for the composer. */
   | { method: 'ask'; text: string }
-  /** A WebGL context in the frame was lost (Chromium drops the oldest past 16). */
   | { method: 'contextLost' }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -354,7 +331,7 @@ function parseError(value: unknown): ExplorerError | null {
   }
 }
 
-/** A message from the frame, or null for anything malformed. The frame is untrusted. */
+// Untrusted frame input: reject malformed or unknown JSON-RPC 2.0 notifications.
 export function parseFrameMessage(data: unknown): FrameMessage | null {
   if (!isRecord(data) || data.jsonrpc !== '2.0' || typeof data.method !== 'string') return null
   const params = isRecord(data.params) ? data.params : {}
@@ -390,7 +367,6 @@ export function parseFrameMessage(data: unknown): FrameMessage | null {
   }
 }
 
-/** The host → frame message for a theme switch (MCP Apps' host-context-changed). */
 export function hostContextMessage(scheme: 'light' | 'dark', tokens: Record<string, string>) {
   return {
     jsonrpc: '2.0' as const,
@@ -401,15 +377,11 @@ export function hostContextMessage(scheme: 'light' | 'dark', tokens: Record<stri
 
 export const DEFAULT_FRAME_HEIGHT = 320
 
-/**
- * The frame's height for the content height it reports. The cap also ends a vh feedback loop:
- * content sized by the frame grows with each report.
- */
+// Cap breaks vh feedback loops where frame-sized content grows on each report.
 export function frameHeight(requested: number): number {
   return Math.min(Math.max(Math.ceil(requested), 0), MAX_FRAME_HEIGHT)
 }
 
-/** The error an explorer taller than the cap gets, in its report and under it. */
 export function tooTallError(height: number): ExplorerError {
   return {
     kind: 'size',
@@ -420,27 +392,16 @@ export function tooTallError(height: number): ExplorerError {
   }
 }
 
-// Explorers in a turn's events
-
 export type ExplorerCall = {
   toolCallId: string
   title: string
   caption: string
   html: string
-  /** The stored explorer's id, from the tool result; null until it arrives. */
   explorerId: string | null
-  /** Refs the explorer models, as the agent passed them. */
   cites: string[]
-  /** The explorer id this one fixes or revises. */
   replaces: string | null
-  /** Offset in the answer's text where the call was made; null for old messages. */
   at: number | null
-  /** Position of the call in the turn's events, to order it against thinking at the same offset. */
   seq?: number
-  /**
-   * pending: no result yet; failed: the result was an error (it didn't render cleanly);
-   * replaced: a later explorer in the answer fixes or revises it.
-   */
   status: 'pending' | 'ok' | 'failed' | 'replaced'
 }
 
@@ -450,7 +411,6 @@ function isRenderExplorer(name: string): boolean {
   return name.replace(/^mcp__corvus__/, '') === 'render_explorer'
 }
 
-/** The render_explorer calls in a turn's events, in order, with their results. */
 export function explorerCalls(events: readonly ChatEvent[]): ExplorerCall[] {
   const calls: ExplorerCall[] = []
   const byId = new Map<string, ExplorerCall>()
@@ -488,7 +448,6 @@ export function explorerCalls(events: readonly ChatEvent[]): ExplorerCall[] {
   return calls
 }
 
-/** A stretch of the model's reasoning to place in the answer (see `thinkingSegments`). */
 export type PlacedThinking = { key: string; at: number | null; seq: number }
 
 export type AnswerPart<T extends PlacedThinking = PlacedThinking> =
@@ -496,11 +455,6 @@ export type AnswerPart<T extends PlacedThinking = PlacedThinking> =
   | { kind: 'explorer'; call: ExplorerCall; index: number }
   | { kind: 'thinking'; segment: T }
 
-/**
- * An answer's text split at its explorers' and thinking segments' offsets, so each renders where
- * the agent called it or thought. Explorers without an offset (older messages) go after the
- * text; thinking without one goes first. At the same offset they keep the turn's order.
- */
 export function splitAnswer<T extends PlacedThinking = PlacedThinking>(
   text: string,
   calls: readonly ExplorerCall[],
@@ -532,14 +486,13 @@ export function splitAnswer<T extends PlacedThinking = PlacedThinking>(
   return parts
 }
 
-// The hang marker. On phones a sandboxed frame shares the page's main thread, so an explorer
-// stuck in a loop freezes the chat and the browser reloads it. Each explorer is marked in
-// sessionStorage while it first renders and unmarked once it reports; one still marked when
-// the page loads froze it last time and doesn't run again on its own.
-
+// Marks mounting explorers so one that freezes the main thread doesn't auto-run after reload.
 export const HANG_KEY = 'corvus.explorer.mounting'
 
-export type MarkerStorage = Pick<Storage, 'getItem' | 'setItem'>
+export type MarkerStorage = {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+}
 
 export function readMarkers(storage: MarkerStorage): string[] {
   try {
@@ -572,7 +525,6 @@ export function clearMounting(storage: MarkerStorage, key: string): void {
     )
 }
 
-/** The composer text that asks the agent to fix an explorer. */
 export function fixRequest(
   title: string,
   explorerId: string | null,

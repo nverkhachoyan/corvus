@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import {
   describeScope,
   formatScore,
-  generatePrompt,
   generateRequest,
   savedArtifacts,
+  savedPodcasts,
 } from './artifacts.ts'
 
 const ID = '0f8e2b7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b'
@@ -24,19 +24,37 @@ describe('savedArtifacts', () => {
   })
 })
 
+describe('savedPodcasts', () => {
+  it('finds podcasts from successful create_podcast results only', () => {
+    const events: ChatEvent[] = [
+      { type: 'tool_call', id: 'a', name: 'read', input: { ref: 'x:y' } },
+      { type: 'tool_result', id: 'a', output: `(id ${ID})`, isError: false },
+      { type: 'tool_call', id: 'b', name: 'create_podcast', input: { title: 'Failed' } },
+      { type: 'tool_result', id: 'b', output: 'Error', isError: true },
+      {
+        type: 'tool_call',
+        id: 'c',
+        name: 'mcp__corvus__create_podcast',
+        input: { title: 'Ch. 6' },
+      },
+      { type: 'tool_result', id: 'c', output: `Queued podcast (id ${ID}).`, isError: false },
+      { type: 'tool_call', id: 'd', name: 'create_podcast', input: {} },
+      { type: 'tool_result', id: 'd', output: `Queued (id ${ID}).`, isError: false },
+    ]
+    expect(savedPodcasts(events)).toEqual([
+      { id: ID, title: 'Ch. 6' },
+      { id: ID, title: null },
+    ])
+  })
+})
+
 describe('artifact formatting', () => {
-  it('describes scopes, scores and generate prompts', () => {
+  it('describes scopes and formats scores', () => {
     expect(describeScope({})).toBe('—')
     expect(describeScope({ query: 'inodes', refs: ['a:b', 'a:c'] })).toBe('inodes · a:b +1')
     expect(formatScore(0.833, 6)).toBe('5/6')
     expect(formatScore(1, 8)).toBe('8/8')
     expect(formatScore(null, 8)).toBe('—')
-    expect(generatePrompt('quiz', "this week's chapter 6 work. ", 5)).toBe(
-      "Make a quiz with 5 questions on this week's chapter 6 work.",
-    )
-    expect(generatePrompt('flashcards', 'sysprog:a.c#L1-9')).toBe(
-      'Make a flashcard deck on sysprog:a.c#L1-9.',
-    )
   })
 })
 
@@ -50,6 +68,12 @@ describe('generateRequest', () => {
       sourceId: null,
     } as const
     expect(generateRequest(base)).toBe("Make a quiz on this week's work.")
+    expect(generateRequest({ ...base, topic: "this week's chapter 6 work. ", size: 'fewer' })).toBe(
+      "Make a quiz with 4 questions on this week's chapter 6 work.",
+    )
+    expect(generateRequest({ ...base, kind: 'flashcards', topic: 'sysprog:a.c#L1-9' })).toBe(
+      'Make a flashcard deck on sysprog:a.c#L1-9.',
+    )
     expect(
       generateRequest({
         ...base,

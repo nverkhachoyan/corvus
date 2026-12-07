@@ -1,11 +1,11 @@
 import './thinking.css'
+import { expandBareRanges } from '@corvus/client/refs'
+import { type ThinkingSegment, thoughtLabel } from '@corvus/client/thinking'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { Shimmer } from '@/components/ai-elements/shimmer'
-import { expandBareRanges } from '../../lib/refs.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
-import { type ThinkingSegment, thoughtLabel } from './thinking.logic.ts'
 
 /**
  * One stretch of the model's reasoning in the answer. While it streams, a "Thinking" label over

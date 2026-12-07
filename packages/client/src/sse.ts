@@ -9,11 +9,6 @@ export type SseParser = {
   end(): void
 }
 
-/**
- * Pure incremental Server-Sent Events parser (WHATWG EventSource framing).
- * Handles arbitrary chunk boundaries, LF / CRLF / CR line endings, comments,
- * and multi-line `data:` fields.
- */
 export function createSseParser(onMessage: (message: SseMessage) => void): SseParser {
   let lineBuffer = ''
   let pendingCr = false
@@ -45,7 +40,6 @@ export function createSseParser(onMessage: (message: SseMessage) => void): SsePa
       dispatch()
       return
     }
-    // Comment line
     if (line.startsWith(':')) {
       return
     }

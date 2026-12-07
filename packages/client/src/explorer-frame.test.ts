@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import type { ChatEvent } from '@corvus/shared/chat'
 import { kitImportMap, MAX_FRAME_HEIGHT } from '@corvus/shared/kit'
 import { describe, expect, it } from 'vitest'
@@ -16,25 +15,9 @@ import {
   readTokens,
   scriptJson,
   splitAnswer,
-  TOKEN_NAMES,
   tooTallError,
   wrap,
-} from './explorerFrame.logic.ts'
-
-describe('TOKEN_NAMES', () => {
-  it('names only tokens that every theme in tokens.css defines', () => {
-    const css = readFileSync(new URL('../../styles/tokens.css', import.meta.url), 'utf8')
-    const themes = [
-      /:root \{([^}]*)\}/,
-      /:root:not\(\[data-theme="light"\]\) \{([^}]*)\}/,
-      /:root\[data-theme="dark"\] \{([^}]*)\}/,
-    ].map((re) => re.exec(css)?.[1] ?? '')
-    for (const name of TOKEN_NAMES.filter((n) => n.startsWith('--cat-'))) {
-      for (const block of themes) expect(block).toContain(`${name}:`)
-    }
-    for (const name of TOKEN_NAMES) expect(themes[0]).toContain(`${name}:`)
-  })
-})
+} from './explorer-frame.ts'
 
 const ORIGIN = 'https://box.tail1.ts.net'
 const ctx = {

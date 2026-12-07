@@ -1,3 +1,4 @@
+import { isParsedRef, splitRefs } from '@corvus/client/refs'
 import { Check, Copy } from 'lucide-react'
 import {
   Children,
@@ -18,7 +19,6 @@ import { RefChip } from '../features/files/RefChip.tsx'
 import { remarkBook } from '../features/reader/book.logic.ts'
 import { copyToClipboard } from '../lib/clipboard.ts'
 import { highlightCode, languageLabel } from '../lib/highlight.ts'
-import { isParsedRef, splitRefs } from '../lib/refs.ts'
 import { HighlightedHtml } from './HighlightedCode.tsx'
 import { headingSlug, remarkLineAnchors } from './markdown.logic.ts'
 
