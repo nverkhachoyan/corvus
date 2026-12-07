@@ -25,6 +25,6 @@
     "./study-log": "./src/study-log.ts"
   },
   "devDependencies": {
-    "vitest": "5.1.2"
+    "vitest": "catalog:"
   }
 }

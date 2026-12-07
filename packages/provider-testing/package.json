@@ -19,9 +19,9 @@
     "@corvus/testing": "workspace:*"
   },
   "peerDependencies": {
-    "vitest": "5.1.2"
+    "vitest": "catalog:"
   },
   "devDependencies": {
-    "vitest": "5.1.2"
+    "vitest": "catalog:"
   }
 }

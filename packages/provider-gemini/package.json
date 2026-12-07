@@ -18,6 +18,6 @@
   "devDependencies": {
     "@corvus/provider-testing": "workspace:*",
     "@corvus/testing": "workspace:*",
-    "vitest": "5.1.2"
+    "vitest": "catalog:"
   }
 }
