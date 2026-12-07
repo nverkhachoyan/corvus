@@ -27,6 +27,25 @@ Repo conventions and technical invariants for coding agents and contributors.
 - **Keep dependencies scoped.** Add a package to the narrowest workspace that
   needs it.
 
+## Code & workspace conventions
+
+- **Minimal comments.** Default to no comment; prefer clearer names and smaller
+  functions. Keep a comment only when the code cannot be understood without it:
+  a non-obvious invariant, a security or correctness constraint, an external
+  workaround, a `biome-ignore` with a brief reason, or the _why_ behind
+  something surprising — condensed to 1–2 lines. Delete comments that restate
+  code, narrate steps, label sections, tag milestones, document obvious
+  parameters, or add verbose internal JSDoc.
+- **Zero-build workspace packages.** Internal packages under `packages/` expose
+  domain subpath `exports` pointing directly to `./src/*.ts` (no build step and
+  no `{ types, import }` wrappers).
+- **No re-export barrels.** Import directly from defining modules or domain
+  subpaths; do not keep compatibility shims or re-export-only `index.ts` files.
+- **Per-package `typecheck` and `vitest`.** Every workspace package defines
+  `"typecheck": "tsc -p . --noEmit"` so root `pnpm -r typecheck` covers it
+  automatically, and packages with tests declare `vitest` in their own
+  `devDependencies`.
+
 ## Web conventions (`apps/web`)
 
 - Styling and primitives: Tailwind CSS v4, shadcn/ui (`base-nova` on
