@@ -5,17 +5,17 @@ import { createFakeProvider, type FakeProvider } from '@corvus/provider-testing/
 import type { ProviderDto } from '@corvus/shared/providers'
 import { commitAll, git, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { buildBook } from './books.ts'
+import { buildBook } from '../books.ts'
+import { addSource, deleteSource } from '../registry.ts'
+import { writeBook } from '../sources/index.ts'
+import { openMemoryDb } from '../store/index.ts'
 import {
   cleanOverview,
   createOverviewService,
   getStoredOverview,
   overviewBasis,
   overviewInput,
-} from './notebook-overview.ts'
-import { addSource, deleteSource } from './registry.ts'
-import { writeBook } from './sources/index.ts'
-import { openMemoryDb } from './store/index.ts'
+} from './overview.ts'
 
 function createFakeWriter(id = 'fake'): FakeProvider & { reply: string; fail: boolean } {
   const writer: FakeProvider & { reply: string; fail: boolean } = Object.assign(

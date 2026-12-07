@@ -13,7 +13,7 @@ import {
 } from './annotations.ts'
 import { bookBlocks, buildBook } from './books.ts'
 import { createApp } from './http/app.ts'
-import { createNotebook } from './notebooks.ts'
+import { createNotebook } from './notebooks/notebooks.ts'
 import { addSource, deleteSource, loadSource } from './registry.ts'
 import { writeBook } from './sources/index.ts'
 import { openMemoryDb } from './store/index.ts'

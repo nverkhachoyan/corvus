@@ -6,7 +6,7 @@ import type { ProviderDto } from '@corvus/shared/providers'
 import type { SettingsDto } from '@corvus/shared/settings'
 import { describe, expect, it } from 'vitest'
 import { createApp } from './http/app.ts'
-import { createNotebook } from './notebooks.ts'
+import { createNotebook } from './notebooks/notebooks.ts'
 import {
   getGlobalDefault,
   getNotebookDefault,

@@ -1,12 +1,3 @@
-/**
- * Gemini multi-speaker TTS client.
- *
- * Gemini 3.8 models (`gemini-3.8-flash-tts`) take one item per turn and perform the script's
- * laughs, pauses and overlapping reactions. Older ones (`gemini-2.5-*`, `gemini-3.1-*`) take the
- * dialogue as one prompt, without the overlaps. Both give 16-bit little-endian mono PCM.
- *
- * Chunks are written to disk, so a retry resumes from the ones already synthesized.
- */
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readFile, stat, writeFile } from 'node:fs/promises'
@@ -14,26 +5,24 @@ import { join } from 'node:path'
 import { parseTurnText, spokenText, toLegacyTurnText } from '@corvus/shared/podcast-markup'
 import type { PodcastOptions, PodcastScript } from '@corvus/shared/podcasts'
 import { z } from 'zod'
-import { chunkScriptTurns, type ScriptChunk } from './podcast-script.ts'
+import { chunkScriptTurns, type ScriptChunk } from './script.ts'
 
-export const DEFAULT_PCM_SAMPLE_RATE = 24_000
+const DEFAULT_PCM_SAMPLE_RATE = 24_000
 const MAX_RETRIES = 3
 const BASE_RETRY_MS = 1_500
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta'
 
-/** Silence between two takes: a normal turn change, or a breath before a new chapter. */
 const TURN_GAP_SEC = 0.2
 const CHAPTER_GAP_SEC = 0.7
 
-/** The voice model now and then leaves two seconds of dead air; a long beat is about one. */
+// Cap occasional multi-second dead air from Gemini TTS.
 const PAUSE_MAX_SEC = 1.1
 
-/** Frames quieter than this (RMS, full scale) count as silence. */
 const SILENCE_DB = -50
 const SILENCE_FRAME_SEC = 0.01
 const SILENCE_KEEP_SEC = 0.08
 
-/** Speech runs at about 16 characters a second; far outside that, the take was cut off or looped. */
+// Bounds (~6–35 chars/s) catch truncated or looped TTS takes.
 const MAX_CHARS_PER_SEC = 35
 const MIN_CHARS_PER_SEC = 6
 const DURATION_SLACK_SEC = 20
@@ -48,7 +37,6 @@ export type SynthesizedChunk = {
   startTurn: number
   endTurn: number
   startSec: number
-  /** Silence the stitcher adds after this chunk. */
   gapAfterSec: number
 }
 
@@ -67,7 +55,7 @@ export function pcmDurationSec(byteLength: number, sampleRate = DEFAULT_PCM_SAMP
   return byteLength / (sampleRate * 2)
 }
 
-export function isLegacyTtsModel(model: string): boolean {
+function isLegacyTtsModel(model: string): boolean {
   return /^gemini-(2\.5|3\.1)-/.test(model)
 }
 
@@ -116,7 +104,7 @@ function buildLegacyRequestBody(chunk: ScriptChunk, options: PodcastOptions, tot
   }
 }
 
-/** One content item per turn. No `style`: the script carries the performance, and prompts cause drift. */
+// Omit `style` on Gemini 3.8 dialogue requests: style prompts cause drift.
 function buildDialogueRequestBody(chunk: ScriptChunk, options: PodcastOptions, model: string) {
   const [h1, h2] = options.speakers
   return {
@@ -196,7 +184,6 @@ const dialogueResponseSchema = z.object({
 
 type Audio = { pcm: Uint8Array; sampleRate: number }
 
-/** The audio in a response, or null when there is none. */
 function readAudio(model: string, json: unknown): Audio | null {
   let parts: { mimeType: string | undefined; data: string | undefined }[] = []
   if (isLegacyTtsModel(model)) {
@@ -219,7 +206,6 @@ function readAudio(model: string, json: unknown): Audio | null {
   return { pcm: new Uint8Array(pcm), sampleRate: parseAudioMimeSampleRate(mimeType) }
 }
 
-/** Sample ranges of near-silence, in order. */
 function silentRuns(pcm: Uint8Array, sampleRate: number): { from: number; to: number }[] {
   const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength)
   const samples = Math.floor(pcm.byteLength / 2)
@@ -238,10 +224,6 @@ function silentRuns(pcm: Uint8Array, sampleRate: number): { from: number; to: nu
   return runs
 }
 
-/**
- * Caps the pauses inside a take and trims the silence at its ends, so the gaps between takes are
- * the ones we choose. All-silent audio comes back unchanged.
- */
 export function trimSilence(pcm: Uint8Array, sampleRate = DEFAULT_PCM_SAMPLE_RATE): Uint8Array {
   const samples = Math.floor(pcm.byteLength / 2)
   const keepAtEnds = Math.round(sampleRate * SILENCE_KEEP_SEC)
@@ -262,7 +244,6 @@ export function trimSilence(pcm: Uint8Array, sampleRate = DEFAULT_PCM_SAMPLE_RAT
   return new Uint8Array(Buffer.concat(kept))
 }
 
-/** Whether a take is far too short or long for its words. */
 export function isImplausibleDuration(chunk: ScriptChunk, durationSec: number): boolean {
   const chars = chunk.turns.reduce((sum, t) => sum + spokenText(t.text).length, 0)
   const cues = chunk.turns.reduce(
@@ -275,7 +256,6 @@ export function isImplausibleDuration(chunk: ScriptChunk, durationSec: number): 
   )
 }
 
-/** A failure another attempt may fix. */
 class RetryableTtsError extends Error {}
 
 function isRetryableStatus(status: number): boolean {
@@ -297,7 +277,6 @@ async function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
-/** A failure that would only repeat. */
 class FatalTtsError extends Error {}
 
 async function requestAudio(opts: {
@@ -330,7 +309,6 @@ async function requestAudio(opts: {
     json = await res.json()
   } catch (err) {
     if (err instanceof FatalTtsError) throw err
-    // Anything else here is a dropped connection or a garbled body.
     throw new RetryableTtsError(err instanceof Error ? err.message : String(err))
   }
 
@@ -346,7 +324,7 @@ async function requestAudio(opts: {
   return { pcm, sampleRate: audio.sampleRate }
 }
 
-export async function synthesizeChunk(opts: {
+async function synthesizeChunk(opts: {
   apiKey: string
   model: string
   chunk: ScriptChunk
@@ -401,7 +379,6 @@ export async function synthesizePodcastChunks(opts: {
     let sampleRate = DEFAULT_PCM_SAMPLE_RATE
     let byteLength = 0
 
-    // Reuse a chunk already synthesized for exactly this request (text, voices and model).
     if (existsSync(chunkPath) && existsSync(metaPath)) {
       const info = await stat(chunkPath).catch(() => null)
       const metaRaw = await readFile(metaPath, 'utf-8').catch(() => null)
@@ -455,7 +432,6 @@ export async function synthesizePodcastChunks(opts: {
     await opts.onProgress?.(chunk.index + 1, chunks.length)
   }
 
-  // Estimate chapter start timestamps inside their chunk by how much of its text comes before.
   const chars = (from: number, to: number): number =>
     opts.script.turns.slice(from, to).reduce((sum, t) => sum + spokenText(t.text).length, 0)
   const chapters = opts.script.chapters.map((chapter) => {

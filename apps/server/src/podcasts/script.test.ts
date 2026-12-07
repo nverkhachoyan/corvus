@@ -3,15 +3,15 @@ import { join } from 'node:path'
 import { createFakeProvider } from '@corvus/provider-testing/fake'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
+import { addSource } from '../registry.ts'
+import { openMemoryDb } from '../store/index.ts'
 import {
   acceptPerformance,
   chunkScriptTurns,
   generatePodcastScript,
   parsePodcastScript,
-} from './podcast-script.ts'
-import { DEFAULT_SPEAKERS } from './podcasts.ts'
-import { addSource } from './registry.ts'
-import { openMemoryDb } from './store/index.ts'
+} from './script.ts'
+import { DEFAULT_SPEAKERS } from './store.ts'
 
 describe('parsePodcastScript & chunkScriptTurns', () => {
   it('parses fenced JSON scripts and filters out-of-range chapters', () => {

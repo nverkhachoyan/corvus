@@ -4,7 +4,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { getNotebookDueQueue, reviewFlashcard } from '../flashcard-fsrs.ts'
 import { getArtifact } from '../generators/artifacts.ts'
-import { getNotebook } from '../notebooks.ts'
+import { getNotebook } from '../notebooks/notebooks.ts'
 
 const ReviewCardSchema = z
   .object({

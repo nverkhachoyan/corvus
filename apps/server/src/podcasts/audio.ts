@@ -1,12 +1,8 @@
-/**
- * Audio stitching and mastering with `ffmpeg` and `ffprobe`.
- * Uses `execFile` with argument arrays only (no shell strings).
- */
 import { execFile } from 'node:child_process'
 import { rename, stat } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { z } from 'zod'
-import type { SynthesizedChunk } from './podcast-tts.ts'
+import type { SynthesizedChunk } from './tts.ts'
 
 const execFileAsync = promisify(execFile)
 
@@ -19,7 +15,6 @@ export type ExecFileFn = (
 const LOUDNORM = 'loudnorm=I=-16:TP=-1.5:LRA=11'
 const STITCH_TIMEOUT_MS = 180_000
 
-/** What loudnorm's first pass measured, as it printed it. */
 const loudnessSchema = z.object({
   input_i: z.string(),
   input_tp: z.string(),
@@ -27,9 +22,9 @@ const loudnessSchema = z.object({
   input_thresh: z.string(),
   target_offset: z.string(),
 })
-export type Loudness = z.infer<typeof loudnessSchema>
+type Loudness = z.infer<typeof loudnessSchema>
 
-/** Reads the JSON loudnorm prints at the end of stderr; null when it's missing or the audio is silent. */
+// Returns null when loudnorm JSON is missing or reports non-finite values (e.g. silent audio).
 export function parseLoudness(stderr: string): Loudness | null {
   const start = stderr.lastIndexOf('{')
   const end = stderr.lastIndexOf('}')
@@ -42,11 +37,7 @@ export function parseLoudness(stderr: string): Loudness | null {
   }
 }
 
-/**
- * `ffmpeg` arguments that concatenate the PCM chunks and either measure their loudness (`measure`)
- * or normalize it and encode an MP3. Given a measurement, normalizing is one constant gain; without
- * it, loudnorm rides the level and flattens the quiet and loud moments.
- */
+// Two-pass loudnorm applies one constant gain instead of dynamically riding quiet and loud moments.
 export function buildFfmpegStitchArgs(
   chunks: readonly SynthesizedChunk[],
   output: { measure: true } | { path: string; loudness: Loudness | null },
@@ -102,7 +93,7 @@ export function buildFfmpegStitchArgs(
   return args
 }
 
-export async function probeAudioDuration(
+async function probeAudioDuration(
   audioPath: string,
   opts?: { ffprobeBin?: string; execFn?: ExecFileFn; signal?: AbortSignal },
 ): Promise<number | null> {

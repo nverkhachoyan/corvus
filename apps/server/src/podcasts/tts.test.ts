@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_SPEAKERS } from './store.ts'
 import {
   buildTtsRequest,
   isImplausibleDuration,
@@ -9,8 +10,7 @@ import {
   pcmDurationSec,
   synthesizePodcastChunks,
   trimSilence,
-} from './podcast-tts.ts'
-import { DEFAULT_SPEAKERS } from './podcasts.ts'
+} from './tts.ts'
 
 const OPTIONS = { length: 'short' as const, speakers: DEFAULT_SPEAKERS }
 

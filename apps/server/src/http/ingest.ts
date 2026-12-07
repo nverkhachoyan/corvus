@@ -15,7 +15,7 @@ import {
   type IngestRunner,
   ingestJobDto,
 } from '../ingest.ts'
-import { getNotebook } from '../notebooks.ts'
+import { getNotebook } from '../notebooks/notebooks.ts'
 import { getSource } from '../registry.ts'
 import {
   createIngestJob,

@@ -9,7 +9,7 @@ import {
 import { type Context, Hono } from 'hono'
 import { z } from 'zod'
 import { createToolContext } from '../agent/tools.ts'
-import { getNotebook } from '../notebooks.ts'
+import { getNotebook } from '../notebooks/notebooks.ts'
 import {
   deleteStudyLogEntry,
   listStudyLog,

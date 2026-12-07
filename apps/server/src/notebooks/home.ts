@@ -1,26 +1,20 @@
-/**
- * The notebook home (M20): "pick up where you left off" rows and suggested prompts, derived from
- * reading progress, tagged passages, git changes and review history. Each row opens something in
- * one tap; rows with nothing to show are left out.
- */
 import type { DatabaseSync } from 'node:sqlite'
 import type { BookDto } from '@corvus/shared/books'
 import type { NotebookHomeDto, PickUpRowDto } from '@corvus/shared/notebooks'
-import { bookProgress } from './annotations.ts'
-import { readBook } from './books.ts'
-import { listSources, loadSource } from './registry.ts'
-import { listStudyLog } from './study-log.ts'
+import { bookProgress } from '../annotations.ts'
+import { readBook } from '../books.ts'
+import { listSources, loadSource } from '../registry.ts'
+import { listStudyLog } from '../study-log.ts'
 
-export const MAX_ROWS = 4
+const MAX_ROWS = 4
 const MAX_SUGGESTIONS = 4
 const MAX_REPO_ROWS = 2
 const DAY_MS = 24 * 60 * 60 * 1000
 const WEEK_MS = 7 * DAY_MS
-/** A quiz or deck last taken longer ago than this is due again. */
-export const REVIEW_AFTER_MS = 3 * DAY_MS
+const REVIEW_AFTER_MS = 3 * DAY_MS
 const COMMIT_SCAN = 50
-/** The tags that ask for a second look, in the order they win a tie. */
-export const PICK_UP_TAGS = ['confused', 'question', 'revisit'] as const
+// Priority order for breaking ties.
+const PICK_UP_TAGS: readonly string[] = ['confused', 'question', 'revisit']
 
 type Row<K extends PickUpRowDto['kind']> = Extract<PickUpRowDto, { kind: K }>
 type Picked<K extends PickUpRowDto['kind']> = { row: Row<K>; suggestion: string | null }
@@ -29,7 +23,6 @@ function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
-/** "4d ago", "3w ago": how long ago, in whole days or weeks. */
 export function agoLabel(iso: string, nowMs: number): string {
   const days = Math.max(0, Math.floor((nowMs - Date.parse(iso)) / DAY_MS))
   if (days === 0) return 'today'
@@ -38,14 +31,12 @@ export function agoLabel(iso: string, nowMs: number): string {
   return `${Math.floor(days / 30)}mo ago`
 }
 
-/** "Ch. 6" from a chapter id like ch06; the id itself when it isn't numbered. */
 export function chapterLabel(chapterId: string): string {
   const n = /^ch(\d+)$/.exec(chapterId)?.[1]
   return n ? `Ch. ${Number(n)}` : chapterId
 }
 
-/** Where the learner last read in any book of the notebook. */
-export async function continueRow(
+async function continueRow(
   db: DatabaseSync,
   notebookId: string,
 ): Promise<Picked<'continue'> | null> {
@@ -87,11 +78,7 @@ export async function continueRow(
   }
 }
 
-/** The passages tagged confused, question or revisit, as one row for the most used tag. */
-export async function taggedRow(
-  db: DatabaseSync,
-  notebookId: string,
-): Promise<Picked<'tagged'> | null> {
+async function taggedRow(db: DatabaseSync, notebookId: string): Promise<Picked<'tagged'> | null> {
   const rows = db
     .prepare(
       `SELECT value AS tag, source_id, COUNT(*) AS n
@@ -109,7 +96,7 @@ export async function taggedRow(
     entry.books.set(String(r.source_id), Number(r.n))
     byTag.set(tag, entry)
   }
-  const rank = (tag: string) => PICK_UP_TAGS.findIndex((t) => t === tag)
+  const rank = (tag: string) => PICK_UP_TAGS.indexOf(tag)
   const [tag, top] = [...byTag.entries()].sort(
     (a, b) => b[1].count - a[1].count || rank(a[0]) - rank(b[0]),
   )[0] ?? ['', null]
@@ -136,8 +123,7 @@ export async function taggedRow(
   }
 }
 
-/** Open misconceptions and exercises in progress, as one row that opens the Study log. */
-export function studyLogRow(db: DatabaseSync, notebookId: string): Picked<'studyLog'> | null {
+function studyLogRow(db: DatabaseSync, notebookId: string): Picked<'studyLog'> | null {
   const open = listStudyLog(db, notebookId, { kind: 'misconception', status: 'open' })
   const exercises = listStudyLog(db, notebookId, { kind: 'exercise', status: 'in_progress' })
   if (open.length === 0 && exercises.length === 0) return null
@@ -158,8 +144,7 @@ export function studyLogRow(db: DatabaseSync, notebookId: string): Picked<'study
   }
 }
 
-/** Git sources with uncommitted work or commits in the last week. */
-export async function repoRows(
+async function repoRows(
   db: DatabaseSync,
   notebookId: string,
   nowMs: number,
@@ -191,9 +176,7 @@ export async function repoRows(
         },
         suggestion: `Walk me through my changes in ${record.id}`,
       })
-    } catch {
-      // A repo that can't be read just has no row.
-    }
+    } catch {}
   }
   return out.sort((a, b) => b.at - a.at).map(({ row, suggestion }) => ({ row, suggestion }))
 }
@@ -211,7 +194,6 @@ function reviewLabel(c: ReviewCandidate, tail: string): string {
   return `${c.kind === 'quiz' ? 'Quiz' : 'Deck'} "${c.title}" · ${tail}`
 }
 
-/** Whether any file the artifact cites changed or went since it was saved. */
 async function isStale(db: DatabaseSync, artifactId: string): Promise<boolean> {
   const rows = db
     .prepare('SELECT source_id, path, version FROM provenance WHERE artifact_id = ?')
@@ -227,11 +209,7 @@ async function isStale(db: DatabaseSync, artifactId: string): Promise<boolean> {
   return false
 }
 
-/**
- * One quiz or deck worth taking: the one taken longest ago (over 3 days), else the newest never
- * taken, else one whose sources changed since it was made.
- */
-export async function reviewRow(
+async function reviewRow(
   db: DatabaseSync,
   notebookId: string,
   nowMs: number,
@@ -300,7 +278,6 @@ export async function reviewRow(
   return null
 }
 
-/** The notebook home's rows (at most 4, one of each kind before a second repo) and prompts. */
 export async function notebookHome(
   db: DatabaseSync,
   notebookId: string,
@@ -319,7 +296,6 @@ export async function notebookHome(
   const picked = [reading, tagged, studyLog, firstRepo, review, ...extraRepos]
     .filter((p): p is NonNullable<typeof p> => p !== null)
     .slice(0, MAX_ROWS)
-  // Rows show in a fixed order: reading, tags, study log, repos, review.
   const order: Record<PickUpRowDto['kind'], number> = {
     continue: 0,
     tagged: 1,

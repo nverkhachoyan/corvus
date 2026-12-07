@@ -36,14 +36,14 @@ requirement and disables Generate.
 ## How an episode is made
 
 1. **Draft.** The notebook's model reads the sources with the read-only tools and
-   writes a grounded script (`podcast-prompt.ts`, `podcast-script.ts`).
+   writes a grounded script (`podcasts/prompt.ts`, `podcasts/script.ts`).
 2. **Rewrite.** A second, tool-free call turns the draft into speech: varied turn
    lengths, interruptions, fillers, laughs, pauses. Facts and citations carry over;
    if the rewrite fails or drops too much, the draft is used.
 3. **Voices.** Gemini 3.8 TTS performs it in takes of up to about 3.5 minutes, cut at
-   chapters and never just before a quick reaction (`podcast-tts.ts`).
+   chapters and never just before a quick reaction (`podcasts/tts.ts`).
 4. **Mastering.** `ffmpeg` joins the takes and applies one constant gain, which keeps
-   the quiet and loud moments (`podcast-audio.ts`).
+   the quiet and loud moments (`podcasts/audio.ts`).
 
 Turn text carries its performance inline (`packages/shared/src/podcast-markup.ts`):
 `<laugh>` or `<short pause>` at a point, and `|mhm|` for the other host reacting over

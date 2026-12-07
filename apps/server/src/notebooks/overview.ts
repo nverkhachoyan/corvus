@@ -1,33 +1,21 @@
-/**
- * The notebook overview (M20): 3–4 sentences on what a notebook's sources cover together, written
- * by a model in one tool-free `complete()` call and cached in `notebook_overviews`.
- *
- * It is written from a small digest built on the server (a book's outline; a repo's README, top
- * level and recent commit subjects; the start of an uploaded file), and its `basis` is the set of
- * source ids plus each book's version. Repo file versions are left out on purpose, so a routine
- * commit never rewrites it.
- */
 import type { DatabaseSync } from 'node:sqlite'
 import type { ChatProvider } from '@corvus/provider-core/types'
 import type { NotebookOverviewDto } from '@corvus/shared/notebooks'
 import type { ProviderDto } from '@corvus/shared/providers'
-import { BOOK_META_FILE, readBook } from './books.ts'
-import { listSources, loadSource } from './registry.ts'
-import { resolveNotebookDefault } from './settings.ts'
-import type { Source } from './sources/types.ts'
+import { BOOK_META_FILE, readBook } from '../books.ts'
+import { listSources, loadSource } from '../registry.ts'
+import { resolveNotebookDefault } from '../settings.ts'
+import type { Source } from '../sources/types.ts'
 
-/** How much of a README or uploaded file goes into the digest. */
 const START_CHARS = 1500
-/** How much of each source's digest is kept. */
 const SOURCE_CHARS = 3000
 const TREE_ENTRIES = 40
 const COMMIT_SUBJECTS = 8
 const MAX_OVERVIEW_CHARS = 1200
 const WRITE_TIMEOUT_MS = 120_000
-/** After a failed write, wait this long before trying the same basis again on its own. */
 const RETRY_AFTER_MS = 5 * 60_000
 
-export const OVERVIEW_SYSTEM = [
+const OVERVIEW_SYSTEM = [
   "You write the overview at the top of a learner's study notebook in Corvus.",
   'You are given a digest of each source in the notebook: books (title, author, outline), code',
   'repositories or folders (README start, top-level files, recent commit subjects) and uploaded',
@@ -40,7 +28,7 @@ export const OVERVIEW_SYSTEM = [
   'second person is fine. Reply with the overview text only.',
 ].join('\n')
 
-export type StoredOverview = {
+type StoredOverview = {
   text: string
   basis: string
   provider: string | null
@@ -68,7 +56,7 @@ export function getStoredOverview(db: DatabaseSync, notebookId: string): StoredO
   }
 }
 
-export function saveOverview(db: DatabaseSync, notebookId: string, overview: StoredOverview): void {
+function saveOverview(db: DatabaseSync, notebookId: string, overview: StoredOverview): void {
   db.prepare(
     `INSERT INTO notebook_overviews (notebook_id, text, basis, provider, model, created_at)
      VALUES (?, ?, ?, ?, ?, ?)
@@ -92,10 +80,7 @@ async function bookVersion(source: Source): Promise<string | null> {
   }
 }
 
-/**
- * What an overview is written from: the notebook's source ids, and each book's version (its
- * book.yaml), as a stable string. Null when the notebook has no sources.
- */
+// Repo file versions are omitted so routine commits never rewrite the overview.
 export async function overviewBasis(db: DatabaseSync, notebookId: string): Promise<string | null> {
   const records = listSources(db, notebookId)
   if (records.length === 0) return null
@@ -146,9 +131,7 @@ async function workDigest(source: Source): Promise<string> {
     try {
       const text = await source.read(readme.path)
       lines.push(`${readme.path} (start):`, clip(text.trim(), START_CHARS))
-    } catch {
-      // An unreadable README just leaves it out.
-    }
+    } catch {}
   }
   if (source.changesSince) {
     try {
@@ -156,9 +139,7 @@ async function workDigest(source: Source): Promise<string> {
       if (changes.commits.length > 0) {
         lines.push('Recent commits:', ...changes.commits.map((c) => `- ${c.subject}`))
       }
-    } catch {
-      // No history is fine.
-    }
+    } catch {}
   }
   return lines.join('\n')
 }
@@ -170,7 +151,6 @@ async function fileDigest(source: Source): Promise<string> {
   return `Uploaded file: ${entry.path} (start):\n${clip(text.trim(), START_CHARS)}`
 }
 
-/** The digest an overview is written from: a few KB per source. */
 export async function overviewInput(db: DatabaseSync, notebookId: string): Promise<string> {
   const records = listSources(db, notebookId)
   const parts = await Promise.all(
@@ -192,7 +172,6 @@ export async function overviewInput(db: DatabaseSync, notebookId: string): Promi
   return parts.map((p, i) => `<source n="${i + 1}">\n${p}\n</source>`).join('\n\n')
 }
 
-/** A model's reply as overview text: no fences, heading or wrapping quotes, and not too long. */
 export function cleanOverview(reply: string): string {
   let text = reply.trim()
   text = text.replace(/^```[a-z]*\n?|\n?```$/g, '').trim()
@@ -210,13 +189,9 @@ export function cleanOverview(reply: string): string {
   return text
 }
 
-export type OverviewWriter = { provider: ChatProvider; model: string | undefined }
+type OverviewWriter = { provider: ChatProvider; model: string | undefined }
 
-/**
- * Who writes the overview: the notebook's resolved default model when its provider has
- * `complete()`, else the first available provider that has it; null when none does.
- */
-export function pickOverviewWriter(
+function pickOverviewWriter(
   db: DatabaseSync,
   notebookId: string,
   providers: readonly ChatProvider[],
@@ -235,11 +210,8 @@ export function pickOverviewWriter(
 }
 
 export type OverviewService = {
-  /** The cached overview, starting a background write when it is missing or stale. */
   get(notebookId: string): Promise<NotebookOverviewDto>
-  /** Rewrites the overview now (unless one is being written) and returns the state. */
   refresh(notebookId: string): Promise<NotebookOverviewDto>
-  /** Resolves when the notebook's running write (if any) ends; for tests. */
   settled(notebookId: string): Promise<void>
 }
 
@@ -253,7 +225,6 @@ export function createOverviewService(deps: {
   const { db } = deps
   const now = deps.now ?? (() => new Date())
   const running = new Map<string, Promise<void>>()
-  /** notebook id → the basis whose write failed, and when. */
   const failed = new Map<string, { basis: string; at: number }>()
 
   function start(notebookId: string, basis: string, writer: OverviewWriter): void {

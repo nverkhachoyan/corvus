@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
+import { openMemoryDb } from '../store/index.ts'
 import {
   createPodcast,
   createPodcastCapabilityChecker,
@@ -13,13 +14,11 @@ import {
   listPodcasts,
   listQueuedPodcastIds,
   podcastAudioPath,
-  podcastDirFor,
   removePodcastFiles,
   settleInterruptedPodcasts,
   toPodcastDto,
   updatePodcast,
-} from './podcasts.ts'
-import { openMemoryDb } from './store/index.ts'
+} from './store.ts'
 
 describe('podcasts persistence & capability checks', () => {
   it('creates, lists, updates, settles interrupted jobs, and deletes podcasts', () => {
@@ -65,8 +64,8 @@ describe('podcasts persistence & capability checks', () => {
 
   it('guards podcast paths and cleans up directories', async () => {
     const dir = await tempDir('corvus-podcasts-dir-')
-    expect(() => podcastDirFor(dir, '../evil', 'abc')).toThrow(/Invalid notebook id/)
-    expect(() => podcastDirFor(dir, 'default', '../evil')).toThrow(/Invalid podcast id/)
+    expect(() => podcastAudioPath(dir, '../evil', 'abc')).toThrow(/Invalid notebook id/)
+    expect(() => podcastAudioPath(dir, 'default', '../evil')).toThrow(/Invalid podcast id/)
     expect(() => podcastAudioPath(dir, 'default', 'pod-1', '../other.mp3')).toThrow(
       /Invalid podcast audio file/,
     )
