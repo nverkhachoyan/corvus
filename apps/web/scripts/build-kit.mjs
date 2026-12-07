@@ -1,24 +1,15 @@
-// Builds the explorer kit into public/kit/<version>/, for every version in
-// packages/shared/src/kit.ts's KIT_VERSIONS: ESM bundles of three, d3, Observable Plot and
-// KaTeX, three's addons, KaTeX's stylesheet and fonts, Corvus's fonts, the version's own
-// kit/<version>/corvus.css, and a manifest.json (specifier → file, version, sha256). Built
-// explorers load the kit from an opaque-origin frame through an import map, so it is served with
-// CORS open.
-//
-// The versions share KIT_MODULES; a version that changes them needs its own module list first.
-// It fails when an installed package isn't the version kit.ts names. The bundles are rebuilt
-// only when the module list changes; corvus.css is copied every run.
+// Builds public/kit/<version>/ for each version in @corvus/shared/kit (KIT_VERSIONS).
+// Bundles are rebuilt only when KIT_MODULES changes; corvus.css is copied every run.
 
 import { createHash } from 'node:crypto'
 import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { KIT_MODULES, KIT_VERSIONS } from '@corvus/shared/kit'
 import { build } from 'vite'
-import { KIT_MODULES, KIT_VERSIONS } from '../../../packages/shared/src/kit.ts'
 
 const webDir = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-/** A package's folder: apps/web's node_modules links each dependency there (pnpm). */
 function pkgDir(name) {
   return join(webDir, 'node_modules', name)
 }
@@ -28,7 +19,6 @@ async function installedVersion(name) {
   return pkg.version
 }
 
-/** three's addon folders an explorer is likely to want; the rest stay out of the kit. */
 const THREE_ADDONS = [
   'controls',
   'geometries',
@@ -44,7 +34,6 @@ const THREE_ADDONS = [
   'lights',
 ]
 
-/** What each bundled file re-exports, and which specifiers it leaves to the import map. */
 const BUNDLES = {
   'three.js': { source: "export * from 'three'\n", external: [] },
   'd3.js': { source: "export * from 'd3'\n", external: [] },
