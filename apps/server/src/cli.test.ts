@@ -1,7 +1,10 @@
+import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { createFakeProvider, type FakeProvider } from '@corvus/provider-testing/fake'
 import { git, tempDir } from '@corvus/testing/server'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -966,5 +969,30 @@ describe('serve and mcp argument validation', () => {
     const { io, err } = createIo()
     expect(await runCli(['mcp', 'extra'], db, io)).toBe(2)
     expect(err).toEqual(['Usage: corvus mcp'])
+  })
+
+  it('spawns the real cli.ts executable and prints book usage on stderr with exit 2', async () => {
+    const dataDir = await tempDir('corvus-cli-book-usage-')
+    const cliPath = resolve(fileURLToPath(new URL('./cli.ts', import.meta.url)))
+    const execFileAsync = promisify(execFile)
+    let code = 0
+    let stdout = ''
+    let stderr = ''
+    try {
+      const res = await execFileAsync(process.execPath, [cliPath, 'book'], {
+        env: { PATH: process.env.PATH ?? '', CORVUS_DATA_DIR: dataDir },
+      })
+      stdout = res.stdout
+      stderr = res.stderr
+    } catch (err: unknown) {
+      if (err && typeof err === 'object') {
+        if ('code' in err && typeof err.code === 'number') code = err.code
+        if ('stdout' in err && typeof err.stdout === 'string') stdout = err.stdout
+        if ('stderr' in err && typeof err.stderr === 'string') stderr = err.stderr
+      }
+    }
+    expect(code).toBe(2)
+    expect(stdout).toBe('')
+    expect(stderr).toContain('Usage: corvus book extract')
   })
 })
