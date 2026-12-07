@@ -481,7 +481,7 @@ The agent can build interactive HTML/JS views inline via
   pinned to the kit version they were built against.
 - **Sandboxing & layout (`features/explorer/ExplorerFrame.tsx`):** rendered in
   `<iframe sandbox="allow-scripts" srcdoc>` (no `allow-same-origin`). `wrap()`
-  in `explorerFrame.logic.ts` injects a strict CSP (`default-src 'none'`,
+  in `@corvus/client/explorer-frame` injects a strict CSP (`default-src 'none'`,
   kit-only scripts/styles/fonts, `connect-src 'none'`), import map, live theme
   tokens, and a bootstrap script. `Origin: null` writes are rejected by
   `http/guard.ts`.
@@ -660,9 +660,11 @@ podcast audio (`podcasts/<id>/audio.mp3`) live under `<data dir>/notebooks/<id>/
 ## Web
 
 React 19 + Vite SPA in `apps/web`, served by `apps/server` in production and
-sharing API DTOs and pure helpers via domain subpaths of `@corvus/shared`
-(`packages/shared/src/*.ts`, no root barrel). See [ui.md](ui.md) for layout and view
-specifications.
+sharing API DTOs via domain subpaths of `@corvus/shared`
+(`packages/shared/src/*.ts`, no root barrel) and pure DOM-free client logic via
+`@corvus/client` (`packages/client/src/*.ts`: `./sse`, `./query-keys`, `./turn`,
+`./thinking`, `./explorer-frame`, `./refs`, `./artifacts`, `./models`). See
+[ui.md](ui.md) for layout and view specifications.
 
 ### Folders (`apps/web/src/`)
 
@@ -676,10 +678,11 @@ specifications.
   `TopBar.tsx`, `DialogHost.tsx`, `ConfirmHost.tsx`, `queryClient.ts`,
   `breakpoints.ts`, and global shortcuts (`useShortcuts.ts`,
   `shortcuts.logic.ts`).
-- `api/` — `client.ts`, `sse.ts`, query key factory (`keys.ts`), and TanStack
-  Query hooks per resource (`annotations`, `artifacts`, `books`, `explorers`,
-  `files`, `home`, `ingest`, `notebooks`, `search`, `settings`, `sources`,
-  `status`, `studyLog`, `threads`).
+- `api/` — `client.ts` and TanStack Query hooks per resource (`annotations`,
+  `artifacts`, `books`, `explorers`, `files`, `home`, `ingest`, `notebooks`,
+  `podcasts`, `search`, `settings`, `sourceEdits`, `sources`, `status`,
+  `studyLog`, `threads`); SSE parsing and query keys live in
+  `@corvus/client/sse` and `@corvus/client/query-keys`.
 - `state/` — Zustand stores (`layout`, `dialogs`, `confirm`, `draft`, `asides`,
   `flags`, `companion`, `studyLog`) plus `route.ts` (typed router adapter).
 - `features/` — domain folders (`chat`, `explorer`, `files`, `home`, `library`,
@@ -696,8 +699,8 @@ specifications.
 - `styles/` — `globals.css` (Tailwind CSS v4 + shadcn theme bridge) and base
   stylesheets (`tokens.css`, `base.css`, `primitives.css`, `markdown.css`,
   `syntax.css`).
-- `lib/` — pure utilities (`artifacts`, `clipboard`, `highlight`, `mdx`,
-  `models`, `refs`, `resize`, `storage`, `study`, `theme`, `time`).
+- `lib/` — web utilities (`clipboard`, `highlight`, `legacyModelPrefs`, `mdx`,
+  `resize`, `storage`, `study`, `theme`, `time`).
 - `test/` — browser test setup and typed fake `fetch` router (`fakeApi.ts`).
 
 ### Data, state, and styles
@@ -705,7 +708,7 @@ specifications.
 - Server state flows through TanStack Query 5 (`networkMode: 'always'`,
   `retry: false`, `refetchOnWindowFocus: false` except status/threads; polling
   pauses in hidden tabs).
-- Streaming turns use a pure reducer (`features/chat/turn.logic.ts`) wrapped by
+- Streaming turns use a pure reducer (`@corvus/client/turn`) wrapped by
   `useTurn.ts`, updating the thread cache (`staleTime: Infinity`) and detaching
   without aborting the server turn when switching threads.
 - The companion panel embeds the same `ChatView` with thread selection controlled
