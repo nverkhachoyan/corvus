@@ -1,6 +1,6 @@
-import { chmod, readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { tempDir } from '@corvus/testing/server'
+import { tempDir, writeFakeCli } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import {
   cachedModels,
@@ -39,14 +39,12 @@ const MODELS = [
   { value: 'claude-opus-4-8', resolvedModel: 'claude-opus-4-8', displayName: 'Opus 4.8' },
 ]
 
-/** A fake `claude` that answers the initialize request (or misbehaves) and logs each start. */
 async function fakeClaude(
   behavior: 'reply' | 'silent' | 'fail',
   fastModeDisabledReason?: string | null,
 ): Promise<{ bin: string; log: string }> {
   const dir = await tempDir('corvus-fake-claude-')
   const log = join(dir, 'starts.log')
-  const bin = join(dir, 'claude')
   const reply = {
     type: 'control_response',
     response: {
@@ -59,10 +57,11 @@ async function fakeClaude(
       },
     },
   }
-  await writeFile(
-    bin,
-    `#!/usr/bin/env node
-require('fs').appendFileSync(${JSON.stringify(log)}, 'start\\n')
+  const bin = await writeFakeCli(
+    dir,
+    'claude',
+    `import { appendFileSync } from 'node:fs'
+appendFileSync(${JSON.stringify(log)}, 'start\\n')
 const behavior = ${JSON.stringify(behavior)}
 if (behavior === 'fail') process.exit(1)
 let buf = ''
@@ -77,7 +76,6 @@ process.stdin.on('data', (d) => {
 setInterval(() => {}, 1000)
 `,
   )
-  await chmod(bin, 0o755)
   return { bin, log }
 }
 
