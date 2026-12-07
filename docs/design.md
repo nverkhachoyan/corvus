@@ -60,10 +60,11 @@ There is no background job queue or separate worker process.
 | `format.ts`       | Line-numbered output for the `read` tool and CLI                                               |
 | `evals/`          | `corvus eval` runner, isolated copies for study log scenarios                                  |
 | `http/`           | Thin composition root (`app.ts`), server (`serve.ts`), guard/turns/range, domain route modules |
-| `cli.ts`          | `corvus` CLI entrypoint                                                                        |
+| `cli.ts`          | Thin `corvus` CLI dispatcher and executable entrypoint                                         |
+| `cli/`            | CLI command modules (`args`, `notebooks`, `sources`, `chat`, `eval`, `books`, `serve`)         |
 
 Dependencies flow one way: `sources/` and `store/` do not depend on `agent/`,
-and `http/` and `cli.ts` sit at the top.
+and `http/`, `cli/`, and `cli.ts` sit at the top.
 
 ## Sources and refs
 
