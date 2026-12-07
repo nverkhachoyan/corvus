@@ -274,6 +274,28 @@ if (approvalCount === 2) {
     expect(done.error).toContain('not logged in')
   })
 
+  it('ends with an interrupted done event when aborted between requests', async () => {
+    const dir = await tempDir('corvus-codex-early-abort-')
+    const bin = await writeFakeJsonRpcCli(dir, 'codex-idle')
+    const ac = new AbortController()
+    const provider = createCodexProvider({
+      mcp: {
+        ...TEST_MCP,
+        // Read while building the spawn arguments, after the last check that precedes spawning.
+        get command() {
+          ac.abort()
+          return TEST_MCP.command
+        },
+      },
+      bin,
+      workDir: dir,
+    })
+    const events = await collect(
+      provider.turn({ prompt: 'Hi', system: 'Sys', history: [], signal: ac.signal }),
+    )
+    expectTerminalDone(events, 'interrupted')
+  })
+
   it('enforces MCP and legacy approval policies, surfaces MCP errors, and handles missing resume sessions', async () => {
     const dir = await tempDir('corvus-codex-approvals-')
     const traceFile = join(dir, 'trace.json')
