@@ -639,7 +639,8 @@ podcast audio (`podcasts/<id>/audio.mp3`) live under `<data dir>/notebooks/<id>/
 ## Web
 
 React 19 + Vite SPA in `apps/web`, served by `apps/server` in production and
-sharing API DTOs via `packages/shared`. See [ui.md](ui.md) for layout and view
+sharing API DTOs and pure helpers via domain subpaths of `@corvus/shared`
+(`packages/shared/src/*.ts`, no root barrel). See [ui.md](ui.md) for layout and view
 specifications.
 
 ### Folders (`apps/web/src/`)
