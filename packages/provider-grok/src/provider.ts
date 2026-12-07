@@ -2,28 +2,18 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parseAcpModelState } from '@corvus/provider-acp/models'
-import { createCorvusAcpServerRequestHandler } from '@corvus/provider-acp/permissions'
 import { acpComplete, acpTurn, extractAcpSessionModel } from '@corvus/provider-acp/session'
-import { createJsonRpcClient } from '@corvus/provider-core/jsonrpc'
-import {
-  cachedModelList,
-  execCliVersion,
-  formatPromptWithHistory,
-  isRecord,
-} from '@corvus/provider-core/process'
+import { cachedModelList, execCliVersion } from '@corvus/provider-core/process'
 import type {
   ChatProvider,
   CompleteInput,
   CompleteResult,
   Detection,
   McpLaunch,
-  ModelOption,
   TurnInput,
 } from '@corvus/provider-core/types'
 import type { ChatEvent } from '@corvus/shared/chat'
-
-const PROBE_TIMEOUT_MS = 12_000
+import { GROK_MODELS, probeGrokModels } from './models.ts'
 
 /** Built-in Grok CLI tools disabled so the agent can only reach study sources via Corvus MCP. */
 const GROK_DISALLOWED_BUILTIN_TOOLS = [
@@ -74,38 +64,6 @@ export type GrokProviderOptions = {
   spawnFn?: typeof spawn
 }
 
-/** Static fallback models used when Grok CLI is unavailable or probing fails. */
-export const GROK_MODELS: readonly ModelOption[] = [
-  {
-    id: 'default',
-    label: 'Default',
-    note: 'Your Grok CLI setting',
-    efforts: ['low', 'medium', 'high', 'xhigh'],
-  },
-  {
-    id: 'grok-4.7',
-    label: 'Grok 4.7',
-    note: 'Latest frontier model',
-    efforts: ['low', 'medium', 'high', 'xhigh'],
-  },
-  {
-    id: 'grok-4.7-build-fast',
-    label: 'Grok 4.7 Fast',
-    note: 'Fast variant',
-    efforts: ['low', 'medium', 'high', 'xhigh'],
-  },
-  {
-    id: 'grok-4.6',
-    label: 'Grok 4.6',
-    efforts: ['low', 'medium', 'high', 'xhigh'],
-  },
-  {
-    id: 'grok-4.5',
-    label: 'Grok 4.5',
-    efforts: ['low', 'medium', 'high'],
-  },
-]
-
 function buildGrokSpawnArgs(opts: {
   model?: string
   effort?: string
@@ -134,47 +92,6 @@ function buildGrokSpawnArgs(opts: {
   }
   args.push('stdio')
   return args
-}
-
-export async function probeGrokModels(opts: {
-  bin: string
-  workDir: string
-  spawnFn?: typeof spawn
-  timeoutMs?: number
-}): Promise<readonly ModelOption[] | null> {
-  try {
-    await mkdir(opts.workDir, { recursive: true })
-  } catch {
-    return null
-  }
-  const client = createJsonRpcClient({
-    bin: opts.bin,
-    args: ['--no-memory', '--no-subagents', 'agent', '--no-leader', 'stdio'],
-    cwd: opts.workDir,
-    spawnFn: opts.spawnFn,
-    onServerRequest: createCorvusAcpServerRequestHandler('corvus'),
-  })
-  try {
-    const init = await client.request(
-      'initialize',
-      {
-        protocolVersion: 1,
-        clientCapabilities: {},
-        clientInfo: { name: 'corvus', version: '0.1.0' },
-        _meta: { clientType: 'extension' },
-      },
-      opts.timeoutMs ?? PROBE_TIMEOUT_MS,
-    )
-    if (isRecord(init) && isRecord(init._meta)) {
-      const parsed = parseAcpModelState(init._meta.modelState, 'Your Grok CLI setting')
-      if (parsed) return parsed
-    }
-    return null
-  } catch {
-    return null
-  } finally {
-    await client.close()
-  }
 }
 
 export function createGrokProvider(opts: GrokProviderOptions): ChatProvider {
@@ -267,10 +184,6 @@ export function createGrokProvider(opts: GrokProviderOptions): ChatProvider {
             }
             return reportedModel
           },
-          formatPrompt: (turnInput, isResume) =>
-            isResume
-              ? turnInput.prompt
-              : formatPromptWithHistory(turnInput.prompt, turnInput.history),
         },
         input,
       )

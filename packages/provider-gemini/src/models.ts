@@ -1,41 +1,19 @@
-import { spawn } from 'node:child_process'
+import type { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import {
-  applyAcpModelAndEffort,
   parseAcpConfigOptions,
   parseAcpModelState,
   parseAcpModelsFromConfigOptions,
 } from '@corvus/provider-acp/models'
 import { createCorvusAcpServerRequestHandler } from '@corvus/provider-acp/permissions'
-import { acpComplete, acpTurn } from '@corvus/provider-acp/session'
 import { createJsonRpcClient } from '@corvus/provider-core/jsonrpc'
-import {
-  cachedModelList,
-  execCliVersion,
-  formatPromptWithSystemAndHistory,
-  isRecord,
-} from '@corvus/provider-core/process'
-import type {
-  ChatProvider,
-  CompleteInput,
-  CompleteResult,
-  Detection,
-  McpLaunch,
-  ModelOption,
-  TurnInput,
-} from '@corvus/provider-core/types'
-import type { ChatEvent } from '@corvus/shared/chat'
+import { isRecord } from '@corvus/provider-core/process'
+import type { ModelOption } from '@corvus/provider-core/types'
 
 const PROBE_TIMEOUT_MS = 12_000
 
-export type GeminiProviderOptions = {
-  mcp: McpLaunch
-  bin?: string
-  workDir: string
-  spawnFn?: typeof spawn
-}
+export const ANTIGRAVITY_SPAWN_ARGS = ['acp'] as const
 
-/** Static fallback models used when Antigravity CLI is unavailable or probing fails. */
 export const GEMINI_MODELS: readonly ModelOption[] = [
   { id: 'default', label: 'Default', note: 'Your Antigravity setting' },
   { id: 'auto', label: 'Auto', note: 'Antigravity automatic model routing' },
@@ -43,10 +21,6 @@ export const GEMINI_MODELS: readonly ModelOption[] = [
   { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', note: 'Fast and balanced' },
   { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', note: 'Fastest' },
 ]
-
-function buildAntigravitySpawnArgs(): string[] {
-  return ['acp']
-}
 
 export async function probeGeminiModels(opts: {
   bin: string
@@ -61,7 +35,7 @@ export async function probeGeminiModels(opts: {
   }
   const client = createJsonRpcClient({
     bin: opts.bin,
-    args: buildAntigravitySpawnArgs(),
+    args: [...ANTIGRAVITY_SPAWN_ARGS],
     cwd: opts.workDir,
     spawnFn: opts.spawnFn,
     onServerRequest: createCorvusAcpServerRequestHandler('corvus'),
@@ -112,7 +86,7 @@ export async function probeGeminiModels(opts: {
   }
 }
 
-function extractGeminiSessionModel(
+export function extractGeminiSessionModel(
   sessionResult: unknown,
   requestedModel: string | undefined,
 ): string | undefined {
@@ -126,71 +100,4 @@ function extractGeminiSessionModel(
   if (modelConfig?.currentValue) return modelConfig.currentValue
   if (requestedModel && requestedModel !== 'default') return requestedModel
   return undefined
-}
-
-export function createGeminiProvider(opts: GeminiProviderOptions): ChatProvider {
-  const bin = opts.bin ?? 'agy'
-  const spawnImpl = opts.spawnFn ?? spawn
-  const listModels = cachedModelList(
-    () => probeGeminiModels({ bin, workDir: opts.workDir, spawnFn: spawnImpl }),
-    GEMINI_MODELS,
-  )
-
-  return {
-    id: 'gemini',
-    label: 'Antigravity',
-    listModels,
-
-    detect(): Promise<Detection> {
-      return execCliVersion(bin, 'Antigravity')
-    },
-
-    complete(input: CompleteInput): Promise<CompleteResult> {
-      return acpComplete(
-        {
-          label: 'Antigravity',
-          bin,
-          args: buildAntigravitySpawnArgs(),
-          workDir: opts.workDir,
-          spawnFn: spawnImpl,
-          inlineSystem: true,
-        },
-        input,
-      )
-    },
-
-    turn(input: TurnInput): AsyncIterable<ChatEvent> {
-      return acpTurn(
-        {
-          label: 'Antigravity',
-          bin,
-          args: buildAntigravitySpawnArgs(),
-          workDir: opts.workDir,
-          mcp: opts.mcp,
-          spawnFn: spawnImpl,
-          resumeMethod: 'load',
-          applyModel: ({ client, sessionId, sessionResult, model, effort, timeoutMs }) =>
-            applyAcpModelAndEffort({
-              client,
-              sessionId,
-              sessionResult,
-              model,
-              effort,
-              currentModel: extractGeminiSessionModel(sessionResult, model),
-              timeoutMs,
-            }),
-          formatPrompt: (turnInput, isResume) =>
-            isResume
-              ? turnInput.prompt
-              : formatPromptWithSystemAndHistory(
-                  turnInput.system,
-                  turnInput.prompt,
-                  turnInput.history,
-                  true,
-                ),
-        },
-        input,
-      )
-    },
-  }
 }

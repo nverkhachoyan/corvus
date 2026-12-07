@@ -6,7 +6,8 @@ import { describeProviderContract, expectTerminalDone } from '@corvus/provider-t
 import { TEST_MCP } from '@corvus/provider-testing/fake'
 import { collect, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { createGrokProvider, GROK_MODELS } from './grok.ts'
+import { GROK_MODELS } from './models.ts'
+import { createGrokProvider } from './provider.ts'
 
 describeProviderContract({
   id: 'grok',

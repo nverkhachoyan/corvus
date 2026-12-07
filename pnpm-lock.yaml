@@ -187,9 +187,6 @@ importers:
 
   apps/server:
     dependencies:
-      '@corvus/provider-acp':
-        specifier: workspace:*
-        version: link:../../packages/provider-acp
       '@corvus/provider-claude-code':
         specifier: workspace:*
         version: link:../../packages/provider-claude-code
@@ -199,6 +196,12 @@ importers:
       '@corvus/provider-core':
         specifier: workspace:*
         version: link:../../packages/provider-core
+      '@corvus/provider-gemini':
+        specifier: workspace:*
+        version: link:../../packages/provider-gemini
+      '@corvus/provider-grok':
+        specifier: workspace:*
+        version: link:../../packages/provider-grok
       '@corvus/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -433,6 +436,50 @@ importers:
         specifier: workspace:*
         version: link:../shared
     devDependencies:
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@24.19.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.0))
+
+  packages/provider-gemini:
+    dependencies:
+      '@corvus/provider-acp':
+        specifier: workspace:*
+        version: link:../provider-acp
+      '@corvus/provider-core':
+        specifier: workspace:*
+        version: link:../provider-core
+      '@corvus/shared':
+        specifier: workspace:*
+        version: link:../shared
+    devDependencies:
+      '@corvus/provider-testing':
+        specifier: workspace:*
+        version: link:../provider-testing
+      '@corvus/testing':
+        specifier: workspace:*
+        version: link:../testing
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@24.19.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.0))
+
+  packages/provider-grok:
+    dependencies:
+      '@corvus/provider-acp':
+        specifier: workspace:*
+        version: link:../provider-acp
+      '@corvus/provider-core':
+        specifier: workspace:*
+        version: link:../provider-core
+      '@corvus/shared':
+        specifier: workspace:*
+        version: link:../shared
+    devDependencies:
+      '@corvus/provider-testing':
+        specifier: workspace:*
+        version: link:../provider-testing
+      '@corvus/testing':
+        specifier: workspace:*
+        version: link:../testing
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@24.19.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(yaml@2.9.0))
