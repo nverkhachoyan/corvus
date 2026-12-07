@@ -29,6 +29,8 @@ packages/provider-core         Chat provider contract, process helpers, and stdi
 packages/provider-acp          Shared ACP permissions, update normalizer, models, and sessions
 packages/provider-claude-code  Claude Code CLI harness provider
 packages/provider-codex        Codex CLI app-server harness provider
+packages/provider-gemini       Antigravity (Gemini) ACP harness provider
+packages/provider-grok         Grok CLI ACP harness provider
 packages/provider-testing      Provider test fakes, fake-CLI builders, and contract suites
 packages/testing               Shared test helpers for server and web
 tools/pdf-extract              Python PDF-to-Markdown extractor (uv project)

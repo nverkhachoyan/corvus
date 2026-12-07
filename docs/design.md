@@ -49,7 +49,7 @@ There is no background job queue or separate worker process.
 | `watch/`          | Chokidar file watchers for incremental re-indexing                                           |
 | `agent/`          | System prompt, workspace/book/review context builders, tool definitions                      |
 | `generators/`     | Quiz and flashcard schemas, citation validation, provenance                                  |
-| `providers/`      | Provider registry (`defaultMcpLaunch`, `listProviders`) and ACP adapters (Antigravity, Grok) |
+| `providers.ts`    | Harness provider wiring (`defaultMcpLaunch`, `listProviders`) for `@corvus/provider-*`       |
 | `chat/`           | Threads, auto-titling, turn execution, event normalization                                   |
 | `mcp/`            | `corvus mcp` stdio MCP server exposing agent tools                                           |
 | `books.ts`        | `corvus book add`: chapter splitting, block IDs, replacement alignment                       |
@@ -340,16 +340,27 @@ converted with `rehype-remark` + `remark-gfm`.
 
 Chat turns run through a `ChatProvider` (`@corvus/provider-core/types`) that
 streams normalized `ChatEvent` objects (`@corvus/shared/chat`: `text`,
-`thinking`, `tool_call`, `tool_result`, `done`, `error`). The provider contract,
-`pickProvider`, shared subprocess/stdio utilities, and generic stdio JSON-RPC
-2.0 transport live in `packages/provider-core` (`@corvus/provider-core`, subpath
-exports with no root barrel). Shared Agent Client Protocol (ACP) permission
-gating, `session/update` normalization, model/effort parsing, and session
-lifecycles (`acpTurn`, `acpComplete`) live in `packages/provider-acp`
-(`@corvus/provider-acp`, subpath exports `./permissions`, `./normalizer`,
-`./models`, `./session`). The Claude Code and Codex providers live in their own
-workspace packages (`packages/provider-claude-code`, `@corvus/provider-claude-code`,
-and `packages/provider-codex`, `@corvus/provider-codex`).
+`thinking`, `tool_call`, `tool_result`, `done`, `error`). Provider code is
+isolated into workspace packages with injectable `McpLaunch` and zero coupling
+to `apps/server`:
+
+- `packages/provider-core` (`@corvus/provider-core`, subpath exports `./types`,
+  `./registry`, `./process`, `./jsonrpc`): provider contract, `pickProvider`,
+  subprocess/stdio helpers, and generic stdio JSON-RPC 2.0 transport.
+- `packages/provider-acp` (`@corvus/provider-acp`, subpath exports
+  `./permissions`, `./normalizer`, `./models`, `./session`): shared Agent Client
+  Protocol (ACP) permission gating, `session/update` normalization, model/effort
+  parsing, and session lifecycles (`acpTurn`, `acpComplete`).
+- `packages/provider-claude-code` (`@corvus/provider-claude-code`),
+  `packages/provider-codex` (`@corvus/provider-codex`),
+  `packages/provider-gemini` (`@corvus/provider-gemini`, on `@corvus/provider-acp`),
+  and `packages/provider-grok` (`@corvus/provider-grok`, on `@corvus/provider-acp`):
+  the four harness providers, each exporting its factory and options type from
+  `"."`.
+- `packages/provider-testing` (`@corvus/provider-testing`): fake providers,
+  fake-CLI builders, and contract test suites.
+- `apps/server/src/providers.ts`: thin wiring module providing
+  `defaultMcpLaunch(dataDir)` and `listProviders(opts)` for the server and CLI.
 
 - **Harness providers:** spawn installed agent CLIs headless (Claude Code,
   Codex, Antigravity, Grok) in a scratch directory with built-in edit/shell tools
