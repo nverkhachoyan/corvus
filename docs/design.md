@@ -52,7 +52,7 @@ There is no background job queue or separate worker process.
 | `providers.ts`    | Harness provider wiring (`defaultMcpLaunch`, `listProviders`) for `@corvus/provider-*` |
 | `chat/`           | Threads, auto-titling, turn execution, event normalization                             |
 | `mcp/`            | `corvus mcp` stdio MCP server exposing agent tools                                     |
-| `books/`          | Book metadata, chapter splitting, block IDs, building/adding, overrides, flags, agent pass, asides, annotations, reading progress |
+| `books/`          | Book meta, splitting, block IDs, building, overrides, flags, agent pass, asides, marks |
 | `ingest.ts`       | Single-concurrency web PDF ingest job runner                                           |
 | `website.ts`      | Books from websites: fetch, HTML → Markdown chapters, add as a book                    |
 | `study-log.ts`    | Study log entries: validation, dedupe, history and undo, re-checks                     |
