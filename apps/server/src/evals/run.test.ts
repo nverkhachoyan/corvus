@@ -7,7 +7,7 @@ import type { ChatEvent } from '@corvus/shared/chat'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { listThreads } from '../chat/threads.ts'
-import { openMemoryDb } from '../store/index.ts'
+import { openMemoryDb } from '../store/db.ts'
 import { listStudyLog, writeStudyLog } from '../study-log.ts'
 import { citedPaths, judge, loadEvalSet, runEvalSet, touchesStudyLog } from './run.ts'
 

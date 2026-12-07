@@ -15,8 +15,8 @@ import {
 import { z } from 'zod'
 import { checkCitations } from './artifacts/citations.ts'
 import { getSource } from './registry.ts'
-import type { Source } from './sources/index.ts'
-import { parseRef } from './sources/index.ts'
+import { parseRef } from './sources/refs.ts'
+import type { Source } from './sources/types.ts'
 
 export const MAX_TITLE_LENGTH = 120
 export const MAX_BODY_LENGTH = 800

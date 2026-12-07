@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { openMemoryDb } from '../store/index.ts'
+import { openMemoryDb } from '../store/db.ts'
 import {
   addMessage,
   createThread,

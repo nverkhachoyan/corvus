@@ -6,19 +6,19 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createThread, deleteThread } from '../chat/threads.ts'
 import { createNotebook } from '../notebooks/notebooks.ts'
 import { addSource, loadSource } from '../registry.ts'
-import { openMemoryDb } from '../store/index.ts'
+import { openMemoryDb } from '../store/db.ts'
 import { writeStudyLog } from '../study-log.ts'
+import { checkCitations } from './citations.ts'
 import { getCardSchedule, reviewFlashcard } from './fsrs.ts'
+import { saveGenerated } from './save.ts'
+import { quizQuestionSchema } from './schemas.ts'
 import {
   addAttempt,
-  checkCitations,
   deleteArtifact,
   getArtifact,
   listArtifacts,
-  saveGenerated,
   setArtifactModel,
-} from './index.ts'
-import { quizQuestionSchema } from './schemas.ts'
+} from './store.ts'
 
 const tempDirs: string[] = []
 

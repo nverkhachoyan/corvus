@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { createThread } from '../chat/threads.ts'
 import { addSource, loadSource } from '../registry.ts'
 import { applySourceEdit } from '../source-edits.ts'
-import { openMemoryDb } from '../store/index.ts'
+import { openMemoryDb } from '../store/db.ts'
 import { createApp } from './app.ts'
 
 async function setup() {

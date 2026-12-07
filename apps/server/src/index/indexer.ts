@@ -1,7 +1,7 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
-import type { Source } from '../sources/index.ts'
-import { isRefablePath, roleFor } from '../sources/index.ts'
-import { isIncluded } from '../sources/paths.ts'
+import { isIncluded, roleFor } from '../sources/paths.ts'
+import { isRefablePath } from '../sources/refs.ts'
+import type { Source } from '../sources/types.ts'
 import { CHUNKER_VERSION, chunkFile } from './chunk.ts'
 
 export type IndexStats = {

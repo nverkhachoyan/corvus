@@ -7,11 +7,11 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { describe, expect, it } from 'vitest'
 import { createToolContext } from '../agent/tools.ts'
-import { getArtifact, listArtifacts } from '../artifacts/index.ts'
+import { getArtifact, listArtifacts } from '../artifacts/store.ts'
 import { createThread } from '../chat/threads.ts'
 import { indexSource } from '../index/indexer.ts'
 import { addSource } from '../registry.ts'
-import { openDb, openMemoryDb } from '../store/index.ts'
+import { openDb, openMemoryDb } from '../store/db.ts'
 import { createMcpServer } from './server.ts'
 
 function firstText(result: Awaited<ReturnType<Client['callTool']>>): string {

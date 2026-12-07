@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import type { LineRange, Source } from './sources/index.ts'
+import type { LineRange, Source } from './sources/types.ts'
 
 /**
  * The agent's edits to files in git and folder sources (#36). The bytes go through the

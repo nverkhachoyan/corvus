@@ -14,7 +14,7 @@ import {
   settleIngestJobs,
   updateIngestJob,
 } from '../sources/books.ts'
-import { openMemoryDb } from '../store/index.ts'
+import { openMemoryDb } from '../store/db.ts'
 import { FAKE_EXTRACTOR } from './pdf.fixtures.ts'
 import {
   addJobBook,

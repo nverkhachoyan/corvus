@@ -1,6 +1,6 @@
 import type { ProvenanceDto } from '@corvus/shared/artifacts'
-import type { Source } from '../sources/index.ts'
-import { blockRange, formatRef, parseRef } from '../sources/index.ts'
+import { blockRange, formatRef, parseRef } from '../sources/refs.ts'
+import type { Source } from '../sources/types.ts'
 
 export type CitationCheck = {
   /** Each input ref in canonical form (`#L10-L20` becomes `#L10-20`), keyed by the input. */

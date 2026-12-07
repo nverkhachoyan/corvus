@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { parseBookMeta } from '../books/meta.ts'
 import { createNotebook } from '../notebooks/notebooks.ts'
 import { getSource } from '../registry.ts'
-import { openMemoryDb } from '../store/index.ts'
+import { openMemoryDb } from '../store/db.ts'
 import {
   addWebsiteBook,
   checkSiteUrl,

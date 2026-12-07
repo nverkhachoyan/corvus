@@ -7,8 +7,8 @@ import { commitAll, git, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { buildBook } from '../books/build.ts'
 import { addSource, deleteSource } from '../registry.ts'
-import { writeBook } from '../sources/index.ts'
-import { openMemoryDb } from '../store/index.ts'
+import { writeBook } from '../sources/books.ts'
+import { openMemoryDb } from '../store/db.ts'
 import {
   cleanOverview,
   createOverviewService,

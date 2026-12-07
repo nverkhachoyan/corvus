@@ -3,10 +3,10 @@ import { realpath } from 'node:fs/promises'
 import { isAbsolute, matchesGlob, relative, sep } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { watch } from 'chokidar'
-import type { IndexStats } from '../index/index.ts'
-import { indexPath, indexSource } from '../index/index.ts'
-import type { Source, SourceConfig } from '../sources/index.ts'
+import type { IndexStats } from '../index/indexer.ts'
+import { indexPath, indexSource } from '../index/indexer.ts'
 import { isIncluded } from '../sources/paths.ts'
+import type { Source, SourceConfig } from '../sources/types.ts'
 
 export type WatchEvent =
   | { type: 'ready'; stats: IndexStats }

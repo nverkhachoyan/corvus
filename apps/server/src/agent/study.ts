@@ -11,7 +11,7 @@ import { bookProgress, listAnnotations, listTags } from '../books/annotations.ts
 import { listAsides } from '../books/asides.ts'
 import { readBook } from '../books/meta.ts'
 import { fileBlocks } from '../books/split.ts'
-import type { Source } from '../sources/index.ts'
+import type { Source } from '../sources/types.ts'
 import { chapterStudyLog } from './study-log.ts'
 
 const EXCERPT = 160

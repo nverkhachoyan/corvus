@@ -58,8 +58,8 @@ import { parseRef, resolveBlock } from './sources/refs.ts'
 import type { Ref, Role, Source, SourceConfig } from './sources/types.ts'
 import { uploadsDirFor } from './sources/uploads.ts'
 import { openDb } from './store/db.ts'
-import type { Watcher } from './watch/index.ts'
-import { watchSource } from './watch/index.ts'
+import type { Watcher } from './watch/watcher.ts'
+import { watchSource } from './watch/watcher.ts'
 
 export type CliIo = {
   out: (line: string) => void

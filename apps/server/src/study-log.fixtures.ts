@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { addSource, loadSource } from './registry.ts'
-import { openMemoryDb } from './store/index.ts'
+import { openMemoryDb } from './store/db.ts'
 import type { WriteOptions } from './study-log.ts'
 
 const LINES = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join('\n')

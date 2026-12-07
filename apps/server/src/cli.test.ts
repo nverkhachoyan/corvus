@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { createThread, listThreads } from './chat/threads.ts'
 import { type CliIo, runCli } from './cli.ts'
 import { getSource } from './registry.ts'
-import { openMemoryDb } from './store/index.ts'
+import { openMemoryDb } from './store/db.ts'
 
 function createIo(): { io: CliIo; out: string[]; err: string[] } {
   const out: string[] = []

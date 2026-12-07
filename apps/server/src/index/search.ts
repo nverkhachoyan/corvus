@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
-import type { Role } from '../sources/index.ts'
-import { formatRef, isRefablePath } from '../sources/index.ts'
+import { formatRef, isRefablePath } from '../sources/refs.ts'
+import type { Role } from '../sources/types.ts'
 
 export type SearchHit = {
   ref: string

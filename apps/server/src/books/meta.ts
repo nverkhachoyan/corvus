@@ -1,7 +1,7 @@
 import type { BookDto } from '@corvus/shared/books'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
-import type { Source } from '../sources/index.ts'
+import type { Source } from '../sources/types.ts'
 import { type BlockKind, fileBlocks } from './split.ts'
 
 export const BOOK_META_FILE = 'book.yaml'

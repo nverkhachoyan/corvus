@@ -11,7 +11,7 @@ import {
   SourceEditError,
   undoSourceEdit,
 } from './source-edits.ts'
-import { openMemoryDb } from './store/index.ts'
+import { openMemoryDb } from './store/db.ts'
 
 async function setup() {
   const db = openMemoryDb()

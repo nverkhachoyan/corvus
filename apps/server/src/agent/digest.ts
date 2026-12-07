@@ -1,8 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { bookProgress } from '../books/annotations.ts'
 import { listSources } from '../registry.ts'
-import type { Changes, Source } from '../sources/index.ts'
-import { roleFor } from '../sources/index.ts'
+import { roleFor } from '../sources/paths.ts'
+import type { Changes, Source } from '../sources/types.ts'
 import { bookDigest } from './study.ts'
 import { studyLogDigest } from './study-log.ts'
 

@@ -5,7 +5,7 @@ import type { PodcastDto, PodcastSummaryDto } from '@corvus/shared/podcasts'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { createPodcastRunner } from '../podcasts/runner.ts'
-import { openMemoryDb } from '../store/index.ts'
+import { openMemoryDb } from '../store/db.ts'
 import { createApp } from './app.ts'
 
 describe('HTTP podcast routes', () => {

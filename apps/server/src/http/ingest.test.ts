@@ -6,7 +6,7 @@ import { tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { FAKE_EXTRACTOR } from '../ingest/pdf.fixtures.ts'
 import { createIngestRunner } from '../ingest/pdf.ts'
-import { openMemoryDb } from '../store/index.ts'
+import { openMemoryDb } from '../store/db.ts'
 import { createApp } from './app.ts'
 
 const dirs: string[] = []

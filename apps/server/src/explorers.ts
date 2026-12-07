@@ -8,7 +8,7 @@ import type {
   ExplorerSummaryDto,
 } from '@corvus/shared/explorers'
 import { isKitSpecifier, KIT_VERSION } from '@corvus/shared/kit'
-import { parseRef } from './sources/index.ts'
+import { parseRef } from './sources/refs.ts'
 
 // Built explorers: HTML the agent writes with render_explorer, stored in Corvus's
 // own database. The MCP process inserts a row and waits; `corvus serve` writes the browser's

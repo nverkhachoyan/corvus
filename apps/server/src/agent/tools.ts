@@ -9,9 +9,9 @@ import {
 } from '@corvus/shared/study-log'
 import { z } from 'zod'
 import { checkCitations } from '../artifacts/citations.ts'
-import type { ArtifactOrigin } from '../artifacts/index.ts'
-import { saveFlashcardsInput, saveGenerated, saveQuizInput } from '../artifacts/index.ts'
-import { scopeSchema } from '../artifacts/schemas.ts'
+import type { ArtifactOrigin } from '../artifacts/save.ts'
+import { saveGenerated } from '../artifacts/save.ts'
+import { saveFlashcardsInput, saveQuizInput, scopeSchema } from '../artifacts/schemas.ts'
 import { createAside } from '../books/asides.ts'
 import { getThread } from '../chat/threads.ts'
 import {
@@ -28,14 +28,9 @@ import { search, shortTermsNotice } from '../index/search.ts'
 import { createPodcast, DEFAULT_SPEAKERS } from '../podcasts/store.ts'
 import { getSource, listSources, loadSource } from '../registry.ts'
 import { type AppliedEdit, applySourceEdit, type EditChange } from '../source-edits.ts'
-import type { Changes, Source } from '../sources/index.ts'
-import {
-  formatRef,
-  GIT_READ_COMMANDS,
-  GIT_WRITE_COMMANDS,
-  parseRef,
-  resolveBlock,
-} from '../sources/index.ts'
+import { GIT_READ_COMMANDS, GIT_WRITE_COMMANDS } from '../sources/git-commands.ts'
+import { formatRef, parseRef, resolveBlock } from '../sources/refs.ts'
+import type { Changes, Source } from '../sources/types.ts'
 import {
   listStudyLog,
   MAX_BODY_LENGTH,

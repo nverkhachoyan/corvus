@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { ArtifactContent, ArtifactScope, ProvenanceDto } from '@corvus/shared/artifacts'
-import type { Source } from '../sources/index.ts'
+import type { Source } from '../sources/types.ts'
 import { listStudyLog } from '../study-log.ts'
 import { checkCitations } from './citations.ts'
 import { getArtifact, saveArtifact, updateArtifact } from './store.ts'

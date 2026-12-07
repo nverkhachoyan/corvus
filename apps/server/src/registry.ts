@@ -1,14 +1,10 @@
 import { statSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
-import type { Role, Source, SourceConfig } from './sources/index.ts'
-import {
-  createBookSource,
-  createFileSource,
-  createFolderSource,
-  createGitSource,
-  removeBook,
-  removeUpload,
-} from './sources/index.ts'
+import { createBookSource, removeBook } from './sources/books.ts'
+import { createFolderSource } from './sources/folder.ts'
+import { createGitSource } from './sources/git.ts'
+import type { Role, Source, SourceConfig } from './sources/types.ts'
+import { createFileSource, removeUpload } from './sources/uploads.ts'
 
 export type SourceKind = 'git' | 'folder' | 'file' | 'book'
 

@@ -18,7 +18,7 @@ import { unified } from 'unified'
 import { addBookChapters } from '../books/add.ts'
 import { slugify } from '../books/split.ts'
 import { assertNewSourceId, deleteSource, getSource, type OwnedDirs } from '../registry.ts'
-import { removeIngestJob, writeTranscriptionFolder } from '../sources/index.ts'
+import { removeIngestJob, writeTranscriptionFolder } from '../sources/books.ts'
 
 // ---------------------------------------------------------------------------------------------
 // Fetching

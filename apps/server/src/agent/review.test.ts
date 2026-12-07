@@ -4,7 +4,7 @@ import { getArtifact, saveArtifact } from '../artifacts/store.ts'
 import { createThread, getMessages } from '../chat/threads.ts'
 import { runChatTurn } from '../chat/turn.ts'
 import { createNotebook } from '../notebooks/notebooks.ts'
-import { openMemoryDb } from '../store/index.ts'
+import { openMemoryDb } from '../store/db.ts'
 import { reviewHeader } from './review.ts'
 
 function setup() {
