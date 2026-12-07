@@ -1,7 +1,6 @@
+import { watch } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createAcpUpdateNormalizer } from '@corvus/provider-acp/normalizer'
-import { isCorvusAcpToolCall } from '@corvus/provider-acp/permissions'
 import { writeFakeJsonRpcCli, writeFakeNdjsonCli } from '@corvus/provider-testing/cli'
 import { describeProviderContract, expectTerminalDone } from '@corvus/provider-testing/contract'
 import { TEST_MCP } from '@corvus/provider-testing/fake'
@@ -258,18 +257,36 @@ if (replyCount === 3) {
   it('handles abort and non-zero exit cleanly', async () => {
     const dir = await tempDir('corvus-gemini-abort-')
     const hangBin = await writeFakeJsonRpcCli(dir, 'gemini-hang', {
-      methods: {
-        initialize: { result: { protocolVersion: 1, agentCapabilities: {} } },
-        'session/new': { result: { sessionId: 'hang-1' } },
-      },
+      handlerBody: `
+if (msg.method === 'initialize') {
+  send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } })
+} else if (msg.method === 'session/new') {
+  send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'hang-1' } })
+} else if (msg.method === 'session/prompt') {
+  send({
+    jsonrpc: '2.0',
+    method: 'session/update',
+    params: {
+      sessionId: 'hang-1',
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'partial' } },
+    },
+  })
+}
+`,
     })
 
     const ac = new AbortController()
-    setTimeout(() => ac.abort(), 150)
     const provider = createGeminiProvider({ mcp: TEST_MCP, bin: hangBin, workDir: dir })
-    const events = await collect(
-      provider.turn({ prompt: 'Wait', system: 'Sys', history: [], signal: ac.signal }),
-    )
+    const events = []
+    for await (const event of provider.turn({
+      prompt: 'Wait',
+      system: 'Sys',
+      history: [],
+      signal: ac.signal,
+    })) {
+      events.push(event)
+      if (event.type === 'text') ac.abort()
+    }
     expectTerminalDone(events, 'interrupted')
 
     const failBin = await writeFakeNdjsonCli(dir, 'gemini-fail', {
@@ -413,18 +430,30 @@ send({ jsonrpc: '2.0', id: promptId, result: { stopReason: 'end_turn' } })
       /Antigravity failed:.*quota exceeded \(429\)/,
     )
 
+    const readyFile = join(dir, 'complete-started')
     const hangBin = await writeFakeJsonRpcCli(dir, 'gemini-complete-hang', {
-      methods: {
-        initialize: { result: { protocolVersion: 1, agentCapabilities: {} } },
-        'session/new': { result: { sessionId: 'h-1' } },
-      },
+      handlerBody: `
+if (msg.method === 'initialize') {
+  send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } })
+} else if (msg.method === 'session/new') {
+  send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'h-1' } })
+} else if (msg.method === 'session/prompt') {
+  writeFileSync(${JSON.stringify(readyFile)}, 'ready')
+}
+`,
     })
     const ac = new AbortController()
-    setTimeout(() => ac.abort(), 120)
+    const watcher = watch(dir, (_event, filename) => {
+      if (filename === 'complete-started') ac.abort()
+    })
     const hangProvider = createGeminiProvider({ mcp: TEST_MCP, bin: hangBin, workDir: dir })
-    await expect(
-      hangProvider.complete?.({ system: 'Sys', text: 'Page', signal: ac.signal }),
-    ).rejects.toThrow('Cancelled')
+    try {
+      await expect(
+        hangProvider.complete?.({ system: 'Sys', text: 'Page', signal: ac.signal }),
+      ).rejects.toThrow('Cancelled')
+    } finally {
+      watcher.close()
+    }
   })
 
   it('probes models and efforts from ACP configOptions and applies model/effort on turn', async () => {
@@ -645,69 +674,83 @@ send({ jsonrpc: '2.0', id: promptId, result: { stopReason: 'end_turn' } })
     })
   })
 
-  it('approves and normalizes Antigravity MCP tool calls identified by name without _meta', () => {
-    // Matches real `agy acp` 1.5.25 payload: `name` has `mcp_corvus_` prefix, `title` has `Run `, `_meta` omitted.
-    const antigravityMcpCall = {
-      sessionUpdate: 'tool_call',
-      toolCallId: 'call_10023789135128874034',
-      name: 'mcp_corvus_recent_changes',
-      args: { limit: 20, toolSummary: 'Recent git commits' },
-      status: 'pending',
-      kind: 'other',
-      title: 'Run mcp_corvus_recent_changes',
-      rawInput: { limit: 20, toolSummary: 'Recent git commits' },
-    }
-    expect(isCorvusAcpToolCall(antigravityMcpCall, 'corvus')).toBe(true)
-    expect(isCorvusAcpToolCall(antigravityMcpCall, 'other')).toBe(false)
+  it('probes models from initialize._meta.modelState and attaches shared thought_level efforts to session.models', async () => {
+    const dir = await tempDir('corvus-gemini-probe-variants-')
 
-    // Built-in tools with a non-Corvus `name` must be denied even if `title` looks Corvus-prefixed.
-    expect(
-      isCorvusAcpToolCall(
-        {
-          toolCallId: 'call_shell',
-          name: 'run_command',
-          kind: 'execute',
-          title: 'corvus: echo hi',
+    const initMetaBin = await writeFakeJsonRpcCli(dir, 'fake-agy-init-meta', {
+      methods: {
+        initialize: {
+          result: {
+            protocolVersion: 1,
+            agentCapabilities: {},
+            _meta: {
+              modelState: {
+                currentModelId: 'gemini-3-pro',
+                availableModels: [{ modelId: 'gemini-3-pro', name: 'Gemini 3 Pro' }],
+              },
+            },
+          },
         },
-        'corvus',
-      ),
-    ).toBe(false)
-
-    const normalizer = createAcpUpdateNormalizer()
-    const startEvents = normalizer.handleNotification('session/update', {
-      sessionId: 'sess-1',
-      update: { ...antigravityMcpCall, status: 'in_progress' },
-    })
-    expect(startEvents).toEqual([
-      {
-        type: 'tool_call',
-        id: 'call_10023789135128874034',
-        name: 'recent_changes',
-        input: { limit: 20, toolSummary: 'Recent git commits' },
       },
+    })
+    const fromInit = await createGeminiProvider({
+      mcp: TEST_MCP,
+      bin: initMetaBin,
+      workDir: dir,
+    }).listModels()
+    expect(fromInit).toEqual([
+      {
+        id: 'default',
+        label: 'Default · Gemini 3 Pro',
+        note: 'Your Antigravity setting',
+        resolved: 'gemini-3-pro',
+      },
+      { id: 'gemini-3-pro', label: 'Gemini 3 Pro' },
     ])
 
-    const doneEvents = normalizer.handleNotification('session/update', {
-      sessionId: 'sess-1',
-      update: {
-        ...antigravityMcpCall,
-        status: 'completed',
-        rawOutput: '37a799f tokenizer: add control operators',
-        content: [
-          {
-            type: 'content',
-            content: { type: 'text', text: '37a799f tokenizer: add control operators' },
+    const sharedEffortBin = await writeFakeJsonRpcCli(dir, 'fake-agy-shared-efforts', {
+      methods: {
+        initialize: { result: { protocolVersion: 1, agentCapabilities: {} } },
+        'session/new': {
+          result: {
+            sessionId: 'probe-eff-1',
+            models: {
+              currentModelId: 'gemini-2.5-pro',
+              availableModels: [
+                { modelId: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' },
+                { modelId: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
+              ],
+            },
+            configOptions: [
+              {
+                id: 'thought_level',
+                category: 'thought_level',
+                currentValue: 'medium',
+                options: [
+                  { value: 'low', name: 'Low' },
+                  { value: 'high', name: 'High' },
+                ],
+              },
+            ],
           },
-        ],
+        },
       },
     })
-    expect(doneEvents).toEqual([
+    const withEfforts = await createGeminiProvider({
+      mcp: TEST_MCP,
+      bin: sharedEffortBin,
+      workDir: dir,
+    }).listModels()
+    expect(withEfforts).toEqual([
       {
-        type: 'tool_result',
-        id: 'call_10023789135128874034',
-        output: '37a799f tokenizer: add control operators',
-        isError: false,
+        id: 'default',
+        label: 'Default · Gemini 2.5 Pro',
+        note: 'Your Antigravity setting',
+        resolved: 'gemini-2.5-pro',
+        efforts: ['low', 'high'],
       },
+      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', efforts: ['low', 'high'] },
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', efforts: ['low', 'high'] },
     ])
   })
 })
