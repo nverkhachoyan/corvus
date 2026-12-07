@@ -674,11 +674,11 @@ sharing API DTOs via domain subpaths of `@corvus/shared`
   `TopBar.tsx`, `DialogHost.tsx`, `ConfirmHost.tsx`, `queryClient.ts`,
   `breakpoints.ts`, and global shortcuts (`useShortcuts.ts`,
   `shortcuts.logic.ts`).
-- `api/` — `client.ts` and TanStack Query hooks per resource (`annotations`,
-  `artifacts`, `books`, `explorers`, `files`, `home`, `ingest`, `notebooks`,
-  `podcasts`, `search`, `settings`, `sourceEdits`, `sources`, `status`,
-  `studyLog`, `threads`); SSE parsing and query keys live in
-  `@corvus/client/sse` and `@corvus/client/query-keys`.
+- `api/` — `http.ts` (shared transport primitives) and fetchers + TanStack Query
+  hooks per resource (`annotations`, `artifacts`, `books`, `explorers`, `files`,
+  `home`, `ingest`, `notebooks`, `podcasts`, `search`, `settings`,
+  `sourceEdits`, `sources`, `status`, `studyLog`, `threads`); SSE parsing and
+  query keys live in `@corvus/client/sse` and `@corvus/client/query-keys`.
 - `state/` — Zustand stores (`layout`, `dialogs`, `confirm`, `draft`, `asides`,
   `flags`, `companion`, `studyLog`) plus `route.ts` (typed router adapter).
 - `features/` — domain folders (`chat`, `explorer`, `files`, `home`, `library`,
