@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { writeFakeJsonRpcCli, writeFakeNdjsonCli } from '@corvus/provider-testing/cli'
 import { expectTerminalDone } from '@corvus/provider-testing/contract'
 import { TEST_MCP } from '@corvus/provider-testing/fake'
+import type { ChatEvent } from '@corvus/shared/chat'
 import { collect, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { applyAcpModelAndEffort } from './models.ts'
@@ -417,6 +418,52 @@ if (msg.method === 'initialize') {
       ),
     )
     expectTerminalDone(cancelledEvents, 'interrupted')
+  })
+
+  describe('when aborted before the prompt is sent', () => {
+    async function turnAborting(at: 'prepare' | 'set_model' | 'applyModel') {
+      const dir = await tempDir('corvus-acp-early-abort-')
+      const bin = await writeFakeJsonRpcCli(dir, 'fake-acp', {
+        methods: {
+          initialize: { result: { protocolVersion: 1, agentCapabilities: {} } },
+          'session/new': { result: { sessionId: 'early-abort' } },
+          'session/set_model': 'ignore',
+          'session/prompt': { result: { stopReason: 'end_turn' } },
+        },
+      })
+      const ac = new AbortController()
+      const events: ChatEvent[] = []
+      for await (const event of acpTurn(
+        {
+          label: 'Test',
+          bin,
+          workDir: dir,
+          mcp: TEST_MCP,
+          prepare: async () => {
+            if (at === 'prepare') ac.abort()
+            return {}
+          },
+          applyModel: ({ client, sessionId, sessionResult, model, timeoutMs }) => {
+            if (at === 'applyModel') ac.abort()
+            return at === 'set_model'
+              ? applyAcpModelAndEffort({ client, sessionId, sessionResult, model, timeoutMs })
+              : noopApplyModel()
+          },
+        },
+        { prompt: 'Hi', system: 'Sys', history: [], model: 'next-model', signal: ac.signal },
+      )) {
+        events.push(event)
+        if (at === 'set_model' && event.type === 'session') ac.abort()
+      }
+      return events
+    }
+
+    it.each(['prepare', 'set_model', 'applyModel'] as const)(
+      'ends with a single interrupted done event (%s)',
+      async (at) => {
+        expectTerminalDone(await turnAborting(at), 'interrupted')
+      },
+    )
   })
 
   it('handles workDir failure, prepare failure, synchronous spawn failure with cleanup, and crash with stderr', async () => {
