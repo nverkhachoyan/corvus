@@ -187,10 +187,8 @@ export async function* acpTurn(opts: AcpTurnOptions, input: TurnInput): AsyncIte
   }
 
   let activeSessionId: string | undefined
-  let aborted = false
 
   const onAbort = () => {
-    aborted = true
     if (activeSessionId) {
       client.notify('session/cancel', {
         sessionId: activeSessionId,
@@ -206,7 +204,7 @@ export async function* acpTurn(opts: AcpTurnOptions, input: TurnInput): AsyncIte
 
   const runPromise = (async (): Promise<void> => {
     try {
-      if (aborted) return
+      input.signal?.throwIfAborted()
 
       const initResult = await client.request(
         'initialize',
@@ -218,7 +216,7 @@ export async function* acpTurn(opts: AcpTurnOptions, input: TurnInput): AsyncIte
         },
         ACP_INIT_TIMEOUT_MS,
       )
-      if (aborted) return
+      input.signal?.throwIfAborted()
 
       const mcpServers = buildAcpMcpServers(opts.mcp, input.mcpEnv)
       let sessionResult: unknown
@@ -270,7 +268,7 @@ export async function* acpTurn(opts: AcpTurnOptions, input: TurnInput): AsyncIte
         queue.push({ type: 'session', sessionId: newId })
       }
 
-      if (aborted) return
+      input.signal?.throwIfAborted()
 
       const reportedModel = await opts.applyModel({
         client,
@@ -281,12 +279,11 @@ export async function* acpTurn(opts: AcpTurnOptions, input: TurnInput): AsyncIte
         effort: input.effort,
         timeoutMs: ACP_SESSION_TIMEOUT_MS,
       })
+      input.signal?.throwIfAborted()
 
       if (reportedModel) {
         queue.push({ type: 'model', model: reportedModel })
       }
-
-      if (aborted) return
 
       const promptText = opts.formatPrompt
         ? opts.formatPrompt(input, isResume)
@@ -301,12 +298,9 @@ export async function* acpTurn(opts: AcpTurnOptions, input: TurnInput): AsyncIte
       })
       promptActive = false
 
-      const elapsedMs = Date.now() - startedAt
-      if (aborted || input.signal?.aborted) {
-        queue.push({ type: 'done', status: 'interrupted', durationMs: elapsedMs })
-        return
-      }
+      input.signal?.throwIfAborted()
 
+      const elapsedMs = Date.now() - startedAt
       const stopReason =
         isRecord(promptResult) && typeof promptResult.stopReason === 'string'
           ? promptResult.stopReason
@@ -321,7 +315,7 @@ export async function* acpTurn(opts: AcpTurnOptions, input: TurnInput): AsyncIte
     } catch (err) {
       promptActive = false
       const elapsedMs = Date.now() - startedAt
-      if (aborted || input.signal?.aborted) {
+      if (input.signal?.aborted) {
         queue.push({ type: 'done', status: 'interrupted', durationMs: elapsedMs })
         return
       }
