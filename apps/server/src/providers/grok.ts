@@ -2,10 +2,12 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createJsonRpcClient, JsonRpcError } from '@corvus/provider-core/jsonrpc'
+import { parseAcpModelState } from '@corvus/provider-acp/models'
+import { createCorvusAcpServerRequestHandler } from '@corvus/provider-acp/permissions'
+import { acpComplete, acpTurn, extractAcpSessionModel } from '@corvus/provider-acp/session'
+import { createJsonRpcClient } from '@corvus/provider-core/jsonrpc'
 import {
   cachedModelList,
-  createEventQueue,
   execCliVersion,
   formatPromptWithHistory,
   isRecord,
@@ -20,19 +22,8 @@ import type {
   TurnInput,
 } from '@corvus/provider-core/types'
 import type { ChatEvent } from '@corvus/shared/chat'
-import {
-  acpComplete,
-  buildAcpMcpServers,
-  createAcpUpdateNormalizer,
-  createCorvusAcpServerRequestHandler,
-  parseAcpModelState,
-} from './acp.ts'
 
 const PROBE_TIMEOUT_MS = 12_000
-const INIT_TIMEOUT_MS = 30_000
-const SESSION_TIMEOUT_MS = 30_000
-const SESSION_NOT_FOUND_RE =
-  /session[^.\n]*not found|no session|unknown session|invalid session|does not exist/i
 
 /** Built-in Grok CLI tools disabled so the agent can only reach study sources via Corvus MCP. */
 const GROK_DISALLOWED_BUILTIN_TOOLS = [
@@ -186,23 +177,6 @@ export async function probeGrokModels(opts: {
   }
 }
 
-function extractSessionModel(
-  sessionResult: unknown,
-  initResult: unknown,
-  requestedModel: string | undefined,
-): string | undefined {
-  if (isRecord(sessionResult) && isRecord(sessionResult.models)) {
-    const id = sessionResult.models.currentModelId
-    if (typeof id === 'string' && id.length > 0) return id
-  }
-  if (isRecord(initResult) && isRecord(initResult._meta) && isRecord(initResult._meta.modelState)) {
-    const id = initResult._meta.modelState.currentModelId
-    if (typeof id === 'string' && id.length > 0) return id
-  }
-  if (requestedModel && requestedModel !== 'default') return requestedModel
-  return undefined
-}
-
 export function createGrokProvider(opts: GrokProviderOptions): ChatProvider {
   const bin = opts.bin ?? 'grok'
   const spawnImpl = opts.spawnFn ?? spawn
@@ -245,248 +219,61 @@ export function createGrokProvider(opts: GrokProviderOptions): ChatProvider {
       }
     },
 
-    async *turn(input: TurnInput): AsyncIterable<ChatEvent> {
-      const startedAt = Date.now()
-      if (input.signal?.aborted) {
-        yield { type: 'done', status: 'interrupted', durationMs: 0 }
-        return
-      }
-
-      try {
-        await mkdir(opts.workDir, { recursive: true })
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err)
-        yield {
-          type: 'done',
-          status: 'failed',
-          error: `Failed to create workDir '${opts.workDir}': ${message}`,
-          durationMs: Date.now() - startedAt,
-        }
-        return
-      }
-
-      if (input.signal?.aborted) {
-        yield { type: 'done', status: 'interrupted', durationMs: Date.now() - startedAt }
-        return
-      }
-
-      const profilePath = join(opts.workDir, `.corvus-grok-profile-${randomUUID()}.md`)
-      try {
-        await writeFile(profilePath, buildGrokAgentProfile(input.system), 'utf8')
-      } catch (err) {
-        await rm(profilePath, { force: true }).catch(() => {})
-        const message = err instanceof Error ? err.message : String(err)
-        yield {
-          type: 'done',
-          status: 'failed',
-          error: `Failed to write Grok agent profile in '${opts.workDir}': ${message}`,
-          durationMs: Date.now() - startedAt,
-        }
-        return
-      }
-
-      const args = buildGrokSpawnArgs({
-        model: input.model,
-        effort: input.effort,
-        profilePath,
-      })
-
-      const queue = createEventQueue<ChatEvent>()
-      const normalizer = createAcpUpdateNormalizer()
-      let promptActive = false
-
-      let client: ReturnType<typeof createJsonRpcClient>
-      try {
-        client = createJsonRpcClient({
+    turn(input: TurnInput): AsyncIterable<ChatEvent> {
+      return acpTurn(
+        {
+          label: 'Grok CLI',
           bin,
-          args,
-          cwd: opts.workDir,
+          workDir: opts.workDir,
+          mcp: opts.mcp,
           spawnFn: spawnImpl,
-          onServerRequest: createCorvusAcpServerRequestHandler('corvus'),
-          onNotification: (method, params) => {
-            if (!promptActive) return
-            const events = normalizer.handleNotification(method, params)
-            for (const event of events) {
-              queue.push(event)
+          initMeta: { clientType: 'extension' },
+          cancelMeta: { cancelTrigger: 'ctrl_c' },
+          resumeMethod: 'auto',
+          prepare: async () => {
+            const profilePath = join(opts.workDir, `.corvus-grok-profile-${randomUUID()}.md`)
+            try {
+              await writeFile(profilePath, buildGrokAgentProfile(input.system), 'utf8')
+            } catch (err) {
+              await rm(profilePath, { force: true }).catch(() => {})
+              const message = err instanceof Error ? err.message : String(err)
+              throw new Error(`Failed to write Grok agent profile in '${opts.workDir}': ${message}`)
+            }
+            return {
+              args: buildGrokSpawnArgs({
+                model: input.model,
+                effort: input.effort,
+                profilePath,
+              }),
+              cleanup: () => rm(profilePath, { force: true }).catch(() => {}),
             }
           },
-        })
-      } catch (err) {
-        await rm(profilePath, { force: true }).catch(() => {})
-        const message = err instanceof Error ? err.message : String(err)
-        yield {
-          type: 'done',
-          status: 'failed',
-          error: `Failed to start '${bin}': ${message}`,
-          durationMs: Date.now() - startedAt,
-        }
-        return
-      }
-
-      let activeSessionId: string | undefined
-      let aborted = false
-
-      const onAbort = () => {
-        aborted = true
-        if (activeSessionId) {
-          client.notify('session/cancel', {
-            sessionId: activeSessionId,
-            _meta: { cancelTrigger: 'ctrl_c' },
-          })
-        }
-        void client.close()
-      }
-      input.signal?.addEventListener('abort', onAbort, { once: true })
-      if (input.signal?.aborted) {
-        onAbort()
-      }
-
-      const runPromise = (async (): Promise<void> => {
-        try {
-          if (aborted) return
-
-          const initResult = await client.request(
-            'initialize',
-            {
-              protocolVersion: 1,
-              clientCapabilities: {},
-              clientInfo: { name: 'corvus', version: '0.1.0' },
-              _meta: { clientType: 'extension' },
-            },
-            INIT_TIMEOUT_MS,
-          )
-          if (aborted) return
-
-          const mcpServers = buildAcpMcpServers(opts.mcp, input.mcpEnv)
-          let sessionResult: unknown
-          const isResume = input.resume !== undefined
-
-          if (isResume && input.resume) {
-            const caps =
-              isRecord(initResult) && isRecord(initResult.agentCapabilities)
-                ? initResult.agentCapabilities
-                : undefined
-            const sessionCaps =
-              caps && isRecord(caps.sessionCapabilities) ? caps.sessionCapabilities : undefined
-            const method =
-              sessionCaps && 'resume' in sessionCaps ? 'session/resume' : 'session/load'
-            try {
-              sessionResult = await client.request(
-                method,
-                {
-                  sessionId: input.resume,
-                  cwd: opts.workDir,
-                  mcpServers,
-                },
-                SESSION_TIMEOUT_MS,
-              )
-              activeSessionId = input.resume
-            } catch (err) {
-              const raw = err instanceof Error ? err.message : String(err)
-              if (
-                SESSION_NOT_FOUND_RE.test(raw) ||
-                (err instanceof JsonRpcError && err.code === -32602)
-              ) {
-                throw new Error(`Session '${input.resume}' not found: ${raw}`)
+          applyModel: async ({
+            client,
+            sessionId,
+            initResult,
+            sessionResult,
+            model,
+            timeoutMs,
+          }) => {
+            let reportedModel = extractAcpSessionModel(sessionResult, initResult, model)
+            if (model && model !== 'default' && reportedModel !== model) {
+              try {
+                await client.request('session/set_model', { sessionId, modelId: model }, timeoutMs)
+                reportedModel = model
+              } catch {
+                // CLI --model flag already requested it; keep going if set_model isn't supported.
               }
-              throw err
             }
-          } else {
-            sessionResult = await client.request(
-              'session/new',
-              {
-                cwd: opts.workDir,
-                mcpServers,
-              },
-              SESSION_TIMEOUT_MS,
-            )
-            const newId =
-              isRecord(sessionResult) && typeof sessionResult.sessionId === 'string'
-                ? sessionResult.sessionId
-                : undefined
-            if (!newId) {
-              throw new Error('Grok CLI ACP session/new returned no sessionId')
-            }
-            activeSessionId = newId
-            queue.push({ type: 'session', sessionId: newId })
-          }
-
-          if (aborted) return
-
-          let reportedModel = extractSessionModel(sessionResult, initResult, input.model)
-          if (input.model && input.model !== 'default' && reportedModel !== input.model) {
-            try {
-              await client.request(
-                'session/set_model',
-                { sessionId: activeSessionId, modelId: input.model },
-                SESSION_TIMEOUT_MS,
-              )
-              reportedModel = input.model
-            } catch {
-              // CLI --model flag already requested it; keep going if set_model isn't supported.
-            }
-          }
-
-          if (reportedModel) {
-            queue.push({ type: 'model', model: reportedModel })
-          }
-
-          if (aborted) return
-
-          const promptText = isResume
-            ? input.prompt
-            : formatPromptWithHistory(input.prompt, input.history)
-
-          promptActive = true
-          const promptResult = await client.request('session/prompt', {
-            sessionId: activeSessionId,
-            prompt: [{ type: 'text', text: promptText }],
-          })
-          promptActive = false
-
-          const elapsedMs = Date.now() - startedAt
-          if (aborted || input.signal?.aborted) {
-            queue.push({ type: 'done', status: 'interrupted', durationMs: elapsedMs })
-            return
-          }
-
-          const stopReason =
-            isRecord(promptResult) && typeof promptResult.stopReason === 'string'
-              ? promptResult.stopReason
-              : 'end_turn'
-
-          if (stopReason === 'cancelled') {
-            queue.push({ type: 'done', status: 'interrupted', durationMs: elapsedMs })
-            return
-          }
-
-          queue.push({ type: 'done', status: 'completed', durationMs: elapsedMs })
-        } catch (err) {
-          promptActive = false
-          const elapsedMs = Date.now() - startedAt
-          if (aborted || input.signal?.aborted) {
-            queue.push({ type: 'done', status: 'interrupted', durationMs: elapsedMs })
-            return
-          }
-          const message = err instanceof Error ? err.message : String(err)
-          const stderrTail = client.stderrTail()
-          const error = stderrTail ? `${message}\nstderr:\n${stderrTail}` : message
-          queue.push({ type: 'done', status: 'failed', error, durationMs: elapsedMs })
-        } finally {
-          queue.finish()
-        }
-      })()
-
-      try {
-        for await (const event of queue) {
-          yield event
-        }
-        await runPromise
-      } finally {
-        input.signal?.removeEventListener('abort', onAbort)
-        await client.close()
-        await rm(profilePath, { force: true }).catch(() => {})
-      }
+            return reportedModel
+          },
+          formatPrompt: (turnInput, isResume) =>
+            isResume
+              ? turnInput.prompt
+              : formatPromptWithHistory(turnInput.prompt, turnInput.history),
+        },
+        input,
+      )
     },
   }
 }

@@ -1,11 +1,12 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { createAcpUpdateNormalizer } from '@corvus/provider-acp/normalizer'
+import { isCorvusAcpToolCall } from '@corvus/provider-acp/permissions'
 import { writeFakeJsonRpcCli, writeFakeNdjsonCli } from '@corvus/provider-testing/cli'
 import { describeProviderContract, expectTerminalDone } from '@corvus/provider-testing/contract'
 import { TEST_MCP } from '@corvus/provider-testing/fake'
 import { collect, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { createAcpUpdateNormalizer, isCorvusAcpToolCall } from './acp.ts'
 import { createGeminiProvider, GEMINI_MODELS } from './gemini.ts'
 
 describeProviderContract({

@@ -343,7 +343,11 @@ streams normalized `ChatEvent` objects (`@corvus/shared/chat`: `text`,
 `thinking`, `tool_call`, `tool_result`, `done`, `error`). The provider contract,
 `pickProvider`, shared subprocess/stdio utilities, and generic stdio JSON-RPC
 2.0 transport live in `packages/provider-core` (`@corvus/provider-core`, subpath
-exports with no root barrel).
+exports with no root barrel). Shared Agent Client Protocol (ACP) permission
+gating, `session/update` normalization, model/effort parsing, and session
+lifecycles (`acpTurn`, `acpComplete`) live in `packages/provider-acp`
+(`@corvus/provider-acp`, subpath exports `./permissions`, `./normalizer`,
+`./models`, `./session`).
 
 - **Harness providers:** spawn installed agent CLIs headless (Claude Code,
   Codex, Antigravity, Grok) in a scratch directory with built-in edit/shell tools

@@ -1,9 +1,16 @@
 import { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
-import { createJsonRpcClient, JsonRpcError } from '@corvus/provider-core/jsonrpc'
+import {
+  applyAcpModelAndEffort,
+  parseAcpConfigOptions,
+  parseAcpModelState,
+  parseAcpModelsFromConfigOptions,
+} from '@corvus/provider-acp/models'
+import { createCorvusAcpServerRequestHandler } from '@corvus/provider-acp/permissions'
+import { acpComplete, acpTurn } from '@corvus/provider-acp/session'
+import { createJsonRpcClient } from '@corvus/provider-core/jsonrpc'
 import {
   cachedModelList,
-  createEventQueue,
   execCliVersion,
   formatPromptWithSystemAndHistory,
   isRecord,
@@ -18,22 +25,8 @@ import type {
   TurnInput,
 } from '@corvus/provider-core/types'
 import type { ChatEvent } from '@corvus/shared/chat'
-import {
-  acpComplete,
-  applyAcpModelAndEffort,
-  buildAcpMcpServers,
-  createAcpUpdateNormalizer,
-  createCorvusAcpServerRequestHandler,
-  parseAcpConfigOptions,
-  parseAcpModelState,
-  parseAcpModelsFromConfigOptions,
-} from './acp.ts'
 
 const PROBE_TIMEOUT_MS = 12_000
-const INIT_TIMEOUT_MS = 30_000
-const SESSION_TIMEOUT_MS = 30_000
-const SESSION_NOT_FOUND_RE =
-  /session[^.\n]*not found|no session|unknown session|invalid session|does not exist/i
 
 export type GeminiProviderOptions = {
   mcp: McpLaunch
@@ -166,210 +159,38 @@ export function createGeminiProvider(opts: GeminiProviderOptions): ChatProvider 
       )
     },
 
-    async *turn(input: TurnInput): AsyncIterable<ChatEvent> {
-      const startedAt = Date.now()
-      if (input.signal?.aborted) {
-        yield { type: 'done', status: 'interrupted', durationMs: 0 }
-        return
-      }
-
-      try {
-        await mkdir(opts.workDir, { recursive: true })
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err)
-        yield {
-          type: 'done',
-          status: 'failed',
-          error: `Failed to create workDir '${opts.workDir}': ${message}`,
-          durationMs: Date.now() - startedAt,
-        }
-        return
-      }
-
-      if (input.signal?.aborted) {
-        yield { type: 'done', status: 'interrupted', durationMs: Date.now() - startedAt }
-        return
-      }
-
-      const args = buildAntigravitySpawnArgs()
-      const queue = createEventQueue<ChatEvent>()
-      const normalizer = createAcpUpdateNormalizer()
-      let promptActive = false
-
-      let client: ReturnType<typeof createJsonRpcClient>
-      try {
-        client = createJsonRpcClient({
+    turn(input: TurnInput): AsyncIterable<ChatEvent> {
+      return acpTurn(
+        {
+          label: 'Antigravity',
           bin,
-          args,
-          cwd: opts.workDir,
+          args: buildAntigravitySpawnArgs(),
+          workDir: opts.workDir,
+          mcp: opts.mcp,
           spawnFn: spawnImpl,
-          onServerRequest: createCorvusAcpServerRequestHandler('corvus'),
-          onNotification: (method, params) => {
-            if (!promptActive) return
-            const events = normalizer.handleNotification(method, params)
-            for (const event of events) {
-              queue.push(event)
-            }
-          },
-        })
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err)
-        yield {
-          type: 'done',
-          status: 'failed',
-          error: `Failed to start '${bin}': ${message}`,
-          durationMs: Date.now() - startedAt,
-        }
-        return
-      }
-
-      let activeSessionId: string | undefined
-      let aborted = false
-
-      const onAbort = () => {
-        aborted = true
-        if (activeSessionId) {
-          client.notify('session/cancel', { sessionId: activeSessionId })
-        }
-        void client.close()
-      }
-      input.signal?.addEventListener('abort', onAbort, { once: true })
-      if (input.signal?.aborted) {
-        onAbort()
-      }
-
-      const runPromise = (async (): Promise<void> => {
-        try {
-          if (aborted) return
-
-          await client.request(
-            'initialize',
-            {
-              protocolVersion: 1,
-              clientCapabilities: {},
-              clientInfo: { name: 'corvus', version: '0.1.0' },
-            },
-            INIT_TIMEOUT_MS,
-          )
-          if (aborted) return
-
-          const mcpServers = buildAcpMcpServers(opts.mcp, input.mcpEnv)
-          let sessionResult: unknown
-          const isResume = input.resume !== undefined
-
-          if (isResume && input.resume) {
-            try {
-              sessionResult = await client.request(
-                'session/load',
-                {
-                  sessionId: input.resume,
-                  cwd: opts.workDir,
-                  mcpServers,
-                },
-                SESSION_TIMEOUT_MS,
-              )
-              activeSessionId = input.resume
-            } catch (err) {
-              const raw = err instanceof Error ? err.message : String(err)
-              if (
-                SESSION_NOT_FOUND_RE.test(raw) ||
-                (err instanceof JsonRpcError && err.code === -32602)
-              ) {
-                throw new Error(`Session '${input.resume}' not found: ${raw}`)
-              }
-              throw err
-            }
-          } else {
-            sessionResult = await client.request(
-              'session/new',
-              {
-                cwd: opts.workDir,
-                mcpServers,
-              },
-              SESSION_TIMEOUT_MS,
-            )
-            const newId =
-              isRecord(sessionResult) && typeof sessionResult.sessionId === 'string'
-                ? sessionResult.sessionId
-                : undefined
-            if (!newId) {
-              throw new Error('Antigravity ACP session/new returned no sessionId')
-            }
-            activeSessionId = newId
-            queue.push({ type: 'session', sessionId: newId })
-          }
-
-          if (aborted) return
-
-          const reportedModel = await applyAcpModelAndEffort({
-            client,
-            sessionId: activeSessionId,
-            sessionResult,
-            model: input.model,
-            effort: input.effort,
-            currentModel: extractGeminiSessionModel(sessionResult, input.model),
-            timeoutMs: SESSION_TIMEOUT_MS,
-          })
-
-          if (reportedModel) {
-            queue.push({ type: 'model', model: reportedModel })
-          }
-
-          if (aborted) return
-
-          const promptText = isResume
-            ? input.prompt
-            : formatPromptWithSystemAndHistory(input.system, input.prompt, input.history, true)
-
-          promptActive = true
-          const promptResult = await client.request('session/prompt', {
-            sessionId: activeSessionId,
-            prompt: [{ type: 'text', text: promptText }],
-          })
-          promptActive = false
-
-          const elapsedMs = Date.now() - startedAt
-          if (aborted || input.signal?.aborted) {
-            queue.push({ type: 'done', status: 'interrupted', durationMs: elapsedMs })
-            return
-          }
-
-          const stopReason =
-            isRecord(promptResult) && typeof promptResult.stopReason === 'string'
-              ? promptResult.stopReason
-              : 'end_turn'
-
-          if (stopReason === 'cancelled') {
-            queue.push({ type: 'done', status: 'interrupted', durationMs: elapsedMs })
-            return
-          }
-
-          queue.push({ type: 'done', status: 'completed', durationMs: elapsedMs })
-        } catch (err) {
-          promptActive = false
-          const elapsedMs = Date.now() - startedAt
-          if (aborted || input.signal?.aborted) {
-            queue.push({ type: 'done', status: 'interrupted', durationMs: elapsedMs })
-            return
-          }
-          const message = err instanceof Error ? err.message : String(err)
-          const stderrTail = client.stderrTail()
-          const error = stderrTail ? `${message}\nstderr:\n${stderrTail}` : message
-          queue.push({ type: 'done', status: 'failed', error, durationMs: elapsedMs })
-        } finally {
-          queue.finish()
-        }
-      })()
-
-      try {
-        for await (const event of queue) {
-          yield event
-        }
-        await runPromise
-      } finally {
-        input.signal?.removeEventListener('abort', onAbort)
-        await client.close()
-      }
+          resumeMethod: 'load',
+          applyModel: ({ client, sessionId, sessionResult, model, effort, timeoutMs }) =>
+            applyAcpModelAndEffort({
+              client,
+              sessionId,
+              sessionResult,
+              model,
+              effort,
+              currentModel: extractGeminiSessionModel(sessionResult, model),
+              timeoutMs,
+            }),
+          formatPrompt: (turnInput, isResume) =>
+            isResume
+              ? turnInput.prompt
+              : formatPromptWithSystemAndHistory(
+                  turnInput.system,
+                  turnInput.prompt,
+                  turnInput.history,
+                  true,
+                ),
+        },
+        input,
+      )
     },
   }
 }
