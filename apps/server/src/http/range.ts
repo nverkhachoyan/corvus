@@ -1,13 +1,7 @@
-/** HTTP byte-range parsing and file slice serving for PDFs and podcast audio. */
 import { open, stat } from 'node:fs/promises'
 import type { Context } from 'hono'
 
-/**
- * Parse a single HTTP `Range: bytes=...` header against a file of `size` bytes.
- * Returns `{ start, end }` (inclusive) for a valid satisfiable range, `'unsatisfiable'` for a
- * malformed or out-of-bounds single byte range (HTTP 416), or `null` when the header should be
- * ignored (non-byte unit or multi-range).
- */
+// Returns inclusive { start, end }, 'unsatisfiable' for 416, or null to ignore non-byte/multi-range headers.
 export function parseByteRange(
   header: string,
   size: number,

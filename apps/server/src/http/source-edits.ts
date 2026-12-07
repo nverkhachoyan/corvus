@@ -27,7 +27,6 @@ function toDto(edit: SourceEdit): SourceEditDto {
   }
 }
 
-/** Turning the agent's edits on or off, and the edits it made: listed, diffed and undone. */
 export function sourceEditRoutes(deps: {
   db: DatabaseSync
   buildSourceDto: (record: SourceRecord) => Promise<SourceDto>
