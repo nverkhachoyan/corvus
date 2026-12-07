@@ -93,7 +93,10 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright(),
+            // Without this, Firefox refuses WebGL all session if its startup GL probe is slow.
+            provider: playwright({
+              launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true } },
+            }),
             instances: [{ browser: 'firefox' }],
           },
         },
