@@ -262,9 +262,7 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
         return
       }
 
-      let aborted = false
       const onAbort = () => {
-        aborted = true
         if (activeThreadId && activeTurnId) {
           client.notify('turn/interrupt', { threadId: activeThreadId, turnId: activeTurnId })
         }
@@ -277,7 +275,7 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
 
       const runPromise = (async (): Promise<void> => {
         try {
-          if (aborted) return
+          input.signal?.throwIfAborted()
 
           await client.request(
             'initialize',
@@ -288,7 +286,7 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
             INIT_TIMEOUT_MS,
           )
           client.notify('initialized', {})
-          if (aborted) return
+          input.signal?.throwIfAborted()
 
           const requestedModel = input.model && input.model !== 'default' ? input.model : undefined
           const isResume = input.resume !== undefined
@@ -353,7 +351,7 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
               emitModel(threadResult.thread.model)
             }
           }
-          if (aborted) return
+          input.signal?.throwIfAborted()
 
           const promptText = isResume
             ? input.prompt
@@ -404,12 +402,9 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
             exitMonitor.then((res) => res ?? turnDonePromise),
           ])
 
-          const elapsedMs = Date.now() - startedAt
-          if (aborted || input.signal?.aborted) {
-            queue.push({ type: 'done', status: 'interrupted', durationMs: elapsedMs })
-            return
-          }
+          input.signal?.throwIfAborted()
 
+          const elapsedMs = Date.now() - startedAt
           if (outcome.status === 'completed') {
             queue.push({ type: 'done', status: 'completed', durationMs: elapsedMs })
             return
@@ -426,7 +421,7 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
           queue.push({ type: 'done', status: 'failed', error, durationMs: elapsedMs })
         } catch (err) {
           const elapsedMs = Date.now() - startedAt
-          if (aborted || input.signal?.aborted) {
+          if (input.signal?.aborted) {
             queue.push({ type: 'done', status: 'interrupted', durationMs: elapsedMs })
             return
           }
