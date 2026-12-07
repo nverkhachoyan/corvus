@@ -46,8 +46,8 @@ pnpm build      # Build the web UI served by `corvus serve` on :4321
 `pnpm dev` starts two processes from the repo root:
 
 - The API (`corvus serve --no-web` on `127.0.0.1:4321`), which restarts on
-  changes under `apps/server/src` or `packages/shared/src` (a restart interrupts
-  any in-flight chat turn).
+  changes under `apps/server/src` or `packages/` (a restart interrupts any
+  in-flight chat turn).
 - The Vite dev server on `127.0.0.1:5173`, which hot-reloads the UI and proxies
   `/api` to the API.
 
