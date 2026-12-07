@@ -3,6 +3,9 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit"
+  },
   "exports": {
     "./server": "./src/server.ts",
     "./web": "./src/web.ts"

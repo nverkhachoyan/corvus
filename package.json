@@ -9,11 +9,11 @@
   },
   "scripts": {
     "check": "biome check . && pnpm run typecheck && pnpm run test",
-    "typecheck": "tsc -p packages/shared --noEmit && tsc -p packages/testing --noEmit && tsc -p apps/server --noEmit && tsc -p apps/web --noEmit",
+    "typecheck": "pnpm -r typecheck",
     "format": "biome check --write .",
     "build": "pnpm --filter @corvus/web build",
     "dev": "pnpm run \"/^dev:(server|web)$/\"",
-    "dev:server": "node --watch-path=apps/server/src --watch-path=packages/shared/src --watch-preserve-output apps/server/src/cli.ts serve --no-web",
+    "dev:server": "node --watch-path=apps/server/src --watch-path=packages --watch-preserve-output apps/server/src/cli.ts serve --no-web",
     "dev:web": "pnpm --filter @corvus/web dev",
     "test": "pnpm -r test",
     "corvus": "node apps/server/src/cli.ts"
