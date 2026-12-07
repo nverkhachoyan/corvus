@@ -111,8 +111,7 @@ function toScheduleDto(
   }
 }
 
-/** Computes next-due previews for all four FSRS ratings at `now`. */
-export function previewCardRatings(card: Card, now: Date = new Date()): FlashcardRatingPreviewsDto {
+function previewCardRatings(card: Card, now: Date = new Date()): FlashcardRatingPreviewsDto {
   const outcomes = scheduler.repeat(card, now)
   const nowMs = now.getTime()
   const entry = (grade: Grade) => {
@@ -137,7 +136,6 @@ function loadCardRow(db: DatabaseSync, artifactId: string, cardIndex: number): C
   return row ? rowToSchedule(row).card : null
 }
 
-/** Loads one card's current FSRS schedule (or an implicit New card when never reviewed). */
 export function getCardSchedule(
   db: DatabaseSync,
   artifactId: string,
@@ -148,10 +146,6 @@ export function getCardSchedule(
   return toScheduleDto(artifactId, cardIndex, card, now.getTime())
 }
 
-/**
- * Applies an FSRS rating to a single flashcard and persists its updated scheduling state.
- * Throws if the artifact does not exist, is not a flashcard deck, or `cardIndex` is out of range.
- */
 export function reviewFlashcard(
   db: DatabaseSync,
   artifactId: string,
@@ -215,7 +209,6 @@ export type DeckDueSummary = {
   nextDueAt: string | null
 }
 
-/** Computes `dueCount` and earliest future `nextDueAt` for one flashcard deck. */
 export function getDeckDueSummary(
   db: DatabaseSync,
   artifactId: string,
@@ -251,7 +244,6 @@ export function getDeckDueSummary(
   }
 }
 
-/** Computes `dueCount` and `nextDueAt` for every flashcard deck in a notebook. */
 export function getNotebookDeckDueSummaries(
   db: DatabaseSync,
   notebookId: string,
@@ -318,11 +310,7 @@ function stateBucket(state: FsrsCardState): number {
   return 2
 }
 
-/**
- * Builds the daily due queue for a notebook (or a single flashcard deck when `artifactId` is given).
- * Due learning/relearning cards come first, then overdue/due review cards (oldest due first),
- * then new cards (newest deck first, card order within each deck).
- */
+// Orders due learning/relearning first, then due reviews (oldest due), then new cards (newest deck).
 export function getNotebookDueQueue(
   db: DatabaseSync,
   notebookId: string,
@@ -468,11 +456,7 @@ function tokenSimilarity(a: Set<string>, b: Set<string>): number {
 
 const FUZZY_FRONT_THRESHOLD = 0.6
 
-/**
- * Maps regenerated card indices (`newIndex`) back to prior card indices (`oldIndex`) so FSRS
- * scheduling state survives deck regeneration. Matches exact normalized fronts first, then
- * high-overlap fronts (Dice similarity >= 0.6) greedily 1-to-1.
- */
+// Maps regenerated card indices back to prior ones (exact front first, then Dice >= 0.6) so schedules survive.
 export function matchRegeneratedCards(
   oldCards: readonly Pick<Flashcard, 'front'>[],
   newCards: readonly Pick<Flashcard, 'front'>[],
@@ -491,7 +475,6 @@ export function matchRegeneratedCards(
     else oldByNorm.set(key, [i])
   })
 
-  // Pass 1: exact normalized front match.
   newCards.forEach((card, newIdx) => {
     const candidates = oldByNorm.get(normalizeFront(card.front))
     if (!candidates) return
@@ -502,7 +485,6 @@ export function matchRegeneratedCards(
     }
   })
 
-  // Pass 2: fuzzy token match for remaining unmatched cards.
   const unmatchedNew: { index: number; tokens: Set<string> }[] = []
   newCards.forEach((card, i) => {
     if (!mapping.has(i)) unmatchedNew.push({ index: i, tokens: tokenizeFront(card.front) })
@@ -533,10 +515,7 @@ export function matchRegeneratedCards(
   return mapping
 }
 
-/**
- * Carries over FSRS scheduling rows for a flashcard deck that is being regenerated in place.
- * Intended to run inside the caller's transaction.
- */
+// Must run inside the caller's transaction.
 export function remapDeckSchedule(
   db: DatabaseSync,
   artifactId: string,

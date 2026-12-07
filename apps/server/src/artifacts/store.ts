@@ -13,7 +13,7 @@ import { z } from 'zod'
 import { remapDeckSchedule } from './fsrs.ts'
 import { flashcardsPayloadSchema, quizPayloadSchema, scopeSchema } from './schemas.ts'
 
-export const UNKNOWN_MODEL = 'unknown'
+const UNKNOWN_MODEL = 'unknown'
 
 export type NewArtifact = ArtifactContent & {
   title: string
@@ -65,7 +65,6 @@ function itemCount(content: ArtifactContent): number {
   return content.kind === 'quiz' ? content.payload.questions.length : content.payload.cards.length
 }
 
-/** Stores an artifact and its provenance in one transaction. Returns the new id. */
 export function saveArtifact(db: DatabaseSync, input: NewArtifact): string {
   const id = randomUUID()
   const createdAt = new Date().toISOString()
@@ -108,11 +107,6 @@ export type UpdateArtifact = ArtifactContent & {
   provenance: ProvenanceDto[]
 }
 
-/**
- * Regenerates an existing artifact in place: replaces its payload, title, scope, model, and
- * provenance, increments `revision`, sets `updated_at`, and preserves prior attempts (and
- * remaps FSRS scheduling state for flashcard decks) in one transaction.
- */
 export function updateArtifact(
   db: DatabaseSync,
   id: string,
@@ -199,7 +193,6 @@ function toSummary(row: Record<string, unknown>): {
   }
 }
 
-/** One notebook's artifacts, newest first. */
 export function listArtifacts(db: DatabaseSync, notebookId: string): ArtifactSummaryDto[] {
   return db
     .prepare(`${SUMMARY_SQL} WHERE a.notebook_id = ? ORDER BY a.created_at DESC, a.rowid DESC`)
@@ -245,10 +238,6 @@ function toAttempt(row: Record<string, unknown>): AttemptDto {
   }
 }
 
-/**
- * Scores and stores an attempt, one entry per item. For a quiz each entry is the chosen choice;
- * for a flashcard deck it is 1 for a card you knew, 0 for one to go over again. Null skips it.
- */
 export function addAttempt(
   db: DatabaseSync,
   artifactId: string,
@@ -286,10 +275,7 @@ export function addAttempt(
   return { id: Number(result.lastInsertRowid), answers, score, createdAt, revision }
 }
 
-/**
- * Records the model a thread's turn actually ran on for artifacts it saved or regenerated
- * during that turn, since the MCP server only knows the requested model.
- */
+// Backfills actual turn model because MCP tool calls only see the requested model.
 export function setArtifactModel(
   db: DatabaseSync,
   threadId: string,

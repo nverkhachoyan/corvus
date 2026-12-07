@@ -1,10 +1,3 @@
-/**
- * Books from websites: fetch a page (or the pages its contents link to), clean the HTML down to
- * its text, split it into chapters and turn each into Markdown in the transcription layout
- * `addBookChapters` reads. A single long page with several `<h1>`s (a pandoc book like Beej's
- * guides) is a chapter per `<h1>`; a contents page linking to pages beside it is a chapter per
- * page.
- */
 import { extname } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { Element, ElementContent, Nodes, Parents, Root, RootContent, Text } from 'hast'
@@ -20,22 +13,19 @@ import { slugify } from '../books/split.ts'
 import { assertNewSourceId, deleteSource, getSource, type OwnedDirs } from '../registry.ts'
 import { removeIngestJob, writeTranscriptionFolder } from '../sources/books.ts'
 
-// ---------------------------------------------------------------------------------------------
-// Fetching
-
-export type Fetched = { url: string; contentType: string; body: Uint8Array }
-/** Fetches a URL, following redirects; `url` is where it ended up. Throws on a failed status. */
+type Fetched = { url: string; contentType: string; body: Uint8Array }
 export type Fetcher = (url: string, opts: { maxBytes: number }) => Promise<Fetched>
 
-export const MAX_PAGE_BYTES = 20 * 1024 * 1024
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+const MAX_PAGE_BYTES = 20 * 1024 * 1024
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_IMAGES = 400
-/** Chapter numbers are two digits, from 01. */
+// Chapter numbers are two digits (`01`..`99`).
 const MAX_CHAPTERS = 99
 const FETCH_TIMEOUT_MS = 30_000
 const CONCURRENCY = 4
 
-export const fetchUrl: Fetcher = async (url, { maxBytes }) => {
+// Enforce timeout and byte caps on both header and buffered body.
+const fetchUrl: Fetcher = async (url, { maxBytes }) => {
   const res = await fetch(url, {
     redirect: 'follow',
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -51,7 +41,7 @@ export const fetchUrl: Fetcher = async (url, { maxBytes }) => {
   return { url: res.url || url, contentType: res.headers.get('content-type') ?? '', body }
 }
 
-/** An http(s) URL without its fragment, or why it can't be imported. */
+// Restricts imports to http/https schemes.
 export function checkSiteUrl(
   raw: string,
 ): { ok: true; url: string } | { ok: false; error: string } {
@@ -103,9 +93,6 @@ async function mapLimit<T, R>(
   return out
 }
 
-// ---------------------------------------------------------------------------------------------
-// Walking the tree
-
 function isElement(node: Nodes | undefined): node is Element {
   return node?.type === 'element'
 }
@@ -122,13 +109,11 @@ function prop(node: Element, name: string): string | null {
   return null
 }
 
-/** Removes every element `drop` matches, anywhere under `node`. */
 function removeWhere(node: Parents, drop: (el: Element) => boolean): void {
   node.children = node.children.filter((child) => !(isElement(child) && drop(child)))
   for (const child of node.children) if (isElement(child)) removeWhere(child, drop)
 }
 
-/** Replaces each element `swap` returns a value for, anywhere under `node`. */
 function replaceWhere(node: Parents, swap: (el: Element) => ElementContent[] | null): void {
   const out: ElementContent[] = []
   for (const child of node.children) {
@@ -186,14 +171,13 @@ const BLOCK_TAGS = new Set([
   'table',
   'ul',
 ])
-/** Wrappers opened up when they hold a heading, so chapters and sections can split there. */
+// Unwrapped when they contain a heading so chapter/section splits can see it.
 const CONTAINERS = new Set(['article', 'center', 'div', 'header', 'hgroup', 'main', 'section'])
 
 function hasHeading(node: Element): boolean {
   return node.children.some((c) => isElement(c) && (HEADING.test(c.tagName) || hasHeading(c)))
 }
 
-/** The content's top-level blocks: wrappers holding headings opened up, stray inline runs in `<p>`s. */
 function flattenBlocks(children: readonly RootContent[] | readonly ElementContent[]): Element[] {
   const out: Element[] = []
   let inline: ElementContent[] = []
@@ -224,12 +208,8 @@ function flattenBlocks(children: readonly RootContent[] | readonly ElementConten
   return out
 }
 
-// ---------------------------------------------------------------------------------------------
-// Cleaning a page
-
 const LANGUAGE_SKIP = new Set(['sourcecode', 'numbersource', 'numberlines', 'default', 'highlight'])
 
-/** A code block's language from its classes: `language-c`, `lang-c`, or pandoc's `sourceCode c`. */
 function codeLanguage(nodes: readonly Element[]): string | null {
   for (const node of nodes) {
     for (const c of classes(node)) {
@@ -246,7 +226,6 @@ function codeLanguage(nodes: readonly Element[]): string | null {
   return null
 }
 
-/** TeX in a math span: plain text when it's only a number or letter, else inline code. */
 function mathContent(tex: string): ElementContent[] {
   const bare = tex
     .trim()
@@ -260,10 +239,7 @@ function mathContent(tex: string): ElementContent[] {
 
 type Footnote = { id: string; body: Element[]; plain: string }
 
-/**
- * Pandoc-style endnotes (`[role=doc-endnotes]`, `.footnotes`), taken out of the page, by their
- * absolute URL (`page#fn3`): a split book keeps every note on its last page.
- */
+// Keyed by absolute URL (`page#fn3`) because split books may keep all endnotes on one page.
 function takeFootnotes(content: Element, pageUrl: string): Map<string, Footnote> {
   const notes = new Map<string, Footnote>()
   const isEndnotes = (node: Element) =>
@@ -297,12 +273,9 @@ export type ParsedPage = {
   url: string
   title: string
   author: string
-  /** The page's content, as top-level blocks. */
   blocks: Element[]
   footnotes: Map<string, Footnote>
-  /** Every fragment (`#id`) some link in the page points at, on this page or another. */
   targets: Set<string>
-  /** Links out of the page in document order, absolute, without fragments (for crawling). */
   links: string[]
 }
 
@@ -334,7 +307,6 @@ function withoutHash(url: string): string {
   return u.href
 }
 
-/** Parses a page and cleans it down to its content blocks. */
 export function parsePage(html: string, pageUrl: string): ParsedPage {
   const tree: Root = unified().use(rehypeParse).parse(html)
   const body = select('body', tree) ?? el('body', {}, [])
@@ -346,9 +318,7 @@ export function parsePage(html: string, pageUrl: string): ParsedPage {
     try {
       const u = new URL(href, pageUrl)
       if (u.protocol === 'http:' || u.protocol === 'https:') links.push(withoutHash(u.href))
-    } catch {
-      // Not a URL.
-    }
+    } catch {}
   }
 
   const titleBlock = select('#title-block-header', body)
@@ -365,7 +335,7 @@ export function parsePage(html: string, pageUrl: string): ParsedPage {
   const content =
     select('main', body) ?? select('[role="main"]', body) ?? select('article', body) ?? body
 
-  // Code blocks first, before anything below reads ids or links inside them.
+  // Normalize code blocks first so later passes don't scan links/ids inside them.
   replaceWhere(content, (node) => {
     if (node.tagName !== 'pre') return null
     const code = select('code', node)
@@ -376,7 +346,6 @@ export function parsePage(html: string, pageUrl: string): ParsedPage {
       el('pre', {}, [el('code', lang ? { className: [`language-${lang}`] } : {}, [text(source)])]),
     ]
   })
-  // Pandoc's numbered code blocks sit in a div whose id nothing needs.
   removeWhere(content, (node) => {
     if (titleBlock && node === titleBlock) return true
     if (DROP_TAGS.has(node.tagName)) return true
@@ -421,14 +390,12 @@ function decodeFragment(fragment: string): string {
 const NAV_WORD =
   /^(?:prev(?:ious)?(?: page| chapter)?|next(?: page| chapter)?|(?:table of )?contents|toc|up|home|index|top|back)$/i
 
-/** Text outside links. */
 function textOutsideLinks(node: ElementContent): string {
   if (node.type === 'text') return node.value
   if (!isElement(node) || node.tagName === 'a') return ''
   return node.children.map(textOutsideLinks).join('')
 }
 
-/** A bar of links like `Prev | Contents | Next`: nothing but navigation words and separators. */
 function isNavigation(block: Element): boolean {
   const links = selectAll('a', block)
   if (links.length === 0) return false
@@ -441,7 +408,6 @@ function isNavigation(block: Element): boolean {
   return /^[\s|·•/\\()[\]«»‹›←→<>–—-]*$/.test(block.children.map(textOutsideLinks).join(''))
 }
 
-/** Blocks without navigation bars, and without the rules left at either end or doubled up. */
 function withoutNavigation(blocks: readonly Element[]): Element[] {
   const out: Element[] = []
   for (const block of blocks) {
@@ -453,7 +419,6 @@ function withoutNavigation(blocks: readonly Element[]): Element[] {
   return out
 }
 
-/** The text of a page's content that isn't link text: how much a contents page says itself. */
 function ownText(blocks: readonly Element[]): number {
   let total = 0
   const walk = (node: ElementContent) => {
@@ -464,13 +429,9 @@ function ownText(blocks: readonly Element[]): number {
   return total
 }
 
-// ---------------------------------------------------------------------------------------------
-// Chapters
-
-export type PageChapter = {
+type PageChapter = {
   page: ParsedPage
   title: string
-  /** The `<h1>` that opens it, or null when the chapter is a page without one. */
   heading: Element | null
   blocks: Element[]
 }
@@ -479,8 +440,7 @@ function headingText(node: Element): string {
   return toText(node).replace(/\s+/g, ' ').trim()
 }
 
-/** A page's chapters: one per `<h1>` when it has several, else the whole page. */
-export function pageChapters(page: ParsedPage): PageChapter[] {
+function pageChapters(page: ParsedPage): PageChapter[] {
   const h1s = page.blocks.filter((b) => b.tagName === 'h1')
   if (h1s.length < 2) {
     const heading = h1s[0] ?? null
@@ -505,9 +465,6 @@ export function pageChapters(page: ParsedPage): PageChapter[] {
     chapters.unshift({ page, title: page.title, heading: null, blocks: lead })
   return chapters.filter((c) => c.blocks.length > 0)
 }
-
-// ---------------------------------------------------------------------------------------------
-// Markdown
 
 type Handlers = NonNullable<RehypeRemarkOptions['handlers']>
 
@@ -535,24 +492,16 @@ function blockMarkdown(nodes: readonly ElementContent[]): string {
   return toMarkdown.stringify(mdast).trim()
 }
 
-export type ChapterImage = { url: string; name: string }
-export type ImageFile = { name: string; data: Uint8Array }
+type ChapterImage = { url: string; name: string }
+type ImageFile = { name: string; data: Uint8Array }
 
-/** What a book's links point at, across all its pages. */
-export type LinkContext = {
-  /** Other pages of the book by URL, to their chapter's anchor. */
+type LinkContext = {
   pages: ReadonlyMap<string, string>
-  /** Footnotes by absolute URL (`page#fn3`). */
   footnotes: ReadonlyMap<string, Footnote>
-  /** Fragments some link points at: the ids that get an anchor. */
   targets: ReadonlySet<string>
 }
 
-/** The link context of a book made of these pages and chapters. */
-export function linkContext(
-  pages: readonly ParsedPage[],
-  chapters: readonly PageChapter[],
-): LinkContext {
+function linkContext(pages: readonly ParsedPage[], chapters: readonly PageChapter[]): LinkContext {
   const anchors = new Map<string, string>()
   if (pages.length > 1) {
     for (const chapter of chapters) {
@@ -569,8 +518,7 @@ export function linkContext(
 
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.avif'])
 
-/** The images a chapter shows, by absolute URL, each with the file name it gets in the book. */
-export function chapterImages(chapter: PageChapter): ChapterImage[] {
+function chapterImages(chapter: PageChapter): ChapterImage[] {
   const out: ChapterImage[] = []
   const seen = new Set<string>()
   for (const block of chapter.blocks) {
@@ -592,7 +540,6 @@ export function chapterImages(chapter: PageChapter): ChapterImage[] {
   return out
 }
 
-/** Elements with an id at or under `node`. */
 function idsIn(node: Element): string[] {
   const ids: string[] = []
   const id = prop(node, 'id')
@@ -604,12 +551,7 @@ function idsIn(node: Element): string[] {
 const anchorLine = (id: string) => `<a id="${id}"></a>`
 const ANCHOR_ID = /^[^"\s<>]+$/
 
-/**
- * A chapter as Markdown: its title, a note saying where it came from, then its blocks, each with
- * the anchors links point at above it. `images` maps image URLs to the files saved for them;
- * an image that wasn't saved keeps its URL.
- */
-export function chapterMarkdown(
+function chapterMarkdown(
   chapter: PageChapter,
   input: {
     chapterId: string
@@ -643,9 +585,7 @@ export function chapterMarkdown(
         let url = src
         try {
           url = new URL(src, page.url).href
-        } catch {
-          // Leave it.
-        }
+        } catch {}
         const name = input.images.get(url)
         child.properties.src = name ? `../assets/${input.chapterId}/${name}` : url
         return null
@@ -696,10 +636,7 @@ function footnoteKey(href: string, pageUrl: string): string | null {
   }
 }
 
-/**
- * Drops footnote refs whose note is just the URL of the link right before them (pandoc's print
- * URLs), and the `<sup>` a page wraps a ref in.
- */
+// Drops pandoc print-URL footnotes duplicating the preceding link and unwraps `<sup>` wrappers.
 function dropRedundantNotes(node: Element, notes: ReadonlyMap<string, Footnote>): void {
   const kept: ElementContent[] = []
   for (const child of node.children) {
@@ -709,7 +646,6 @@ function dropRedundantNotes(node: Element, notes: ReadonlyMap<string, Footnote>)
       const href = isElement(before) && before.tagName === 'a' ? prop(before, 'href') : null
       if (note && href && sameUrl(href, note.plain)) continue
     }
-    // A ref the page wrapped in <sup>: the <sup> goes, the ref stays unless it's redundant.
     if (
       isElement(child) &&
       child.tagName === 'sup' &&
@@ -736,7 +672,6 @@ function sameUrl(a: string, b: string): boolean {
   return norm(a) === norm(b)
 }
 
-/** Where a link in the book goes: `#id` within the book where it can, else an absolute URL. */
 function linkTarget(href: string, pageUrl: string, links: LinkContext): string {
   if (href.startsWith('#')) return href
   let u: URL
@@ -761,10 +696,7 @@ function escapeHeading(title: string): string {
     .trim()
 }
 
-// ---------------------------------------------------------------------------------------------
-// Importing a site
-
-export type SiteChapterFile = {
+type SiteChapterFile = {
   number: string
   title: string
   file: string
@@ -777,11 +709,9 @@ export type ImportedSite = {
   title: string
   author: string
   chapters: SiteChapterFile[]
-  /** Pages and images that couldn't be fetched, and other things left out. */
   warnings: string[]
 }
 
-/** The folder a URL's pages are under: `https://x/guide/html/` for `…/html/index.html`. */
 function siteDir(url: string): string {
   const u = new URL(url)
   u.hash = ''
@@ -792,7 +722,6 @@ function siteDir(url: string): string {
 
 const PAGE_EXT = new Set(['', '.html', '.htm', '.xhtml', '.php', '.asp', '.aspx'])
 
-/** Links from a contents page to pages under its folder, in order, once each. */
 export function crawlTargets(page: ParsedPage): string[] {
   const dir = siteDir(page.url)
   const self = withoutHash(page.url)
@@ -810,11 +739,6 @@ export function crawlTargets(page: ParsedPage): string[] {
   return out
 }
 
-/**
- * Fetches a website and turns it into chapter files: a long page with several `<h1>`s is split
- * at them; a page linking to two or more pages under its own folder is a contents page, and each
- * page it links to becomes a chapter (the contents page too, when it says much itself).
- */
 export async function importSite(
   rawUrl: string,
   opts: { fetcher?: Fetcher; now?: Date } = {},
@@ -925,9 +849,6 @@ function extForType(contentType: string): string | null {
   return map[type] ?? null
 }
 
-// ---------------------------------------------------------------------------------------------
-// Adding the book
-
 export type WebsiteBookResult = {
   id: string
   title: string
@@ -935,18 +856,12 @@ export type WebsiteBookResult = {
   warnings: string[]
 }
 
-/**
- * Imports a website as a new book: its chapters are written to a transcription folder under
- * `<data dir>/ingest/`, split and indexed like any book, and the folder is removed. A book that
- * fails part-way is removed again.
- */
 export async function addWebsiteBook(
   db: DatabaseSync,
   input: {
     id: string
     notebookId: string
     url: string
-    /** The book's title; the page's title when left out. */
     title?: string
     dataDir: string
     dirs: OwnedDirs
