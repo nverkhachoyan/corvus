@@ -41,7 +41,7 @@ import {
   listNotebooks,
   renameNotebook,
 } from './notebooks.ts'
-import { defaultMcpLaunch, listProviders } from './providers/index.ts'
+import { defaultMcpLaunch, listProviders } from './providers.ts'
 import type { SourceKind, SourceRecord } from './registry.ts'
 import {
   addSource,

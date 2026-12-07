@@ -1,3 +1,4 @@
+import { watch } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeFakeJsonRpcCli, writeFakeNdjsonCli } from '@corvus/provider-testing/cli'
@@ -5,7 +6,8 @@ import { describeProviderContract, expectTerminalDone } from '@corvus/provider-t
 import { TEST_MCP } from '@corvus/provider-testing/fake'
 import { collect, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { createGrokProvider, GROK_MODELS } from './grok.ts'
+import { GROK_MODELS } from './models.ts'
+import { createGrokProvider } from './provider.ts'
 
 describeProviderContract({
   id: 'grok',
@@ -281,11 +283,110 @@ if (permStage === 3) {
       { type: 'text', text: 'Inodes are in sysprog:fs.c#L1-10.' },
     ])
     expectTerminalDone(events, 'completed')
+    expect((await readdir(workDir)).filter((f) => f.startsWith('.corvus-grok-profile-'))).toEqual(
+      [],
+    )
+  })
+
+  it('resumes via session/resume when advertised, falls back to session/load, and tolerates set_model failure', async () => {
+    const dir = await tempDir('corvus-grok-resume-')
+    const workDir = join(dir, 'scratch')
+    const traceFile = join(dir, 'trace.json')
+
+    const resumeBin = await writeFakeJsonRpcCli(dir, 'fake-grok-resume', {
+      traceFile,
+      setupBody: `
+const profileIdx = argv.indexOf('--agent-profile')
+trace.profileText = profileIdx !== -1 && argv[profileIdx + 1] ? readFileSync(argv[profileIdx + 1], 'utf8') : ''
+`,
+      methods: {
+        initialize: {
+          result: {
+            protocolVersion: 1,
+            agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } },
+            _meta: { modelState: { currentModelId: 'grok-4.7', availableModels: [] } },
+          },
+        },
+        'session/resume': {
+          result: { models: { currentModelId: 'grok-4.7', availableModels: [] } },
+        },
+        'session/set_model': { error: { code: -32601, message: 'Method not found' } },
+        'session/prompt': {
+          notifications: [
+            {
+              method: 'session/update',
+              params: {
+                sessionId: 'grok-r1',
+                update: {
+                  sessionUpdate: 'agent_message_chunk',
+                  content: { type: 'text', text: 'Resumed ok.' },
+                },
+              },
+            },
+          ],
+          result: { stopReason: 'end_turn' },
+        },
+      },
+    })
+
+    const provider = createGrokProvider({ mcp: TEST_MCP, bin: resumeBin, workDir })
+    const resumed = await collect(
+      provider.turn({
+        prompt: 'Continue',
+        system: '   ',
+        history: [{ role: 'user', content: 'Earlier' }],
+        model: 'grok-4.6',
+        resume: 'grok-r1',
+      }),
+    )
+
+    expect(resumed.slice(0, -1)).toEqual([
+      { type: 'model', model: 'grok-4.7' },
+      { type: 'text', text: 'Resumed ok.' },
+    ])
+    expectTerminalDone(resumed, 'completed')
+    expect((await readdir(workDir)).filter((f) => f.startsWith('.corvus-grok-profile-'))).toEqual(
+      [],
+    )
+
+    const trace = JSON.parse(await readFile(traceFile, 'utf8')) as {
+      profileText: string
+      requests: { method: string; params: Record<string, unknown> }[]
+    }
+    expect(trace.requests.map((r) => r.method)).toContain('session/resume')
+    expect(trace.requests.map((r) => r.method)).not.toContain('session/load')
+    expect(trace.requests.find((r) => r.method === 'session/prompt')?.params.prompt).toEqual([
+      { type: 'text', text: 'Continue' },
+    ])
+    expect(trace.profileText).toContain('Use only Corvus MCP tools.')
+
+    const loadTraceFile = join(dir, 'load-trace.json')
+    const loadBin = await writeFakeJsonRpcCli(dir, 'fake-grok-load', {
+      traceFile: loadTraceFile,
+      methods: {
+        initialize: { result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } },
+        'session/load': { result: {} },
+        'session/prompt': { result: { stopReason: 'end_turn' } },
+      },
+    })
+    const loaded = await collect(
+      createGrokProvider({ mcp: TEST_MCP, bin: loadBin, workDir }).turn({
+        prompt: 'Follow up',
+        system: 'Sys',
+        history: [],
+        resume: 'grok-l1',
+      }),
+    )
+    expectTerminalDone(loaded, 'completed')
+    const loadTrace = JSON.parse(await readFile(loadTraceFile, 'utf8')) as {
+      requests: { method: string }[]
+    }
+    expect(loadTrace.requests.map((r) => r.method)).toContain('session/load')
   })
 
   it('handles abort cancellation and non-zero process exit cleanly', async () => {
     const dir = await tempDir('corvus-grok-abort-')
-    const cancelLog = join(dir, 'cancelled.txt')
+    const workDir = join(dir, 'scratch')
 
     const hangingBin = await writeFakeJsonRpcCli(dir, 'grok-hang', {
       handlerBody: `
@@ -293,37 +394,50 @@ if (msg.method === 'initialize') {
   send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } })
 } else if (msg.method === 'session/new') {
   send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'hang-sess' } })
-} else if (msg.method === 'session/cancel') {
-  writeFileSync(${JSON.stringify(cancelLog)}, JSON.stringify(msg.params))
+} else if (msg.method === 'session/prompt') {
+  send({
+    jsonrpc: '2.0',
+    method: 'session/update',
+    params: {
+      sessionId: 'hang-sess',
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'partial' } },
+    },
+  })
 }
 `,
     })
 
     const abortController = new AbortController()
-    const provider = createGrokProvider({ mcp: TEST_MCP, bin: hangingBin, workDir: dir })
-    setTimeout(() => abortController.abort(), 150)
-
-    const abortedEvents = await collect(
-      provider.turn({
-        prompt: 'Hang forever',
-        system: 'System',
-        history: [],
-        signal: abortController.signal,
-      }),
-    )
+    const provider = createGrokProvider({ mcp: TEST_MCP, bin: hangingBin, workDir })
+    const abortedEvents = []
+    for await (const event of provider.turn({
+      prompt: 'Hang forever',
+      system: 'System',
+      history: [],
+      signal: abortController.signal,
+    })) {
+      abortedEvents.push(event)
+      if (event.type === 'text') abortController.abort()
+    }
     expectTerminalDone(abortedEvents, 'interrupted')
+    expect((await readdir(workDir)).filter((f) => f.startsWith('.corvus-grok-profile-'))).toEqual(
+      [],
+    )
 
     const crashBin = await writeFakeNdjsonCli(dir, 'grok-crash', {
       stderr: 'grok panic: auth expired\n',
       exitCode: 2,
     })
-    const crashProvider = createGrokProvider({ mcp: TEST_MCP, bin: crashBin, workDir: dir })
+    const crashProvider = createGrokProvider({ mcp: TEST_MCP, bin: crashBin, workDir })
     const crashEvents = await collect(
       crashProvider.turn({ prompt: 'Crash', system: 'System', history: [] }),
     )
     expect(crashEvents).toHaveLength(1)
     const done = expectTerminalDone(crashEvents, 'failed')
     expect(done.error).toContain('auth expired')
+    expect((await readdir(workDir)).filter((f) => f.startsWith('.corvus-grok-profile-'))).toEqual(
+      [],
+    )
   })
 
   it('runs complete() over ACP with image blocks, no MCP servers, profile cleanup, and text accumulation', async () => {
@@ -446,18 +560,30 @@ trace.profileText = profileIdx !== -1 && argv[profileIdx + 1] ? readFileSync(arg
       [],
     )
 
+    const readyFile = join(dir, 'complete-started')
     const hangBin = await writeFakeJsonRpcCli(dir, 'grok-complete-hang', {
-      methods: {
-        initialize: { result: { protocolVersion: 1, agentCapabilities: {} } },
-        'session/new': { result: { sessionId: 'hang-c1' } },
-      },
+      handlerBody: `
+if (msg.method === 'initialize') {
+  send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } })
+} else if (msg.method === 'session/new') {
+  send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'hang-c1' } })
+} else if (msg.method === 'session/prompt') {
+  writeFileSync(${JSON.stringify(readyFile)}, 'ready')
+}
+`,
     })
     const ac = new AbortController()
-    setTimeout(() => ac.abort(), 120)
+    const watcher = watch(dir, (_event, filename) => {
+      if (filename === 'complete-started') ac.abort()
+    })
     const hangProvider = createGrokProvider({ mcp: TEST_MCP, bin: hangBin, workDir })
-    await expect(
-      hangProvider.complete?.({ system: 'Sys', text: 'Page', signal: ac.signal }),
-    ).rejects.toThrow('Cancelled')
+    try {
+      await expect(
+        hangProvider.complete?.({ system: 'Sys', text: 'Page', signal: ac.signal }),
+      ).rejects.toThrow('Cancelled')
+    } finally {
+      watcher.close()
+    }
     expect((await readdir(workDir)).filter((f) => f.startsWith('.corvus-grok-profile-'))).toEqual(
       [],
     )

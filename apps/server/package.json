@@ -14,10 +14,11 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
-    "@corvus/provider-acp": "workspace:*",
     "@corvus/provider-claude-code": "workspace:*",
     "@corvus/provider-codex": "workspace:*",
     "@corvus/provider-core": "workspace:*",
+    "@corvus/provider-gemini": "workspace:*",
+    "@corvus/provider-grok": "workspace:*",
     "@corvus/shared": "workspace:*",
     "@hono/node-server": "2.1.11",
     "@modelcontextprotocol/sdk": "1.32.2",

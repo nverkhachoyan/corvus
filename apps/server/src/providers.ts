@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url'
 import { createClaudeCodeProvider } from '@corvus/provider-claude-code'
 import { createCodexProvider } from '@corvus/provider-codex'
 import type { ChatProvider, McpLaunch } from '@corvus/provider-core/types'
-import { createGeminiProvider } from './gemini.ts'
-import { createGrokProvider } from './grok.ts'
+import { createGeminiProvider } from '@corvus/provider-gemini'
+import { createGrokProvider } from '@corvus/provider-grok'
 
 export type ProviderRegistryOptions = {
   mcp: McpLaunch
@@ -12,7 +12,7 @@ export type ProviderRegistryOptions = {
 }
 
 export function defaultMcpLaunch(dataDir: string): McpLaunch {
-  const cliPath = resolve(fileURLToPath(new URL('../cli.ts', import.meta.url)))
+  const cliPath = resolve(fileURLToPath(new URL('./cli.ts', import.meta.url)))
   return {
     command: process.execPath,
     args: [cliPath, 'mcp'],

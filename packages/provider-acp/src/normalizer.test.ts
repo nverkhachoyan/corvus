@@ -237,4 +237,55 @@ describe('createAcpUpdateNormalizer', () => {
       { type: 'tool_result', id: 'err-call', output: 'permission denied', isError: true },
     ])
   })
+
+  it('normalizes Antigravity tool_call lifecycle identified by name without _meta', () => {
+    const normalizer = createAcpUpdateNormalizer()
+    const baseCall = {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call_10023789135128874034',
+      name: 'mcp_corvus_recent_changes',
+      args: { limit: 20, toolSummary: 'Recent git commits' },
+      kind: 'other',
+      title: 'Run mcp_corvus_recent_changes',
+      rawInput: { limit: 20, toolSummary: 'Recent git commits' },
+    }
+
+    expect(
+      normalizer.handleNotification('session/update', {
+        sessionId: 'sess-1',
+        update: { ...baseCall, status: 'in_progress' },
+      }),
+    ).toEqual([
+      {
+        type: 'tool_call',
+        id: 'call_10023789135128874034',
+        name: 'recent_changes',
+        input: { limit: 20, toolSummary: 'Recent git commits' },
+      },
+    ])
+
+    expect(
+      normalizer.handleNotification('session/update', {
+        sessionId: 'sess-1',
+        update: {
+          ...baseCall,
+          status: 'completed',
+          rawOutput: '37a799f tokenizer: add control operators',
+          content: [
+            {
+              type: 'content',
+              content: { type: 'text', text: '37a799f tokenizer: add control operators' },
+            },
+          ],
+        },
+      }),
+    ).toEqual([
+      {
+        type: 'tool_result',
+        id: 'call_10023789135128874034',
+        output: '37a799f tokenizer: add control operators',
+        isError: false,
+      },
+    ])
+  })
 })
