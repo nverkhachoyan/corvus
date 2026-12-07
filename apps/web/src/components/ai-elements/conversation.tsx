@@ -1,6 +1,6 @@
 import { cn } from 'cn'
 import { ArrowDownIcon } from 'lucide-react'
-import type { ComponentProps, ReactNode } from 'react'
+import type { ComponentProps } from 'react'
 import { useCallback } from 'react'
 import { StickToBottom, useStickToBottomContext } from 'use-stick-to-bottom'
 import { Button } from '@/components/ui/button'
@@ -23,41 +23,6 @@ export type ConversationContentProps = ComponentProps<typeof StickToBottom.Conte
 
 export function ConversationContent({ className, ...props }: ConversationContentProps) {
   return <StickToBottom.Content className={cn('flex flex-col', className)} {...props} />
-}
-
-export type ConversationEmptyStateProps = ComponentProps<'div'> & {
-  title?: string
-  description?: string
-  icon?: ReactNode
-}
-
-export function ConversationEmptyState({
-  className,
-  title = 'No messages yet',
-  description,
-  icon,
-  children,
-  ...props
-}: ConversationEmptyStateProps) {
-  return (
-    <div
-      className={cn(
-        'flex size-full flex-col items-center justify-center gap-3 p-8 text-center',
-        className,
-      )}
-      {...props}
-    >
-      {children ?? (
-        <>
-          {icon && <div className="text-muted-foreground">{icon}</div>}
-          <div className="space-y-1">
-            <h3 className="text-base font-medium">{title}</h3>
-            {description && <p className="text-base text-muted-foreground">{description}</p>}
-          </div>
-        </>
-      )}
-    </div>
-  )
 }
 
 export type ConversationScrollButtonProps = ComponentProps<typeof Button>

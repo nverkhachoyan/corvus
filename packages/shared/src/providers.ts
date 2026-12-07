@@ -1,5 +1,5 @@
 /** `id: 'default'` delegates model selection to the provider's own configuration. */
-export type ModelOptionDto = {
+type ModelOptionDto = {
   id: string
   label: string
   note?: string

@@ -33,7 +33,7 @@ export type ClaudeCodeProviderOptions = {
   spawnFn?: typeof spawn
 }
 
-export const CLAUDE_CODE_MODELS: readonly ModelOption[] = [
+const CLAUDE_CODE_MODELS: readonly ModelOption[] = [
   { id: 'default', label: 'Default', note: 'Your Claude Code setting' },
   { id: 'fable', label: 'Fable', note: 'Most capable; uses the most of your plan limits' },
   { id: 'opus', label: 'Opus' },

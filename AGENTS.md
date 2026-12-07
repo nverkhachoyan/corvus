@@ -80,6 +80,7 @@ in Markdown files. Use the `gh` CLI when coordinating work:
 
 ```sh
 pnpm check                              # Biome, typecheck, and all workspace tests (must pass before committing)
+pnpm knip                               # Unused files, exports and dependencies (not in pnpm check)
 pnpm dev                                # Local API (:4321) + Vite (:5173)
 cd tools/pdf-extract && uv run pytest   # PDF extractor tests (no model download)
 ```

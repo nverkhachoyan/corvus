@@ -16,11 +16,13 @@
     "dev:server": "node --watch-path=apps/server/src --watch-path=packages --watch-preserve-output apps/server/src/cli.ts serve --no-web",
     "dev:web": "pnpm --filter @corvus/web dev",
     "test": "pnpm -r test",
+    "knip": "knip",
     "corvus": "node apps/server/src/cli.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
     "@types/node": "24.19.4",
+    "knip": "6.48.0",
     "typescript": "7.0.2"
   }
 }

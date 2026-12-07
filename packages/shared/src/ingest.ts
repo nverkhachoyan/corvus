@@ -6,11 +6,11 @@ export type IngestAgentOptions = {
   pages: 'flagged' | 'all'
 }
 
-export type IngestStatus = 'ready' | 'extracting' | 'extracted' | 'failed'
+type IngestStatus = 'ready' | 'extracting' | 'extracted' | 'failed'
 
 export type IngestProgress = { phase: 'pages' | 'chapters' | 'agent'; done: number; total: number }
 
-export type IngestTarget = { book: string; chapter: string; notebookId: string | null }
+type IngestTarget = { book: string; chapter: string; notebookId: string | null }
 
 export type IngestJobDto = {
   id: string

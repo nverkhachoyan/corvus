@@ -34,7 +34,7 @@ export const PODCAST_VOICES = [
 ] as const
 export type PodcastVoice = (typeof PODCAST_VOICES)[number]
 
-export type PodcastSpeakerConfig = {
+type PodcastSpeakerConfig = {
   speaker: 'Host1' | 'Host2'
   name: string
   voice: PodcastVoice
@@ -52,7 +52,7 @@ export type PodcastTurn = {
   citations?: string[]
 }
 
-export type PodcastChapter = {
+type PodcastChapter = {
   title: string
   turnIndex: number
   startSec?: number

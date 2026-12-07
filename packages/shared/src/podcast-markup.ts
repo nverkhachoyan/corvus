@@ -17,7 +17,7 @@ export const PODCAST_CUES = {
   'long pause': null,
 } as const satisfies Record<string, string | null>
 
-export type PodcastCue = keyof typeof PODCAST_CUES
+type PodcastCue = keyof typeof PODCAST_CUES
 
 const CUE_ALIASES: Readonly<Record<string, PodcastCue>> = {
   laughs: 'laugh',

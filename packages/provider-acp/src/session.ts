@@ -39,12 +39,12 @@ export type AcpCompleteOptions = {
   inlineSystem?: boolean
 }
 
-export type AcpTurnPrepared = {
+type AcpTurnPrepared = {
   args?: readonly string[]
   cleanup?: () => Promise<void>
 }
 
-export type AcpTurnModelContext = {
+type AcpTurnModelContext = {
   client: JsonRpcClient
   sessionId: string
   initResult: unknown
