@@ -7,9 +7,10 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { BookChapterDto, BookDto, ReadingProgressDto } from '@corvus/shared/books'
 import type { ReadingContext } from '@corvus/shared/chat'
-import { bookProgress, listAnnotations, listTags } from '../annotations.ts'
-import { listAsides } from '../asides.ts'
-import { fileBlocks, readBook } from '../books.ts'
+import { bookProgress, listAnnotations, listTags } from '../books/annotations.ts'
+import { listAsides } from '../books/asides.ts'
+import { readBook } from '../books/meta.ts'
+import { fileBlocks } from '../books/split.ts'
 import type { Source } from '../sources/index.ts'
 import { chapterStudyLog } from './study-log.ts'
 

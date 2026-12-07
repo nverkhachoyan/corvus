@@ -2,7 +2,7 @@
 name: corvus-pdf-extract-dev
 description: >-
   Workflow for developing and testing the Python PDF extractor in
-  tools/pdf-extract/ and its integration with apps/server/src/books.ts.
+  tools/pdf-extract/ and its integration with apps/server/src/books/split.ts.
   Use when changing PDF layout/text extraction, checks, wording verification,
   or book chapter splitting.
 ---
@@ -12,7 +12,7 @@ description: >-
 `tools/pdf-extract/` is an isolated Python 3.12 (`>=3.12,<3.13`) `uv` project.
 Its tests are **not** run by `pnpm check`; CI runs them via
 `.github/workflows/pdf-extract.yml` whenever `tools/pdf-extract/**` or
-`apps/server/src/books.ts` changes.
+`apps/server/src/books/split.ts` changes.
 
 ## Key invariants
 
@@ -23,8 +23,8 @@ Its tests are **not** run by `pnpm check`; CI runs them via
   only). Use `uv sync` / `uv lock` inside `tools/pdf-extract/`.
 - The Heron ONNX layout model caches under `~/.cache/corvus/models/`. Unit tests
   use small synthetic inputs and must pass without downloading the model.
-- `tests/test_donetest.py` shells out to Node on `apps/server/src/books.ts`
-  (chapter splitting + block-ID preservation), so changes to `books.ts` must be
+- `tests/test_donetest.py` shells out to Node on `apps/server/src/books/split.ts`
+  (chapter splitting + block-ID preservation), so changes to `books/split.ts` must be
   verified with `pytest` as well as `pnpm check`.
 
 ## Key modules (`tools/pdf-extract/pdf_extract/`)
@@ -45,7 +45,7 @@ Its tests are **not** run by `pnpm check`; CI runs them via
    ```sh
    cd tools/pdf-extract && uv run python -m pdf_extract.donetest <book-or-chapter.md>
    ```
-3. If `apps/server/src/books.ts` or server ingest code changed, also run:
+3. If `apps/server/src/books/split.ts` or server ingest code changed, also run:
    ```sh
    pnpm check
    ```

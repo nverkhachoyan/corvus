@@ -52,13 +52,9 @@ There is no background job queue or separate worker process.
 | `providers.ts`    | Harness provider wiring (`defaultMcpLaunch`, `listProviders`) for `@corvus/provider-*` |
 | `chat/`           | Threads, auto-titling, turn execution, event normalization                             |
 | `mcp/`            | `corvus mcp` stdio MCP server exposing agent tools                                     |
-| `books.ts`        | `corvus book add`: chapter splitting, block IDs, replacement alignment                 |
-| `book-flags.ts`   | PDF extraction flags, user block overrides, agent edits                                |
-| `book-agent.ts`   | Optional PDF agent cleanup pass and single-block redo                                  |
+| `books/`          | Book meta, splitting, block IDs, building, overrides, flags, agent pass, asides, marks |
 | `ingest.ts`       | Single-concurrency web PDF ingest job runner                                           |
 | `website.ts`      | Books from websites: fetch, HTML → Markdown chapters, add as a book                    |
-| `asides.ts`       | Book asides: validation, pinning, staleness checks                                     |
-| `annotations.ts`  | User tags and notes on book blocks, cross-device reading progress                      |
 | `study-log.ts`    | Study log entries: validation, dedupe, history and undo, re-checks                     |
 | `source-edits.ts` | The agent's file edits: checks, `source_edits` records, diff stats, undo               |
 | `explorers.ts`    | Agent-built interactive explorers: static checks, storage, render reports              |

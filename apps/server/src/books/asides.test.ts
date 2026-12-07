@@ -1,7 +1,14 @@
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { corvusTools, createToolContext } from './agent/tools.ts'
+import { corvusTools, createToolContext } from '../agent/tools.ts'
+import { createThread } from '../chat/threads.ts'
+import { deleteExplorer, insertExplorer, listExplorers } from '../explorers.ts'
+import { createApp } from '../http/app.ts'
+import { createNotebook } from '../notebooks/notebooks.ts'
+import { addSource, deleteSource, loadSource } from '../registry.ts'
+import { blockRange, parseRef, writeBook } from '../sources/index.ts'
+import { openMemoryDb } from '../store/index.ts'
 import {
   addAsides,
   bodyRefs,
@@ -10,14 +17,8 @@ import {
   parseAsideFile,
   removeAside,
 } from './asides.ts'
-import { bookBlocks, buildBook } from './books.ts'
-import { createThread } from './chat/threads.ts'
-import { deleteExplorer, insertExplorer, listExplorers } from './explorers.ts'
-import { createApp } from './http/app.ts'
-import { createNotebook } from './notebooks/notebooks.ts'
-import { addSource, deleteSource, loadSource } from './registry.ts'
-import { blockRange, parseRef, writeBook } from './sources/index.ts'
-import { openMemoryDb } from './store/index.ts'
+import { buildBook } from './build.ts'
+import { bookBlocks } from './meta.ts'
 
 const CHAPTER = [
   '# Chapter 6: Files',
