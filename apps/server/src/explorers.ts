@@ -10,16 +10,11 @@ import type {
 import { isKitSpecifier, KIT_VERSION } from '@corvus/shared/kit'
 import { parseRef } from './sources/refs.ts'
 
-// Built explorers: HTML the agent writes with render_explorer, stored in Corvus's
-// own database. The MCP process inserts a row and waits; `corvus serve` writes the browser's
-// render report onto it. SQLite (WAL) is the channel between the two processes.
-
-/** Largest explorer HTML render_explorer accepts. */
+// MCP inserts an explorer row and polls; `corvus serve` writes the browser report via SQLite WAL.
 export const MAX_EXPLORER_HTML = 64 * 1024
-/** Largest saved state (JSON) an explorer may keep. */
 export const MAX_EXPLORER_STATE = 16 * 1024
 export const MAX_REPORT_ERRORS = 20
-export const MAX_REPORT_MESSAGE = 500
+const MAX_REPORT_MESSAGE = 500
 
 export function htmlSha256(html: string): string {
   return createHash('sha256').update(html, 'utf8').digest('hex')
@@ -32,10 +27,8 @@ export type NewExplorer = {
   caption: string
   html: string
   model: string | null
-  /** Checked, normalized refs the explorer models, and the cited files' versions. */
   cites?: readonly string[]
   provenance?: readonly ProvenanceDto[]
-  /** An earlier explorer this one fixes or revises. */
   replaces?: string | null
 }
 
@@ -63,14 +56,12 @@ export function insertExplorer(db: DatabaseSync, input: NewExplorer): string {
   return id
 }
 
-/** The thread an explorer belongs to, or undefined when there is no such explorer. */
 export function explorerThread(db: DatabaseSync, id: string): string | null | undefined {
   const row = db.prepare('SELECT thread_id FROM explorers WHERE id = ?').get(id)
   if (!row) return undefined
   return typeof row.thread_id === 'string' ? row.thread_id : null
 }
 
-/** Explorers of a thread created since `since` whose render report found a problem. */
 export function failedAttemptsSince(db: DatabaseSync, threadId: string, since: string): number {
   const row = db
     .prepare(
@@ -88,19 +79,14 @@ const REMOTE_ATTR_RE =
 const CSS_URL_RE = /url\(\s*["']?\s*((?:https?:)?\/\/[^"')\s]+)/gi
 const STATIC_IMPORT_RE = /\bimport\s+(?:[\w$*{}\s,]+?\s+from\s+)?["']([^"']+)["']/g
 const DYNAMIC_IMPORT_RE = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g
-/** A length in vh-like units (vh, dvh, vmin…: not vw), in a stylesheet, an attribute or a script. */
+// Matches vh-like units (not vw), which cause unbounded height in auto-sizing explorer frames.
 const VIEWPORT_UNIT_RE = /(?<![\w.])(\d*\.?\d+[dsl]?v(?:h|min|max|b))\b/gi
 
 function matches(re: RegExp, text: string): string[] {
   return [...text.matchAll(re)].flatMap((m) => (m[1] ? [m[1]] : []))
 }
 
-/**
- * Problems a browser would hit anyway, caught before anything renders: libraries loaded by
- * URL, imports from outside the kit, anything fetched from the network, and viewport units,
- * which size against a frame that sizes itself to the content. The most common one is a CDN
- * script.
- */
+// Static sandbox check: rejects external URLs, non-kit imports, and vh units before rendering.
 export function checkExplorerHtml(html: string): string[] {
   const problems = new Set<string>()
   const reported = new Set<string>()
@@ -155,8 +141,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** A stored report, or null when it is missing or not in the expected shape. */
-export function parseReport(value: unknown): ExplorerReport | null {
+function parseReport(value: unknown): ExplorerReport | null {
   if (!isRecord(value)) return null
   const { status, errors, at } = value
   if (status !== 'ok' && status !== 'errors' && status !== 'empty') return null
@@ -197,18 +182,13 @@ export function getExplorer(db: DatabaseSync, id: string): ExplorerDto | null {
   }
 }
 
-/** Where an aside's own block was, from the first of its stored cites. */
 function pinnedFile(citesJson: unknown): string {
   const cites = parseJson(citesJson)
   const first: unknown = Array.isArray(cites) ? cites[0] : null
   return isRecord(first) && typeof first.ref === 'string' ? parseRef(first.ref).path : ''
 }
 
-/**
- * A notebook's saved explorers for the Library, newest first, with the asides that mount them.
- * One whose render found a problem, or that a later explorer replaces, is left out unless an
- * aside mounts it.
- */
+// Excludes failed or superseded explorers unless an aside pins them.
 export function listExplorers(db: DatabaseSync, notebookId: string): ExplorerSummaryDto[] {
   const pins = new Map<string, ExplorerPinDto[]>()
   const pinRows = db
@@ -249,18 +229,15 @@ export function listExplorers(db: DatabaseSync, notebookId: string): ExplorerSum
   }))
 }
 
-/** The notebook an explorer belongs to, or null when there is no such explorer. */
 export function explorerNotebook(db: DatabaseSync, id: string): string | null {
   const row = db.prepare('SELECT notebook_id FROM explorers WHERE id = ?').get(id)
   return row && typeof row.notebook_id === 'string' ? row.notebook_id : null
 }
 
-/** Deletes an explorer; asides that mounted it keep their note. False when there is none. */
 export function deleteExplorer(db: DatabaseSync, id: string): boolean {
   return db.prepare('DELETE FROM explorers WHERE id = ?').run(id).changes > 0
 }
 
-/** Saves an explorer's state; false when there is no such explorer. */
 export function saveExplorerState(db: DatabaseSync, id: string, state: unknown): boolean {
   const json = JSON.stringify(state ?? null)
   if (Buffer.byteLength(json, 'utf8') > MAX_EXPLORER_STATE) {
@@ -269,7 +246,6 @@ export function saveExplorerState(db: DatabaseSync, id: string, state: unknown):
   return db.prepare('UPDATE explorers SET state_json = ? WHERE id = ?').run(json, id).changes > 0
 }
 
-/** Trims a browser report to the stored limits. */
 export function boundReport(report: Omit<ExplorerReport, 'at'>): ExplorerReport {
   return {
     status: report.status,
@@ -282,10 +258,6 @@ export function boundReport(report: Omit<ExplorerReport, 'at'>): ExplorerReport 
   }
 }
 
-/**
- * Writes a render report onto the newest unreported explorer of a thread with that HTML.
- * Returns false when no such row exists (yet).
- */
 export function recordReport(
   db: DatabaseSync,
   threadId: string,
@@ -311,7 +283,6 @@ export function readReport(db: DatabaseSync, id: string): ExplorerReport | null 
   return row ? parseReport(parseJson(row.report_json)) : null
 }
 
-/** Polls for an explorer's render report until it arrives or `timeoutMs` passes. */
 export async function waitForReport(
   db: DatabaseSync,
   id: string,

@@ -17,17 +17,15 @@ import { runChatTurn } from '../chat/turn.ts'
 import { getSource } from '../registry.ts'
 import { listStudyLog } from '../study-log.ts'
 
-export type EvalTurn = { q: string; tool?: string; notTool?: string; newThread?: boolean }
-export type StudyLogCheck = { kind?: StudyLogKind; status?: StudyLogStatus; count: number }
+type EvalTurn = { q: string; tool?: string; notTool?: string; newThread?: boolean }
+type StudyLogCheck = { kind?: StudyLogKind; status?: StudyLogStatus; count: number }
 export type EvalQuestion = {
   id: string
   q: string
   cites: string[]
   tool?: string
   notTool?: string
-  /** Turns after `q`, in the same chat unless one starts a new thread. */
   turns?: EvalTurn[]
-  /** Rows the notebook's study log must hold afterwards; the log starts empty. */
   studyLog?: StudyLogCheck[]
   note?: string
 }
@@ -40,7 +38,6 @@ export type EvalResult = {
   toolsUsed: string[]
   missing: string[]
   durationMs: number
-  /** The chat the question ran in, or null once it has been deleted. */
   threadId: string | null
   answer: string
   error?: string
@@ -95,19 +92,16 @@ function toQuestion(value: unknown, where: string): EvalQuestion {
   return parsed.data
 }
 
-/** Whether a question writes to the study log, and so must run on an isolated copy. */
 export function touchesStudyLog(question: EvalQuestion): boolean {
   return question.studyLog !== undefined
 }
 
-/** Copies the database into `dir` as corvus.db, so a run can write without touching the real one. */
 export function copyDatabase(db: DatabaseSync, dir: string): string {
   const path = join(dir, 'corvus.db')
   db.exec(`VACUUM INTO '${path.replaceAll("'", "''")}'`)
   return path
 }
 
-/** Paths of `sourceId:path` refs in text, e.g. `sysprog:exercises/README.md#L1-9`. */
 export function citedPaths(text: string, sourceId: string): string[] {
   const escaped = sourceId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const pattern = new RegExp(`${escaped}:([^\\s#\`'")\\]>,]+)`, 'g')
@@ -119,10 +113,6 @@ export function citedPaths(text: string, sourceId: string): string[] {
   return [...paths]
 }
 
-/**
- * Judges one answer. A question passes when the answer cites at least one expected path and,
- * if a tool is named, used it. Questions with no expected cites need a human judgment.
- */
 export function judge(
   question: EvalQuestion,
   answer: string,
@@ -159,8 +149,7 @@ function toolNames(events: readonly ChatEvent[]): string[] {
   return [...new Set(events.flatMap((e) => (e.type === 'tool_call' ? [e.name] : [])))]
 }
 
-/** What a turn's own tool, notTool expectations miss. */
-export function turnMisses(turn: EvalTurn, events: readonly ChatEvent[], index: number): string[] {
+function turnMisses(turn: EvalTurn, events: readonly ChatEvent[], index: number): string[] {
   const used = toolNames(events)
   const missing: string[] = []
   if (turn.tool && !usedTool(used, turn.tool)) missing.push(`turn ${index}: a ${turn.tool} call`)
@@ -170,8 +159,7 @@ export function turnMisses(turn: EvalTurn, events: readonly ChatEvent[], index: 
   return missing
 }
 
-/** What the notebook's study log misses of the expected rows. */
-export function studyLogMisses(
+function studyLogMisses(
   db: DatabaseSync,
   notebookId: string,
   checks: readonly StudyLogCheck[],
@@ -189,17 +177,13 @@ export async function runEvalSet(
   provider: ChatProvider,
   set: EvalSet,
   opts: {
-    /** Where to ask when the set's source isn't registered; otherwise the source's notebook. */
     notebookId?: string
     only?: string[]
-    /** Keep each question's chat; by default it is deleted once judged (the report has the answer). */
     keepThreads?: boolean
-    /** The db is a disposable copy, so questions may write to the study log. */
     isolated?: boolean
     onResult?: (r: EvalResult) => void
   } = {},
 ): Promise<EvalResult[]> {
-  // Questions are asked in the notebook that holds the set's source.
   const notebookId = getSource(db, set.source)?.notebookId ?? opts.notebookId
   if (!notebookId) throw new Error(`Unknown source: ${set.source}`)
   const results: EvalResult[] = []

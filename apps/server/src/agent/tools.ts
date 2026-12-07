@@ -45,22 +45,15 @@ import { changesText, studyLogText } from './study-log.ts'
 
 export type ToolContext = {
   db: DatabaseSync
-  /** The notebook the tools see; other notebooks' sources are unknown to them. */
   notebookId: string
-  /** Opens one of the notebook's sources; any other id fails as unknown. */
   loadSource: (id: string) => Promise<Source>
-  /**
-   * The chat thread and requested model, when Corvus started the session. `viewer` is 'web'
-   * when a browser is watching the turn, so render_explorer waits for its render report.
-   */
   origin: {
     threadId: string | null
     model: string | null
+    // `'web'` causes `render_explorer` to wait for the browser's render report.
     viewer?: 'web' | null
-    /** When the turn started (ISO), so render_explorer can count this turn's failed attempts. */
     turnStartedAt?: string | null
   }
-  /** How long render_explorer waits for the browser's report; tests shorten it. */
   explorerWait?: { timeoutMs: number; intervalMs: number }
 }
 
@@ -68,7 +61,7 @@ export type CorvusTool<S extends z.ZodRawShape = z.ZodRawShape> = {
   name: string
   description: string
   input: S
-  /** False for tools that write: to Corvus's store, or (edit_file, write_file) to a source. Default true. */
+  // Defaults to true; set false for tools that write to the store or a source.
   readOnly?: boolean
   run(ctx: ToolContext, args: z.infer<z.ZodObject<S>>): Promise<string>
 }
@@ -692,10 +685,9 @@ const saveFlashcardsTool = defineTool({
 })
 
 const EXPLORER_WAIT = { timeoutMs: 10_000, intervalMs: 150 }
-/** Explorers that may fail their render in one turn before render_explorer stops retrying. */
-export const MAX_EXPLORER_ATTEMPTS = 2
+const MAX_EXPLORER_ATTEMPTS = 2
 
-export const RENDER_EXPLORER_DESCRIPTION = `Put a small interactive page (an explorer) in your answer, at the point in your text where you call it. It writes to Corvus's store, never to a source.
+const RENDER_EXPLORER_DESCRIPTION = `Put a small interactive page (an explorer) in your answer, at the point in your text where you call it. It writes to Corvus's store, never to a source.
 
 The html is a body fragment (or a full document) that runs in a sandboxed frame as wide as the chat column (about 360px on a phone), touch first.
 
@@ -1096,7 +1088,6 @@ const logStudyTool = defineTool({
   },
 })
 
-/** A ref naming a whole file to edit (no line range or block). */
 function parseEditRef(input: string): { sourceId: string; path: string } {
   const ref = parseRef(input)
   if (ref.range || ref.block) {
@@ -1130,10 +1121,7 @@ async function runEdit(ctx: ToolContext, refInput: string, change: EditChange): 
   return editMessage(applied)
 }
 
-/**
- * First line `edit <id>: <action> <ref> (+a −r)`: the chat reads the id from it to show the
- * edit with its diff and Undo.
- */
+// First line format (`edit <id>: ...`) is parsed by the chat UI to render the diff and Undo control.
 function editMessage({ edit, action, replacements, range }: AppliedEdit): string {
   const ref = formatRef({ sourceId: edit.sourceId, path: edit.path, range: range ?? undefined })
   const places = replacements > 1 ? `, ${replacements} places` : ''

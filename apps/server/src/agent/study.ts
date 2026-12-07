@@ -1,9 +1,3 @@
-/**
- * What the agent is told about a book and the learner's place in it (M17): a short digest
- * section, the outline `book_toc` prints, the marks `list_annotations` prints, and the
- * "Currently reading" header a turn from the Reader carries. All plain text, built from
- * book.yaml and the store, never from the raw front matter.
- */
 import type { DatabaseSync } from 'node:sqlite'
 import type { BookChapterDto, BookDto, ReadingProgressDto } from '@corvus/shared/books'
 import type { ReadingContext } from '@corvus/shared/chat'
@@ -16,7 +10,6 @@ import { chapterStudyLog } from './study-log.ts'
 
 const EXCERPT = 160
 
-/** `1 chapter`, `22 chapters`. */
 function counted(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? '' : 's'}`
 }
@@ -26,8 +19,7 @@ function pagesNote(pages: string | null): string {
   return pages.includes('–') ? ` · pp. ${pages}` : ` · p. ${pages}`
 }
 
-/** Where the learner last read a book: its chapter and section, or null before any reading. */
-export function lastRead(
+function lastRead(
   book: BookDto,
   progress: readonly ReadingProgressDto[],
 ): { chapter: BookChapterDto; title: string; file: string } | null {
@@ -57,10 +49,6 @@ function tagSummary(db: DatabaseSync, notebookId: string, bookId: string): strin
   return `${count} marked ${count === 1 ? 'passage' : 'passages'}${tags ? `: ${tags}` : ''}`
 }
 
-/**
- * A book's digest section: title, author, size, where the learner last read and what they
- * tagged, then a pointer to book_toc. Kept short however long the book is.
- */
 export async function bookDigest(
   db: DatabaseSync,
   notebookId: string,
@@ -86,7 +74,6 @@ export async function bookDigest(
   }
 }
 
-/** One line for the sources tool: a book's title, size and where the learner is. */
 export async function bookSummary(db: DatabaseSync, source: Source): Promise<string | null> {
   try {
     const book = await readBook(source)
@@ -97,11 +84,6 @@ export async function bookSummary(db: DatabaseSync, source: Source): Promise<str
   }
 }
 
-/**
- * The outline of a book (its chapters, with pages, section counts and how many the learner has
- * opened) or of one chapter (its sections, each with its ref, pages, and the learner's marks
- * and Corvus's asides on it).
- */
 export async function bookToc(
   db: DatabaseSync,
   notebookId: string,
@@ -158,7 +140,6 @@ export async function bookToc(
   return lines.join('\n')
 }
 
-/** The opening of a block's text, on one line, without Markdown heading or list marks. */
 function excerpt(text: string): string {
   const flat = text
     .replace(/^#+\s+/gm, '')
@@ -167,7 +148,6 @@ function excerpt(text: string): string {
   return flat.length > EXCERPT ? `${flat.slice(0, EXCERPT - 1).trimEnd()}…` : flat
 }
 
-/** The learner's marks, filtered, each with its block ref, section, tags, words and note. */
 export async function annotationsText(
   db: DatabaseSync,
   notebookId: string,
@@ -218,10 +198,6 @@ export async function annotationsText(
   return lines.join('\n')
 }
 
-/**
- * The header a turn from the Reader carries, so "this paragraph" and "what I just read" need no
- * pasting: the book, chapter and section open beside the chat. Null when the book is unknown.
- */
 export async function readingHeader(
   source: Source,
   reading: ReadingContext,

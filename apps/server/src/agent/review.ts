@@ -1,9 +1,4 @@
-/**
- * The "Currently in Review" header a turn from the companion beside Review carries (M18): the
- * quiz or deck, and the question or card on screen as the learner sees it. A question's answer
- * and explanation go with it only once it was checked, a card's back only once it was turned,
- * so the agent never knows more than the screen shows.
- */
+// Omits answers/explanations and card backs until revealed so the agent sees only what's on screen.
 import type { ArtifactDto } from '@corvus/shared/artifacts'
 import type { ReviewContext } from '@corvus/shared/chat'
 

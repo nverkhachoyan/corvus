@@ -3,10 +3,9 @@ import { extname } from 'node:path'
 export type Chunk = {
   startLine: number // 1-based inclusive
   endLine: number // 1-based inclusive
-  // Markdown: heading path like "Chapter 6 > Notes: indirect blocks".
-  // Code: the block's opening line (usually a signature), so symbol names rank well.
+  // Markdown: heading path; code: opening line/signature for search ranking.
   heading: string | null
-  text: string // exact source lines startLine..endLine joined with '\n'
+  text: string
 }
 
 const MARKDOWN_EXTENSIONS = new Set(['.md', '.mdx', '.markdown'])
@@ -110,14 +109,9 @@ function parseAtxHeading(line: string): { level: number; title: string } | null 
 const CONTENTS_HEADING = /^(table of )?contents$/i
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/
 const MARKER_LINE = /^\s*<!--.*-->\s*$/
-/** The source note Corvus writes under a PDF chapter's title; not the book's words. */
 const EXTRACTION_NOTE = /^> Extracted from .* by Corvus's PDF extractor/
 
-/**
- * Where a `## Contents` section's link list ends: past the heading, its list items, blank lines
- * and marker comments. A book's front matter has one (each entry a link and a page), and
- * indexing it would rank the list above the prose it points to; the prose after it stays.
- */
+// Skips `## Contents` link lists so front-matter tables of contents don't outrank prose.
 function contentsListEnd(lines: string[], heading: number, end: number): number {
   let line = heading + 1
   while (line <= end) {
@@ -128,10 +122,7 @@ function contentsListEnd(lines: string[], heading: number, end: number): number 
   return line
 }
 
-/**
- * Whether a chunk has anything besides headings, blank lines, marker comments and Corvus's own
- * extraction note: a chapter title over its note would otherwise outrank the chapter's prose.
- */
+// Rejects heading/marker/extraction-note-only chunks so title pages don't outrank chapter prose.
 function hasBody(text: string): boolean {
   return text
     .split('\n')
@@ -212,18 +203,12 @@ function chunkMarkdownSections(lines: string[], maxLines: number): Chunk[] {
   return chunks
 }
 
-/**
- * Bump whenever chunking output changes. Stored versions include it, so the next index run
- * re-chunks every file instead of trusting chunks made by older logic.
- */
+// Bump whenever chunking output changes so stored versions force a re-chunk.
 export const CHUNKER_VERSION = 3
 
 const MAX_CODE_HEADING = 120
 
-/**
- * The line that opens a block, e.g. `static ssize_t load_buf(ut_handle *handle, ...)`. For a
- * multi-line signature (`) {` or a lone `{`), walk up to the unindented line where it starts.
- */
+// Walks up from `{` to find the unindented opening line of a multi-line signature.
 function blockHeading(lines: string[], block: { startLine: number }): string | null {
   const isCandidate = (line: string): boolean =>
     /^[A-Za-z_#]/.test(line) && !/^(\/\/|\/\*|\*)/.test(line)
@@ -344,7 +329,6 @@ function chunkCode(lines: string[], maxLines: number): Chunk[] {
       }
     }
 
-    // Gap between lastProcessedLine and attachStart
     let gapStart = lastProcessedLine + 1
     let gapEnd = attachStart - 1
     while (gapStart <= gapEnd && (lines[gapStart - 1] ?? '').trim() === '') {
@@ -357,12 +341,10 @@ function chunkCode(lines: string[], maxLines: number): Chunk[] {
       chunks.push(...windowRange(lines, gapStart, gapEnd, maxLines, null))
     }
 
-    // Block chunk
     chunks.push(...windowRange(lines, attachStart, b.endLine, maxLines, blockHeading(lines, b)))
     lastProcessedLine = b.endLine
   }
 
-  // Trailing lines after last block
   let gapStart = lastProcessedLine + 1
   let gapEnd = lines.length
   while (gapStart <= gapEnd && (lines[gapStart - 1] ?? '').trim() === '') {

@@ -49,7 +49,7 @@ function escapeLike(value: string): string {
   return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')
 }
 
-export function isIgnoredDir(config: SourceConfig, relDir: string): boolean {
+function isIgnoredDir(config: SourceConfig, relDir: string): boolean {
   if (!config.ignore || config.ignore.length === 0) {
     return false
   }
@@ -57,7 +57,7 @@ export function isIgnoredDir(config: SourceConfig, relDir: string): boolean {
   return config.ignore.some((glob) => matchesGlob(probe, glob) || matchesGlob(relDir, glob))
 }
 
-export function createIgnoredMatcher(
+function createIgnoredMatcher(
   realRoot: string,
   config: SourceConfig,
 ): (absPath: string, stats?: Stats) => boolean {
