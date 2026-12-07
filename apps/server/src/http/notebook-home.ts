@@ -1,7 +1,3 @@
-/**
- * HTTP for the notebook home (M20): the cover image, the cached overview, and the pick-up rows
- * with suggested prompts.
- */
 import type { DatabaseSync } from 'node:sqlite'
 import { MAX_COVER_BYTES, type NotebookDto } from '@corvus/shared/notebooks'
 import { type Context, Hono } from 'hono'
@@ -13,10 +9,8 @@ import type { OverviewService } from '../notebooks/overview.ts'
 
 export function notebookHomeRoutes(deps: {
   db: DatabaseSync
-  /** Where covers are kept; without it, covers can't be set. */
   notebooksDir?: string
   overview: OverviewService
-  /** The notebook's DTO, returned after a cover change. */
   notebookDto: (id: string) => NotebookDto
 }): Hono {
   const app = new Hono()
@@ -30,7 +24,6 @@ export function notebookHomeRoutes(deps: {
     return c.json({ error: `Notebook not found: ${c.req.param('notebookId') ?? ''}` }, 404)
   }
 
-  // The image is the request body.
   app.post(
     '/api/notebooks/:notebookId/cover',
     bodyLimit({

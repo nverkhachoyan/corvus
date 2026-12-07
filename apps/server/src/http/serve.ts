@@ -21,7 +21,7 @@ export type ServeOptions = {
   dataDir: string
   host: string
   port: number
-  /** Serve the web build; off in dev, where the Vite dev server serves the UI. Default true. */
+  // Default true; off in dev when Vite serves the UI.
   web?: boolean
   config?: Pick<Config, 'geminiApiKey' | 'geminiTtsModel' | 'ffmpegBin' | 'ffprobeBin'>
   signal?: AbortSignal
@@ -35,7 +35,6 @@ function isErrnoException(err: unknown): err is NodeJS.ErrnoException {
   return err instanceof Error && 'code' in err
 }
 
-/** Starts the HTTP server once it is listening, or fails with a one-line reason. */
 export function listen(fetch: FetchHandler, host: string, port: number): Promise<NodeServer> {
   return new Promise((resolve, reject) => {
     let server: NodeServer
@@ -90,7 +89,6 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
   const webDistPath = fileURLToPath(new URL('../../../web/dist', import.meta.url))
   const webDist = serveWeb && existsSync(webDistPath) ? webDistPath : undefined
 
-  // Jobs a restart cut off fail, and stale ones go.
   const settled = await settleIngestJobs(opts.dataDir, { maxAgeMs: STALE_JOB_MS }).catch(
     (err: unknown) => {
       opts.log(`ingest: ${err instanceof Error ? err.message : String(err)}`)
@@ -138,8 +136,7 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     webDist,
   })
 
-  // Listen before starting watchers, so a port that can't be bound fails fast with nothing left
-  // holding the process open.
+  // Listen before starting watchers so bind failure exits without dangling watchers.
   const server = await listen(app.fetch, opts.host, opts.port)
   const address = server.address()
   const port = typeof address === 'object' && address !== null ? address.port : opts.port
@@ -152,8 +149,7 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     opts.log(`corvus: ${url}`)
   }
 
-  // Corvus's own copies (uploads, books) change only when Corvus writes them, so they need no
-  // watcher.
+  // Uploads and books change only when Corvus writes them, so they need no watcher.
   const sources = listAllSources(db).filter((s) => s.kind !== 'file' && s.kind !== 'book')
   for (const s of sources) {
     if (opts.signal?.aborted) break

@@ -1,6 +1,3 @@
-/**
- * HTTP routes for podcast generation, job status/retry/cancel, and Range-aware audio streaming.
- */
 import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import type { DatabaseSync } from 'node:sqlite'
@@ -52,7 +49,7 @@ const RetryPodcastSchema = z
   })
   .optional()
 
-export type ResolveLiveVersions = (
+type ResolveLiveVersions = (
   refs: readonly { sourceId: string; path: string }[],
 ) => Promise<Map<string, string | null>>
 

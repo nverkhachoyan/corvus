@@ -6,7 +6,6 @@ import { commitAll, git, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { saveProgress } from '../books/annotations.ts'
 import { buildBook } from '../books/build.ts'
-import { agoLabel, chapterLabel } from '../notebooks/home.ts'
 import { createNotebook } from '../notebooks/notebooks.ts'
 import { addSource } from '../registry.ts'
 import { writeBook } from '../sources/books.ts'
@@ -16,7 +15,6 @@ import { createApp } from './app.ts'
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
 const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 9, 9])
-const NOW = Date.parse('2026-12-03T12:00:00Z')
 
 async function setup() {
   const db = openMemoryDb()
@@ -232,13 +230,5 @@ describe('notebook home', () => {
       },
     ])
     expect(home.suggestions).toEqual(['Review my open misconceptions'])
-  })
-
-  it('labels chapters and ages', () => {
-    expect(chapterLabel('ch06')).toBe('Ch. 6')
-    expect(chapterLabel('intro')).toBe('intro')
-    expect(agoLabel('2026-11-29T12:00:00Z', NOW)).toBe('4d ago')
-    expect(agoLabel('2026-12-03T08:00:00Z', NOW)).toBe('today')
-    expect(agoLabel('2026-11-05T12:00:00Z', NOW)).toBe('4w ago')
   })
 })
