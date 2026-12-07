@@ -47,20 +47,23 @@ import {
 } from './ComposerMenu.tsx'
 import { ComposerPlusMenu } from './ComposerPlusMenu.tsx'
 import {
+  notebookCapabilities,
+  type PromptSlashCommand,
+  type SlashCommand,
+} from './composerCatalog.logic.ts'
+import {
   buildMentionItems,
   buildSlashMenuItems,
   buildTagMenuItems,
   type ComposerMenuItem,
+} from './composerMenu.logic.ts'
+import { formatCommandPrompt, parseLeadingSlashCommand } from './composerPrompts.logic.ts'
+import {
   type ComposerTriggerKind,
   detectComposerTrigger,
-  formatCommandPrompt,
   isStandaloneTrigger,
-  notebookCapabilities,
-  type PromptSlashCommand,
-  parseLeadingSlashCommand,
   replaceTriggerText,
-  type SlashCommand,
-} from './composerCommands.logic.ts'
+} from './composerTrigger.logic.ts'
 import { ModelFields, ProviderMark } from './ModelFields.tsx'
 
 type ComposerProps = {

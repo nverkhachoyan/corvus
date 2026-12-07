@@ -3,19 +3,22 @@ import type { NotebookFileDto } from '@corvus/shared/notebooks'
 import type { SourceDto } from '@corvus/shared/sources'
 import { describe, expect, it } from 'vitest'
 import {
+  notebookCapabilities,
+  type PromptSlashCommand,
+  SLASH_COMMANDS,
+} from './composerCatalog.logic.ts'
+import {
   buildMentionItems,
   buildSlashMenuItems,
   buildTagMenuItems,
-  detectComposerTrigger,
-  formatCommandPrompt,
   groupComposerMenuItems,
+} from './composerMenu.logic.ts'
+import { formatCommandPrompt, parseLeadingSlashCommand } from './composerPrompts.logic.ts'
+import {
+  detectComposerTrigger,
   isStandaloneTrigger,
-  notebookCapabilities,
-  type PromptSlashCommand,
-  parseLeadingSlashCommand,
   replaceTriggerText,
-  SLASH_COMMANDS,
-} from './composerCommands.logic.ts'
+} from './composerTrigger.logic.ts'
 
 const gitSource: SourceDto = {
   id: 'sysprog',
