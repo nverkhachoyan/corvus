@@ -91,8 +91,13 @@ export function writeFakeJsonRpcCli(
   name: string,
   opts: FakeJsonRpcCliOptions = {},
 ): Promise<string> {
+  // Providers kill the CLI right after its final reply, so a trace write must never be seen half done.
+  const saveTraceBody =
+    opts.traceFile === undefined
+      ? ''
+      : `writeFileSync(${JSON.stringify(`${opts.traceFile}.tmp`)}, JSON.stringify(trace)); renameSync(${JSON.stringify(`${opts.traceFile}.tmp`)}, ${JSON.stringify(opts.traceFile)})`
   const lines: string[] = [
-    `import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'`,
+    `import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs'`,
     `import { createInterface } from 'node:readline'`,
     `const argv = process.argv.slice(2)`,
   ]
@@ -112,7 +117,7 @@ export function writeFakeJsonRpcCli(
   lines.push(
     `const trace = { argv, cwd: process.cwd(), requests: [], replies: {} }`,
     `const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')`,
-    `const saveTrace = () => { ${opts.traceFile !== undefined ? `writeFileSync(${JSON.stringify(opts.traceFile)}, JSON.stringify(trace))` : ''} }`,
+    `const saveTrace = () => { ${saveTraceBody} }`,
   )
 
   if (opts.setupBody !== undefined) {
@@ -137,11 +142,9 @@ export function writeFakeJsonRpcCli(
       `    saveTrace()`,
       `    return`,
       `  }`,
+      `  saveTrace()`,
       `  const reply = Object.prototype.hasOwnProperty.call(methods, msg.method) ? methods[msg.method] : undefined`,
-      `  if (!reply || reply === 'ignore') {`,
-      `    saveTrace()`,
-      `    return`,
-      `  }`,
+      `  if (!reply || reply === 'ignore') return`,
       `  if (Array.isArray(reply.notifications)) {`,
       `    for (const n of reply.notifications) send({ jsonrpc: '2.0', method: n.method, ...(n.params !== undefined ? { params: n.params } : {}) })`,
       `  }`,
@@ -153,7 +156,6 @@ export function writeFakeJsonRpcCli(
       `  if (Array.isArray(reply.afterNotifications)) {`,
       `    for (const n of reply.afterNotifications) send({ jsonrpc: '2.0', method: n.method, ...(n.params !== undefined ? { params: n.params } : {}) })`,
       `  }`,
-      `  saveTrace()`,
     )
   }
 
