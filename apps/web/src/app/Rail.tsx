@@ -14,8 +14,8 @@ import {
 } from 'lucide-react'
 import type { HTMLAttributes } from 'react'
 import { Button } from '@/components/ui/button'
-import { UNREACHABLE } from '../api/client.ts'
 import { stripRefRange } from '../api/files.ts'
+import { UNREACHABLE } from '../api/http.ts'
 import { useNotebook } from '../api/notebooks.ts'
 import { queryErrorMessage, useStatus } from '../api/status.ts'
 import { isDirRef } from '../features/files/FileBrowserDialog.tsx'
@@ -36,10 +36,6 @@ type RailProps = {
   resizing: boolean
 }
 
-/**
- * The left rail: what Corvus reads (M18: chats live in the top bar's switcher), and the file a source tree row or a cited ref opened, shown
- * in place of the tree beside the sources it comes from.
- */
 export function Rail({ railDrawerMode, railState, resizeHandleProps, resizing }: RailProps) {
   const notebookId = useNotebookId()
   const notebookName = useNotebook(notebookId)?.name ?? notebookId

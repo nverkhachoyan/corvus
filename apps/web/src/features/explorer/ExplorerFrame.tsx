@@ -38,14 +38,9 @@ import { pinPlaces } from '../reader/pin.logic.ts'
 import { useOpenRef } from '../reader/useOpenRef.ts'
 
 const STATE_DEBOUNCE_MS = 500
-/** Mount a stored explorer's frame within about one screen of the chat's visible area. */
 const LAZY_MARGIN = '100% 0px'
 
-/**
- * The element that scrolls `el`, or null for the viewport. An IntersectionObserver's margin only
- * grows its root, and any scroll container in between still clips the target, so the observer has
- * to use the chat's scroller as its root for the margin to count.
- */
+// IntersectionObserver rootMargin only expands its root, so it must target the scroll container.
 function scrollRoot(el: HTMLElement): HTMLElement | null {
   for (let node = el.parentElement; node !== null; node = node.parentElement) {
     const overflow = getComputedStyle(node).overflowY
@@ -67,7 +62,7 @@ function sessionStore(): Storage | null {
   }
 }
 
-/** Explorers still marked as rendering when this page loaded: they froze it. */
+// Explorers still marked as mounting at load froze the previous page.
 let frozenAtLoad: Set<string> | null = null
 function frozeLastTime(key: string): boolean {
   if (frozenAtLoad === null) {
@@ -86,11 +81,6 @@ function currentTokens(): Record<string, string> {
   return readTokens((name) => style.getPropertyValue(name))
 }
 
-/**
- * An answer's text with its built explorers placed where the agent called them.
- * `liveThreadId` is set while the turn runs: each explorer then reports how it rendered, which
- * render_explorer is waiting for.
- */
 export function AnswerBody<T extends PlacedThinking>({
   text,
   events,
@@ -103,11 +93,9 @@ export function AnswerBody<T extends PlacedThinking>({
 }: {
   text: string
   events: readonly ChatEvent[]
-  /** The model's reasoning, placed where it thought (M25); rendered by `renderThinking`. */
   thinking?: readonly T[]
   renderThinking?: (segment: T) => ReactNode
   liveThreadId: string | null
-  /** Shown when there is neither text nor an explorer. */
   emptyText?: string
 } & RefProps) {
   const activeRef = useLayoutStore((s) => s.fileRef)
@@ -116,8 +104,7 @@ export function AnswerBody<T extends PlacedThinking>({
   if (parts.length === 0) {
     return emptyText ? <p className="text-muted-foreground">{emptyText}</p> : null
   }
-  // A text part is keyed by the explorer or thinking before it, so streaming text doesn't
-  // remount it.
+  // Key text parts by the preceding explorer/thinking segment so streaming doesn't remount them.
   let after = 'start'
   const keyed = parts.map((part) => {
     const own =
@@ -181,10 +168,6 @@ function ExplorerSlot({
   return <ExplorerFrame call={call} liveThreadId={liveThreadId} pinnable {...refProps} />
 }
 
-/**
- * A saved explorer by its id, outside the chat it was built in: in a Reader aside, or opened
- * from the Library (`pinnable`, so it can be pinned to the book from there too).
- */
 export function SavedExplorer({
   explorerId,
   pinnable = false,
@@ -215,7 +198,6 @@ export function SavedExplorer({
   return <ExplorerFrame call={call} liveThreadId={null} pinnable={pinnable} {...refProps} />
 }
 
-/** Where a saved explorer is pinned, each a way to its passage, and a way to pin it. */
 function ExplorerPins({
   explorerId,
   title,
@@ -275,11 +257,6 @@ type FrameEvents = {
   onContextLost: () => void
 }
 
-/**
- * One explorer's figure. The same instance serves the running turn and the stored message it
- * becomes (AnswerCard keeps the key), so the frame doesn't reload when the turn ends. A fresh
- * mount of a stored explorer waits for its row, for the kit version and saved state.
- */
 function ExplorerFrame({
   call,
   liveThreadId,
@@ -288,9 +265,7 @@ function ExplorerFrame({
   onSelectRef,
 }: {
   call: ExplorerCall
-  /** Set while the turn runs: the frame then reports how it rendered, which the tool awaits. */
   liveThreadId: string | null
-  /** Offers Pin to book and shows where it is pinned, once it is saved. */
   pinnable: boolean
 } & RefProps) {
   const activeRef = useLayoutStore((s) => s.fileRef)
@@ -302,11 +277,9 @@ function ExplorerFrame({
   const [result, setResult] = useState<ExplorerReport['status'] | null>(null)
   const [errors, setErrors] = useState<ExplorerError[]>([])
   const [frozen, setFrozen] = useState(() => !live && frozeLastTime(key))
-  // A live explorer always mounts: the turn is waiting for its report.
+  // Live explorers always mount so the running turn receives its render report.
   const [near, setNear] = useState(live)
-  // Its WebGL context was dropped (Chromium keeps 16 across all frames): the frame is put away
-  // until the learner taps to reload, or it comes back after a lazy unmount. Never reloaded on
-  // its own, so frames competing for contexts can't keep evicting each other.
+  // Chromium caps WebGL at 16 contexts across frames; stay paused until tapped or lazy-remounted to avoid eviction loops.
   const [paused, setPaused] = useState(false)
   if (paused && !near) setPaused(false)
   const reportMutation = useReportExplorer()
@@ -330,8 +303,6 @@ function ExplorerFrame({
     return () => observer.disconnect()
   }, [live])
 
-  // State waits for the explorer id (the tool result) and is debounced. The latest state also
-  // seeds the next mount after a lazy unmount; before the frame has sent any, the stored row's.
   const explorerId = call.explorerId
   const latestState = useRef<{ state: unknown } | null>(null)
   const pendingState = useRef<{ state: unknown } | null>(null)
@@ -350,7 +321,6 @@ function ExplorerFrame({
   useEffect(() => () => saveRef.current(), [])
 
   const reported = useRef(false)
-  // Content taller than the frame can be is an error of the explorer's (MAX_FRAME_HEIGHT).
   const tooTall = useRef<number | null>(null)
   const events: FrameEvents = {
     onSize: (h) => {
@@ -484,7 +454,7 @@ function ExplorerFrame({
   )
 }
 
-/** The frame itself. It is built once per mount, so a state save never reloads it. */
+// Built once per mount so saving state never reloads the sandboxed iframe.
 function FrameDoc({
   markerKey,
   title,
@@ -533,7 +503,7 @@ function FrameDoc({
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      // The frame's origin is "null", so its window is what identifies it.
+      // Sandboxed iframe has an opaque "null" origin; verify sender via contentWindow identity.
       if (event.source === null || event.source !== frameRef.current?.contentWindow) return
       const message = parseFrameMessage(event.data)
       if (!message) return
@@ -569,7 +539,6 @@ function FrameDoc({
     return () => window.removeEventListener('message', onMessage)
   }, [markerKey])
 
-  // Follow theme switches: Corvus's toggle (data-theme) and the system setting.
   useEffect(() => {
     const post = () => {
       frameRef.current?.contentWindow?.postMessage(

@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 
 export type ThemePreference = 'system' | 'light' | 'dark'
 
-export const THEME_STORAGE_KEY = 'corvus.theme'
+const THEME_STORAGE_KEY = 'corvus.theme'
 
-export function parseThemePreference(value: string | null): ThemePreference {
+function parseThemePreference(value: string | null): ThemePreference {
   return value === 'light' || value === 'dark' ? value : 'system'
 }
 
@@ -25,11 +25,7 @@ function applyPreference(preference: ThemePreference): void {
   }
 }
 
-/**
- * The chosen theme, kept in localStorage and mirrored on `<html data-theme>`.
- * `system` removes the attribute so the stylesheet follows `prefers-color-scheme`.
- * index.html applies the stored value before first paint to avoid a flash.
- */
+// Mirrored on `<html data-theme>`; index.html applies the stored value before first paint.
 export function useTheme(): [ThemePreference, (next: ThemePreference) => void] {
   const [preference, setPreference] = useState<ThemePreference>(readStoredPreference)
 

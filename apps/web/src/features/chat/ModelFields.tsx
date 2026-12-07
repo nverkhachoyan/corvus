@@ -11,7 +11,6 @@ import { BrandIcon } from '../../ui/BrandIcon.tsx'
 
 type Choice = { value: string; label: string; note?: string; icon?: ReactNode }
 
-/** One labelled group of choices. */
 export function ChoiceList({
   label,
   value,
@@ -25,7 +24,6 @@ export function ChoiceList({
   choices: readonly Choice[]
   layout: 'rows' | 'pills'
   onChange: (next: string) => void
-  /** When a heading above already says it. */
   labelHidden?: boolean
 }) {
   const labelId = useId()
@@ -69,11 +67,6 @@ export function ChoiceList({
   )
 }
 
-/**
- * A model choice's fields (M19): Provider, Model, Effort and Fast mode, as the composer's chip,
- * the Settings dialog and a notebook's Default model… show them. Every change is clamped to
- * what the provider offers.
- */
 export function ModelFields({
   providers,
   value,

@@ -311,9 +311,6 @@ importers:
       remark-gfm:
         specifier: 4.0.1
         version: 4.0.1
-      three:
-        specifier: 0.187.0
-        version: 0.187.0
       use-stick-to-bottom:
         specifier: ^1.1.6
         version: 1.1.6(react@19.3.1)
@@ -363,6 +360,9 @@ importers:
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0

@@ -6,7 +6,7 @@ import type { SearchHitDto, SourceDto } from '@corvus/shared/sources'
 import type { ThemePreference } from '../../lib/theme.ts'
 import { formatShortAge } from '../../lib/time.ts'
 
-export type PaletteGroup = 'Code & notes' | 'Chats' | 'Library' | 'Actions'
+type PaletteGroup = 'Code & notes' | 'Chats' | 'Library' | 'Actions'
 
 export type PaletteIconKind =
   | 'code'
@@ -41,10 +41,8 @@ export type PaletteItemData = {
   readonly title: string
   readonly subtitle?: string
   readonly snippet?: string
-  /** The snippet is prose from a Markdown file: shown in the sans face, its markup removed. */
   readonly prose?: boolean
   readonly meta?: string
-  /** A keyboard shortcut, shown only where there is a keyboard. */
   readonly shortcut?: string
   readonly icon: PaletteIconKind
   readonly command: PaletteCommand
@@ -90,10 +88,6 @@ export function splitSnippetParts(snippet: string): SnippetPart[] {
 
 const MARKDOWN_PATH_RE = /\.(md|mdx|markdown)$/i
 
-/**
- * A search snippet from a Markdown file without its markup: `#### The «Superblock»` reads
- * `The «Superblock»`. The «» match markers are kept.
- */
 export function plainMarkdownSnippet(snippet: string): string {
   return snippet
     .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
@@ -106,13 +100,9 @@ export function plainMarkdownSnippet(snippet: string): string {
 }
 
 const SEARCH_WORD_RE = /[\p{L}\p{N}]+(?:[_\-./]+[\p{L}\p{N}]+)*/gu
-/** The source index matches words of at least this many characters (it is a trigram index). */
+// Trigram FTS index requires at least 3-character words.
 const MIN_SEARCH_WORD = 3
 
-/**
- * A line explaining why source search shows nothing it otherwise would: the request failed, or
- * every word is too short to search. Null when results (or their absence) speak for themselves.
- */
 export function sourceSearchNotice(params: {
   query: string
   eligible: boolean
@@ -142,7 +132,6 @@ export function buildPaletteItems(params: {
   const needle = query.trim().toLowerCase()
   const list: PaletteItemData[] = []
 
-  // 1. Live source hits (when searching)
   for (const hit of searchHits) {
     const prose = MARKDOWN_PATH_RE.test(hit.ref.replace(/#L.*$/, ''))
     list.push({
@@ -157,7 +146,6 @@ export function buildPaletteItems(params: {
     })
   }
 
-  // 2. Threads
   const matchedThreads = threads
     .filter((t) => matchesPaletteQuery(needle, t.title ?? 'Untitled'))
     .slice(0, needle ? 8 : 5)
@@ -172,7 +160,6 @@ export function buildPaletteItems(params: {
     })
   }
 
-  // 3. Library artifacts
   const matchedArtifacts = artifacts
     .filter((a) => matchesPaletteQuery(needle, a.title, a.kind, describeScope(a.scope)))
     .slice(0, needle ? 8 : 4)
@@ -196,7 +183,6 @@ export function buildPaletteItems(params: {
     })
   }
 
-  // 4. Actions
   const actions: PaletteItemData[] = [
     {
       id: 'act:new-chat',

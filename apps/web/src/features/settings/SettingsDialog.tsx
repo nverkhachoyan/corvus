@@ -23,11 +23,6 @@ const THEMES: { value: ThemePreference; label: string }[] = [
   { value: 'dark', label: 'Dark' },
 ]
 
-/**
- * Settings (M19): the global default model, which every device and server job follows, whether
- * answers show the model's thinking (M25, also global), and the theme, which stays per browser.
- * A bottom sheet on a phone.
- */
 export function SettingsDialog({
   theme,
   onSetTheme,
@@ -41,7 +36,6 @@ export function SettingsDialog({
   const providers = useProviders().data ?? []
   const setGlobal = useSetGlobalDefault()
   const setShowThinking = useSetShowThinking()
-  // What was just picked, until the server answers.
   const [picked, setPicked] = useState<ModelChoice | null>(null)
   const shown =
     picked ??

@@ -3,14 +3,8 @@ import { type RefObject, useEffect, useState } from 'react'
 import { chapterLabel } from './book.logic.ts'
 import { currentHeading, type SectionHeading } from './reader.logic.ts'
 
-/** How far below the top of the view a heading counts as the one being read, in pixels. */
 export const READING_LINE = 120
 
-/**
- * The chapter's sections beside the text on a wide screen: where this section sits in the
- * chapter, and under it the section's own headings with the one being read marked. On the
- * whole-chapter page, `onSection` and `onContents` scroll the page instead of leaving it.
- */
 export function SectionNav({
   chapter,
   current,
@@ -24,10 +18,8 @@ export function SectionNav({
   onContents,
 }: {
   chapter: BookChapterDto
-  /** The section being read; -1 for none. */
   current: number
   headings: readonly SectionHeading[]
-  /** A selector for the element the current section's headings are in. */
   headingRoot?: string
   scrollRef: RefObject<HTMLDivElement | null>
   contentsHref: string
@@ -100,7 +92,6 @@ export function SectionNav({
   )
 }
 
-/** The index of the heading being read in the scroll view, following the scroll. */
 function useReadingHeading(
   scrollRef: RefObject<HTMLDivElement | null>,
   headings: readonly SectionHeading[],

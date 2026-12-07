@@ -5,8 +5,15 @@ import { lazy, Suspense, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { useAskBlock, useFixBlock, useSetFlagStatus, useUndoFix } from '../../api/books.ts'
-import { bookFigureUrl, bookPageUrl, bookPdfUrl } from '../../api/client.ts'
+import {
+  bookFigureUrl,
+  bookPageUrl,
+  bookPdfUrl,
+  useAskBlock,
+  useFixBlock,
+  useSetFlagStatus,
+  useUndoFix,
+} from '../../api/books.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { useFixStore } from '../../state/flags.ts'
 import { useNotebookId } from '../../state/route.ts'
@@ -47,7 +54,6 @@ function PageViewToggle({
   )
 }
 
-/** The original PDF page, rendered when the reader asks for it. */
 export function PageSheet({
   bookId,
   page,
@@ -152,10 +158,6 @@ function PageSheetBody({
   )
 }
 
-/**
- * A quiet row under a block the PDF extractor's checks flagged. It says which page to
- * compare with; tapping it opens the fix view.
- */
 export function FlagRow({ block, flags }: { block: string; flags: readonly BookFlagDto[] }) {
   const open = useFixStore((s) => s.open)
   const pages = flagPages(flags).map((p) => p.page)
@@ -169,10 +171,6 @@ export function FlagRow({ block, flags }: { block: string; flags: readonly BookF
   )
 }
 
-/**
- * A quiet row under a block the reader fixed, while the extraction notes show: the fix can be
- * undone, putting back the text the extraction wrote (a join comes apart again).
- */
 export function FixedRow({
   bookId,
   chapter,
@@ -205,11 +203,6 @@ export function FixedRow({
   )
 }
 
-/**
- * The fix view: the PDF page beside the block's Markdown, and the agent pass's edit of the page
- * if it made one. The reader can edit the block or ask the agent to redo it, then save the fix
- * the book keeps through re-extraction, or accept the block as it is.
- */
 export function FixSheet({
   bookId,
   chapter,
@@ -219,10 +212,8 @@ export function FixSheet({
 }: {
   bookId: string
   chapter: string
-  /** The section file's reading copy, markers included. */
   fileText: string | undefined
   flags: readonly BookFlagDto[]
-  /** Whether the book has an original PDF to render in the PDF tab. */
   fromPdf?: boolean
 }) {
   const block = useFixStore((s) => s.block)
@@ -268,7 +259,6 @@ function FixBody({
   chapter: string
   block: string
   original: string | null
-  /** The block above in the section, which a paragraph the PDF broke in two can join. */
   above: { id: string; text: string } | null
   flags: readonly BookFlagDto[]
   fromPdf: boolean
@@ -297,7 +287,6 @@ function FixBody({
 
   async function askAgent(): Promise<void> {
     setNote(null)
-    // The server takes the notebook's default when it takes images, else one that does (M19).
     const answer = await ask.mutateAsync({ block })
     if (!answer.ok) {
       setNote(

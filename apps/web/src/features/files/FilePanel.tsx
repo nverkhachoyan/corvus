@@ -2,8 +2,8 @@ import './files.css'
 import { formatCanonicalRef, type LineRange, refBase, refPath } from '@corvus/client/refs'
 import type { ArtifactKind } from '@corvus/shared/artifacts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { UNREACHABLE } from '../../api/client.ts'
 import { useDirectory, useFile } from '../../api/files.ts'
+import { UNREACHABLE } from '../../api/http.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { copyToClipboard } from '../../lib/clipboard.ts'
 import { languageFromPath } from '../../lib/highlight.ts'
@@ -21,15 +21,10 @@ import { EMPTY_LINE_SELECTION, type LineSelectionState, selectLine } from './lin
 
 type FilePanelProps = {
   refString: string
-  /** In a folder listing, the file shown beside it, marked as current. */
   activeRef?: string | null
-  /** Opens the Generate dialog for a quiz or flashcards on this ref. */
   onGenerate: (kind: ArtifactKind, ref: string) => void
-  /** Drops a ref-focused question starter into the Chat composer. */
   onAskRef: (ref: string) => void
-  /** Navigates to another file or directory ref inside the file viewer. */
   onSelectRef: (ref: string) => void
-  /** The ref the actions target (the file, its cited range, or the selected lines). */
   onEffectiveRefChange?: (ref: string) => void
 }
 

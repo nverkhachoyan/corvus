@@ -39,10 +39,6 @@ import { homeMeta, overviewSegments, rowRoute } from './notebookHome.logic.ts'
 
 const COVER_TYPES = 'image/png,image/jpeg,image/webp'
 
-/**
- * The top of an empty, unsaved chat (M20): the notebook's cover and title, its overview, and
- * rows to pick up where you left off. The suggestion chips and composer follow below it.
- */
 export function NotebookHome({
   notebook,
   sourceCount,
@@ -50,7 +46,6 @@ export function NotebookHome({
 }: {
   notebook: NotebookDto | undefined
   sourceCount: number
-  /** The first message is sent: the header stays as the top of the thread, without the rows. */
   started: boolean
 }) {
   const [notice, setNotice] = useState<string | null>(null)

@@ -15,7 +15,7 @@ export const VOICE_PRESETS: readonly [VoicePreset, ...VoicePreset[]] = [
   { id: 'upbeat', label: 'Upbeat', voices: ['Kore', 'Puck'] },
 ]
 
-export const PLAYBACK_RATES = [1, 1.25, 1.5, 2] as const
+const PLAYBACK_RATES = [1, 1.25, 1.5, 2] as const
 
 export function isPodcastRunning(status: PodcastStatus): boolean {
   return (
@@ -76,7 +76,6 @@ export function progressFraction(
 
 export type TranscriptSpan = { text: string; quiet: boolean }
 
-/** A turn as the transcript shows it: speech, with laughs and the other host's asides set quietly. */
 export function transcriptSpans(text: string): TranscriptSpan[] {
   const spans: TranscriptSpan[] = []
   for (const segment of parseTurnText(text)) {

@@ -27,7 +27,6 @@ export function App() {
   )
 }
 
-/** Moves the composer's pre-M19 pick into the global default, once (M19). */
 function LegacyModelPrefs() {
   useMoveLegacyModelPrefs()
   return null

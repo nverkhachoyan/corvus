@@ -78,7 +78,7 @@ import type {
   UpdateStudyLogRequest,
 } from '@corvus/shared/study-log'
 
-export type RecordedCall = {
+type RecordedCall = {
   method: string
   url: string
   pathname: string
@@ -154,7 +154,7 @@ export function sseResponse(stream: ReadableStream<Uint8Array>): Response {
   })
 }
 
-export function jsonResponse(body: unknown, status = 200): Response {
+function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
@@ -473,13 +473,9 @@ export function makeStudyLogEntry(overrides: Partial<StudyLogEntryDto> = {}): St
 }
 
 export type FakeApiOptions = {
-  /** Defaults to one `default` notebook; every notebook serves the same sources and chats. */
   notebooks?: NotebookDto[]
-  /** The notebook home's overview (M20); none and unavailable by default. */
   overview?: NotebookOverviewDto
-  /** The notebook home's rows and prompts (M20); empty by default. */
   home?: NotebookHomeDto
-  /** The global default model (M19); none by default. */
   globalDefault?: ModelChoice | null
   sources?: SourceDto[]
   providers?: ProviderDto[]
@@ -487,32 +483,21 @@ export type FakeApiOptions = {
   messagesByThread?: Record<string, MessageDto[]>
   artifacts?: ArtifactDto[]
   files?: Record<string, FileDto>
-  /** Files returned by `GET /api/notebooks/:id/files`; derived from `files` and `books` when omitted. */
   notebookFiles?: NotebookFileDto[]
   books?: Record<string, BookDto>
-  /** Raw original PDF bytes by book id, served with HTTP Range support at `/books/:id/pdf`. */
   bookPdfs?: Record<string, Uint8Array>
-  /** Asides by book id; the fake ignores `?chapter=`. */
   asides?: Record<string, AsideDto[]>
-  /** The learner's tags and notes (M16). */
   annotations?: AnnotationDto[]
   studyLog?: StudyLogEntryDto[]
-  /** The agent's edits to source files, with the thread each was made in (#36). */
   sourceEdits?: (SourceEditDetailDto & { threadId: string })[]
-  /** Reading progress by book id (M16). */
   progress?: Record<string, ReadingProgressDto[]>
-  /** PDF extraction flags by book id; the fake ignores `?chapter=`. */
   flags?: Record<string, BookFlagDto[]>
-  /** What the agent answers when asked to redo a block, by block id. */
   blockAnswers?: Record<string, BlockAnswerDto>
   directories?: Record<string, ListDto>
   searchHits?: SearchHitDto[]
-  /** Built explorers by id. */
   explorers?: ExplorerDto[]
-  /** Podcasts by id. */
   podcasts?: PodcastDto[]
   podcastCapability?: PodcastCapabilityDto
-  /** PDF ingest jobs. Extracting sets a job `extracting`; tests move it on. */
   ingestJobs?: IngestJobDto[]
   onPostTurn?: (
     threadId: string,

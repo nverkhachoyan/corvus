@@ -11,19 +11,13 @@ import {
 } from '@/components/ui/select'
 
 type AgentOptionsProps = {
-  /** Providers that take page images. */
   providers: ProviderDto[]
-  /** The notebook's default model; the pass starts on it when it takes images (M19). */
   preferred: ModelChoice | null
   value: IngestAgentOptions | null
   onChange: (next: IngestAgentOptions | null) => void
   disabled: boolean
 }
 
-/**
- * The optional agent pass: off unless asked for. An agent fixes the layout of hard
- * pages from their images; a wording check refuses any change to the words.
- */
 export function AgentOptions({
   providers,
   preferred,

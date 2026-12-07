@@ -1,19 +1,40 @@
 import { queryKeys } from '@corvus/client/query-keys'
-import type { NotebookDto, NotebookOverviewDto } from '@corvus/shared/notebooks'
+import type { NotebookDto, NotebookHomeDto, NotebookOverviewDto } from '@corvus/shared/notebooks'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
-import {
-  getNotebookHome,
-  getNotebookOverview,
-  refreshNotebookOverview,
-  removeCover,
-  uploadCover,
-} from './client.ts'
+import { inNotebook, requestJson } from './http.ts'
 
-/** How often a running overview write is checked on. */
 const OVERVIEW_POLL_MS = 3_000
 
-/** The notebook's cached overview (M20); polls while one is being written. */
+function uploadCover(notebookId: string, file: Blob): Promise<NotebookDto> {
+  return requestJson<NotebookDto>(inNotebook(notebookId, '/cover'), {
+    method: 'POST',
+    body: file,
+    headers: { 'Content-Type': file.type || 'application/octet-stream' },
+  })
+}
+
+function removeCover(notebookId: string): Promise<NotebookDto> {
+  return requestJson<NotebookDto>(inNotebook(notebookId, '/cover'), { method: 'DELETE' })
+}
+
+function getNotebookOverview(
+  notebookId: string,
+  signal?: AbortSignal,
+): Promise<NotebookOverviewDto> {
+  return requestJson<NotebookOverviewDto>(inNotebook(notebookId, '/overview'), { signal })
+}
+
+function refreshNotebookOverview(notebookId: string): Promise<NotebookOverviewDto> {
+  return requestJson<NotebookOverviewDto>(inNotebook(notebookId, '/overview/refresh'), {
+    method: 'POST',
+  })
+}
+
+function getNotebookHome(notebookId: string, signal?: AbortSignal): Promise<NotebookHomeDto> {
+  return requestJson<NotebookHomeDto>(inNotebook(notebookId, '/home'), { signal })
+}
+
 export function useNotebookOverview(enabled = true) {
   const notebookId = useNotebookId()
   return useQuery({
@@ -36,7 +57,6 @@ export function useRefreshOverview() {
   })
 }
 
-/** The notebook home's pick-up rows and suggested prompts (M20). */
 export function useNotebookHome(enabled = true) {
   const notebookId = useNotebookId()
   return useQuery({
@@ -64,7 +84,6 @@ function useCoverMutation(fn: (notebookId: string, file: Blob | null) => Promise
   })
 }
 
-/** Sets a notebook's cover image, or removes it with a null file. */
 export function useSetCover() {
   return useCoverMutation((notebookId, file) =>
     file ? uploadCover(notebookId, file) : removeCover(notebookId),

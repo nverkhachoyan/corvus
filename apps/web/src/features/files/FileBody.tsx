@@ -7,15 +7,7 @@ import { HighlightedHtml } from '../../ui/HighlightedCode.tsx'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
 
-/**
- * The ref a relative link in a Markdown file points to, or null for a link that leaves the
- * source (a URL, a mail link, an in-page anchor, a root-relative path, or one above the root).
- */
-export function resolveRelativeLink(
-  sourceId: string,
-  filePath: string,
-  href: string,
-): string | null {
+function resolveRelativeLink(sourceId: string, filePath: string, href: string): string | null {
   if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('#') || href.startsWith('/')) {
     return null
   }
@@ -57,7 +49,6 @@ export function FileBody({
   onLineClick,
 }: {
   file: FileDto
-  /** Source ids a preview may cite; refs to other sources become chips too. */
   sourceIds: readonly string[]
   language: string | null
   showPreview: boolean

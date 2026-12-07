@@ -91,7 +91,6 @@ function RefPreviewContent({ refString }: { refString: string }) {
 
 const BOOK_PLUGINS = [remarkGfm]
 
-/** A book ref's hover: its section and page, then the passage as it reads. */
 function BookPreviewContent({ refString, book }: { refString: string; book: BookRef }) {
   const preview = useBookPreview(refString, book)
   const fileQuery = useFile(refString)
@@ -119,10 +118,7 @@ function BookPreviewContent({ refString, book }: { refString: string; book: Book
   )
 }
 
-/**
- * The section, page and text of a book ref, read through the shared file cache. A section often
- * opens partway down a page whose marker is in a file before it, so those are read too.
- */
+// Reads earlier chapter files too: a section often starts mid-page with its marker in a prior file.
 function useBookPreview(refString: string, book: BookRef | null) {
   const file = useFile(book ? refString : null).data
   const bookId = book ? (refString.split(':')[0] ?? null) : null
@@ -139,10 +135,6 @@ function useBookPreview(refString: string, book: BookRef | null) {
   )
 }
 
-/**
- * How a ref reads in a sentence: `The statx() System Call · p. 281` for a book (once its section
- * is read), `main.c:4-9` for any other file.
- */
 export function useRefLabel(refString: string): string {
   const book = useMemo(() => bookRef(refString), [refString])
   const preview = useBookPreview(refString, book)
@@ -153,20 +145,12 @@ type RefChipProps = {
   refString: string
   active: boolean
   onSelect: (ref: string) => void
-  /** Custom label; defaults to `shortRefLabel(refString)`. */
   label?: string
-  /** Optional extra trailing element (e.g. version tag or stale badge). */
   trailing?: ReactNode
-  /** Extra CSS classes on the chip button. */
   className?: string
-  /** Tooltip title override when preview is disabled. */
   title?: string
 }
 
-/**
- * Clickable citation chip with a lazy hover preview: highlighted lines for a file, the paragraph
- * itself for a book ref, whose chip is labelled by its section and page.
- */
 export function RefChip({
   refString,
   active,

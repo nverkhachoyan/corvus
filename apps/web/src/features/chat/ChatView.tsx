@@ -35,7 +35,6 @@ import { UserMessage } from './UserMessage.tsx'
 import { useModelSelection } from './useModelSelection.ts'
 import { useTurn } from './useTurn.ts'
 
-/** Bridges `onSendStart` into `StickToBottom`'s context so sending always scrolls to the bottom. */
 function ConversationScrollBinder({
   scrollOnSendRef,
 }: {
@@ -49,7 +48,6 @@ function ConversationScrollBinder({
   return null
 }
 
-/** After a question whose turn ended without saving an answer. */
 function UnansweredRow({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="turn-status turn-status--unanswered">
@@ -65,22 +63,15 @@ function composerPlaceholder(beside: 'book' | 'review' | undefined): string {
   return 'Ask about your notebook…'
 }
 
-/**
- * A chat: the Chat view's, from the route, or `embedded` in the companion beside the Reader and
- * Review (M16, M18), which keeps its own thread and is told when a new one is created.
- */
 export function ChatView({
   embedded,
 }: {
   embedded?: {
-    /** The view it sits beside. */
     beside: 'book' | 'review'
     threadId: string | null
     onThreadCreated: (threadId: string) => void
     onNewChat?: () => void
-    /** What the Reader has open beside it, sent with each turn (M17). */
     reading: ReadingContext | null
-    /** What Review has on screen beside it, sent with each turn (M18). */
     review: ReviewContext | null
   }
 }) {
@@ -119,15 +110,12 @@ export function ChatView({
   const scrollOnSendRef = useRef<() => void>(() => {})
 
   const [context, setContext] = useState<ChatContext[]>([])
-  // The answer version picked in each row (by message id); a row without one shows its latest.
   const [picked, setPicked] = useState<Record<string, number>>({})
   const turn = useTurn(threadId, {
     onSendStart: () => scrollOnSendRef.current(),
     onThreadCreated: embedded?.onThreadCreated,
   })
-  // The notebook home tops a new chat (M20). Once its first message creates the thread, the
-  // header stays above that thread for as long as this view shows it; saved chats opened later
-  // never show it.
+  // Keep the notebook home header visible on a newly created thread until the user navigates away.
   const [homeThread, setHomeThread] = useState<string | null>(null)
   const [prevThreadId, setPrevThreadId] = useState(threadId)
   if (prevThreadId !== threadId) {
@@ -182,7 +170,6 @@ export function ChatView({
       turn.send,
     ],
   )
-  // The composer's question goes with its passages, which then clear.
   const sendWithContext = useCallback(
     (text: string) => {
       setContext([])
@@ -195,7 +182,6 @@ export function ChatView({
     setComposerDraft({ id: Date.now(), text })
   }, [])
 
-  // Take each draft once the thread has loaded: send it, or put it in the composer.
   const consumedDraftIdRef = useRef<number | null>(null)
   useEffect(() => {
     if (!draft || loading || consumedDraftIdRef.current === draft.id) return
@@ -210,16 +196,13 @@ export function ChatView({
   }, [draft, loading, handleSend, consumeDraft, turn.isBusy])
 
   const hasLiveDraft = hasLiveTurnDraft(turn.state)
-  // A finished turn shows as its stored message once that is in the thread; until then, as the
-  // live answer. Both use the same key and component, so its explorers don't reload.
+  // Live and stored cards share one sibling array and key so explorers don't reload when the turn ends.
   const turnMessage = turnMessageId(turn.state)
   const turnStored = turnMessage !== null && messages.some((m) => m.id === turnMessage)
   const showLive = hasLiveDraft && !turnStored
   const terminal = turnTerminal(turn.state)
   const { rows: chatRowList, live: liveKey } = chatRows(messages)
   const lastRow = chatRowList[chatRowList.length - 1]
-  // A question left without an answer (its turn failed or was stopped before any text) can be
-  // asked again in place, without storing it twice.
   const lastMessage = messages[messages.length - 1]
   const unanswered =
     threadId !== null &&
@@ -228,8 +211,6 @@ export function ChatView({
     lastMessage?.role === 'user' &&
     !detail?.thread.running
   const retryLast = unanswered ? () => void handleSend(lastMessage.content, true) : null
-  // A regenerated answer takes the place of the versions before it while it streams, under
-  // their key. One that ended with nothing to store leaves them as they were.
   const regenerating = showLive && lastRow?.kind === 'answer' && lastRow.key === liveKey
   const replacing = regenerating && (streaming || liveText.length > 0)
 
@@ -238,8 +219,6 @@ export function ChatView({
     void handleSend(prompt, true)
   }
 
-  // One array, so the running turn's card and the stored message that replaces it are siblings
-  // under the same key.
   const rows: React.ReactNode[] = []
   for (const row of chatRowList) {
     if (row.kind === 'user') {
@@ -269,7 +248,6 @@ export function ChatView({
         message={message}
         live={null}
         terminal={message.id === turnMessage ? terminal : null}
-        // Regenerating adds a version to the last answer; earlier ones keep theirs.
         prevUserPrompt={row === lastRow ? prompt : null}
         sourceIds={sourceIds}
         providers={providers}

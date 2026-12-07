@@ -1,8 +1,26 @@
 import { queryKeys } from '@corvus/client/query-keys'
+import type { SourceEditDetailDto, SourceEditDto } from '@corvus/shared/sources'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { getSourceEdit, listThreadSourceEdits, undoSourceEdit } from './client.ts'
+import { requestJson } from './http.ts'
 
-/** The agent's edits in a thread, to show which are undone. */
+function listThreadSourceEdits(threadId: string, signal?: AbortSignal): Promise<SourceEditDto[]> {
+  return requestJson<SourceEditDto[]>(`/api/threads/${encodeURIComponent(threadId)}/source-edits`, {
+    signal,
+  })
+}
+
+function getSourceEdit(id: string, signal?: AbortSignal): Promise<SourceEditDetailDto> {
+  return requestJson<SourceEditDetailDto>(`/api/source-edits/${encodeURIComponent(id)}`, {
+    signal,
+  })
+}
+
+function undoSourceEdit(id: string): Promise<SourceEditDto> {
+  return requestJson<SourceEditDto>(`/api/source-edits/${encodeURIComponent(id)}/undo`, {
+    method: 'POST',
+  })
+}
+
 export function useThreadSourceEdits(threadId: string | null, enabled = true) {
   return useQuery({
     queryKey: queryKeys.threadSourceEdits(threadId ?? ''),
@@ -12,7 +30,6 @@ export function useThreadSourceEdits(threadId: string | null, enabled = true) {
   })
 }
 
-/** One edit with the file's text before and after, for its diff. */
 export function useSourceEdit(id: string, enabled: boolean) {
   return useQuery({
     queryKey: queryKeys.sourceEdit(id),

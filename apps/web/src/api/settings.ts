@@ -1,7 +1,8 @@
 import { queryKeys } from '@corvus/client/query-keys'
 import type { ModelChoice } from '@corvus/shared/models'
 import type { NotebookDto } from '@corvus/shared/notebooks'
-import type { SettingsDto } from '@corvus/shared/settings'
+import type { ProviderDto } from '@corvus/shared/providers'
+import type { SettingsDto, UpdateSettingsRequest } from '@corvus/shared/settings'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import {
@@ -9,9 +10,21 @@ import {
   hasLegacyModelPrefs,
   readLegacyModelPrefs,
 } from '../lib/legacyModelPrefs.ts'
-import { getSettings, listProviders, putSettings, updateNotebook } from './client.ts'
+import { requestJson } from './http.ts'
+import { updateNotebook } from './notebooks.ts'
 
-/** The global default model, as stored and as it resolves (M19). */
+function getSettings(signal?: AbortSignal): Promise<SettingsDto> {
+  return requestJson<SettingsDto>('/api/settings', { signal })
+}
+
+function putSettings(body: UpdateSettingsRequest): Promise<SettingsDto> {
+  return requestJson<SettingsDto>('/api/settings', { method: 'PUT', body: JSON.stringify(body) })
+}
+
+function listProviders(signal?: AbortSignal): Promise<ProviderDto[]> {
+  return requestJson<ProviderDto[]>('/api/providers', { signal })
+}
+
 export function useSettings() {
   return useQuery({
     queryKey: queryKeys.settings,
@@ -30,7 +43,6 @@ export function useSetGlobalDefault() {
   })
 }
 
-/** Whether answers show the model's reasoning (M25); on until the settings say otherwise. */
 export function useShowThinking(): boolean {
   return useSettings().data?.showThinking ?? true
 }
@@ -49,7 +61,6 @@ export function useSetShowThinking() {
   })
 }
 
-/** A notebook's own default; null goes back to the global default. */
 export function useSetNotebookDefault() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -67,10 +78,7 @@ export function useSetNotebookDefault() {
   })
 }
 
-/**
- * Once per browser: the composer's last pick from before M19 becomes the global default when
- * none is set, so nobody loses it; the old keys go either way.
- */
+// One-time browser migration: promotes legacy localStorage model pick to global default if unset.
 export function useMoveLegacyModelPrefs(): void {
   const settings = useSettings().data
   const setGlobal = useSetGlobalDefault()
@@ -94,7 +102,6 @@ export function useMoveLegacyModelPrefs(): void {
   }, [settings, setGlobal])
 }
 
-/** Installed agents, for pickers outside a notebook (the home page's Default model…). */
 export function useProviders() {
   return useQuery({
     queryKey: queryKeys.providers,

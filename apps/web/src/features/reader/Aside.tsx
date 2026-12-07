@@ -9,20 +9,13 @@ import { navigate } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { SavedExplorer } from '../explorer/ExplorerFrame.tsx'
 
-/**
- * Corvus's addition to a passage of the book: a quiet row under its block, labelled
- * Corvus so it never reads as the author's text. Opened, it shows its note, its outside sources,
- * the built explorer it mounts in its sandboxed frame, the chat it was pinned from,
- * and a way to remove it.
- */
-export function Aside({
+function Aside({
   aside,
   sourceIds,
   onCite,
 }: {
   aside: AsideDto
   sourceIds: readonly string[]
-  /** A ref in the note: opens in the citation sheet, so the reader keeps their place. */
   onCite: (ref: string) => void
 }) {
   const open = useAsidesStore((s) => s.open.has(aside.id))
@@ -126,7 +119,6 @@ export function Aside({
   )
 }
 
-/** The asides that hang from one block, in the order they were written. */
 export function AsideList({
   asides,
   sourceIds,

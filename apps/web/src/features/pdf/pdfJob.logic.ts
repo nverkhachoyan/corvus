@@ -6,7 +6,6 @@ import {
   sameChapters,
 } from '@corvus/shared/ingest'
 
-/** A chapter row as typed: the page fields stay text until the list is checked. */
 export type ChapterRow = { key: string; number: string; title: string; first: string; last: string }
 
 let nextKey = 0
@@ -29,7 +28,6 @@ function page(value: string): number {
   return /^\s*\d+\s*$/.test(value) ? Number(value) : Number.NaN
 }
 
-/** The rows as the chapter list the server takes; a page that isn't a number stays NaN. */
 export function chaptersFromRows(rows: readonly ChapterRow[]): IngestChapter[] {
   return rows.map((r) => ({
     number: r.number.trim(),
@@ -39,18 +37,15 @@ export function chaptersFromRows(rows: readonly ChapterRow[]): IngestChapter[] {
   }))
 }
 
-/** What stops the rows from being extracted, one line each. */
 export function rowProblems(rows: readonly ChapterRow[], pageCount: number): string[] {
   return chapterProblems(chaptersFromRows(rows), pageCount)
 }
 
-/** A page number typed in a field, when it is one of the PDF's pages. */
 export function pageOf(value: string, pageCount: number): number | null {
   const n = page(value)
   return Number.isInteger(n) && n >= 1 && n <= pageCount ? n : null
 }
 
-/** A new chapter after the last one: the next number, from the page after it to the end. */
 export function addRow(rows: readonly ChapterRow[], pageCount: number): ChapterRow[] {
   const chapters = chaptersFromRows(rows)
   const numbers = chapters.map((c) => Number(c.number)).filter(Number.isInteger)
@@ -75,10 +70,6 @@ export function updateRow(
   return rows.map((r) => (r.key === rowKey ? { ...r, ...patch } : r))
 }
 
-/**
- * Where the page is, given the job and the rows as edited: still to extract, extracting,
- * extracted as the rows say (ready to add), extracted but the rows changed since, or failed.
- */
 export type JobStage = 'review' | 'extracting' | 'extracted' | 'changed' | 'failed'
 
 export function jobStage(job: IngestJobDto, rows: readonly ChapterRow[]): JobStage {
@@ -90,7 +81,6 @@ export function jobStage(job: IngestJobDto, rows: readonly ChapterRow[]): JobSta
   return 'review'
 }
 
-/** One plain line for a running job. */
 export function progressLabel(p: IngestProgress | null): string {
   if (!p || p.total === 0) return p?.phase === 'agent' ? 'Agent pass: starting' : 'Starting'
   if (p.phase === 'pages' && p.done === 0) return 'Starting'
@@ -99,7 +89,6 @@ export function progressLabel(p: IngestProgress | null): string {
   return `Agent pass: page ${p.done} of ${p.total}`
 }
 
-/** How far a running job is, 0 to 1; reading pages is most of the work. */
 export function progressFraction(p: IngestProgress | null): number {
   if (!p || p.total === 0) return 0
   const part = p.done / p.total
@@ -108,7 +97,6 @@ export function progressFraction(p: IngestProgress | null): number {
   return part
 }
 
-/** The extraction in a line: chapters, blocks, figures and what is left to check. */
 export function summaryLine(job: IngestJobDto): string {
   const s = job.summary
   if (!s) return ''
@@ -121,7 +109,6 @@ export function summaryLine(job: IngestJobDto): string {
   return `${parts.join(' · ')} (${Math.round(s.seconds)} s)`
 }
 
-/** A title from a PDF's file name: `the-metamorphosis.pdf` → `The Metamorphosis`. */
 export function titleFromFile(file: string): string {
   return file
     .replace(/\.pdf$/i, '')
@@ -134,7 +121,6 @@ export function titleFromFile(file: string): string {
     )
 }
 
-/** A source id from a title, made unique against the ids taken. */
 export function bookIdFrom(title: string, taken: readonly string[]): string {
   const base =
     title
@@ -150,7 +136,6 @@ export function bookIdFrom(title: string, taken: readonly string[]): string {
   return id
 }
 
-/** How long ago a job last changed, in words. */
 export function ageLabel(iso: string, now: Date): string {
   const minutes = Math.floor((now.getTime() - Date.parse(iso)) / 60_000)
   if (!(minutes >= 1)) return 'just now'
@@ -161,7 +146,6 @@ export function ageLabel(iso: string, now: Date): string {
   return days === 1 ? 'yesterday' : `${days} days ago`
 }
 
-/** A job's state in a few words, for the list of unfinished jobs. */
 export function statusLabel(job: IngestJobDto): string {
   switch (job.status) {
     case 'ready':

@@ -60,7 +60,6 @@ const EMPTY_FLAGS: readonly BookFlagDto[] = []
 const EMPTY_FIXES: readonly BookFixDto[] = []
 const EMPTY_MARKS: readonly AnnotationDto[] = []
 
-/** One section of a book, as transcribed, with the way back to the chapter and on. */
 export function BookSection({
   book,
   chapter,
@@ -97,7 +96,6 @@ export function BookSection({
   const fixCount = fixes.filter((f) => f.file === file).length
   const marks = useAnnotations({ source: book.id, chapter: chapter.id }).data ?? EMPTY_MARKS
   const byBlock = useMemo(() => annotationsByBlock(marks, file), [marks, file])
-  // An editor open on one section's paragraph is gone once you move to another.
   const [editing, setEditing] = useState<{ file: string; edit: AnnotationEdit } | null>(null)
   const edit = editing?.file === file ? editing.edit : null
   const setEdit = useCallback(
@@ -145,8 +143,7 @@ export function BookSection({
   const pageRef = useRef<HTMLElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
   useAnnotationMarks(bodyRef, byBlock)
-  // A section often opens partway down a page whose marker is in a file before it, so its
-  // pages are read through the chapter's files up to it.
+  // Read earlier chapter files too: a section often starts mid-page with its marker in a prior file.
   const upTo = useMemo(
     () => [chapter.front, ...chapter.sections.slice(0, Math.max(index, 0)).map((s) => s.file)],
     [chapter.front, chapter.sections, index],
@@ -161,19 +158,14 @@ export function BookSection({
     [upTo, before, file, text],
   )
   const saveTimer = useRef<number | null>(null)
-  // The section's own heading is the page title, so its headings start below it.
   const headings = useMemo(() => (text ? sectionHeadings(text).slice(1) : []), [text])
 
-  // Opening a section records it, once what was saved before has loaded.
   useEffect(() => {
     if (section && progressLoaded) saveRef.current({ chapter: chapter.id, body: { file } })
   }, [chapter.id, file, section, progressLoaded])
 
-  // Land on the block or cited lines, else an anchor a link asked for, else where this section
-  // was left (from the server, so every device resumes there), else its top. Once per place:
-  // saving progress changes the cached offset, which mustn't move the page again.
+  // Land once per place so saving scroll progress doesn't jump the viewport back.
   const landedRef = useRef<string | null>(null)
-  /** The cited block's selector, so a re-render that replaces its node keeps it lit. */
   const citedRef = useRef<string | null>(null)
   const savedScrollRef = useRef(savedScroll)
   savedScrollRef.current = savedScroll
@@ -185,7 +177,6 @@ export function BookSection({
     if (!at && !progressLoaded) return
     landedRef.current = place
     citedRef.current = null
-    // Switched here from the whole chapter: start where the reader was on it.
     const pending = takePendingPlace('sections', file)
     if (pending === 'top') {
       el.scrollTop = 0
@@ -243,7 +234,6 @@ export function BookSection({
     [],
   )
 
-  /** The first block still showing at the top of the view. */
   const topBlock = useCallback((): string | null => {
     const el = scrollRef.current
     if (!el) return null

@@ -16,10 +16,6 @@ import { StateLine } from '../../ui/StateLine.tsx'
 import { ChoiceList, ModelFields } from '../chat/ModelFields.tsx'
 import { shownChoice } from './settings.logic.ts'
 
-/**
- * A notebook's Default model… (M19): its own default, or the global one, which the first choice
- * names so you see what it inherits.
- */
 export function NotebookModelDialog({
   notebook,
   onClose,

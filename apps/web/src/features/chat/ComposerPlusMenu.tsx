@@ -17,14 +17,14 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { renderComposerMenuIcon } from './ComposerMenu.tsx'
+import type { NotebookCapabilities } from './composerCatalog.logic.ts'
 import {
   buildMentionItems,
   buildSlashMenuItems,
   buildTagMenuItems,
   type ComposerMenuItem,
   groupComposerMenuItems,
-  type NotebookCapabilities,
-} from './composerCommands.logic.ts'
+} from './composerMenu.logic.ts'
 
 const SUBMENU_LIMIT = 200
 

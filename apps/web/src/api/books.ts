@@ -1,27 +1,179 @@
 import { queryKeys } from '@corvus/client/query-keys'
 import type {
+  AsideDto,
+  BlockAnswerDto,
+  BlockAskRequest,
+  BlockFixRequest,
+  BookDto,
+  BookFixDto,
+  BookFlagDto,
   CreateAsideRequest,
+  CreateAsideResponse,
   ReadingProgressDto,
   SaveProgressRequest,
 } from '@corvus/shared/books'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
-import {
-  askBookBlock,
-  createAside,
-  deleteAside,
-  fixBookBlock,
-  getAsides,
-  getBook,
-  getBookFixes,
-  getBookFlags,
-  getBookProgress,
-  saveBookProgress,
-  setBookFlagStatus,
-  undoBookFix,
-} from './client.ts'
+import { inNotebook, requestJson, requestVoid } from './http.ts'
 
-/** A book's chapters and sections. It changes only when Corvus writes it. */
+function getBook(notebookId: string, id: string, signal?: AbortSignal): Promise<BookDto> {
+  return requestJson<BookDto>(inNotebook(notebookId, `/books/${encodeURIComponent(id)}`), {
+    signal,
+  })
+}
+
+function getAsides(
+  notebookId: string,
+  bookId: string,
+  chapter: string,
+  signal?: AbortSignal,
+): Promise<AsideDto[]> {
+  const qs = new URLSearchParams({ chapter })
+  return requestJson<AsideDto[]>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/asides?${qs.toString()}`),
+    { signal },
+  )
+}
+
+function createAside(
+  notebookId: string,
+  bookId: string,
+  body: CreateAsideRequest,
+): Promise<CreateAsideResponse> {
+  return requestJson<CreateAsideResponse>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/asides`),
+    { method: 'POST', body: JSON.stringify(body) },
+  )
+}
+
+function deleteAside(id: string): Promise<void> {
+  return requestVoid(`/api/asides/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+function getBookProgress(
+  notebookId: string,
+  bookId: string,
+  signal?: AbortSignal,
+): Promise<ReadingProgressDto[]> {
+  return requestJson<ReadingProgressDto[]>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/progress`),
+    { signal },
+  )
+}
+
+function saveBookProgress(
+  notebookId: string,
+  bookId: string,
+  chapter: string,
+  body: SaveProgressRequest,
+): Promise<ReadingProgressDto> {
+  return requestJson<ReadingProgressDto>(
+    inNotebook(
+      notebookId,
+      `/books/${encodeURIComponent(bookId)}/progress/${encodeURIComponent(chapter)}`,
+    ),
+    { method: 'PUT', body: JSON.stringify(body), keepalive: true },
+  )
+}
+
+function getBookFlags(
+  notebookId: string,
+  bookId: string,
+  chapter: string,
+  signal?: AbortSignal,
+): Promise<BookFlagDto[]> {
+  const qs = new URLSearchParams({ chapter })
+  return requestJson<BookFlagDto[]>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/flags?${qs.toString()}`),
+    { signal },
+  )
+}
+
+function setBookFlagStatus(
+  notebookId: string,
+  bookId: string,
+  flagId: string,
+  status: 'open' | 'accepted',
+): Promise<{ id: string; status: string }> {
+  return requestJson(
+    inNotebook(
+      notebookId,
+      `/books/${encodeURIComponent(bookId)}/flags/${encodeURIComponent(flagId)}`,
+    ),
+    { method: 'POST', body: JSON.stringify({ status }) },
+  )
+}
+
+function askBookBlock(
+  notebookId: string,
+  bookId: string,
+  block: string,
+  body: BlockAskRequest,
+): Promise<BlockAnswerDto> {
+  return requestJson(
+    inNotebook(
+      notebookId,
+      `/books/${encodeURIComponent(bookId)}/blocks/${encodeURIComponent(block)}/ask`,
+    ),
+    { method: 'POST', body: JSON.stringify(body) },
+  )
+}
+
+function fixBookBlock(
+  notebookId: string,
+  bookId: string,
+  block: string,
+  body: BlockFixRequest,
+): Promise<{ blockIds: string[] }> {
+  return requestJson(
+    inNotebook(
+      notebookId,
+      `/books/${encodeURIComponent(bookId)}/blocks/${encodeURIComponent(block)}/fix`,
+    ),
+    { method: 'POST', body: JSON.stringify(body) },
+  )
+}
+
+function getBookFixes(
+  notebookId: string,
+  bookId: string,
+  chapter: string,
+  signal?: AbortSignal,
+): Promise<BookFixDto[]> {
+  const qs = new URLSearchParams({ chapter })
+  return requestJson<BookFixDto[]>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/fixes?${qs.toString()}`),
+    { signal },
+  )
+}
+
+function undoBookFix(
+  notebookId: string,
+  bookId: string,
+  fixId: string,
+): Promise<{ blockIds: string[] }> {
+  return requestJson(
+    inNotebook(
+      notebookId,
+      `/books/${encodeURIComponent(bookId)}/fixes/${encodeURIComponent(fixId)}/undo`,
+    ),
+    { method: 'POST' },
+  )
+}
+
+export function bookFigureUrl(notebookId: string, bookId: string, path: string): string {
+  const encoded = path.split('/').map(encodeURIComponent).join('/')
+  return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/${encoded}`)
+}
+
+export function bookPageUrl(notebookId: string, bookId: string, page: number): string {
+  return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/pages/${page}`)
+}
+
+export function bookPdfUrl(notebookId: string, bookId: string): string {
+  return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/pdf`)
+}
+
 export function useBook(id: string | null) {
   const notebookId = useNotebookId()
   return useQuery({
@@ -32,7 +184,6 @@ export function useBook(id: string | null) {
   })
 }
 
-/** A chapter's asides, each placed and checked against the book as it is now. */
 export function useAsides(bookId: string, chapter: string) {
   const notebookId = useNotebookId()
   return useQuery({
@@ -43,7 +194,6 @@ export function useAsides(bookId: string, chapter: string) {
   })
 }
 
-/** Where the learner is in each chapter of a book, kept on the server (M16). */
 export function useBookProgress(bookId: string) {
   const notebookId = useNotebookId()
   return useQuery({
@@ -54,10 +204,6 @@ export function useBookProgress(bookId: string) {
   })
 }
 
-/**
- * Saves a visit or a scroll. The cached progress changes at once, so the Reader never waits for
- * the server; the server's answer replaces it.
- */
 export function useSaveProgress(bookId: string) {
   const notebookId = useNotebookId()
   const queryClient = useQueryClient()
@@ -95,7 +241,6 @@ export function useSaveProgress(bookId: string) {
   })
 }
 
-/** Pins an aside; the book's asides and the Library's explorers refresh. */
 export function useCreateAside() {
   const notebookId = useNotebookId()
   const queryClient = useQueryClient()
@@ -109,7 +254,6 @@ export function useCreateAside() {
   })
 }
 
-/** Removes an aside (an explorer it mounted stays in the Library). */
 export function useDeleteAside() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -121,7 +265,6 @@ export function useDeleteAside() {
   })
 }
 
-/** A chapter's flags from its PDF extraction: open ones first. */
 export function useBookFlags(bookId: string, chapter: string) {
   const notebookId = useNotebookId()
   return useQuery({
@@ -132,7 +275,6 @@ export function useBookFlags(bookId: string, chapter: string) {
   })
 }
 
-/** Accepts a flag as it is, or reopens it. */
 export function useSetFlagStatus(bookId: string, chapter: string) {
   const notebookId = useNotebookId()
   const queryClient = useQueryClient()
@@ -147,8 +289,6 @@ export function useSetFlagStatus(bookId: string, chapter: string) {
   })
 }
 
-/** Saves a person's new text for a block; the chapter is written again around it. */
-/** Asks the agent to redo a block; nothing is saved, so nothing to refetch. */
 export function useAskBlock(bookId: string) {
   const notebookId = useNotebookId()
   return useMutation({
@@ -157,7 +297,6 @@ export function useAskBlock(bookId: string) {
   })
 }
 
-/** Everything a rewritten chapter changes: its flags, fixes, asides, marks and files. */
 function useChapterRewritten(bookId: string, chapter: string): () => void {
   const notebookId = useNotebookId()
   const queryClient = useQueryClient()
@@ -189,7 +328,6 @@ export function useFixBlock(bookId: string, chapter: string) {
   })
 }
 
-/** A chapter's saved fixes, oldest first. */
 export function useBookFixes(bookId: string, chapter: string) {
   const notebookId = useNotebookId()
   return useQuery({
@@ -200,7 +338,6 @@ export function useBookFixes(bookId: string, chapter: string) {
   })
 }
 
-/** Undoes a fix: the extracted text comes back and its flags open again. */
 export function useUndoFix(bookId: string, chapter: string) {
   const notebookId = useNotebookId()
   const rewritten = useChapterRewritten(bookId, chapter)

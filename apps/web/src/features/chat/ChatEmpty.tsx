@@ -8,11 +8,6 @@ import { emptyChat } from './empty.logic.ts'
 import { NotebookHome } from './NotebookHome.tsx'
 import { homePrompts } from './notebookHome.logic.ts'
 
-/**
- * An empty chat. In the Chat view it opens with the notebook home (M20): cover, title, overview
- * and pick-up rows, then prompts from the notebook's state. Beside the Reader it is a heading and
- * prompts about the section open there (M17).
- */
 export function ChatEmpty({
   home = false,
   notebook,
@@ -24,7 +19,6 @@ export function ChatEmpty({
   started = false,
   onSelectPrompt,
 }: {
-  /** Open with the notebook home: the Chat view's new chat, not a companion's. */
   home?: boolean
   notebook?: NotebookDto
   sources: readonly SourceDto[]
@@ -32,7 +26,6 @@ export function ChatEmpty({
   canChat: boolean
   noSources: boolean
   streaming: boolean
-  /** The chat's first message is sent: only the header stays, scrolling away with the thread. */
   started?: boolean
   onSelectPrompt: (text: string) => void
 }) {

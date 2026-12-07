@@ -1,10 +1,6 @@
 import type { BookFixDto, BookFlagDto } from '@corvus/shared/books'
 import { markedBlocks } from './book.logic.ts'
 
-/**
- * Open flags of one section file, by block. The section's own heading isn't drawn as
- * a block, so its flags go under the page title, where its asides go too.
- */
 export function openFlagsByBlock(
   flags: readonly BookFlagDto[],
   file: string,
@@ -17,19 +13,16 @@ export function openFlagsByBlock(
   return map
 }
 
-/** A section file's saved fixes, by the block each wrote; the latest per block. */
 export function fixesByBlock(fixes: readonly BookFixDto[], file: string): Map<string, BookFixDto> {
   const map = new Map<string, BookFixDto>()
   for (const fix of fixes) if (fix.file === file) map.set(fix.block, fix)
   return map
 }
 
-/** Open flags with no block to sit on: on a page as a whole, or on a block that's gone. */
 export function pageFlags(flags: readonly BookFlagDto[]): BookFlagDto[] {
   return flags.filter((f) => f.status === 'open' && f.file === null)
 }
 
-/** How many open flags each section file has. */
 export function openFlagCounts(flags: readonly BookFlagDto[]): Map<string, number> {
   const counts = new Map<string, number>()
   for (const f of flags) {
@@ -38,18 +31,12 @@ export function openFlagCounts(flags: readonly BookFlagDto[]): Map<string, numbe
   return counts
 }
 
-/** The Markdown of one block of a reading-copy file, as the fix view edits it. */
 export function blockText(fileText: string, block: string): string | null {
   return markedBlocks(fileText).find((b) => b.id === block)?.text ?? null
 }
 
-/** A block that is one figure and nothing else. */
 const FIGURE_ONLY = /^!\[[^\]]*\]\([^)]*\)$/
 
-/**
- * The block above one in its section file, as the fix view can join it: none for the section's
- * first block, and none when the block above is a heading or a figure.
- */
 export function blockAbove(fileText: string, block: string): { id: string; text: string } | null {
   const blocks = markedBlocks(fileText)
   const k = blocks.findIndex((b) => b.id === block)
@@ -62,12 +49,7 @@ export function blockAbove(fileText: string, block: string): { id: string; text:
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
 
-/**
- * Two blocks the PDF broke apart, joined as a first draft: a paragraph runs on after a space;
- * a code block split in two loses the fences between its halves; text under a code block goes
- * inside it, before its closing fence, without the backticks of its inline code (Markdown can't
- * go on after a closing fence on its line).
- */
+// Merges split code fences, and moves text after a closing fence inside it (Markdown disallows inline continuation).
 export function joinBlockTexts(above: string, below: string): string {
   const top = above.replace(/\s+$/, '')
   const bottom = below.replace(/^\s+/, '')
@@ -86,11 +68,6 @@ export function joinBlockTexts(above: string, below: string): string {
   return `${top} ${bottom}`
 }
 
-/**
- * The PDF page each block sits on, from the `full-pdf-page` marker above it. A printed
- * `book-page` is not a PDF page. The page stays until the next marker, so every block on that
- * page is included. `start` is the page the file opens on, from the file before.
- */
 export function blockPdfPages(text: string, start: number | null = null): Map<string, number> {
   const pages = new Map<string, number>()
   let page = start
@@ -106,7 +83,6 @@ export function blockPdfPages(text: string, start: number | null = null): Map<st
   return pages
 }
 
-/** The PDF pages a block's flags point at, in order, without repeats. */
 export function flagPages(flags: readonly BookFlagDto[]): { page: number; image: string | null }[] {
   const seen = new Map<number, string | null>()
   for (const f of [...flags].sort((a, b) => a.pdfPage - b.pdfPage)) {
@@ -115,7 +91,6 @@ export function flagPages(flags: readonly BookFlagDto[]): { page: number; image:
   return [...seen].map(([page, image]) => ({ page, image }))
 }
 
-/** A flag's reason as one sentence for a reader: its first letter up, a full stop at the end. */
 export function reasonSentence(reason: string): string {
   const t = reason.trim()
   if (!t) return ''

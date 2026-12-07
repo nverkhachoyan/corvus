@@ -7,11 +7,6 @@ import { Shimmer } from '@/components/ai-elements/shimmer'
 import { useLayoutStore } from '../../state/layout.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 
-/**
- * One stretch of the model's reasoning in the answer. While it streams, a "Thinking" label over
- * its last few lines, in small muted text; tapping shows the rest. Once over, one muted line
- * (`Thought for 14s`) that expands to the whole reasoning, with refs as chips.
- */
 export function ThinkingBlock({
   segment,
   live,
@@ -19,7 +14,6 @@ export function ThinkingBlock({
   onSelectRef,
 }: {
   segment: ThinkingSegment
-  /** Whether this segment is still streaming. */
   live: boolean
   sourceIds: readonly string[]
   onSelectRef: (ref: string) => void

@@ -1,18 +1,48 @@
 import { queryKeys } from '@corvus/client/query-keys'
-import type { CreatePodcastRequest, PodcastDto, RetryPodcastRequest } from '@corvus/shared/podcasts'
+import type {
+  CreatePodcastRequest,
+  PodcastDto,
+  PodcastSummaryDto,
+  RetryPodcastRequest,
+} from '@corvus/shared/podcasts'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isPodcastRunning } from '../features/podcasts/podcast.logic.ts'
 import { useNotebookId } from '../state/route.ts'
-import {
-  cancelPodcast,
-  createPodcast,
-  deletePodcast,
-  getPodcast,
-  listPodcasts,
-  retryPodcast,
-} from './client.ts'
+import { inNotebook, requestJson, requestVoid } from './http.ts'
 
-export const PODCAST_POLL_MS = 1_500
+const PODCAST_POLL_MS = 1_500
+
+function listPodcasts(notebookId: string, signal?: AbortSignal): Promise<PodcastSummaryDto[]> {
+  return requestJson<PodcastSummaryDto[]>(inNotebook(notebookId, '/podcasts'), { signal })
+}
+
+function getPodcast(id: string, signal?: AbortSignal): Promise<PodcastDto> {
+  return requestJson<PodcastDto>(`/api/podcasts/${encodeURIComponent(id)}`, { signal })
+}
+
+function createPodcast(notebookId: string, body: CreatePodcastRequest): Promise<PodcastDto> {
+  return requestJson<PodcastDto>(inNotebook(notebookId, '/podcasts'), {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+function cancelPodcast(id: string): Promise<PodcastDto> {
+  return requestJson<PodcastDto>(`/api/podcasts/${encodeURIComponent(id)}/cancel`, {
+    method: 'POST',
+  })
+}
+
+function retryPodcast(id: string, body: RetryPodcastRequest = {}): Promise<PodcastDto> {
+  return requestJson<PodcastDto>(`/api/podcasts/${encodeURIComponent(id)}/retry`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+function deletePodcast(id: string): Promise<void> {
+  return requestVoid(`/api/podcasts/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
 
 export function usePodcasts(notebookIdOverride?: string) {
   const activeNotebookId = useNotebookId()

@@ -14,13 +14,10 @@ import { MessageAction, MessageActions } from '@/components/ai-elements/message'
 import { copyToClipboard } from '../../lib/clipboard.ts'
 import { BrandIcon } from '../../ui/BrandIcon.tsx'
 
-/** Which model wrote an answer: its brand mark and "Opus 5.5 · high". */
 export type ModelTag = { brand: ModelBrand | null; label: string }
 
-/** Which of several answers to one question is shown (Regenerate keeps each version). */
 export type AnswerVersions = { index: number; count: number; onSelect: (index: number) => void }
 
-/** "‹ 2 / 3 ›": steps through an answer's versions; always visible, unlike the actions. */
 function VersionPager({ index, count, onSelect }: AnswerVersions) {
   return (
     <fieldset className="answer-versions" aria-label="Answer versions">
@@ -49,13 +46,7 @@ function VersionPager({ index, count, onSelect }: AnswerVersions) {
   )
 }
 
-export function CopyActionButton({
-  text,
-  label = 'Copy message',
-}: {
-  text: string
-  label?: string
-}) {
+function CopyActionButton({ text, label = 'Copy message' }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false)
   const timerRef = useRef<number | null>(null)
 
@@ -127,7 +118,6 @@ export function AssistantMessageActions({
   streaming: boolean
   versions?: AnswerVersions | null
   onQuizCited: (refsText: string) => void
-  /** Pins the answer onto a book passage it cites; null when it cites none. */
   onPin: (() => void) | null
   onRegenerate: (prompt: string) => void
 }) {

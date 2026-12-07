@@ -1,16 +1,42 @@
 import { queryKeys } from '@corvus/client/query-keys'
-import type { ExplorerDto, ExplorerReportRequest } from '@corvus/shared/explorers'
+import type {
+  ExplorerDto,
+  ExplorerReportRequest,
+  ExplorerSummaryDto,
+} from '@corvus/shared/explorers'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
-import {
-  deleteExplorer,
-  getExplorer,
-  listExplorers,
-  reportExplorer,
-  saveExplorerState,
-} from './client.ts'
+import { inNotebook, requestJson, requestVoid } from './http.ts'
 
-/** A built explorer; null id waits until the tool result names it. */
+function getExplorer(id: string, signal?: AbortSignal): Promise<ExplorerDto> {
+  return requestJson<ExplorerDto>(`/api/explorers/${encodeURIComponent(id)}`, { signal })
+}
+
+function listExplorers(notebookId: string, signal?: AbortSignal): Promise<ExplorerSummaryDto[]> {
+  return requestJson<ExplorerSummaryDto[]>(inNotebook(notebookId, '/explorers'), { signal })
+}
+
+function deleteExplorer(id: string): Promise<void> {
+  return requestVoid(`/api/explorers/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+function saveExplorerState(id: string, state: unknown): Promise<void> {
+  return requestVoid(`/api/explorers/${encodeURIComponent(id)}/state`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ state }),
+    keepalive: true,
+  })
+}
+
+function reportExplorer(threadId: string, body: ExplorerReportRequest): Promise<void> {
+  return requestVoid(`/api/threads/${encodeURIComponent(threadId)}/explorer-reports`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
 export function useExplorer(id: string | null) {
   return useQuery({
     queryKey: queryKeys.explorer(id ?? ''),
@@ -20,7 +46,6 @@ export function useExplorer(id: string | null) {
   })
 }
 
-/** Saves an explorer's state and keeps the cached explorer in step, so a remount restores it. */
 export function useSaveExplorerState() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -33,7 +58,6 @@ export function useSaveExplorerState() {
   })
 }
 
-/** Tells the running turn's render_explorer how its explorer rendered in this browser. */
 export function useReportExplorer() {
   return useMutation({
     mutationFn: ({ threadId, report }: { threadId: string; report: ExplorerReportRequest }) =>
@@ -41,7 +65,6 @@ export function useReportExplorer() {
   })
 }
 
-/** The notebook's saved explorers, for the Library, with where each is pinned. */
 export function useExplorers() {
   const notebookId = useNotebookId()
   return useQuery({
@@ -51,7 +74,6 @@ export function useExplorers() {
   })
 }
 
-/** Deletes a saved explorer; asides that mounted it keep their note. */
 export function useDeleteExplorer() {
   const queryClient = useQueryClient()
   return useMutation({

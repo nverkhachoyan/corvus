@@ -111,7 +111,7 @@ const DISPLAY_LABELS: Record<string, string> = {
   plaintext: 'Text',
 }
 
-export function normalizeLanguage(raw: string | null | undefined): string | null {
+function normalizeLanguage(raw: string | null | undefined): string | null {
   if (!raw) return null
   const key = raw.trim().toLowerCase()
   return LANGUAGE_ALIASES[key] ?? (hljs.getLanguage(key) ? key : null)
@@ -138,7 +138,7 @@ export function languageLabel(raw: string | null | undefined): string | null {
   return trimmed.length > 0 ? trimmed : null
 }
 
-export function escapeHtml(text: string): string {
+function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -147,10 +147,7 @@ export function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;')
 }
 
-/**
- * Splits highlighted HTML by newline while properly closing and reopening any
- * `<span>` tags that span multiple lines (such as C block comments or strings).
- */
+// Closes and reopens multiline `<span>` tags across line breaks so each line renders independently.
 export function splitHighlightedHtmlLines(html: string): string[] {
   const rawLines = html.split('\n')
   const openTags: string[] = []
@@ -178,7 +175,6 @@ export function splitHighlightedHtmlLines(html: string): string[] {
 
 const MAX_HIGHLIGHT_CHARS = 300_000
 
-/** Highlights an entire code block and returns safe HTML. */
 export function highlightCode(code: string, language?: string | null): string {
   const lang = normalizeLanguage(language)
   if (!lang || lang === 'plaintext' || code.length > MAX_HIGHLIGHT_CHARS) {
@@ -191,10 +187,6 @@ export function highlightCode(code: string, language?: string | null): string {
   }
 }
 
-/**
- * Highlights `text` and returns one HTML string per line, preserving valid span
- * nesting across multiline tokens so each line can render inside a table row.
- */
 export function highlightCodeLines(text: string, language?: string | null): string[] {
   if (text.length === 0) return []
   const trimmed = text.endsWith('\n') ? text.slice(0, -1) : text

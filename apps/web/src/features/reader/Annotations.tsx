@@ -12,15 +12,10 @@ import {
 import { Markdown } from '../../ui/Markdown.tsx'
 import { PRESET_TAGS, quoteSpan, saveStep, typedTag } from './annotate.logic.ts'
 
-/** The mark being edited: on a block, maybe on words in it, maybe an existing one. */
 export type AnnotationEdit = { block: string; quote: string | null; id: string | null }
 
 const HIGHLIGHT = 'corvus-annotation'
 
-/**
- * Marks the section's annotated blocks (`data-annotated`) and softly highlights the words a mark
- * was made on, with the CSS Custom Highlight API where the browser has it.
- */
 export function useAnnotationMarks(
   bodyRef: RefObject<HTMLElement | null>,
   byBlock: ReadonlyMap<string, readonly AnnotationDto[]>,
@@ -65,7 +60,6 @@ export function useAnnotationMarks(
   })
 }
 
-/** A block's marks, under it: tags as chips that open the editor, and the note. */
 export function AnnotationList({
   marks,
   onEdit,
@@ -107,10 +101,6 @@ export function AnnotationList({
   )
 }
 
-/**
- * Tags and a note on a block, under it: one tap for a preset tag, a typed tag, a short Markdown
- * note. Saving a mark with neither removes it.
- */
 export function AnnotationEditor({
   bookId,
   edit,

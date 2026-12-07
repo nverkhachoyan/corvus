@@ -6,7 +6,7 @@ import type {
   BookFlagDto,
 } from '@corvus/shared/books'
 import { createElement, Fragment, type ReactNode, useCallback, useMemo } from 'react'
-import { bookFigureUrl } from '../../api/client.ts'
+import { bookFigureUrl } from '../../api/books.ts'
 import { useStatus } from '../../api/status.ts'
 import { navigate, useNotebookId } from '../../state/route.ts'
 import type { BookOptions } from '../../ui/Markdown.tsx'
@@ -15,24 +15,16 @@ import { anchorTarget, bookTarget, figurePath } from './book.logic.ts'
 import { FixedRow, FlagRow } from './Flags.tsx'
 import { fixesByBlock, openFlagsByBlock } from './flags.logic.ts'
 
-/** An `#anchor` in another section, scrolled to once that section has rendered. */
 let pendingAnchor: string | null = null
 
-/** Takes the anchor a link in another section asked for, once. */
 export function takePendingAnchor(): string | null {
   const anchor = pendingAnchor
   pendingAnchor = null
   return anchor
 }
 
-/** The learner's own rows under blocks (M16): their marks, and the editor open on one. */
 export type StudyRows = { blocks: ReadonlySet<string>; render: (block: string) => ReactNode }
 
-/**
- * What the Markdown of one book file needs: the source ids its refs may name, where a clicked
- * ref goes (a book in the Reader, anything else in the citation sheet), and how its
- * figures and `#anchor` links resolve.
- */
 export function useBookMarkdown(
   book: BookDto,
   chapter: BookChapterDto,
@@ -44,7 +36,6 @@ export function useBookMarkdown(
   showNotes = false,
   study?: StudyRows,
   fixes: readonly BookFixDto[] = [],
-  /** On a page showing several files: scrolls to an anchor on it, true when it was there. */
   onLocalAnchor?: (anchor: string) => boolean,
 ) {
   const notebookId = useNotebookId()
@@ -78,10 +69,7 @@ export function useBookMarkdown(
     return map
   }, [asides, file, skipBlock])
 
-  // Open flags from the PDF extraction show under their block, above its asides, once the
-  // reader asks for the extraction notes.
   const flagged = useMemo(() => openFlagsByBlock(flags, file), [flags, file])
-  // Blocks the reader fixed, with the way to undo it, show with the notes too.
   const fixed = useMemo(() => fixesByBlock(fixes, file), [fixes, file])
 
   const options = useMemo<BookOptions>(

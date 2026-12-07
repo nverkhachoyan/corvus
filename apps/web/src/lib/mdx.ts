@@ -1,8 +1,4 @@
-/**
- * MDX turned into plain Markdown for the file preview. Components can't be rendered without
- * running the source project's code, so `import`/`export` blocks, JSX tags and `{expressions}`
- * are dropped and the text between tags is kept. Code blocks and code spans stay as written.
- */
+// Strips MDX ESM blocks, JSX tags, and `{expressions}` for plain Markdown preview without executing user code.
 export function mdxToMarkdown(source: string): string {
   const out: string[] = []
   let prose: string[] = []
@@ -83,7 +79,6 @@ function stripJsx(text: string): string {
   return result
 }
 
-/** End of a code span opened at `start`, or just past the backtick run when it never closes. */
 function codeSpanEnd(text: string, start: number): number {
   let runEnd = start
   while (text[runEnd] === '`') runEnd += 1
@@ -105,7 +100,6 @@ function commentEnd(text: string, start: number): number {
   return close === -1 ? -1 : close + 3
 }
 
-/** End of a JSX tag (or fragment) at `start`, or -1 when the `<` is plain text. */
 function tagEnd(text: string, start: number): number {
   let j = start + 1
   if (text[j] === '/') j += 1
@@ -134,7 +128,6 @@ function tagEnd(text: string, start: number): number {
   return -1
 }
 
-/** End of a balanced `{…}` expression at `start`, skipping JS strings, or -1. */
 function balancedEnd(text: string, start: number, open: string, close: string): number {
   let depth = 0
   let quote: string | null = null

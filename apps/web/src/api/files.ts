@@ -1,12 +1,27 @@
 import { queryKeys } from '@corvus/client/query-keys'
 import { refBase } from '@corvus/client/refs'
-import type { FileDto } from '@corvus/shared/sources'
+import type { NotebookFileDto } from '@corvus/shared/notebooks'
+import type { FileDto, ListDto } from '@corvus/shared/sources'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import { useNotebookId } from '../state/route.ts'
-import { getFile, listDirectory, listNotebookFiles } from './client.ts'
+import { inNotebook, requestJson } from './http.ts'
 
 const FILE_STALE_MS = 10_000
+
+function getFile(ref: string, signal?: AbortSignal): Promise<FileDto> {
+  const params = new URLSearchParams({ ref })
+  return requestJson<FileDto>(`/api/files?${params.toString()}`, { signal })
+}
+
+function listDirectory(ref: string, signal?: AbortSignal): Promise<ListDto> {
+  const params = new URLSearchParams({ ref })
+  return requestJson<ListDto>(`/api/list?${params.toString()}`, { signal })
+}
+
+function listNotebookFiles(notebookId: string, signal?: AbortSignal): Promise<NotebookFileDto[]> {
+  return requestJson<NotebookFileDto[]>(inNotebook(notebookId, '/files'), { signal })
+}
 
 export function stripRefRange(ref: string): string {
   return refBase(ref)
@@ -21,7 +36,7 @@ export function parseRefLineRange(ref: string): { start: number; end: number } |
   return { start, end }
 }
 
-/** Reads a file through the shared cache, keyed by base ref so hover, panel and browser share it. */
+// Keyed by base ref (without line range) so hover, panel, and browser share cache entries.
 export function useFile(ref: string | null) {
   const baseRef = ref !== null ? stripRefRange(ref) : null
   const range = useMemo(() => (ref !== null ? parseRefLineRange(ref) : null), [ref])
@@ -50,10 +65,6 @@ type FileState = { data: FileDto | undefined; error: Error | null; isPending: bo
 const combineFiles = (results: readonly FileState[]): FileState[] =>
   results.map((r) => ({ data: r.data, error: r.error, isPending: r.isPending }))
 
-/**
- * Reads several whole files through the same cache as `useFile`, in the order given. The result
- * keeps its identity until one of them changes.
- */
 export function useFiles(refs: readonly string[]): FileState[] {
   return useQueries({
     queries: refs.map((ref) => ({
@@ -65,10 +76,6 @@ export function useFiles(refs: readonly string[]): FileState[] {
   })
 }
 
-/**
- * Lists a folder. `version` is any string that changes when the folder may have (the source
- * tree passes its uncommitted paths and file count); a change refetches the listing.
- */
 export function useDirectory(ref: string | null, version?: string) {
   const queryClient = useQueryClient()
   const lastVersion = useRef(version)
@@ -86,7 +93,6 @@ export function useDirectory(ref: string | null, version?: string) {
   })
 }
 
-/** Lists all taggable files and book sections across a notebook's sources (for `@` mentions). */
 export function useNotebookFiles(enabled: boolean) {
   const notebookId = useNotebookId()
   return useQuery({

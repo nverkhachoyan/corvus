@@ -23,13 +23,13 @@ import {
   Wrench,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef } from 'react'
+import type { ComposerMenuIconKind } from './composerCatalog.logic.ts'
 import {
-  type ComposerMenuIconKind,
   type ComposerMenuItem,
   type ComposerMenuSection,
-  type ComposerTriggerKind,
   groupComposerMenuItems,
-} from './composerCommands.logic.ts'
+} from './composerMenu.logic.ts'
+import type { ComposerTriggerKind } from './composerTrigger.logic.ts'
 
 export type MentionCategoryTab = 'all' | 'files' | 'sections' | 'sources' | 'tags' | 'tools'
 

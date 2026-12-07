@@ -3,26 +3,20 @@ import { type ModelChoice, type ResolvedModel, resolveModelChoice } from '@corvu
 import type { ProviderDto } from '@corvus/shared/providers'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-/**
- * What answers in this chat (M19). A chat starts on the notebook's resolved default; the chip
- * changes only this chat, and an existing chat starts on the choice stored with it.
- */
 export function useModelSelection(params: {
   providers: readonly ProviderDto[]
-  /** The notebook's default as the server resolves it. */
   defaultModel: ResolvedModel | null
   threadId: string | null
   thread: ThreadDto | undefined
   isStreamingFor: (id: string | null) => boolean
 }) {
   const { providers, defaultModel, threadId, thread, isStreamingFor } = params
-  // This chat's own choice; null follows the default.
   const [own, setOwn] = useState<ModelChoice | null>(null)
   const syncedThreadIdRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (isStreamingFor(threadId)) {
-      // A new chat was just created by its first turn: keep what it was sent with.
+      // Keep the choice used for the first turn on a newly created thread.
       syncedThreadIdRef.current = threadId
       return
     }
@@ -30,7 +24,6 @@ export function useModelSelection(params: {
     if (threadId === null) setOwn(null)
   }, [threadId, isStreamingFor])
 
-  // Take the thread's stored choice once its detail loads.
   useEffect(() => {
     if (threadId === null || !thread || thread.id !== threadId) return
     if (syncedThreadIdRef.current === threadId) return
@@ -66,7 +59,6 @@ export function useModelSelection(params: {
   }
 }
 
-/** The chat's own choice while its provider is installed, otherwise the default. */
 function effectiveChoice(
   own: ModelChoice | null,
   defaultModel: ResolvedModel | null,

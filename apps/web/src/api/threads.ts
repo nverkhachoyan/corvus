@@ -1,10 +1,87 @@
 import { queryKeys } from '@corvus/client/query-keys'
-import type { MessageDto, ThreadDetailDto, ThreadDto } from '@corvus/shared/chat'
+import type {
+  CreateThreadRequest,
+  MessageDto,
+  ThreadDetailDto,
+  ThreadDto,
+  TurnRequest,
+  TurnStreamEvent,
+  UpdateThreadRequest,
+} from '@corvus/shared/chat'
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
-import { deleteThread, getThread, listThreads, updateThread } from './client.ts'
+import { apiFetch, inNotebook, readTurnStream, requestJson, requestVoid } from './http.ts'
 
 const THREADS_POLL_MS = 3_000
+
+function listThreads(notebookId: string, signal?: AbortSignal): Promise<ThreadDto[]> {
+  return requestJson<ThreadDto[]>(inNotebook(notebookId, '/threads'), { signal })
+}
+
+export function createThread(
+  notebookId: string,
+  body: CreateThreadRequest = {},
+): Promise<ThreadDto> {
+  return requestJson<ThreadDto>(inNotebook(notebookId, '/threads'), {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function getThread(id: string, signal?: AbortSignal): Promise<ThreadDetailDto> {
+  return requestJson<ThreadDetailDto>(`/api/threads/${encodeURIComponent(id)}`, { signal })
+}
+
+function updateThread(id: string, body: UpdateThreadRequest): Promise<ThreadDto> {
+  return requestJson<ThreadDto>(`/api/threads/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
+function deleteThread(id: string): Promise<void> {
+  return requestVoid(`/api/threads/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+
+export async function streamTurn(
+  threadId: string,
+  body: TurnRequest,
+  onEvent: (event: TurnStreamEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await apiFetch(`/api/threads/${encodeURIComponent(threadId)}/turn`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    },
+    body: JSON.stringify(body),
+    signal,
+  })
+  await readTurnStream(response, onEvent)
+}
+
+// Replays events from an already-running turn; aborting `signal` detaches without cancelling it.
+export async function attachTurn(
+  threadId: string,
+  onEvent: (event: TurnStreamEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await apiFetch(`/api/threads/${encodeURIComponent(threadId)}/turn`, {
+    headers: { Accept: 'text/event-stream' },
+    signal,
+  })
+  await readTurnStream(response, onEvent)
+}
+
+export function cancelTurn(threadId: string): Promise<{ cancelled: boolean }> {
+  return requestJson<{ cancelled: boolean }>(
+    `/api/threads/${encodeURIComponent(threadId)}/cancel`,
+    { method: 'POST' },
+  )
+}
 
 export function useThreads() {
   const notebookId = useNotebookId()

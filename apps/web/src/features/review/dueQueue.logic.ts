@@ -6,15 +6,10 @@ import type {
 } from '@corvus/shared/artifacts'
 
 export type DueSession = {
-  /** Cards remaining in the current session; the head is on screen. */
   queue: DueFlashcardDto[]
-  /** Whether the current card's answer is revealed. */
   revealed: boolean
-  /** Number of cards graduated/advanced out of this session. */
   completedCount: number
-  /** Number of cards the session started with. */
   totalInitial: number
-  /** Ratings submitted during this session. */
   counts: Record<FsrsRating, number>
 }
 
@@ -33,11 +28,6 @@ export function revealDueCard(session: DueSession): DueSession {
   return { ...session, revealed: true }
 }
 
-/**
- * Applies a persisted FSRS rating to the active card.
- * "Again" re-queues the card at the back of the session with its updated schedule/previews;
- * Hard, Good, and Easy advance the card out of the session.
- */
 export function applyDueRating(
   session: DueSession,
   rating: FsrsRating,
@@ -119,7 +109,6 @@ const DAY_MS = 24 * HOUR_MS
 const MONTH_MS = 30 * DAY_MS
 const YEAR_MS = 365 * DAY_MS
 
-/** Compact interval label for FSRS rating buttons: `< 1m`, `1m`, `10m`, `6h`, `4d`, `2mo`, `1y`. */
 export function formatFsrsInterval(intervalMs: number): string {
   if (intervalMs < MINUTE_MS) return '< 1m'
   if (intervalMs < HOUR_MS) {
@@ -142,7 +131,6 @@ export function formatFsrsInterval(intervalMs: number): string {
   return narrowDuration({ years }) ?? `${years}y`
 }
 
-/** Human-readable countdown for the next scheduled review when all due cards are caught up. */
 export function formatNextDue(dueAt: string | null, nowMs: number = Date.now()): string | null {
   if (!dueAt) return null
   const dueMs = Date.parse(dueAt)

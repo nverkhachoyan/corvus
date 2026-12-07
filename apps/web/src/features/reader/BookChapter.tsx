@@ -52,14 +52,8 @@ const EMPTY_FLAGS: readonly BookFlagDto[] = []
 const EMPTY_FIXES: readonly BookFixDto[] = []
 const EMPTY_MARKS: readonly AnnotationDto[] = []
 
-/** The element of one section on the chapter page. */
 const sectionSelector = (file: string) => `[data-section="${CSS.escape(file)}"]`
 
-/**
- * A whole chapter on one page: its title and opening, its contents, then every section in
- * order, each with its own heading and Ask, Quiz and Cards. `slug` scrolls to a section and `at`
- * to a block in it; with neither, the page opens where the chapter was left.
- */
 export function BookChapter({
   book,
   chapter,
@@ -75,7 +69,6 @@ export function BookChapter({
 }) {
   const sections = chapter.sections
   const sectionFiles = useMemo(() => sections.map((s) => s.file), [sections])
-  // The page's files: the chapter's opening, then its sections.
   const pageFiles = useMemo(() => [chapter.front, ...sectionFiles], [chapter.front, sectionFiles])
   const refs = useMemo(() => pageFiles.map((f) => `${book.id}:${f}`), [book.id, pageFiles])
   const files = useFiles(refs)
@@ -117,7 +110,6 @@ export function BookChapter({
   const tocRef = useRef<HTMLDivElement | null>(null)
   useAnnotationMarks(bodyRef, byBlock)
 
-  /** The section being read: the last whose top has reached the reading line, -1 above all. */
   const readingSection = useCallback((): number => {
     const el = scrollRef.current
     if (!el) return -1
@@ -128,7 +120,6 @@ export function BookChapter({
     return currentHeading(tops, READING_LINE)
   }, [])
 
-  /** The first block still showing at the top of the view. */
   const topBlock = useCallback((): string | null => {
     const el = scrollRef.current
     if (!el) return null
@@ -142,9 +133,7 @@ export function BookChapter({
 
   const [current, setCurrent] = useState(-1)
 
-  // Land on a place a mode switch kept, else the cited block or lines, else an anchor a link
-  // asked for, else the section asked for, else where the chapter was left. Once per place, and
-  // only once every section has loaded, so nothing above moves the page after.
+  // Wait for every section to load so earlier sections can't shift scroll position after landing.
   const landedRef = useRef<string | null>(null)
   const citedRef = useRef<string | null>(null)
   const progressRef = useRef(progress)
@@ -218,7 +207,6 @@ export function BookChapter({
     if (target && !target.classList.contains('reader-cited')) target.classList.add('reader-cited')
   })
 
-  // Follow the section being read, for the outline and the phone bar.
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
@@ -237,8 +225,7 @@ export function BookChapter({
     }
   }, [readingSection])
 
-  // Reading a section records it, with the block at the top, so section mode and other devices
-  // pick up there. Its scroll offset is left alone: this page's offsets aren't a section's.
+  // Omit scrollY here: whole-chapter offsets don't apply to single-section mode.
   const saveTimer = useRef<number | null>(null)
   useEffect(
     () => () => {
@@ -278,7 +265,6 @@ export function BookChapter({
     if (scrollRef.current) scrollRef.current.scrollTop = 0
   }
 
-  // An `#anchor` elsewhere in this chapter is on this page.
   const onLocalAnchor = useCallback((anchor: string): boolean => {
     const target = scrollRef.current?.querySelector<HTMLElement>(
       `.chapter-text [data-anchor="${CSS.escape(anchor)}"]`,
@@ -302,7 +288,6 @@ export function BookChapter({
     )
   }
 
-  // The fix view needs the reading copy of the file its block is in.
   const fixBlock = useFixStore((s) => s.block)
   const fixFile = fixBlock ? blocks.files.get(fixBlock) : undefined
   const fixText = fixFile ? pageTexts[pageFiles.indexOf(fixFile)] : undefined
@@ -491,7 +476,6 @@ export function BookChapter({
   )
 }
 
-/** One section on the chapter page: its title, as a book has it, and its text. */
 function ChapterSection({
   book,
   chapter,
