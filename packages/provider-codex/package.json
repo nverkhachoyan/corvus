@@ -1,0 +1,22 @@
+{
+  "name": "@corvus/provider-codex",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "exports": {
+    ".": "./src/provider.ts"
+  },
+  "dependencies": {
+    "@corvus/provider-core": "workspace:*",
+    "@corvus/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@corvus/provider-testing": "workspace:*",
+    "@corvus/testing": "workspace:*",
+    "vitest": "5.1.2"
+  }
+}

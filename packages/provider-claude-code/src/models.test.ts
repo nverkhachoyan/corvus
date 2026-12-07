@@ -2,12 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir, writeFakeCli } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import {
-  cachedModels,
-  parseControlResponse,
-  probeClaudeModels,
-  toModelOptions,
-} from './claude-models.ts'
+import { cachedModels, parseControlResponse, probeClaudeModels, toModelOptions } from './models.ts'
 
 const MODELS = [
   {

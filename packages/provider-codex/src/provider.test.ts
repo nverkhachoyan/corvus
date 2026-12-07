@@ -5,7 +5,8 @@ import { describeProviderContract, expectTerminalDone } from '@corvus/provider-t
 import { TEST_MCP } from '@corvus/provider-testing/fake'
 import { collect, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { CODEX_MODELS, createCodexProvider, parseCodexModelList } from './codex.ts'
+import { parseCodexModelList } from './models.ts'
+import { CODEX_MODELS, createCodexProvider } from './provider.ts'
 
 describeProviderContract({
   id: 'codex',

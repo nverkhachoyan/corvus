@@ -15,6 +15,8 @@
   },
   "dependencies": {
     "@corvus/provider-acp": "workspace:*",
+    "@corvus/provider-claude-code": "workspace:*",
+    "@corvus/provider-codex": "workspace:*",
     "@corvus/provider-core": "workspace:*",
     "@corvus/shared": "workspace:*",
     "@hono/node-server": "2.1.11",
