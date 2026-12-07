@@ -1,10 +1,5 @@
-import {
-  normalizeTurnText,
-  parseTurnText,
-  spokenText,
-  toLegacyTurnText,
-} from '@corvus/shared/podcast-markup'
 import { describe, expect, it } from 'vitest'
+import { normalizeTurnText, parseTurnText, spokenText, toLegacyTurnText } from './podcast-markup.ts'
 
 describe('podcast-markup', () => {
   it('turns cues in any bracket style into the ones the voice model performs', () => {
