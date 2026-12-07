@@ -96,7 +96,7 @@ export type FlashcardScheduleDto = {
   isDue: boolean
 }
 
-export type FlashcardRatingPreviewDto = {
+type FlashcardRatingPreviewDto = {
   dueAt: string
   intervalMs: number
 }

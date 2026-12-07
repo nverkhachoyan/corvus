@@ -132,7 +132,7 @@ export type BlockAnswerDto = {
   text: string
 }
 
-export type SectionSplitDto = {
+type SectionSplitDto = {
   block: string
   title: string
 }

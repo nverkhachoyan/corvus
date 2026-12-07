@@ -15,7 +15,7 @@ export const TEST_MCP: McpLaunch = {
   env: { CORVUS_DATA_DIR: '/abs/corvus/data' },
 }
 
-export type TurnHandler = (input: TurnInput) => AsyncIterable<ChatEvent> | Iterable<ChatEvent>
+type TurnHandler = (input: TurnInput) => AsyncIterable<ChatEvent> | Iterable<ChatEvent>
 
 export type FakeProviderOptions = {
   id?: string

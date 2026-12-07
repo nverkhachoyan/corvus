@@ -26,7 +26,7 @@ export type JsonRpcServerRequestHandler = (
   params: unknown,
 ) => Promise<unknown> | unknown
 
-export type JsonRpcNotificationHandler = (method: string, params: unknown) => void
+type JsonRpcNotificationHandler = (method: string, params: unknown) => void
 
 export type JsonRpcClientOptions = {
   bin: string

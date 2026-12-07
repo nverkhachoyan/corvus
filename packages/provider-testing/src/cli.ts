@@ -62,12 +62,12 @@ export function writeFakeNdjsonCli(
   return writeFakeCli(dir, name, `${statements.join('\n')}\n`)
 }
 
-export type JsonRpcNotification = {
+type JsonRpcNotification = {
   method: string
   params?: unknown
 }
 
-export type JsonRpcMethodReply =
+type JsonRpcMethodReply =
   | {
       notifications?: readonly JsonRpcNotification[]
       result?: unknown
