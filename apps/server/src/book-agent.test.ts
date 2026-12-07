@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ChatProvider, CompleteInput } from '@corvus/provider-core/types'
+import { createFakeProvider } from '@corvus/provider-testing/fake'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import {
@@ -173,14 +174,10 @@ if (cmd === 'render') {
     return { job, extractor: { file: process.execPath, args: [script] } }
   }
 
-  /** Answers each page by its number: 1 joins the hyphen, 2 adds a word, 3 stays as it is. */
   function provider(asked: CompleteInput[]): ChatProvider {
-    return {
-      id: 'fake',
-      label: 'Fake',
-      listModels: async () => [],
-      detect: async () => ({ available: true, detail: '' }),
-      async *turn() {},
+    return createFakeProvider({
+      models: [],
+      detect: { available: true, detail: '' },
       async complete(input) {
         asked.push(input)
         const body = /<page>\n([\s\S]*)\n<\/page>/.exec(input.text)?.[1] ?? ''
@@ -191,7 +188,7 @@ if (cmd === 'render') {
             : body
         return { text: `<page>\n${text}\n</page>`, model: 'fake-1', costUsd: 0.01 }
       },
-    }
+    })
   }
 
   it('asks for flagged pages, keeps accepted ones, records every edit', async () => {
@@ -215,7 +212,6 @@ if (cmd === 'render') {
     const text = await readFile(join(job.folder, 'chapters', '06-files.md'), 'utf8')
     expect(text).toContain('A disk is round.')
     expect(text).toContain('A table:')
-    // The hyphen flag stays open, the refused page keeps its flag, the unchanged page too.
     const flags = parseFlagsFile(await readFile(join(job.folder, 'flags.json'), 'utf8'))
     expect(flags.map((f) => f.kind).sort()).toEqual(['heading', 'hyphen', 'table'])
     const edits = await readJobEdits(job)
@@ -302,12 +298,11 @@ if (cmd === 'render') {
   it('aborts immediately on a fatal quota error, preserves accepted pages, and records zero fake refusals', async () => {
     const { job, extractor } = await setupFourPages()
     const askedPages: number[] = []
-    const quotaProvider: ChatProvider = {
+    const quotaProvider = createFakeProvider({
       id: 'gemini',
       label: 'Antigravity',
-      listModels: async () => [],
-      detect: async () => ({ available: true, detail: '' }),
-      async *turn() {},
+      models: [],
+      detect: { available: true, detail: '' },
       async complete(input) {
         const body = /<page>\n([\s\S]*)\n<\/page>/.exec(input.text)?.[1] ?? ''
         if (body.includes('A dis-')) {
@@ -321,7 +316,7 @@ if (cmd === 'render') {
         askedPages.push(2)
         throw new Error('Antigravity failed: Resource exhausted: quota exceeded (429)')
       },
-    }
+    })
 
     const result = await agentPass({
       job,
@@ -332,7 +327,6 @@ if (cmd === 'render') {
       now: () => '2026-12-01T00:00:00.000Z',
     })
 
-    // Aborted on page 2 immediately; pages 3 and 4 were never called.
     expect(askedPages).toEqual([1, 2])
     expect(result).toEqual({
       pages: 4,
@@ -344,13 +338,11 @@ if (cmd === 'render') {
       abortedReason: expect.stringContaining('quota exceeded (429)'),
     })
 
-    // Page 1's accepted edit is spliced into the chapter and its table flag closed.
     const chapterText = await readFile(join(job.folder, 'chapters', '06-files.md'), 'utf8')
     expect(chapterText).toContain('A disk is round.')
     const keptFlags = parseFlagsFile(await readFile(join(job.folder, 'flags.json'), 'utf8'))
     expect(keptFlags.map((f) => f.pdf_page)).toEqual([2, 3, 4])
 
-    // edits.json contains ONLY page 1's accepted edit — zero fake refused rows!
     const edits = await readJobEdits(job)
     expect(edits).toHaveLength(1)
     expect(edits[0]).toMatchObject({ pdfPage: 1, status: 'accepted', model: 'gemini-2.5-flash' })
@@ -359,12 +351,11 @@ if (cmd === 'render') {
   it('aborts remaining queue after 2 consecutive non-quota provider errors with zero fake refusals', async () => {
     const { job, extractor } = await setupFourPages()
     const askedPages: number[] = []
-    const flakyProvider: ChatProvider = {
+    const flakyProvider = createFakeProvider({
       id: 'grok',
       label: 'Grok CLI',
-      listModels: async () => [],
-      detect: async () => ({ available: true, detail: '' }),
-      async *turn() {},
+      models: [],
+      detect: { available: true, detail: '' },
       async complete(input) {
         const body = /<page>\n([\s\S]*)\n<\/page>/.exec(input.text)?.[1] ?? ''
         if (body.includes('A dis-')) {
@@ -382,7 +373,7 @@ if (cmd === 'render') {
         askedPages.push(3)
         throw new Error('Grok CLI failed: session/prompt timed out after 5000ms')
       },
-    }
+    })
 
     const result = await agentPass({
       job,
@@ -393,7 +384,6 @@ if (cmd === 'render') {
       now: () => '2026-12-01T00:00:00.000Z',
     })
 
-    // Page 4 was skipped after 2 consecutive errors on pages 2 and 3.
     expect(askedPages).toEqual([1, 2, 3])
     expect(result).toEqual({
       pages: 4,
@@ -414,12 +404,11 @@ if (cmd === 'render') {
   it('resets consecutive error count when a page succeeds after a single transient error', async () => {
     const { job, extractor } = await setupFourPages()
     const askedPages: number[] = []
-    const transientProvider: ChatProvider = {
+    const transientProvider = createFakeProvider({
       id: 'gemini',
       label: 'Antigravity',
-      listModels: async () => [],
-      detect: async () => ({ available: true, detail: '' }),
-      async *turn() {},
+      models: [],
+      detect: { available: true, detail: '' },
       async complete(input) {
         const body = /<page>\n([\s\S]*)\n<\/page>/.exec(input.text)?.[1] ?? ''
         if (body.includes('A dis-')) {
@@ -441,7 +430,7 @@ if (cmd === 'render') {
         askedPages.push(4)
         return { text: `<page>\n${body}\n</page>`, model: 'gemini-2.5-flash', costUsd: 0.01 }
       },
-    }
+    })
 
     const result = await agentPass({
       job,
@@ -452,7 +441,6 @@ if (cmd === 'render') {
       now: () => '2026-12-01T00:00:00.000Z',
     })
 
-    // All 4 pages ran because page 2 reset consecutiveErrors before page 3 failed.
     expect(askedPages).toEqual([1, 2, 3, 4])
     expect(result).toEqual({
       pages: 4,
@@ -512,18 +500,13 @@ console.log(JSON.stringify({ ok, reasons: ok ? [] : ['characters added'], change
     const script = join(root, 'fake-check.cjs')
     await writeFile(script, FAKE)
     const log = join(root, 'log.json')
-    const asked: CompleteInput[] = []
-    const provider: ChatProvider = {
-      id: 'fake',
-      label: 'Fake',
-      listModels: async () => [],
-      detect: async () => ({ available: true, detail: '' }),
-      async *turn() {},
-      async complete(input) {
-        asked.push(input)
+    const provider = createFakeProvider({
+      models: [],
+      detect: { available: true, detail: '' },
+      async complete() {
         return { text: reply, model: 'fake-1', costUsd: 0.01 }
       },
-    }
+    })
     const ask = () =>
       askBlock(db, {
         bookId: 'bk',
@@ -531,7 +514,7 @@ console.log(JSON.stringify({ ok, reasons: ok ? [] : ['characters added'], change
         provider,
         extractor: { file: process.execPath, args: [script, log] },
       })
-    return { ask, asked, log }
+    return { ask, asked: provider.completeCalls, log }
   }
 
   it('checks the page with the agent’s block in it and proposes the block', async () => {
@@ -575,17 +558,14 @@ describe('section split proposals', () => {
   }
 
   function fakeProvider(reply: string, asked?: CompleteInput[]): ChatProvider {
-    return {
-      id: 'fake',
-      label: 'Fake',
-      listModels: async () => [],
-      detect: async () => ({ available: true, detail: '' }),
-      async *turn() {},
+    return createFakeProvider({
+      models: [],
+      detect: { available: true, detail: '' },
       async complete(input) {
         asked?.push(input)
         return { text: reply, model: 'fake-1', costUsd: 0.02 }
       },
-    }
+    })
   }
 
   it('detects long chapters without ## headings via needsSectionSplits', () => {
@@ -714,7 +694,6 @@ describe('section split proposals', () => {
     const persisted = await readJobSplits(job)
     expect(persisted.get('ch01')).toEqual(jobResult.chapters.get('ch01'))
 
-    // Also verify proposeBookChapterSplits on an added book.
     const db = openMemoryDb()
     await addBook(db, {
       id: 'novel',

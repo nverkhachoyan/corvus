@@ -1,7 +1,8 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import type { ChatProvider, Detection, TurnInput } from '@corvus/provider-core/types'
+import type { ChatProvider } from '@corvus/provider-core/types'
+import { createFakeProvider } from '@corvus/provider-testing/fake'
 import type { ChatEvent } from '@corvus/shared/chat'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
@@ -71,21 +72,12 @@ describe('loadEvalSet', () => {
   })
 })
 
-/** Answers every question with one cited line. */
-const answeringProvider: ChatProvider = {
-  id: 'fake',
-  label: 'Fake',
-  async listModels() {
-    return [{ id: 'default', label: 'Default' }]
-  },
-  async detect(): Promise<Detection> {
-    return { available: true, detail: 'fake' }
-  },
-  async *turn(): AsyncIterable<ChatEvent> {
-    yield { type: 'text', text: 'See `sysprog:a.md#L1`.' }
-    yield { type: 'done', status: 'completed' }
-  },
-}
+const answeringProvider = createFakeProvider({
+  turn: () => [
+    { type: 'text', text: 'See `sysprog:a.md#L1`.' },
+    { type: 'done', status: 'completed' },
+  ],
+})
 
 describe('runEvalSet', () => {
   const set = { source: 'sysprog', questions: [{ id: 'q1', q: 'Where?', cites: ['a.md'] }] }
@@ -118,9 +110,8 @@ function studyLogProvider(db: DatabaseSync): ChatProvider {
         dedupe: false,
       },
     )
-  return {
-    ...answeringProvider,
-    async *turn({ prompt }: TurnInput): AsyncIterable<ChatEvent> {
+  return createFakeProvider({
+    async *turn({ prompt }) {
       if (prompt.startsWith('log')) {
         await write(undefined, 'open')
         yield { type: 'tool_call', id: 'l', name: 'mcp__corvus__log_study', input: {} }
@@ -131,7 +122,7 @@ function studyLogProvider(db: DatabaseSync): ChatProvider {
       yield { type: 'text', text: 'Done.' }
       yield { type: 'done', status: 'completed' }
     },
-  }
+  })
 }
 
 describe('runEvalSet with the study log', () => {

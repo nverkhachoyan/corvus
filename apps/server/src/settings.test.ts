@@ -1,5 +1,5 @@
-import type { ChatProvider, Detection } from '@corvus/provider-core/types'
-import type { ChatEvent, ThreadDto } from '@corvus/shared/chat'
+import { createFakeProvider } from '@corvus/provider-testing/fake'
+import type { ThreadDto } from '@corvus/shared/chat'
 import type { ModelChoice } from '@corvus/shared/models'
 import type { NotebookDto, StatusDto } from '@corvus/shared/notebooks'
 import type { ProviderDto } from '@corvus/shared/providers'
@@ -67,23 +67,15 @@ describe('stored defaults', () => {
   })
 })
 
-function fakeProvider(id: string): ChatProvider {
-  return {
+function fakeProvider(id: string) {
+  return createFakeProvider({
     id,
     label: id,
-    async detect(): Promise<Detection> {
-      return { available: true, detail: 'ready' }
-    },
-    async listModels() {
-      return [
-        { id: 'default', label: 'Default' },
-        { id: 'big', label: 'Big', efforts: ['high'] },
-      ]
-    },
-    async *turn(): AsyncIterable<ChatEvent> {
-      yield { type: 'done', status: 'completed' }
-    },
-  }
+    models: [
+      { id: 'default', label: 'Default' },
+      { id: 'big', label: 'Big', efforts: ['high'] },
+    ],
+  })
 }
 
 describe('settings over HTTP', () => {

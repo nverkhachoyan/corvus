@@ -1,6 +1,5 @@
 import { join } from 'node:path'
-import type { ChatProvider, Detection, TurnInput } from '@corvus/provider-core/types'
-import type { ChatEvent } from '@corvus/shared/chat'
+import { createFakeProvider } from '@corvus/provider-testing/fake'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { createAnnotation, saveProgress } from '../annotations.ts'
@@ -188,27 +187,17 @@ describe('the agent’s view of a book', () => {
     )
     expect(await readingHeader(source, { bookId: 'bk', chapter: 'ch09' })).toBeNull()
 
-    const calls: TurnInput[] = []
-    const provider: ChatProvider = {
-      id: 'fake',
-      label: 'Fake',
-      async detect(): Promise<Detection> {
-        return { available: true, detail: 'fake' }
-      },
-      async listModels() {
-        return [{ id: 'default', label: 'Default' }]
-      },
-      async *turn(input: TurnInput): AsyncIterable<ChatEvent> {
-        calls.push(input)
-        yield { type: 'text', text: 'It is about disks.' }
-        yield { type: 'done', status: 'completed' }
-      },
-    }
+    const provider = createFakeProvider({
+      turn: () => [
+        { type: 'text', text: 'It is about disks.' },
+        { type: 'done', status: 'completed' },
+      ],
+    })
     const thread = createThread(db, { notebookId: 'default' })
     await runChatTurn(db, provider, thread.id, 'What am I reading?', {
       reading: { bookId: 'bk', chapter: 'ch06', section: 'ch06/01-disks.md' },
     })
-    expect(calls[0]?.prompt).toBe(
+    expect(provider.calls[0]?.prompt).toBe(
       [
         '[Currently reading in the Reader, beside this chat]',
         'Book: Book (bk)',

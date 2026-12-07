@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ChatProvider, TurnInput } from '@corvus/provider-core/types'
+import { createFakeProvider } from '@corvus/provider-testing/fake'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import {
@@ -130,16 +130,11 @@ describe('generatePodcastScript', () => {
     await writeFile(join(folder, 'notes.md'), 'line 1\nline 2\nline 3\n')
     await addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: folder })
 
-    const captured: TurnInput[] = []
-    const provider: ChatProvider = {
-      id: 'fake',
-      label: 'Fake',
-      listModels: async () => [],
-      detect: async () => ({ available: true, detail: 'ok' }),
-      async *turn(input) {
-        captured.push(input)
-        yield { type: 'model', model: 'fake-model-1' }
-        yield {
+    const provider = createFakeProvider({
+      models: [],
+      turn: () => [
+        { type: 'model', model: 'fake-model-1' },
+        {
           type: 'text',
           text: JSON.stringify({
             title: 'Notes Overview',
@@ -157,10 +152,10 @@ describe('generatePodcastScript', () => {
               },
             ],
           }),
-        }
-        yield { type: 'done', status: 'completed' }
-      },
-    }
+        },
+        { type: 'done', status: 'completed' },
+      ],
+    })
 
     const res = await generatePodcastScript({
       db,
@@ -170,10 +165,9 @@ describe('generatePodcastScript', () => {
       provider,
     })
 
-    // The draft, then the rewrite.
-    expect(captured).toHaveLength(2)
-    expect(captured[1]?.prompt).toContain('Let us look at the first two lines.')
-    expect(captured[0]?.mcpEnv).toEqual({
+    expect(provider.calls).toHaveLength(2)
+    expect(provider.calls[1]?.prompt).toContain('Let us look at the first two lines.')
+    expect(provider.calls[0]?.mcpEnv).toEqual({
       CORVUS_NOTEBOOK_ID: 'default',
       CORVUS_MCP_READONLY: '1',
     })

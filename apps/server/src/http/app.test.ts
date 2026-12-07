@@ -2,10 +2,10 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import type { ChatProvider, Detection, TurnInput } from '@corvus/provider-core/types'
+import { createFakeProvider, type FakeProvider } from '@corvus/provider-testing/fake'
 import type { ArtifactDto, ArtifactSummaryDto, AttemptDto } from '@corvus/shared/artifacts'
 import type { BookDto, BookFlagDto } from '@corvus/shared/books'
-import type { ChatEvent, ThreadDetailDto, ThreadDto, TurnStreamEvent } from '@corvus/shared/chat'
+import type { ThreadDetailDto, ThreadDto, TurnStreamEvent } from '@corvus/shared/chat'
 import type { ApiError } from '@corvus/shared/common'
 import type { NotebookDto, StatusDto } from '@corvus/shared/notebooks'
 import type { ProviderDto } from '@corvus/shared/providers'
@@ -31,41 +31,26 @@ import type { Watcher } from '../watch/index.ts'
 import { createApp, parseByteRange } from './app.ts'
 import { runServe } from './serve.ts'
 
-class FakeChatProvider implements ChatProvider {
-  readonly id = 'fake-provider'
-  readonly label = 'Fake Provider'
-  fastModeBlockedReason: string | null = null
-  async listModels() {
-    return [
-      {
-        id: 'default',
-        label: 'Default',
-        note: 'Default model',
-        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-        fastMode: true,
-      },
-      { id: 'sonnet', label: 'Sonnet', efforts: ['low', 'medium', 'high'] },
-    ]
-  }
-  async fastModeUnavailable() {
-    return this.fastModeBlockedReason
-  }
-  calls: TurnInput[] = []
-  scriptedResponses: ((input: TurnInput) => AsyncIterable<ChatEvent>)[] = []
-
-  async detect(): Promise<Detection> {
-    return { available: true, detail: 'ready' }
-  }
-
-  async *turn(input: TurnInput): AsyncIterable<ChatEvent> {
-    this.calls.push(input)
-    const handler = this.scriptedResponses.shift()
-    if (!handler) {
-      yield { type: 'done', status: 'completed' }
-      return
-    }
-    yield* handler(input)
-  }
+function fakeChatProvider(): FakeProvider & { fastModeBlockedReason: string | null } {
+  const provider: FakeProvider & { fastModeBlockedReason: string | null } = Object.assign(
+    createFakeProvider({
+      id: 'fake-provider',
+      label: 'Fake Provider',
+      models: [
+        {
+          id: 'default',
+          label: 'Default',
+          note: 'Default model',
+          efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+          fastMode: true,
+        },
+        { id: 'sonnet', label: 'Sonnet', efforts: ['low', 'medium', 'high'] },
+      ],
+      fastModeUnavailable: (): string | null => provider.fastModeBlockedReason,
+    }),
+    { fastModeBlockedReason: null },
+  )
+  return provider
 }
 
 function parseSSEEvents(raw: string): TurnStreamEvent[] {
@@ -126,7 +111,7 @@ describe('HTTP API (app.ts)', () => {
     const fakeWatcher: Watcher = { close: async () => {}, idle: async () => {} }
     watchers.set('git-src', fakeWatcher)
 
-    const provider = new FakeChatProvider()
+    const provider = fakeChatProvider()
     const app = createApp({
       db,
       providers: [provider],
@@ -198,7 +183,7 @@ describe('HTTP API (app.ts)', () => {
 
   it('supports providers endpoint with caching and includes fastModeUnavailable', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
+    const provider = fakeChatProvider()
     provider.fastModeBlockedReason = 'Fast mode needs a first-party Anthropic account'
     const app = createApp({
       db,
@@ -539,7 +524,6 @@ describe('HTTP API (app.ts)', () => {
     })
     const url = '/api/notebooks/default/books/with-pdf/pdf'
 
-    // HEAD reports total length and range support without sending a body.
     const head = await app.request(url, { method: 'HEAD' })
     expect(head.status).toBe(200)
     expect(head.headers.get('content-type')).toBe('application/pdf')
@@ -547,20 +531,17 @@ describe('HTTP API (app.ts)', () => {
     expect(head.headers.get('content-length')).toBe(String(pdfBytes.length))
     expect((await head.arrayBuffer()).byteLength).toBe(0)
 
-    // Full GET returns all bytes.
     const full = await app.request(url)
     expect(full.status).toBe(200)
     expect(full.headers.get('accept-ranges')).toBe('bytes')
     expect(Buffer.from(await full.arrayBuffer())).toEqual(pdfBytes)
 
-    // Partial Range request returns 206 with exact slice and Content-Range.
     const partial = await app.request(url, { headers: { Range: 'bytes=0-7' } })
     expect(partial.status).toBe(206)
     expect(partial.headers.get('content-range')).toBe(`bytes 0-7/${pdfBytes.length}`)
     expect(partial.headers.get('content-length')).toBe('8')
     expect(Buffer.from(await partial.arrayBuffer()).toString('utf8')).toBe('%PDF-1.4')
 
-    // Open-ended tail Range request.
     const tailStart = pdfBytes.length - 6
     const tail = await app.request(url, { headers: { Range: `bytes=${tailStart}-` } })
     expect(tail.status).toBe(206)
@@ -569,12 +550,10 @@ describe('HTTP API (app.ts)', () => {
     )
     expect(Buffer.from(await tail.arrayBuffer()).toString('utf8')).toBe('%%EOF\n')
 
-    // Unsatisfiable range returns 416 with total size.
     const badRange = await app.request(url, { headers: { Range: 'bytes=99999-' } })
     expect(badRange.status).toBe(416)
     expect(badRange.headers.get('content-range')).toBe(`bytes */${pdfBytes.length}`)
 
-    // Books without an original PDF and unknown books return 404.
     expect((await app.request('/api/notebooks/default/books/no-pdf/pdf')).status).toBe(404)
     expect((await app.request('/api/notebooks/default/books/missing/pdf')).status).toBe(404)
     db.close()
@@ -605,7 +584,6 @@ describe('HTTP API (app.ts)', () => {
       },
     })
 
-    // Validation error: invalid id
     const badRes = await app.request('/api/notebooks/default/sources', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -613,7 +591,6 @@ describe('HTTP API (app.ts)', () => {
     })
     expect(badRes.status).toBe(400)
 
-    // Validation error: path does not exist
     const noPathRes = await app.request('/api/notebooks/default/sources', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -628,18 +605,15 @@ describe('HTTP API (app.ts)', () => {
         body: JSON.stringify(body),
       })
 
-    // A relative path is refused rather than resolved against the server's cwd
     const relRes = await post({ id: 'rel', path: 'docs' })
     expect(relRes.status).toBe(400)
     expect(((await relRes.json()) as ApiError).error).toMatch(/absolute path/)
 
-    // ~/ is expanded to the home directory (this one doesn't exist)
     const tildeRes = await post({ id: 'tilde', path: '~/corvus-no-such-dir-xyz' })
     expect(((await tildeRes.json()) as ApiError).error).toMatch(
       /^Path does not exist: \/.*\/corvus-no-such-dir-xyz$/,
     )
 
-    // A file is not a source, and nothing is left registered
     const otherDir = await tempDir('corvus-add-file-')
     await writeFile(join(otherDir, 'note.md'), '# Note\n')
     const fileRes = await post({ id: 'a-file', path: join(otherDir, 'note.md') })
@@ -647,7 +621,6 @@ describe('HTTP API (app.ts)', () => {
     expect(((await fileRes.json()) as ApiError).error).toMatch(/Not a directory/)
     expect((await app.request('/api/sources/a-file/index', { method: 'POST' })).status).toBe(404)
 
-    // Successful add
     const addRes = await app.request('/api/notebooks/default/sources', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -660,20 +633,17 @@ describe('HTTP API (app.ts)', () => {
     expect(created.chunks).toBeGreaterThan(0)
     expect(startedWatchers).toContain('my-src')
 
-    // Reindex source
     const reindexRes = await app.request('/api/sources/my-src/index', { method: 'POST' })
     expect(reindexRes.status).toBe(200)
     const reindexResult = (await reindexRes.json()) as IndexResultDto
     expect(reindexResult.unchanged).toBe(1)
     expect(reindexResult.durationMs).toBeGreaterThanOrEqual(0)
 
-    // Delete source
     const delRes = await app.request('/api/sources/my-src', { method: 'DELETE' })
     expect(delRes.status).toBe(200)
     expect(watcherClosed).toBe(true)
     expect(watchers.has('my-src')).toBe(false)
 
-    // Delete non-existent
     const delMissing = await app.request('/api/sources/my-src', { method: 'DELETE' })
     expect(delMissing.status).toBe(404)
 
@@ -698,7 +668,6 @@ describe('HTTP API (app.ts)', () => {
       startWatcher: async () => {},
     })
 
-    // Whole file
     const fullRes = await app.request('/api/files?ref=test-src:sample.txt')
     expect(fullRes.status).toBe(200)
     const fullDto = (await fullRes.json()) as FileDto
@@ -709,7 +678,6 @@ describe('HTTP API (app.ts)', () => {
     expect(fullDto.totalLines).toBe(5)
     expect(fullDto.range).toBeNull()
 
-    // With line range
     const rangeRes = await app.request(
       `/api/files?ref=${encodeURIComponent('test-src:sample.txt#L2-4')}`,
     )
@@ -719,7 +687,6 @@ describe('HTTP API (app.ts)', () => {
     expect(rangeDto.text).toBe('line1\nline2\nline3\nline4\nline5\n')
     expect(rangeDto.totalLines).toBe(5)
 
-    // Ref with ..
     const dotDotRes = await app.request('/api/files?ref=test-src:../outside.txt')
     expect(dotDotRes.status).toBe(400)
     const errBody = await dotDotRes.text()
@@ -727,11 +694,9 @@ describe('HTTP API (app.ts)', () => {
     expect(errBody).not.toContain('/home')
     expect(errBody).not.toContain('/tmp')
 
-    // Missing file
     const missingRes = await app.request('/api/files?ref=test-src:missing.txt')
     expect(missingRes.status).toBe(404)
 
-    // Unknown source
     const unknownSrcRes = await app.request('/api/files?ref=unknown:sample.txt')
     expect(unknownSrcRes.status).toBe(404)
 
@@ -753,7 +718,6 @@ describe('HTTP API (app.ts)', () => {
       startWatcher: async () => {},
     })
 
-    // Root listing
     const rootRes = await app.request('/api/list?ref=src:')
     expect(rootRes.status).toBe(200)
     const rootDto = (await rootRes.json()) as ListDto
@@ -763,7 +727,6 @@ describe('HTTP API (app.ts)', () => {
       { name: 'root.txt', path: 'root.txt', kind: 'file', size: 10 },
     ])
 
-    // Subdirectory listing
     const subRes = await app.request('/api/list?ref=src:sub')
     expect(subRes.status).toBe(200)
     const subDto = (await subRes.json()) as ListDto
@@ -771,7 +734,6 @@ describe('HTTP API (app.ts)', () => {
       { name: 'nested.txt', path: 'sub/nested.txt', kind: 'file', size: 12 },
     ])
 
-    // Malformed list ref with ..
     const badRes = await app.request('/api/list?ref=src:../')
     expect(badRes.status).toBe(400)
 
@@ -809,7 +771,6 @@ describe('HTTP API (app.ts)', () => {
     expect(hits[0]?.path).toBe('doc.md')
     expect(hits[0]?.snippet).toContain('zebra999')
 
-    // Invalid role
     const badRole = await app.request('/api/notebooks/default/search?q=test&role=invalid_role')
     expect(badRole.status).toBe(400)
 
@@ -818,7 +779,7 @@ describe('HTTP API (app.ts)', () => {
 
   it('handles threads CRUD and updates updatedAt correctly', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
+    const provider = fakeChatProvider()
     const app = createApp({
       db,
       providers: [provider],
@@ -826,7 +787,6 @@ describe('HTTP API (app.ts)', () => {
       startWatcher: async () => {},
     })
 
-    // Create thread
     const createRes = await app.request('/api/notebooks/default/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -839,10 +799,8 @@ describe('HTTP API (app.ts)', () => {
     expect(created.model).toBe('sonnet')
     expect(created.updatedAt).toBe(created.createdAt)
 
-    // Add message
     const msg = addMessage(db, created.id, { role: 'user', content: 'hello from user' })
 
-    // Thread detail
     const detailRes = await app.request(`/api/threads/${created.id}`)
     expect(detailRes.status).toBe(200)
     const detail = (await detailRes.json()) as ThreadDetailDto
@@ -853,7 +811,6 @@ describe('HTTP API (app.ts)', () => {
     expect(detail.messages[0]?.content).toBe('hello from user')
     expect(detail.messages[0]?.model).toBeNull()
 
-    // List threads
     const listRes = await app.request('/api/notebooks/default/threads')
     expect(listRes.status).toBe(200)
     const threads = (await listRes.json()) as ThreadDto[]
@@ -861,12 +818,10 @@ describe('HTTP API (app.ts)', () => {
     expect(threads[0]?.model).toBe('sonnet')
     expect(threads[0]?.updatedAt).toBe(msg.createdAt)
 
-    // Delete thread
     const delRes = await app.request(`/api/threads/${created.id}`, { method: 'DELETE' })
     expect(delRes.status).toBe(200)
     expect(getMessages(db, created.id)).toHaveLength(0)
 
-    // Get deleted
     const missingRes = await app.request(`/api/threads/${created.id}`)
     expect(missingRes.status).toBe(404)
 
@@ -875,7 +830,7 @@ describe('HTTP API (app.ts)', () => {
 
   it('validates and persists model on thread creation', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
+    const provider = fakeChatProvider()
     const app = createApp({
       db,
       providers: [provider],
@@ -883,7 +838,6 @@ describe('HTTP API (app.ts)', () => {
       startWatcher: async () => {},
     })
 
-    // Invalid model
     const badRes = await app.request('/api/notebooks/default/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -891,7 +845,6 @@ describe('HTTP API (app.ts)', () => {
     })
     expect(badRes.status).toBe(400)
 
-    // Default model maps to null
     const defaultRes = await app.request('/api/notebooks/default/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -908,7 +861,6 @@ describe('HTTP API (app.ts)', () => {
     expect(defaultDto.effort).toBe('high')
     expect(defaultDto.fastMode).toBe(true)
 
-    // Invalid effort for model
     const badEffortRes = await app.request('/api/notebooks/default/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -918,7 +870,6 @@ describe('HTTP API (app.ts)', () => {
     const badEffortBody = (await badEffortRes.json()) as ApiError
     expect(badEffortBody.error).toContain("Invalid effort 'max' for model 'sonnet'")
 
-    // Fast mode on model that does not support it
     const badFastRes = await app.request('/api/notebooks/default/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -928,7 +879,6 @@ describe('HTTP API (app.ts)', () => {
     const badFastBody = (await badFastRes.json()) as ApiError
     expect(badFastBody.error).toContain("Model 'sonnet' does not support fast mode")
 
-    // Fast mode when provider is blocked
     provider.fastModeBlockedReason = 'Fast mode needs a first-party Anthropic account'
     const blockedFastRes = await app.request('/api/notebooks/default/threads', {
       method: 'POST',
@@ -947,12 +897,12 @@ describe('HTTP API (app.ts)', () => {
 
   it('validates and persists effort and fastMode on turn request', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
-    provider.scriptedResponses.push(async function* () {
+    const provider = fakeChatProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Hi' }
       yield { type: 'done', status: 'completed' }
     })
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Hi 2' }
       yield { type: 'done', status: 'completed' }
     })
@@ -965,7 +915,6 @@ describe('HTTP API (app.ts)', () => {
       startWatcher: async () => {},
     })
 
-    // Invalid effort for effective model
     const badEffortTurn = await app.request(`/api/threads/${thread.id}/turn`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -973,7 +922,6 @@ describe('HTTP API (app.ts)', () => {
     })
     expect(badEffortTurn.status).toBe(400)
 
-    // Fast mode on model without fast mode
     const badFastTurn = await app.request(`/api/threads/${thread.id}/turn`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -981,7 +929,6 @@ describe('HTTP API (app.ts)', () => {
     })
     expect(badFastTurn.status).toBe(400)
 
-    // Valid effort and fast mode saved on thread
     const turn1 = await app.request(`/api/threads/${thread.id}/turn`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -995,7 +942,6 @@ describe('HTTP API (app.ts)', () => {
     expect(provider.calls[0]?.effort).toBe('high')
     expect(provider.calls[0]?.fastMode).toBe(true)
 
-    // 'default' effort clears to null
     const turn2 = await app.request(`/api/threads/${thread.id}/turn`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1014,13 +960,13 @@ describe('HTTP API (app.ts)', () => {
 
   it('validates and persists model on turn request', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
-    provider.scriptedResponses.push(async function* () {
+    const provider = fakeChatProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'model', model: 'claude-sonnet-4-4' }
       yield { type: 'text', text: 'Hi' }
       yield { type: 'done', status: 'completed' }
     })
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Hi again' }
       yield { type: 'done', status: 'completed' }
     })
@@ -1033,7 +979,6 @@ describe('HTTP API (app.ts)', () => {
       startWatcher: async () => {},
     })
 
-    // Invalid model -> 400
     const badTurn = await app.request(`/api/threads/${thread.id}/turn`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1041,7 +986,6 @@ describe('HTTP API (app.ts)', () => {
     })
     expect(badTurn.status).toBe(400)
 
-    // Valid model 'sonnet' -> saved on thread, passed to turn
     const turn1 = await app.request(`/api/threads/${thread.id}/turn`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1052,7 +996,6 @@ describe('HTTP API (app.ts)', () => {
     expect(getThread(db, thread.id)?.model).toBe('sonnet')
     expect(provider.calls[0]?.model).toBe('sonnet')
 
-    // 'default' model -> clears thread model to null
     const turn2 = await app.request(`/api/threads/${thread.id}/turn`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1067,8 +1010,8 @@ describe('HTTP API (app.ts)', () => {
 
   it('streams a turn: user_message → event(s) → assistant_message in order', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
-    provider.scriptedResponses.push(async function* () {
+    const provider = fakeChatProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Hello ' }
       yield {
         type: 'tool_call',
@@ -1108,18 +1051,15 @@ describe('HTTP API (app.ts)', () => {
 
     expect(sseEvents.length).toBeGreaterThan(3)
 
-    // 1. user_message first
     expect(sseEvents[0]?.type).toBe('user_message')
     if (sseEvents[0]?.type === 'user_message') {
       expect(sseEvents[0].message.role).toBe('user')
       expect(sseEvents[0].message.content).toBe('Greet me')
     }
 
-    // 2. Chat events in the middle
     const middleEvents = sseEvents.slice(1, -1)
     expect(middleEvents.every((e) => e.type === 'event')).toBe(true)
 
-    // 3. assistant_message last
     const lastEvent = sseEvents[sseEvents.length - 1]
     expect(lastEvent?.type).toBe('assistant_message')
     if (lastEvent?.type === 'assistant_message') {
@@ -1150,14 +1090,14 @@ describe('HTTP API (app.ts)', () => {
 
   it('rejects concurrent turn on the same thread with 409', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
+    const provider = fakeChatProvider()
 
     let releaseTurn: () => void = () => {}
     const turnBlock = new Promise<void>((resolve) => {
       releaseTurn = resolve
     })
 
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Starting turn...' }
       await turnBlock
       yield { type: 'done', status: 'completed' }
@@ -1171,17 +1111,14 @@ describe('HTTP API (app.ts)', () => {
       startWatcher: async () => {},
     })
 
-    // Start first turn
     const firstTurnPromise = app.request(`/api/threads/${thread.id}/turn`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: 'Turn 1' }),
     })
 
-    // Allow event loop to process first turn start
     await new Promise((r) => setTimeout(r, 10))
 
-    // Second turn to same thread
     const secondTurnRes = await app.request(`/api/threads/${thread.id}/turn`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1192,7 +1129,6 @@ describe('HTTP API (app.ts)', () => {
     const err: unknown = await secondTurnRes.json()
     expect(err).toHaveProperty('error')
 
-    // Release first turn and clean up
     releaseTurn()
     const firstRes = await firstTurnPromise
     await firstRes.text()
@@ -1202,8 +1138,8 @@ describe('HTTP API (app.ts)', () => {
 
   it('on provider failure keeps partial assistant text and streams done failed event', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
-    provider.scriptedResponses.push(async function* () {
+    const provider = fakeChatProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Partial text before crashing' }
       yield { type: 'done', status: 'failed', error: 'Provider blew up' }
     })
@@ -1231,7 +1167,6 @@ describe('HTTP API (app.ts)', () => {
     )
     expect(doneEvent).toBeDefined()
 
-    // Assistant message was kept and stored
     const messages = getMessages(db, thread.id)
     expect(messages).toHaveLength(2)
     expect(messages[1]?.role).toBe('assistant')
@@ -1274,17 +1209,14 @@ describe('HTTP API (app.ts)', () => {
       webDist,
     })
 
-    // Serves static asset
     const jsRes = await app.request('/app.js')
     expect(jsRes.status).toBe(200)
     expect(await jsRes.text()).toBe('console.log("app");')
 
-    // Root serves index.html
     const rootRes = await app.request('/')
     expect(rootRes.status).toBe(200)
     expect(await rootRes.text()).toContain('SPA App')
 
-    // SPA fallback on non-api routes
     const spaRes = await app.request('/chat/some-thread-id')
     expect(spaRes.status).toBe(200)
     expect(await spaRes.text()).toContain('SPA App')
@@ -1314,7 +1246,6 @@ describe('HTTP API (app.ts)', () => {
       },
     })
 
-    // Wait until server logs the bound URL
     for (let i = 0; i < 50; i++) {
       if (boundUrl) break
       await new Promise((r) => setTimeout(r, 50))
@@ -1322,7 +1253,6 @@ describe('HTTP API (app.ts)', () => {
 
     expect(boundUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
 
-    // Test hitting the real HTTP server
     const res = await fetch(`${boundUrl}/api/notebooks/default/status`)
     expect(res.status).toBe(200)
     const json = (await res.json()) as StatusDto
@@ -1332,11 +1262,9 @@ describe('HTTP API (app.ts)', () => {
     expect(await statusWithHost(boundUrl, 'evil.example')).toBe(403)
     expect(await statusWithHost(boundUrl, 'box.tail1234.ts.net')).toBe(200)
 
-    // Trigger abort and await shutdown
     abort.abort()
     await servePromise
 
-    // Verify it is closed
     await expect(fetch(`${boundUrl}/api/notebooks/default/status`)).rejects.toThrow()
     db.close()
   })
@@ -1370,7 +1298,7 @@ describe('HTTP API (app.ts)', () => {
     if (!saved.ok) throw new Error(saved.errors.join('\n'))
     const app = createApp({
       db,
-      providers: [new FakeChatProvider()],
+      providers: [fakeChatProvider()],
       watchers: new Map(),
       startWatcher: async () => {},
     })
@@ -1410,19 +1338,18 @@ describe('HTTP API (app.ts)', () => {
 
   it('keeps a turn running when the client disconnects, replays it on reattach, and cancels on request', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
+    const provider = fakeChatProvider()
     let release: () => void = () => {}
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
-    provider.scriptedResponses.push(async function* (input) {
+    provider.scriptedTurns.push(async function* (input) {
       yield { type: 'text', text: 'first ' }
       await gate
       yield { type: 'text', text: 'second' }
       yield { type: 'done', status: input.signal?.aborted ? 'interrupted' : 'completed' }
     })
-    // The second turn waits until it is cancelled.
-    provider.scriptedResponses.push(async function* (input) {
+    provider.scriptedTurns.push(async function* (input) {
       yield { type: 'text', text: 'partial' }
       await new Promise<void>((resolve) => input.signal?.addEventListener('abort', () => resolve()))
       yield { type: 'done', status: 'interrupted' }
@@ -1441,7 +1368,6 @@ describe('HTTP API (app.ts)', () => {
         body: JSON.stringify({ text }),
       })
 
-    // Start a turn, read until the first text arrives, then disconnect.
     const res = await turn('hello')
     const reader = res.body?.getReader()
     if (!reader) throw new Error('no body')
@@ -1458,7 +1384,6 @@ describe('HTTP API (app.ts)', () => {
     expect((await detail()).thread.running).toBe(true)
     expect(provider.calls[0]?.signal?.aborted).toBe(false)
 
-    // Reattach: the backlog is replayed, then the rest streams in.
     const attach = app.request(`/api/threads/${thread.id}/turn`)
     release()
     const replay = parseSSEEvents(await (await attach).text())
@@ -1472,7 +1397,6 @@ describe('HTTP API (app.ts)', () => {
     expect(getMessages(db, thread.id).map((m) => m.content)).toEqual(['hello', 'first second'])
     expect((await app.request(`/api/threads/${thread.id}/turn`)).status).toBe(404)
 
-    // Explicit cancel stops the turn.
     const second = turn('again')
     await new Promise((resolve) => setTimeout(resolve, 20))
     const cancel = await app.request(`/api/threads/${thread.id}/cancel`, { method: 'POST' })
@@ -1490,7 +1414,7 @@ describe('HTTP API (app.ts)', () => {
     const db = openMemoryDb()
     const app = createApp({
       db,
-      providers: [new FakeChatProvider()],
+      providers: [fakeChatProvider()],
       watchers: new Map(),
       startWatcher: async () => {},
     })
@@ -1553,7 +1477,7 @@ describe('HTTP API (app.ts)', () => {
 
     const app = createApp({
       db,
-      providers: [new FakeChatProvider()],
+      providers: [fakeChatProvider()],
       watchers: new Map(),
       startWatcher: async () => {},
     })
@@ -1569,7 +1493,6 @@ describe('HTTP API (app.ts)', () => {
     expect(freshDetail.provenance[0]?.stale).toBe(false)
     expect(freshDetail.provenance[0]?.missing).toBe(false)
 
-    // Modify the cited file on disk: staleness should flip immediately.
     await writeFile(filePath, '# Chapter 6\n\nInodes, indirect blocks, and extents.\n')
     const staleList = (await (
       await app.request('/api/notebooks/default/artifacts')
@@ -1583,7 +1506,6 @@ describe('HTTP API (app.ts)', () => {
     expect(staleDetail.provenance[0]?.missing).toBe(false)
     expect(staleDetail.provenance[0]?.currentVersion).not.toBe(staleDetail.provenance[0]?.version)
 
-    // Record an attempt before regenerating, then regenerate in place: staleness clears while history stays.
     const attemptRes = await app.request(`/api/artifacts/${saved.id}/attempts`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -1635,7 +1557,6 @@ describe('HTTP API (app.ts)', () => {
     expect(refreshedDetail.attempts).toHaveLength(1)
     expect(refreshedDetail.attempts[0]?.revision).toBe(1)
 
-    // Remove the cited file: marked stale and missing.
     await rm(filePath)
     const missingDetail = (await (
       await app.request(`/api/artifacts/${saved.id}`)
@@ -1651,48 +1572,44 @@ describe('HTTP API (app.ts)', () => {
 
     let unavailableProbeCalls = 0
     let unavailableFastModeCalls = 0
-    const unavailableProvider: ChatProvider = {
+    const unavailableProvider = createFakeProvider({
       id: 'codex',
       label: 'Codex',
-      detect: async () => ({ available: false, detail: "Codex CLI ('codex') not found in PATH" }),
-      listModels: async (opts) => {
+      detect: { available: false, detail: "Codex CLI ('codex') not found in PATH" },
+      models: (opts) => {
         if (opts?.probe !== false) unavailableProbeCalls += 1
         return [{ id: 'default', label: 'Default' }]
       },
-      fastModeUnavailable: async () => {
+      fastModeUnavailable: () => {
         unavailableFastModeCalls += 1
         return null
       },
-      async *turn() {
-        yield { type: 'done', status: 'failed', error: 'unavailable' }
-      },
-    }
+      turn: () => [{ type: 'done', status: 'failed', error: 'unavailable' }],
+    })
 
-    const providerA = new FakeChatProvider()
-    providerA.scriptedResponses.push(async function* () {
+    const providerA = fakeChatProvider()
+    providerA.scriptedTurns.push(async function* () {
       yield { type: 'session', sessionId: 'sess-from-a' }
       yield { type: 'model', model: 'sonnet-5' }
       yield { type: 'text', text: 'Answer from A' }
       yield { type: 'done', status: 'completed' }
     })
 
-    const providerBCalls: TurnInput[] = []
-    const providerB: ChatProvider = {
+    const providerB = createFakeProvider({
       id: 'grok',
       label: 'Grok CLI',
-      detect: async () => ({ available: true, detail: 'grok 1.0.92' }),
-      listModels: async () => [
+      detect: { available: true, detail: 'grok 1.0.92' },
+      models: [
         { id: 'default', label: 'Default', efforts: ['low', 'high'] },
         { id: 'grok-4.7', label: 'Grok 4.7', efforts: ['low', 'high'] },
       ],
-      async *turn(input) {
-        providerBCalls.push(input)
-        yield { type: 'session', sessionId: 'sess-from-grok' }
-        yield { type: 'model', model: 'grok-4.7' }
-        yield { type: 'text', text: 'Answer from Grok' }
-        yield { type: 'done', status: 'completed' }
-      },
-    }
+      turn: () => [
+        { type: 'session', sessionId: 'sess-from-grok' },
+        { type: 'model', model: 'grok-4.7' },
+        { type: 'text', text: 'Answer from Grok' },
+        { type: 'done', status: 'completed' },
+      ],
+    })
 
     const app = createApp({
       db,
@@ -1701,7 +1618,6 @@ describe('HTTP API (app.ts)', () => {
       startWatcher: async () => {},
     })
 
-    // /api/providers skips probing unavailable providers.
     const providersRes = await app.request('/api/providers')
     expect(providersRes.status).toBe(200)
     const providersList = (await providersRes.json()) as ProviderDto[]
@@ -1713,7 +1629,6 @@ describe('HTTP API (app.ts)', () => {
     expect(unavailableProbeCalls).toBe(0)
     expect(unavailableFastModeCalls).toBe(0)
 
-    // Unknown provider rejected on POST /api/threads.
     const unknownRes = await app.request('/api/notebooks/default/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1721,7 +1636,6 @@ describe('HTTP API (app.ts)', () => {
     })
     expect(unknownRes.status).toBe(400)
 
-    // Create thread on provider A with fastMode + sonnet.
     const createRes = await app.request('/api/notebooks/default/threads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1730,7 +1644,6 @@ describe('HTTP API (app.ts)', () => {
     expect(createRes.status).toBe(201)
     const thread = (await createRes.json()) as ThreadDto
 
-    // Run turn 1 on provider A -> records provider_session = 'sess-from-a'.
     const turn1Res = await app.request(`/api/threads/${thread.id}/turn`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1740,7 +1653,6 @@ describe('HTTP API (app.ts)', () => {
     await turn1Res.text()
     expect(getThread(db, thread.id)?.providerSession).toBe('sess-from-a')
 
-    // Reject invalid model for grok when switching provider.
     const badModelSwitch = await app.request(`/api/threads/${thread.id}/turn`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1748,7 +1660,6 @@ describe('HTTP API (app.ts)', () => {
     })
     expect(badModelSwitch.status).toBe(400)
 
-    // Switch provider mid-thread to grok -> must clear stale resume session and pass history!
     const turn2Res = await app.request(`/api/threads/${thread.id}/turn`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1758,9 +1669,9 @@ describe('HTTP API (app.ts)', () => {
     const turn2Events = parseSSEEvents(await turn2Res.text())
     expect(turn2Events.some((e) => e.type === 'assistant_message')).toBe(true)
 
-    expect(providerBCalls).toHaveLength(1)
-    expect(providerBCalls[0]?.resume).toBeUndefined()
-    expect(providerBCalls[0]?.history).toEqual([
+    expect(providerB.calls).toHaveLength(1)
+    expect(providerB.calls[0]?.resume).toBeUndefined()
+    expect(providerB.calls[0]?.history).toEqual([
       { role: 'user', content: 'First question' },
       { role: 'assistant', content: 'Answer from A' },
     ])
@@ -1779,7 +1690,7 @@ describe('HTTP API (app.ts)', () => {
     await writeFile(join(folderDir, 'a.md'), '# A\nAbout inodes.\n')
     const app = createApp({
       db,
-      providers: [new FakeChatProvider()],
+      providers: [fakeChatProvider()],
       watchers: new Map(),
       startWatcher: async () => {},
     })
@@ -1965,12 +1876,9 @@ describe('GET /api/notebooks/:notebookId/files', () => {
     const body = built.split.sections[0]?.blocks ?? []
     expect(body).toHaveLength(4)
 
-    const fakeProvider: ChatProvider = {
-      id: 'fake',
-      label: 'Fake',
-      listModels: async () => [],
-      detect: async () => ({ available: true, detail: '' }),
-      async *turn() {},
+    const fakeProvider = createFakeProvider({
+      models: [],
+      detect: { available: true, detail: '' },
       async complete() {
         return {
           text: `<splits>${JSON.stringify([
@@ -1981,7 +1889,7 @@ describe('GET /api/notebooks/:notebookId/files', () => {
           costUsd: 0.01,
         }
       },
-    }
+    })
 
     const app = createApp({
       db,
@@ -2030,7 +1938,6 @@ describe('GET /api/notebooks/:notebookId/files', () => {
       ['ch01/02-second-scene.md', 'Second scene', true],
     ])
 
-    // Reading the book back reflects the new sections in book.yaml.
     const bookRes = await app.request('/api/notebooks/default/books/novel')
     expect(bookRes.status).toBe(200)
     const bookDto = (await bookRes.json()) as {
