@@ -1,16 +1,39 @@
 import { queryKeys } from '@corvus/client/query-keys'
-import type { NotebookDto, NotebookOverviewDto } from '@corvus/shared/notebooks'
+import type { NotebookDto, NotebookHomeDto, NotebookOverviewDto } from '@corvus/shared/notebooks'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
-import {
-  getNotebookHome,
-  getNotebookOverview,
-  refreshNotebookOverview,
-  removeCover,
-  uploadCover,
-} from './client.ts'
+import { inNotebook, requestJson } from './http.ts'
 
 const OVERVIEW_POLL_MS = 3_000
+
+function uploadCover(notebookId: string, file: Blob): Promise<NotebookDto> {
+  return requestJson<NotebookDto>(inNotebook(notebookId, '/cover'), {
+    method: 'POST',
+    body: file,
+    headers: { 'Content-Type': file.type || 'application/octet-stream' },
+  })
+}
+
+function removeCover(notebookId: string): Promise<NotebookDto> {
+  return requestJson<NotebookDto>(inNotebook(notebookId, '/cover'), { method: 'DELETE' })
+}
+
+function getNotebookOverview(
+  notebookId: string,
+  signal?: AbortSignal,
+): Promise<NotebookOverviewDto> {
+  return requestJson<NotebookOverviewDto>(inNotebook(notebookId, '/overview'), { signal })
+}
+
+function refreshNotebookOverview(notebookId: string): Promise<NotebookOverviewDto> {
+  return requestJson<NotebookOverviewDto>(inNotebook(notebookId, '/overview/refresh'), {
+    method: 'POST',
+  })
+}
+
+function getNotebookHome(notebookId: string, signal?: AbortSignal): Promise<NotebookHomeDto> {
+  return requestJson<NotebookHomeDto>(inNotebook(notebookId, '/home'), { signal })
+}
 
 export function useNotebookOverview(enabled = true) {
   const notebookId = useNotebookId()

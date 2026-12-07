@@ -11,16 +11,18 @@ import type {
 } from '@corvus/shared/chat'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { HttpError } from '../../api/http.ts'
+import { refreshStudyLog } from '../../api/studyLog.ts'
 import {
   attachTurn,
   cancelTurn,
   createThread,
   getThread,
-  HttpError,
+  seedThreadDetail,
+  setThreadRunning,
   streamTurn,
-} from '../../api/client.ts'
-import { refreshStudyLog } from '../../api/studyLog.ts'
-import { seedThreadDetail, setThreadRunning, upsertThreadMessage } from '../../api/threads.ts'
+  upsertThreadMessage,
+} from '../../api/threads.ts'
 import { navigate, useNotebookId } from '../../state/route.ts'
 import { loggedEntries } from '../studyLog/studyLog.logic.ts'
 

@@ -3,7 +3,7 @@ import { Plus, X } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ingestPageUrl } from '../../api/client.ts'
+import { ingestPageUrl } from '../../api/ingest.ts'
 import { addRow, type ChapterRow, pageOf, removeRow, updateRow } from './pdfJob.logic.ts'
 
 type ChapterRowsProps = {

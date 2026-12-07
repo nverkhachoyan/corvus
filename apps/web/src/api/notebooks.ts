@@ -1,7 +1,33 @@
 import { queryKeys } from '@corvus/client/query-keys'
-import type { NotebookDto } from '@corvus/shared/notebooks'
+import type {
+  CreateNotebookRequest,
+  NotebookDto,
+  UpdateNotebookRequest,
+} from '@corvus/shared/notebooks'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createNotebook, deleteNotebook, listNotebooks, updateNotebook } from './client.ts'
+import { requestJson, requestVoid } from './http.ts'
+
+function listNotebooks(signal?: AbortSignal): Promise<NotebookDto[]> {
+  return requestJson<NotebookDto[]>('/api/notebooks', { signal })
+}
+
+function createNotebook(body: CreateNotebookRequest): Promise<NotebookDto> {
+  return requestJson<NotebookDto>('/api/notebooks', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function updateNotebook(id: string, body: UpdateNotebookRequest): Promise<NotebookDto> {
+  return requestJson<NotebookDto>(`/api/notebooks/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
+function deleteNotebook(id: string): Promise<void> {
+  return requestVoid(`/api/notebooks/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
 
 export function useNotebooks() {
   return useQuery({

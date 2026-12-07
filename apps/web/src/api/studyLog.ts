@@ -1,18 +1,55 @@
 import { queryKeys } from '@corvus/client/query-keys'
 import type {
   CreateStudyLogRequest,
+  StudyLogEntryDto,
   StudyLogQuery,
+  UndoStudyLogResponse,
   UpdateStudyLogRequest,
 } from '@corvus/shared/study-log'
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
-import {
-  createStudyLogEntry,
-  deleteStudyLogEntry,
-  listStudyLog,
-  undoStudyLogEntry,
-  updateStudyLogEntry,
-} from './client.ts'
+import { inNotebook, requestJson, requestVoid } from './http.ts'
+
+function listStudyLog(
+  notebookId: string,
+  query: StudyLogQuery,
+  signal?: AbortSignal,
+): Promise<StudyLogEntryDto[]> {
+  const qs = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '' && value !== false) qs.set(key, String(value))
+  }
+  return requestJson<StudyLogEntryDto[]>(inNotebook(notebookId, `/study-log?${qs.toString()}`), {
+    signal,
+  })
+}
+
+function createStudyLogEntry(
+  notebookId: string,
+  body: CreateStudyLogRequest,
+): Promise<StudyLogEntryDto> {
+  return requestJson<StudyLogEntryDto>(inNotebook(notebookId, '/study-log'), {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+function updateStudyLogEntry(id: string, body: UpdateStudyLogRequest): Promise<StudyLogEntryDto> {
+  return requestJson<StudyLogEntryDto>(`/api/study-log/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
+function deleteStudyLogEntry(id: string): Promise<void> {
+  return requestVoid(`/api/study-log/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+function undoStudyLogEntry(id: string): Promise<UndoStudyLogResponse> {
+  return requestJson<UndoStudyLogResponse>(`/api/study-log/${encodeURIComponent(id)}/undo`, {
+    method: 'POST',
+  })
+}
 
 export function useStudyLog(query: StudyLogQuery = {}, enabled = true) {
   const notebookId = useNotebookId()

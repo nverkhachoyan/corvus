@@ -3,7 +3,7 @@ import type { IngestAgentOptions, IngestJobDto } from '@corvus/shared/ingest'
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
-import { HttpError } from '../../api/client.ts'
+import { HttpError } from '../../api/http.ts'
 import {
   useAddJob,
   useCancelJob,

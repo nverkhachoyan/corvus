@@ -5,8 +5,15 @@ import { lazy, Suspense, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { useAskBlock, useFixBlock, useSetFlagStatus, useUndoFix } from '../../api/books.ts'
-import { bookFigureUrl, bookPageUrl, bookPdfUrl } from '../../api/client.ts'
+import {
+  bookFigureUrl,
+  bookPageUrl,
+  bookPdfUrl,
+  useAskBlock,
+  useFixBlock,
+  useSetFlagStatus,
+  useUndoFix,
+} from '../../api/books.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { useFixStore } from '../../state/flags.ts'
 import { useNotebookId } from '../../state/route.ts'

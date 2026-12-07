@@ -6,7 +6,7 @@ import type {
   BookFlagDto,
 } from '@corvus/shared/books'
 import { createElement, Fragment, type ReactNode, useCallback, useMemo } from 'react'
-import { bookFigureUrl } from '../../api/client.ts'
+import { bookFigureUrl } from '../../api/books.ts'
 import { useStatus } from '../../api/status.ts'
 import { navigate, useNotebookId } from '../../state/route.ts'
 import type { BookOptions } from '../../ui/Markdown.tsx'

@@ -1,12 +1,27 @@
 import { queryKeys } from '@corvus/client/query-keys'
 import { refBase } from '@corvus/client/refs'
-import type { FileDto } from '@corvus/shared/sources'
+import type { NotebookFileDto } from '@corvus/shared/notebooks'
+import type { FileDto, ListDto } from '@corvus/shared/sources'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import { useNotebookId } from '../state/route.ts'
-import { getFile, listDirectory, listNotebookFiles } from './client.ts'
+import { inNotebook, requestJson } from './http.ts'
 
 const FILE_STALE_MS = 10_000
+
+function getFile(ref: string, signal?: AbortSignal): Promise<FileDto> {
+  const params = new URLSearchParams({ ref })
+  return requestJson<FileDto>(`/api/files?${params.toString()}`, { signal })
+}
+
+function listDirectory(ref: string, signal?: AbortSignal): Promise<ListDto> {
+  const params = new URLSearchParams({ ref })
+  return requestJson<ListDto>(`/api/list?${params.toString()}`, { signal })
+}
+
+function listNotebookFiles(notebookId: string, signal?: AbortSignal): Promise<NotebookFileDto[]> {
+  return requestJson<NotebookFileDto[]>(inNotebook(notebookId, '/files'), { signal })
+}
 
 export function stripRefRange(ref: string): string {
   return refBase(ref)

@@ -1,15 +1,59 @@
 import { queryKeys } from '@corvus/client/query-keys'
-import type { FsrsRating, SubmitAttemptRequest } from '@corvus/shared/artifacts'
+import type {
+  ArtifactDto,
+  ArtifactSummaryDto,
+  AttemptDto,
+  DueQueueDto,
+  FsrsRating,
+  ReviewFlashcardRequest,
+  ReviewFlashcardResponse,
+  SubmitAttemptRequest,
+} from '@corvus/shared/artifacts'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
-import {
-  deleteArtifact,
-  getArtifact,
-  getDueQueue,
-  listArtifacts,
-  reviewFlashcardCard,
-  submitAttempt,
-} from './client.ts'
+import { inNotebook, requestJson, requestVoid } from './http.ts'
+
+function listArtifacts(notebookId: string, signal?: AbortSignal): Promise<ArtifactSummaryDto[]> {
+  return requestJson<ArtifactSummaryDto[]>(inNotebook(notebookId, '/artifacts'), { signal })
+}
+
+function getArtifact(id: string, signal?: AbortSignal): Promise<ArtifactDto> {
+  return requestJson<ArtifactDto>(`/api/artifacts/${encodeURIComponent(id)}`, { signal })
+}
+
+function deleteArtifact(id: string): Promise<void> {
+  return requestVoid(`/api/artifacts/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+function submitAttempt(id: string, body: SubmitAttemptRequest): Promise<AttemptDto> {
+  return requestJson<AttemptDto>(`/api/artifacts/${encodeURIComponent(id)}/attempts`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+function getDueQueue(
+  notebookId: string,
+  artifactId?: string,
+  signal?: AbortSignal,
+): Promise<DueQueueDto> {
+  const query = artifactId ? `?artifactId=${encodeURIComponent(artifactId)}` : ''
+  return requestJson<DueQueueDto>(inNotebook(notebookId, `/flashcards/due${query}`), { signal })
+}
+
+function reviewFlashcardCard(
+  artifactId: string,
+  cardIndex: number,
+  body: ReviewFlashcardRequest,
+): Promise<ReviewFlashcardResponse> {
+  return requestJson<ReviewFlashcardResponse>(
+    `/api/artifacts/${encodeURIComponent(artifactId)}/cards/${cardIndex}/review`,
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
+    },
+  )
+}
 
 export function useArtifacts() {
   const notebookId = useNotebookId()

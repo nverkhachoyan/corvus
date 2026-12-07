@@ -1,15 +1,14 @@
 import type { TurnStreamEvent } from '@corvus/shared/chat'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  attachTurn,
-  createNotebook,
-  deleteNotebook,
+  apiFetch,
   HttpError,
-  listNotebooks,
-  streamTurn,
+  inNotebook,
+  readTurnStream,
+  requestJson,
+  requestVoid,
   UNREACHABLE,
-  uploadCover,
-} from './client.ts'
+} from './http.ts'
 
 function streamFromChunks(chunks: readonly Uint8Array[]): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
@@ -28,7 +27,7 @@ describe('api transport', () => {
   it('normalizes fetch TypeError into HttpError(0, UNREACHABLE)', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
 
-    await expect(listNotebooks()).rejects.toMatchObject({
+    await expect(requestJson('/api/notebooks')).rejects.toMatchObject({
       name: 'HttpError',
       status: 0,
       message: UNREACHABLE,
@@ -39,13 +38,13 @@ describe('api transport', () => {
     const abortError = new DOMException('The operation was aborted.', 'AbortError')
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(abortError))
 
-    await expect(listNotebooks()).rejects.toBe(abortError)
+    await expect(requestJson('/api/notebooks')).rejects.toBe(abortError)
   })
 
   it.each([502, 503, 504])('normalizes %i gateway status into UNREACHABLE', async (status) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Bad Gateway', { status })))
 
-    await expect(listNotebooks()).rejects.toMatchObject({
+    await expect(requestJson('/api/notebooks')).rejects.toMatchObject({
       name: 'HttpError',
       status,
       message: UNREACHABLE,
@@ -78,15 +77,15 @@ describe('api transport', () => {
       )
     vi.stubGlobal('fetch', fetchMock)
 
-    await expect(listNotebooks()).rejects.toMatchObject({
+    await expect(requestJson('/api/notebooks')).rejects.toMatchObject({
       status: 404,
       message: 'Notebook not found',
     })
-    await expect(listNotebooks()).rejects.toMatchObject({
+    await expect(requestJson('/api/notebooks')).rejects.toMatchObject({
       status: 500,
       message: '500 Internal Error',
     })
-    await expect(listNotebooks()).rejects.toMatchObject({
+    await expect(requestJson('/api/notebooks')).rejects.toMatchObject({
       status: 400,
       message: '400 Request failed',
     })
@@ -119,15 +118,15 @@ describe('api transport', () => {
       )
     vi.stubGlobal('fetch', fetchMock)
 
-    await expect(listNotebooks()).rejects.toMatchObject({
+    await expect(requestJson('/api/notebooks')).rejects.toMatchObject({
       status: 429,
       message: 'Quota exceeded',
     })
-    await expect(listNotebooks()).rejects.toMatchObject({
+    await expect(requestJson('/api/notebooks')).rejects.toMatchObject({
       status: 500,
       message: '500 Server Error',
     })
-    await expect(listNotebooks()).rejects.toMatchObject({
+    await expect(requestJson('/api/notebooks')).rejects.toMatchObject({
       status: 418,
       message: '418 Request failed',
     })
@@ -156,9 +155,13 @@ describe('api transport', () => {
       )
     vi.stubGlobal('fetch', fetchMock)
 
-    await listNotebooks()
-    await createNotebook({ name: 'OS' })
-    await uploadCover('nb/1', new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }))
+    await requestJson('/api/notebooks')
+    await requestJson('/api/notebooks', { method: 'POST', body: JSON.stringify({ name: 'OS' }) })
+    await requestJson(inNotebook('nb/1', '/cover'), {
+      method: 'POST',
+      body: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }),
+      headers: { 'Content-Type': 'image/png' },
+    })
 
     const [, getInit] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(getInit.headers).toEqual({ Accept: 'application/json' })
@@ -189,14 +192,14 @@ describe('api transport', () => {
       )
     vi.stubGlobal('fetch', fetchMock)
 
-    await expect(deleteNotebook('nb-1')).resolves.toBeUndefined()
-    await expect(deleteNotebook('default')).rejects.toEqual(
+    await expect(requestVoid('/api/notebooks/nb-1', { method: 'DELETE' })).resolves.toBeUndefined()
+    await expect(requestVoid('/api/notebooks/default', { method: 'DELETE' })).rejects.toEqual(
       new HttpError(400, 'Cannot delete default'),
     )
   })
 })
 
-describe('readTurnStream via streamTurn and attachTurn', () => {
+describe('readTurnStream', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -226,8 +229,13 @@ describe('readTurnStream via streamTurn and attachTurn', () => {
       ),
     )
 
+    const response = await apiFetch('/api/threads/t%2F1/turn', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify({ text: 'hi' }),
+    })
     const received: TurnStreamEvent[] = []
-    await streamTurn('t/1', { text: 'hi' }, (e) => received.push(e))
+    await readTurnStream(response, (e) => received.push(e))
 
     expect(received).toEqual([
       { type: 'delta', text: 'hello — 🚀' },
@@ -244,46 +252,38 @@ describe('readTurnStream via streamTurn and attachTurn', () => {
       encoder.encode(`data: ${JSON.stringify({ type: 'done', status: 'completed' })}`),
     ])
 
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(stream, {
-          status: 200,
-          headers: { 'Content-Type': 'text/event-stream' },
-        }),
-      ),
-    )
+    const response = new Response(stream, {
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream' },
+    })
 
     const received: TurnStreamEvent[] = []
-    await attachTurn('t-2', (e) => received.push(e))
+    await readTurnStream(response, (e) => received.push(e))
 
     expect(received).toEqual([{ type: 'delta', text: 'kept' }])
   })
 
   it('throws when the stream response has no body', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 200 })))
+    const response = new Response(null, { status: 200 })
 
-    await expect(attachTurn('t-3', () => {})).rejects.toThrow('Server returned an empty stream')
+    await expect(readTurnStream(response, () => {})).rejects.toThrow(
+      'Server returned an empty stream',
+    )
   })
 
   it('throws HttpError on non-OK stream responses', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ error: 'Turn not running' }), {
-          status: 404,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      )
-      .mockResolvedValueOnce(new Response('Down', { status: 503 }))
-    vi.stubGlobal('fetch', fetchMock)
-
-    await expect(attachTurn('t-4', () => {})).rejects.toMatchObject({
+    const notFound = new Response(JSON.stringify({ error: 'Turn not running' }), {
+      status: 404,
+      headers: { 'Content-Type': 'application/json' },
+    })
+    await expect(readTurnStream(notFound, () => {})).rejects.toMatchObject({
       name: 'HttpError',
       status: 404,
       message: 'Turn not running',
     })
-    await expect(streamTurn('t-4', { text: 'hi' }, () => {})).rejects.toMatchObject({
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Down', { status: 503 })))
+    await expect(apiFetch('/api/threads/t-4/turn')).rejects.toMatchObject({
       name: 'HttpError',
       status: 503,
       message: UNREACHABLE,

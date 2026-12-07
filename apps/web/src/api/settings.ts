@@ -1,7 +1,8 @@
 import { queryKeys } from '@corvus/client/query-keys'
 import type { ModelChoice } from '@corvus/shared/models'
 import type { NotebookDto } from '@corvus/shared/notebooks'
-import type { SettingsDto } from '@corvus/shared/settings'
+import type { ProviderDto } from '@corvus/shared/providers'
+import type { SettingsDto, UpdateSettingsRequest } from '@corvus/shared/settings'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import {
@@ -9,7 +10,20 @@ import {
   hasLegacyModelPrefs,
   readLegacyModelPrefs,
 } from '../lib/legacyModelPrefs.ts'
-import { getSettings, listProviders, putSettings, updateNotebook } from './client.ts'
+import { requestJson } from './http.ts'
+import { updateNotebook } from './notebooks.ts'
+
+function getSettings(signal?: AbortSignal): Promise<SettingsDto> {
+  return requestJson<SettingsDto>('/api/settings', { signal })
+}
+
+function putSettings(body: UpdateSettingsRequest): Promise<SettingsDto> {
+  return requestJson<SettingsDto>('/api/settings', { method: 'PUT', body: JSON.stringify(body) })
+}
+
+function listProviders(signal?: AbortSignal): Promise<ProviderDto[]> {
+  return requestJson<ProviderDto[]>('/api/providers', { signal })
+}
 
 export function useSettings() {
   return useQuery({

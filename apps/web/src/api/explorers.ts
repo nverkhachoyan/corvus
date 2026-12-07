@@ -1,14 +1,41 @@
 import { queryKeys } from '@corvus/client/query-keys'
-import type { ExplorerDto, ExplorerReportRequest } from '@corvus/shared/explorers'
+import type {
+  ExplorerDto,
+  ExplorerReportRequest,
+  ExplorerSummaryDto,
+} from '@corvus/shared/explorers'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
-import {
-  deleteExplorer,
-  getExplorer,
-  listExplorers,
-  reportExplorer,
-  saveExplorerState,
-} from './client.ts'
+import { inNotebook, requestJson, requestVoid } from './http.ts'
+
+function getExplorer(id: string, signal?: AbortSignal): Promise<ExplorerDto> {
+  return requestJson<ExplorerDto>(`/api/explorers/${encodeURIComponent(id)}`, { signal })
+}
+
+function listExplorers(notebookId: string, signal?: AbortSignal): Promise<ExplorerSummaryDto[]> {
+  return requestJson<ExplorerSummaryDto[]>(inNotebook(notebookId, '/explorers'), { signal })
+}
+
+function deleteExplorer(id: string): Promise<void> {
+  return requestVoid(`/api/explorers/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+function saveExplorerState(id: string, state: unknown): Promise<void> {
+  return requestVoid(`/api/explorers/${encodeURIComponent(id)}/state`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ state }),
+    keepalive: true,
+  })
+}
+
+function reportExplorer(threadId: string, body: ExplorerReportRequest): Promise<void> {
+  return requestVoid(`/api/threads/${encodeURIComponent(threadId)}/explorer-reports`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
 
 export function useExplorer(id: string | null) {
   return useQuery({

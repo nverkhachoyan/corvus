@@ -1,25 +1,178 @@
 import { queryKeys } from '@corvus/client/query-keys'
 import type {
+  AsideDto,
+  BlockAnswerDto,
+  BlockAskRequest,
+  BlockFixRequest,
+  BookDto,
+  BookFixDto,
+  BookFlagDto,
   CreateAsideRequest,
+  CreateAsideResponse,
   ReadingProgressDto,
   SaveProgressRequest,
 } from '@corvus/shared/books'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
-import {
-  askBookBlock,
-  createAside,
-  deleteAside,
-  fixBookBlock,
-  getAsides,
-  getBook,
-  getBookFixes,
-  getBookFlags,
-  getBookProgress,
-  saveBookProgress,
-  setBookFlagStatus,
-  undoBookFix,
-} from './client.ts'
+import { inNotebook, requestJson, requestVoid } from './http.ts'
+
+function getBook(notebookId: string, id: string, signal?: AbortSignal): Promise<BookDto> {
+  return requestJson<BookDto>(inNotebook(notebookId, `/books/${encodeURIComponent(id)}`), {
+    signal,
+  })
+}
+
+function getAsides(
+  notebookId: string,
+  bookId: string,
+  chapter: string,
+  signal?: AbortSignal,
+): Promise<AsideDto[]> {
+  const qs = new URLSearchParams({ chapter })
+  return requestJson<AsideDto[]>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/asides?${qs.toString()}`),
+    { signal },
+  )
+}
+
+function createAside(
+  notebookId: string,
+  bookId: string,
+  body: CreateAsideRequest,
+): Promise<CreateAsideResponse> {
+  return requestJson<CreateAsideResponse>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/asides`),
+    { method: 'POST', body: JSON.stringify(body) },
+  )
+}
+
+function deleteAside(id: string): Promise<void> {
+  return requestVoid(`/api/asides/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+function getBookProgress(
+  notebookId: string,
+  bookId: string,
+  signal?: AbortSignal,
+): Promise<ReadingProgressDto[]> {
+  return requestJson<ReadingProgressDto[]>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/progress`),
+    { signal },
+  )
+}
+
+function saveBookProgress(
+  notebookId: string,
+  bookId: string,
+  chapter: string,
+  body: SaveProgressRequest,
+): Promise<ReadingProgressDto> {
+  return requestJson<ReadingProgressDto>(
+    inNotebook(
+      notebookId,
+      `/books/${encodeURIComponent(bookId)}/progress/${encodeURIComponent(chapter)}`,
+    ),
+    { method: 'PUT', body: JSON.stringify(body), keepalive: true },
+  )
+}
+
+function getBookFlags(
+  notebookId: string,
+  bookId: string,
+  chapter: string,
+  signal?: AbortSignal,
+): Promise<BookFlagDto[]> {
+  const qs = new URLSearchParams({ chapter })
+  return requestJson<BookFlagDto[]>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/flags?${qs.toString()}`),
+    { signal },
+  )
+}
+
+function setBookFlagStatus(
+  notebookId: string,
+  bookId: string,
+  flagId: string,
+  status: 'open' | 'accepted',
+): Promise<{ id: string; status: string }> {
+  return requestJson(
+    inNotebook(
+      notebookId,
+      `/books/${encodeURIComponent(bookId)}/flags/${encodeURIComponent(flagId)}`,
+    ),
+    { method: 'POST', body: JSON.stringify({ status }) },
+  )
+}
+
+function askBookBlock(
+  notebookId: string,
+  bookId: string,
+  block: string,
+  body: BlockAskRequest,
+): Promise<BlockAnswerDto> {
+  return requestJson(
+    inNotebook(
+      notebookId,
+      `/books/${encodeURIComponent(bookId)}/blocks/${encodeURIComponent(block)}/ask`,
+    ),
+    { method: 'POST', body: JSON.stringify(body) },
+  )
+}
+
+function fixBookBlock(
+  notebookId: string,
+  bookId: string,
+  block: string,
+  body: BlockFixRequest,
+): Promise<{ blockIds: string[] }> {
+  return requestJson(
+    inNotebook(
+      notebookId,
+      `/books/${encodeURIComponent(bookId)}/blocks/${encodeURIComponent(block)}/fix`,
+    ),
+    { method: 'POST', body: JSON.stringify(body) },
+  )
+}
+
+function getBookFixes(
+  notebookId: string,
+  bookId: string,
+  chapter: string,
+  signal?: AbortSignal,
+): Promise<BookFixDto[]> {
+  const qs = new URLSearchParams({ chapter })
+  return requestJson<BookFixDto[]>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/fixes?${qs.toString()}`),
+    { signal },
+  )
+}
+
+function undoBookFix(
+  notebookId: string,
+  bookId: string,
+  fixId: string,
+): Promise<{ blockIds: string[] }> {
+  return requestJson(
+    inNotebook(
+      notebookId,
+      `/books/${encodeURIComponent(bookId)}/fixes/${encodeURIComponent(fixId)}/undo`,
+    ),
+    { method: 'POST' },
+  )
+}
+
+export function bookFigureUrl(notebookId: string, bookId: string, path: string): string {
+  const encoded = path.split('/').map(encodeURIComponent).join('/')
+  return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/${encoded}`)
+}
+
+export function bookPageUrl(notebookId: string, bookId: string, page: number): string {
+  return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/pages/${page}`)
+}
+
+export function bookPdfUrl(notebookId: string, bookId: string): string {
+  return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/pdf`)
+}
 
 export function useBook(id: string | null) {
   const notebookId = useNotebookId()
