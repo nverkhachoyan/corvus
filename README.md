@@ -22,17 +22,19 @@ tracked in [GitHub Issues](https://github.com/nverkhachoyan/corvus/issues) and
 ## Layout
 
 ```text
-apps/server                Node server: sources, index, agent, generators, HTTP, CLI
-apps/web                   React + Vite web UI
-packages/shared            Shared API types and contracts
-packages/provider-core     Chat provider contract, process helpers, and stdio JSON-RPC
-packages/provider-acp      Shared ACP permissions, update normalizer, models, and sessions
-packages/provider-testing  Provider test fakes, fake-CLI builders, and contract suites
-packages/testing           Shared test helpers for server and web
-tools/pdf-extract          Python PDF-to-Markdown extractor (uv project)
-docs/                      Architecture, vision, and UI specs
-evals/                     Question sets and historical evaluation logs
-data/                      Runtime state (gitignored): corvus.db, uploads, books, ingest
+apps/server                    Node server: sources, index, agent, generators, HTTP, CLI
+apps/web                       React + Vite web UI
+packages/shared                Shared API types and contracts
+packages/provider-core         Chat provider contract, process helpers, and stdio JSON-RPC
+packages/provider-acp          Shared ACP permissions, update normalizer, models, and sessions
+packages/provider-claude-code  Claude Code CLI harness provider
+packages/provider-codex        Codex CLI app-server harness provider
+packages/provider-testing      Provider test fakes, fake-CLI builders, and contract suites
+packages/testing               Shared test helpers for server and web
+tools/pdf-extract              Python PDF-to-Markdown extractor (uv project)
+docs/                          Architecture, vision, and UI specs
+evals/                         Question sets and historical evaluation logs
+data/                          Runtime state (gitignored): corvus.db, uploads, books, ingest
 ```
 
 ## Commands
