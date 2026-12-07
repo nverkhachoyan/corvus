@@ -1,4 +1,4 @@
-import type { AttemptDto, QuizQuestion } from '@corvus/shared'
+import type { AttemptDto, QuizQuestion } from '@corvus/shared/artifacts'
 import { isRunComplete, type QuizRun, startQuizRun } from '../../lib/study.ts'
 
 /** A finished set of answers to show: a run just completed, or a past attempt. */

@@ -4,13 +4,13 @@
  * `resolveModelChoice`, so the server picks what the web app shows.
  */
 import type { DatabaseSync } from 'node:sqlite'
-import type { ProviderDto } from '@corvus/shared'
 import {
   type ModelChoice,
   type ModelLevelChoice,
   type ResolvedModel,
   resolveModelChoice,
 } from '@corvus/shared/models'
+import type { ProviderDto } from '@corvus/shared/providers'
 import { z } from 'zod'
 
 const GLOBAL_KEY = 'defaultModel'

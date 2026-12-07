@@ -1,45 +1,28 @@
-/**
- * PDF ingest jobs in the web app: the DTOs the server and the web app share, and the
- * check on a chapter list that both run.
- */
-
-/** A chapter of a job: a two-digit number, a title and 1-based PDF pages, first and last. */
 export type IngestChapter = { number: string; title: string; first: number; last: number }
 
-/** The optional agent pass: a provider that takes images, its model, and which pages. */
 export type IngestAgentOptions = {
   provider: string
-  /** `null` is the provider's default model. */
   model: string | null
   pages: 'flagged' | 'all'
 }
 
 export type IngestStatus = 'ready' | 'extracting' | 'extracted' | 'failed'
 
-/** Where a running job is: reading pages, writing chapters, or the agent pass's pages. */
 export type IngestProgress = { phase: 'pages' | 'chapters' | 'agent'; done: number; total: number }
 
-/** A re-extract of one chapter of a book: adding replaces that chapter. */
 export type IngestTarget = { book: string; chapter: string; notebookId: string | null }
 
 export type IngestJobDto = {
   id: string
-  /** The PDF's file name. */
   file: string
-  /** Title from the PDF's document metadata, if present. */
   pdfTitle?: string | null
-  /** Author from the PDF's document metadata, if present. */
   pdfAuthor?: string | null
   pageCount: number
-  /** Whether the PDF has an outline the chapters were proposed from. */
   outline: boolean
   status: IngestStatus
-  /** The chapter list as last saved: proposed, edited, or what was extracted. */
   chapters: IngestChapter[]
-  /** The chapters of the last successful extraction; null before one. */
   extracted: IngestChapter[] | null
   agent: IngestAgentOptions | null
-  /** Set while the job is extracting. */
   progress: IngestProgress | null
   summary: {
     chapters: { number: string; title: string; blocks: number; figures: number }[]
@@ -53,23 +36,18 @@ export type IngestJobDto = {
     refused: number
     costUsd: number
   } | null
-  /** Why it failed, or a note on an extraction that worked (an agent pass that didn't). */
   error: string | null
   target: IngestTarget | null
   createdAt: string
   updatedAt: string
 }
 
-/** POST /api/ingest/:job/extract: the chapters and options to extract with. */
 export type IngestExtractRequest = {
   chapters: IngestChapter[]
   agent: IngestAgentOptions | null
 }
 
-/**
- * POST /api/ingest/:job/add: the book to add the job's chapters to. A re-extract job ignores
- * all but replaces its target's chapter. `notebookName` makes a new notebook.
- */
+/** Re-extract jobs ignore these fields and replace their target chapter instead. */
 export type IngestAddRequest = {
   bookId: string
   title: string
@@ -81,20 +59,13 @@ export type IngestAddRequest = {
 export type IngestAddResult = {
   notebookId: string
   bookId: string
-  /** The chapters added or replaced, `chNN`. */
   chapters: string[]
-  /** Open flags across them. */
   flags: number
 }
 
-/** The largest PDF the web app uploads. */
 export const MAX_PDF_BYTES = 100 * 1024 * 1024
 
-/**
- * What is wrong with a chapter list for a PDF of `pageCount` pages, one line each; empty when
- * it can be extracted. Numbers are two digits and distinct, ranges lie inside the PDF and
- * don't overlap. Gaps between chapters are fine (front and back matter).
- */
+/** Returns validation errors for a chapter list; gaps between chapters are allowed. */
 export function chapterProblems(chapters: readonly IngestChapter[], pageCount: number): string[] {
   const problems: string[] = []
   if (chapters.length === 0) return ['Add at least one chapter']
@@ -126,7 +97,6 @@ export function chapterProblems(chapters: readonly IngestChapter[], pageCount: n
   return problems
 }
 
-/** Whether two chapter lists are the same, in the same order. */
 export function sameChapters(
   a: readonly IngestChapter[] | null,
   b: readonly IngestChapter[] | null,

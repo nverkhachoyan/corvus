@@ -1,5 +1,5 @@
 import './aside.css'
-import type { AsideDto } from '@corvus/shared'
+import type { AsideDto } from '@corvus/shared/books'
 import { ChevronRight, MessageSquare, Trash2 } from 'lucide-react'
 import { useDeleteAside } from '../../api/books.ts'
 import { queryErrorMessage } from '../../api/status.ts'

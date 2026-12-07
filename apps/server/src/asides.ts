@@ -8,7 +8,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import type { AsideDto, CreateAsideResponse } from '@corvus/shared'
+import type { AsideDto, CreateAsideResponse } from '@corvus/shared/books'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
 import { type BookBlock, bookBlocks, fileBlocks } from './books.ts'

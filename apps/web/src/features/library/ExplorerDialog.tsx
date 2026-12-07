@@ -1,6 +1,6 @@
 import './generate-dialog.css'
 import './explorer-dialog.css'
-import type { ExplorerSummaryDto } from '@corvus/shared'
+import type { ExplorerSummaryDto } from '@corvus/shared/explorers'
 import { MessageSquare, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'

@@ -4,7 +4,7 @@ import type {
   BookDto,
   BookFixDto,
   BookFlagDto,
-} from '@corvus/shared'
+} from '@corvus/shared/books'
 import { cn } from 'cn'
 import { Check } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'

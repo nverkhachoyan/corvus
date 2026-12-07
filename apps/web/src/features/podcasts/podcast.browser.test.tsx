@@ -1,4 +1,4 @@
-import type { PodcastDto } from '@corvus/shared'
+import type { PodcastDto } from '@corvus/shared/podcasts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'

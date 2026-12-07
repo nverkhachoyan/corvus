@@ -4,7 +4,8 @@
  * and explanation go with it only once it was checked, a card's back only once it was turned,
  * so the agent never knows more than the screen shows.
  */
-import type { ArtifactDto, ReviewContext } from '@corvus/shared'
+import type { ArtifactDto } from '@corvus/shared/artifacts'
+import type { ReviewContext } from '@corvus/shared/chat'
 
 export function reviewHeader(artifact: ArtifactDto, review: ReviewContext): string {
   const lines = ['[Currently in Review, beside this chat]']

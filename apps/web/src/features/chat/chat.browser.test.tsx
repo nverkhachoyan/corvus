@@ -1,4 +1,4 @@
-import type { TurnRequest } from '@corvus/shared'
+import type { TurnRequest } from '@corvus/shared/chat'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'

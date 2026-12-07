@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { ReadingContext, ReviewContext } from '@corvus/shared'
+import type { ReadingContext, ReviewContext } from '@corvus/shared/chat'
 import { buildDigest } from '../agent/digest.ts'
 import { buildSystemPrompt } from '../agent/prompt.ts'
 import { reviewHeader } from '../agent/review.ts'

@@ -1,6 +1,6 @@
 import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { QuizQuestion } from '@corvus/shared'
+import type { QuizQuestion } from '@corvus/shared/artifacts'
 import { tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createThread, deleteThread } from '../chat/threads.ts'

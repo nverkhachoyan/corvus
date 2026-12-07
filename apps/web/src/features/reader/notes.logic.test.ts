@@ -1,4 +1,4 @@
-import type { AnnotationDto, BookDto } from '@corvus/shared'
+import type { AnnotationDto, BookDto } from '@corvus/shared/books'
 import { describe, expect, it } from 'vitest'
 import { placeLabel, tagCounts } from './notes.logic.ts'
 

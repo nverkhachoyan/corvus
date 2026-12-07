@@ -1,4 +1,4 @@
-import type { NotebookDto, NotebookOverviewDto } from '@corvus/shared'
+import type { NotebookDto, NotebookOverviewDto } from '@corvus/shared/notebooks'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
 import {

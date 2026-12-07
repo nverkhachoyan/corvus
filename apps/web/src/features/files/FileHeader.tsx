@@ -1,4 +1,4 @@
-import type { ArtifactKind } from '@corvus/shared'
+import type { ArtifactKind } from '@corvus/shared/artifacts'
 import {
   BookOpen,
   Check,

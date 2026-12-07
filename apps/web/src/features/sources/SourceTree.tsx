@@ -1,5 +1,5 @@
 import './source-tree.css'
-import type { ListEntryDto, SourceDto } from '@corvus/shared'
+import type { ListEntryDto, SourceDto } from '@corvus/shared/sources'
 import {
   BookOpen,
   ChevronRight,

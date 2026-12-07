@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import type { ChatEvent } from '@corvus/shared'
+import type { ChatEvent } from '@corvus/shared/chat'
 import { kitImportMap, MAX_FRAME_HEIGHT } from '@corvus/shared/kit'
 import { describe, expect, it } from 'vitest'
 import {

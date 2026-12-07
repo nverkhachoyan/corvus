@@ -1,4 +1,4 @@
-import type { AnnotationDto } from '@corvus/shared'
+import type { AnnotationDto } from '@corvus/shared/books'
 import { createElement, Fragment, useMemo, useState } from 'react'
 import { type AnnotationEdit, AnnotationEditor, AnnotationList } from './Annotations.tsx'
 import { annotationsByBlock, editedAnnotation } from './annotate.logic.ts'

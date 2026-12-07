@@ -1,4 +1,4 @@
-import type { BookChapterDto, BookSectionDto } from '@corvus/shared'
+import type { BookChapterDto, BookSectionDto } from '@corvus/shared/books'
 import type { BookAt, LineSpan } from '../../state/route.ts'
 
 /**

@@ -1,4 +1,4 @@
-import type { SourceDto } from '@corvus/shared'
+import type { SourceDto } from '@corvus/shared/sources'
 
 export type EmptyChat = { heading: string; prompts: readonly string[] }
 

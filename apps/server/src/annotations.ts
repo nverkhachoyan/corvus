@@ -6,7 +6,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import type { AnnotationDto, ReadingProgressDto, TagCountDto } from '@corvus/shared'
+import type { AnnotationDto, ReadingProgressDto, TagCountDto } from '@corvus/shared/books'
 import { z } from 'zod'
 import { type BookBlock, bookBlocks } from './books.ts'
 import { getSource, loadSource } from './registry.ts'

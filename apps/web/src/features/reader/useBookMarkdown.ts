@@ -1,4 +1,10 @@
-import type { AsideDto, BookChapterDto, BookDto, BookFixDto, BookFlagDto } from '@corvus/shared'
+import type {
+  AsideDto,
+  BookChapterDto,
+  BookDto,
+  BookFixDto,
+  BookFlagDto,
+} from '@corvus/shared/books'
 import { createElement, Fragment, type ReactNode, useCallback, useMemo } from 'react'
 import { bookFigureUrl } from '../../api/client.ts'
 import { useStatus } from '../../api/status.ts'

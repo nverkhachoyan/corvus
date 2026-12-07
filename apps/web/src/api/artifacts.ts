@@ -1,4 +1,4 @@
-import type { FsrsRating, SubmitAttemptRequest } from '@corvus/shared'
+import type { FsrsRating, SubmitAttemptRequest } from '@corvus/shared/artifacts'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
 import {

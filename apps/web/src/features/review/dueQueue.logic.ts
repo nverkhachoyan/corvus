@@ -3,7 +3,7 @@ import type {
   FsrsCardState,
   FsrsRating,
   ReviewFlashcardResponse,
-} from '@corvus/shared'
+} from '@corvus/shared/artifacts'
 
 export type DueSession = {
   /** Cards remaining in the current session; the head is on screen. */

@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, posix } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import type { BookDto, BookSectionDto } from '@corvus/shared'
+import type { BookDto, BookSectionDto } from '@corvus/shared/books'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import { z } from 'zod'
 import {

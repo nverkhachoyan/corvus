@@ -1,4 +1,4 @@
-import type { QuizQuestion } from '@corvus/shared'
+import type { QuizQuestion } from '@corvus/shared/artifacts'
 import type { RefObject } from 'react'
 import { scoreAnswers } from '../../lib/study.ts'
 import { formatRelativeTime } from '../../lib/time.ts'

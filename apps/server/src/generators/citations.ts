@@ -1,4 +1,4 @@
-import type { ProvenanceDto } from '@corvus/shared'
+import type { ProvenanceDto } from '@corvus/shared/artifacts'
 import type { Source } from '../sources/index.ts'
 import { blockRange, formatRef, parseRef } from '../sources/index.ts'
 

@@ -1,5 +1,5 @@
 import '../library/generate-dialog.css'
-import type { PodcastCapabilityDto, PodcastLength } from '@corvus/shared'
+import type { PodcastCapabilityDto, PodcastLength } from '@corvus/shared/podcasts'
 import { X } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'

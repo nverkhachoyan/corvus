@@ -1,4 +1,4 @@
-import type { ExplorerDto } from '@corvus/shared'
+import type { ExplorerDto } from '@corvus/shared/explorers'
 import { KIT_VERSION, MAX_FRAME_HEIGHT } from '@corvus/shared/kit'
 import { sleep, waitFor } from '@corvus/testing/web'
 import { afterEach, describe, expect, it } from 'vitest'

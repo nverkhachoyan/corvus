@@ -1,4 +1,4 @@
-import type { AnnotationDto } from '@corvus/shared'
+import type { AnnotationDto } from '@corvus/shared/books'
 import { describe, expect, it } from 'vitest'
 import {
   annotationsByBlock,

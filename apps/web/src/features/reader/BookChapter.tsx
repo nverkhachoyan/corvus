@@ -6,7 +6,7 @@ import type {
   BookFixDto,
   BookFlagDto,
   BookSectionDto,
-} from '@corvus/shared'
+} from '@corvus/shared/books'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'

@@ -1,5 +1,5 @@
 import './notebook-home.css'
-import type { NotebookDto, PickUpRowDto } from '@corvus/shared'
+import type { NotebookDto, PickUpRowDto } from '@corvus/shared/notebooks'
 import {
   BookOpen,
   ChevronRight,

@@ -4,7 +4,8 @@
  * one tap; rows with nothing to show are left out.
  */
 import type { DatabaseSync } from 'node:sqlite'
-import type { BookDto, NotebookHomeDto, PickUpRowDto } from '@corvus/shared'
+import type { BookDto } from '@corvus/shared/books'
+import type { NotebookHomeDto, PickUpRowDto } from '@corvus/shared/notebooks'
 import { bookProgress } from './annotations.ts'
 import { readBook } from './books.ts'
 import { listSources, loadSource } from './registry.ts'

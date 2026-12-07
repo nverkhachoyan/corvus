@@ -1,4 +1,4 @@
-import type { AnnotationDto, BookChapterDto } from '@corvus/shared'
+import type { AnnotationDto, BookChapterDto } from '@corvus/shared/books'
 import { annotationsByBlock, blockBookPages } from './annotate.logic.ts'
 import { markedBlocks } from './book.logic.ts'
 import { blockPdfPages } from './flags.logic.ts'

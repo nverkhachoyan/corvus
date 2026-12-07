@@ -3,52 +3,58 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type {
-  AddSourceRequest,
-  AnnotationDto,
   ArtifactDto,
   ArtifactSummaryDto,
-  AsideDto,
   AttemptDto,
+  ProvenanceDto,
+} from '@corvus/shared/artifacts'
+import type {
+  AnnotationDto,
+  AsideDto,
   BlockAnswerDto,
   BookDto,
   BookFixDto,
   BookFlagDto,
   ChapterSplitProposalDto,
   ChapterSplitResultDto,
-  ChatEvent,
   CreateAsideResponse,
-  CreateNotebookRequest,
-  CreateThreadRequest,
-  ExplorerError,
-  ExplorerSummaryDto,
-  FileDto,
-  IndexResultDto,
-  ListDto,
-  ListEntryDto,
-  MessageDto,
-  NotebookDto,
-  NotebookFileDto,
-  PodcastCapabilityDto,
-  ProvenanceDto,
-  ProviderDto,
   ReadingProgressDto,
-  Role,
-  SearchHitDto,
-  SettingsDto,
-  SourceDto,
-  StatusDto,
   TagCountDto,
+} from '@corvus/shared/books'
+import type {
+  ChatEvent,
+  CreateThreadRequest,
+  MessageDto,
   ThreadDetailDto,
   ThreadDto,
   TurnRequest,
   TurnStreamEvent,
-  UpdateNotebookRequest,
-  UpdateSettingsRequest,
   UpdateThreadRequest,
+} from '@corvus/shared/chat'
+import type { Role } from '@corvus/shared/common'
+import type { ExplorerError, ExplorerSummaryDto } from '@corvus/shared/explorers'
+import type {
+  CreateNotebookRequest,
+  NotebookDto,
+  NotebookFileDto,
+  StatusDto,
+  UpdateNotebookRequest,
+} from '@corvus/shared/notebooks'
+import type { PodcastCapabilityDto } from '@corvus/shared/podcasts'
+import type { ProviderDto } from '@corvus/shared/providers'
+import type { SettingsDto, UpdateSettingsRequest } from '@corvus/shared/settings'
+import type {
+  AddSourceRequest,
+  FileDto,
+  IndexResultDto,
+  ListDto,
+  ListEntryDto,
+  SearchHitDto,
+  SourceDto,
   UploadSourceRequest,
   WebsiteSourceRequest,
   WebsiteSourceResult,
-} from '@corvus/shared'
+} from '@corvus/shared/sources'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'

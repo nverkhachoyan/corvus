@@ -8,7 +8,7 @@ import type {
   FsrsCardState,
   FsrsRating,
   ReviewFlashcardResponse,
-} from '@corvus/shared'
+} from '@corvus/shared/artifacts'
 import { type Card, createEmptyCard, fsrs, type Grade, Rating, State } from 'ts-fsrs'
 import { getArtifact } from './generators/artifacts.ts'
 import { flashcardsPayloadSchema } from './generators/schemas.ts'

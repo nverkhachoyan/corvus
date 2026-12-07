@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { SourceDto, SourceEditDetailDto, SourceEditDto } from '@corvus/shared'
+import type { SourceDto, SourceEditDetailDto, SourceEditDto } from '@corvus/shared/sources'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { getThread } from '../chat/threads.ts'

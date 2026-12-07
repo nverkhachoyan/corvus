@@ -1,4 +1,4 @@
-import type { ArtifactDto, Flashcard, FsrsRating } from '@corvus/shared'
+import type { ArtifactDto, Flashcard, FsrsRating } from '@corvus/shared/artifacts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDueQueue, useReviewFlashcard, useSubmitAttempt } from '../../api/artifacts.ts'
 import { queryErrorMessage } from '../../api/status.ts'

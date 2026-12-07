@@ -1,4 +1,4 @@
-import type { AnnotationDto, BookDto } from '@corvus/shared'
+import type { AnnotationDto, BookDto } from '@corvus/shared/books'
 
 /** The tags on a set of annotations with how many carry each, most used first. */
 export function tagCounts(annotations: readonly AnnotationDto[]): { tag: string; count: number }[] {

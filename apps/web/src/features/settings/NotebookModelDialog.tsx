@@ -1,6 +1,6 @@
 import './settings-dialog.css'
-import type { NotebookDto } from '@corvus/shared'
 import { choiceLabel, type ModelChoice } from '@corvus/shared/models'
+import type { NotebookDto } from '@corvus/shared/notebooks'
 import { X } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'

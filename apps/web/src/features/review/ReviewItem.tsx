@@ -1,4 +1,4 @@
-import type { QuizQuestion } from '@corvus/shared'
+import type { QuizQuestion } from '@corvus/shared/artifacts'
 import { Check, X } from 'lucide-react'
 import { splitLead } from '../../lib/study.ts'
 import { Markdown } from '../../ui/Markdown.tsx'

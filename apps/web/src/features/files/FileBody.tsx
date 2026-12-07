@@ -1,4 +1,4 @@
-import type { FileDto } from '@corvus/shared'
+import type { FileDto } from '@corvus/shared/sources'
 import { type MouseEvent, type RefObject, useCallback, useMemo } from 'react'
 import { highlightCodeLines } from '../../lib/highlight.ts'
 import { mdxToMarkdown } from '../../lib/mdx.ts'

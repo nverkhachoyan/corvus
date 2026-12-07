@@ -1,4 +1,4 @@
-import type { BookChapterDto } from '@corvus/shared'
+import type { BookChapterDto } from '@corvus/shared/books'
 import { describe, expect, it } from 'vitest'
 import {
   anchorSection,

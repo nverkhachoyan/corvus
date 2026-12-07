@@ -1,4 +1,4 @@
-import type { BookDto, ReadingProgressDto } from '@corvus/shared'
+import type { BookDto, ReadingProgressDto } from '@corvus/shared/books'
 import { describe, expect, it } from 'vitest'
 import {
   companionTabs,

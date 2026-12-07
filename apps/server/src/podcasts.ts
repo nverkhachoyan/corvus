@@ -8,8 +8,8 @@ import { mkdir, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
+import type { ArtifactScope, ProvenanceDto } from '@corvus/shared/artifacts'
 import {
-  type ArtifactScope,
   PODCAST_LENGTHS,
   PODCAST_STATUSES,
   PODCAST_VOICES,
@@ -19,8 +19,7 @@ import {
   type PodcastScript,
   type PodcastStatus,
   type PodcastSummaryDto,
-  type ProvenanceDto,
-} from '@corvus/shared'
+} from '@corvus/shared/podcasts'
 import { z } from 'zod'
 import { scopeSchema } from './generators/schemas.ts'
 import { notebookDir } from './notebook-cover.ts'

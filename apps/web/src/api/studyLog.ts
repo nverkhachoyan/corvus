@@ -1,4 +1,8 @@
-import type { CreateStudyLogRequest, StudyLogQuery, UpdateStudyLogRequest } from '@corvus/shared'
+import type {
+  CreateStudyLogRequest,
+  StudyLogQuery,
+  UpdateStudyLogRequest,
+} from '@corvus/shared/study-log'
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
 import {

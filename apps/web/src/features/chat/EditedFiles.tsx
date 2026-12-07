@@ -1,5 +1,6 @@
 import './edited-files.css'
-import type { ChatEvent, SourceEditDto } from '@corvus/shared'
+import type { ChatEvent } from '@corvus/shared/chat'
+import type { SourceEditDto } from '@corvus/shared/sources'
 import { FilePen, FilePlus } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'

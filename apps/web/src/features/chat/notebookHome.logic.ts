@@ -1,4 +1,4 @@
-import type { PickUpRowDto } from '@corvus/shared'
+import type { PickUpRowDto } from '@corvus/shared/notebooks'
 import type { Route } from '../../state/route.ts'
 
 const MAX_PROMPTS = 4

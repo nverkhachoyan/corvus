@@ -1,10 +1,21 @@
 import type {
-  AddSourceRequest,
-  AnnotationDto,
   ArtifactDto,
   ArtifactSummaryDto,
-  AsideDto,
   AttemptDto,
+  DueFlashcardDto,
+  DueQueueDto,
+  FlashcardRatingPreviewsDto,
+  FlashcardScheduleDto,
+  FlashcardsPayload,
+  FsrsRating,
+  QuizPayload,
+  ReviewFlashcardRequest,
+  ReviewFlashcardResponse,
+  SubmitAttemptRequest,
+} from '@corvus/shared/artifacts'
+import type {
+  AnnotationDto,
+  AsideDto,
   BlockAnswerDto,
   BookDto,
   BookFixDto,
@@ -12,54 +23,20 @@ import type {
   CreateAnnotationRequest,
   CreateAsideRequest,
   CreateAsideResponse,
-  CreateNotebookRequest,
-  CreatePodcastRequest,
-  CreateStudyLogRequest,
-  CreateThreadRequest,
-  DueFlashcardDto,
-  DueQueueDto,
-  ExplorerDto,
-  ExplorerSummaryDto,
-  FileDto,
-  FlashcardRatingPreviewsDto,
-  FlashcardScheduleDto,
-  FlashcardsPayload,
-  FsrsRating,
-  IndexResultDto,
-  ListDto,
-  MessageDto,
-  NotebookDto,
-  NotebookFileDto,
-  NotebookHomeDto,
-  NotebookOverviewDto,
-  PodcastCapabilityDto,
-  PodcastDto,
-  PodcastSummaryDto,
-  ProviderDto,
-  QuizPayload,
   ReadingProgressDto,
-  ReviewFlashcardRequest,
-  ReviewFlashcardResponse,
   SaveProgressRequest,
-  SearchHitDto,
-  SettingsDto,
-  SourceDto,
-  SourceEditDetailDto,
-  StatusDto,
-  StudyLogEntryDto,
-  SubmitAttemptRequest,
+  UpdateAnnotationRequest,
+} from '@corvus/shared/books'
+import type {
+  CreateThreadRequest,
+  MessageDto,
   ThreadDetailDto,
   ThreadDto,
   TurnRequest,
   TurnStreamEvent,
-  UpdateAnnotationRequest,
-  UpdateNotebookRequest,
-  UpdateSettingsRequest,
-  UpdateSourceRequest,
-  UpdateStudyLogRequest,
   UpdateThreadRequest,
-  UploadSourceRequest,
-} from '@corvus/shared'
+} from '@corvus/shared/chat'
+import type { ExplorerDto, ExplorerSummaryDto } from '@corvus/shared/explorers'
 import type {
   IngestAddRequest,
   IngestAddResult,
@@ -67,6 +44,39 @@ import type {
   IngestJobDto,
 } from '@corvus/shared/ingest'
 import { type ModelChoice, resolveModelChoice } from '@corvus/shared/models'
+import type {
+  CreateNotebookRequest,
+  NotebookDto,
+  NotebookFileDto,
+  NotebookHomeDto,
+  NotebookOverviewDto,
+  StatusDto,
+  UpdateNotebookRequest,
+} from '@corvus/shared/notebooks'
+import type {
+  CreatePodcastRequest,
+  PodcastCapabilityDto,
+  PodcastDto,
+  PodcastSummaryDto,
+} from '@corvus/shared/podcasts'
+import type { ProviderDto } from '@corvus/shared/providers'
+import type { SettingsDto, UpdateSettingsRequest } from '@corvus/shared/settings'
+import type {
+  AddSourceRequest,
+  FileDto,
+  IndexResultDto,
+  ListDto,
+  SearchHitDto,
+  SourceDto,
+  SourceEditDetailDto,
+  UpdateSourceRequest,
+  UploadSourceRequest,
+} from '@corvus/shared/sources'
+import type {
+  CreateStudyLogRequest,
+  StudyLogEntryDto,
+  UpdateStudyLogRequest,
+} from '@corvus/shared/study-log'
 
 export type RecordedCall = {
   method: string

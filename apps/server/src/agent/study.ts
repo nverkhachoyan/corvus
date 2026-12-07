@@ -5,7 +5,8 @@
  * book.yaml and the store, never from the raw front matter.
  */
 import type { DatabaseSync } from 'node:sqlite'
-import type { BookChapterDto, BookDto, ReadingContext, ReadingProgressDto } from '@corvus/shared'
+import type { BookChapterDto, BookDto, ReadingProgressDto } from '@corvus/shared/books'
+import type { ReadingContext } from '@corvus/shared/chat'
 import { bookProgress, listAnnotations, listTags } from '../annotations.ts'
 import { listAsides } from '../asides.ts'
 import { fileBlocks, readBook } from '../books.ts'

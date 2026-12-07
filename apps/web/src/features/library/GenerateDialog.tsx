@@ -1,5 +1,5 @@
 import './generate-dialog.css'
-import type { ArtifactKind } from '@corvus/shared'
+import type { ArtifactKind } from '@corvus/shared/artifacts'
 import { X } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'

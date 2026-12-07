@@ -1,4 +1,4 @@
-import type { ArtifactDto, QuizQuestion } from '@corvus/shared'
+import type { ArtifactDto, QuizQuestion } from '@corvus/shared/artifacts'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useSubmitAttempt } from '../../api/artifacts.ts'
 import { formatScore } from '../../lib/artifacts.ts'

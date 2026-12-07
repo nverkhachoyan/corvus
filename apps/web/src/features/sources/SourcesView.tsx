@@ -1,5 +1,5 @@
 import './sources.css'
-import type { IndexResultDto, SourceDto } from '@corvus/shared'
+import type { IndexResultDto, SourceDto } from '@corvus/shared/sources'
 import { FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'

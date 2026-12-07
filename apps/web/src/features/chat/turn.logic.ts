@@ -1,4 +1,4 @@
-import type { ChatEvent, MessageDto, TurnStreamEvent } from '@corvus/shared'
+import type { ChatEvent, MessageDto, TurnStreamEvent } from '@corvus/shared/chat'
 import { appendLiveEvent } from './thinking.logic.ts'
 
 export type TerminalStatus = 'failed' | 'interrupted'

@@ -5,7 +5,7 @@ import type {
   ThreadDetailDto,
   ThreadDto,
   TurnStreamEvent,
-} from '@corvus/shared'
+} from '@corvus/shared/chat'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import {

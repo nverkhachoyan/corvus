@@ -4,6 +4,7 @@
 import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import type { DatabaseSync } from 'node:sqlite'
+import type { ProvenanceDto } from '@corvus/shared/artifacts'
 import {
   type CreatePodcastRequest,
   PODCAST_LENGTHS,
@@ -12,8 +13,7 @@ import {
   type PodcastDto,
   type PodcastOptions,
   type PodcastSummaryDto,
-  type ProvenanceDto,
-} from '@corvus/shared'
+} from '@corvus/shared/podcasts'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { scopeSchema } from '../generators/schemas.ts'

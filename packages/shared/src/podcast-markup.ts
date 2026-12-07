@@ -1,10 +1,4 @@
-/**
- * Performance markup inside a podcast turn's `text`, in the form Gemini 3.8 TTS performs it:
- * `<laugh>` is a sound or pause at that point, and `|mhm|` is the other host reacting over the
- * speaker. Everything else is spoken as written.
- */
-
-/** The cues scripts may use, and how the transcript shows each (null: not shown). */
+/** Allowed Gemini 3.8 TTS cues mapped to their transcript display text (null = hidden). */
 export const PODCAST_CUES = {
   laugh: 'laughs',
   chuckle: 'chuckles',
@@ -25,7 +19,6 @@ export const PODCAST_CUES = {
 
 export type PodcastCue = keyof typeof PODCAST_CUES
 
-/** Other ways models write the same cues. */
 const CUE_ALIASES: Readonly<Record<string, PodcastCue>> = {
   laughs: 'laugh',
   laughing: 'laugh',
@@ -67,11 +60,7 @@ function tidySpaces(text: string): string {
     .trim()
 }
 
-/**
- * Cleans up a turn a model wrote, so nothing but speech is read aloud: known cues in any
- * bracket style become `<cue>`, unknown stage directions and Markdown are dropped, and
- * unbalanced pipes are removed. May return an empty string.
- */
+/** Normalizes cues to `<cue>`, drops unknown directions/Markdown and unbalanced pipes. */
 export function normalizeTurnText(text: string): string {
   let out = text
     .replace(/\*\*|__|`/g, '')
@@ -94,10 +83,7 @@ export function normalizeTurnText(text: string): string {
   return edgePausesToEllipsis(tidySpaces(out))
 }
 
-/**
- * A pause tag at the very start of a turn runs anywhere from 0.4 to 2.3 seconds and has been
- * spoken aloud ("short bytes"); an ellipsis gives a steady 0.8. At the end it does nothing useful.
- */
+/** Leading pause tags are erratic or spoken aloud by Gemini TTS; an ellipsis gives a steady beat. */
 function edgePausesToEllipsis(text: string): string {
   return text
     .replace(/^(?:<(?:short|long) pause>\s*)+(?:\.{2,}\s*)?/, '...')
@@ -110,7 +96,6 @@ export type TurnSegment =
   | { type: 'cue'; cue: PodcastCue; text: string }
   | { type: 'aside'; text: string }
 
-/** Splits normalized turn text into speech, cues and the other host's asides. */
 export function parseTurnText(text: string): TurnSegment[] {
   const segments: TurnSegment[] = []
   let last = 0
@@ -129,7 +114,6 @@ export function parseTurnText(text: string): TurnSegment[] {
   return segments
 }
 
-/** The words in a turn (both hosts'), without cues. */
 export function spokenText(text: string): string {
   return tidySpaces(
     parseTurnText(text)
@@ -139,7 +123,7 @@ export function spokenText(text: string): string {
   )
 }
 
-/** Markup for TTS models older than Gemini 3.8: `[cue]` tags, and no overlapping asides. */
+/** Converts markup for pre-3.8 Gemini TTS: `[cue]` tags with overlapping `|aside|` segments removed. */
 export function toLegacyTurnText(text: string): string {
   return tidySpaces(
     parseTurnText(text)

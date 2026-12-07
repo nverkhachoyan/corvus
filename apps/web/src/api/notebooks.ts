@@ -1,4 +1,4 @@
-import type { NotebookDto } from '@corvus/shared'
+import type { NotebookDto } from '@corvus/shared/notebooks'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createNotebook, deleteNotebook, listNotebooks, updateNotebook } from './client.ts'
 import { queryKeys } from './keys.ts'

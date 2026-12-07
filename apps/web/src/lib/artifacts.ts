@@ -1,4 +1,5 @@
-import type { ArtifactKind, ArtifactScope, ChatEvent } from '@corvus/shared'
+import type { ArtifactKind, ArtifactScope } from '@corvus/shared/artifacts'
+import type { ChatEvent } from '@corvus/shared/chat'
 
 export type SavedArtifact = { id: string; kind: ArtifactKind; title: string | null }
 export type SavedPodcast = { id: string; title: string | null }

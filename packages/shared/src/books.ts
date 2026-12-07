@@ -1,0 +1,149 @@
+export type BookSectionDto = {
+  file: string
+  slug: string
+  title: string
+  block: string
+  pages: string | null
+  anchors: string[]
+  generated?: boolean
+}
+
+export type BookChapterDto = {
+  id: string
+  title: string
+  block: string
+  pages: string | null
+  front: string
+  anchors?: string[]
+  sections: BookSectionDto[]
+}
+
+export type BookDto = {
+  id: string
+  title: string
+  author: string
+  fromPdf: boolean
+  chapters: BookChapterDto[]
+}
+
+export type AsideDto = {
+  id: string
+  bookId: string
+  block: string
+  file: string
+  scope: 'paragraph' | 'section' | 'chapter'
+  kind: 'explain' | 'update'
+  title: string
+  body: string
+  /** Cited book blocks, with its own `block` first. */
+  cites: string[]
+  outside: { title: string; url: string; by: string | null }[]
+  explorer: { id: string; title: string; caption: string; kitVersion: string } | null
+  sourceThreadId: string | null
+  createdAt: string
+  createdBy: string
+  stale: boolean
+  /** True when the aside's anchor block no longer exists (renders at section top). */
+  missing: boolean
+}
+
+export type CreateAsideRequest = {
+  /** Block id (`b5d20aa`) or book ref (`book:ch06/01-x.md#L20-28`). */
+  at: string
+  title: string
+  body: string
+  kind?: 'explain' | 'update'
+  explorerId?: string | null
+  sourceThreadId?: string | null
+}
+
+export type CreateAsideResponse = { id: string; bookId: string; block: string; file: string }
+
+export type AnnotationDto = {
+  id: string
+  sourceId: string
+  path: string
+  block: string
+  quote: string | null
+  tags: string[]
+  note: string
+  createdAt: string
+  updatedAt: string
+  stale: boolean
+}
+
+export type CreateAnnotationRequest = {
+  sourceId: string
+  block: string
+  quote?: string | null
+  tags?: string[]
+  note?: string
+}
+
+export type UpdateAnnotationRequest = { tags?: string[]; note?: string; quote?: string | null }
+
+export type TagCountDto = { tag: string; count: number }
+
+export type ReadingProgressDto = {
+  chapter: string
+  lastFile: string | null
+  block: string | null
+  opened: string[]
+  scroll: Record<string, number>
+  updatedAt: string
+}
+
+export type SaveProgressRequest = { file: string; scrollY?: number; block?: string | null }
+
+export type BookFlagDto = {
+  id: string
+  chapter: string
+  block: string | null
+  file: string | null
+  kind: string
+  reason: string
+  pdfPage: number
+  image: string | null
+  status: 'open' | 'accepted' | 'fixed'
+  stale: boolean
+  agentEdit: { model: string | null; oldText: string; newText: string } | null
+}
+
+export type BookFixDto = {
+  id: string
+  chapter: string
+  block: string
+  file: string | null
+  createdAt: string
+}
+
+export type BlockFixRequest = {
+  text: string
+  /** Replaces this block and the one above it as one block keeping the upper block's id. */
+  joinAbove?: boolean
+}
+
+export type BlockAskRequest = { provider?: string; model?: string }
+
+export type BlockAnswerDto = {
+  ok: boolean
+  reasons: string[]
+  changed: boolean
+  text: string
+}
+
+export type SectionSplitDto = {
+  block: string
+  title: string
+}
+
+export type ChapterSplitProposalDto = {
+  splits: SectionSplitDto[]
+  model: string | null
+  costUsd: number | null
+}
+
+export type ChapterSplitResultDto = {
+  chapter: string
+  sections: BookSectionDto[]
+}

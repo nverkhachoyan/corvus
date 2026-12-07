@@ -1,6 +1,6 @@
-import type { ProviderDto } from '@corvus/shared'
 import type { ModelChoice } from '@corvus/shared/models'
 import { shortModelName } from '@corvus/shared/models'
+import type { ProviderDto } from '@corvus/shared/providers'
 
 /** Picks the preferred provider if available, otherwise the first available provider. */
 export function resolveProvider(

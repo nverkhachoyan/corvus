@@ -1,4 +1,4 @@
-import type { NotebookHomeDto } from '@corvus/shared'
+import type { NotebookHomeDto } from '@corvus/shared/notebooks'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'

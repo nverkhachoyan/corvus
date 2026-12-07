@@ -1,5 +1,6 @@
-import type { ProviderDto, ThreadDto } from '@corvus/shared'
+import type { ThreadDto } from '@corvus/shared/chat'
 import { type ModelChoice, type ResolvedModel, resolveModelChoice } from '@corvus/shared/models'
+import type { ProviderDto } from '@corvus/shared/providers'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 /**

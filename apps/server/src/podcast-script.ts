@@ -8,14 +8,9 @@
  * Both fall back to Gemini text REST if no CLI provider is present.
  */
 import type { DatabaseSync } from 'node:sqlite'
-import type {
-  ArtifactScope,
-  PodcastOptions,
-  PodcastScript,
-  PodcastTurn,
-  ProvenanceDto,
-} from '@corvus/shared'
+import type { ArtifactScope, ProvenanceDto } from '@corvus/shared/artifacts'
 import { normalizeTurnText, spokenText } from '@corvus/shared/podcast-markup'
+import type { PodcastOptions, PodcastScript, PodcastTurn } from '@corvus/shared/podcasts'
 import { z } from 'zod'
 import { buildDigest } from './agent/digest.ts'
 import { checkCitations } from './generators/citations.ts'

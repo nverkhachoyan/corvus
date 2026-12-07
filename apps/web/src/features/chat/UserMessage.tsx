@@ -1,4 +1,4 @@
-import type { MessageDto } from '@corvus/shared'
+import type { MessageDto } from '@corvus/shared/chat'
 import { Hash, Wrench } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 import { Message, MessageContent } from '@/components/ai-elements/message'

@@ -1,5 +1,5 @@
 import './study-chrome.css'
-import type { ArtifactDto, ProvenanceDto } from '@corvus/shared'
+import type { ArtifactDto, ProvenanceDto } from '@corvus/shared/artifacts'
 import { AlertTriangle, ArrowLeft, ChevronDown, MessagesSquare, X } from 'lucide-react'
 import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef } from 'react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'

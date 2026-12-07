@@ -1,5 +1,7 @@
 import './palette.css'
-import type { ArtifactKind, ArtifactSummaryDto, SourceDto, ThreadDto } from '@corvus/shared'
+import type { ArtifactKind, ArtifactSummaryDto } from '@corvus/shared/artifacts'
+import type { ThreadDto } from '@corvus/shared/chat'
+import type { SourceDto } from '@corvus/shared/sources'
 import {
   Database,
   FileCode2,

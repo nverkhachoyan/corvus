@@ -1,5 +1,5 @@
 import './files.css'
-import type { ArtifactKind } from '@corvus/shared'
+import type { ArtifactKind } from '@corvus/shared/artifacts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { UNREACHABLE } from '../../api/client.ts'
 import { useDirectory, useFile } from '../../api/files.ts'

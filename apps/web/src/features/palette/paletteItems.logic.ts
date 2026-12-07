@@ -1,10 +1,6 @@
-import type {
-  ArtifactKind,
-  ArtifactSummaryDto,
-  SearchHitDto,
-  SourceDto,
-  ThreadDto,
-} from '@corvus/shared'
+import type { ArtifactKind, ArtifactSummaryDto } from '@corvus/shared/artifacts'
+import type { ThreadDto } from '@corvus/shared/chat'
+import type { SearchHitDto, SourceDto } from '@corvus/shared/sources'
 import { describeScope, formatScore } from '../../lib/artifacts.ts'
 import { shortRefLabel } from '../../lib/refs.ts'
 import type { ThemePreference } from '../../lib/theme.ts'

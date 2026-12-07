@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ProviderDto } from '@corvus/shared'
+import type { ProviderDto } from '@corvus/shared/providers'
 import { commitAll, git, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { buildBook } from './books.ts'

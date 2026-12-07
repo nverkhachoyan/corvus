@@ -1,4 +1,8 @@
-import type { CreateAsideRequest, ReadingProgressDto, SaveProgressRequest } from '@corvus/shared'
+import type {
+  CreateAsideRequest,
+  ReadingProgressDto,
+  SaveProgressRequest,
+} from '@corvus/shared/books'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
 import {

@@ -1,4 +1,4 @@
-import type { ChatEvent, TurnStreamEvent } from '@corvus/shared'
+import type { ChatEvent, TurnStreamEvent } from '@corvus/shared/chat'
 
 type Listener = (event: TurnStreamEvent) => void
 

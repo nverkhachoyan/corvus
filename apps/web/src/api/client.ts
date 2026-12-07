@@ -1,11 +1,15 @@
 import type {
-  AddSourceRequest,
-  AnnotationDto,
-  ApiError,
   ArtifactDto,
   ArtifactSummaryDto,
-  AsideDto,
   AttemptDto,
+  DueQueueDto,
+  ReviewFlashcardRequest,
+  ReviewFlashcardResponse,
+  SubmitAttemptRequest,
+} from '@corvus/shared/artifacts'
+import type {
+  AnnotationDto,
+  AsideDto,
   BlockAnswerDto,
   BlockAskRequest,
   BlockFixRequest,
@@ -15,61 +19,69 @@ import type {
   CreateAnnotationRequest,
   CreateAsideRequest,
   CreateAsideResponse,
-  CreateNotebookRequest,
-  CreatePodcastRequest,
-  CreateStudyLogRequest,
-  CreateThreadRequest,
-  DueQueueDto,
-  ExplorerDto,
-  ExplorerReportRequest,
-  ExplorerSummaryDto,
-  FileDto,
-  IndexResultDto,
-  ListDto,
-  NotebookDto,
-  NotebookFileDto,
-  NotebookHomeDto,
-  NotebookOverviewDto,
-  PodcastDto,
-  PodcastSummaryDto,
-  ProviderDto,
   ReadingProgressDto,
-  RetryPodcastRequest,
-  ReviewFlashcardRequest,
-  ReviewFlashcardResponse,
-  Role,
   SaveProgressRequest,
-  SearchHitDto,
-  SettingsDto,
-  SourceDto,
-  SourceEditDetailDto,
-  SourceEditDto,
-  StatusDto,
-  StudyLogEntryDto,
-  StudyLogQuery,
-  SubmitAttemptRequest,
   TagCountDto,
+  UpdateAnnotationRequest,
+} from '@corvus/shared/books'
+import type {
+  CreateThreadRequest,
   ThreadDetailDto,
   ThreadDto,
   TurnRequest,
   TurnStreamEvent,
-  UndoStudyLogResponse,
-  UpdateAnnotationRequest,
-  UpdateNotebookRequest,
-  UpdateSettingsRequest,
-  UpdateSourceRequest,
-  UpdateStudyLogRequest,
   UpdateThreadRequest,
-  UploadSourceRequest,
-  WebsiteSourceRequest,
-  WebsiteSourceResult,
-} from '@corvus/shared'
+} from '@corvus/shared/chat'
+import type { ApiError, Role } from '@corvus/shared/common'
+import type {
+  ExplorerDto,
+  ExplorerReportRequest,
+  ExplorerSummaryDto,
+} from '@corvus/shared/explorers'
 import type {
   IngestAddRequest,
   IngestAddResult,
   IngestExtractRequest,
   IngestJobDto,
 } from '@corvus/shared/ingest'
+import type {
+  CreateNotebookRequest,
+  NotebookDto,
+  NotebookFileDto,
+  NotebookHomeDto,
+  NotebookOverviewDto,
+  StatusDto,
+  UpdateNotebookRequest,
+} from '@corvus/shared/notebooks'
+import type {
+  CreatePodcastRequest,
+  PodcastDto,
+  PodcastSummaryDto,
+  RetryPodcastRequest,
+} from '@corvus/shared/podcasts'
+import type { ProviderDto } from '@corvus/shared/providers'
+import type { SettingsDto, UpdateSettingsRequest } from '@corvus/shared/settings'
+import type {
+  AddSourceRequest,
+  FileDto,
+  IndexResultDto,
+  ListDto,
+  SearchHitDto,
+  SourceDto,
+  SourceEditDetailDto,
+  SourceEditDto,
+  UpdateSourceRequest,
+  UploadSourceRequest,
+  WebsiteSourceRequest,
+  WebsiteSourceResult,
+} from '@corvus/shared/sources'
+import type {
+  CreateStudyLogRequest,
+  StudyLogEntryDto,
+  StudyLogQuery,
+  UndoStudyLogResponse,
+  UpdateStudyLogRequest,
+} from '@corvus/shared/study-log'
 import { createSseParser } from './sse.ts'
 
 export class HttpError extends Error {

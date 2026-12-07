@@ -5,7 +5,7 @@
 
 import { rm } from 'node:fs/promises'
 import type { DatabaseSync } from 'node:sqlite'
-import type { PodcastScript } from '@corvus/shared'
+import type { PodcastScript } from '@corvus/shared/podcasts'
 import { DEFAULT_GEMINI_TTS_MODEL } from './config.ts'
 import { stitchPodcastAudio } from './podcast-audio.ts'
 import { generatePodcastScript } from './podcast-script.ts'

@@ -1,6 +1,6 @@
-import type { ProviderDto } from '@corvus/shared'
 import type { IngestAgentOptions } from '@corvus/shared/ingest'
 import type { ModelChoice } from '@corvus/shared/models'
+import type { ProviderDto } from '@corvus/shared/providers'
 import { useId } from 'react'
 import {
   Select,

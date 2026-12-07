@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { PodcastDto, PodcastSummaryDto, StatusDto } from '@corvus/shared'
+import type { StatusDto } from '@corvus/shared/notebooks'
+import type { PodcastDto, PodcastSummaryDto } from '@corvus/shared/podcasts'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { createPodcastRunner } from '../podcast-runner.ts'

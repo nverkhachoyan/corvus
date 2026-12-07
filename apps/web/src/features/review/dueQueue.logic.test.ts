@@ -1,4 +1,4 @@
-import type { DueFlashcardDto, ReviewFlashcardResponse } from '@corvus/shared'
+import type { DueFlashcardDto, ReviewFlashcardResponse } from '@corvus/shared/artifacts'
 import { describe, expect, it } from 'vitest'
 import {
   applyDueRating,

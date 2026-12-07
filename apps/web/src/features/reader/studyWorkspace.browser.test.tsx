@@ -1,11 +1,6 @@
-import type {
-  AnnotationDto,
-  ArtifactDto,
-  BookDto,
-  MessageDto,
-  ReadingProgressDto,
-  ThreadDto,
-} from '@corvus/shared'
+import type { ArtifactDto } from '@corvus/shared/artifacts'
+import type { AnnotationDto, BookDto, ReadingProgressDto } from '@corvus/shared/books'
+import type { MessageDto, ThreadDto } from '@corvus/shared/chat'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'

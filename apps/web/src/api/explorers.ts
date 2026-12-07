@@ -1,4 +1,4 @@
-import type { ExplorerDto, ExplorerReportRequest } from '@corvus/shared'
+import type { ExplorerDto, ExplorerReportRequest } from '@corvus/shared/explorers'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
 import {

@@ -1,10 +1,10 @@
-import type { ProviderDto } from '@corvus/shared'
 import {
   choiceLabel,
   clampChoice,
   type ModelChoice,
   type ResolvedModel,
 } from '@corvus/shared/models'
+import type { ProviderDto } from '@corvus/shared/providers'
 
 /** "Grok CLI isn't installed · using Claude Code · Opus 5.5", when a saved default was passed over. */
 export function fallbackNote(
