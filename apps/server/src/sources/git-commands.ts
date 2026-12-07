@@ -24,15 +24,15 @@ export const GIT_WRITE_COMMANDS = [
   'merge',
 ] as const
 
-export const GIT_MIXED_COMMANDS = ['branch', 'tag', 'stash', 'reflog'] as const
+const GIT_MIXED_COMMANDS = ['branch', 'tag', 'stash', 'reflog'] as const
 
-export const GIT_ALLOWED_COMMANDS = [
+const GIT_ALLOWED_COMMANDS = [
   ...GIT_READ_COMMANDS,
   ...GIT_MIXED_COMMANDS,
   ...GIT_WRITE_COMMANDS,
 ] as const
 
-export type GitCommand = (typeof GIT_ALLOWED_COMMANDS)[number]
+type GitCommand = (typeof GIT_ALLOWED_COMMANDS)[number]
 
 export type ValidatedGitCommand = {
   command: GitCommand
@@ -98,7 +98,7 @@ const COMMAND_FORBIDDEN_FLAGS: Partial<Record<GitCommand, FlagRule>> = {
   merge: { long: ['--edit'], short: ['e'] },
 }
 
-/** Short options whose remaining characters in the same token are a value, not bundled flags. */
+// Short options whose trailing characters in the same token are a value, not bundled flags.
 const VALUE_SHORT_FLAGS: ReadonlySet<string> = new Set([
   'm',
   'n',
@@ -166,7 +166,6 @@ function flagName(arg: string): string {
   return eq === -1 ? arg : arg.slice(0, eq)
 }
 
-/** Extract short option letters from a `-abc` token, stopping at any option that consumes the rest. */
 function shortFlagLetters(arg: string): string[] {
   const letters: string[] = []
   for (let i = 1; i < arg.length; i++) {
@@ -275,12 +274,11 @@ function isTagReadOnly(args: readonly string[]): boolean {
 
 function classifyStash(args: readonly string[]): boolean {
   const first = args[0]
+  // Bare `git stash` and flag-first forms default to `push` (write).
   if (first === undefined) {
-    // Bare `git stash` is equivalent to `git stash push`.
     return false
   }
   if (first.startsWith('-')) {
-    // Flags like `git stash -m "wip"` are shorthand for `git stash push ...`.
     return false
   }
   if (STASH_READ_SUBCOMMANDS.has(first)) return true
@@ -297,10 +295,6 @@ function classifyReflog(args: readonly string[]): boolean {
   throw new Error(`Reflog subcommand "${first}" is not allowed. Allowed: show, exists.`)
 }
 
-/**
- * Validates a git subcommand and argument array against Corvus's allowlist and determines whether
- * the invocation is read-only. Throws a descriptive error for disallowed commands or flags.
- */
 export function validateGitCommand(
   rawCommand: string,
   rawArgs: readonly string[] = [],

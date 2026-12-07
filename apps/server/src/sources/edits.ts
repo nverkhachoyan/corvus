@@ -4,10 +4,7 @@ import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { isEnoent } from './files.ts'
 import { hasSkippedSegment, isProbablyBinary } from './paths.ts'
 
-/**
- * The only code that writes inside a user's source root: the agent's edits to a git or folder
- * source. It writes text files and deletes them (to undo a file it created), nothing else.
- */
+// Only module that writes inside a user's source root (agent edits and undo deletes).
 
 function assertRelPath(relPath: string): void {
   if (relPath.length === 0) throw new Error('Path must not be empty')
@@ -26,11 +23,7 @@ function isInside(realRoot: string, path: string): boolean {
   return path === realRoot || path.startsWith(prefix)
 }
 
-/**
- * Where `relPath` lands under `root`, checked: the nearest folder that exists must resolve
- * inside the root, and an existing target must be a regular file (not a symlink), so a write
- * can't follow a link out of the source. Returns the target and the folders still to create.
- */
+// Nearest existing ancestor must stay inside root; existing target must be a regular file (never follow symlinks out).
 async function resolveTarget(
   root: string,
   relPath: string,
@@ -70,10 +63,7 @@ async function resolveTarget(
   }
 }
 
-/**
- * Writes `text` to `relPath` under `root`, creating the file and its folders, atomically
- * (a temporary file in the same folder, then a rename). An existing file keeps its mode.
- */
+// Atomic temp-file + rename in target dir; preserves existing file mode.
 export async function writeInside(
   root: string,
   relPath: string,
@@ -100,7 +90,6 @@ export async function writeInside(
   }
 }
 
-/** Deletes the file at `relPath`, then any folders it leaves empty, up to the root. */
 export async function removeInside(root: string, relPath: string): Promise<void> {
   const { target, exists } = await resolveTarget(root, relPath)
   if (!exists) return
@@ -111,7 +100,7 @@ export async function removeInside(root: string, relPath: string): Promise<void>
     try {
       await rmdir(dir)
     } catch {
-      return // not empty (or gone): stop
+      return
     }
     dir = dirname(dir)
   }
