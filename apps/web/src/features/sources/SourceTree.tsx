@@ -32,22 +32,19 @@ import {
   toggleExpanded,
 } from './sourceTree.logic.ts'
 
-export const SOURCE_TREE_STORAGE_KEY = 'corvus.sourceTree'
+const SOURCE_TREE_STORAGE_KEY = 'corvus.sourceTree'
 
 type SourceTreeProps = {
   sources: readonly SourceDto[]
   loading: boolean
-  /** The status poll could not reach the server: one line says so instead. */
   offline: boolean
   error: string | null
-  /** Base ref (`source:path`) of the file open in the panel, highlighted in the tree. */
   activeRef: string | null
   onOpenFile: (ref: string) => void
   onManage: () => void
   onAdd: () => void
 }
 
-/** The body of the rail's Sources section: one expandable file tree per source. */
 export function SourceTree({
   sources,
   loading,

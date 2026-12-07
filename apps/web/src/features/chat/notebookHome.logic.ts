@@ -3,7 +3,6 @@ import type { Route } from '../../state/route.ts'
 
 const MAX_PROMPTS = 4
 
-/** "3 sources · Created Nov 20, 2026": what the notebook holds and when it was made. */
 export function homeMeta(sources: number, createdAt: string): string {
   const parts: string[] = []
   if (sources > 0) parts.push(`${sources} ${sources === 1 ? 'source' : 'sources'}`)
@@ -21,7 +20,6 @@ export function homeMeta(sources: number, createdAt: string): string {
 
 export type OverviewSegment = { text: string; bold: boolean }
 
-/** The overview's text split on `**bold**` spans; nothing else in it is Markdown. */
 export function overviewSegments(text: string): OverviewSegment[] {
   const segments: OverviewSegment[] = []
   const pattern = /\*\*([^*]+)\*\*/g
@@ -36,7 +34,6 @@ export function overviewSegments(text: string): OverviewSegment[] {
   return segments
 }
 
-/** The chips: prompts from the notebook's state first, then the source-kind ones, up to four. */
 export function homePrompts(
   fromState: readonly string[],
   fallback: readonly string[],
@@ -44,7 +41,6 @@ export function homePrompts(
   return [...new Set([...fromState, ...fallback])].slice(0, MAX_PROMPTS)
 }
 
-/** Where a pick-up row goes, for rows that are plain links; null for rows that act in place. */
 export function rowRoute(row: PickUpRowDto): Route | null {
   switch (row.kind) {
     case 'continue':

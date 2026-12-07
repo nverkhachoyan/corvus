@@ -1,7 +1,6 @@
 import type { QuizQuestion } from '@corvus/shared/artifacts'
 import { readStored, writeStored } from './storage.ts'
 
-/** Returns a Fisher-Yates shuffled permutation of `0..length-1`. */
 export function shuffleIndices(length: number, rng: () => number = Math.random): number[] {
   const arr = Array.from({ length }, (_, i) => i)
   for (let i = arr.length - 1; i > 0; i -= 1) {
@@ -16,10 +15,6 @@ export function shuffleIndices(length: number, rng: () => number = Math.random):
   return arr
 }
 
-/**
- * Builds the display-order choice index lists for a quiz. Each entry maps
- * displayed position -> canonical choice index in `question.choices`.
- */
 export function buildChoiceOrders(
   questions: readonly QuizQuestion[],
   shuffle: boolean,
@@ -32,7 +27,6 @@ export function buildChoiceOrders(
   )
 }
 
-/** Canonical indices of questions answered incorrectly or skipped. */
 export function missedQuestionIndices(
   questions: readonly QuizQuestion[],
   answers: readonly (number | null)[],
@@ -44,21 +38,12 @@ export function missedQuestionIndices(
   return missed
 }
 
-/* Quiz runs: one question at a time, checked as you go. */
-
-/** A quiz in progress. Question and choice indices are canonical (as stored). */
 export type QuizRun = {
-  /** Canonical question indices in play order: all of them, or the missed ones. */
   order: number[]
-  /** Display order of each question's choices, by canonical question index. */
   choiceOrders: number[][]
-  /** Chosen choice per canonical question; null when skipped or not reached yet. */
   answers: (number | null)[]
-  /** Position in `order` of the current question. */
   pos: number
-  /** Whether the current question was checked, so its answer is showing. */
   checked: boolean
-  /** A practice round on missed questions: graded here, not saved as an attempt. */
   practice: boolean
 }
 
@@ -77,7 +62,6 @@ export function startQuizRun(
   }
 }
 
-/** Whether every question in the run has been checked. */
 export function isRunComplete(run: QuizRun): boolean {
   return run.checked && run.pos >= run.order.length - 1
 }
@@ -85,11 +69,9 @@ export function isRunComplete(run: QuizRun): boolean {
 export type RunScore = {
   correct: number
   total: number
-  /** Canonical indices of the run's questions answered wrong or skipped. */
   missed: number[]
 }
 
-/** Score over the questions in `order` only. */
 export function scoreAnswers(
   questions: readonly QuizQuestion[],
   order: readonly number[],
@@ -99,20 +81,13 @@ export function scoreAnswers(
   return { correct: order.length - missed.length, total: order.length, missed }
 }
 
-/* Flashcard runs: one card at a time, rated as you go. */
-
 export type CardRating = 'known' | 'again'
 
 export type DeckRun = {
-  /** Canonical card indices in play order. */
   order: number[]
-  /** Position in `order` of the current card. */
   pos: number
-  /** Whether the current card's answer is showing. */
   revealed: boolean
-  /** Rating per canonical card index; null until rated in this run. */
   ratings: (CardRating | null)[]
-  /** Every card in `order` has been rated. */
   done: boolean
 }
 
@@ -136,7 +111,6 @@ export function startDeckRun(
   }
 }
 
-/** Rates the current card and moves on; the run is done after the last card. */
 export function rateCurrentCard(run: DeckRun, rating: CardRating): DeckRun {
   const ci = run.order[run.pos]
   if (ci === undefined || run.done) return run
@@ -151,12 +125,9 @@ export function rateCurrentCard(run: DeckRun, rating: CardRating): DeckRun {
   }
 }
 
-/** Canonical indices of cards in the run rated "again", in play order. */
 export function againCards(run: DeckRun): number[] {
   return run.order.filter((ci) => run.ratings[ci] === 'again')
 }
-
-/* Saving runs, so a reload or a phone killing the tab doesn't lose your place. */
 
 const RUN_KEY_PREFIX = 'corvus.study.run.'
 const SHUFFLE_KEY_PREFIX = 'corvus.study.shuffle.'
@@ -169,7 +140,6 @@ function isIndexIn(value: unknown, length: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < length
 }
 
-/** A list of distinct indices into `0..length-1`. */
 function isIndexList(value: unknown, length: number): value is number[] {
   return (
     Array.isArray(value) &&
@@ -178,7 +148,6 @@ function isIndexList(value: unknown, length: number): value is number[] {
   )
 }
 
-/** A saved quiz run, if it is well formed for these questions. */
 export function parseQuizRun(value: unknown, questions: readonly QuizQuestion[]): QuizRun | null {
   if (!isRecord(value)) return null
   const { order, choiceOrders, answers, pos, checked, practice } = value
@@ -203,7 +172,6 @@ export function parseQuizRun(value: unknown, questions: readonly QuizQuestion[])
   return { order, choiceOrders: orders, answers: picks, pos, checked, practice }
 }
 
-/** A saved deck run, if it is well formed for a deck of `cardCount` cards. */
 export function parseDeckRun(value: unknown, cardCount: number): DeckRun | null {
   if (!isRecord(value)) return null
   const { order, pos, revealed, ratings, done } = value
@@ -219,7 +187,6 @@ export function parseDeckRun(value: unknown, cardCount: number): DeckRun | null 
   return { order, pos, revealed, ratings: parsed, done }
 }
 
-/** Reads a saved run for an artifact; `parse` rejects anything malformed. */
 export function loadRun<T>(artifactId: string, parse: (value: unknown) => T | null): T | null {
   const raw = readStored(RUN_KEY_PREFIX + artifactId)
   if (!raw) return null
@@ -238,11 +205,10 @@ export function clearRun(artifactId: string): void {
   try {
     window.localStorage.removeItem(RUN_KEY_PREFIX + artifactId)
   } catch {
-    // Storage unavailable: nothing was saved either.
+    // Storage unavailable in private/sandboxed contexts.
   }
 }
 
-/** The remembered shuffle choice for quizzes (answer order) or decks (card order). */
 export function readShufflePref(kind: 'quiz' | 'flashcards'): boolean {
   return readStored(SHUFFLE_KEY_PREFIX + kind) === 'true'
 }
@@ -251,9 +217,6 @@ export function writeShufflePref(kind: 'quiz' | 'flashcards', on: boolean): void
   writeStored(SHUFFLE_KEY_PREFIX + kind, on ? 'true' : 'false')
 }
 
-/* Text helpers for the results review. */
-
-/** A Markdown prompt as one line of plain text: code blocks dropped, inline marks removed. */
 export function plainSummary(markdown: string): string {
   return markdown
     .replace(/```[\s\S]*?(```|$)/g, ' ')
@@ -265,13 +228,8 @@ export function plainSummary(markdown: string): string {
     .trim()
 }
 
-/**
- * Splits Markdown into its opening paragraph, as plain text for a one-line
- * summary, and the blocks after it (code, lists) that the summary can't show.
- */
 export function splitLead(markdown: string): { lead: string; rest: string } {
   const text = markdown.trim()
-  // The lead ends at a blank line or where a code fence or list starts.
   const end = /\n\s*\n|\n(?=\s{0,3}(?:```|[-*+]\s|\d+\.\s))/.exec(text)
   const head = end ? text.slice(0, end.index) : text
   const rest = end ? text.slice(end.index).trim() : ''

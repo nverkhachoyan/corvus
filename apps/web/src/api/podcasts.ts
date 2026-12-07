@@ -12,7 +12,7 @@ import {
   retryPodcast,
 } from './client.ts'
 
-export const PODCAST_POLL_MS = 1_500
+const PODCAST_POLL_MS = 1_500
 
 export function usePodcasts(notebookIdOverride?: string) {
   const activeNotebookId = useNotebookId()

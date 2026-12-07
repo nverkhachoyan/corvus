@@ -42,7 +42,6 @@ import {
 type ToolCallsProps = {
   events: readonly ChatEvent[]
   live: boolean
-  /** How the turn ended, when it failed or was stopped: a call still running ended with it. */
   terminal: TerminalStatus | null
   sourceIds: readonly string[]
   onSelectRef: (ref: string) => void
@@ -53,7 +52,6 @@ type ToolCallItem = {
   input: unknown
   output: string | null
   state: ToolState
-  /** Set when the turn failed or stopped while this call ran. */
   ended: TerminalStatus | null
   durationMs: number | undefined
   description: ToolDescription
@@ -76,7 +74,6 @@ const ICONS: Record<ToolKind, LucideIcon> = {
   other: Wrench,
 }
 
-/** How much of a tool result is shown; the rest is cut. */
 const MAX_OUTPUT_CHARS = 6000
 
 function collectToolCalls(

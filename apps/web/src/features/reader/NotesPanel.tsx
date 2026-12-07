@@ -8,10 +8,6 @@ import { StateLine } from '../../ui/StateLine.tsx'
 import { placeLabel, tagCounts } from './notes.logic.ts'
 import { useOpenRef } from './useOpenRef.ts'
 
-/**
- * Your tags and notes on a book (M16), in book order, filtered by tag. Each opens its paragraph
- * in the Reader, beside this panel.
- */
 export function NotesPanel({ bookId }: { bookId: string }) {
   const pickedTag = useCompanionStore((s) => s.notesTag)
   const setTag = useCompanionStore((s) => s.setNotesTag)

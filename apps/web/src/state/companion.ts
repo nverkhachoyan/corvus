@@ -13,30 +13,17 @@ import {
 
 import type { Route } from './route.ts'
 
-export type { CompanionTab } from '../features/reader/companion.logic.ts'
-
-/**
- * The companion beside the Reader and Review (M18): which tab shows, which chat it keeps (the
- * thread you were in in the Chat view, unless you picked one in the panel since; see
- * `companion.logic.ts`), and what Review has on screen, sent with its turns.
- */
 type CompanionState = {
   tab: CompanionTab
   thread: CompanionThreadState
-  /** The quiz or deck open in Review and the question or card on screen; null elsewhere. */
   review: ReviewContext | null
   setTab: (tab: CompanionTab) => void
-  /** A chat picked, started or created in the panel. */
   pickThread: (threadId: string | null) => void
-  /** The Chat view shows this thread. */
   visitChat: (threadId: string | null) => void
-  /** The Reader or Review opened, with the companion beside it. */
   enter: () => void
   setReview: (review: ReviewContext | null) => void
-  /** The tag the Notes tab filters by; null shows every note. */
   notesTag: string | null
   setNotesTag: (tag: string | null) => void
-  /** Shows the Notes tab filtered to `tag` next time the Reader opens (the notebook home, M20). */
   openNotes: (tag: string) => void
 }
 
@@ -64,16 +51,11 @@ export const useCompanionStore = create<CompanionState>()((set) => ({
     set((s) => ({ tab: 'notes', notesTag: tag, thread: { ...s.thread, fromChat: false } })),
 }))
 
-/** The chat the companion shows. */
 export function useCompanionThread(): string | null {
   return useCompanionStore((s) => companionThread(s.thread))
 }
 
-/**
- * Lets the companion follow the route: the Chat view's thread becomes the companion's, and the
- * Reader or Review opened from it shows the Chat tab. Runs before paint, so the panel never shows
- * the old tab first.
- */
+// Runs before paint so entering Reader/Review from Chat never flashes the previous tab.
 export function useCompanionFollow(route: Route): void {
   const threadId = route.view === 'chat' ? route.threadId : null
   useLayoutEffect(() => {
@@ -83,7 +65,6 @@ export function useCompanionFollow(route: Route): void {
   }, [route.view, threadId])
 }
 
-/** Review tells the companion what is on screen while it's open, so its turns can carry it. */
 export function usePublishReview(review: ReviewContext | null): void {
   const artifactId = review?.artifactId ?? null
   const item = review?.item

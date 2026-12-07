@@ -7,12 +7,7 @@ export type Route =
   | { view: 'review'; artifactId: string }
   | { view: 'podcast'; podcastId: string }
   | { view: 'due' }
-  /** A book from a PDF in the making: an ingest job's chapters, progress and add. */
   | { view: 'pdf'; jobId: string }
-  /**
-   * A book in the Reader: a chapter's contents (`section` null; no chapter opens the
-   * first) or one section by its slug, at a block or cited lines.
-   */
   | {
       view: 'book'
       bookId: string
@@ -23,7 +18,6 @@ export type Route =
 
 export type LineSpan = { start: number; end: number }
 
-/** Where in a book section to land: a block by its id (`b7f3a2c`) or a line range. */
 export type BookAt = { block: string } | { lines: LineSpan }
 
 const DEFAULT_ROUTE: Route = { view: 'chat', threadId: null }
@@ -55,7 +49,6 @@ export function parseLines(segment: string): LineSpan | null {
 
 const NB = '/n/$notebookId'
 
-/** The view a matched route inside a notebook shows. Params arrive decoded from the router. */
 export function routeFromMatch(
   routeId: string,
   params: Readonly<Record<string, string | undefined>>,
@@ -82,8 +75,7 @@ export function routeFromMatch(
   return DEFAULT_ROUTE
 }
 
-/** The Reader's route from its URL segments: a book, a chapter, a section slug and an anchor. */
-export function bookRoute(
+function bookRoute(
   bookId: string,
   chapter: string | undefined,
   section: string | undefined,
@@ -98,7 +90,6 @@ export function bookRoute(
   }
 }
 
-/** The href of a view in a notebook. */
 export function formatRoute(route: Route, notebookId: string): string {
   const base = `#/n/${encodeURIComponent(notebookId)}`
   if (route.view === 'sources') {
@@ -130,11 +121,6 @@ export function formatRoute(route: Route, notebookId: string): string {
   return `${base}/chat`
 }
 
-/**
- * The right panel sits beside Chat (the Library) and beside the Reader and Review (the companion:
- * chat, notes in the Reader, and the Library; M16, M18), not the Sources page or a PDF in the
- * making.
- */
 export function hasSidePanel(route: Route): boolean {
   return (
     route.view === 'chat' ||
@@ -147,7 +133,6 @@ export function hasSidePanel(route: Route): boolean {
 
 let router: AppRouter | null = null
 let unsubscribe: (() => void) | null = null
-/** Where leaving Review goes back to, in the notebook it was seen in. */
 let lastOutsideReview: { notebookId: string; route: Route } | null = null
 
 type RouterState = AppRouter['state']
@@ -175,10 +160,6 @@ function rememberOutsideReview(state: RouterState): void {
   }
 }
 
-/**
- * Lets stores, shortcuts and handlers outside React read and change the route. Returns the
- * unbind, for use as an effect cleanup.
- */
 export function bindRouter(next: AppRouter): () => void {
   resetRouteState()
   router = next
@@ -193,7 +174,6 @@ export function getRoute(): Route {
   return router ? routeFromState(router.state) : DEFAULT_ROUTE
 }
 
-/** The open notebook, or null on the home page. */
 export function getNotebookId(): string | null {
   return router ? notebookFromState(router.state) : null
 }
@@ -205,7 +185,6 @@ export function getReturnFromReview(): Route {
     : DEFAULT_ROUTE
 }
 
-/** Opens a view in the current notebook, or in `notebookId`; does nothing outside one. */
 export function navigate(
   next: Route,
   options?: { replace?: boolean; notebookId?: string },
@@ -261,7 +240,6 @@ export function navigate(
   }
 }
 
-/** Opens a notebook at a new chat. */
 export function openNotebook(notebookId: string): Promise<void> {
   if (!router) return Promise.resolve()
   return router.navigate({ to: '/n/$notebookId/chat/{-$threadId}', params: { notebookId } })
@@ -279,12 +257,10 @@ export function useRoute(): Route {
   return useRouterState({ select: routeFromState, structuralSharing: true })
 }
 
-/** The open notebook's id; empty on the home page, where nothing notebook-wide is fetched. */
 export function useNotebookId(): string {
   return useRouterState({ select: (state) => notebookFromState(state) ?? '' })
 }
 
-/** Unbinds the router between browser tests. */
 export function resetRouteState(): void {
   unsubscribe?.()
   unsubscribe = null

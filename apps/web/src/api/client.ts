@@ -94,13 +94,9 @@ export class HttpError extends Error {
   }
 }
 
-/** What every view says when the API can't be reached, whatever the browser's own wording. */
 export const UNREACHABLE = "Can't reach the Corvus server."
 
-/**
- * `fetch` that reports a dead connection plainly: the browser's TypeError ("Failed to fetch",
- * Safari's "Load failed") and the dev proxy's empty 502-504 both become `UNREACHABLE`.
- */
+// Normalize browser network TypeErrors and dev-proxy 502-504s to UNREACHABLE.
 async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
   let response: Response
   try {
@@ -167,7 +163,6 @@ async function requestVoid(url: string, init?: RequestInit): Promise<void> {
   }
 }
 
-/** The base of a notebook's nested routes. */
 function inNotebook(notebookId: string, path: string): string {
   return `/api/notebooks/${encodeURIComponent(notebookId)}${path}`
 }
@@ -194,7 +189,6 @@ export function deleteNotebook(id: string): Promise<void> {
   return requestVoid(`/api/notebooks/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
-/** Sets the notebook's cover image (PNG, JPEG or WebP, up to 5 MB). */
 export function uploadCover(notebookId: string, file: Blob): Promise<NotebookDto> {
   return requestJson<NotebookDto>(inNotebook(notebookId, '/cover'), {
     method: 'POST',
@@ -258,7 +252,6 @@ export function getAsides(
   )
 }
 
-/** Pins an aside to a block of a book (or the block holding a ref's first line). */
 export function createAside(
   notebookId: string,
   bookId: string,
@@ -386,7 +379,6 @@ export function saveBookProgress(
   )
 }
 
-/** The URL of a figure in a book, by its path inside the book (`assets/ch06/figure-6-1.png`). */
 export function getBookFlags(
   notebookId: string,
   bookId: string,
@@ -415,7 +407,6 @@ export function setBookFlagStatus(
   )
 }
 
-/** The agent redoes a block from its page image; a proposal under the wording check. */
 export function askBookBlock(
   notebookId: string,
   bookId: string,
@@ -478,12 +469,10 @@ export function bookFigureUrl(notebookId: string, bookId: string, path: string):
   return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/${encoded}`)
 }
 
-/** One original PDF page of a book, rendered on demand. */
 export function bookPageUrl(notebookId: string, bookId: string, page: number): string {
   return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/pages/${page}`)
 }
 
-/** The original PDF of a book, served with HTTP Range support for pdf.js. */
 export function bookPdfUrl(notebookId: string, bookId: string): string {
   return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/pdf`)
 }
@@ -728,10 +717,7 @@ export async function streamTurn(
   await readTurnStream(response, onEvent)
 }
 
-/**
- * Attaches to a turn already running on the server: its events so far are replayed, then the
- * rest stream in. Aborting `signal` only detaches; the turn keeps running.
- */
+// Replays events from an already-running turn; aborting `signal` detaches without cancelling it.
 export async function attachTurn(
   threadId: string,
   onEvent: (event: TurnStreamEvent) => void,
@@ -744,7 +730,6 @@ export async function attachTurn(
   await readTurnStream(response, onEvent)
 }
 
-/** Stops a running turn (the Stop button). */
 export function cancelTurn(threadId: string): Promise<{ cancelled: boolean }> {
   return requestJson<{ cancelled: boolean }>(
     `/api/threads/${encodeURIComponent(threadId)}/cancel`,
@@ -795,12 +780,7 @@ async function readTurnStream(
   }
 }
 
-// Books from PDFs ----------------------------------------------------------------
-
-/**
- * Uploads a PDF as the request body and returns its new job. Uses XHR, not fetch, so a phone
- * can show how much of a large file has gone.
- */
+// Uses XHR instead of fetch to report upload progress for large PDFs.
 export function uploadPdf(
   file: Blob,
   name: string,
@@ -876,12 +856,10 @@ export function addIngestJob(id: string, body: IngestAddRequest): Promise<Ingest
   })
 }
 
-/** A small image of one page of a job's PDF, for the chapter review. */
 export function ingestPageUrl(jobId: string, page: number): string {
   return `/api/ingest/${encodeURIComponent(jobId)}/pages/${page}`
 }
 
-/** Starts a job that extracts one chapter of a PDF book again. */
 export function reextractChapter(
   notebookId: string,
   bookId: string,
@@ -895,8 +873,6 @@ export function reextractChapter(
     { method: 'POST' },
   )
 }
-
-// Podcasts -----------------------------------------------------------------------
 
 export function listPodcasts(
   notebookId: string,

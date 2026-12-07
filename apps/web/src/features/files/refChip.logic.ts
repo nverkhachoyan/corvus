@@ -2,10 +2,6 @@ import { blockBookPages } from '../reader/annotate.logic.ts'
 import { markedBlocks, sectionSlug } from '../reader/book.logic.ts'
 import { blockText } from '../reader/flags.logic.ts'
 
-/**
- * A ref into a book's section file: a paragraph (`#b4cbbea`), lines (`#L89-92`) or the whole
- * section, e.g. `book:ch06/09-the-statx-system-call.md#b4cbbea`.
- */
 export type BookRef = {
   path: string
   block: string | null
@@ -19,7 +15,6 @@ const PAGE_RE = /^<!--[\s\S]*?book-page:\s*(\d+)[\s\S]*?-->$/
 const MARKUP_LINE_RE = /^(<!--.*-->|<a id="[^"]*"><\/a>)$/
 const MAX_TITLE = 36
 
-/** The book file and place a ref names, or null when it isn't a book section's file. */
 export function bookRef(ref: string): BookRef | null {
   const m = BOOK_REF_RE.exec(ref)
   const path = m?.[1]
@@ -33,14 +28,12 @@ export function bookRef(ref: string): BookRef | null {
   return { path, block: null, lines: null }
 }
 
-/** What a hover shows for a book ref: its section, printed page and Markdown. */
 export type BookPreview = {
   section: string | null
   page: number | null
   text: string | null
 }
 
-/** `startPage` is the printed page the file opens on, from the files before it. */
 export function bookPreview(
   fileText: string,
   ref: BookRef,
@@ -68,7 +61,6 @@ export function bookPreview(
   return { section, page: null, text: opening?.text ?? null }
 }
 
-/** The printed page a line sits on: the last page marker at or before it. */
 function pageAtLine(
   lines: readonly string[],
   line: number,
@@ -82,10 +74,6 @@ function pageAtLine(
   return page
 }
 
-/**
- * A chip's label for a book ref: `The statx() System Call · p. 281` once the section is read,
- * and the section's name from its file (`The statx system call`) before that.
- */
 export function bookChipLabel(ref: BookRef, preview: BookPreview | null): string {
   const title = preview?.section ?? slugTitle(ref.path)
   const short = title.length > MAX_TITLE ? `${title.slice(0, MAX_TITLE - 1).trimEnd()}…` : title
@@ -99,7 +87,6 @@ function slugTitle(path: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-/** Inline Markdown as plain text: `**statx()**` and `` `statx()` `` read as statx(). */
 function plainInline(text: string): string {
   return text.replace(/[*_`]/g, '').trim()
 }

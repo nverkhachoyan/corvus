@@ -10,10 +10,8 @@ import {
   uploadCover,
 } from './client.ts'
 
-/** How often a running overview write is checked on. */
 const OVERVIEW_POLL_MS = 3_000
 
-/** The notebook's cached overview (M20); polls while one is being written. */
 export function useNotebookOverview(enabled = true) {
   const notebookId = useNotebookId()
   return useQuery({
@@ -36,7 +34,6 @@ export function useRefreshOverview() {
   })
 }
 
-/** The notebook home's pick-up rows and suggested prompts (M20). */
 export function useNotebookHome(enabled = true) {
   const notebookId = useNotebookId()
   return useQuery({
@@ -64,7 +61,6 @@ function useCoverMutation(fn: (notebookId: string, file: Blob | null) => Promise
   })
 }
 
-/** Sets a notebook's cover image, or removes it with a null file. */
 export function useSetCover() {
   return useCoverMutation((notebookId, file) =>
     file ? uploadCover(notebookId, file) : removeCover(notebookId),

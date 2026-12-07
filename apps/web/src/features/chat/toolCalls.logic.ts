@@ -1,7 +1,3 @@
-/**
- * How a tool call reads in the chat: a verb, what it acted on and a short outcome, e.g.
- * Searched "statx birth time" · 5 hits, or Read [The statx() System Call · p. 279].
- */
 export type ToolKind =
   | 'read'
   | 'search'
@@ -18,23 +14,19 @@ export type ToolKind =
   | 'edit'
   | 'other'
 
-export type ToolTarget = { kind: 'ref'; ref: string } | { kind: 'text'; text: string } | null
+type ToolTarget = { kind: 'ref'; ref: string } | { kind: 'text'; text: string } | null
 
 export type ToolDescription = {
   kind: ToolKind
   verb: string
   target: ToolTarget
-  /** An outcome read from the result, e.g. `5 hits` or `8 questions`. */
   detail: string | null
-  /** Whether the raw parameters are worth showing (only for tools Corvus doesn't know). */
   showInput: boolean
-  /** Whether the result is worth showing when expanded. */
   showOutput: boolean
 }
 
 const PREFIXES = ['mcp__corvus__', 'corvus__']
 
-/** A tool's own name without the harness's prefix: `mcp__corvus__read` reads as `read`. */
 export function toolName(rawName: string): string {
   for (const prefix of PREFIXES) {
     if (rawName.startsWith(prefix)) return rawName.slice(prefix.length)
@@ -55,7 +47,6 @@ function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
-/** A search result line starts with its ref: `book:ch06/01-disks.md#L18-73  [reference] …`. */
 const HIT_LINE_RE = /^[a-z0-9][a-z0-9-]*:\S+#L\d/
 
 function count(output: string | null, re: RegExp): number | null {
@@ -251,13 +242,8 @@ const SUMMARY_VERBS: Partial<Record<ToolKind, [string, string]>> = {
   edit: ['edited', 'edited'],
 }
 
-/** Kinds that read best with a count: `read 5`, `searched 2`. */
 const COUNTED: ReadonlySet<ToolKind> = new Set(['read', 'search', 'list', 'edit', 'git'])
 
-/**
- * The collapsed line under an answer: `Searched 2 · read 5 · saved a quiz`, in the order the
- * tools were first used. Tools Corvus doesn't know count together at the end.
- */
 export function toolCallsSummary(kinds: readonly ToolKind[]): string {
   const counts = new Map<ToolKind, number>()
   for (const kind of kinds) counts.set(kind, (counts.get(kind) ?? 0) + 1)

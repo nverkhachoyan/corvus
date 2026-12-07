@@ -46,13 +46,6 @@ function loadPdfDocument(url: string): Promise<pdfjs.PDFDocumentProxy> {
   return promise
 }
 
-/** Destroy and clear cached PDF documents (used by tests). */
-export async function clearPdfDocumentCache(): Promise<void> {
-  const entries = [...documentCache.values()]
-  documentCache.clear()
-  await Promise.all(entries.map((entry) => entry.task.destroy().catch(() => {})))
-}
-
 type PinchState = {
   startDistance: number
   startZoom: number
@@ -68,11 +61,6 @@ type PendingScroll = {
   toZoom: number
 }
 
-/**
- * Lazy-loaded pdf.js viewer for one or more pages of a book's original PDF.
- * Draws each page onto an iOS-safe canvas with a selectable text layer and supports
- * 2-finger pinch zoom (and Ctrl+wheel) that redraws crisply at the new scale.
- */
 export default function PdfPagesView({
   url,
   pages,
@@ -85,7 +73,6 @@ export default function PdfPagesView({
   pages: readonly number[]
   zoom: number
   onZoomChange: (zoom: number) => void
-  /** Cap the fit-width base size (e.g. 720px in the page dialog). */
   maxBaseWidth?: number
   className?: string
 }) {
@@ -122,7 +109,6 @@ export default function PdfPagesView({
     }
   }, [url])
 
-  // Measure available width inside the scroll container so zoom=1 fits cleanly.
   useEffect(() => {
     const el = viewportRef.current
     if (!el) return
@@ -140,7 +126,7 @@ export default function PdfPagesView({
     return () => observer.disconnect()
   }, [maxBaseWidth])
 
-  // Keep the pinched focal point anchored when the committed zoom updates layout.
+  // Anchor the pinched focal point before paint after committed zoom changes layout.
   useLayoutEffect(() => {
     const pending = pendingScrollRef.current
     const el = viewportRef.current
@@ -158,7 +144,7 @@ export default function PdfPagesView({
     el.scrollTop = next.scrollTop
   }, [zoom])
 
-  // Two-finger pinch zoom (mobile) and Ctrl+wheel zoom (desktop trackpad/mouse).
+  // Two-finger pinch and Ctrl+wheel zoom; touchmove/wheel must be non-passive to prevent page zoom.
   useEffect(() => {
     const el = viewportRef.current
     if (!el) return

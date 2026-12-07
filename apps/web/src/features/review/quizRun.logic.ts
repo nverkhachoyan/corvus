@@ -1,16 +1,14 @@
 import type { AttemptDto, QuizQuestion } from '@corvus/shared/artifacts'
 import { isRunComplete, type QuizRun, startQuizRun } from '../../lib/study.ts'
 
-/** A finished set of answers to show: a run just completed, or a past attempt. */
 export type Graded = {
   order: number[]
   answers: (number | null)[]
   practice: boolean
-  /** Set when showing a stored attempt rather than the run just finished. */
   attempt: AttemptDto | null
 }
 
-export type QuizView = { name: 'intro' } | { name: 'run' } | { name: 'results'; graded: Graded }
+type QuizView = { name: 'intro' } | { name: 'run' } | { name: 'results'; graded: Graded }
 
 export type SaveState =
   | { status: 'idle' | 'saving' | 'saved' }
@@ -41,7 +39,6 @@ export type QuizSessionAction =
     }
   | { readonly type: 'close' }
 
-/** `1`–`9` or `a`–`i` as a 0-based choice position. */
 export function choiceKeyIndex(key: string): number | null {
   if (/^[1-9]$/.test(key)) return Number(key) - 1
   const lower = key.toLowerCase()
@@ -140,7 +137,6 @@ export function quizSessionReducer(
   }
 }
 
-/** Returns the answers to submit if advancing this run finishes a non-practice round. */
 export function answersToSubmitOnAdvance(run: QuizRun | null): (number | null)[] | null {
   if (!run?.checked || !isRunComplete(run) || run.practice) return null
   return run.answers

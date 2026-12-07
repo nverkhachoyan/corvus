@@ -7,15 +7,12 @@ export type ComposerTriggerKind = 'slash' | 'mention' | 'tag'
 
 export type ComposerTrigger = {
   kind: ComposerTriggerKind
-  /** Text typed after the trigger symbol (without `/`, `@`, or `#`). */
   query: string
-  /** Inclusive index of the trigger character in the textarea value. */
   start: number
-  /** Caret index (exclusive end of the active trigger token). */
   end: number
 }
 
-export type SlashActionId = 'new-chat' | 'model' | 'sources' | 'clear'
+type SlashActionId = 'new-chat' | 'model' | 'sources' | 'clear'
 
 export type ComposerMenuIconKind =
   | 'quiz'
@@ -42,25 +39,20 @@ export type ComposerMenuIconKind =
   | 'folder'
   | 'tool'
 
-export type SlashCommandGroup = 'Study' | 'Tools' | 'Chat'
+type SlashCommandGroup = 'Study' | 'Tools' | 'Chat'
 
 export type SlashCommand =
   | {
       id: string
-      /** Command name without leading `/` (e.g. `quiz`). */
       name: string
       label: string
       description: string
       group: SlashCommandGroup
       icon: ComposerMenuIconKind
       kind: 'prompt'
-      /** Whether submitting with empty text (and no context) is valid. */
       canSendEmpty: boolean
-      /** Placeholder shown in the composer while this command is active. */
       placeholder: string
-      /** Optional search aliases (e.g. `cards` for `/flashcards`). */
       aliases?: readonly string[]
-      /** Requirement for showing this command in the current notebook. */
       requires?: 'git' | 'book' | 'editable'
     }
   | {
@@ -78,8 +70,7 @@ export type SlashCommand =
 
 export type PromptSlashCommand = Extract<SlashCommand, { kind: 'prompt' }>
 
-export type ToolMention = {
-  /** Exact Corvus MCP tool name (e.g. `render_explorer`, `git`). */
+type ToolMention = {
   name: string
   label: string
   description: string
@@ -88,21 +79,13 @@ export type ToolMention = {
   requires?: 'git' | 'book' | 'editable'
 }
 
-export type ComposerMenuGroup =
-  | 'Study'
-  | 'Tools'
-  | 'Chat'
-  | 'Files'
-  | 'Book sections'
-  | 'Sources'
-  | 'Tags'
+type ComposerMenuGroup = 'Study' | 'Tools' | 'Chat' | 'Files' | 'Book sections' | 'Sources' | 'Tags'
 
-export type ComposerMenuSelection =
+type ComposerMenuSelection =
   | { kind: 'command'; command: SlashCommand }
   | {
       kind: 'context'
       context: ChatContext
-      /** Text inserted when triggered inline inside an existing sentence. */
       inlineText: string
     }
 
@@ -112,10 +95,8 @@ export type ComposerMenuItem = {
   title: string
   subtitle?: string
   meta?: string
-  /** Optional status tone for badges (e.g. uncommitted git file). */
   metaTone?: 'warning' | 'muted'
   icon: ComposerMenuIconKind
-  /** Whether the title/subtitle should render in monospace. */
   monoTitle?: boolean
   monoSubtitle?: boolean
   selection: ComposerMenuSelection
@@ -148,7 +129,6 @@ export function notebookCapabilities(
 }
 
 export const SLASH_COMMANDS: readonly SlashCommand[] = [
-  // Study workflows
   {
     id: 'cmd:quiz',
     name: 'quiz',
@@ -246,8 +226,6 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     aliases: ['aside', 'pin_aside'],
     requires: 'book',
   },
-
-  // Tools
   {
     id: 'cmd:search',
     name: 'search',
@@ -324,8 +302,6 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     aliases: ['modify', 'write', 'edit_file'],
     requires: 'editable',
   },
-
-  // Chat UI actions
   {
     id: 'cmd:new',
     name: 'new',
@@ -372,7 +348,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   },
 ]
 
-export const TOOL_MENTIONS: readonly ToolMention[] = [
+const TOOL_MENTIONS: readonly ToolMention[] = [
   {
     name: 'render_explorer',
     label: 'Explorer',
@@ -485,12 +461,7 @@ const SLASH_TOKEN_RE = /^[ \t]*\/([a-z0-9-]*)$/i
 const MENTION_TOKEN_RE = /(?:^|[\s(["'])@([^\s]*)$/
 const TAG_TOKEN_RE = /(?:^|[\s(["'])#([a-zA-Z0-9_-]*)$/
 
-/**
- * Detects an active `/`, `@`, or `#` trigger right before the caret (`cursor`).
- * - `/` only activates as the first non-whitespace token in the composer so paths and URLs never trigger it.
- * - `@` activates at start or after whitespace / opening punctuation (ignoring emails like `a@b`).
- * - `#` activates at start or after whitespace / opening punctuation with no trailing space (ignoring `# Heading`).
- */
+// `/` matches only at line start (avoids paths/URLs); `@`/`#` require whitespace or opening punctuation (avoids emails and headings).
 export function detectComposerTrigger(text: string, cursor: number): ComposerTrigger | null {
   const safeCursor = Math.max(0, Math.min(cursor, text.length))
   const before = text.slice(0, safeCursor)
@@ -523,14 +494,12 @@ export function detectComposerTrigger(text: string, cursor: number): ComposerTri
   return null
 }
 
-/** True when nothing but whitespace exists outside `[start, end)`. */
 export function isStandaloneTrigger(text: string, start: number, end: number): boolean {
   const before = text.slice(0, start)
   const after = text.slice(end)
   return before.trim().length === 0 && after.trim().length === 0
 }
 
-/** Replaces `[start, end)` in `text` with `replacement` and returns the new text and caret. */
 export function replaceTriggerText(
   text: string,
   start: number,
@@ -558,7 +527,6 @@ function isToolAvailable(tool: ToolMention, caps: NotebookCapabilities): boolean
   return true
 }
 
-/** Simple ranked match score (higher is better, 0 means no match). */
 function matchScore(query: string, candidates: readonly (string | null | undefined)[]): number {
   const q = query.trim().toLowerCase()
   if (q.length === 0) return 1
@@ -568,7 +536,6 @@ function matchScore(query: string, candidates: readonly (string | null | undefin
     const raw = candidates[i]
     if (!raw) continue
     const text = raw.toLowerCase()
-    // Earlier candidate fields (e.g. filename / command name) rank slightly higher.
     const fieldBoost = i === 0 ? 10 : 0
 
     if (text === q) {
@@ -612,7 +579,6 @@ function fileName(path: string): string {
   return path.split('/').filter(Boolean).at(-1) ?? path
 }
 
-/** Slash commands available for the notebook, filtered and ranked by `query`. */
 export function buildSlashMenuItems(query: string, caps: NotebookCapabilities): ComposerMenuItem[] {
   const scored: { item: ComposerMenuItem; score: number; order: number }[] = []
   const available = SLASH_COMMANDS.filter((cmd) => isCommandAvailable(cmd, caps))
@@ -644,7 +610,6 @@ export function buildSlashMenuItems(query: string, caps: NotebookCapabilities): 
   return scored.map((s) => s.item)
 }
 
-/** Parses a leading `/command [rest]` if the user typed it directly and pressed Enter. */
 export function parseLeadingSlashCommand(
   text: string,
   caps: NotebookCapabilities,
@@ -662,7 +627,6 @@ export function parseLeadingSlashCommand(
   return { command: cmd, rest: (match[2] ?? '').trim() }
 }
 
-/** Turns a prompt slash command + optional user text into a clear, natural agent prompt. */
 export function formatCommandPrompt(
   command: PromptSlashCommand,
   text: string,
@@ -783,15 +747,9 @@ export type BuildMentionItemsInput = {
   sources: readonly SourceDto[]
   tags: readonly TagCountDto[]
   caps: NotebookCapabilities
-  /** Override per-category item cap (used by scrollable `+` flyout submenus). */
   limit?: number
 }
 
-/**
- * Builds ranked `@` mention menu items across files, book sections, sources, annotation tags,
- * and Corvus agent tools. Supports optional category prefixes (`files:`, `tools:`, `tags:`,
- * `sources:`).
- */
 export function buildMentionItems({
   query,
   files,
@@ -966,7 +924,6 @@ export function buildMentionItems({
   ]
 }
 
-/** Builds `#` annotation tag autocomplete items. */
 export function buildTagMenuItems(
   tags: readonly TagCountDto[],
   query: string,
@@ -998,7 +955,6 @@ export function buildTagMenuItems(
   return scored.slice(0, limit).map((s) => s.item)
 }
 
-/** Groups flat menu items by `group` while preserving their flat keyboard index. */
 export function groupComposerMenuItems(items: readonly ComposerMenuItem[]): ComposerMenuSection[] {
   const sections: ComposerMenuSection[] = []
   const byLabel = new Map<ComposerMenuGroup, ComposerMenuSection>()

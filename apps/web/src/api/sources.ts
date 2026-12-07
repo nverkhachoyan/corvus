@@ -16,8 +16,7 @@ import {
   uploadSource,
 } from './client.ts'
 
-/** A source came or went: the status, and the notebook home's overview and rows (M20). */
-export function invalidateSourceViews(queryClient: QueryClient): void {
+function invalidateSourceViews(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: queryKeys.statuses })
   void queryClient.invalidateQueries({ queryKey: queryKeys.overviews })
   void queryClient.invalidateQueries({ queryKey: queryKeys.homes })
@@ -46,7 +45,6 @@ export function useUploadSource() {
   })
 }
 
-/** A website imported as a book: fetched, converted and split on the server. */
 export function useImportWebsite() {
   const queryClient = useQueryClient()
   const notebookId = useNotebookId()
@@ -79,7 +77,6 @@ export function useRemoveSource() {
   })
 }
 
-/** Turns the agent's edits to a git or folder source on or off. */
 export function useUpdateSource() {
   const queryClient = useQueryClient()
   return useMutation({

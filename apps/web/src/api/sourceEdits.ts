@@ -2,7 +2,6 @@ import { queryKeys } from '@corvus/client/query-keys'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getSourceEdit, listThreadSourceEdits, undoSourceEdit } from './client.ts'
 
-/** The agent's edits in a thread, to show which are undone. */
 export function useThreadSourceEdits(threadId: string | null, enabled = true) {
   return useQuery({
     queryKey: queryKeys.threadSourceEdits(threadId ?? ''),
@@ -12,7 +11,6 @@ export function useThreadSourceEdits(threadId: string | null, enabled = true) {
   })
 }
 
-/** One edit with the file's text before and after, for its diff. */
 export function useSourceEdit(id: string, enabled: boolean) {
   return useQuery({
     queryKey: queryKeys.sourceEdit(id),

@@ -1,19 +1,6 @@
 import type { BookChapterDto, BookSectionDto } from '@corvus/shared/books'
 import type { BookAt, LineSpan } from '../../state/route.ts'
 
-/**
- * A book section's Markdown as the Reader shows it. The reading copy holds a marker
- * line above each block (`<!-- b:7f3a2c -->`), the transcription's page markers
- * (`<!-- source: … book-page: 249 -->`) and `<a id>` anchors. As a remark plugin this:
- *
- * - drops each block marker and puts `data-block="b7f3a2c"` on the block after it
- * - turns each page marker into an empty element that marks where the printed page turns (the
- *   page number shows in a paragraph's actions, not in the text)
- * - turns each anchor line into an empty element `#anchor` links can scroll to
- * - leaves out one block, the section's heading, which the Reader shows as the page title (a
- *   section of a chapter with no `##` headings opens on a paragraph, which stays)
- */
-
 type MdNode = {
   type: string
   value?: string
@@ -39,7 +26,6 @@ function withProperties(node: MdNode, properties: Record<string, string>): MdNod
   }
 }
 
-/** The ids of a paragraph made only of `<a id="…"></a>` anchors, else null. */
 function anchorIds(node: MdNode): string[] | null {
   if (node.type !== 'paragraph') return null
   const ids: string[] = []
@@ -67,8 +53,7 @@ const anchorNode = (id: string): MdNode => ({
   children: [],
 })
 
-/** The root's children with markers, page markers and anchors rewritten. */
-export function bookChildren(
+function bookChildren(
   children: readonly MdNode[],
   skipBlock: string | null,
   asideBlocks: ReadonlySet<string> = new Set(),
@@ -105,7 +90,6 @@ export function bookChildren(
   return placeAsides(out, asideBlocks)
 }
 
-/** Where the asides of one block render: the Markdown component fills it in. */
 const asidesNode = (block: string): MdNode => ({
   type: 'paragraph',
   data: { hName: 'div', hProperties: { className: ['book-asides'], dataAsides: block } },
@@ -117,10 +101,7 @@ const hasClass = (node: MdNode, name: string): boolean => {
   return Array.isArray(classes) && classes.includes(name)
 }
 
-/**
- * Puts each block's asides right after it. A paragraph the page splits reads as one, so asides
- * on either half go after the second half rather than in the middle of the sentence.
- */
+// Defer asides on page-split paragraphs until after the continuation half so they don't break a sentence.
 function placeAsides(nodes: readonly MdNode[], asideBlocks: ReadonlySet<string>): MdNode[] {
   if (asideBlocks.size === 0) return [...nodes]
   const out: MdNode[] = []
@@ -142,7 +123,6 @@ function placeAsides(nodes: readonly MdNode[], asideBlocks: ReadonlySet<string>)
 const isAnchor = (node: MdNode): boolean => node.data?.hProperties?.dataAnchor !== undefined
 const isPage = (node: MdNode): boolean => node.data?.hProperties?.dataPage !== undefined
 
-/** The last text in a node, e.g. the words a paragraph ends on. */
 function lastText(node: MdNode): string {
   const children = node.children ?? []
   for (let i = children.length - 1; i >= 0; i--) {
@@ -154,8 +134,7 @@ function lastText(node: MdNode): string {
   return ''
 }
 
-/** Whether a paragraph stops mid-sentence: no full stop, question, colon or closing quote. */
-export function runsOn(node: MdNode): boolean {
+function runsOn(node: MdNode): boolean {
   if (node.type !== 'paragraph' || node.data?.hName) return false
   const text = lastText(node).trimEnd()
   return text !== '' && !/[.!?:;)\]"”’']$/.test(text)
@@ -170,12 +149,7 @@ function addClass(node: MdNode, name: string): void {
   }
 }
 
-/**
- * The transcription closes a paragraph where the printed page turns and opens a new one after
- * the page marker. When the first stops mid-sentence and the next is a paragraph, both are
- * marked to read as one (`book-runs-on`, `book-continued`), and the page marker and anchors
- * between them sit in the line (`book-turn`). Each keeps its own block id.
- */
+// Rejoin paragraphs split across a printed page marker while keeping each half's block id.
 function joinPageTurns(nodes: MdNode[]): void {
   for (let i = 0; i < nodes.length; i++) {
     const before = nodes[i]
@@ -206,10 +180,6 @@ export function remarkBook(options?: {
   }
 }
 
-/**
- * The blocks of a reading-copy file, each with its id and text, in order. `afterPage` says a
- * printed page turned since the block before it.
- */
 export function markedBlocks(text: string): { id: string; text: string; afterPage: boolean }[] {
   const blocks: { id: string; text: string; afterPage: boolean }[] = []
   let current: { id: string; lines: string[]; afterPage: boolean } | null = null
@@ -243,11 +213,7 @@ export function markedBlocks(text: string): { id: string; text: string; afterPag
   return blocks
 }
 
-/**
- * The chapter's front matter as its opening shows it: the reading copy, markers and page markers
- * kept so each block gets its own actions, without the title, the transcription's own contents
- * list, or the source note before the first paragraph.
- */
+// Keeps markers and page turns while dropping the chapter title, transcription TOC, and leading source note.
 export function frontCopy(text: string): string {
   const out: string[] = []
   let block: string[] | null = null
@@ -287,13 +253,11 @@ export function frontCopy(text: string): string {
   return out.join('\n').trim()
 }
 
-/** `ch06/01-disks-and-disk-partitions.md` → `disks-and-disk-partitions`; the front is null. */
 export function sectionSlug(file: string): string | null {
   const m = /^ch\d+\/(\d+)-([a-z0-9-]+)\.md$/.exec(file)
   return m?.[2] && m[1] !== '00' ? m[2] : null
 }
 
-/** Where a ref lands in the Reader when it names a book's file. */
 export type BookTarget = {
   bookId: string
   chapter: string | null
@@ -319,7 +283,6 @@ export function bookTarget(ref: string, bookIds: ReadonlySet<string>): BookTarge
   return { bookId, chapter, section, at }
 }
 
-/** A figure link in a section, as a path inside the book; null when it leaves the book. */
 export function figurePath(sectionFile: string, src: string): string | null {
   if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('/') || src.startsWith('#')) return null
   const parts = sectionFile.split('/').slice(0, -1)
@@ -339,18 +302,12 @@ export function figurePath(sectionFile: string, src: string): string | null {
   return parts[0] === 'assets' ? parts.join('/') : null
 }
 
-/** The section of a chapter that holds an `<a id>` anchor. */
 export function anchorSection(chapter: BookChapterDto, anchor: string): BookSectionDto | null {
   return chapter.sections.find((s) => s.anchors.includes(anchor)) ?? null
 }
 
-/** Where an `#anchor` link goes in a book: a section, or a chapter's front (`section` null). */
 export type AnchorTarget = { chapter: string; section: string | null; file: string }
 
-/**
- * The file of a book holding an `<a id>` anchor, looked for in the current chapter first: a
- * book from a website links across chapters (`#pointers2` from chapter 6 to chapter 11).
- */
 export function anchorTarget(
   chapters: readonly BookChapterDto[],
   current: BookChapterDto,
@@ -394,7 +351,6 @@ function titleCaseWords(text: string): string {
     .join(' ')
 }
 
-/** `file-i-o-and-login` → `File I/O and Login`; `appendix-a-creating-libraries` → `Appendix A: …`. */
 function humanizeSlug(rest: string): string {
   const parts = rest.replace(/(^|-)i-o(?=-|$)/g, '$1I/O').split('-')
   const tokens: string[] = []
@@ -416,10 +372,6 @@ function humanizeSlug(rest: string): string {
   return titleCaseWords(tokens.join(' '))
 }
 
-/**
- * `Chapter 6: Overview of Filesystems` → number `6` and the rest. A filename slug such as
- * `01-core-concepts` is read as words. Any other title stays whole.
- */
 export function chapterLabel(title: string): { number: string | null; title: string } {
   const trimmed = title.trim()
   const chapter = /^chapter\s+(\d+)\s*[:.–-]\s*(.+)$/i.exec(trimmed)
@@ -429,7 +381,6 @@ export function chapterLabel(title: string): { number: string | null; title: str
   return { number: null, title: trimmed }
 }
 
-/** A chapter's name on one line: `Chapter 6 · Overview of Filesystems`, or its title alone. */
 export function chapterName(title: string): string {
   const label = chapterLabel(title)
   return label.number ? `Chapter ${label.number} · ${label.title}` : label.title

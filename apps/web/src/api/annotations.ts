@@ -11,7 +11,6 @@ import {
   updateAnnotation,
 } from './client.ts'
 
-/** The learner's tags and notes on book blocks (M16), filtered by book, chapter or tag. */
 export function useAnnotations(query: AnnotationQuery, enabled = true) {
   const notebookId = useNotebookId()
   return useQuery({
@@ -22,7 +21,6 @@ export function useAnnotations(query: AnnotationQuery, enabled = true) {
   })
 }
 
-/** Every tag in use in the notebook, most used first. */
 export function useTags() {
   const notebookId = useNotebookId()
   return useQuery({

@@ -29,11 +29,8 @@ export type TurnSendOptions = {
   model: string
   effort: string
   fastMode: boolean
-  /** What the Reader has open beside a side chat (M17). */
   reading?: ReadingContext | null
-  /** What Review has on screen beside a side chat (M18). */
   review?: ReviewContext | null
-  /** Answer the chat's unanswered last question again instead of asking `text` anew. */
   retry?: boolean
 }
 
@@ -47,7 +44,6 @@ export function useTurn(
   threadId: string | null,
   options?: {
     onSendStart?: () => void
-    /** Where a new thread goes once created; by default the Chat view opens it. */
     onThreadCreated?: (threadId: string) => void
   },
 ) {
@@ -56,9 +52,8 @@ export function useTurn(
   const [state, dispatch] = useReducer(turnReducer, IDLE_TURN_STATE)
   const [pendingMessages, setPendingMessages] = useState<MessageDto[]>([])
 
-  /** The stream this hook is reading. Aborting it only detaches; the server keeps the turn. */
+  // Aborting this controller detaches the SSE stream without cancelling the server turn.
   const streamAbortRef = useRef<AbortController | null>(null)
-  /** Thread of the turn being shown, for Stop and cache updates. */
   const turnThreadIdRef = useRef<string | null>(null)
   const onSendStartRef = useRef(options?.onSendStart)
   onSendStartRef.current = options?.onSendStart
@@ -181,7 +176,6 @@ export function useTurn(
     [queryClient],
   )
 
-  /** Shows a turn that is already running on the server (e.g. after switching back). */
   const attach = useCallback(
     (target: string) => {
       if (streamAbortRef.current) return

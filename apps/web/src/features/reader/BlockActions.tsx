@@ -2,16 +2,12 @@ import { FileText, MessageSquare, SlidersHorizontal, Tag } from 'lucide-react'
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { cleanQuote } from './annotate.logic.ts'
 
-/** The paragraph the actions are for, and the words selected in it, if any. */
 export type BlockTarget = { block: string; quote: string | null }
 
 type Props = {
-  /** The section's text, whose `[data-block]` paragraphs get the actions. */
   bodyRef: RefObject<HTMLElement | null>
-  /** What the toolbar is placed in (positioned). */
   pageRef: RefObject<HTMLElement | null>
   pdfPage: (block: string) => number | undefined
-  /** The printed page a block starts on, if the book has page numbers. */
   bookPage: (block: string) => number | undefined
   onAsk: (target: BlockTarget) => void
   onTag: (target: BlockTarget) => void
@@ -19,17 +15,12 @@ type Props = {
   onPdf: (page: number) => void
 }
 
-/** The paragraph a node is in, inside the section text, leaving out asides and notes. */
 function blockOf(body: HTMLElement, node: Node | null): HTMLElement | null {
   const el = node instanceof Element ? node : (node?.parentElement ?? null)
   const block = el?.closest<HTMLElement>('[data-block]') ?? null
   return block && body.contains(block) ? block : null
 }
 
-/**
- * A small toolbar on one paragraph of a section (M16): shown on the paragraph under the pointer,
- * the one tapped, or the one words are selected in, whose words it then carries along.
- */
 export function BlockActions({
   bodyRef,
   pageRef,

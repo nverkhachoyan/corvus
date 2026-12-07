@@ -10,7 +10,6 @@ import {
   saveExplorerState,
 } from './client.ts'
 
-/** A built explorer; null id waits until the tool result names it. */
 export function useExplorer(id: string | null) {
   return useQuery({
     queryKey: queryKeys.explorer(id ?? ''),
@@ -20,7 +19,6 @@ export function useExplorer(id: string | null) {
   })
 }
 
-/** Saves an explorer's state and keeps the cached explorer in step, so a remount restores it. */
 export function useSaveExplorerState() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -33,7 +31,6 @@ export function useSaveExplorerState() {
   })
 }
 
-/** Tells the running turn's render_explorer how its explorer rendered in this browser. */
 export function useReportExplorer() {
   return useMutation({
     mutationFn: ({ threadId, report }: { threadId: string; report: ExplorerReportRequest }) =>
@@ -41,7 +38,6 @@ export function useReportExplorer() {
   })
 }
 
-/** The notebook's saved explorers, for the Library, with where each is pinned. */
 export function useExplorers() {
   const notebookId = useNotebookId()
   return useQuery({
@@ -51,7 +47,6 @@ export function useExplorers() {
   })
 }
 
-/** Deletes a saved explorer; asides that mounted it keep their note. */
 export function useDeleteExplorer() {
   const queryClient = useQueryClient()
   return useMutation({

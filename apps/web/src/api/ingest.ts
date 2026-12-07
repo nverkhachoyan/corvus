@@ -12,10 +12,8 @@ import {
   uploadPdf,
 } from './client.ts'
 
-/** How often a job is fetched while it extracts. */
-export const INGEST_POLL_MS = 1_000
+const INGEST_POLL_MS = 1_000
 
-/** The server's PDF jobs, newest first; polled while one extracts. */
 export function useIngestJobs() {
   return useQuery({
     queryKey: queryKeys.ingestJobs,
@@ -26,7 +24,6 @@ export function useIngestJobs() {
   })
 }
 
-/** One job, polled every second while it extracts, so a reload finds it where it is. */
 export function useIngestJob(id: string) {
   return useQuery({
     queryKey: queryKeys.ingestJob(id),
@@ -86,7 +83,6 @@ export function useDeleteJob() {
   })
 }
 
-/** Adds the job's chapters as a book; the job is gone after. */
 export function useAddJob(id: string) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -108,7 +104,6 @@ export function useAddJob(id: string) {
   })
 }
 
-/** Starts a job that extracts one chapter of a PDF book again. */
 export function useReextractChapter(notebookId: string, bookId: string) {
   const setJob = useSetJob()
   return useMutation({

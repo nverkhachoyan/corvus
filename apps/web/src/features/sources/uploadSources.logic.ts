@@ -1,17 +1,13 @@
 import { suggestSourceId } from './addSourceForm.logic.ts'
 
-/** What the server accepts as an upload. */
-export const UPLOAD_EXTENSIONS = ['.md', '.markdown', '.mdx'] as const
-export const MAX_UPLOAD_BYTES = 512 * 1024
-/** For the file picker's `accept`. */
+const UPLOAD_EXTENSIONS = ['.md', '.markdown', '.mdx'] as const
+const MAX_UPLOAD_BYTES = 512 * 1024
 export const UPLOAD_ACCEPT = [...UPLOAD_EXTENSIONS, 'text/markdown'].join(',')
 
 export type PickedFile = {
   key: string
   file: File
-  /** The id typed by the learner, or null while it follows the file name. */
   idDraft: string | null
-  /** Why it can't be uploaded, decided when it is picked. */
   rejected: string | null
   status: 'ready' | 'uploading' | 'error'
   error: string | null
@@ -22,7 +18,6 @@ function extensionOf(name: string): string {
   return dot <= 0 ? '' : name.slice(dot).toLowerCase()
 }
 
-/** Why a picked file can't be uploaded, or null when it can. */
 export function rejectReason(name: string, bytes: number): string | null {
   if (!(UPLOAD_EXTENSIONS as readonly string[]).includes(extensionOf(name))) {
     return 'Not a Markdown file'
@@ -31,16 +26,11 @@ export function rejectReason(name: string, bytes: number): string | null {
   return null
 }
 
-/** `Ch 6 notes.md` → `ch-6-notes`: the name without its extension, as a source id. */
 export function idFromFileName(name: string): string {
   const ext = extensionOf(name)
   return suggestSourceId(ext ? name.slice(0, -ext.length) : name)
 }
 
-/**
- * The id each file is added under: its own draft, else one from its name, with `-2`, `-3`…
- * added so it clashes with no existing source and no file above it.
- */
 export function resolveIds(
   files: readonly Pick<PickedFile, 'file' | 'idDraft'>[],
   taken: readonly string[],

@@ -19,10 +19,6 @@ export type RefProps = {
   onSelectRef: (ref: string) => void
 }
 
-/**
- * One study screen: a slim header, a scrolling body, and a footer that keeps
- * the main action in the same place (within thumb reach on a phone).
- */
 export function StudyScreen({
   label,
   head,
@@ -56,11 +52,7 @@ export function StudyScreen({
   )
 }
 
-/**
- * On a phone Review hides the app's top bar, so its own header opens the companion's chat
- * (M18), with the pulsing dot while a chat answers. Hidden wider, where the top bar has the
- * panel toggle and the Chats button.
- */
+// Mobile Review hides the app top bar, so its header surfaces the companion chat button.
 function StudyChatButton() {
   const running = (useThreads().data ?? []).some((t) => t.running)
   return (
@@ -88,7 +80,6 @@ export function BackButton({ onBack }: { onBack: () => void }) {
   )
 }
 
-/** Close button, progress bar and "3/8" count for a run in progress. */
 export function StudyProgress({
   done,
   current,
@@ -96,9 +87,7 @@ export function StudyProgress({
   noun,
   onClose,
 }: {
-  /** Items finished, for the bar. */
   done: number
-  /** 1-based number of the item on screen, for the count. */
   current: number
   total: number
   noun: string
@@ -124,11 +113,7 @@ export function StudyProgress({
   )
 }
 
-/**
- * Starts each new screen, question or card at the top of the body, with focus
- * on what to read first. `screenKey` names what is on screen; the first render
- * never moves focus.
- */
+// Scrolls to top and focuses the new screen without stealing focus on initial mount.
 export function useScreenFocus(screenKey: string) {
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const targetRef = useRef<HTMLElement | null>(null)
@@ -145,7 +130,6 @@ export function useScreenFocus(screenKey: string) {
   return { bodyRef, setFocusTarget }
 }
 
-/** The cover of a quiz or deck: what it is, where you stand, and how to start. */
 export function StudyIntro({
   kicker,
   title,
@@ -156,7 +140,6 @@ export function StudyIntro({
   kicker: string
   title: string
   meta?: ReactNode
-  /** Receives the title, which takes focus when you come back to the cover. */
   titleRef?: (el: HTMLElement | null) => void
   children?: ReactNode
 }) {
@@ -252,7 +235,6 @@ function SourceChip({
   )
 }
 
-/** Everything about the artifact that isn't needed to study it, folded away. */
 export function ArtifactDetails({
   artifact,
   modelName,
@@ -334,13 +316,11 @@ export function ArtifactDetails({
   )
 }
 
-/** One row of a results list: a one-line summary that opens to the details. */
 export function ReviewRow({
   mark,
   summary,
   children,
 }: {
-  /** A right/wrong badge; rows without one line up flush left. */
   mark?: ReactNode
   summary: string
   children: ReactNode
@@ -359,7 +339,6 @@ export function ReviewRow({
   )
 }
 
-/** Citation chips, minus refs the text above already shows inline. */
 export function Citations({
   refs,
   shownIn,
@@ -380,11 +359,6 @@ export function Citations({
   )
 }
 
-/**
- * Whether a key press is meant for the study view: focus is in it or on
- * nothing, and not in a field or dialog (keys typed elsewhere, such as in the
- * side panel, stay there).
- */
 export function isStudyKey(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return true
   if (target === document.body || target === document.documentElement) return true
@@ -398,11 +372,7 @@ export function isStudyKey(target: EventTarget | null): boolean {
   return target.closest('.study') !== null
 }
 
-/**
- * Whether Enter on this target already does something itself (a button or
- * link), so a study shortcut must not act as well. Choices are radios, which
- * ignore Enter, so Enter there still checks the answer.
- */
+// Radio inputs ignore Enter, so let study shortcuts submit them while deferring to buttons/links.
 export function enterIsHandled(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   if (target.closest('[role="radio"]')) return false

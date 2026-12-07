@@ -186,7 +186,6 @@ describe('The Reader as a study workspace', () => {
     }
     expect(asked).toContain('About `sp:ch06/01-disks.md#bdddddd` (Disks · p. 249 · ¶ bdddddd):')
     expect(asked).toContain('Why sectors?')
-    // The turn says what the Reader has open (M17).
     expect(turn?.body).toMatchObject({
       reading: { bookId: 'sp', chapter: 'ch06', section: 'ch06/01-disks.md' },
     })

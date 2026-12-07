@@ -46,22 +46,15 @@ function extractCitedRefs(content: string, sourceIds: readonly string[]): string
   return refs
 }
 
-/** The running turn, while this card shows it. */
 export type LiveTurn = {
   streaming: boolean
-  /** The turn's thread; its explorers report how they rendered to it. */
   threadId: string | null
-  /** The tool call the model is writing, if any. */
   writing: ToolInput | null
 }
 
 export type TurnEnd = { status: TerminalStatus; error: string | null }
 
-/**
- * One assistant answer: the running turn's, or a stored message. A turn and the message it is
- * stored as render through this one component under the same key, so its explorers keep their
- * frames when the turn ends.
- */
+// Shared by live turns and stored messages under one key so explorer iframes don't reload on completion.
 export function AnswerCard({
   text,
   events,
@@ -79,21 +72,16 @@ export function AnswerCard({
 }: {
   text: string
   events: readonly ChatEvent[]
-  /** The stored message, once there is one; it brings the actions. */
   message: MessageDto | null
   live: LiveTurn | null
-  /** How the turn ended, when it failed or was stopped. */
   terminal: TurnEnd | null
   prevUserPrompt: string | null
   sourceIds: readonly string[]
   providers: readonly ProviderDto[]
-  /** Whether any turn is running in this chat. */
   streaming: boolean
   onSelectRef: (ref: string) => void
   onRegenerate: (prompt: string) => void
-  /** Asks the question again when the turn ended without saving an answer. */
   onRetry?: (() => void) | null
-  /** Which of several answers to its question this is, when Regenerate made more than one. */
   versions?: AnswerVersions | null
 }) {
   const openGenerate = useDialogsStore((s) => s.openGenerate)
@@ -101,14 +89,12 @@ export function AnswerCard({
   const showThinking = useShowThinking()
   const thinking = showThinking ? thinkingSegments(events) : []
   const lastThinking = thinking[thinking.length - 1]
-  // The segment still streaming: the last one, not yet closed, while the turn runs.
   const liveThinking =
     turnStreaming && lastThinking && lastThinking.durationMs === null ? lastThinking.key : null
   const writing = turnStreaming && live?.writing ? writingLabel(live.writing) : null
   const indicator =
     writing ?? (turnStreaming && text.length === 0 && liveThinking === null ? 'Thinking…' : null)
   const failedStep = terminal !== null ? unfinishedToolCallId(events) : null
-  // Text arriving with nothing else to show: a caret at its end says more is coming.
   const caret = turnStreaming && indicator === null && text.length > 0
   const cardClass = live
     ? `message-card message-card--live${caret ? ' message-card--streaming' : ''}`

@@ -1,6 +1,5 @@
 import type { ChatContext } from '../../state/draft.ts'
 
-/** Adds context items to the composer's, skipping any already attached. */
 export function mergeContext(
   current: readonly ChatContext[],
   added: readonly ChatContext[],
@@ -12,10 +11,6 @@ export function mergeContext(
   return out
 }
 
-/**
- * The message a question with attached context becomes: each passage, file, tag, or tool header,
- * then the question.
- */
 export function contextPrompt(context: readonly ChatContext[], text: string): string {
   if (context.length === 0) return text
   const parts = context.map((c) => {
@@ -31,10 +26,6 @@ const PASSAGE_RE = /^About `([^`\n]+)` \(([^\n]*)\):(?:\n> ([^\n]*))?$/
 const TAG_RE = /^Tagged `(#[^`\n]+)`:$/
 const TOOL_RE = /^Using tool `([^`\n]+)` \(([^\n]*)\):$/
 
-/**
- * A sent message read back into its attached context chips and question, the inverse of
- * `contextPrompt`, so the bubble can show them as chips. A message without context is all question.
- */
 export function splitContextPrompt(content: string): { context: ChatContext[]; text: string } {
   const parts = content.split('\n\n')
   const context: ChatContext[] = []

@@ -11,7 +11,6 @@ export function useNotebooks() {
   })
 }
 
-/** One notebook from the list, for its name in the chrome. */
 export function useNotebook(id: string): NotebookDto | undefined {
   return useNotebooks().data?.find((n) => n.id === id)
 }

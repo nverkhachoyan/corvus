@@ -65,29 +65,20 @@ import { ModelFields, ProviderMark } from './ModelFields.tsx'
 
 type ComposerProps = {
   streaming: boolean
-  /**
-   * Take focus when it appears. Off beside the Reader and Review (M18), where the page's own
-   * keys (a quiz's 1–6 and Enter) must keep working until you click into the chat.
-   */
+  // Off beside Reader/Review so view keyboard shortcuts keep working until the user clicks in.
   focusOnMount?: boolean
-  /** Short enough to sit on one line of a phone's composer. */
   placeholder?: string
   sources?: readonly SourceDto[]
   providers: readonly ProviderDto[]
   statusLoaded: boolean
   statusError: string | null
-  /** What answers in this chat; null until providers load. */
   choice: ModelChoice | null
-  /** Changes this chat only (M19). */
   onChoose: (next: ModelChoice) => void
-  /** The notebook's own default, when it has one, for a line in the popover. */
   notebookDefault: ModelChoice | null
   onMakeNotebookDefault: (choice: ModelChoice) => void
   onSend: (text: string) => void
   onStop: () => void
-  /** Text to place in the composer for editing; a new `id` replaces what is there. */
   draft?: { id: number; text: string } | null
-  /** Passages, files, tags, and tools attached to the next question, as chips above the text. */
   context?: readonly ChatContext[]
   onAddContext?: (item: ChatContext) => void
   onRemoveContext?: (index: number) => void
@@ -97,10 +88,6 @@ type ComposerProps = {
   onAddSource?: () => void
 }
 
-/**
- * What will answer, as one quiet chip: provider, model, effort and fast mode
- * all live in its popover, so the composer stays one clean line on a phone.
- */
 function ModelPicker({
   providers,
   choice,
@@ -168,7 +155,6 @@ function ModelPicker({
   )
 }
 
-/** "✳ Opus 5.5": a choice's provider mark (or name) and its model's short name. */
 function ChoiceName({
   choice,
   providers,
@@ -277,8 +263,7 @@ export function Composer({
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const menuId = useId()
 
-  // Ready for the next question when it appears (unless told not to) and once a turn ends;
-  // skipped on touch screens to keep the keyboard down.
+  // Focus on mount/turn-end only on fine-pointer devices so touch keyboards stay closed.
   const wasStreamingRef = useRef(false)
   useEffect(() => {
     const turnEnded = wasStreamingRef.current && !streaming
@@ -323,14 +308,12 @@ export function Composer({
     ? `${detectedTrigger.kind}:${detectedTrigger.start}:${detectedTrigger.query}`
     : null
 
-  // Reset Escape dismissal once the trigger changes or disappears.
   useEffect(() => {
     if (dismissedKey !== null && dismissedKey !== triggerKey) {
       setDismissedKey(null)
     }
   }, [dismissedKey, triggerKey])
 
-  // Decide which menu is currently open (typed trigger wins over manual toolbar toggle).
   const activeTrigger =
     detectedTrigger && triggerKey !== dismissedKey
       ? detectedTrigger.kind === 'tag' && tags.length === 0
@@ -346,13 +329,11 @@ export function Composer({
   const menuOpen = menuKind !== null
   const menuQuery = activeTrigger ? activeTrigger.query : ''
 
-  // Fetch notebook files lazily when the `+` menu or `@` mention menu opens (cached 30s).
   const notebookFilesQuery = useNotebookFiles(
     (plusMenuOpen || menuKind === 'mention') && sources.length > 0,
   )
   const notebookFiles = notebookFilesQuery.data ?? []
 
-  // Reset mention category tab when the menu closes or switches away from mentions.
   useEffect(() => {
     if (menuKind !== 'mention') setMentionCategory('all')
   }, [menuKind])
@@ -407,7 +388,6 @@ export function Composer({
 
   const clampedIndex = menuItems.length === 0 ? 0 : Math.min(activeIndex, menuItems.length - 1)
 
-  // Dismiss menu on outside pointer click.
   useEffect(() => {
     if (!menuOpen) return
     function handlePointerDown(event: PointerEvent): void {
@@ -627,7 +607,6 @@ export function Composer({
         )}
 
         <PromptInput
-          // A quiet lift rather than a coloured ring: the composer holds focus most of the time.
           className="composer-box focus-within:border-[var(--line-strong)] focus-within:shadow-[0_2px_12px_rgb(0_0_0/0.07)]"
           onSubmit={handleSubmit}
         >

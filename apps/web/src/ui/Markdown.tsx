@@ -29,43 +29,31 @@ type MarkdownProps = {
   sourceIds: readonly string[]
   activeRef: string | null
   onSelectRef: (ref: string) => void
-  /** Extra class on the wrapper, e.g. `markdown--inline` for one-line content. */
   className?: string
-  /**
-   * Maps a link's href to a ref to open in place, e.g. a relative link in a source file.
-   * Null keeps it an ordinary link that opens in a new tab.
-   */
   resolveLinkRef?: (href: string) => string | null
-  /** Render a book section: markers hidden, page numbers, figures, anchors. */
   book?: BookOptions
 }
 
 export type BookOptions = {
-  /** A block left out, by id: the section's heading, shown as the page title. */
   skipBlock: string | null
-  /** A figure's `src` as the URL to load it from. */
   resolveImage: (src: string) => string | null
-  /** An `#anchor` link that isn't on this page; true when it was handled. */
   onAnchorLink: (anchor: string) => boolean
-  /** Blocks with asides, and what to show under each. */
   asideBlocks: ReadonlySet<string>
   renderAsides: (block: string) => ReactNode
 }
 
-/** The ref a link's href names, when it is one: `[p. 259](sysprog:book.md#L10-40)`. */
 function hrefRef(href: string, sourceIds: readonly string[]): string | null {
   const segments = splitRefs(href.trim(), sourceIds)
   const only = segments.length === 1 ? segments[0] : undefined
   return only !== undefined && isParsedRef(only) ? only.ref : null
 }
 
-/** A heading's anchor, so in-page links (`#where-did-my-terabyte-go`) can find it. */
 function anchorFor(children: ReactNode): string | undefined {
   const plain = extractPlainText(children)
   return plain ? headingSlug(plain) : undefined
 }
 
-/** Scrolls to a heading in the same Markdown view; the app's own routes live in the hash. */
+// App routes use the URL hash, so in-page anchors scroll via data-anchor instead of hash navigation.
 function scrollToAnchor(from: HTMLElement, slug: string): boolean {
   const target = from
     .closest('.markdown')

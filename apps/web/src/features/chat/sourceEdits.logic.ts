@@ -2,26 +2,20 @@ import type { ChatEvent } from '@corvus/shared/chat'
 import type { SourceEditDto } from '@corvus/shared/sources'
 import { toolName } from './toolCalls.logic.ts'
 
-export type EditAction = 'edited' | 'created' | 'rewrote'
+type EditAction = 'edited' | 'created' | 'rewrote'
 
-/** One edit as the tool's result reports it: `edit <id>: <action> <ref> (+a −r)`. */
 export type ReportedEdit = {
   id: string
   action: EditAction
-  /** `source:path`, without the changed lines' range. */
   file: string
-  /** The changed lines, as the tool printed them (`source:path#L4-6`). */
   ref: string
   added: number
   removed: number
 }
 
-/** The edits to one file in an answer, oldest first. */
 export type FileEdits = {
   file: string
-  /** The ref to open: a single edit's changed lines, else the whole file. */
   ref: string
-  /** Whether the first edit created the file. */
   created: boolean
   added: number
   removed: number
@@ -35,7 +29,6 @@ function isAction(value: string | undefined): value is EditAction {
   return value === 'edited' || value === 'created' || value === 'rewrote'
 }
 
-/** The file part of a ref: everything before a trailing `#L…` range. */
 function fileOf(ref: string): string {
   return ref.replace(/#L\d+(?:-\d+)?$/, '')
 }
@@ -62,7 +55,6 @@ export function reportedEdits(events: readonly ChatEvent[]): ReportedEdit[] {
   return edits
 }
 
-/** An answer's edits grouped by file, in the order each file was first edited. */
 export function editsByFile(edits: readonly ReportedEdit[]): FileEdits[] {
   const byFile = new Map<string, FileEdits>()
   for (const edit of edits) {
@@ -86,7 +78,6 @@ export function editsByFile(edits: readonly ReportedEdit[]): FileEdits[] {
   return [...byFile.values()]
 }
 
-/** The ids still to undo, newest first; known-undone edits are skipped. */
 export function idsToUndo(group: FileEdits, known: readonly SourceEditDto[] | undefined): string[] {
   const undone = new Set(known?.filter((e) => e.undoneAt !== null).map((e) => e.id))
   return group.edits
@@ -95,7 +86,6 @@ export function idsToUndo(group: FileEdits, known: readonly SourceEditDto[] | un
     .reverse()
 }
 
-/** "Edited", "Created" or "Rewrote", for the row's label. */
 export function groupVerb(group: FileEdits): string {
   if (group.created) return 'Created'
   if (group.edits.every((e) => e.action === 'rewrote')) return 'Rewrote'

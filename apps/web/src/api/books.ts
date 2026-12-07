@@ -21,7 +21,6 @@ import {
   undoBookFix,
 } from './client.ts'
 
-/** A book's chapters and sections. It changes only when Corvus writes it. */
 export function useBook(id: string | null) {
   const notebookId = useNotebookId()
   return useQuery({
@@ -32,7 +31,6 @@ export function useBook(id: string | null) {
   })
 }
 
-/** A chapter's asides, each placed and checked against the book as it is now. */
 export function useAsides(bookId: string, chapter: string) {
   const notebookId = useNotebookId()
   return useQuery({
@@ -43,7 +41,6 @@ export function useAsides(bookId: string, chapter: string) {
   })
 }
 
-/** Where the learner is in each chapter of a book, kept on the server (M16). */
 export function useBookProgress(bookId: string) {
   const notebookId = useNotebookId()
   return useQuery({
@@ -54,10 +51,6 @@ export function useBookProgress(bookId: string) {
   })
 }
 
-/**
- * Saves a visit or a scroll. The cached progress changes at once, so the Reader never waits for
- * the server; the server's answer replaces it.
- */
 export function useSaveProgress(bookId: string) {
   const notebookId = useNotebookId()
   const queryClient = useQueryClient()
@@ -95,7 +88,6 @@ export function useSaveProgress(bookId: string) {
   })
 }
 
-/** Pins an aside; the book's asides and the Library's explorers refresh. */
 export function useCreateAside() {
   const notebookId = useNotebookId()
   const queryClient = useQueryClient()
@@ -109,7 +101,6 @@ export function useCreateAside() {
   })
 }
 
-/** Removes an aside (an explorer it mounted stays in the Library). */
 export function useDeleteAside() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -121,7 +112,6 @@ export function useDeleteAside() {
   })
 }
 
-/** A chapter's flags from its PDF extraction: open ones first. */
 export function useBookFlags(bookId: string, chapter: string) {
   const notebookId = useNotebookId()
   return useQuery({
@@ -132,7 +122,6 @@ export function useBookFlags(bookId: string, chapter: string) {
   })
 }
 
-/** Accepts a flag as it is, or reopens it. */
 export function useSetFlagStatus(bookId: string, chapter: string) {
   const notebookId = useNotebookId()
   const queryClient = useQueryClient()
@@ -147,8 +136,6 @@ export function useSetFlagStatus(bookId: string, chapter: string) {
   })
 }
 
-/** Saves a person's new text for a block; the chapter is written again around it. */
-/** Asks the agent to redo a block; nothing is saved, so nothing to refetch. */
 export function useAskBlock(bookId: string) {
   const notebookId = useNotebookId()
   return useMutation({
@@ -157,7 +144,6 @@ export function useAskBlock(bookId: string) {
   })
 }
 
-/** Everything a rewritten chapter changes: its flags, fixes, asides, marks and files. */
 function useChapterRewritten(bookId: string, chapter: string): () => void {
   const notebookId = useNotebookId()
   const queryClient = useQueryClient()
@@ -189,7 +175,6 @@ export function useFixBlock(bookId: string, chapter: string) {
   })
 }
 
-/** A chapter's saved fixes, oldest first. */
 export function useBookFixes(bookId: string, chapter: string) {
   const notebookId = useNotebookId()
   return useQuery({
@@ -200,7 +185,6 @@ export function useBookFixes(bookId: string, chapter: string) {
   })
 }
 
-/** Undoes a fix: the extracted text comes back and its flags open again. */
 export function useUndoFix(bookId: string, chapter: string) {
   const notebookId = useNotebookId()
   const rewritten = useChapterRewritten(bookId, chapter)

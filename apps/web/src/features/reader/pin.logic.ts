@@ -2,22 +2,18 @@ import { shortRefLabel } from '@corvus/client/refs'
 import { splitLead } from '../../lib/study.ts'
 import { bookTarget } from './book.logic.ts'
 
-/** Something to pin onto a book from chat: an answer's text or a built explorer. */
 export type PinTarget = {
   title: string
   body: string
-  /** The refs it cites; the ones into a book's sections are where it can go. */
   refs: readonly string[]
   explorerId: string | null
   threadId: string | null
 }
 
-/** A cited passage an aside can hang from. */
 export type PinPlace = { bookId: string; ref: string; label: string }
 
 const TITLE_MAX = 80
 
-/** The cited refs that land in a book's chapter, once each, in the order they were cited. */
 export function pinPlaces(refs: readonly string[], bookIds: ReadonlySet<string>): PinPlace[] {
   const places: PinPlace[] = []
   for (const ref of refs) {
@@ -30,7 +26,6 @@ export function pinPlaces(refs: readonly string[], bookIds: ReadonlySet<string>)
   return places
 }
 
-/** A one-line title for an answer pinned as an aside: its opening sentence, kept short. */
 export function answerTitle(markdown: string): string {
   const lead = splitLead(markdown).lead
   const sentence = /^(.+?[.!?])(?:\s|$)/.exec(lead)?.[1] ?? lead

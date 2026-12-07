@@ -2,17 +2,16 @@ import { create } from 'zustand'
 import { isPanelDrawerViewport, isRailDrawerViewport } from '../app/breakpoints.ts'
 import { readStored, writeStored } from '../lib/storage.ts'
 
-export const PANEL_STORAGE_KEY = 'corvus.panel'
-export const RAIL_STORAGE_KEY = 'corvus.rail'
-export const RAIL_WIDTH_STORAGE_KEY = 'corvus.railWidth'
-export const PANEL_WIDTH_STORAGE_KEY = 'corvus.panelWidth'
-export const FILE_WIDTH_STORAGE_KEY = 'corvus.fileWidth'
+const PANEL_STORAGE_KEY = 'corvus.panel'
+const RAIL_STORAGE_KEY = 'corvus.rail'
+const RAIL_WIDTH_STORAGE_KEY = 'corvus.railWidth'
+const PANEL_WIDTH_STORAGE_KEY = 'corvus.panelWidth'
+const FILE_WIDTH_STORAGE_KEY = 'corvus.fileWidth'
 
 export const RAIL_DEFAULT_WIDTH = 248
 export const RAIL_MIN_WIDTH = 200
 export const RAIL_MAX_WIDTH = 380
 
-/** The rail's width while it shows a file, which needs more room than the tree. */
 export const FILE_DEFAULT_WIDTH = 520
 export const FILE_MIN_WIDTH = 320
 export const FILE_MAX_WIDTH = 900
@@ -152,7 +151,6 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
     }
   },
 
-  // Files open in the rail, beside the sources they come from.
   openRef: (ref) => {
     const railDrawerMode = isRailDrawerViewport()
     set((state) => ({

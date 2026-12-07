@@ -54,7 +54,6 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
   const chatTitle = activeThreadId ? (activeThreadDetailTitle ?? activeThreadListTitle ?? '') : null
 
   const panelAvailable = hasSidePanel(route)
-  // Beside the Reader and Review the panel is the companion (M18); beside Chat, the Library.
   const companion = route.view === 'book' || route.view === 'review'
   const panelVisible = panelAvailable && panelOpen
 

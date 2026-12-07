@@ -21,7 +21,7 @@ export function parseRefLineRange(ref: string): { start: number; end: number } |
   return { start, end }
 }
 
-/** Reads a file through the shared cache, keyed by base ref so hover, panel and browser share it. */
+// Keyed by base ref (without line range) so hover, panel, and browser share cache entries.
 export function useFile(ref: string | null) {
   const baseRef = ref !== null ? stripRefRange(ref) : null
   const range = useMemo(() => (ref !== null ? parseRefLineRange(ref) : null), [ref])
@@ -50,10 +50,6 @@ type FileState = { data: FileDto | undefined; error: Error | null; isPending: bo
 const combineFiles = (results: readonly FileState[]): FileState[] =>
   results.map((r) => ({ data: r.data, error: r.error, isPending: r.isPending }))
 
-/**
- * Reads several whole files through the same cache as `useFile`, in the order given. The result
- * keeps its identity until one of them changes.
- */
 export function useFiles(refs: readonly string[]): FileState[] {
   return useQueries({
     queries: refs.map((ref) => ({
@@ -65,10 +61,6 @@ export function useFiles(refs: readonly string[]): FileState[] {
   })
 }
 
-/**
- * Lists a folder. `version` is any string that changes when the folder may have (the source
- * tree passes its uncommitted paths and file count); a change refetches the listing.
- */
 export function useDirectory(ref: string | null, version?: string) {
   const queryClient = useQueryClient()
   const lastVersion = useRef(version)
@@ -86,7 +78,6 @@ export function useDirectory(ref: string | null, version?: string) {
   })
 }
 
-/** Lists all taggable files and book sections across a notebook's sources (for `@` mentions). */
 export function useNotebookFiles(enabled: boolean) {
   const notebookId = useNotebookId()
   return useQuery({

@@ -9,7 +9,6 @@ type PodcastPlayerState = {
   currentTime: number
   duration: number
   playbackRate: number
-  /** Incremented when UI asks the singleton audio element to seek. */
   seekRequest: { time: number; seq: number } | null
   load: (episode: {
     podcastId: string
@@ -70,7 +69,3 @@ export const usePodcastPlayerStore = create<PodcastPlayerState>()((set) => ({
   setPlaybackRate: (playbackRate) => set({ playbackRate }),
   stop: () => set(INITIAL),
 }))
-
-export function resetPodcastPlayerStore(): void {
-  usePodcastPlayerStore.setState(INITIAL)
-}

@@ -37,7 +37,6 @@ function isTab(value: unknown): value is CompanionTab {
   return value === 'chat' || value === 'notes' || value === 'studyLog' || value === 'library'
 }
 
-/** The tabs that head the side panel; `libraryBadge` follows the Library tab's label. */
 export function CompanionTabs({
   view,
   libraryBadge,
@@ -80,11 +79,6 @@ export type CompanionPlace =
   | { view: 'review' }
   | { view: 'chat' }
 
-/**
- * The companion beside the Reader and Review (M16, M18): a chat that follows you (the thread you
- * were in in the Chat view, unless you picked one here), your notes on the book in the Reader,
- * and the Library. Answers' book refs open in the Reader beside it.
- */
 export function CompanionPanel({ place, library }: { place: CompanionPlace; library: ReactNode }) {
   const tab = shownTab(
     useCompanionStore((s) => s.tab),

@@ -23,7 +23,6 @@ describe('Shell layout, shortcuts and Esc', () => {
     const rail = document.getElementById('app-left-rail')
     expect(rail).not.toBeNull()
     expect(rail?.dataset.rail).toBe('open')
-    // The rail holds only what Corvus reads (M18): no Chats section.
     const nav = screen.getByRole('complementary', { name: 'Navigation' })
     await expect.element(nav.getByRole('heading', { name: 'Sources' })).toBeVisible()
     await expect.element(nav.getByRole('button', { name: 'Add source' })).toBeVisible()

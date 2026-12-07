@@ -38,10 +38,6 @@ import { useStudyRows } from './useStudyRows.ts'
 
 const EMPTY_MARKS: readonly AnnotationDto[] = []
 
-/**
- * A chapter's first page: its title, the book's opening paragraphs, where you left off, and its
- * sections in reading order with their printed pages.
- */
 export function BookContents({
   book,
   chapter,
@@ -64,7 +60,6 @@ export function BookContents({
   const label = chapterLabel(chapter.title)
   const flags = useBookFlags(book.id, chapter.id).data
 
-  // The opening's paragraphs have the same actions as a section's.
   const front = useFile(`${book.id}:${chapter.front}`).data?.text
   const frontFiles = useMemo(() => [chapter.front], [chapter.front])
   const marks = useAnnotations({ source: book.id, chapter: chapter.id }).data ?? EMPTY_MARKS
@@ -156,10 +151,6 @@ export function BookContents({
   )
 }
 
-/**
- * The book's opening paragraphs of a chapter, each block with its asides and the learner's
- * marks under it, then the asides on the chapter as a whole.
- */
 export function ChapterIntro({
   book,
   chapter,
@@ -183,8 +174,7 @@ export function ChapterIntro({
     () => new Set(copy === null ? [] : markedBlocks(copy).map((b) => b.id)),
     [copy],
   )
-  // Asides on a paragraph of the opening show under it; the rest (on the chapter's title or a
-  // block left out) show after the opening.
+  // Asides whose block isn't shown (e.g. skipped heading) fall back below the intro.
   const allAsides = useAsides(book.id, chapter.id).data
   const { inline, loose } = useMemo(() => {
     const own = (allAsides ?? []).filter((a) => a.file === chapter.front)
@@ -228,11 +218,6 @@ export function ChapterIntro({
   )
 }
 
-/**
- * A chapter's sections in reading order, with their printed pages, what's left to check in each,
- * and which have been opened. `onSection` keeps a click on the page (the whole-chapter page
- * scrolls to the section).
- */
 export function ChapterToc({
   book,
   chapter,
@@ -244,7 +229,6 @@ export function ChapterToc({
   book: BookDto
   chapter: BookChapterDto
   flags: readonly BookFlagDto[] | undefined
-  /** The section marked as where the reader is. */
   current: string | null
   sectionHref: (file: string) => string
   onSection?: (index: number) => void
@@ -293,10 +277,6 @@ export function ChapterToc({
   )
 }
 
-/**
- * The foot of a chapter: PDF pages the extraction couldn't read, whose words these are, how
- * much is left to check, and for a PDF book the way to extract the chapter again.
- */
 export function ChapterNote({
   book,
   chapter,
@@ -347,10 +327,6 @@ export function ChapterNote({
   )
 }
 
-/**
- * A PDF book's chapter can be extracted again: a job from the book's own PDF, whose
- * page opens to check the range before the chapter is replaced.
- */
 function ReextractChapter({ bookId, chapter }: { bookId: string; chapter: string }) {
   const notebookId = useNotebookId()
   const reextract = useReextractChapter(notebookId, bookId)

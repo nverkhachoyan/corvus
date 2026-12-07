@@ -11,25 +11,19 @@ import { formatBytes } from '../sources/uploadSources.logic.ts'
 import { ageLabel, statusLabel } from './pdfJob.logic.ts'
 
 type UploadPdfFormProps = {
-  /** Closes the dialog or panel this sits in, when the job page opens. */
   onDone: () => void
   onCancel: () => void
   className?: string
   head?: ReactNode
 }
 
-/** Why a picked file can't be uploaded as a PDF, or null. */
-export function pdfRejectReason(name: string, size: number): string | null {
+function pdfRejectReason(name: string, size: number): string | null {
   if (!/\.pdf$/i.test(name)) return 'Only PDF files become books.'
   if (size > MAX_PDF_BYTES) return `Larger than ${MAX_PDF_BYTES / 1024 / 1024} MB.`
   if (size === 0) return 'The file is empty.'
   return null
 }
 
-/**
- * Book from a PDF: upload a PDF, then review its chapters on the job's own page.
- * Below, the PDFs still waiting to be added, to open again or delete.
- */
 export function UploadPdfForm({ onDone, onCancel, className, head }: UploadPdfFormProps) {
   const [file, setFile] = useState<File | null>(null)
   const [sent, setSent] = useState<number | null>(null)

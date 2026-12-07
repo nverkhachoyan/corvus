@@ -13,8 +13,7 @@ function decodeEntities(text: string): string {
 
 const TAG_RE = /<span\s+class="([^"]+)">|<\/span>/g
 
-/** Parses highlight.js HTML (`<span class="...">` + escaped text) into a safe tree. */
-export function parseHighlightedHtml(html: string): HtmlNode[] {
+function parseHighlightedHtml(html: string): HtmlNode[] {
   const root: HtmlNode[] = []
   const stack: HtmlNode[][] = [root]
   let lastIndex = 0
