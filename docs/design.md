@@ -42,8 +42,8 @@ There is no background job queue or separate worker process.
 | `store/`          | SQLite connection (`node:sqlite`) and numbered SQL migrations                          |
 | `config.ts`       | Data directory and port from environment variables                                     |
 | `settings.ts`     | Global settings (default model, `showThinking`)                                        |
-| `notebooks.ts`    | Notebook CRUD and cascade deletion                                                     |
-| `notebook-*.ts`   | Notebook home: cover images, cached overview, pick-up rows and prompts                 |
+| `notebooks/`      | Notebook CRUD, cover images, cached overview, pick-up rows and prompts                 |
+| `podcasts/`       | Two-host audio overviews: store, prompts, script generation, Gemini TTS, ffmpeg runner |
 | `registry.ts`     | Source registration, loading, and removal                                              |
 | `index/`          | Chunking, FTS5 indexing, incremental re-index, and search                              |
 | `watch/`          | Chokidar file watchers for incremental re-indexing                                     |
@@ -568,13 +568,13 @@ top-level by item ID. The CLI resolves the notebook from `--notebook`,
 The empty chat opens on a notebook home (see [chat](ui/chat.md#notebook-home)),
 backed by three pieces of server state:
 
-- **Cover (`notebook-cover.ts`):** one optional PNG, JPEG or WebP (≤ 5 MB,
+- **Cover (`notebooks/cover.ts`):** one optional PNG, JPEG or WebP (≤ 5 MB,
   sniffed from its bytes) per notebook at `<data dir>/notebooks/<id>/cover.<ext>`,
   never in a source. `POST|GET|DELETE /api/notebooks/:id/cover`; the image is the
   raw request body. `NotebookDto.coverUrl` carries a `?v=<version>` that changes
   with each upload, so the image is served `immutable`. Deleting a notebook
   removes its folder.
-- **Overview (`notebook-overview.ts`):** 3–4 plain sentences with key terms in
+- **Overview (`notebooks/overview.ts`):** 3–4 plain sentences with key terms in
   `**bold**`, written by one tool-free `complete()` call from a server-built
   digest (a book's title, author and outline; a repo or folder's README start,
   top level and recent commit subjects; an upload's opening), a few KB per
@@ -587,7 +587,7 @@ backed by three pieces of server state:
   write per notebook when the overview is missing or stale (a failed write waits
   5 minutes before retrying the same basis); `POST …/overview/refresh` rewrites
   it on demand.
-- **Pick-up rows (`notebook-home.ts`):** `GET /api/notebooks/:id/home` returns
+- **Pick-up rows (`notebooks/home.ts`):** `GET /api/notebooks/:id/home` returns
   at most four rows, empty kinds left out: **continue** (latest
   `reading_progress`: `Continue: Ch. 6 §9 The statx() System Call`, with
   sections opened), **tagged** (passages tagged `confused`, `question` or
