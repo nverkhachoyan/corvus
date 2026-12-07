@@ -1,12 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type {
-  ChatProvider,
-  CompleteInput,
-  CompleteResult,
-  Detection,
-} from '@corvus/provider-core/types'
-import type { ChatEvent } from '@corvus/shared/chat'
+import type { ChatProvider, CompleteResult } from '@corvus/provider-core/types'
+import { createFakeProvider, type FakeProvider } from '@corvus/provider-testing/fake'
 import type { ProviderDto } from '@corvus/shared/providers'
 import { commitAll, git, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
@@ -22,29 +17,18 @@ import { addSource, deleteSource } from './registry.ts'
 import { writeBook } from './sources/index.ts'
 import { openMemoryDb } from './store/index.ts'
 
-class FakeWriter implements ChatProvider {
-  readonly label = 'Fake'
-  calls: CompleteInput[] = []
-  reply = 'You are studying **files** and **inodes**.'
-  fail = false
-  readonly id: string
-  constructor(id = 'fake') {
-    this.id = id
-  }
-  async listModels() {
-    return [{ id: 'default', label: 'Default' }]
-  }
-  async detect(): Promise<Detection> {
-    return { available: true, detail: 'ready' }
-  }
-  async *turn(): AsyncIterable<ChatEvent> {
-    yield { type: 'done', status: 'completed' }
-  }
-  async complete(input: CompleteInput): Promise<CompleteResult> {
-    this.calls.push(input)
-    if (this.fail) throw new Error('model down')
-    return { text: this.reply, model: 'fake-model', costUsd: null }
-  }
+function createFakeWriter(id = 'fake'): FakeProvider & { reply: string; fail: boolean } {
+  const writer: FakeProvider & { reply: string; fail: boolean } = Object.assign(
+    createFakeProvider({
+      id,
+      async complete(): Promise<CompleteResult> {
+        if (writer.fail) throw new Error('model down')
+        return { text: writer.reply, model: 'fake-model', costUsd: null }
+      },
+    }),
+    { reply: 'You are studying **files** and **inodes**.', fail: false },
+  )
+  return writer
 }
 
 function detected(...providers: ChatProvider[]): () => Promise<ProviderDto[]> {
@@ -119,11 +103,11 @@ describe('notebook overview', () => {
 
   it('writes once in the background, reuses the cache, and rewrites when stale', async () => {
     const db = openMemoryDb()
-    const writer = new FakeWriter()
+    const writer = createFakeWriter()
     const service = createOverviewService({ db, providers: [writer], detected: detected(writer) })
 
     expect(await service.get('default')).toMatchObject({ text: null, writing: false })
-    expect(writer.calls).toHaveLength(0)
+    expect(writer.completeCalls).toHaveLength(0)
 
     await addSource(db, {
       notebookId: 'default',
@@ -133,15 +117,14 @@ describe('notebook overview', () => {
     })
     const first = await service.get('default')
     expect(first).toMatchObject({ text: null, writing: true, available: true })
-    // A second open while writing doesn't start another.
     await service.get('default')
     await service.settled('default')
-    expect(writer.calls).toHaveLength(1)
-    expect(writer.calls[0]?.text).toContain('sysprog')
+    expect(writer.completeCalls).toHaveLength(1)
+    expect(writer.completeCalls[0]?.text).toContain('sysprog')
 
     const cached = await service.get('default')
     expect(cached).toMatchObject({ text: writer.reply, writing: false, stale: false })
-    expect(writer.calls).toHaveLength(1)
+    expect(writer.completeCalls).toHaveLength(1)
     expect(getStoredOverview(db, 'default')).toMatchObject({
       provider: 'fake',
       model: 'fake-model',
@@ -158,12 +141,12 @@ describe('notebook overview', () => {
 
     await service.refresh('default')
     await service.settled('default')
-    expect(writer.calls).toHaveLength(3)
+    expect(writer.completeCalls).toHaveLength(3)
   })
 
   it('waits before retrying a failed write unless asked to refresh', async () => {
     const db = openMemoryDb()
-    const writer = new FakeWriter()
+    const writer = createFakeWriter()
     writer.fail = true
     const service = createOverviewService({ db, providers: [writer], detected: detected(writer) })
     await addSource(db, {
@@ -175,7 +158,7 @@ describe('notebook overview', () => {
     await service.get('default')
     await service.settled('default')
     expect(await service.get('default')).toMatchObject({ text: null, writing: false })
-    expect(writer.calls).toHaveLength(1)
+    expect(writer.completeCalls).toHaveLength(1)
     writer.fail = false
     await service.refresh('default')
     await service.settled('default')
@@ -202,8 +185,8 @@ describe('notebook overview', () => {
 
   it('prefers the notebook default provider when it can complete', async () => {
     const db = openMemoryDb()
-    const a = new FakeWriter('a')
-    const b = new FakeWriter('b')
+    const a = createFakeWriter('a')
+    const b = createFakeWriter('b')
     db.prepare('UPDATE notebooks SET default_model_json = ? WHERE id = ?').run(
       JSON.stringify({ provider: 'b', model: 'default', effort: 'default', fastMode: false }),
       'default',
@@ -218,8 +201,8 @@ describe('notebook overview', () => {
     })
     await service.get('default')
     await service.settled('default')
-    expect(a.calls).toHaveLength(0)
-    expect(b.calls).toHaveLength(1)
+    expect(a.completeCalls).toHaveLength(0)
+    expect(b.completeCalls).toHaveLength(1)
     await deleteSource(db, record.id, { uploadsDir: '', booksDir: '' })
     expect((await service.get('default')).text).toBeNull()
   })

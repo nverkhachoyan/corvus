@@ -2,8 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ChatProvider, Detection, TurnInput } from '@corvus/provider-core/types'
-import type { ChatEvent } from '@corvus/shared/chat'
+import { createFakeProvider, type FakeProvider } from '@corvus/provider-testing/fake'
 import { git, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { createThread, listThreads } from './chat/threads.ts'
@@ -44,7 +43,6 @@ describe('cli', () => {
   it('adds (auto-detecting folder and git), lists, and removes sources', async () => {
     const db = openMemoryDb()
 
-    // 1. Folder auto-detection
     const folderDir = await tempDir('corvus-cli-folder-')
     await writeFile(join(folderDir, 'notes.md'), '# Notes\n\nSome notes.\n')
     const addFolderIo = createIo()
@@ -54,7 +52,6 @@ describe('cli', () => {
     expect(addFolderIo.out[0]).toBe(`Added folder source fsrc (${folderDir})`)
     expect(addFolderIo.out[1]).toMatch(/^fsrc: \+1 ~0 -0 =0 \(\d+ chunks\) in \d+ms$/)
 
-    // 2. Git auto-detection
     const gitDir = await tempDir('corvus-cli-git-')
     await git(gitDir, 'init')
     await writeFile(join(gitDir, 'main.c'), 'int main() { return 0; }\n')
@@ -65,7 +62,6 @@ describe('cli', () => {
     expect(addGitCode).toBe(0)
     expect(getSource(db, 'gsrc')?.kind).toBe('git')
 
-    // 3. List sources
     const listIo = createIo()
     const listCode = await runCli(['source', 'list'], db, listIo.io)
     expect(listCode).toBe(0)
@@ -73,7 +69,6 @@ describe('cli', () => {
     expect(listOutput).toMatch(new RegExp(`fsrc  folder  ${folderDir}  last indexed: \\d{4}-`))
     expect(listOutput).toMatch(new RegExp(`gsrc  git  ${gitDir}  last indexed: \\d{4}-`))
 
-    // 4. Remove source
     const removeIo = createIo()
     const removeCode = await runCli(['source', 'remove', 'fsrc'], db, removeIo.io)
     expect(removeCode).toBe(0)
@@ -85,7 +80,6 @@ describe('cli', () => {
     const folderDir = await tempDir('corvus-cli-roles-')
     await writeFile(join(folderDir, 'a.md'), '# A\n')
 
-    // Bad role
     const badRoleIo = createIo()
     const badRoleCode = await runCli(
       ['source', 'add', 'bad-role', folderDir, '--role', 'chapters/**=invalidRole'],
@@ -95,7 +89,6 @@ describe('cli', () => {
     expect(badRoleCode).toBe(2)
     expect(badRoleIo.err.join('\n')).toContain('Invalid role')
 
-    // Bad role syntax (missing '=')
     const badSyntaxIo = createIo()
     const badSyntaxCode = await runCli(
       ['source', 'add', 'bad-syntax', folderDir, '--role', 'chapters/**'],
@@ -105,7 +98,6 @@ describe('cli', () => {
     expect(badSyntaxCode).toBe(2)
     expect(badSyntaxIo.err.join('\n')).toContain('Invalid role rule')
 
-    // Valid roles
     const validRoleIo = createIo()
     const validRoleCode = await runCli(
       [
@@ -142,7 +134,6 @@ describe('cli', () => {
     expect(indexCode).toBe(0)
     expect(indexIo.out[0]).toMatch(/^idx-src: \+1 ~0 -0 =2 \(\d+ chunks\) in \d+ms$/)
 
-    // Re-indexing reports unchanged
     const reindexIo = createIo()
     const reindexCode = await runCli(['index'], db, reindexIo.io)
     expect(reindexCode).toBe(0)
@@ -179,7 +170,6 @@ describe('cli', () => {
     await runCli(['source', 'add', 'search-src', folderDir], db, createIo().io)
     await runCli(['index', 'search-src'], db, createIo().io)
 
-    // Matching query
     const searchIo = createIo()
     const searchCode = await runCli(['search', 'virtual', 'memory'], db, searchIo.io)
     expect(searchCode).toBe(0)
@@ -187,7 +177,6 @@ describe('cli', () => {
     expect(outStr).toContain('search-src:sample.md#L1-2  [work]')
     expect(outStr.toLowerCase()).toContain('«virtual» «memory»')
 
-    // Non-matching query
     const noResultsIo = createIo()
     const noResultsCode = await runCli(['search', 'nonexistenttermxyz'], db, noResultsIo.io)
     expect(noResultsCode).toBe(0)
@@ -198,17 +187,14 @@ describe('cli', () => {
     const db = openMemoryDb()
     const folderDir = await tempDir('corvus-cli-read-')
 
-    // Short file: 5 lines
     const shortContent = 'line one\nline two\nline three\nline four\nline five\n'
     await writeFile(join(folderDir, 'short.txt'), shortContent)
 
-    // Big file: 450 lines
     const bigLines = Array.from({ length: 450 }, (_, i) => `content line ${i + 1}`)
     await writeFile(join(folderDir, 'big.txt'), `${bigLines.join('\n')}\n`)
 
     await runCli(['source', 'add', 'read-src', folderDir], db, createIo().io)
 
-    // 1. Read without range
     const readNoRangeIo = createIo()
     const readNoRangeCode = await runCli(['read', 'read-src:short.txt'], db, readNoRangeIo.io)
     expect(readNoRangeCode).toBe(0)
@@ -216,25 +202,21 @@ describe('cli', () => {
       '1 │ line one\n2 │ line two\n3 │ line three\n4 │ line four\n5 │ line five',
     )
 
-    // 2. Read with range
     const readRangeIo = createIo()
     const readRangeCode = await runCli(['read', 'read-src:short.txt#L2-4'], db, readRangeIo.io)
     expect(readRangeCode).toBe(0)
     expect(readRangeIo.out[0]).toBe('2 │ line two\n3 │ line three\n4 │ line four')
 
-    // 3. 400-line cap without range
     const readBigIo = createIo()
     const readBigCode = await runCli(['read', 'read-src:big.txt'], db, readBigIo.io)
     expect(readBigCode).toBe(0)
     expect(readBigIo.out).toHaveLength(2)
-    // Formatted output has 400 lines (line 1 to 400)
     const formattedLines = (readBigIo.out[0] ?? '').split('\n')
     expect(formattedLines).toHaveLength(400)
     expect(formattedLines[0]).toBe('  1 │ content line 1')
     expect(formattedLines[399]).toBe('400 │ content line 400')
     expect(readBigIo.out[1]).toBe('… (50 more lines; use #Lstart-end)')
 
-    // 4. 400-line cap with range
     const readBigRangeIo = createIo()
     const readBigRangeCode = await runCli(
       ['read', 'read-src:big.txt#L1-420'],
@@ -259,7 +241,6 @@ describe('cli', () => {
 
     await runCli(['source', 'add', 'git-changes', gitDir], db, createIo().io)
 
-    // Create an uncommitted file
     await writeFile(join(gitDir, 'uncommitted.txt'), 'uncommitted work\n')
 
     const changesIo = createIo()
@@ -325,64 +306,51 @@ describe('watch', () => {
   })
 })
 
-class FakeCliProvider implements ChatProvider {
-  readonly id: string
-  readonly label: string
-  fastModeReason: string | null = null
-  async listModels() {
-    return [
-      {
-        id: 'default',
-        label: 'Default',
-        resolved: 'claude-opus-5-5',
-        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-        fastMode: true,
-      },
-      {
-        id: 'opus',
-        label: 'Opus',
-        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-        fastMode: true,
-      },
-      {
-        id: 'sonnet',
-        label: 'Sonnet',
-        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-      },
-    ]
-  }
-  async fastModeUnavailable() {
-    return this.fastModeReason
-  }
-  responses: ((input: TurnInput) => AsyncIterable<ChatEvent>)[] = []
-  lastInput?: TurnInput
-
-  constructor(id = 'fake-provider', label = 'Fake Provider') {
-    this.id = id
-    this.label = label
-  }
-
-  async detect(): Promise<Detection> {
-    return { available: true, detail: 'fake' }
-  }
-
-  async *turn(input: TurnInput): AsyncIterable<ChatEvent> {
-    this.lastInput = input
-    const handler = this.responses.shift()
-    if (!handler) {
-      yield { type: 'text', text: 'default response\n' }
-      yield { type: 'done', status: 'completed' }
-      return
-    }
-    yield* handler(input)
-  }
+function fakeCliProvider(
+  id = 'fake-provider',
+  label = 'Fake Provider',
+): FakeProvider & { fastModeReason: string | null } {
+  const provider: FakeProvider & { fastModeReason: string | null } = Object.assign(
+    createFakeProvider({
+      id,
+      label,
+      detect: { available: true, detail: 'fake' },
+      models: [
+        {
+          id: 'default',
+          label: 'Default',
+          resolved: 'claude-opus-5-5',
+          efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+          fastMode: true,
+        },
+        {
+          id: 'opus',
+          label: 'Opus',
+          efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+          fastMode: true,
+        },
+        {
+          id: 'sonnet',
+          label: 'Sonnet',
+          efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+        },
+      ],
+      fastModeUnavailable: (): string | null => provider.fastModeReason,
+      turn: () => [
+        { type: 'text', text: 'default response\n' },
+        { type: 'done', status: 'completed' },
+      ],
+    }),
+    { fastModeReason: null },
+  )
+  return provider
 }
 
 describe('ask', () => {
   it('runs a turn, streams complete lines, formats tool calls, and prints thread status', async () => {
     const db = openMemoryDb()
-    const provider = new FakeCliProvider()
-    provider.responses.push(async function* () {
+    const provider = fakeCliProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'first line\nsecond ' }
       yield {
         type: 'tool_call',
@@ -413,8 +381,8 @@ describe('ask', () => {
   it('uses an existing thread when --thread is passed', async () => {
     const db = openMemoryDb()
     const thread = createThread(db, { notebookId: 'default', title: 'Existing Thread' })
-    const provider = new FakeCliProvider()
-    provider.responses.push(async function* () {
+    const provider = fakeCliProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'reply\n' }
       yield { type: 'done', status: 'completed' }
     })
@@ -432,8 +400,8 @@ describe('ask', () => {
 
   it('prints error to io.err and exits 1 on failed turn', async () => {
     const db = openMemoryDb()
-    const provider = new FakeCliProvider()
-    provider.responses.push(async function* () {
+    const provider = fakeCliProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'partial answer\n' }
       yield { type: 'done', status: 'failed', error: 'LLM failed' }
     })
@@ -451,15 +419,13 @@ describe('ask', () => {
 
   it('requires a question and rejects unknown thread', async () => {
     const db = openMemoryDb()
-    const provider = new FakeCliProvider()
+    const provider = fakeCliProvider()
 
-    // Missing question
     const noQ = createIo()
     const codeNoQ = await runCli(['ask'], db, { ...noQ.io, providers: [provider] })
     expect(codeNoQ).toBe(2)
     expect(noQ.err.join('\n')).toContain('Usage: corvus ask')
 
-    // Unknown thread
     const badThread = createIo()
     const codeBadThread = await runCli(['ask', 'question', '--thread', 'unknown-id'], db, {
       ...badThread.io,
@@ -468,7 +434,6 @@ describe('ask', () => {
     expect(codeBadThread).toBe(1)
     expect(badThread.err.join('\n')).toContain('Unknown thread: unknown-id')
 
-    // Invalid model
     const badModel = createIo()
     const codeBadModel = await runCli(['ask', 'hi', '--model', 'invalid-model'], db, {
       ...badModel.io,
@@ -480,8 +445,8 @@ describe('ask', () => {
 
   it('prints reported model in the status line when known and passes model through', async () => {
     const db = openMemoryDb()
-    const provider = new FakeCliProvider()
-    provider.responses.push(async function* () {
+    const provider = fakeCliProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'model', model: 'claude-opus-5-5' }
       yield { type: 'text', text: 'response text\n' }
       yield { type: 'done', status: 'completed' }
@@ -495,20 +460,19 @@ describe('ask', () => {
 
     expect(code).toBe(0)
     expect(err).toEqual([])
-    expect(provider.lastInput?.model).toBe('sonnet')
+    expect(provider.calls.at(-1)?.model).toBe('sonnet')
     expect(out.some((l) => l.includes('· claude-opus-5-5 · completed]'))).toBe(true)
   })
 
   it('validates --effort and --fast flags, passes them through, and includes them in status line', async () => {
     const db = openMemoryDb()
-    const provider = new FakeCliProvider()
-    provider.responses.push(async function* () {
+    const provider = fakeCliProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'model', model: 'claude-opus-5-5' }
       yield { type: 'text', text: 'response\n' }
       yield { type: 'done', status: 'completed' }
     })
 
-    // Rejects invalid effort
     const { io: ioBadEffort, err: errBadEffort } = createIo()
     const codeBadEffort = await runCli(['ask', 'hi', '--effort', 'invalid'], db, {
       ...ioBadEffort,
@@ -517,7 +481,6 @@ describe('ask', () => {
     expect(codeBadEffort).toBe(2)
     expect(errBadEffort.join('\n')).toContain('Invalid effort "invalid"')
 
-    // Rejects --fast on model that does not support it
     const { io: ioBadFast, err: errBadFast } = createIo()
     const codeBadFast = await runCli(['ask', 'hi', '--model', 'sonnet', '--fast'], db, {
       ...ioBadFast,
@@ -526,7 +489,6 @@ describe('ask', () => {
     expect(codeBadFast).toBe(2)
     expect(errBadFast.join('\n')).toContain('Model "sonnet" does not support fast mode')
 
-    // Rejects --fast when provider is blocked
     provider.fastModeReason = 'Fast mode is disabled by an environment setting'
     const { io: ioBlocked, err: errBlocked } = createIo()
     const codeBlocked = await runCli(['ask', 'hi', '--fast'], db, {
@@ -539,7 +501,6 @@ describe('ask', () => {
     )
     provider.fastModeReason = null
 
-    // Valid --effort high and --fast
     const { io, out, err } = createIo()
     const code = await runCli(['ask', 'hello', '--effort', 'high', '--fast'], db, {
       ...io,
@@ -547,8 +508,8 @@ describe('ask', () => {
     })
     expect(code).toBe(0)
     expect(err).toEqual([])
-    expect(provider.lastInput?.effort).toBe('high')
-    expect(provider.lastInput?.fastMode).toBe(true)
+    expect(provider.calls.at(-1)?.effort).toBe('high')
+    expect(provider.calls.at(-1)?.fastMode).toBe(true)
     expect(out.some((l) => l.includes('· claude-opus-5-5 · high · fast · completed]'))).toBe(true)
   })
 })
@@ -592,7 +553,7 @@ describe('threads', () => {
 describe('providers and eval', () => {
   it('lists providers with their detection result, models compact efforts, and fast mode status', async () => {
     const { io, out } = createIo()
-    const provider = new FakeCliProvider('fake-a', 'Fake A')
+    const provider = fakeCliProvider('fake-a', 'Fake A')
     const code = await runCli(['providers'], openMemoryDb(), {
       ...io,
       providers: [provider],
@@ -602,7 +563,6 @@ describe('providers and eval', () => {
       'fake-a  available  fake  models: default (claude-opus-5-5; effort low..max; fast), opus (effort low..max; fast), sonnet (effort low..max)',
     ])
 
-    // When fast mode is blocked:
     provider.fastModeReason = 'Fast mode needs a first-party Anthropic account'
     const { io: ioBlocked, out: outBlocked } = createIo()
     await runCli(['providers'], openMemoryDb(), {
@@ -634,12 +594,12 @@ describe('providers and eval', () => {
         '',
       ].join('\n'),
     )
-    const provider = new FakeCliProvider()
-    provider.responses.push(async function* () {
+    const provider = fakeCliProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'See notes:a.md#L1-2.' }
       yield { type: 'done', status: 'completed' }
     })
-    provider.responses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'No idea.' }
       yield { type: 'done', status: 'completed' }
     })
@@ -675,8 +635,8 @@ describe('providers and eval', () => {
     const dataDir = join(dir, 'data')
     await mkdir(join(dataDir, 'books'), { recursive: true })
     let seenBooks: string[] = []
-    const provider = new FakeCliProvider()
-    provider.responses.push(async function* () {
+    const provider = fakeCliProvider()
+    provider.scriptedTurns.push(async function* () {
       const copies = (await readdir(tmpdir())).filter((d) => d.startsWith('corvus-eval-'))
       seenBooks = copies.flatMap((d) =>
         existsSync(join(tmpdir(), d, 'books')) ? [join(tmpdir(), d)] : [],
@@ -833,12 +793,9 @@ console.log(JSON.stringify({ chapters: [{ number: '06', title: 'Files', file: 'c
       ),
     ).toBe(0)
 
-    const provider: ChatProvider = {
-      id: 'fake',
-      label: 'Fake',
-      listModels: async () => [],
-      detect: async () => ({ available: true, detail: '' }),
-      async *turn() {},
+    const provider = createFakeProvider({
+      models: [],
+      detect: { available: true, detail: '' },
       async complete(input) {
         const ids = [...input.text.matchAll(/^\[(b[0-9a-f]{6,})\]/gm)].map((m) => m[1] ?? '')
         return {
@@ -850,7 +807,7 @@ console.log(JSON.stringify({ chapters: [{ number: '06', title: 'Files', file: 'c
           costUsd: 0.01,
         }
       },
-    }
+    })
 
     const dry = createIo()
     expect(

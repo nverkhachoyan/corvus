@@ -1,104 +1,69 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { McpLaunch } from '@corvus/provider-core/types'
-import { collect, tempDir, writeFakeCli } from '@corvus/testing/server'
+import { writeFakeJsonRpcCli, writeFakeNdjsonCli } from '@corvus/provider-testing/cli'
+import { describeProviderContract, expectTerminalDone } from '@corvus/provider-testing/contract'
+import { TEST_MCP } from '@corvus/provider-testing/fake'
+import { collect, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { createGrokProvider, GROK_MODELS } from './grok.ts'
 
-const TEST_MCP: McpLaunch = {
-  command: '/usr/bin/node',
-  args: ['/abs/corvus/apps/server/src/cli.ts', 'mcp'],
-  env: { CORVUS_DATA_DIR: '/abs/corvus/data' },
-}
+describeProviderContract({
+  id: 'grok',
+  label: 'Grok CLI',
+  create: createGrokProvider,
+  writeSuccessCli: (dir) =>
+    writeFakeJsonRpcCli(dir, 'grok-ok', {
+      methods: {
+        initialize: { result: { protocolVersion: 1, agentCapabilities: {} } },
+        'session/new': { result: { sessionId: 'grok-ok-1' } },
+        'session/prompt': { result: { stopReason: 'end_turn' } },
+      },
+    }),
+})
 
 describe('createGrokProvider', () => {
-  it('detects installed, missing (ENOENT), and failing binaries', async () => {
-    const dir = await tempDir('corvus-grok-detect-')
-    const okBin = await writeFakeCli(
-      dir,
-      'grok-ok',
-      `process.stdout.write('grok 1.0.92 (abc123) [stable]\\n')`,
-    )
-    const failBin = await writeFakeCli(
-      dir,
-      'grok-fail',
-      `process.stderr.write('broken binary\\n'); process.exit(1)`,
-    )
-
-    const okProvider = createGrokProvider({ mcp: TEST_MCP, bin: okBin, workDir: dir })
-    expect(okProvider.id).toBe('grok')
-    expect(okProvider.label).toBe('Grok CLI')
-    expect(await okProvider.detect()).toEqual({
-      available: true,
-      detail: 'grok 1.0.92 (abc123) [stable]',
-    })
-
-    const missingBin = join(dir, 'no-such-grok')
-    const missingProvider = createGrokProvider({ mcp: TEST_MCP, bin: missingBin, workDir: dir })
-    const missingDet = await missingProvider.detect()
-    expect(missingDet.available).toBe(false)
-    expect(missingDet.detail).toContain('not found in PATH')
-
-    const failProvider = createGrokProvider({ mcp: TEST_MCP, bin: failBin, workDir: dir })
-    const failDet = await failProvider.detect()
-    expect(failDet.available).toBe(false)
-    expect(failDet.detail).toContain('broken binary')
-  })
-
   it('probes models dynamically via ACP initialize, skips probe when probe=false, and falls back on error', async () => {
     const dir = await tempDir('corvus-grok-models-')
     const startsFile = join(dir, 'starts.log')
 
-    const fakeBin = await writeFakeCli(
-      dir,
-      'fake-grok-models',
-      `
-import { appendFileSync } from 'node:fs'
-import { createInterface } from 'node:readline'
-appendFileSync(${JSON.stringify(startsFile)}, 'start\\n')
-const rl = createInterface({ input: process.stdin })
-rl.on('line', (line) => {
-  const msg = JSON.parse(line)
-  if (msg.method === 'initialize') {
-    process.stdout.write(JSON.stringify({
-      jsonrpc: '2.0',
-      id: msg.id,
-      result: {
-        protocolVersion: 1,
-        agentCapabilities: { loadSession: true },
-        _meta: {
-          modelState: {
-            currentModelId: 'grok-4.7',
-            availableModels: [
-              {
-                modelId: 'grok-4.7',
-                name: 'Grok 4.7',
-                description: 'Frontier model',
-                _meta: { reasoningEfforts: [{ value: 'xhigh' }, { value: 'low' }, { value: 'high' }] },
+    const fakeBin = await writeFakeJsonRpcCli(dir, 'fake-grok-models', {
+      startsFile,
+      methods: {
+        initialize: {
+          result: {
+            protocolVersion: 1,
+            agentCapabilities: { loadSession: true },
+            _meta: {
+              modelState: {
+                currentModelId: 'grok-4.7',
+                availableModels: [
+                  {
+                    modelId: 'grok-4.7',
+                    name: 'Grok 4.7',
+                    description: 'Frontier model',
+                    _meta: {
+                      reasoningEfforts: [{ value: 'xhigh' }, { value: 'low' }, { value: 'high' }],
+                    },
+                  },
+                  {
+                    modelId: 'grok-4.7-build-fast',
+                    name: 'Grok 4.7 Fast',
+                    _meta: { reasoningEfforts: [{ value: 'medium' }] },
+                  },
+                ],
               },
-              {
-                modelId: 'grok-4.7-build-fast',
-                name: 'Grok 4.7 Fast',
-                _meta: { reasoningEfforts: [{ value: 'medium' }] },
-              },
-            ],
+            },
           },
         },
       },
-    }) + '\\n')
-  }
-})
-`,
-    )
+    })
 
     const provider = createGrokProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
 
-    // probe: false returns static fallback without spawning.
     const staticModels = await provider.listModels({ probe: false })
     expect(staticModels).toBe(GROK_MODELS)
     await expect(readFile(startsFile, 'utf8')).rejects.toThrow()
 
-    // probe: true queries ACP initialize and caches.
     const probed = await provider.listModels()
     expect(probed).toEqual([
       {
@@ -122,7 +87,6 @@ rl.on('line', (line) => {
     ])
     expect((await readFile(startsFile, 'utf8')).trim().split('\n')).toHaveLength(1)
 
-    // Failing binary falls back cleanly.
     const broken = createGrokProvider({ mcp: TEST_MCP, bin: join(dir, 'missing'), workDir: dir })
     expect(await broken.listModels()).toBe(GROK_MODELS)
   })
@@ -132,143 +96,128 @@ rl.on('line', (line) => {
     const workDir = join(dir, 'scratch')
     const logFile = join(dir, 'trace.json')
 
-    const fakeBin = await writeFakeCli(
-      dir,
-      'fake-grok',
-      `
-import { readFileSync, writeFileSync } from 'node:fs'
-import { createInterface } from 'node:readline'
-
-const argv = process.argv.slice(2)
+    const fakeBin = await writeFakeJsonRpcCli(dir, 'fake-grok', {
+      traceFile: logFile,
+      setupBody: `
 const profileIdx = argv.indexOf('--agent-profile')
-const profileText = profileIdx !== -1 && argv[profileIdx + 1] ? readFileSync(argv[profileIdx + 1], 'utf8') : ''
-const trace = { argv, profileText, cwd: process.cwd(), requests: [], permissionReplies: {} }
-const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
-const rl = createInterface({ input: process.stdin })
-
+trace.profileText = profileIdx !== -1 && argv[profileIdx + 1] ? readFileSync(argv[profileIdx + 1], 'utf8') : ''
 let promptReqId = null
 let permStage = 0
-
-rl.on('line', (line) => {
-  if (!line.trim()) return
-  const msg = JSON.parse(line)
-  if (msg.method) {
-    trace.requests.push({ method: msg.method, params: msg.params })
-    if (msg.method === 'initialize') {
-      send({
-        jsonrpc: '2.0',
-        id: msg.id,
-        result: {
-          protocolVersion: 1,
-          agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } },
-          _meta: { modelState: { currentModelId: 'grok-4.7', availableModels: [] } },
-        },
-      })
-    } else if (msg.method === 'session/new') {
-      send({
-        jsonrpc: '2.0',
-        id: msg.id,
-        result: {
-          sessionId: 'grok-sess-1',
-          models: { currentModelId: 'grok-4.7', availableModels: [] },
-        },
-      })
-    } else if (msg.method === 'session/set_model') {
-      send({ jsonrpc: '2.0', id: msg.id, result: {} })
-    } else if (msg.method === 'session/prompt') {
-      promptReqId = msg.id
-      // Ask permission for a disallowed shell tool first, then an allowed corvus MCP tool, plus fs callback.
-      send({
-        jsonrpc: '2.0',
-        id: 100,
-        method: 'session/request_permission',
-        params: {
-          sessionId: 'grok-sess-1',
-          toolCall: { toolCallId: 'tc_shell', kind: 'execute', title: 'bash' },
-          options: [
-            { optionId: 'allow-once', kind: 'allow_once', name: 'Allow' },
-            { optionId: 'reject-once', kind: 'reject_once', name: 'Reject' },
-          ],
-        },
-      })
-      send({
-        jsonrpc: '2.0',
-        id: 101,
-        method: 'session/request_permission',
-        params: {
-          sessionId: 'grok-sess-1',
-          toolCall: {
-            toolCallId: 'tc_mcp',
-            kind: 'other',
-            title: 'use_tool',
-            _meta: { 'x.ai/tool': { name: 'use_tool' } },
-            rawInput: { tool_name: 'corvus__search', arguments: { query: 'inode' } },
-          },
-          options: [
-            { optionId: 'allow-once', kind: 'allow_once', name: 'Allow' },
-            { optionId: 'reject-once', kind: 'reject_once', name: 'Reject' },
-          ],
-        },
-      })
-      send({
-        jsonrpc: '2.0',
-        id: 102,
-        method: 'fs/write_text_file',
-        params: { path: '/etc/passwd', content: 'nope' },
-      })
-    }
-    return
-  }
-
-  // Response to our server-to-client requests (100, 101, 102)
-  trace.permissionReplies[msg.id] = msg.result ?? msg.error
-  permStage += 1
-  if (permStage === 3) {
+`,
+      handlerBody: `
+if (msg.method) {
+  if (msg.method === 'initialize') {
     send({
       jsonrpc: '2.0',
-      method: 'session/update',
+      id: msg.id,
+      result: {
+        protocolVersion: 1,
+        agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } },
+        _meta: { modelState: { currentModelId: 'grok-4.7', availableModels: [] } },
+      },
+    })
+  } else if (msg.method === 'session/new') {
+    send({
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: {
+        sessionId: 'grok-sess-1',
+        models: { currentModelId: 'grok-4.7', availableModels: [] },
+      },
+    })
+  } else if (msg.method === 'session/set_model') {
+    send({ jsonrpc: '2.0', id: msg.id, result: {} })
+  } else if (msg.method === 'session/prompt') {
+    promptReqId = msg.id
+    send({
+      jsonrpc: '2.0',
+      id: 100,
+      method: 'session/request_permission',
       params: {
         sessionId: 'grok-sess-1',
-        update: {
-          sessionUpdate: 'tool_call',
+        toolCall: { toolCallId: 'tc_shell', kind: 'execute', title: 'bash' },
+        options: [
+          { optionId: 'allow-once', kind: 'allow_once', name: 'Allow' },
+          { optionId: 'reject-once', kind: 'reject_once', name: 'Reject' },
+        ],
+      },
+    })
+    send({
+      jsonrpc: '2.0',
+      id: 101,
+      method: 'session/request_permission',
+      params: {
+        sessionId: 'grok-sess-1',
+        toolCall: {
           toolCallId: 'tc_mcp',
-          status: 'in_progress',
+          kind: 'other',
           title: 'use_tool',
           _meta: { 'x.ai/tool': { name: 'use_tool' } },
           rawInput: { tool_name: 'corvus__search', arguments: { query: 'inode' } },
         },
+        options: [
+          { optionId: 'allow-once', kind: 'allow_once', name: 'Allow' },
+          { optionId: 'reject-once', kind: 'reject_once', name: 'Reject' },
+        ],
       },
     })
     send({
       jsonrpc: '2.0',
-      method: 'session/update',
-      params: {
-        sessionId: 'grok-sess-1',
-        update: {
-          sessionUpdate: 'tool_call_update',
-          toolCallId: 'tc_mcp',
-          status: 'completed',
-          rawOutput: { type: 'MCP', output: { OkayOutput: 'sysprog:fs.c#L1-10' } },
-        },
-      },
+      id: 102,
+      method: 'fs/write_text_file',
+      params: { path: '/etc/passwd', content: 'nope' },
     })
-    send({
-      jsonrpc: '2.0',
-      method: 'session/update',
-      params: {
-        sessionId: 'grok-sess-1',
-        update: {
-          sessionUpdate: 'agent_message_chunk',
-          content: { type: 'text', text: 'Inodes are in sysprog:fs.c#L1-10.' },
-        },
-      },
-    })
-    writeFileSync(${JSON.stringify(logFile)}, JSON.stringify(trace))
-    send({ jsonrpc: '2.0', id: promptReqId, result: { stopReason: 'end_turn' } })
   }
-})
+  return
+}
+
+trace.replies[msg.id] = msg.result ?? msg.error
+permStage += 1
+if (permStage === 3) {
+  send({
+    jsonrpc: '2.0',
+    method: 'session/update',
+    params: {
+      sessionId: 'grok-sess-1',
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'tc_mcp',
+        status: 'in_progress',
+        title: 'use_tool',
+        _meta: { 'x.ai/tool': { name: 'use_tool' } },
+        rawInput: { tool_name: 'corvus__search', arguments: { query: 'inode' } },
+      },
+    },
+  })
+  send({
+    jsonrpc: '2.0',
+    method: 'session/update',
+    params: {
+      sessionId: 'grok-sess-1',
+      update: {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'tc_mcp',
+        status: 'completed',
+        rawOutput: { type: 'MCP', output: { OkayOutput: 'sysprog:fs.c#L1-10' } },
+      },
+    },
+  })
+  send({
+    jsonrpc: '2.0',
+    method: 'session/update',
+    params: {
+      sessionId: 'grok-sess-1',
+      update: {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Inodes are in sysprog:fs.c#L1-10.' },
+      },
+    },
+  })
+  saveTrace()
+  send({ jsonrpc: '2.0', id: promptReqId, result: { stopReason: 'end_turn' } })
+}
 `,
-    )
+    })
 
     const provider = createGrokProvider({ mcp: TEST_MCP, bin: fakeBin, workDir })
     const events = await collect(
@@ -287,7 +236,7 @@ rl.on('line', (line) => {
       profileText: string
       cwd: string
       requests: { method: string; params: Record<string, unknown> }[]
-      permissionReplies: Record<string, unknown>
+      replies: Record<string, unknown>
     }
 
     expect(trace.cwd).toBe(workDir)
@@ -316,14 +265,13 @@ rl.on('line', (line) => {
       },
     ])
 
-    // Shell tool rejected, Corvus MCP tool allowed, fs callback rejected with -32601.
-    expect(trace.permissionReplies['100']).toEqual({
+    expect(trace.replies['100']).toEqual({
       outcome: { outcome: 'selected', optionId: 'reject-once' },
     })
-    expect(trace.permissionReplies['101']).toEqual({
+    expect(trace.replies['101']).toEqual({
       outcome: { outcome: 'selected', optionId: 'allow-once' },
     })
-    expect(trace.permissionReplies['102']).toMatchObject({ code: -32601 })
+    expect(trace.replies['102']).toMatchObject({ code: -32601 })
 
     expect(events.slice(0, -1)).toEqual([
       { type: 'session', sessionId: 'grok-sess-1' },
@@ -332,37 +280,24 @@ rl.on('line', (line) => {
       { type: 'tool_result', id: 'tc_mcp', output: 'sysprog:fs.c#L1-10', isError: false },
       { type: 'text', text: 'Inodes are in sysprog:fs.c#L1-10.' },
     ])
-    const last = events[events.length - 1]
-    expect(last?.type).toBe('done')
-    if (last?.type === 'done') {
-      expect(last.status).toBe('completed')
-    }
+    expectTerminalDone(events, 'completed')
   })
 
   it('handles abort cancellation and non-zero process exit cleanly', async () => {
     const dir = await tempDir('corvus-grok-abort-')
     const cancelLog = join(dir, 'cancelled.txt')
 
-    const hangingBin = await writeFakeCli(
-      dir,
-      'grok-hang',
-      `
-import { writeFileSync } from 'node:fs'
-import { createInterface } from 'node:readline'
-const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
-const rl = createInterface({ input: process.stdin })
-rl.on('line', (line) => {
-  const msg = JSON.parse(line)
-  if (msg.method === 'initialize') {
-    send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } })
-  } else if (msg.method === 'session/new') {
-    send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'hang-sess' } })
-  } else if (msg.method === 'session/cancel') {
-    writeFileSync(${JSON.stringify(cancelLog)}, JSON.stringify(msg.params))
-  }
-})
+    const hangingBin = await writeFakeJsonRpcCli(dir, 'grok-hang', {
+      handlerBody: `
+if (msg.method === 'initialize') {
+  send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } })
+} else if (msg.method === 'session/new') {
+  send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'hang-sess' } })
+} else if (msg.method === 'session/cancel') {
+  writeFileSync(${JSON.stringify(cancelLog)}, JSON.stringify(msg.params))
+}
 `,
-    )
+    })
 
     const abortController = new AbortController()
     const provider = createGrokProvider({ mcp: TEST_MCP, bin: hangingBin, workDir: dir })
@@ -376,25 +311,19 @@ rl.on('line', (line) => {
         signal: abortController.signal,
       }),
     )
-    const doneEvents = abortedEvents.filter((e) => e.type === 'done')
-    expect(doneEvents).toHaveLength(1)
-    expect(doneEvents[0]).toMatchObject({ type: 'done', status: 'interrupted' })
+    expectTerminalDone(abortedEvents, 'interrupted')
 
-    // Crash mid-turn emits exactly one failed done event with stderr tail.
-    const crashBin = await writeFakeCli(
-      dir,
-      'grok-crash',
-      `process.stderr.write('grok panic: auth expired\\n'); process.exit(2)`,
-    )
+    const crashBin = await writeFakeNdjsonCli(dir, 'grok-crash', {
+      stderr: 'grok panic: auth expired\n',
+      exitCode: 2,
+    })
     const crashProvider = createGrokProvider({ mcp: TEST_MCP, bin: crashBin, workDir: dir })
     const crashEvents = await collect(
       crashProvider.turn({ prompt: 'Crash', system: 'System', history: [] }),
     )
     expect(crashEvents).toHaveLength(1)
-    expect(crashEvents[0]).toMatchObject({ type: 'done', status: 'failed' })
-    if (crashEvents[0]?.type === 'done') {
-      expect(crashEvents[0].error).toContain('auth expired')
-    }
+    const done = expectTerminalDone(crashEvents, 'failed')
+    expect(done.error).toContain('auth expired')
   })
 
   it('runs complete() over ACP with image blocks, no MCP servers, profile cleanup, and text accumulation', async () => {
@@ -402,69 +331,54 @@ rl.on('line', (line) => {
     const workDir = join(dir, 'scratch')
     const traceFile = join(dir, 'complete-trace.json')
 
-    const fakeBin = await writeFakeCli(
-      dir,
-      'fake-grok-complete',
-      `
-import { readFileSync, writeFileSync } from 'node:fs'
-import { createInterface } from 'node:readline'
-
-const argv = process.argv.slice(2)
+    const fakeBin = await writeFakeJsonRpcCli(dir, 'fake-grok-complete', {
+      traceFile,
+      setupBody: `
 const profileIdx = argv.indexOf('--agent-profile')
-const profileText = profileIdx !== -1 && argv[profileIdx + 1] ? readFileSync(argv[profileIdx + 1], 'utf8') : ''
-const trace = { argv, profileText, cwd: process.cwd(), requests: [] }
-const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
-const rl = createInterface({ input: process.stdin })
-
-rl.on('line', (line) => {
-  if (!line.trim()) return
-  const msg = JSON.parse(line)
-  if (!msg.method) return
-  trace.requests.push({ method: msg.method, params: msg.params })
-  if (msg.method === 'initialize') {
-    send({
-      jsonrpc: '2.0',
-      id: msg.id,
-      result: {
-        protocolVersion: 1,
-        agentCapabilities: {},
-        _meta: { modelState: { currentModelId: 'grok-4.7', availableModels: [] } },
-      },
-    })
-  } else if (msg.method === 'session/new') {
-    send({
-      jsonrpc: '2.0',
-      id: msg.id,
-      result: {
-        sessionId: 'grok-comp-1',
-        models: { currentModelId: 'grok-4.7', availableModels: [] },
-      },
-    })
-  } else if (msg.method === 'session/set_model') {
-    send({ jsonrpc: '2.0', id: msg.id, result: {} })
-  } else if (msg.method === 'session/prompt') {
-    send({
-      jsonrpc: '2.0',
-      method: 'session/update',
-      params: {
-        sessionId: 'grok-comp-1',
-        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '<page>\\nClean ' } },
-      },
-    })
-    send({
-      jsonrpc: '2.0',
-      method: 'session/update',
-      params: {
-        sessionId: 'grok-comp-1',
-        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'table.\\n</page>' } },
-      },
-    })
-    writeFileSync(${JSON.stringify(traceFile)}, JSON.stringify(trace))
-    send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn', costUsd: 0.004 } })
-  }
-})
+trace.profileText = profileIdx !== -1 && argv[profileIdx + 1] ? readFileSync(argv[profileIdx + 1], 'utf8') : ''
 `,
-    )
+      methods: {
+        initialize: {
+          result: {
+            protocolVersion: 1,
+            agentCapabilities: {},
+            _meta: { modelState: { currentModelId: 'grok-4.7', availableModels: [] } },
+          },
+        },
+        'session/new': {
+          result: {
+            sessionId: 'grok-comp-1',
+            models: { currentModelId: 'grok-4.7', availableModels: [] },
+          },
+        },
+        'session/set_model': { result: {} },
+        'session/prompt': {
+          notifications: [
+            {
+              method: 'session/update',
+              params: {
+                sessionId: 'grok-comp-1',
+                update: {
+                  sessionUpdate: 'agent_message_chunk',
+                  content: { type: 'text', text: '<page>\nClean ' },
+                },
+              },
+            },
+            {
+              method: 'session/update',
+              params: {
+                sessionId: 'grok-comp-1',
+                update: {
+                  sessionUpdate: 'agent_message_chunk',
+                  content: { type: 'text', text: 'table.\n</page>' },
+                },
+              },
+            },
+          ],
+          result: { stopReason: 'end_turn', costUsd: 0.004 },
+        },
+      },
+    })
 
     const provider = createGrokProvider({ mcp: TEST_MCP, bin: fakeBin, workDir })
     expect(typeof provider.complete).toBe('function')
@@ -520,11 +434,10 @@ rl.on('line', (line) => {
     const dir = await tempDir('corvus-grok-complete-err-')
     const workDir = join(dir, 'scratch')
 
-    const crashBin = await writeFakeCli(
-      dir,
-      'grok-complete-crash',
-      `process.stderr.write('Insufficient credits on account\\n'); process.exit(1)`,
-    )
+    const crashBin = await writeFakeNdjsonCli(dir, 'grok-complete-crash', {
+      stderr: 'Insufficient credits on account\n',
+      exitCode: 1,
+    })
     const crashProvider = createGrokProvider({ mcp: TEST_MCP, bin: crashBin, workDir })
     await expect(crashProvider.complete?.({ system: 'Sys', text: 'Page' })).rejects.toThrow(
       /Grok CLI failed:.*Insufficient credits on account/,
@@ -533,23 +446,12 @@ rl.on('line', (line) => {
       [],
     )
 
-    const hangBin = await writeFakeCli(
-      dir,
-      'grok-complete-hang',
-      `
-import { createInterface } from 'node:readline'
-const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
-const rl = createInterface({ input: process.stdin })
-rl.on('line', (line) => {
-  const msg = JSON.parse(line)
-  if (msg.method === 'initialize') {
-    send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } })
-  } else if (msg.method === 'session/new') {
-    send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'hang-c1' } })
-  }
-})
-`,
-    )
+    const hangBin = await writeFakeJsonRpcCli(dir, 'grok-complete-hang', {
+      methods: {
+        initialize: { result: { protocolVersion: 1, agentCapabilities: {} } },
+        'session/new': { result: { sessionId: 'hang-c1' } },
+      },
+    })
     const ac = new AbortController()
     setTimeout(() => ac.abort(), 120)
     const hangProvider = createGrokProvider({ mcp: TEST_MCP, bin: hangBin, workDir })

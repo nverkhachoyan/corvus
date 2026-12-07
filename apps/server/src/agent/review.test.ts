@@ -1,5 +1,4 @@
-import type { ChatProvider, Detection, TurnInput } from '@corvus/provider-core/types'
-import type { ChatEvent } from '@corvus/shared/chat'
+import { createFakeProvider } from '@corvus/provider-testing/fake'
 import { describe, expect, it } from 'vitest'
 import { createThread, getMessages } from '../chat/threads.ts'
 import { runChatTurn } from '../chat/turn.ts'
@@ -101,35 +100,24 @@ describe('reviewHeader', () => {
 describe('a turn from the companion beside Review', () => {
   it('puts the question on screen ahead of the message, and stores only what was typed', async () => {
     const { db, quiz } = setup()
-    const calls: TurnInput[] = []
-    const provider: ChatProvider = {
-      id: 'fake',
-      label: 'Fake',
-      async detect(): Promise<Detection> {
-        return { available: true, detail: 'fake' }
-      },
-      async listModels() {
-        return [{ id: 'default', label: 'Default' }]
-      },
-      async *turn(input: TurnInput): AsyncIterable<ChatEvent> {
-        calls.push(input)
-        yield { type: 'text', text: 'The spindle only turns the platters.' }
-        yield { type: 'done', status: 'completed' }
-      },
-    }
+    const provider = createFakeProvider({
+      turn: () => [
+        { type: 'text', text: 'The spindle only turns the platters.' },
+        { type: 'done', status: 'completed' },
+      ],
+    })
     const thread = createThread(db, { notebookId: 'default' })
     await runChatTurn(db, provider, thread.id, 'Why is my answer wrong?', {
       review: { artifactId: quiz.id, item: 0, answer: 0, revealed: true },
     })
-    expect(calls[0]?.prompt).toContain('Question 1 of 1: What moves the head?')
-    expect(calls[0]?.prompt).toContain("The learner's answer: The spindle (incorrect)")
-    expect(calls[0]?.prompt?.endsWith('\n\nWhy is my answer wrong?')).toBe(true)
+    expect(provider.calls[0]?.prompt).toContain('Question 1 of 1: What moves the head?')
+    expect(provider.calls[0]?.prompt).toContain("The learner's answer: The spindle (incorrect)")
+    expect(provider.calls[0]?.prompt?.endsWith('\n\nWhy is my answer wrong?')).toBe(true)
     expect(getMessages(db, thread.id)[0]?.content).toBe('Why is my answer wrong?')
 
-    // A quiz from another notebook adds nothing.
     createNotebook(db, { name: 'Elsewhere', id: 'elsewhere' })
     const other = createThread(db, { notebookId: 'elsewhere' })
     await runChatTurn(db, provider, other.id, 'Why?', { review: { artifactId: quiz.id, item: 0 } })
-    expect(calls[1]?.prompt).toBe('Why?')
+    expect(provider.calls[1]?.prompt).toBe('Why?')
   })
 })

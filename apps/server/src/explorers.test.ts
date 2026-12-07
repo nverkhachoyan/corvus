@@ -1,7 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ChatProvider, Detection } from '@corvus/provider-core/types'
-import type { ChatEvent } from '@corvus/shared/chat'
+import { createFakeProvider } from '@corvus/provider-testing/fake'
 import type { ExplorerDto } from '@corvus/shared/explorers'
 import { KIT_VERSION } from '@corvus/shared/kit'
 import { tempDir } from '@corvus/testing/server'
@@ -51,7 +50,6 @@ describe('explorer store', () => {
     const sha = htmlSha256(HTML)
     expect(recordReport(db, thread.id, sha, boundReport({ status: 'ok', errors: [] }))).toBe(true)
     expect(readReport(db, first)?.status).toBe('ok')
-    // Already reported, and no other row: nothing to join.
     expect(recordReport(db, thread.id, sha, boundReport({ status: 'ok', errors: [] }))).toBe(false)
     expect(recordReport(db, 'other-thread', sha, boundReport({ status: 'ok', errors: [] }))).toBe(
       false,
@@ -146,48 +144,36 @@ describe('render_explorer', () => {
   })
 })
 
-class ExplorerProvider implements ChatProvider {
-  readonly id = 'fake'
-  readonly label = 'Fake'
-  readonly onTurn: (input: { mcpEnv?: Record<string, string> }) => AsyncIterable<ChatEvent>
-  constructor(onTurn: (input: { mcpEnv?: Record<string, string> }) => AsyncIterable<ChatEvent>) {
-    this.onTurn = onTurn
-  }
-  async listModels() {
-    return [{ id: 'default', label: 'Default' }]
-  }
-  async detect(): Promise<Detection> {
-    return { available: true, detail: 'ready' }
-  }
-  turn(input: { mcpEnv?: Record<string, string> }): AsyncIterable<ChatEvent> {
-    return this.onTurn(input)
-  }
-}
-
 describe('explorer routes', () => {
   it('joins the browser report to the running turn’s tool call', async () => {
     const { db, thread } = setup()
     let viewerEnv: string | undefined
-    const provider = new ExplorerProvider(async function* (input) {
-      viewerEnv = input.mcpEnv?.CORVUS_VIEWER
-      yield {
-        type: 'tool_call',
-        id: 'toolu_1',
-        name: 'render_explorer',
-        input: { title: 'Seek', caption: 'Drag.', html: HTML },
-      }
-      // What corvus mcp does: insert the row, then wait for the report.
-      const id = insertExplorer(db, {
-        notebookId: 'default',
-        threadId: thread.id,
-        title: 'Seek',
-        caption: 'Drag.',
-        html: HTML,
-        model: null,
-      })
-      const report = await waitForReport(db, id, { timeoutMs: 3000, intervalMs: 10 })
-      yield { type: 'tool_result', id: 'toolu_1', output: report?.status ?? 'none', isError: false }
-      yield { type: 'done', status: 'completed' }
+    const provider = createFakeProvider({
+      async *turn(input) {
+        viewerEnv = input.mcpEnv?.CORVUS_VIEWER
+        yield {
+          type: 'tool_call',
+          id: 'toolu_1',
+          name: 'render_explorer',
+          input: { title: 'Seek', caption: 'Drag.', html: HTML },
+        }
+        const id = insertExplorer(db, {
+          notebookId: 'default',
+          threadId: thread.id,
+          title: 'Seek',
+          caption: 'Drag.',
+          html: HTML,
+          model: null,
+        })
+        const report = await waitForReport(db, id, { timeoutMs: 3000, intervalMs: 10 })
+        yield {
+          type: 'tool_result',
+          id: 'toolu_1',
+          output: report?.status ?? 'none',
+          isError: false,
+        }
+        yield { type: 'done', status: 'completed' }
+      },
     })
     const app = createApp({
       db,
@@ -232,7 +218,6 @@ describe('explorer routes', () => {
       durationMs: expect.any(Number),
     })
 
-    // The turn is over: reports are no longer accepted.
     const late = await app.request(`${BASE}/api/threads/${thread.id}/explorer-reports`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -314,7 +299,6 @@ describe('explorer routes', () => {
   })
 })
 
-/** A thread in a notebook with one folder source, `notes`, holding disks.md (4 lines). */
 async function setupWithSource() {
   const { db, thread } = setup()
   const dir = await tempDir('corvus-explorers-')

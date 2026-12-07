@@ -1,97 +1,65 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { McpLaunch } from '@corvus/provider-core/types'
-import { collect, tempDir, writeFakeCli } from '@corvus/testing/server'
+import { writeFakeJsonRpcCli, writeFakeNdjsonCli } from '@corvus/provider-testing/cli'
+import { describeProviderContract, expectTerminalDone } from '@corvus/provider-testing/contract'
+import { TEST_MCP } from '@corvus/provider-testing/fake'
+import { collect, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { CODEX_MODELS, createCodexProvider } from './codex.ts'
 
-const TEST_MCP: McpLaunch = {
-  command: '/usr/bin/node',
-  args: ['/abs/corvus/apps/server/src/cli.ts', 'mcp'],
-  env: { CORVUS_DATA_DIR: '/abs/corvus/data' },
-}
+describeProviderContract({
+  id: 'codex',
+  label: 'Codex',
+  create: createCodexProvider,
+  writeSuccessCli: (dir) =>
+    writeFakeJsonRpcCli(dir, 'codex-ok', {
+      methods: {
+        initialize: { result: { userAgent: 'codex/0.159.0' } },
+        'thread/start': { result: { thread: { id: 'codex-thr-ok' } } },
+        'turn/start': {
+          result: { turn: { id: 'turn-ok' } },
+          afterNotifications: [
+            { method: 'turn/completed', params: { turn: { id: 'turn-ok', status: 'completed' } } },
+          ],
+        },
+      },
+    }),
+})
 
 describe('createCodexProvider', () => {
-  it('detects installed, missing (ENOENT), and failing binaries', async () => {
-    const dir = await tempDir('corvus-codex-detect-')
-    const okBin = await writeFakeCli(
-      dir,
-      'codex-ok',
-      `process.stdout.write('codex-cli 0.159.0\\n')`,
-    )
-    const failBin = await writeFakeCli(
-      dir,
-      'codex-fail',
-      `process.stderr.write('corrupt binary\\n'); process.exit(1)`,
-    )
-
-    const okProvider = createCodexProvider({ mcp: TEST_MCP, bin: okBin, workDir: dir })
-    expect(okProvider.id).toBe('codex')
-    expect(okProvider.label).toBe('Codex')
-    expect(await okProvider.detect()).toEqual({ available: true, detail: 'codex-cli 0.159.0' })
-
-    const missing = createCodexProvider({
-      mcp: TEST_MCP,
-      bin: join(dir, 'no-codex'),
-      workDir: dir,
-    })
-    const missingDet = await missing.detect()
-    expect(missingDet.available).toBe(false)
-    expect(missingDet.detail).toContain('not found in PATH')
-
-    const failing = createCodexProvider({ mcp: TEST_MCP, bin: failBin, workDir: dir })
-    const failDet = await failing.detect()
-    expect(failDet.available).toBe(false)
-    expect(failDet.detail).toContain('corrupt binary')
-  })
-
   it('probes models via app-server model/list, skips probe when probe=false, and falls back on error', async () => {
     const dir = await tempDir('corvus-codex-models-')
     const startsFile = join(dir, 'starts.log')
 
-    const fakeBin = await writeFakeCli(
-      dir,
-      'fake-codex-models',
-      `
-import { appendFileSync } from 'node:fs'
-import { createInterface } from 'node:readline'
-appendFileSync(${JSON.stringify(startsFile)}, 'start\\n')
-const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
-const rl = createInterface({ input: process.stdin })
-rl.on('line', (line) => {
-  const msg = JSON.parse(line)
-  if (msg.method === 'initialize') {
-    send({ jsonrpc: '2.0', id: msg.id, result: { userAgent: 'codex/0.159.0' } })
-  } else if (msg.method === 'model/list') {
-    send({
-      jsonrpc: '2.0',
-      id: msg.id,
-      result: {
-        data: [
-          {
-            model: 'gpt-5.4',
-            displayName: 'GPT-5.4',
-            description: 'Frontier',
-            isDefault: true,
-            supportedReasoningEfforts: [
-              { reasoningEffort: 'low' },
-              { reasoningEffort: 'high' },
+    const fakeBin = await writeFakeJsonRpcCli(dir, 'fake-codex-models', {
+      startsFile,
+      methods: {
+        initialize: { result: { userAgent: 'codex/0.159.0' } },
+        'model/list': {
+          result: {
+            data: [
+              {
+                model: 'gpt-5.4',
+                displayName: 'GPT-5.4',
+                description: 'Frontier',
+                isDefault: true,
+                supportedReasoningEfforts: [
+                  { reasoningEffort: 'low' },
+                  { reasoningEffort: 'high' },
+                ],
+                serviceTiers: [{ id: 'fast', name: 'Fast' }],
+              },
+              {
+                model: 'gpt-5.3-codex',
+                displayName: 'GPT-5.3 Codex',
+                supportedReasoningEfforts: [{ reasoningEffort: 'medium' }],
+              },
             ],
-            serviceTiers: [{ id: 'fast', name: 'Fast' }],
+            nextCursor: null,
           },
-          {
-            model: 'gpt-5.3-codex',
-            displayName: 'GPT-5.3 Codex',
-            supportedReasoningEfforts: [{ reasoningEffort: 'medium' }],
-          },
-        ],
-        nextCursor: null,
+        },
       },
     })
-  }
-})
-`,
-    )
 
     const provider = createCodexProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
     expect(await provider.listModels({ probe: false })).toBe(CODEX_MODELS)
@@ -130,106 +98,92 @@ rl.on('line', (line) => {
     const workDir = join(dir, 'scratch')
     const traceFile = join(dir, 'trace.json')
 
-    const fakeBin = await writeFakeCli(
-      dir,
-      'fake-codex',
-      `
-import { writeFileSync } from 'node:fs'
-import { createInterface } from 'node:readline'
-
-const trace = { argv: process.argv.slice(2), cwd: process.cwd(), requests: [], approvalReplies: {} }
-const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
-const rl = createInterface({ input: process.stdin })
-
-let approvalCount = 0
-
-rl.on('line', (line) => {
-  if (!line.trim()) return
-  const msg = JSON.parse(line)
-  if (msg.method) {
-    trace.requests.push({ method: msg.method, params: msg.params })
-    if (msg.method === 'initialize') {
-      send({ jsonrpc: '2.0', id: msg.id, result: { userAgent: 'codex/0.159.0' } })
-    } else if (msg.method === 'thread/start') {
-      send({
-        jsonrpc: '2.0',
-        id: msg.id,
-        result: { thread: { id: 'codex-thr-1', model: 'gpt-5.4' }, model: 'gpt-5.4' },
-      })
-    } else if (msg.method === 'turn/start') {
-      send({ jsonrpc: '2.0', id: msg.id, result: { turn: { id: 'turn-1', model: 'gpt-5.4' } } })
-      send({
-        jsonrpc: '2.0',
-        id: 200,
-        method: 'item/commandExecution/requestApproval',
-        params: { command: 'rm -rf /' },
-      })
-      send({
-        jsonrpc: '2.0',
-        id: 201,
-        method: 'item/fileChange/requestApproval',
-        params: { path: 'main.c' },
-      })
-    }
-    return
-  }
-
-  trace.approvalReplies[msg.id] = msg.result ?? msg.error
-  approvalCount += 1
-  if (approvalCount === 2) {
+    const fakeBin = await writeFakeJsonRpcCli(dir, 'fake-codex', {
+      traceFile,
+      setupBody: `let approvalCount = 0`,
+      handlerBody: `
+if (msg.method) {
+  if (msg.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { userAgent: 'codex/0.159.0' } })
+  } else if (msg.method === 'thread/start') {
     send({
       jsonrpc: '2.0',
-      method: 'item/started',
-      params: {
-        item: {
-          type: 'mcpToolCall',
-          id: 'call-1',
-          server: 'corvus',
-          tool: 'corvus__search',
-          arguments: { query: 'fork' },
-        },
-      },
+      id: msg.id,
+      result: { thread: { id: 'codex-thr-1', model: 'gpt-5.4' }, model: 'gpt-5.4' },
+    })
+  } else if (msg.method === 'turn/start') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { turn: { id: 'turn-1', model: 'gpt-5.4' } } })
+    send({
+      jsonrpc: '2.0',
+      id: 200,
+      method: 'item/commandExecution/requestApproval',
+      params: { command: 'rm -rf /' },
     })
     send({
       jsonrpc: '2.0',
-      method: 'item/completed',
-      params: {
-        item: {
-          type: 'mcpToolCall',
-          id: 'call-1',
-          server: 'corvus',
-          tool: 'corvus__search',
-          arguments: { query: 'fork' },
-          result: { content: [{ type: 'text', text: 'sysprog:proc.c#L10-20' }], isError: false },
-        },
-      },
-    })
-    send({
-      jsonrpc: '2.0',
-      method: 'item/agentMessage/delta',
-      params: { itemId: 'msg-1', delta: 'See ' },
-    })
-    send({
-      jsonrpc: '2.0',
-      method: 'item/agentMessage/delta',
-      params: { itemId: 'msg-1', delta: 'sysprog:proc.c#L10-20.' },
-    })
-    // item/completed for an already-streamed item must not duplicate text.
-    send({
-      jsonrpc: '2.0',
-      method: 'item/completed',
-      params: { item: { type: 'agentMessage', id: 'msg-1', text: 'See sysprog:proc.c#L10-20.' } },
-    })
-    writeFileSync(${JSON.stringify(traceFile)}, JSON.stringify(trace))
-    send({
-      jsonrpc: '2.0',
-      method: 'turn/completed',
-      params: { turn: { id: 'turn-1', status: 'completed' } },
+      id: 201,
+      method: 'item/fileChange/requestApproval',
+      params: { path: 'main.c' },
     })
   }
-})
+  return
+}
+
+trace.replies[msg.id] = msg.result ?? msg.error
+approvalCount += 1
+if (approvalCount === 2) {
+  send({
+    jsonrpc: '2.0',
+    method: 'item/started',
+    params: {
+      item: {
+        type: 'mcpToolCall',
+        id: 'call-1',
+        server: 'corvus',
+        tool: 'corvus__search',
+        arguments: { query: 'fork' },
+      },
+    },
+  })
+  send({
+    jsonrpc: '2.0',
+    method: 'item/completed',
+    params: {
+      item: {
+        type: 'mcpToolCall',
+        id: 'call-1',
+        server: 'corvus',
+        tool: 'corvus__search',
+        arguments: { query: 'fork' },
+        result: { content: [{ type: 'text', text: 'sysprog:proc.c#L10-20' }], isError: false },
+      },
+    },
+  })
+  send({
+    jsonrpc: '2.0',
+    method: 'item/agentMessage/delta',
+    params: { itemId: 'msg-1', delta: 'See ' },
+  })
+  send({
+    jsonrpc: '2.0',
+    method: 'item/agentMessage/delta',
+    params: { itemId: 'msg-1', delta: 'sysprog:proc.c#L10-20.' },
+  })
+  // item/completed for an already-streamed item must not duplicate text.
+  send({
+    jsonrpc: '2.0',
+    method: 'item/completed',
+    params: { item: { type: 'agentMessage', id: 'msg-1', text: 'See sysprog:proc.c#L10-20.' } },
+  })
+  saveTrace()
+  send({
+    jsonrpc: '2.0',
+    method: 'turn/completed',
+    params: { turn: { id: 'turn-1', status: 'completed' } },
+  })
+}
 `,
-    )
+    })
 
     const provider = createCodexProvider({ mcp: TEST_MCP, bin: fakeBin, workDir })
     const events = await collect(
@@ -248,7 +202,7 @@ rl.on('line', (line) => {
       argv: string[]
       cwd: string
       requests: { method: string; params: Record<string, unknown> }[]
-      approvalReplies: Record<string, unknown>
+      replies: Record<string, unknown>
     }
     expect(trace.cwd).toBe(workDir)
     expect(trace.argv[0]).toBe('app-server')
@@ -274,8 +228,8 @@ rl.on('line', (line) => {
       serviceTier: 'fast',
     })
 
-    expect(trace.approvalReplies['200']).toEqual({ decision: 'decline' })
-    expect(trace.approvalReplies['201']).toEqual({ decision: 'decline' })
+    expect(trace.replies['200']).toEqual({ decision: 'decline' })
+    expect(trace.replies['201']).toEqual({ decision: 'decline' })
 
     expect(events.slice(0, -1)).toEqual([
       { type: 'session', sessionId: 'codex-thr-1' },
@@ -285,30 +239,18 @@ rl.on('line', (line) => {
       { type: 'text', text: 'See ' },
       { type: 'text', text: 'sysprog:proc.c#L10-20.' },
     ])
-    expect(events[events.length - 1]).toMatchObject({ type: 'done', status: 'completed' })
+    expectTerminalDone(events, 'completed')
   })
 
   it('handles abort cancellation and non-zero exit cleanly', async () => {
     const dir = await tempDir('corvus-codex-abort-')
-    const hangBin = await writeFakeCli(
-      dir,
-      'codex-hang',
-      `
-import { createInterface } from 'node:readline'
-const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
-const rl = createInterface({ input: process.stdin })
-rl.on('line', (line) => {
-  const msg = JSON.parse(line)
-  if (msg.method === 'initialize') {
-    send({ jsonrpc: '2.0', id: msg.id, result: { userAgent: 'codex/0.159.0' } })
-  } else if (msg.method === 'thread/start') {
-    send({ jsonrpc: '2.0', id: msg.id, result: { thread: { id: 'thr-hang' } } })
-  } else if (msg.method === 'turn/start') {
-    send({ jsonrpc: '2.0', id: msg.id, result: { turn: { id: 'turn-hang' } } })
-  }
-})
-`,
-    )
+    const hangBin = await writeFakeJsonRpcCli(dir, 'codex-hang', {
+      methods: {
+        initialize: { result: { userAgent: 'codex/0.159.0' } },
+        'thread/start': { result: { thread: { id: 'thr-hang' } } },
+        'turn/start': { result: { turn: { id: 'turn-hang' } } },
+      },
+    })
 
     const ac = new AbortController()
     setTimeout(() => ac.abort(), 150)
@@ -316,22 +258,18 @@ rl.on('line', (line) => {
     const events = await collect(
       provider.turn({ prompt: 'Wait', system: 'Sys', history: [], signal: ac.signal }),
     )
-    expect(events.filter((e) => e.type === 'done')).toHaveLength(1)
-    expect(events[events.length - 1]).toMatchObject({ type: 'done', status: 'interrupted' })
+    expectTerminalDone(events, 'interrupted')
 
-    const crashBin = await writeFakeCli(
-      dir,
-      'codex-crash',
-      `process.stderr.write('not logged in\\n'); process.exit(1)`,
-    )
+    const crashBin = await writeFakeNdjsonCli(dir, 'codex-crash', {
+      stderr: 'not logged in\n',
+      exitCode: 1,
+    })
     const crashProvider = createCodexProvider({ mcp: TEST_MCP, bin: crashBin, workDir: dir })
     const crashEvents = await collect(
       crashProvider.turn({ prompt: 'Crash', system: 'Sys', history: [] }),
     )
     expect(crashEvents).toHaveLength(1)
-    expect(crashEvents[0]).toMatchObject({ type: 'done', status: 'failed' })
-    if (crashEvents[0]?.type === 'done') {
-      expect(crashEvents[0].error).toContain('not logged in')
-    }
+    const done = expectTerminalDone(crashEvents, 'failed')
+    expect(done.error).toContain('not logged in')
   })
 })

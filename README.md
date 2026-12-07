@@ -22,14 +22,16 @@ tracked in [GitHub Issues](https://github.com/nverkhachoyan/corvus/issues) and
 ## Layout
 
 ```text
-apps/server        Node server: sources, index, agent, generators, HTTP, CLI
-apps/web           React + Vite web UI
-packages/shared    Shared API types and contracts
-packages/testing   Shared test helpers for server and web
-tools/pdf-extract  Python PDF-to-Markdown extractor (uv project)
-docs/              Architecture, vision, and UI specs
-evals/             Question sets and historical evaluation logs
-data/              Runtime state (gitignored): corvus.db, uploads, books, ingest
+apps/server                Node server: sources, index, agent, generators, HTTP, CLI
+apps/web                   React + Vite web UI
+packages/shared            Shared API types and contracts
+packages/provider-core     Chat provider contract, process helpers, and stdio JSON-RPC
+packages/provider-testing  Provider test fakes, fake-CLI builders, and contract suites
+packages/testing           Shared test helpers for server and web
+tools/pdf-extract          Python PDF-to-Markdown extractor (uv project)
+docs/                      Architecture, vision, and UI specs
+evals/                     Question sets and historical evaluation logs
+data/                      Runtime state (gitignored): corvus.db, uploads, books, ingest
 ```
 
 ## Commands

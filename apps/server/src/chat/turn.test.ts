@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ChatProvider, Detection, TurnInput } from '@corvus/provider-core/types'
+import { createFakeProvider } from '@corvus/provider-testing/fake'
 import type { ChatEvent } from '@corvus/shared/chat'
 import { describe, expect, it } from 'vitest'
 import { AGENT_INSTRUCTIONS } from '../agent/prompt.ts'
@@ -12,31 +12,16 @@ import { addMessage, createThread, getMessages, getThread, updateThread } from '
 import { titleFromText } from './title.ts'
 import { runChatTurn, savedArtifactTitle } from './turn.ts'
 
-class FakeChatProvider implements ChatProvider {
-  readonly id = 'fake-provider'
-  readonly label = 'Fake Provider'
-  async listModels() {
-    return [
+function fakeChatProvider() {
+  return createFakeProvider({
+    id: 'fake-provider',
+    label: 'Fake Provider',
+    detect: { available: true, detail: 'fake' },
+    models: [
       { id: 'default', label: 'Default' },
       { id: 'sonnet', label: 'Sonnet', resolved: 'claude-sonnet-5-5' },
-    ]
-  }
-  calls: TurnInput[] = []
-  scriptedResponses: ((input: TurnInput) => AsyncIterable<ChatEvent>)[] = []
-
-  async detect(): Promise<Detection> {
-    return { available: true, detail: 'fake' }
-  }
-
-  async *turn(input: TurnInput): AsyncIterable<ChatEvent> {
-    this.calls.push(input)
-    const handler = this.scriptedResponses.shift()
-    if (!handler) {
-      yield { type: 'done', status: 'completed' }
-      return
-    }
-    yield* handler(input)
-  }
+    ],
+  })
 }
 
 describe('chat/turn', () => {
@@ -46,9 +31,9 @@ describe('chat/turn', () => {
     try {
       await addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: tempDir })
       writeFileSync(join(tempDir, 'a.md'), '# A\n')
-      const provider = new FakeChatProvider()
+      const provider = fakeChatProvider()
       let savedId = ''
-      provider.scriptedResponses.push(async function* (input) {
+      provider.scriptedTurns.push(async function* (input) {
         yield { type: 'model', model: 'claude-sonnet-5-5-20261101' }
         // Stand-in for the CLI calling save_flashcards through MCP during the turn.
         const result = await saveGenerated(
@@ -94,8 +79,8 @@ describe('chat/turn', () => {
     const tempDir = mkdtempSync(join(tmpdir(), 'corvus-turn-digest-'))
     try {
       await addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: tempDir })
-      const provider = new FakeChatProvider()
-      provider.scriptedResponses.push(async function* () {
+      const provider = fakeChatProvider()
+      provider.scriptedTurns.push(async function* () {
         yield { type: 'text', text: 'Hello!' }
         yield { type: 'done', status: 'completed' }
       })
@@ -116,8 +101,8 @@ describe('chat/turn', () => {
 
   it('history excludes the new message', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
-    provider.scriptedResponses.push(async function* () {
+    const provider = fakeChatProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'assistant reply' }
       yield { type: 'done', status: 'completed' }
     })
@@ -135,7 +120,6 @@ describe('chat/turn', () => {
     ])
     expect(provider.calls[0]?.prompt).toBe('new user question')
 
-    // And messages in db has: prior user message, prior reply, new user question, assistant reply
     const msgs = getMessages(db, thread.id)
     expect(msgs.map((m) => m.content)).toEqual([
       'prior user message',
@@ -148,10 +132,9 @@ describe('chat/turn', () => {
 
   it('session id stored and passed as resume next turn', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
+    const provider = fakeChatProvider()
 
-    // Turn 1
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'session', sessionId: 'sess-12345' }
       yield { type: 'text', text: 'First answer' }
       yield { type: 'done', status: 'completed' }
@@ -164,8 +147,7 @@ describe('chat/turn', () => {
     expect(updatedThread?.providerSession).toBe('sess-12345')
     expect(provider.calls[0]?.resume).toBeUndefined()
 
-    // Turn 2
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Second answer' }
       yield { type: 'done', status: 'completed' }
     })
@@ -177,9 +159,9 @@ describe('chat/turn', () => {
 
   it('assistant message stored with events', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
+    const provider = fakeChatProvider()
 
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'thinking', text: 'Search ' }
       yield { type: 'thinking', text: 'first.' }
       yield { type: 'text', text: 'I will search.' }
@@ -232,7 +214,7 @@ describe('chat/turn', () => {
       { type: 'done', status: 'completed' },
     ])
     // The next turn's history carries the text only.
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Again.' }
       yield { type: 'done', status: 'completed' }
     })
@@ -246,13 +228,12 @@ describe('chat/turn', () => {
 
   it('lastSeen updated only on completion', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
+    const provider = fakeChatProvider()
 
     const thread = createThread(db, { notebookId: 'default' })
     updateThread(db, thread.id, { lastSeen: { initial: 'sha0' } })
 
-    // Failed turn
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Oops' }
       yield { type: 'done', status: 'failed', error: 'boom' }
     })
@@ -260,8 +241,7 @@ describe('chat/turn', () => {
     await runChatTurn(db, provider, thread.id, 'Fail turn')
     expect(getThread(db, thread.id)?.lastSeen).toEqual({ initial: 'sha0' })
 
-    // Interrupted turn
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Wait' }
       yield { type: 'done', status: 'interrupted' }
     })
@@ -269,34 +249,30 @@ describe('chat/turn', () => {
     await runChatTurn(db, provider, thread.id, 'Interrupted turn')
     expect(getThread(db, thread.id)?.lastSeen).toEqual({ initial: 'sha0' })
 
-    // Completed turn
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Success' }
       yield { type: 'done', status: 'completed' }
     })
 
     await runChatTurn(db, provider, thread.id, 'Success turn')
-    // No git sources registered in openMemoryDb, heads is {}
     expect(getThread(db, thread.id)?.lastSeen).toEqual({})
     db.close()
   })
 
   it('session-not-found retry happens once without resume and with history', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
+    const provider = fakeChatProvider()
 
     const thread = createThread(db, { notebookId: 'default' })
     updateThread(db, thread.id, { providerSession: 'stale-session-id' })
     addMessage(db, thread.id, { role: 'user', content: 'older msg' })
     addMessage(db, thread.id, { role: 'assistant', content: 'older reply' })
 
-    // Attempt 1: fails with session not found
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'done', status: 'failed', error: 'Session not found: stale-session-id' }
     })
 
-    // Attempt 2: retry succeeds
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'session', sessionId: 'fresh-session-id' }
       yield { type: 'text', text: 'Retried successfully!' }
       yield { type: 'done', status: 'completed' }
@@ -311,35 +287,31 @@ describe('chat/turn', () => {
     expect(result.text).toBe('Retried successfully!')
     expect(provider.calls).toHaveLength(2)
 
-    // Call 1 used resume
     expect(provider.calls[0]?.resume).toBe('stale-session-id')
 
-    // Call 2 had no resume and carried history
     expect(provider.calls[1]?.resume).toBeUndefined()
     expect(provider.calls[1]?.history).toEqual([
       { role: 'user', content: 'older msg' },
       { role: 'assistant', content: 'older reply' },
     ])
 
-    // Forwarded events should only be from the retry run
     expect(forwardedEvents).toEqual([
       { type: 'session', sessionId: 'fresh-session-id' },
       { type: 'text', text: 'Retried successfully!' },
       { type: 'done', status: 'completed' },
     ])
 
-    // Provider session updated to fresh
     expect(getThread(db, thread.id)?.providerSession).toBe('fresh-session-id')
     db.close()
   })
 
   it('a retry answers the unanswered question at the end instead of storing it twice', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
-    provider.scriptedResponses.push(async function* () {
+    const provider = fakeChatProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'done', status: 'failed', error: 'CLI crashed' }
     })
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'the answer' }
       yield { type: 'done', status: 'completed' }
     })
@@ -376,12 +348,12 @@ describe('chat/turn', () => {
 
   it('regenerating stores a further version, and only the latest counts as history', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
-    provider.scriptedResponses.push(async function* () {
+    const provider = fakeChatProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'second take' }
       yield { type: 'done', status: 'completed' }
     })
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'next answer' }
       yield { type: 'done', status: 'completed' }
     })
@@ -411,9 +383,9 @@ describe('chat/turn', () => {
 
   it('failed turn returns error and keeps partial text', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
+    const provider = fakeChatProvider()
 
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Partial text before failure' }
       yield { type: 'done', status: 'failed', error: 'Network crashed' }
     })
@@ -434,8 +406,8 @@ describe('chat/turn', () => {
 
   it('sets thread title from first user message (60 chars at most) if it has none', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
-    provider.scriptedResponses.push(async function* () {
+    const provider = fakeChatProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'done', status: 'completed' }
     })
 
@@ -482,8 +454,8 @@ describe('chat/turn', () => {
 
   it('renames a new thread after the quiz or deck its first turn saved', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
-    provider.scriptedResponses.push(async function* () {
+    const provider = fakeChatProvider()
+    provider.scriptedTurns.push(async function* () {
       yield {
         type: 'tool_call',
         id: 't1',
@@ -515,8 +487,8 @@ describe('chat/turn', () => {
 
   it('calls onUserMessage and onAssistantMessage callbacks with stored rows', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
-    provider.scriptedResponses.push(async function* () {
+    const provider = fakeChatProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Assistant response' }
       yield { type: 'done', status: 'completed' }
     })
@@ -541,8 +513,8 @@ describe('chat/turn', () => {
 
   it('records thread.provider when thread.provider is null', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
-    provider.scriptedResponses.push(async function* () {
+    const provider = fakeChatProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Answer' }
       yield { type: 'done', status: 'completed' }
     })
@@ -557,26 +529,23 @@ describe('chat/turn', () => {
 
   it('passes model through from opts or thread.model to provider.turn', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
+    const provider = fakeChatProvider()
 
-    // 1. Model from opts
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'done', status: 'completed' }
     })
     const t1 = createThread(db, { notebookId: 'default' })
     await runChatTurn(db, provider, t1.id, 'Msg 1', { model: 'sonnet' })
     expect(provider.calls[0]?.model).toBe('sonnet')
 
-    // 2. Model from thread.model when opts.model is omitted
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'done', status: 'completed' }
     })
     const t2 = createThread(db, { notebookId: 'default', model: 'haiku' })
     await runChatTurn(db, provider, t2.id, 'Msg 2')
     expect(provider.calls[1]?.model).toBe('haiku')
 
-    // 3. opts.model overrides thread.model
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'done', status: 'completed' }
     })
     await runChatTurn(db, provider, t2.id, 'Msg 3', { model: 'opus' })
@@ -587,10 +556,9 @@ describe('chat/turn', () => {
 
   it('passes effort and fastMode through from opts or thread to provider.turn and saves on message', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
+    const provider = fakeChatProvider()
 
-    // 1. From opts
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Reply 1' }
       yield { type: 'done', status: 'completed' }
     })
@@ -602,8 +570,7 @@ describe('chat/turn', () => {
     expect(msgs1[1]?.effort).toBe('high')
     expect(msgs1[1]?.fastMode).toBe(true)
 
-    // 2. From thread when opts are omitted
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Reply 2' }
       yield { type: 'done', status: 'completed' }
     })
@@ -615,8 +582,7 @@ describe('chat/turn', () => {
     expect(msgs2[1]?.effort).toBe('low')
     expect(msgs2[1]?.fastMode).toBe(false)
 
-    // 3. opts.effort 'default' clears effort
-    provider.scriptedResponses.push(async function* () {
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'text', text: 'Reply 3' }
       yield { type: 'done', status: 'completed' }
     })
@@ -630,8 +596,8 @@ describe('chat/turn', () => {
 
   it('captures model event, forwards to onEvent, and stores on assistant message', async () => {
     const db = openMemoryDb()
-    const provider = new FakeChatProvider()
-    provider.scriptedResponses.push(async function* () {
+    const provider = fakeChatProvider()
+    provider.scriptedTurns.push(async function* () {
       yield { type: 'model', model: 'claude-sonnet-4-4' }
       yield { type: 'text', text: 'I am Sonnet.' }
       yield { type: 'done', status: 'completed' }

@@ -710,6 +710,11 @@ specifications.
 - `packages/testing` (`@corvus/testing`) provides shared dev helpers: `/server`
   (`tempDir`, `git`, `commitAll`, `writeFakeCli`, `collect`) and `/web`
   (`waitFor`, `sleep`).
+- `packages/provider-testing` (`@corvus/provider-testing`) provides provider
+  test infrastructure: `/fake` (`TEST_MCP`, `createFakeProvider`), `/process`
+  (`waitForFile`, `isProcessAlive`, `readArgv`, `readPrompt`), `/cli`
+  (`writeFakeNdjsonCli`, `writeFakeJsonRpcCli`), and `/contract`
+  (`describeProviderContract`, `expectTerminalDone`).
 
 ## Configuration
 

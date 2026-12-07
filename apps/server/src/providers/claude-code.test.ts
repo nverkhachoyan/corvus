@@ -1,7 +1,11 @@
-import { chmod, readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { pickProvider } from '@corvus/provider-core/registry'
-import type { ChatProvider, Detection, McpLaunch } from '@corvus/provider-core/types'
+import type { ChatProvider } from '@corvus/provider-core/types'
+import { writeFakeNdjsonCli } from '@corvus/provider-testing/cli'
+import { describeProviderContract, expectTerminalDone } from '@corvus/provider-testing/contract'
+import { createFakeProvider, TEST_MCP } from '@corvus/provider-testing/fake'
+import { isProcessAlive, readArgv, readPrompt, waitForFile } from '@corvus/provider-testing/process'
 import type { ChatEvent } from '@corvus/shared/chat'
 import { collect, tempDir, writeFakeCli } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
@@ -10,47 +14,20 @@ import { defaultMcpLaunch, listProviders } from './registry.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-function isProcessAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
+const OK_RESULT = {
+  type: 'result',
+  subtype: 'success',
+  is_error: false,
+  duration_ms: 10,
+  result: 'ok',
 }
 
-async function waitForFile(filePath: string, timeoutMs = 3_000): Promise<string> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    try {
-      const text = await readFile(filePath, 'utf8')
-      if (text.trim().length > 0) return text
-    } catch {
-      // File not written yet.
-    }
-    await new Promise((resolveWait) => setTimeout(resolveWait, 25))
-  }
-  throw new Error(`Timed out waiting for ${filePath}`)
-}
-
-/** The prompt a fake CLI read from stdin, beside its recorded argv. */
-function readPrompt(argvFile: string): Promise<string> {
-  return readFile(`${argvFile}.stdin`, 'utf8')
-}
-
-async function readArgv(filePath: string): Promise<string[]> {
-  const parsed: unknown = JSON.parse(await readFile(filePath, 'utf8'))
-  if (!Array.isArray(parsed) || !parsed.every((item): item is string => typeof item === 'string')) {
-    throw new Error(`Expected string[] in ${filePath}`)
-  }
-  return parsed
-}
-
-const TEST_MCP: McpLaunch = {
-  command: '/usr/bin/node',
-  args: ['/abs/corvus/apps/server/src/cli.ts', 'mcp'],
-  env: { CORVUS_DATA_DIR: '/abs/corvus/data' },
-}
+describeProviderContract({
+  id: 'claude-code',
+  label: 'Claude Code',
+  create: createClaudeCodeProvider,
+  writeSuccessCli: (dir) => writeFakeNdjsonCli(dir, 'fake-claude-ok', { lines: [OK_RESULT] }),
+})
 
 describe('createClaudeCodeProvider', () => {
   it('passes required flags, avoids forbidden flags, strips mcp prefix, handles chunked NDJSON, and completes', async () => {
@@ -186,7 +163,6 @@ setTimeout(() => {
     const recordedCwd = await readFile(cwdFile, 'utf8')
     expect(recordedCwd).toBe(workDir)
 
-    // Verify required flags and exact values.
     expect(recordedArgv[0]).toBe('-p')
     expect(recordedArgv).not.toContain('Explain page tables')
     expect(await readPrompt(argvFile)).toBe('Explain page tables')
@@ -213,20 +189,17 @@ setTimeout(() => {
       },
     })
 
-    // Forbidden flags must not appear.
     expect(recordedArgv).not.toContain('--bare')
     expect(recordedArgv).not.toContain('--permission-mode')
     expect(recordedArgv).not.toContain('bypassPermissions')
     expect(recordedArgv).not.toContain('--resume')
 
-    // Session event is first with a valid UUID matching --session-id.
     const firstEvent = events[0]
     expect(firstEvent?.type).toBe('session')
     if (firstEvent?.type !== 'session') throw new Error('Expected session event')
     expect(firstEvent.sessionId).toMatch(UUID_RE)
     expect(recordedArgv[recordedArgv.indexOf('--session-id') + 1]).toBe(firstEvent.sessionId)
 
-    // Exact normalized event sequence.
     expect(events).toEqual([
       { type: 'session', sessionId: firstEvent.sessionId },
       { type: 'model', model: 'claude-opus-5-5' },
@@ -252,76 +225,24 @@ setTimeout(() => {
   it('omits --model when model is default or undefined', async () => {
     const dir = await tempDir('corvus-claude-nomodel-')
     const argvFile = join(dir, 'argv.json')
-
-    const fakeBin = await writeFakeCli(
-      dir,
-      'fake-claude',
-      `
-import { readFileSync, writeFileSync } from 'node:fs'
-const args = process.argv.slice(2)
-writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args))
-writeFileSync(${JSON.stringify(argvFile)} + '.stdin', readFileSync(0, 'utf8'))
-process.stdout.write(JSON.stringify({
-  type: 'result',
-  subtype: 'success',
-  is_error: false,
-  duration_ms: 10,
-  result: 'ok',
-}) + '\\n')
-`,
-    )
-
+    const fakeBin = await writeFakeNdjsonCli(dir, 'fake-claude', { argvFile, lines: [OK_RESULT] })
     const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
 
-    // Test with undefined model
-    await collect(
-      provider.turn({
-        prompt: 'No model',
-        system: 'System',
-        history: [],
-      }),
-    )
-    let recordedArgv = await readArgv(argvFile)
-    expect(recordedArgv).not.toContain('--model')
+    await collect(provider.turn({ prompt: 'No model', system: 'System', history: [] }))
+    expect(await readArgv(argvFile)).not.toContain('--model')
 
-    // Test with 'default' model
     await collect(
-      provider.turn({
-        prompt: 'Default model',
-        system: 'System',
-        history: [],
-        model: 'default',
-      }),
+      provider.turn({ prompt: 'Default model', system: 'System', history: [], model: 'default' }),
     )
-    recordedArgv = await readArgv(argvFile)
-    expect(recordedArgv).not.toContain('--model')
+    expect(await readArgv(argvFile)).not.toContain('--model')
   })
 
   it('passes --effort and --fast-mode when set and omits them when absent or default', async () => {
     const dir = await tempDir('corvus-claude-effort-fast-')
     const argvFile = join(dir, 'argv.json')
-
-    const fakeBin = await writeFakeCli(
-      dir,
-      'fake-claude',
-      `
-import { readFileSync, writeFileSync } from 'node:fs'
-const args = process.argv.slice(2)
-writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args))
-writeFileSync(${JSON.stringify(argvFile)} + '.stdin', readFileSync(0, 'utf8'))
-process.stdout.write(JSON.stringify({
-  type: 'result',
-  subtype: 'success',
-  is_error: false,
-  duration_ms: 10,
-  result: 'ok',
-}) + '\\n')
-`,
-    )
-
+    const fakeBin = await writeFakeNdjsonCli(dir, 'fake-claude', { argvFile, lines: [OK_RESULT] })
     const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
 
-    // Test with effort and fastMode
     await collect(
       provider.turn({
         prompt: 'High effort fast',
@@ -335,7 +256,6 @@ process.stdout.write(JSON.stringify({
     expect(recordedArgv[recordedArgv.indexOf('--effort') + 1]).toBe('high')
     expect(recordedArgv[recordedArgv.indexOf('--fast-mode') + 1]).toBe('on')
 
-    // Test with default effort and fastMode false
     await collect(
       provider.turn({
         prompt: 'Default effort no fast',
@@ -349,14 +269,7 @@ process.stdout.write(JSON.stringify({
     expect(recordedArgv).not.toContain('--effort')
     expect(recordedArgv).not.toContain('--fast-mode')
 
-    // Test with undefined effort and undefined fastMode
-    await collect(
-      provider.turn({
-        prompt: 'No effort no fast',
-        system: 'System',
-        history: [],
-      }),
-    )
+    await collect(provider.turn({ prompt: 'No effort no fast', system: 'System', history: [] }))
     recordedArgv = await readArgv(argvFile)
     expect(recordedArgv).not.toContain('--effort')
     expect(recordedArgv).not.toContain('--fast-mode')
@@ -367,37 +280,26 @@ process.stdout.write(JSON.stringify({
     const argvFile = join(dir, 'argv.json')
     const existingSession = '11111111-2222-4333-8444-555555555555'
 
-    const fakeBin = await writeFakeCli(
-      dir,
-      'fake-claude',
-      `
-import { readFileSync, writeFileSync } from 'node:fs'
-
-const args = process.argv.slice(2)
-writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args))
-writeFileSync(${JSON.stringify(argvFile)} + '.stdin', readFileSync(0, 'utf8'))
-process.stdout.write(JSON.stringify({
-  type: 'assistant',
-  session_id: ${JSON.stringify(existingSession)},
-  message: { role: 'assistant', content: [{ type: 'text', text: 'Resumed reply.' }] },
-}) + '\\n')
-process.stdout.write(JSON.stringify({
-  type: 'result',
-  subtype: 'success',
-  is_error: false,
-  duration_ms: 55,
-  result: 'Resumed reply.',
-  session_id: ${JSON.stringify(existingSession)},
-}) + '\\n')
-`,
-    )
-
-    const provider = createClaudeCodeProvider({
-      mcp: TEST_MCP,
-      bin: fakeBin,
-      workDir: dir,
+    const fakeBin = await writeFakeNdjsonCli(dir, 'fake-claude', {
+      argvFile,
+      lines: [
+        {
+          type: 'assistant',
+          session_id: existingSession,
+          message: { role: 'assistant', content: [{ type: 'text', text: 'Resumed reply.' }] },
+        },
+        {
+          type: 'result',
+          subtype: 'success',
+          is_error: false,
+          duration_ms: 55,
+          result: 'Resumed reply.',
+          session_id: existingSession,
+        },
+      ],
     })
 
+    const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
     const events = await collect(
       provider.turn({
         prompt: 'Follow-up question',
@@ -421,24 +323,7 @@ process.stdout.write(JSON.stringify({
   it('replays history in the prompt when starting a fresh session with prior history', async () => {
     const dir = await tempDir('corvus-claude-history-')
     const argvFile = join(dir, 'argv.json')
-
-    const fakeBin = await writeFakeCli(
-      dir,
-      'fake-claude',
-      `
-import { readFileSync, writeFileSync } from 'node:fs'
-const args = process.argv.slice(2)
-writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args))
-writeFileSync(${JSON.stringify(argvFile)} + '.stdin', readFileSync(0, 'utf8'))
-process.stdout.write(JSON.stringify({
-  type: 'result',
-  subtype: 'success',
-  is_error: false,
-  duration_ms: 10,
-  result: 'ok',
-}) + '\\n')
-`,
-    )
+    const fakeBin = await writeFakeNdjsonCli(dir, 'fake-claude', { argvFile, lines: [OK_RESULT] })
 
     const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
     await collect(
@@ -452,8 +337,7 @@ process.stdout.write(JSON.stringify({
       }),
     )
 
-    const recordedArgv = await readArgv(argvFile)
-    expect(recordedArgv).not.toContain('What did we just discuss?')
+    expect(await readArgv(argvFile)).not.toContain('What did we just discuss?')
     const promptArg = await readPrompt(argvFile)
     expect(promptArg).toContain('Explain TLB')
     expect(promptArg).toContain('A TLB caches page table entries.')
@@ -463,71 +347,43 @@ process.stdout.write(JSON.stringify({
   it('sends a prompt longer than one argument may be (128 KiB) on stdin', async () => {
     const dir = await tempDir('corvus-claude-long-')
     const argvFile = join(dir, 'argv.json')
-    const fakeBin = await writeFakeCli(
-      dir,
-      'fake-claude',
-      `
-import { readFileSync, writeFileSync } from 'node:fs'
-const args = process.argv.slice(2)
-writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(args))
-writeFileSync(${JSON.stringify(argvFile)} + '.stdin', readFileSync(0, 'utf8'))
-process.stdout.write(JSON.stringify({
-  type: 'result',
-  subtype: 'success',
-  is_error: false,
-  duration_ms: 10,
-  result: 'ok',
-}) + '\\n')
-`,
-    )
+    const fakeBin = await writeFakeNdjsonCli(dir, 'fake-claude', { argvFile, lines: [OK_RESULT] })
 
     const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
     const long = 'lorem ipsum dolor '.repeat(10_000)
     const events = await collect(provider.turn({ prompt: long, system: 'System', history: [] }))
 
-    expect(events.at(-1)).toMatchObject({ type: 'done', status: 'completed' })
+    expectTerminalDone(events, 'completed')
     expect(await readPrompt(argvFile)).toBe(long)
   })
 
   it('reports failed done with stderr tail, result error, and failed MCP status', async () => {
     const dir = await tempDir('corvus-claude-fail-')
-    const fakeBin = await writeFakeCli(
-      dir,
-      'fake-claude',
-      `
-for (let i = 1; i <= 25; i++) {
-  process.stderr.write('stderr-line-' + i + '\\n')
-}
-process.stdout.write(JSON.stringify({
-  type: 'system',
-  subtype: 'init',
-  mcp_servers: [{ name: 'corvus', status: 'failed', error: 'spawn ENOENT' }],
-}) + '\\n')
-process.stdout.write(JSON.stringify({
-  type: 'result',
-  subtype: 'error_during_execution',
-  is_error: true,
-  duration_ms: 88,
-  result: 'Tool execution failed',
-}) + '\\n')
-process.exit(1)
-`,
-    )
+    const fakeBin = await writeFakeNdjsonCli(dir, 'fake-claude', {
+      stderr: Array.from({ length: 25 }, (_, i) => `stderr-line-${i + 1}`),
+      lines: [
+        {
+          type: 'system',
+          subtype: 'init',
+          mcp_servers: [{ name: 'corvus', status: 'failed', error: 'spawn ENOENT' }],
+        },
+        {
+          type: 'result',
+          subtype: 'error_during_execution',
+          is_error: true,
+          duration_ms: 88,
+          result: 'Tool execution failed',
+        },
+      ],
+      exitCode: 1,
+    })
 
     const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
     const events = await collect(
-      provider.turn({
-        prompt: 'Run failing turn',
-        system: 'System',
-        history: [],
-      }),
+      provider.turn({ prompt: 'Run failing turn', system: 'System', history: [] }),
     )
 
-    const doneEvents = events.filter((e) => e.type === 'done')
-    expect(doneEvents).toHaveLength(1)
-    const done = doneEvents[0]
-    if (done?.type !== 'done') throw new Error('Expected done event')
-    expect(done.status).toBe('failed')
+    const done = expectTerminalDone(events, 'failed')
     expect(done.durationMs).toBe(88)
     expect(done.error).toContain('Tool execution failed')
     expect(done.error).toContain('error_during_execution')
@@ -542,14 +398,10 @@ process.exit(1)
     const dir = await tempDir('corvus-claude-missing-session-')
     const missingId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
 
-    const fakeBin = await writeFakeCli(
-      dir,
-      'fake-claude',
-      `
-process.stderr.write('No conversation found with session ID: ${missingId}\\n')
-process.exit(1)
-`,
-    )
+    const fakeBin = await writeFakeNdjsonCli(dir, 'fake-claude', {
+      stderr: `No conversation found with session ID: ${missingId}\n`,
+      exitCode: 1,
+    })
 
     const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
     const events = await collect(
@@ -561,30 +413,23 @@ process.exit(1)
       }),
     )
 
-    const done = events.at(-1)
-    expect(done?.type).toBe('done')
-    if (done?.type !== 'done') throw new Error('Expected done')
-    expect(done.status).toBe('failed')
+    const done = expectTerminalDone(events, 'failed')
     expect(done.error).toContain(`Session '${missingId}' not found`)
   })
 
   it('aborts mid-stream, emits interrupted done, and kills the child process', async () => {
     const dir = await tempDir('corvus-claude-abort-')
     const pidFile = join(dir, 'child.pid')
-
-    const fakeBin = await writeFakeCli(
-      dir,
-      'fake-claude',
-      `
-import { readFileSync, writeFileSync } from 'node:fs'
-writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))
-process.stdout.write(JSON.stringify({
-  type: 'assistant',
-  message: { role: 'assistant', content: [{ type: 'text', text: 'Starting...' }] },
-}) + '\\n')
-setInterval(() => {}, 10_000)
-`,
-    )
+    const fakeBin = await writeFakeNdjsonCli(dir, 'fake-claude', {
+      pidFile,
+      lines: [
+        {
+          type: 'assistant',
+          message: { role: 'assistant', content: [{ type: 'text', text: 'Starting...' }] },
+        },
+      ],
+      hang: true,
+    })
 
     const controller = new AbortController()
     const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
@@ -605,29 +450,22 @@ setInterval(() => {}, 10_000)
     const childPid = Number((await waitForFile(pidFile)).trim())
     expect(Number.isInteger(childPid)).toBe(true)
     expect(isProcessAlive(childPid)).toBe(false)
-
-    const doneEvents = events.filter((e) => e.type === 'done')
-    expect(doneEvents).toHaveLength(1)
-    expect(doneEvents[0]?.type === 'done' && doneEvents[0].status).toBe('interrupted')
+    expectTerminalDone(events, 'interrupted')
   })
 
   it('kills the child process when the consumer breaks out of iteration early', async () => {
     const dir = await tempDir('corvus-claude-break-')
     const pidFile = join(dir, 'child.pid')
-
-    const fakeBin = await writeFakeCli(
-      dir,
-      'fake-claude',
-      `
-import { readFileSync, writeFileSync } from 'node:fs'
-writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))
-process.stdout.write(JSON.stringify({
-  type: 'assistant',
-  message: { role: 'assistant', content: [{ type: 'text', text: 'Chunk 1' }] },
-}) + '\\n')
-setInterval(() => {}, 10_000)
-`,
-    )
+    const fakeBin = await writeFakeNdjsonCli(dir, 'fake-claude', {
+      pidFile,
+      lines: [
+        {
+          type: 'assistant',
+          message: { role: 'assistant', content: [{ type: 'text', text: 'Chunk 1' }] },
+        },
+      ],
+      hang: true,
+    })
 
     const provider = createClaudeCodeProvider({ mcp: TEST_MCP, bin: fakeBin, workDir: dir })
 
@@ -647,20 +485,6 @@ setInterval(() => {}, 10_000)
     const childPid = Number((await waitForFile(pidFile)).trim())
     expect(Number.isInteger(childPid)).toBe(true)
     expect(isProcessAlive(childPid)).toBe(false)
-  })
-
-  it('detect() returns available: false for a missing binary', async () => {
-    const dir = await tempDir('corvus-claude-missing-')
-    const missingBin = join(dir, 'does-not-exist-claude')
-    const provider = createClaudeCodeProvider({
-      mcp: TEST_MCP,
-      bin: missingBin,
-      workDir: dir,
-    })
-
-    const detection = await provider.detect()
-    expect(detection.available).toBe(false)
-    expect(detection.detail).toContain(missingBin)
   })
 })
 
@@ -736,18 +560,6 @@ describe('partial messages', () => {
 })
 
 describe('provider registry', () => {
-  function fakeProvider(id: string, label: string, detection: Detection): ChatProvider {
-    return {
-      id,
-      label,
-      listModels: async () => [{ id: 'default', label: 'Default' }],
-      detect: async () => detection,
-      async *turn() {
-        yield { type: 'done', status: 'completed' }
-      },
-    }
-  }
-
   it('builds defaultMcpLaunch pointing at cli.ts with CORVUS_DATA_DIR', () => {
     const launch = defaultMcpLaunch('/tmp/corvus-data')
     expect(launch.command).toBe(process.execPath)
@@ -764,10 +576,26 @@ describe('provider registry', () => {
   })
 
   it('pickProvider selects preferred, CORVUS_PROVIDER env, or first available and reports details on failure', async () => {
-    const unavailableA = fakeProvider('a', 'Provider A', { available: false, detail: 'missing a' })
-    const availableB = fakeProvider('b', 'Provider B', { available: true, detail: 'v1.0' })
-    const availableD = fakeProvider('d', 'Provider D', { available: true, detail: 'v2.0' })
-    const unavailableC = fakeProvider('c', 'Provider C', { available: false, detail: 'missing c' })
+    const unavailableA = createFakeProvider({
+      id: 'a',
+      label: 'Provider A',
+      detect: { available: false, detail: 'missing a' },
+    })
+    const availableB = createFakeProvider({
+      id: 'b',
+      label: 'Provider B',
+      detect: { available: true, detail: 'v1.0' },
+    })
+    const availableD = createFakeProvider({
+      id: 'd',
+      label: 'Provider D',
+      detect: { available: true, detail: 'v2.0' },
+    })
+    const unavailableC = createFakeProvider({
+      id: 'c',
+      label: 'Provider C',
+      detect: { available: false, detail: 'missing c' },
+    })
 
     expect(await pickProvider([unavailableA, availableB], undefined, {})).toBe(availableB)
     expect(await pickProvider([unavailableA, availableB], 'b', {})).toBe(availableB)
@@ -791,21 +619,20 @@ describe('provider registry', () => {
 describe('Claude Code complete()', () => {
   async function fakeClaude(reply: string) {
     const dir = await tempDir('corvus-claude-complete-')
-    const bin = join(dir, 'claude')
     const log = join(dir, 'log.json')
-    await writeFile(
-      bin,
-      `#!/usr/bin/env node
+    const bin = await writeFakeCli(
+      dir,
+      'claude',
+      `import { writeFileSync } from 'node:fs'
 let input = ''
 process.stdin.on('data', (d) => { input += d })
 process.stdin.on('end', () => {
-  require('node:fs').writeFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), input, claudecode: process.env.CLAUDECODE ?? null }))
+  writeFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), input, claudecode: process.env.CLAUDECODE ?? null }))
   console.log(JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-sonnet-5-5' }))
   console.log(${JSON.stringify(reply)})
 })
 `,
     )
-    await chmod(bin, 0o755)
     return { bin, dir, log }
   }
 
@@ -818,11 +645,7 @@ process.stdin.on('end', () => {
         total_cost_usd: 0.02,
       }),
     )
-    const provider = createClaudeCodeProvider({
-      bin,
-      workDir: dir,
-      mcp: { command: 'x', args: [], env: {} },
-    })
+    const provider = createClaudeCodeProvider({ bin, workDir: dir, mcp: TEST_MCP })
     process.env.CLAUDECODE = '1'
     let result: Awaited<ReturnType<NonNullable<ChatProvider['complete']>>>
     try {
@@ -867,11 +690,7 @@ process.stdin.on('end', () => {
     const { bin, dir } = await fakeClaude(
       JSON.stringify({ type: 'result', is_error: true, result: 'Credit balance is too low' }),
     )
-    const provider = createClaudeCodeProvider({
-      bin,
-      workDir: dir,
-      mcp: { command: 'x', args: [], env: {} },
-    })
+    const provider = createClaudeCodeProvider({ bin, workDir: dir, mcp: TEST_MCP })
     await expect(provider.complete?.({ system: 's', text: 't' })).rejects.toThrow(
       'Claude Code failed: Credit balance is too low',
     )
