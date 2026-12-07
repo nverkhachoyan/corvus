@@ -1,9 +1,9 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { McpLaunch } from '@corvus/provider-core/types'
 import { collect, tempDir, writeFakeCli } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { createGrokProvider, GROK_MODELS } from './grok.ts'
-import type { McpLaunch } from './types.ts'
 
 const TEST_MCP: McpLaunch = {
   command: '/usr/bin/node',

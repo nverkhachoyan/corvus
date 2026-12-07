@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
-import type { ModelOption } from './types.ts'
+import type { ModelOption } from '@corvus/provider-core/types'
 
 /**
  * Claude Code's model list, read from its startup handshake: a stream-json `initialize`

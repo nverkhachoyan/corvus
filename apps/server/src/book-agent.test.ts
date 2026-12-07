@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { ChatProvider, CompleteInput } from '@corvus/provider-core/types'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import {
@@ -30,7 +31,6 @@ import {
   splicePages,
   splitLines,
 } from './books.ts'
-import type { ChatProvider, CompleteInput } from './providers/types.ts'
 import { emptyIngestState } from './sources/books.ts'
 import type { IngestJob } from './sources/index.ts'
 import { openMemoryDb } from './store/index.ts'

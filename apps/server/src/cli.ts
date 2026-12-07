@@ -6,6 +6,9 @@ import { createInterface } from 'node:readline'
 import type { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { pickProvider } from '@corvus/provider-core/registry'
+import type { ChatProvider } from '@corvus/provider-core/types'
+import type { ChatEvent } from '@corvus/shared/chat'
 import { addAsides, listAsides, parseAsideFile, removeAside } from './asides.ts'
 import {
   agentPass,
@@ -38,8 +41,7 @@ import {
   listNotebooks,
   renameNotebook,
 } from './notebooks.ts'
-import { defaultMcpLaunch, listProviders, pickProvider } from './providers/index.ts'
-import type { ChatEvent, ChatProvider } from './providers/types.ts'
+import { defaultMcpLaunch, listProviders } from './providers/index.ts'
 import type { SourceKind, SourceRecord } from './registry.ts'
 import {
   addSource,

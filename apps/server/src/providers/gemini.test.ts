@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { McpLaunch } from '@corvus/provider-core/types'
 import { collect, tempDir, writeFakeCli } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { createAcpUpdateNormalizer, isCorvusAcpToolCall } from './acp.ts'
 import { createGeminiProvider, GEMINI_MODELS } from './gemini.ts'
-import type { McpLaunch } from './types.ts'
 
 const TEST_MCP: McpLaunch = {
   command: '/usr/bin/node',

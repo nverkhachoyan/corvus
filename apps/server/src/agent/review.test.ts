@@ -1,9 +1,10 @@
+import type { ChatProvider, Detection, TurnInput } from '@corvus/provider-core/types'
+import type { ChatEvent } from '@corvus/shared/chat'
 import { describe, expect, it } from 'vitest'
 import { createThread, getMessages } from '../chat/threads.ts'
 import { runChatTurn } from '../chat/turn.ts'
 import { getArtifact, saveArtifact } from '../generators/artifacts.ts'
 import { createNotebook } from '../notebooks.ts'
-import type { ChatEvent, ChatProvider, Detection, TurnInput } from '../providers/types.ts'
 import { openMemoryDb } from '../store/index.ts'
 import { reviewHeader } from './review.ts'
 

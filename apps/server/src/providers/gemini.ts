@@ -1,26 +1,14 @@
 import { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
-import {
-  AcpRpcError,
-  acpComplete,
-  applyAcpModelAndEffort,
-  buildAcpMcpServers,
-  createAcpClient,
-  createAcpUpdateNormalizer,
-  createCorvusAcpServerRequestHandler,
-  parseAcpConfigOptions,
-  parseAcpModelState,
-  parseAcpModelsFromConfigOptions,
-} from './acp.ts'
+import { createJsonRpcClient, JsonRpcError } from '@corvus/provider-core/jsonrpc'
 import {
   cachedModelList,
   createEventQueue,
   execCliVersion,
   formatPromptWithSystemAndHistory,
   isRecord,
-} from './process.ts'
+} from '@corvus/provider-core/process'
 import type {
-  ChatEvent,
   ChatProvider,
   CompleteInput,
   CompleteResult,
@@ -28,7 +16,18 @@ import type {
   McpLaunch,
   ModelOption,
   TurnInput,
-} from './types.ts'
+} from '@corvus/provider-core/types'
+import type { ChatEvent } from '@corvus/shared/chat'
+import {
+  acpComplete,
+  applyAcpModelAndEffort,
+  buildAcpMcpServers,
+  createAcpUpdateNormalizer,
+  createCorvusAcpServerRequestHandler,
+  parseAcpConfigOptions,
+  parseAcpModelState,
+  parseAcpModelsFromConfigOptions,
+} from './acp.ts'
 
 const PROBE_TIMEOUT_MS = 12_000
 const INIT_TIMEOUT_MS = 30_000
@@ -67,7 +66,7 @@ export async function probeGeminiModels(opts: {
   } catch {
     return null
   }
-  const client = createAcpClient({
+  const client = createJsonRpcClient({
     bin: opts.bin,
     args: buildAntigravitySpawnArgs(),
     cwd: opts.workDir,
@@ -197,9 +196,9 @@ export function createGeminiProvider(opts: GeminiProviderOptions): ChatProvider 
       const normalizer = createAcpUpdateNormalizer()
       let promptActive = false
 
-      let client: ReturnType<typeof createAcpClient>
+      let client: ReturnType<typeof createJsonRpcClient>
       try {
-        client = createAcpClient({
+        client = createJsonRpcClient({
           bin,
           args,
           cwd: opts.workDir,
@@ -274,7 +273,7 @@ export function createGeminiProvider(opts: GeminiProviderOptions): ChatProvider 
               const raw = err instanceof Error ? err.message : String(err)
               if (
                 SESSION_NOT_FOUND_RE.test(raw) ||
-                (err instanceof AcpRpcError && err.code === -32602)
+                (err instanceof JsonRpcError && err.code === -32602)
               ) {
                 throw new Error(`Session '${input.resume}' not found: ${raw}`)
               }

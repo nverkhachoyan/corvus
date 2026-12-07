@@ -21,16 +21,4 @@ export {
   defaultMcpLaunch,
   listProviders,
   type ProviderRegistryOptions,
-  pickProvider,
 } from './registry.ts'
-export type {
-  ChatEvent,
-  ChatHistoryMessage,
-  ChatProvider,
-  CompleteInput,
-  CompleteResult,
-  Detection,
-  McpLaunch,
-  ModelOption,
-  TurnInput,
-} from './types.ts'

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
-import { AcpRpcError, createAcpClient } from './acp.ts'
+import { createJsonRpcClient, JsonRpcError } from '@corvus/provider-core/jsonrpc'
 import {
   cachedModelList,
   createEventQueue,
@@ -9,15 +9,15 @@ import {
   formatPromptWithHistory,
   isRecord,
   stripCorvusPrefix,
-} from './process.ts'
+} from '@corvus/provider-core/process'
 import type {
-  ChatEvent,
   ChatProvider,
   Detection,
   McpLaunch,
   ModelOption,
   TurnInput,
-} from './types.ts'
+} from '@corvus/provider-core/types'
+import type { ChatEvent } from '@corvus/shared/chat'
 
 const PROBE_TIMEOUT_MS = 10_000
 const INIT_TIMEOUT_MS = 20_000
@@ -176,7 +176,7 @@ export async function probeCodexModels(opts: {
   } catch {
     return null
   }
-  const client = createAcpClient({
+  const client = createJsonRpcClient({
     bin: opts.bin,
     args: buildCodexSpawnArgs(),
     cwd: opts.workDir,
@@ -232,7 +232,7 @@ function handleCodexServerRequest(method: string, params: unknown): unknown {
           : ''
     return { decision: server === 'corvus' ? 'accept' : 'decline' }
   }
-  throw new AcpRpcError(-32601, `Unsupported server request: ${method}`)
+  throw new JsonRpcError(-32601, `Unsupported server request: ${method}`)
 }
 
 function extractCodexMcpResult(item: Record<string, unknown>): {
@@ -378,9 +378,9 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
         }
       }
 
-      let client: ReturnType<typeof createAcpClient>
+      let client: ReturnType<typeof createJsonRpcClient>
       try {
-        client = createAcpClient({
+        client = createJsonRpcClient({
           bin,
           args,
           cwd: opts.workDir,
@@ -548,7 +548,7 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
               const raw = err instanceof Error ? err.message : String(err)
               if (
                 SESSION_NOT_FOUND_RE.test(raw) ||
-                (err instanceof AcpRpcError && err.code === -32602)
+                (err instanceof JsonRpcError && err.code === -32602)
               ) {
                 throw new Error(`Session '${input.resume}' not found: ${raw}`)
               }

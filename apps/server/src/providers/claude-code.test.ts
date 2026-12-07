@@ -1,10 +1,12 @@
 import { chmod, readFile, writeFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
+import { pickProvider } from '@corvus/provider-core/registry'
+import type { ChatProvider, Detection, McpLaunch } from '@corvus/provider-core/types'
+import type { ChatEvent } from '@corvus/shared/chat'
 import { collect, tempDir, writeFakeCli } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { createClaudeCodeProvider, createStreamState, parseNdjsonLine } from './claude-code.ts'
-import { defaultMcpLaunch, listProviders, pickProvider } from './registry.ts'
-import type { ChatEvent, ChatProvider, Detection, McpLaunch } from './types.ts'
+import { defaultMcpLaunch, listProviders } from './registry.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 

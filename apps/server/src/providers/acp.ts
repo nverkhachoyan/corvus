@@ -1,35 +1,24 @@
-/**
- * Minimal Agent Client Protocol (ACP) JSON-RPC 2.0 over stdio transport shared by
- * ACP-compatible harness providers (Grok CLI, Antigravity CLI).
- */
-
-import { type ChildProcess, spawn } from 'node:child_process'
+import type { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
-import { StringDecoder } from 'node:string_decoder'
 import {
-  collectStderr,
+  createJsonRpcClient,
+  type JsonRpcClient,
+  JsonRpcError,
+  type JsonRpcServerRequestHandler,
+} from '@corvus/provider-core/jsonrpc'
+import {
   extractTextOutput,
   formatPromptWithSystemAndHistory,
   isRecord,
-  killProcessGroup,
-  SIGKILL_GRACE_MS,
-  STDERR_FLUSH_WAIT_MS,
   stripCorvusPrefix,
-  waitWithTimeout,
-} from './process.ts'
-import type { ChatEvent, CompleteInput, CompleteResult, McpLaunch, ModelOption } from './types.ts'
-
-export class AcpRpcError extends Error {
-  readonly code: number
-  readonly data?: unknown
-
-  constructor(code: number, message: string, data?: unknown) {
-    super(message)
-    this.name = 'AcpRpcError'
-    this.code = code
-    this.data = data
-  }
-}
+} from '@corvus/provider-core/process'
+import type {
+  CompleteInput,
+  CompleteResult,
+  McpLaunch,
+  ModelOption,
+} from '@corvus/provider-core/types'
+import type { ChatEvent } from '@corvus/shared/chat'
 
 export type AcpMcpServerStdio = {
   name: string
@@ -53,300 +42,6 @@ export function buildAcpMcpServers(
   ]
 }
 
-export type AcpServerRequestHandler = (
-  method: string,
-  params: unknown,
-) => Promise<unknown> | unknown
-
-export type AcpNotificationHandler = (method: string, params: unknown) => void
-
-export type AcpClientOptions = {
-  bin: string
-  args: readonly string[]
-  cwd: string
-  env?: NodeJS.ProcessEnv
-  spawnFn?: typeof spawn
-  onNotification?: AcpNotificationHandler
-  onServerRequest?: AcpServerRequestHandler
-}
-
-type PendingRequest = {
-  method: string
-  resolve: (result: unknown) => void
-  reject: (error: Error) => void
-  timer?: ReturnType<typeof setTimeout>
-}
-
-export type AcpClient = {
-  readonly child: ChildProcess
-  request(method: string, params?: unknown, timeoutMs?: number): Promise<unknown>
-  notify(method: string, params?: unknown): void
-  stderrTail(): string
-  waitForExit(): Promise<{
-    code: number | null
-    signal: NodeJS.Signals | null
-    error: Error | null
-  }>
-  close(): Promise<void>
-}
-
-export function createAcpClient(opts: AcpClientOptions): AcpClient {
-  const spawnImpl = opts.spawnFn ?? spawn
-  const child = spawnImpl(opts.bin, [...opts.args], {
-    cwd: opts.cwd,
-    env: opts.env,
-    stdio: ['pipe', 'pipe', 'pipe'],
-    detached: true,
-  })
-
-  const stderr = collectStderr(child)
-  const pending = new Map<number, PendingRequest>()
-  let nextId = 1
-  let exited = false
-  let exitCode: number | null = null
-  let exitSignal: NodeJS.Signals | null = null
-  let spawnError: Error | null = null
-  let killTimer: ReturnType<typeof setTimeout> | undefined
-
-  const clearKillTimer = () => {
-    if (killTimer !== undefined) {
-      clearTimeout(killTimer)
-      killTimer = undefined
-    }
-  }
-
-  const rejectAllPending = (reason: string) => {
-    for (const [id, entry] of pending) {
-      if (entry.timer !== undefined) clearTimeout(entry.timer)
-      pending.delete(id)
-      entry.reject(new Error(`${entry.method} failed: ${reason}`))
-    }
-  }
-
-  const exitPromise = new Promise<{
-    code: number | null
-    signal: NodeJS.Signals | null
-    error: Error | null
-  }>((resolveExit) => {
-    const finish = () => {
-      if (!exited) {
-        exited = true
-        clearKillTimer()
-        const tail = stderr.tail(5)
-        const base = spawnError
-          ? spawnError.message
-          : exitCode !== null
-            ? `process exited with code ${exitCode}`
-            : exitSignal !== null
-              ? `process terminated by signal ${exitSignal}`
-              : 'process exited'
-        rejectAllPending(tail ? `${base} (${tail})` : base)
-        resolveExit({ code: exitCode, signal: exitSignal, error: spawnError })
-      }
-    }
-    child.once('exit', (code, sig) => {
-      exitCode = code
-      exitSignal = sig
-      finish()
-    })
-    child.once('error', (err) => {
-      spawnError = err
-      finish()
-    })
-  })
-
-  child.stdin?.on('error', () => {
-    // Broken pipe errors during shutdown are handled via exitPromise.
-  })
-
-  const writeJson = (payload: Record<string, unknown>): void => {
-    if (exited || !child.stdin || child.stdin.destroyed) {
-      return
-    }
-    try {
-      child.stdin.write(`${JSON.stringify(payload)}\n`)
-    } catch {
-      // Ignore write errors if process is tearing down.
-    }
-  }
-
-  const handleLine = (line: string) => {
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(line)
-    } catch {
-      return
-    }
-    if (!isRecord(parsed)) return
-
-    const hasId = typeof parsed.id === 'number' || typeof parsed.id === 'string'
-    const hasMethod = typeof parsed.method === 'string'
-
-    // Response to one of our outgoing requests.
-    if (hasId && !hasMethod) {
-      const numericId = typeof parsed.id === 'number' ? parsed.id : Number(parsed.id)
-      const entry = pending.get(numericId)
-      if (!entry) return
-      if (entry.timer !== undefined) clearTimeout(entry.timer)
-      pending.delete(numericId)
-      if (isRecord(parsed.error)) {
-        const code = typeof parsed.error.code === 'number' ? parsed.error.code : -32000
-        const message =
-          typeof parsed.error.message === 'string' ? parsed.error.message : 'JSON-RPC error'
-        entry.reject(new AcpRpcError(code, message, parsed.error.data))
-      } else {
-        entry.resolve(parsed.result)
-      }
-      return
-    }
-
-    // Server-to-client request (expects a JSON-RPC response with matching id).
-    if (hasId && hasMethod) {
-      const requestId = parsed.id
-      const method = parsed.method as string
-      const params = parsed.params
-      const handler = opts.onServerRequest
-      if (!handler) {
-        writeJson({
-          jsonrpc: '2.0',
-          id: requestId,
-          error: { code: -32601, message: `Method not supported: ${method}` },
-        })
-        return
-      }
-      Promise.resolve()
-        .then(() => handler(method, params))
-        .then(
-          (result) => {
-            writeJson({ jsonrpc: '2.0', id: requestId, result: result ?? {} })
-          },
-          (err: unknown) => {
-            if (err instanceof AcpRpcError) {
-              writeJson({
-                jsonrpc: '2.0',
-                id: requestId,
-                error: {
-                  code: err.code,
-                  message: err.message,
-                  ...(err.data !== undefined ? { data: err.data } : {}),
-                },
-              })
-            } else {
-              const message = err instanceof Error ? err.message : String(err)
-              writeJson({
-                jsonrpc: '2.0',
-                id: requestId,
-                error: { code: -32000, message },
-              })
-            }
-          },
-        )
-      return
-    }
-
-    // Server-to-client notification.
-    if (hasMethod) {
-      opts.onNotification?.(parsed.method as string, parsed.params)
-    }
-  }
-
-  if (child.stdout) {
-    const decoder = new StringDecoder('utf8')
-    let buffer = ''
-    child.stdout.on('data', (chunk: Buffer | string) => {
-      buffer += typeof chunk === 'string' ? chunk : decoder.write(chunk)
-      let newlineIdx = buffer.indexOf('\n')
-      while (newlineIdx !== -1) {
-        const line = buffer.slice(0, newlineIdx).trim()
-        buffer = buffer.slice(newlineIdx + 1)
-        if (line.length > 0) handleLine(line)
-        newlineIdx = buffer.indexOf('\n')
-      }
-    })
-    child.stdout.on('end', () => {
-      buffer += decoder.end()
-      const trailing = buffer.trim()
-      if (trailing.length > 0) handleLine(trailing)
-      buffer = ''
-    })
-    child.stdout.on('error', () => {
-      // Handled via exitPromise.
-    })
-  }
-
-  const terminate = () => {
-    if (exited) return
-    killProcessGroup(child.pid, 'SIGTERM')
-    if (killTimer === undefined) {
-      killTimer = setTimeout(() => {
-        killTimer = undefined
-        if (!exited) {
-          killProcessGroup(child.pid, 'SIGKILL')
-        }
-      }, SIGKILL_GRACE_MS)
-    }
-  }
-
-  return {
-    child,
-
-    request(method: string, params?: unknown, timeoutMs?: number): Promise<unknown> {
-      if (exited) {
-        return Promise.reject(new Error(`${method} failed: process already exited`))
-      }
-      const id = nextId++
-      return new Promise<unknown>((resolve, reject) => {
-        const entry: PendingRequest = { method, resolve, reject }
-        if (timeoutMs !== undefined && timeoutMs > 0) {
-          entry.timer = setTimeout(() => {
-            pending.delete(id)
-            reject(new Error(`${method} timed out after ${timeoutMs}ms`))
-          }, timeoutMs)
-        }
-        pending.set(id, entry)
-        writeJson({
-          jsonrpc: '2.0',
-          id,
-          method,
-          ...(params !== undefined ? { params } : {}),
-        })
-      })
-    },
-
-    notify(method: string, params?: unknown): void {
-      writeJson({
-        jsonrpc: '2.0',
-        method,
-        ...(params !== undefined ? { params } : {}),
-      })
-    },
-
-    stderrTail(): string {
-      return stderr.tail()
-    },
-
-    waitForExit() {
-      return exitPromise
-    },
-
-    async close(): Promise<void> {
-      try {
-        child.stdin?.end()
-      } catch {
-        // Ignore stdin close error.
-      }
-      if (!exited) {
-        terminate()
-        child.stdout?.destroy()
-        child.stderr?.destroy()
-        await exitPromise
-      }
-      await waitWithTimeout(stderr.done, STDERR_FLUSH_WAIT_MS)
-      clearKillTimer()
-    },
-  }
-}
-
 function hasServerPrefix(name: string, server: string): boolean {
   return (
     name.startsWith(`mcp__${server}__`) ||
@@ -357,18 +52,13 @@ function hasServerPrefix(name: string, server: string): boolean {
   )
 }
 
-/**
- * Checks whether an ACP `session/request_permission` tool call belongs to Corvus's MCP server.
- * Only Corvus's read-only MCP tools (plus `save_quiz`/`save_flashcards`) are allowed;
- * built-in shell, edit, file-system, and web tools are rejected.
- */
+/** Sandbox invariant: only allow Corvus MCP tools; reject all built-in shell/edit/fs/web tools. */
 export function isCorvusAcpToolCall(toolCall: unknown, allowedServer = 'corvus'): boolean {
   if (!isRecord(toolCall)) return false
 
   const meta = isRecord(toolCall._meta) ? toolCall._meta : undefined
   const rawInput = isRecord(toolCall.rawInput) ? toolCall.rawInput : undefined
 
-  // 1. Antigravity / Gemini CLI metadata: _meta.{antigravity,'gemini-cli'}.mcp.{server_name,serverName}
   for (const ns of ['antigravity', 'gemini-cli'] as const) {
     if (meta && isRecord(meta[ns]) && isRecord(meta[ns].mcp)) {
       const mcpMeta = meta[ns].mcp
@@ -384,7 +74,7 @@ export function isCorvusAcpToolCall(toolCall: unknown, allowedServer = 'corvus')
     }
   }
 
-  // 2. Grok CLI metadata: _meta['x.ai/tool'].name === 'use_tool' with rawInput.tool_name = 'corvus__*'
+  // Grok routes MCP calls via `use_tool` with `rawInput.tool_name = '<server>__*'`.
   if (meta && isRecord(meta['x.ai/tool'])) {
     const xaiToolName = meta['x.ai/tool'].name
     if (xaiToolName === 'use_tool') {
@@ -396,7 +86,6 @@ export function isCorvusAcpToolCall(toolCall: unknown, allowedServer = 'corvus')
     }
   }
 
-  // 3. Generic ACP MCP metadata or explicit server/tool names.
   if (meta && typeof meta.mcpServer === 'string') {
     return meta.mcpServer === allowedServer
   }
@@ -422,27 +111,12 @@ export function isCorvusAcpToolCall(toolCall: unknown, allowedServer = 'corvus')
     return true
   }
 
-  // 4. Canonical ACP tool name (e.g. Antigravity CLI sends `name: 'mcp_corvus_recent_changes'`
-  //    alongside a human-readable `title: 'Run mcp_corvus_recent_changes'` and no `_meta`).
   if (typeof toolCall.name === 'string' && toolCall.name.length > 0) {
     return hasServerPrefix(toolCall.name, allowedServer)
   }
 
   const title = typeof toolCall.title === 'string' ? toolCall.title : ''
   if (hasServerPrefix(title, allowedServer)) return true
-
-  // Never allow shell/edit/delete/move/read/fetch built-in kinds unless explicitly from our MCP server.
-  const kind = typeof toolCall.kind === 'string' ? toolCall.kind : ''
-  if (
-    kind === 'execute' ||
-    kind === 'edit' ||
-    kind === 'delete' ||
-    kind === 'move' ||
-    kind === 'read' ||
-    kind === 'fetch'
-  ) {
-    return false
-  }
 
   return false
 }
@@ -467,15 +141,10 @@ function pickPermissionOptionId(
   return null
 }
 
-/**
- * Default Corvus ACP server-request handler:
- * - Approves ONLY Corvus MCP tool calls on `session/request_permission`.
- * - Rejects built-in shell, edit, file-system, and other tools.
- * - Rejects `fs/*` and `terminal/*` client callbacks.
- */
+/** Sandbox handler: approves only `allowedServer` MCP permissions and rejects all `fs/*`/`terminal/*` callbacks. */
 export function createCorvusAcpServerRequestHandler(
   allowedServer: string | null = 'corvus',
-): AcpServerRequestHandler {
+): JsonRpcServerRequestHandler {
   return (method: string, params: unknown) => {
     if (method === 'session/request_permission' || method === 'session/requestPermission') {
       const req = isRecord(params) ? params : {}
@@ -498,10 +167,10 @@ export function createCorvusAcpServerRequestHandler(
     }
 
     if (method.startsWith('fs/') || method.startsWith('terminal/')) {
-      throw new AcpRpcError(-32601, `Method '${method}' is disabled by Corvus read-only sandbox`)
+      throw new JsonRpcError(-32601, `Method '${method}' is disabled by Corvus read-only sandbox`)
     }
 
-    throw new AcpRpcError(-32601, `Unsupported client method: ${method}`)
+    throw new JsonRpcError(-32601, `Unsupported client method: ${method}`)
   }
 }
 
@@ -598,9 +267,6 @@ export type AcpUpdateNormalizer = {
   handleNotification(method: string, params: unknown): ChatEvent[]
 }
 
-/**
- * Stateful normalizer translating ACP `session/update` notifications into Corvus `ChatEvent`s.
- */
 export function createAcpUpdateNormalizer(): AcpUpdateNormalizer {
   const emittedCalls = new Set<string>()
   const emittedResults = new Set<string>()
@@ -672,7 +338,6 @@ function sortEffortValues(values: string[]): string[] {
 type EffortVariantGroup = {
   baseLabel: string
   canonicalId: string
-  /** Lowercased effort name -> raw ACP modelId. */
   variants: Map<string, string>
   option: ModelOption
 }
@@ -680,18 +345,11 @@ type EffortVariantGroup = {
 type CollapsedAcpModels = {
   models: ModelOption[]
   hasEffortVariants: boolean
-  /** Maps any raw variant modelId in a collapsed group to its canonical ModelOption id. */
   toCanonical(rawId: string): string
-  /** Resolves a (modelId, effort) pair to the exact raw ACP modelId when a variant matches. */
   resolveVariant(modelId: string, effort: string): string | null
 }
 
-/**
- * Collapses ACP model entries that encode effort in their label (e.g.
- * `Gemini 4 Hydrogen (Low)`, `Gemini 4 Hydrogen (Medium)`, `Gemini 4 Hydrogen (XHigh)`)
- * into a single `ModelOption` with `efforts`, leaving non-effort parentheticals
- * (e.g. `Orchestrator (Neon)`) untouched.
- */
+/** Collapses effort-suffixed model labels (e.g. `Model (Low)`) into one option with `efforts`. */
 function collapseAcpEffortModels(rawModels: readonly ModelOption[]): CollapsedAcpModels {
   const groupsByBase = new Map<
     string,
@@ -856,10 +514,6 @@ function buildModelOptionsWithDefault(
   return [defaultOption, ...collapsed.models.filter((m) => m.id !== 'default')]
 }
 
-/**
- * Parses an ACP `models` / `modelState` object (`{ currentModelId, availableModels }`)
- * into Corvus `ModelOption[]` starting with `default`.
- */
 export function parseAcpModelState(modelState: unknown, defaultNote: string): ModelOption[] | null {
   const extracted = extractRawAcpModels(modelState)
   if (!extracted || extracted.rawModels.length === 0) return null
@@ -874,9 +528,6 @@ export type AcpConfigOptionInfo = {
   options: { value: string; name?: string; description?: string }[]
 }
 
-/**
- * Extracts normalized ACP `configOptions` entries from a `session/new` or `session/load` result.
- */
 export function parseAcpConfigOptions(sessionResult: unknown): AcpConfigOptionInfo[] {
   if (!isRecord(sessionResult) || !Array.isArray(sessionResult.configOptions)) {
     return []
@@ -927,9 +578,6 @@ export function parseAcpConfigOptions(sessionResult: unknown): AcpConfigOptionIn
   return result
 }
 
-/**
- * Parses models (and optional thought_level efforts) from ACP `session/new` `configOptions`.
- */
 export function parseAcpModelsFromConfigOptions(
   sessionResult: unknown,
   defaultNote: string,
@@ -983,13 +631,8 @@ function getCollapsedSessionModels(sessionResult: unknown): CollapsedAcpModels |
   return null
 }
 
-/**
- * Applies `session/set_model` (falling back to `session/set_config_option` for `model`)
- * and optional effort (`thought_level` config option or effort-variant model ID) on an
- * active ACP session. Returns the normalized canonical model ID for UI display.
- */
 export async function applyAcpModelAndEffort(opts: {
-  client: AcpClient
+  client: JsonRpcClient
   sessionId: string
   sessionResult: unknown
   model?: string
@@ -1118,10 +761,6 @@ function extractAcpCostUsd(promptResult: unknown): number | null {
   return null
 }
 
-/**
- * Runs a one-shot ACP completion (`initialize` -> `session/new` with no MCP servers ->
- * `session/prompt`) carrying native ACP `image` content blocks and streaming text chunks.
- */
 export async function acpComplete(
   opts: AcpCompleteOptions,
   input: CompleteInput,
@@ -1139,9 +778,9 @@ export async function acpComplete(
   const chunks: string[] = []
   let promptActive = false
 
-  let client: AcpClient
+  let client: JsonRpcClient
   try {
-    client = createAcpClient({
+    client = createJsonRpcClient({
       bin: opts.bin,
       args: opts.args,
       cwd: opts.workDir,

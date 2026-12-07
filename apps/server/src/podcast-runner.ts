@@ -5,6 +5,8 @@
 
 import { rm } from 'node:fs/promises'
 import type { DatabaseSync } from 'node:sqlite'
+import { pickProvider } from '@corvus/provider-core/registry'
+import type { ChatProvider } from '@corvus/provider-core/types'
 import type { PodcastScript } from '@corvus/shared/podcasts'
 import { DEFAULT_GEMINI_TTS_MODEL } from './config.ts'
 import { stitchPodcastAudio } from './podcast-audio.ts'
@@ -21,8 +23,6 @@ import {
   settleInterruptedPodcasts,
   updatePodcast,
 } from './podcasts.ts'
-import { pickProvider } from './providers/index.ts'
-import type { ChatProvider } from './providers/types.ts'
 import { resolveNotebookDefault } from './settings.ts'
 
 const DEFAULT_POLL_MS = 2_000

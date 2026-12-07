@@ -2,24 +2,15 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  AcpRpcError,
-  acpComplete,
-  buildAcpMcpServers,
-  createAcpClient,
-  createAcpUpdateNormalizer,
-  createCorvusAcpServerRequestHandler,
-  parseAcpModelState,
-} from './acp.ts'
+import { createJsonRpcClient, JsonRpcError } from '@corvus/provider-core/jsonrpc'
 import {
   cachedModelList,
   createEventQueue,
   execCliVersion,
   formatPromptWithHistory,
   isRecord,
-} from './process.ts'
+} from '@corvus/provider-core/process'
 import type {
-  ChatEvent,
   ChatProvider,
   CompleteInput,
   CompleteResult,
@@ -27,7 +18,15 @@ import type {
   McpLaunch,
   ModelOption,
   TurnInput,
-} from './types.ts'
+} from '@corvus/provider-core/types'
+import type { ChatEvent } from '@corvus/shared/chat'
+import {
+  acpComplete,
+  buildAcpMcpServers,
+  createAcpUpdateNormalizer,
+  createCorvusAcpServerRequestHandler,
+  parseAcpModelState,
+} from './acp.ts'
 
 const PROBE_TIMEOUT_MS = 12_000
 const INIT_TIMEOUT_MS = 30_000
@@ -157,7 +156,7 @@ export async function probeGrokModels(opts: {
   } catch {
     return null
   }
-  const client = createAcpClient({
+  const client = createJsonRpcClient({
     bin: opts.bin,
     args: ['--no-memory', '--no-subagents', 'agent', '--no-leader', 'stdio'],
     cwd: opts.workDir,
@@ -296,9 +295,9 @@ export function createGrokProvider(opts: GrokProviderOptions): ChatProvider {
       const normalizer = createAcpUpdateNormalizer()
       let promptActive = false
 
-      let client: ReturnType<typeof createAcpClient>
+      let client: ReturnType<typeof createJsonRpcClient>
       try {
-        client = createAcpClient({
+        client = createJsonRpcClient({
           bin,
           args,
           cwd: opts.workDir,
@@ -386,7 +385,7 @@ export function createGrokProvider(opts: GrokProviderOptions): ChatProvider {
               const raw = err instanceof Error ? err.message : String(err)
               if (
                 SESSION_NOT_FOUND_RE.test(raw) ||
-                (err instanceof AcpRpcError && err.code === -32602)
+                (err instanceof JsonRpcError && err.code === -32602)
               ) {
                 throw new Error(`Session '${input.resume}' not found: ${raw}`)
               }

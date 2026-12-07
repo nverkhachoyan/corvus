@@ -2,6 +2,8 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import { pickProvider } from '@corvus/provider-core/registry'
+import type { ChatProvider } from '@corvus/provider-core/types'
 import type {
   ArtifactDto,
   ArtifactSummaryDto,
@@ -127,8 +129,6 @@ import {
   renameNotebook,
 } from '../notebooks.ts'
 import type { PodcastRunner } from '../podcast-runner.ts'
-import { pickProvider } from '../providers/index.ts'
-import type { ChatProvider } from '../providers/types.ts'
 import type { SourceKind, SourceRecord } from '../registry.ts'
 import {
   addSource,
