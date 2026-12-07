@@ -29,7 +29,8 @@ import { addSource, loadSource } from '../registry.ts'
 import { writeBook } from '../sources/books.ts'
 import { openMemoryDb } from '../store/db.ts'
 import type { Watcher } from '../watch/watcher.ts'
-import { createApp, parseByteRange } from './app.ts'
+import { createApp } from './app.ts'
+import { parseByteRange } from './range.ts'
 import { runServe } from './serve.ts'
 
 function fakeChatProvider(): FakeProvider & { fastModeBlockedReason: string | null } {
