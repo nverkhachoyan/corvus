@@ -45,6 +45,7 @@ Commands:
   eval <set.yaml> [--provider <id>] [--only <id>]... [--out <report.md>] [--keep-threads]
   mcp
   serve [--port <n>] [--host <h>] [--no-web]
+  version
   help
 
 Commands that list, add, search or chat work in one notebook: --notebook <id>, else

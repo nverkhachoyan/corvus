@@ -72,6 +72,11 @@ describe('cli', () => {
     const codeHelp = await runCli(['help'], db, helpCmd.io)
     expect(codeHelp).toBe(0)
     expect(helpCmd.out.join('\n')).toContain('Usage: corvus')
+
+    const versionCmd = createIo()
+    const codeVersion = await runCli(['--version'], db, versionCmd.io)
+    expect(codeVersion).toBe(0)
+    expect(versionCmd.out).toEqual([expect.stringMatching(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)])
   })
 
   it('adds (auto-detecting folder and git), lists, and removes sources', async () => {
