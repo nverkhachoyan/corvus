@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import {
@@ -16,6 +17,20 @@ import { runMcp, runServeCommand } from './cli/serve.ts'
 import { runChanges, runIndex, runRead, runSearch, runSource, runWatch } from './cli/sources.ts'
 import { loadConfig } from './config.ts'
 import { openDb } from './store/db.ts'
+
+function readPackageVersion(): string {
+  const pkgPath = new URL('../../../package.json', import.meta.url)
+  const parsed: unknown = JSON.parse(readFileSync(pkgPath, 'utf8'))
+  if (
+    typeof parsed === 'object' &&
+    parsed !== null &&
+    'version' in parsed &&
+    typeof parsed.version === 'string'
+  ) {
+    return parsed.version
+  }
+  return '0.0.0'
+}
 
 export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Promise<number> {
   let argv: string[]
@@ -44,6 +59,10 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
 
   if (command === 'help' || command === '--help' || command === '-h') {
     io.out(USAGE)
+    return 0
+  }
+  if (command === 'version' || command === '--version' || command === '-v') {
+    io.out(readPackageVersion())
     return 0
   }
   if (command === 'notebook') return runNotebook(rest, db, io)

@@ -1,5 +1,6 @@
 {
   "name": "corvus",
+  "version": "0.0.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -17,6 +18,7 @@
     "dev:web": "pnpm --filter @corvus/web dev",
     "test": "pnpm -r test",
     "knip": "knip",
+    "release": "node scripts/release.ts",
     "corvus": "node apps/server/src/cli.ts"
   },
   "devDependencies": {

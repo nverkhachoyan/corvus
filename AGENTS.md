@@ -96,3 +96,5 @@ pushes to `main`, and runs `pytest` when `tools/pdf-extract/` or
 - No AI attribution lines or `Co-Authored-By` trailers in commits.
 - Delete branches (locally and on remote) once merged or fast-forwarded into
   `main`.
+- Cut releases from a clean `main` with `pnpm release <version>` (use `--dry-run`
+  to preview). Pushing the `v*.*.*` tag triggers `.github/workflows/release.yml`.
