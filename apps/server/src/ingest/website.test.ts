@@ -7,14 +7,8 @@ import { parseBookMeta } from '../books/meta.ts'
 import { createNotebook } from '../notebooks/notebooks.ts'
 import { getSource } from '../registry.ts'
 import { openMemoryDb } from '../store/db.ts'
-import {
-  addWebsiteBook,
-  checkSiteUrl,
-  crawlTargets,
-  type Fetcher,
-  importSite,
-  parsePage,
-} from './website.ts'
+import type { Fetcher } from './site-fetch.ts'
+import { addWebsiteBook, checkSiteUrl, crawlTargets, importSite, parsePage } from './website.ts'
 
 const dirs: string[] = []
 afterEach(async () => {

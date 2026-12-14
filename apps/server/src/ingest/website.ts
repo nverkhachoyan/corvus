@@ -12,9 +12,7 @@ import { addBookChapters } from '../books/add.ts'
 import { slugify } from '../books/split.ts'
 import { assertNewSourceId, deleteSource, getSource, type OwnedDirs } from '../registry.ts'
 import { removeIngestJob, writeTranscriptionFolder } from '../sources/books.ts'
-
-type Fetched = { url: string; contentType: string; body: Uint8Array }
-export type Fetcher = (url: string, opts: { maxBytes: number }) => Promise<Fetched>
+import { type Fetched, type Fetcher, siteFetcher } from './site-fetch.ts'
 
 const MAX_PAGE_BYTES = 20 * 1024 * 1024
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -23,23 +21,6 @@ const MAX_IMAGES = 400
 const MAX_CHAPTERS = 99
 const FETCH_TIMEOUT_MS = 30_000
 const CONCURRENCY = 4
-
-// Enforce timeout and byte caps on both header and buffered body.
-const fetchUrl: Fetcher = async (url, { maxBytes }) => {
-  const res = await fetch(url, {
-    redirect: 'follow',
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    headers: { 'User-Agent': 'Corvus (website import)', Accept: 'text/html,*/*;q=0.8' },
-  })
-  if (!res.ok) throw new Error(`${url}: ${res.status} ${res.statusText}`.trim())
-  const length = Number(res.headers.get('content-length') ?? '0')
-  if (length > maxBytes) throw new Error(`${url} is larger than ${maxBytes / 1024 / 1024} MB`)
-  const body = new Uint8Array(await res.arrayBuffer())
-  if (body.byteLength > maxBytes) {
-    throw new Error(`${url} is larger than ${maxBytes / 1024 / 1024} MB`)
-  }
-  return { url: res.url || url, contentType: res.headers.get('content-type') ?? '', body }
-}
 
 // Restricts imports to http/https schemes.
 export function checkSiteUrl(
@@ -745,7 +726,7 @@ export async function importSite(
 ): Promise<ImportedSite> {
   const checked = checkSiteUrl(rawUrl)
   if (!checked.ok) throw new Error(checked.error)
-  const fetcher = opts.fetcher ?? fetchUrl
+  const fetcher = opts.fetcher ?? (await siteFetcher(checked.url, { timeoutMs: FETCH_TIMEOUT_MS }))
   const importedAt = (opts.now ?? new Date()).toISOString()
   const warnings: string[] = []
 
