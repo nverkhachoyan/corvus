@@ -73,6 +73,7 @@ describe('mcp server (InMemoryTransport)', () => {
         'save_flashcards',
         'save_quiz',
         'search',
+        'set_reading_plan',
         'sources',
         'write_file',
       ])
@@ -287,6 +288,7 @@ describe('mcp stdio end-to-end', () => {
         'save_flashcards',
         'save_quiz',
         'search',
+        'set_reading_plan',
         'sources',
         'write_file',
       ])

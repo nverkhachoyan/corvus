@@ -4,6 +4,7 @@ import type { ReadingContext } from '@corvus/shared/chat'
 import { bookProgress, listAnnotations, listTags } from '../books/annotations.ts'
 import { listAsides } from '../books/asides.ts'
 import { readBook } from '../books/meta.ts'
+import { bookFinishBy, localPlanDay, planLine, planStatus } from '../books/plans.ts'
 import { bookRecalls, dueRecalls } from '../books/recalls.ts'
 import { fileBlocks } from '../books/split.ts'
 import type { Source } from '../sources/types.ts'
@@ -84,6 +85,11 @@ export async function bookDigest(
     if (tags) lines.push(`The learner's tags: ${tags}. list_annotations shows them.`)
     const recall = dueRecallLine(db, source, book, now)
     if (recall) lines.push(recall)
+    const finishBy = bookFinishBy(db, source.id)
+    if (finishBy) {
+      const day = localPlanDay(now)
+      lines.push(planLine(planStatus(db, book, finishBy, day), day.date))
+    }
     lines.push("For chapters and sections with their refs, call book_toc; don't read book.yaml.")
     return lines.join('\n')
   } catch {

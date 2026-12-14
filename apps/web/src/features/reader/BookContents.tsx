@@ -37,6 +37,7 @@ import { chapterLabel, frontCopy, markedBlocks, sectionSlug } from './book.logic
 import { PageSheet } from './Flags.tsx'
 import { blockPdfPages, openFlagCounts, pageFlags, reasonSentence } from './flags.logic.ts'
 import { ReadingModeToggle } from './ReadingModeToggle.tsx'
+import { ReadingPlan } from './ReadingPlan.tsx'
 import { pagesLabel } from './reader.logic.ts'
 import { type RecallStatus, recallStatus } from './recall.logic.ts'
 import { type StudyRows, useBookMarkdown } from './useBookMarkdown.ts'
@@ -110,6 +111,8 @@ export function BookContents({
             )}
             <ReadingModeToggle onSwitch={(mode) => switchReadingMode(mode, 'top')} />
           </div>
+
+          <ReadingPlan bookId={book.id} />
 
           <div ref={bodyRef}>
             <ChapterIntro

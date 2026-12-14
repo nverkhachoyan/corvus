@@ -185,3 +185,33 @@ export type ChapterSplitResultDto = {
   chapter: string
   sections: BookSectionDto[]
 }
+
+/** A section the reading plan puts on today's list. */
+export type PlanSectionDto = {
+  chapter: string
+  chapterTitle: string
+  file: string
+  title: string
+}
+
+/**
+ * A book's reading plan: finish it by a date, at an even pace through the sections not opened
+ * yet. Days are the learner's own (the request says which day it is and when it began).
+ */
+export type ReadingPlanDto = {
+  bookId: string
+  bookTitle: string
+  /** YYYY-MM-DD, the last day of the plan. */
+  finishBy: string
+  totalSections: number
+  sectionsLeft: number
+  /** Days from today to finishBy, both included; 0 once the date has passed. */
+  daysLeft: number
+  /** Sections to open today to keep the pace, counting the ones already opened today. */
+  todayTarget: number
+  openedToday: number
+  /** The next sections not opened yet, in book order, as many as today still needs (at most 5). */
+  next: PlanSectionDto[]
+}
+
+export type SetReadingPlanRequest = { finishBy: string }

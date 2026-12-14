@@ -4,6 +4,7 @@ import type {
   BookDto,
   CreateAsideResponse,
   DueRecallsResponse,
+  ReadingPlanDto,
   ReadingProgressDto,
   SectionRecallDto,
   SectionWarmupDto,
@@ -13,6 +14,15 @@ import { z } from 'zod'
 import { bookProgress, saveProgress } from '../books/annotations.ts'
 import { createAside, listAsides, removeAside } from '../books/asides.ts'
 import { BOOK_META_FILE, parseBookMeta, readBook } from '../books/meta.ts'
+import {
+  clearReadingPlan,
+  finishByProblem,
+  isCalendarDate,
+  localPlanDay,
+  notebookPlans,
+  type PlanDay,
+  setReadingPlan,
+} from '../books/plans.ts'
 import { bookRecalls, notebookDueRecalls } from '../books/recalls.ts'
 import { bookWarmups } from '../books/warmups.ts'
 import { getSource, loadSource } from '../registry.ts'
@@ -44,6 +54,18 @@ const SaveProgressSchema = z.object({
     .regex(/^b[0-9a-f]{6,}$/)
     .nullish(),
 })
+
+const SetPlanSchema = z.object({ finishBy: z.string().min(1).max(20) })
+
+/** The learner's day from ?day=YYYY-MM-DD&since=<ISO>, else this machine's. */
+function requestDay(c: Context): PlanDay | null {
+  const date = c.req.query('day')
+  const since = c.req.query('since')
+  if (date === undefined && since === undefined) return localPlanDay(new Date())
+  const sinceMs = Date.parse(since ?? '')
+  if (!date || !isCalendarDate(date) || Number.isNaN(sinceMs)) return null
+  return { date, since: new Date(sinceMs) }
+}
 
 export function bookRoutes(deps: { db: DatabaseSync; extractor?: ExtractorCommand }): Hono {
   const app = new Hono()
@@ -126,6 +148,45 @@ export function bookRoutes(deps: { db: DatabaseSync; extractor?: ExtractorComman
     if (!notebook) return unknownNotebook(c)
     const due: DueRecallsResponse = await notebookDueRecalls(deps.db, notebook.id, new Date())
     return c.json(due)
+  })
+
+  app.get('/api/notebooks/:notebookId/plans', async (c) => {
+    const notebook = routeNotebook(deps.db, c)
+    if (!notebook) return unknownNotebook(c)
+    const day = requestDay(c)
+    if (!day) return c.json({ error: 'day must be YYYY-MM-DD and since a time' }, 400)
+    const plans: ReadingPlanDto[] = await notebookPlans(deps.db, notebook.id, day)
+    return c.json(plans)
+  })
+
+  app.put('/api/notebooks/:notebookId/books/:id/plan', async (c) => {
+    const notebook = routeNotebook(deps.db, c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    const parsed = SetPlanSchema.safeParse(await readBody(c))
+    if (!parsed.success) return c.json({ error: 'finishBy is required' }, 400)
+    const day = requestDay(c)
+    if (!day) return c.json({ error: 'day must be YYYY-MM-DD and since a time' }, 400)
+    const problem = finishByProblem(parsed.data.finishBy, day.date)
+    if (problem) return c.json({ error: problem }, 400)
+    setReadingPlan(deps.db, { notebookId: notebook.id, bookId: id, finishBy: parsed.data.finishBy })
+    return c.json({ bookId: id, finishBy: parsed.data.finishBy })
+  })
+
+  app.delete('/api/notebooks/:notebookId/books/:id/plan', (c) => {
+    const notebook = routeNotebook(deps.db, c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    clearReadingPlan(deps.db, id)
+    return c.json({ ok: true })
   })
 
   app.get('/api/notebooks/:notebookId/books/:id/recalls', (c) => {

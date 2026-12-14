@@ -8,6 +8,7 @@ export const API_ROUTES: readonly string[] = [
   'DELETE /api/explorers/:id',
   'DELETE /api/ingest/:job',
   'DELETE /api/notebooks/:notebookId',
+  'DELETE /api/notebooks/:notebookId/books/:id/plan',
   'DELETE /api/notebooks/:notebookId/cover',
   'DELETE /api/podcasts/:id',
   'DELETE /api/sources/:id',
@@ -43,6 +44,7 @@ export const API_ROUTES: readonly string[] = [
   'GET /api/notebooks/:notebookId/flashcards/due',
   'GET /api/notebooks/:notebookId/home',
   'GET /api/notebooks/:notebookId/overview',
+  'GET /api/notebooks/:notebookId/plans',
   'GET /api/notebooks/:notebookId/podcasts',
   'GET /api/notebooks/:notebookId/recalls/due',
   'GET /api/notebooks/:notebookId/search',
@@ -98,6 +100,7 @@ export const API_ROUTES: readonly string[] = [
   'POST /api/threads/:id/explorer-reports',
   'POST /api/threads/:id/turn',
   'PUT /api/explorers/:id/state',
+  'PUT /api/notebooks/:notebookId/books/:id/plan',
   'PUT /api/notebooks/:notebookId/books/:id/progress/:chapter',
   'PUT /api/settings',
 ]
