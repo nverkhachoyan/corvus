@@ -94,7 +94,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error(errorMessage(err))
     process.exit(2)
   }
-  const db = openDb(config.dataDir)
+  let db: DatabaseSync
+  try {
+    db = openDb(config.dataDir)
+  } catch (err) {
+    console.error(`Can't open the database in ${config.dataDir}: ${errorMessage(err)}`)
+    process.exit(1)
+  }
   const stop = new AbortController()
   process.once('SIGINT', () => stop.abort())
   process.once('SIGTERM', () => stop.abort())
