@@ -48,7 +48,11 @@ export interface Source {
   branch?(): Promise<string | null>
   /** Git sources only: runs an allowlisted subcommand (writes require `!config.readOnly`). */
   git?(command: string, args?: readonly string[]): Promise<GitCommandResult>
-  /** Editable git/folder sources only; path must be one `list()` could return. */
-  writeFile?(path: string, text: string): Promise<void>
-  deleteFile?(path: string): Promise<void>
+  /**
+   * Editable git/folder sources only; path must be one `list()` could return. Refuses with
+   * SourceChangedError unless the file still holds `expected` (null: doesn't exist); returns the
+   * version of the written text.
+   */
+  writeFile?(path: string, text: string, expected: string | null): Promise<string>
+  deleteFile?(path: string, expected: string): Promise<void>
 }

@@ -288,16 +288,16 @@ export function sourceRoutes(deps: {
     if (!record) {
       return c.json({ error: `Unknown source: ${id}` }, 404)
     }
-    const watcher = deps.watchers.get(id)
-    if (watcher) {
-      await watcher.close()
-      deps.watchers.delete(id)
-    }
     if (record.kind === 'file' && !deps.uploadsDir) {
       return c.json({ error: 'Uploads are not available on this server' }, 503)
     }
     if (record.kind === 'book' && !deps.booksDir) {
       return c.json({ error: 'Books are not available on this server' }, 503)
+    }
+    const watcher = deps.watchers.get(id)
+    if (watcher) {
+      await watcher.close()
+      deps.watchers.delete(id)
     }
     try {
       await deleteSource(deps.db, id, {

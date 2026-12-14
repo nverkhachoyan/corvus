@@ -31,10 +31,10 @@ async function expectDataDirHidden(source: Source): Promise<void> {
   for (const path of ['data/corvus.db', 'data/books/bk/ch.md', 'corvus.db-shm']) {
     await expect(source.read(path)).rejects.toMatchObject({ code: 'ENOENT' })
     await expect(source.version(path)).rejects.toMatchObject({ code: 'ENOENT' })
-    await expect(source.writeFile?.(path, 'x\n')).rejects.toThrow(/not editable/)
-    await expect(source.deleteFile?.(path)).rejects.toThrow(/not editable/)
+    await expect(source.writeFile?.(path, 'x\n', null)).rejects.toThrow(/not editable/)
+    await expect(source.deleteFile?.(path, 'x\n')).rejects.toThrow(/not editable/)
   }
-  await expect(source.writeFile?.('data/new.md', 'x\n')).rejects.toThrow(/not editable/)
+  await expect(source.writeFile?.('data/new.md', 'x\n', null)).rejects.toThrow(/not editable/)
   expect(existsSync(join(source.root, 'data', 'new.md'))).toBe(false)
 }
 

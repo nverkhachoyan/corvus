@@ -21,6 +21,10 @@ export type FolderSourceOptions = {
   writable?: boolean
 }
 
+function versionOf(bytes: Buffer): string {
+  return `sha256:${createHash('sha256').update(bytes).digest('hex')}`
+}
+
 export function createFolderSource(
   id: string,
   root: string,
@@ -42,13 +46,14 @@ export function createFolderSource(
 
   const edits: Pick<Source, 'writeFile' | 'deleteFile'> = options.writable
     ? {
-        async writeFile(relPath: string, text: string): Promise<void> {
+        async writeFile(relPath: string, text: string, expected: string | null): Promise<string> {
           await assertWritable(relPath)
-          await writeInside(resolvedRoot, relPath, text, maxFileBytes)
+          await writeInside(resolvedRoot, relPath, text, maxFileBytes, expected)
+          return versionOf(Buffer.from(text, 'utf8'))
         },
-        async deleteFile(relPath: string): Promise<void> {
+        async deleteFile(relPath: string, expected: string): Promise<void> {
           await assertWritable(relPath)
-          await removeInside(resolvedRoot, relPath)
+          await removeInside(resolvedRoot, relPath, expected)
         },
       }
     : {}
@@ -140,9 +145,7 @@ export function createFolderSource(
     async version(relPath: string): Promise<string> {
       await assertListed(relPath)
       const fullPath = await resolveInside(resolvedRoot, relPath)
-      const bytes = await readFile(fullPath)
-      const hex = createHash('sha256').update(bytes).digest('hex')
-      return `sha256:${hex}`
+      return versionOf(await readFile(fullPath))
     },
   }
 }

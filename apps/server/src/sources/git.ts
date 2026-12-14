@@ -205,6 +205,11 @@ function visibleDataDir(path: string, ownDirs: readonly string[]): string {
   return slash === -1 ? '.' : path.slice(0, slash)
 }
 
+function versionOf(bytes: Buffer): string {
+  const hex = createHash('sha1').update(`blob ${bytes.byteLength}\0`).update(bytes).digest('hex')
+  return `git:${hex}`
+}
+
 export async function createGitSource(
   id: string,
   root: string,
@@ -297,13 +302,14 @@ export async function createGitSource(
 
   const edits: Pick<Source, 'writeFile' | 'deleteFile'> = options.writable
     ? {
-        async writeFile(relPath: string, text: string): Promise<void> {
+        async writeFile(relPath: string, text: string, expected: string | null): Promise<string> {
           await assertWritable(relPath)
-          await writeInside(realRoot, relPath, text, maxFileBytes)
+          await writeInside(realRoot, relPath, text, maxFileBytes, expected)
+          return versionOf(Buffer.from(text, 'utf8'))
         },
-        async deleteFile(relPath: string): Promise<void> {
+        async deleteFile(relPath: string, expected: string): Promise<void> {
           await assertWritable(relPath)
-          await removeInside(realRoot, relPath)
+          await removeInside(realRoot, relPath, expected)
           listed.delete(relPath)
         },
       }
@@ -380,12 +386,7 @@ export async function createGitSource(
     async version(relPath: string): Promise<string> {
       await assertListed(relPath)
       const fullPath = await resolveInside(realRoot, relPath)
-      const bytes = await readFile(fullPath)
-      const hex = createHash('sha1')
-        .update(`blob ${bytes.byteLength}\0`)
-        .update(bytes)
-        .digest('hex')
-      return `git:${hex}`
+      return versionOf(await readFile(fullPath))
     },
 
     async latestAdditions(relPath: string): Promise<string[]> {
