@@ -6,6 +6,7 @@ import {
   planReviewMeta,
   plansToReadToday,
   planToday,
+  readingTodayCount,
   sectionsLeftToday,
 } from './readingPlan.logic.ts'
 
@@ -69,5 +70,12 @@ describe('reading plan copy', () => {
     expect(planReviewMeta(plan({ daysLeft: 0, todayTarget: 23 }))).toBe(
       '23 sections left · the finish date has passed',
     )
+  })
+
+  it('counts the sections left today across plans for the Library', () => {
+    const done = plan({ bookId: 'done', next: [], todayTarget: 2, openedToday: 2 })
+    const other = plan({ bookId: 'other', todayTarget: 8, openedToday: 1 })
+    expect(readingTodayCount([done, plan(), other])).toBe(10)
+    expect(readingTodayCount([])).toBe(0)
   })
 })

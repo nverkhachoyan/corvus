@@ -7,6 +7,7 @@ import type {
   BookFlagDto,
   BookSectionDto,
   SectionRecallDto,
+  SectionWarmupDto,
 } from '@corvus/shared/books'
 import { ArrowLeft, ArrowRight, Brain } from 'lucide-react'
 import {
@@ -26,6 +27,7 @@ import {
   useBookFlags,
   useBookProgress,
   useBookRecalls,
+  useBookWarmups,
   useSaveProgress,
 } from '../../api/books.ts'
 import { useFiles } from '../../api/files.ts'
@@ -66,12 +68,19 @@ import { SectionMenu } from './SectionMenu.tsx'
 import { READING_LINE, SectionNav } from './SectionNav.tsx'
 import { type StudyRows, takePendingAnchor, useBookMarkdown } from './useBookMarkdown.ts'
 import { useStudyRows } from './useStudyRows.ts'
+import { useFirstLook, WarmupCheck, WarmupInvite, WarmupQuestions } from './Warmup.tsx'
+import {
+  CHAPTER_WARMUP_PROMPT,
+  chapterWarmupReviewPrompt,
+  offerChapterWarmup,
+} from './warmup.logic.ts'
 
 const SCROLL_SAVE_MS = 250
 const EMPTY_FLAGS: readonly BookFlagDto[] = []
 const EMPTY_FIXES: readonly BookFixDto[] = []
 const EMPTY_MARKS: readonly AnnotationDto[] = []
 const EMPTY_RECALLS: readonly SectionRecallDto[] = []
+const EMPTY_WARMUPS: readonly SectionWarmupDto[] = []
 
 /** An open Recall: one section's (file), or the whole chapter's (file null). */
 type Recall = { chapter: string; file: string | null; textShown: boolean; peeked: boolean }
@@ -118,6 +127,16 @@ export function BookChapter({
     () => new Map(allRecalls.filter((r) => r.chapter === chapter.id).map((r) => [r.file, r])),
     [allRecalls, chapter.id],
   )
+  const allWarmups = useBookWarmups(book.id).data ?? EMPTY_WARMUPS
+  const warmups = useMemo(
+    () => new Map(allWarmups.filter((w) => w.chapter === chapter.id).map((w) => [w.file, w])),
+    [allWarmups, chapter.id],
+  )
+  const chapterOpenedBefore = useFirstLook(
+    `${book.id}:${chapter.id}`,
+    progressLoaded ? (progress?.opened.length ?? 0) > 0 : null,
+  )
+  const [warmupAsked, setWarmupAsked] = useState<string | null>(null)
   const [recall, setRecall] = useState<Recall | null>(null)
   const recalling = recall?.chapter === chapter.id ? recall : null
   const chapterHidden = recalling !== null && recalling.file === null && !recalling.textShown
@@ -362,13 +381,32 @@ export function BookChapter({
     else el.querySelector(sectionSelector(recallTarget))?.scrollIntoView({ block: 'start' })
   }, [recallTarget])
 
-  const sendRecall = (prompt: string, context: { ref: string; label: string }[]) => {
+  const sectionChips = (list: readonly BookSectionDto[]) =>
+    list.map((s) => ({
+      ref: `${book.id}:${s.file}`,
+      label: s.title,
+      quote: null,
+      kind: 'section' as const,
+    }))
+
+  const sendRecall = (prompt: string, list: readonly BookSectionDto[]) => {
     setRecall(null)
-    sendToChat(prompt, {
-      send: true,
-      context: context.map((c) => ({ ...c, quote: null, kind: 'section' as const })),
-    })
+    sendToChat(prompt, { send: true, context: sectionChips(list) })
   }
+
+  const warmUpChapter = () => {
+    setWarmupAsked(chapter.id)
+    sendToChat(CHAPTER_WARMUP_PROMPT, { send: true, context: sectionChips(sections) })
+  }
+
+  const warmedUp = sections.filter((s) => warmups.has(s.file))
+  const checkWarmups = () =>
+    sendToChat(
+      chapterWarmupReviewPrompt(
+        warmedUp.map((s) => ({ title: s.title, questions: warmups.get(s.file)?.questions ?? [] })),
+      ),
+      { send: true, context: sectionChips(warmedUp) },
+    )
 
   const sectionRecallPanel = (section: BookSectionDto) => {
     if (recalling?.file !== section.file) return null
@@ -385,7 +423,7 @@ export function BookChapter({
         buildPrompt={(text, peeked) => recallPrompt(text, peeked, last?.gaps ?? null)}
         onToggleText={toggleRecallText}
         onClose={() => setRecall(null)}
-        onSend={(prompt) => sendRecall(prompt, [{ ref, label: section.title }])}
+        onSend={(prompt) => sendRecall(prompt, [section])}
       />
     )
   }
@@ -458,10 +496,23 @@ export function BookChapter({
               fixCount={fixCount}
               showNotes={showNotes}
               onToggleNotes={() => setShowNotes((shown) => !shown)}
+              onWarmup={warmUpChapter}
             />
           </div>
 
           {recalling?.file !== null && <ReadingPlan bookId={book.id} />}
+
+          {loaded &&
+            recalling === null &&
+            (warmupAsked === chapter.id
+              ? warmups.size === 0
+              : offerChapterWarmup(chapterOpenedBefore, warmups.size)) && (
+              <WarmupInvite
+                scope="chapter"
+                asked={warmupAsked === chapter.id}
+                onStart={warmUpChapter}
+              />
+            )}
 
           {recalling?.file === null && (
             <RecallPanel
@@ -475,12 +526,7 @@ export function BookChapter({
               buildPrompt={(text, peeked) => chapterRecallPrompt(text, peeked, chapterRecallGaps)}
               onToggleText={toggleRecallText}
               onClose={() => setRecall(null)}
-              onSend={(prompt) =>
-                sendRecall(
-                  prompt,
-                  sections.map((s) => ({ ref: `${book.id}:${s.file}`, label: s.title })),
-                )
-              }
+              onSend={(prompt) => sendRecall(prompt, sections)}
             />
           )}
 
@@ -521,6 +567,7 @@ export function BookChapter({
                   fixes={fixes}
                   showNotes={showNotes}
                   study={study.get(section.file)}
+                  warmup={warmups.get(section.file)}
                   recallPanel={sectionRecallPanel(section)}
                   recallStatus={statusOf(section.file)}
                   textHidden={recalling?.file === section.file && !recalling.textShown}
@@ -533,6 +580,9 @@ export function BookChapter({
               ))}
             </div>
 
+            {loaded && recalling === null && warmedUp.length > 0 && (
+              <WarmupCheck scope="chapter" onCheck={checkWarmups} />
+            )}
             {loaded && recalling === null && (
               <ChapterRecallInvite onOpen={() => openRecall(null)} />
             )}
@@ -622,6 +672,7 @@ function ChapterSection({
   fixes,
   showNotes,
   study,
+  warmup,
   recallPanel,
   recallStatus: status,
   textHidden,
@@ -640,6 +691,7 @@ function ChapterSection({
   fixes: readonly BookFixDto[]
   showNotes: boolean
   study: StudyRows | undefined
+  warmup: SectionWarmupDto | undefined
   recallPanel: ReactNode
   recallStatus: RecallStatus | null
   textHidden: boolean
@@ -683,6 +735,7 @@ function ChapterSection({
         </Button>
       </div>
       {recallPanel}
+      {text !== undefined && recallPanel === null && warmup && <WarmupQuestions warmup={warmup} />}
       <div className="reader-body" hidden={textHidden}>
         {text === undefined && !error && <StateLine className="reader-state">Loading…</StateLine>}
         {error && (

@@ -1082,7 +1082,8 @@ const recordWarmupTool = defineTool({
     'Save the warm-up questions you asked after a "Warm-up questions." message, so the Reader ' +
     'shows them above the section while the learner reads and offers to check their guesses ' +
     "afterwards. section is the section's ref (book:ch06/01-disks.md). questions: the same " +
-    'questions, worded exactly as in your reply, without answers or hints.',
+    'questions, worded exactly as in your reply, without answers or hints. After a "Chapter ' +
+    'warm-up questions." message, call it once per section you asked about, with its questions.',
   input: {
     section: z.string().min(1).describe('A ref to the section the questions are about.'),
     questions: z

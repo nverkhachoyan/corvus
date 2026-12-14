@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { SectionWarmupDto } from '@corvus/shared/books'
 import { z } from 'zod'
 
-export const MIN_WARMUP_QUESTIONS = 2
+export const MIN_WARMUP_QUESTIONS = 1
 export const MAX_WARMUP_QUESTIONS = 4
 export const MAX_WARMUP_QUESTION_LENGTH = 240
 
@@ -52,7 +52,7 @@ export function recordWarmup(
 ): SectionWarmupDto {
   const questions = input.questions.map((q) => q.trim()).filter((q) => q.length > 0)
   if (questions.length < MIN_WARMUP_QUESTIONS) {
-    throw new Error(`A warm-up needs at least ${MIN_WARMUP_QUESTIONS} questions.`)
+    throw new Error('A warm-up needs at least one question.')
   }
   const createdAt = now().toISOString()
   db.prepare(

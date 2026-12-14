@@ -31,6 +31,8 @@ type LibraryPanelProps = {
   onOpenDueQueue?: () => void
   /** Book sections due for recall, shown with due cards on the Daily review row. */
   dueRecallCount?: number
+  /** Sections reading plans still have for today; Daily review lists them. */
+  readingTodayCount?: number
   onDelete: (artifact: ArtifactSummaryDto) => void
   /** Opens the Generate dialog for a kind. */
   onOpenTool: (kind: ArtifactKind) => void
@@ -224,6 +226,7 @@ export function LibraryPanel({
   onOpen,
   onOpenDueQueue,
   dueRecallCount = 0,
+  readingTodayCount = 0,
   onDelete,
   onOpenTool,
   onRetry,
@@ -274,7 +277,7 @@ export function LibraryPanel({
         )}
       </div>
       <div className="library-panel-scroll">
-        {(decks.length > 0 || dueRecallCount > 0) && onOpenDueQueue && (
+        {(decks.length > 0 || dueRecallCount > 0 || readingTodayCount > 0) && onOpenDueQueue && (
           <button
             type="button"
             className={activeDueQueue ? 'lib-due lib-due--active' : 'lib-due'}
@@ -287,7 +290,7 @@ export function LibraryPanel({
             <span className="lib-due-text">
               <span className="lib-row-title">Daily review</span>
               <span className="lib-row-meta tabular">
-                {dailyReviewMeta(totalDue, dueRecallCount)}
+                {dailyReviewMeta(totalDue, dueRecallCount, readingTodayCount)}
               </span>
             </span>
           </button>

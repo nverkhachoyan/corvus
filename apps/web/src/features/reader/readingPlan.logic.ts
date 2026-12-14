@@ -51,6 +51,11 @@ export function planReviewMeta(plan: ReadingPlanDto): string {
     : `${today} today · finish by ${formatPlanDate(plan.finishBy)}`
 }
 
+/** Sections still to read today across every plan. */
+export function readingTodayCount(plans: readonly ReadingPlanDto[]): number {
+  return plansToReadToday(plans).reduce((n, plan) => n + sectionsLeftToday(plan), 0)
+}
+
 /** Plans with reading left for today, soonest finish date first. */
 export function plansToReadToday(plans: readonly ReadingPlanDto[]): ReadingPlanDto[] {
   return plans.filter((p) => p.next.length > 0)

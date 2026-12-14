@@ -4,18 +4,28 @@ import { Lightbulb } from 'lucide-react'
 import { useRef } from 'react'
 import { Button } from '@/components/ui/button'
 
-export function WarmupInvite({ asked, onStart }: { asked: boolean; onStart: () => void }) {
+type Scope = 'section' | 'chapter'
+
+export function WarmupInvite({
+  asked,
+  onStart,
+  scope = 'section',
+}: {
+  asked: boolean
+  onStart: () => void
+  scope?: Scope
+}) {
   return (
     <div className="warmup-invite">
       <p>
         {asked
           ? 'Corvus is writing warm-up questions in the chat. Guess at each one, then read.'
-          : 'New section. Guess at a few questions it answers before you read: even wrong guesses help the answers stick.'}
+          : `New ${scope}. Guess at a few questions it answers before you read: even wrong guesses help the answers stick.`}
       </p>
       {!asked && (
         <Button type="button" variant="outline" onClick={onStart}>
           <Lightbulb size={15} aria-hidden="true" />
-          <span>Warm up</span>
+          <span>{scope === 'chapter' ? 'Warm up the chapter' : 'Warm up'}</span>
         </Button>
       )}
     </div>
@@ -37,10 +47,19 @@ export function WarmupQuestions({ warmup }: { warmup: SectionWarmupDto }) {
   )
 }
 
-export function WarmupCheck({ onCheck }: { onCheck: () => void }) {
+export function WarmupCheck({
+  onCheck,
+  scope = 'section',
+}: {
+  onCheck: () => void
+  scope?: Scope
+}) {
   return (
     <div className="recall-invite warmup-check">
-      <p>Read it? See how your warm-up guesses held up.</p>
+      <p>
+        {scope === 'chapter' ? 'Read the chapter? ' : 'Read it? '}See how your warm-up guesses held
+        up.
+      </p>
       <Button type="button" variant="outline" onClick={onCheck}>
         <Lightbulb size={15} aria-hidden="true" />
         <span>Check my warm-up</span>

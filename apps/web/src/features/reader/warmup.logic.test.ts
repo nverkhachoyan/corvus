@@ -1,6 +1,13 @@
 import type { SectionWarmupDto } from '@corvus/shared/books'
 import { describe, expect, it } from 'vitest'
-import { offerWarmup, WARMUP_PROMPT, warmupReviewPrompt } from './warmup.logic.ts'
+import {
+  CHAPTER_WARMUP_PROMPT,
+  chapterWarmupReviewPrompt,
+  offerChapterWarmup,
+  offerWarmup,
+  WARMUP_PROMPT,
+  warmupReviewPrompt,
+} from './warmup.logic.ts'
 
 const WARMUP: SectionWarmupDto = {
   chapter: 'ch06',
@@ -21,6 +28,28 @@ describe('warm-up prompts', () => {
     expect(prompt).toContain('my guess from this chat')
     expect(prompt.endsWith('1. Why two surfaces?\n2. What does seek time measure?')).toBe(true)
   })
+
+  it('asks for a chapter warm-up with the message the agent looks for', () => {
+    expect(CHAPTER_WARMUP_PROMPT.startsWith('Chapter warm-up questions. ')).toBe(true)
+    expect(CHAPTER_WARMUP_PROMPT).toContain('without answers or hints')
+  })
+
+  it('checks a chapter warm-up section by section, numbering across sections', () => {
+    const prompt = chapterWarmupReviewPrompt([
+      { title: 'Disks', questions: ['Why two surfaces?'] },
+      { title: 'Caches', questions: ['Why does locality help?', 'What gets evicted?'] },
+    ])
+    expect(prompt.startsWith("Warm-up review. I've read the chapter now.")).toBe(true)
+    expect(prompt).toContain(
+      'Disks\n1. Why two surfaces?\n\nCaches\n2. Why does locality help?\n3. What gets evicted?',
+    )
+  })
+
+  it('checks a single warmed-up section like the section page does', () => {
+    expect(chapterWarmupReviewPrompt([{ title: 'Disks', questions: WARMUP.questions }])).toBe(
+      warmupReviewPrompt(WARMUP.questions),
+    )
+  })
 })
 
 describe('offerWarmup', () => {
@@ -29,5 +58,14 @@ describe('offerWarmup', () => {
     expect(offerWarmup(true, undefined)).toBe(false)
     expect(offerWarmup(null, undefined)).toBe(false)
     expect(offerWarmup(false, WARMUP)).toBe(false)
+  })
+})
+
+describe('offerChapterWarmup', () => {
+  it('offers a chapter warm-up only on a first look at a chapter without warm-ups', () => {
+    expect(offerChapterWarmup(false, 0)).toBe(true)
+    expect(offerChapterWarmup(true, 0)).toBe(false)
+    expect(offerChapterWarmup(null, 0)).toBe(false)
+    expect(offerChapterWarmup(false, 1)).toBe(false)
   })
 })
