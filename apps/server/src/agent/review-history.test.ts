@@ -152,6 +152,15 @@ describe('reviewHistory', () => {
     expect(card).toMatchObject({ misses: 1, latestMissed: false })
   })
 
+  it("reads a learning card's last rating from the review log", () => {
+    const id = makeDeck(db, ['Card'])
+    reviewFlashcard(db, id, 0, 'again', new Date('2026-12-01T10:00:00.000Z'))
+    const history = reviewHistory(db, 'default', { now: new Date('2026-12-01T10:00:30.000Z') })
+    expect(history.items).toHaveLength(1)
+    expect(history.items[0]).toMatchObject({ misses: 1, lapses: 0, latestMissed: true })
+    expect(reviewHistoryText(history, 10)).toContain('latest: rated "again" in spaced review')
+  })
+
   it('caps the list and summarises it for the digest', () => {
     const id = makeQuiz(db, ['A', 'B', 'C'])
     addAttempt(db, id, [1, 1, 1])

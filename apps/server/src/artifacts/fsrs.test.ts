@@ -5,12 +5,15 @@ import { openMemoryDb } from '../store/db.ts'
 import {
   getCardSchedule,
   getDeckDueSummary,
+  getDeckReviewLog,
   getNotebookDeckDueSummaries,
   getNotebookDueQueue,
   matchRegeneratedCards,
+  ReviewUndoConflictError,
   reviewFlashcard,
+  undoFlashcardReview,
 } from './fsrs.ts'
-import { saveArtifact } from './store.ts'
+import { saveArtifact, updateArtifact } from './store.ts'
 
 function makeDeck(
   db: DatabaseSync,
@@ -221,5 +224,63 @@ describe('flashcard FSRS scheduling', () => {
     expect(mapping.get(0)).toBe(1)
     // Brand new card: unmapped
     expect(mapping.has(2)).toBe(false)
+  })
+
+  it('logs each rating and undoes the newest one back to the exact prior state', () => {
+    const deckId = makeDeck(db, { count: 1 })
+    const t0 = new Date('2026-12-05T12:00:00.000Z')
+    const t1 = new Date('2026-12-09T12:00:00.000Z')
+    const scheduleRow = () =>
+      db.prepare('SELECT * FROM flashcard_schedule WHERE artifact_id = ?').get(deckId)
+
+    const first = reviewFlashcard(db, deckId, 0, 'good', t0)
+    const afterFirst = scheduleRow()
+    const second = reviewFlashcard(db, deckId, 0, 'again', t1)
+    expect(getDeckReviewLog(db, deckId).get(0)).toEqual([
+      { rating: 'good', reviewedAt: t0.toISOString() },
+      { rating: 'again', reviewedAt: t1.toISOString() },
+    ])
+
+    expect(() => undoFlashcardReview(db, deckId, 0, first.reviewId, t1)).toThrow(
+      ReviewUndoConflictError,
+    )
+    const restored = undoFlashcardReview(db, deckId, 0, second.reviewId, t1)
+    expect(scheduleRow()).toEqual(afterFirst)
+    expect(restored.schedule.reps).toBe(1)
+    expect(restored.schedule.lapses).toBe(0)
+  })
+
+  it('returns an undone first rating to New with no schedule row', () => {
+    const deckId = makeDeck(db, { count: 1 })
+    const now = new Date('2026-12-05T12:00:00.000Z')
+    const { reviewId } = reviewFlashcard(db, deckId, 0, 'easy', now)
+    undoFlashcardReview(db, deckId, 0, reviewId, now)
+    expect(getCardSchedule(db, deckId, 0, now).state).toBe('new')
+    expect(getDeckReviewLog(db, deckId).size).toBe(0)
+    expect(() => undoFlashcardReview(db, deckId, 0, reviewId, now)).toThrow(ReviewUndoConflictError)
+  })
+
+  it('moves review log rows with their card when a deck is regenerated', () => {
+    const deckId = makeDeck(db, { count: 2 })
+    const now = new Date('2026-12-05T12:00:00.000Z')
+    reviewFlashcard(db, deckId, 0, 'again', now)
+    reviewFlashcard(db, deckId, 1, 'good', now)
+    updateArtifact(db, deckId, {
+      kind: 'flashcards',
+      title: 'Test deck',
+      scope: { query: 'test' },
+      model: 'test-model',
+      threadId: null,
+      provenance: [],
+      payload: {
+        cards: [
+          { front: 'Something new', back: 'B', citations: ['src:file.md#L1-2'] },
+          { front: 'Front 2', back: 'B', citations: ['src:file.md#L1-2'] },
+        ],
+      },
+    })
+    const log = getDeckReviewLog(db, deckId)
+    expect([...log.keys()]).toEqual([1])
+    expect(log.get(1)?.map((r) => r.rating)).toEqual(['good'])
   })
 })

@@ -2,14 +2,13 @@ import { useOpenRef } from '../reader/useOpenRef.ts'
 import './study-screens.css'
 import type { FsrsRating } from '@corvus/shared/artifacts'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useDueQueue, useReviewFlashcard } from '../../api/artifacts.ts'
+import { useDueQueue } from '../../api/artifacts.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { usePublishReview } from '../../state/companion.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { leaveReview } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import {
-  applyDueRating,
   type DueSession,
   formatNextDue,
   isDueSessionDone,
@@ -25,6 +24,7 @@ import {
   StudyScreen,
   useScreenFocus,
 } from './StudyChrome.tsx'
+import { useFsrsRatings } from './useFsrsRatings.ts'
 
 function describeQueueBreakdown(
   newCount: number,
@@ -43,7 +43,6 @@ function describeQueueBreakdown(
 export function DueQueueStudy() {
   const statusQuery = useStatus()
   const dueQuery = useDueQueue()
-  const reviewMutation = useReviewFlashcard()
 
   const activeRef = useLayoutStore((s) => s.fileRef)
   const onSelectRef = useOpenRef()
@@ -52,7 +51,13 @@ export function DueQueueStudy() {
   const sourceIds = useMemo(() => sources.map((s) => s.id), [sources])
 
   const [session, setSession] = useState<DueSession | null>(null)
-  const [rateError, setRateError] = useState<string | null>(null)
+  const {
+    rate,
+    undo,
+    busy: ratingBusy,
+    error: rateError,
+    setError: setRateError,
+  } = useFsrsRatings(session, setSession)
 
   const currentItem = session && !isDueSessionDone(session) ? (session.queue[0] ?? null) : null
   const screenKey = session
@@ -81,37 +86,17 @@ export function DueQueueStudy() {
     if (!dueQueue || dueQueue.items.length === 0) return
     setRateError(null)
     setSession(startDueSession(dueQueue.items))
-  }, [dueQueue])
+  }, [dueQueue, setRateError])
 
   const leave = useCallback(() => {
     setSession(null)
     setRateError(null)
     void dueQuery.refetch()
-  }, [dueQuery])
+  }, [dueQuery, setRateError])
 
   const reveal = useCallback(() => {
     setSession((s) => (s ? revealDueCard(s) : s))
   }, [])
-
-  const rate = useCallback(
-    async (rating: FsrsRating) => {
-      if (!session?.revealed || reviewMutation.isPending) return
-      const item = session.queue[0]
-      if (!item) return
-      setRateError(null)
-      try {
-        const updated = await reviewMutation.mutateAsync({
-          artifactId: item.artifactId,
-          cardIndex: item.cardIndex,
-          rating,
-        })
-        setSession((s) => (s ? applyDueRating(s, rating, updated) : s))
-      } catch (err) {
-        setRateError(queryErrorMessage(err, 'Failed to save rating'))
-      }
-    },
-    [session, reviewMutation],
-  )
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -126,12 +111,17 @@ export function DueQueueStudy() {
         }
         return
       }
+      if ((event.key === 'z' || event.key === 'Z') && session.lastRating) {
+        event.preventDefault()
+        void undo()
+        return
+      }
       if (isDueSessionDone(session)) return
 
       if ((event.key === ' ' || event.key === 'Enter') && ownKey && !session.revealed) {
         event.preventDefault()
         reveal()
-      } else if (session.revealed && !reviewMutation.isPending) {
+      } else if (session.revealed && !ratingBusy) {
         const keyMap: Record<string, FsrsRating> = {
           '1': 'again',
           '2': 'hard',
@@ -147,7 +137,7 @@ export function DueQueueStudy() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [session, dueQueue, start, reveal, rate, reviewMutation.isPending])
+  }, [session, dueQueue, start, reveal, rate, undo, ratingBusy])
 
   const error = dueQuery.error
     ? queryErrorMessage(dueQuery.error, 'Failed to load due queue')
@@ -179,6 +169,9 @@ export function DueQueueStudy() {
           nextDueAt={dueQueue.nextDueAt}
           bodyRef={bodyRef}
           setFocusTarget={setFocusTarget}
+          undoing={ratingBusy}
+          undoError={rateError}
+          onUndo={() => void undo()}
           onDone={leave}
         />
       )
@@ -187,12 +180,13 @@ export function DueQueueStudy() {
       <FsrsCardScreen
         session={session}
         showDeckTitle
-        submitting={reviewMutation.isPending}
+        submitting={ratingBusy}
         error={rateError}
         bodyRef={bodyRef}
         setFocusTarget={setFocusTarget}
         onReveal={reveal}
         onRate={(r) => void rate(r)}
+        onUndo={() => void undo()}
         onLeave={leave}
         sourceIds={sourceIds}
         activeRef={activeRef}

@@ -45,6 +45,8 @@ const SECTIONS: {
     items: [
       { keys: ['Space'], label: 'Show answer' },
       { keys: ['1', '2'], label: 'Again / Got it' },
+      { keys: ['1–4'], label: 'Again / Hard / Good / Easy (spaced review)' },
+      { keys: ['Z'], label: 'Undo the last rating (spaced review)' },
       { keys: ['←', '→'], label: 'Previous / next card' },
     ],
   },

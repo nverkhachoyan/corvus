@@ -548,6 +548,8 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   )
   const artifacts = [...(options.artifacts ?? [])]
   const flashcardSchedules = new Map<string, FlashcardScheduleDto>()
+  const flashcardReviews: { id: string; key: string; prior: FlashcardScheduleDto | undefined }[] =
+    []
 
   const RATING_INTERVALS: Record<FsrsRating, number> = {
     again: 60_000,
@@ -1577,12 +1579,38 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         lastReviewAt: new Date(nowMs).toISOString(),
         isDue: false,
       }
-      flashcardSchedules.set(`${id}:${cardIndex}`, nextSchedule)
+      const key = `${id}:${cardIndex}`
+      const reviewId = `review-${flashcardReviews.length + 1}`
+      flashcardReviews.push({ id: reviewId, key, prior: flashcardSchedules.get(key) })
+      flashcardSchedules.set(key, nextSchedule)
       const response: ReviewFlashcardResponse = {
+        reviewId,
         schedule: nextSchedule,
         previews: makeFakePreviews(nowMs),
       }
       return jsonResponse(response)
+    }
+
+    const undoReviewMatch = /^\/api\/artifacts\/([^/]+)\/cards\/(\d+)\/reviews\/([^/]+)$/.exec(
+      pathname,
+    )
+    if (method === 'DELETE' && undoReviewMatch) {
+      const id = decodeURIComponent(undoReviewMatch[1] ?? '')
+      const cardIndex = Number.parseInt(undoReviewMatch[2] ?? '', 10)
+      const reviewId = decodeURIComponent(undoReviewMatch[3] ?? '')
+      const key = `${id}:${cardIndex}`
+      const newest = flashcardReviews.findLast((r) => r.key === key)
+      if (newest?.id !== reviewId) {
+        return jsonResponse({ error: `Review ${reviewId} is not the newest rating` }, 409)
+      }
+      flashcardReviews.splice(flashcardReviews.indexOf(newest), 1)
+      if (newest.prior) flashcardSchedules.set(key, newest.prior)
+      else flashcardSchedules.delete(key)
+      const nowMs = Date.now()
+      return jsonResponse({
+        schedule: getSchedule(id, cardIndex, nowMs),
+        previews: makeFakePreviews(nowMs),
+      })
     }
 
     if (method === 'GET' && pathname === '/api/artifacts') {
