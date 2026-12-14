@@ -12,6 +12,7 @@ import { resetDraftStore } from '../state/draft.ts'
 import { resetLayoutStore } from '../state/layout.ts'
 import { resetReadingStore } from '../state/reading.ts'
 import { resetRouteState } from '../state/route.ts'
+import { takeFakeApiRouteProblems } from './fakeApi.ts'
 
 // The app fills #root, which base.css sizes to the viewport. Tests render into a plain container,
 // so give it the same height or layouts that measure themselves (the rail) see an unbounded parent.
@@ -32,6 +33,13 @@ beforeEach(() => {
   resetDraftStore()
   resetCompanionStore()
   delete document.documentElement.dataset.theme
+})
+
+afterEach(() => {
+  const problems = [...new Set(takeFakeApiRouteProblems())]
+  if (problems.length > 0) {
+    throw new Error(`API requests that don't match the server:\n${problems.join('\n')}`)
+  }
 })
 
 afterEach(() => {

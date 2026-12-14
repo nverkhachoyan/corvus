@@ -64,6 +64,11 @@ Repo conventions and technical invariants for coding agents and contributors.
   cross-component UI state in `state/` Zustand stores.
 - Extract non-trivial component logic into `*.logic.ts` modules with co-located
   unit tests.
+- Tests talk to the fake server in `src/test/fakeApi.ts`. A request it doesn't
+  handle, or that no real server route matches, fails the test. The route list
+  (`@corvus/shared/api-routes`) is generated: after adding, renaming or removing
+  a server route, run
+  `pnpm --filter @corvus/server exec vitest run src/http/routes.test.ts -u`.
 
 ## Planning and GitHub workflow
 
