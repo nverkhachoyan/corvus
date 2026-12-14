@@ -285,7 +285,7 @@ describe('Chat streaming', () => {
     const screen = await render(<App />)
     await expect.element(screen.getByText(/^Stopped during/).first()).toBeVisible()
     expect(screen.getByText('No text in this answer.').elements()).toHaveLength(0)
-    await expect.element(screen.getByRole('alert')).toHaveTextContent('Failed: Rate limited')
+    await expect.element(screen.getByRole('alert')).toHaveTextContent(/^Failed: Rate limited/)
     expect(screen.getByRole('button', { name: 'Try again' }).elements()).toHaveLength(1)
 
     await screen.getByRole('button', { name: 'Try again' }).click()
