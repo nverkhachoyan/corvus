@@ -172,6 +172,17 @@ interface Source {
   /api/notebooks/:nb/books/:id/warmups` returns each section's newest set; the
   Reader shows them above the text and sends them back with `Warm-up review.`
   after it. Rows go with the book, not the chat.
+- **Reading plans (`reading_plans`, `section_opens` tables):** a book's
+  finish-by date (`PUT`/`DELETE /api/notebooks/:nb/books/:id/plan`, or the
+  agent's `set_reading_plan`). `saveProgress` stamps the first time each section
+  is opened in `section_opens`. `GET /api/notebooks/:nb/plans?day=&since=`
+  (the device's date and when its day began; the server's own day without
+  them) spreads the sections not opened yet across the days left, today and
+  the finish day included: today's target is
+  `ceil((left + opened today) / days left)`, so it doesn't shrink as the
+  learner reads, and `next` lists the unopened sections still needed today in
+  book order. Past the date, everything left is today's. The Reader's chapter
+  pages and Daily review show it; the digest has one line per planned book.
 
 ### Agent edits
 
@@ -767,6 +778,9 @@ section_recalls   id, notebook_id, book_id, chapter, file, outcome
                   (solid | partial | shaky), peeked, gaps, thread_id, recalled_at
 section_warmups   id, notebook_id, book_id, chapter, file, questions (JSON),
                   thread_id, created_at
+reading_plans     book_id (PK), notebook_id, finish_by (YYYY-MM-DD),
+                  created_at, updated_at
+section_opens     book_id, file, notebook_id, opened_at; PK (book_id, file)
 book_flags        id, book_id, chapter, block_id, block_hash, kind, reason,
                   pdf_page, image, status (open | accepted | fixed),
                   created_at, resolved_at

@@ -26,6 +26,7 @@ import type {
   CreateAsideRequest,
   CreateAsideResponse,
   DueRecallsResponse,
+  ReadingPlanDto,
   ReadingProgressDto,
   SaveProgressRequest,
   SectionRecallDto,
@@ -523,6 +524,7 @@ export type FakeApiOptions = {
   recalls?: Record<string, SectionRecallDto[]>
   warmups?: Record<string, SectionWarmupDto[]>
   dueRecalls?: DueRecallsResponse
+  plans?: ReadingPlanDto[]
   flags?: Record<string, BookFlagDto[]>
   blockAnswers?: Record<string, BlockAnswerDto>
   directories?: Record<string, ListDto>
@@ -745,6 +747,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   const sourceEdits = (options.sourceEdits ?? []).map((e) => ({ ...e }))
   let nextStudyLogSeq = 1
   const progress = new Map<string, ReadingProgressDto[]>(Object.entries(options.progress ?? {}))
+  const plans = new Map<string, ReadingPlanDto>((options.plans ?? []).map((p) => [p.bookId, p]))
   const calls: RecordedCall[] = []
   let nextAnnotationSeq = annotations.length + 1
 
@@ -1267,6 +1270,44 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
 
     if (pathname === '/api/recalls/due' && method === 'GET') {
       return jsonResponse(options.dueRecalls ?? { items: [], nextDueAt: null })
+    }
+
+    if (pathname === '/api/plans' && method === 'GET') {
+      return jsonResponse([...plans.values()])
+    }
+
+    const planMatch = /^\/api\/books\/([^/]+)\/plan$/.exec(pathname)
+    if (planMatch && (method === 'PUT' || method === 'DELETE')) {
+      const bookId = decodeURIComponent(planMatch[1] ?? '')
+      if (method === 'DELETE') {
+        plans.delete(bookId)
+        return jsonResponse({ ok: true })
+      }
+      const finishBy =
+        typeof body === 'object' && body !== null && 'finishBy' in body ? String(body.finishBy) : ''
+      const book = options.books?.[bookId]
+      const sections =
+        book?.chapters.flatMap((c) =>
+          c.sections.map((sec) => ({
+            chapter: c.id,
+            chapterTitle: c.title,
+            file: sec.file,
+            title: sec.title,
+          })),
+        ) ?? []
+      plans.set(bookId, {
+        bookId,
+        bookTitle: book?.title ?? bookId,
+        totalSections: sections.length,
+        sectionsLeft: sections.length,
+        daysLeft: 1,
+        todayTarget: sections.length,
+        openedToday: 0,
+        next: sections.slice(0, 5),
+        ...plans.get(bookId),
+        finishBy,
+      })
+      return jsonResponse({ bookId, finishBy })
     }
 
     const recallsMatch = /^\/api\/books\/([^/]+)\/recalls$/.exec(pathname)

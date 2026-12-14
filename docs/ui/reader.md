@@ -23,6 +23,24 @@ sections, and accent numbering for the last-read section. Footer metadata names
 the book/author and, for PDF books, provides **Extract this chapter again from
 the PDF** (opens [Book from a PDF](pdf.md)).
 
+## Reading plan
+
+Under the contents page's actions (and the whole chapter's), **Set a finish
+date** opens a date field: **Finish this book by**, Save, Cancel. With a plan,
+a box shows `Finish by Wed, Jan 20`, the pace (`23 of 40 sections left · 9
+days · about 3 a day`, `last day`, or `The date has passed`), today's share
+(`Today: 3 sections.`, `Today: 2 more (1 read).`, `Today's reading is done.`)
+and links to the sections still to read today (up to five, in book order).
+**Change** reopens the field, with **Remove plan**.
+
+The plan paces the sections not opened yet across the days left, today and
+the finish day included, so it adapts when a day is skipped or read ahead;
+sections opened before the plan count as read. Today's target is fixed by what
+was left when the day began on this device. The agent can set or remove a plan
+(`set_reading_plan`) when the learner names a deadline, and sees today's share
+in its digest. Daily review lists today's sections too (see
+[Review](review.md)).
+
 ## Section view
 
 Displays the chapter breadcrumb (link back to contents), section position and

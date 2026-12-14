@@ -47,3 +47,15 @@ export function formatShortAge(iso: string, nowMs: number = Date.now()): string 
   if (diffDays < 7) return `${diffDays}d`
   return new Date(parsed).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
+
+/** `now`'s date on this device's clock, as YYYY-MM-DD. */
+export function localDate(now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
+/** `day` and `since` (when this device's day began) for the server's reading plans. */
+export function planDayQuery(now: Date = new Date()): string {
+  const since = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return new URLSearchParams({ day: localDate(now), since: since.toISOString() }).toString()
+}

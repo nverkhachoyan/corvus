@@ -236,6 +236,20 @@ export function describeToolCall(
         showOutput: isError,
       }
     }
+    case 'set_reading_plan': {
+      const finishBy = str(args, 'finish_by')
+      return {
+        ...base,
+        kind: 'contents',
+        verb: !ok
+          ? 'Tried to set a reading plan'
+          : finishBy
+            ? 'Set a reading plan'
+            : 'Removed the reading plan',
+        target: finishBy ? { kind: 'text', text: `finish by ${finishBy}` } : null,
+        showOutput: isError,
+      }
+    }
     case 'edit_file':
     case 'write_file': {
       const ref = str(args, 'ref')

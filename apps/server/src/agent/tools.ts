@@ -21,6 +21,14 @@ import {
 } from '../artifacts/schemas.ts'
 import { createAside } from '../books/asides.ts'
 import { readBook } from '../books/meta.ts'
+import {
+  clearReadingPlan,
+  finishByProblem,
+  localPlanDay,
+  planLine,
+  planStatus,
+  setReadingPlan,
+} from '../books/plans.ts'
 import { MAX_GAPS_LENGTH, recordRecall } from '../books/recalls.ts'
 import {
   MAX_WARMUP_QUESTION_LENGTH,
@@ -1101,6 +1109,46 @@ const recordWarmupTool = defineTool({
   },
 })
 
+const setReadingPlanTool = defineTool({
+  name: 'set_reading_plan',
+  description:
+    'Set, change or remove the date the learner means to finish a book by. The Reader and Daily ' +
+    'review then pace the sections they have not opened yet across the days left and show what ' +
+    'to read today. Use it when they ask for a plan or name a deadline for a book (an exam, a ' +
+    'course week); confirm the date first if they only hinted at one. finish_by is the last day, ' +
+    'YYYY-MM-DD, today or later; leave it out to remove the plan.',
+  input: {
+    source: z.string().min(1).describe('The book source id.'),
+    finish_by: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional()
+      .describe('The last day of the plan, YYYY-MM-DD. Omit to remove the plan.'),
+  },
+  readOnly: false,
+  async run(ctx, args) {
+    const record = getSource(ctx.db, args.source)
+    if (record?.kind !== 'book' || record.notebookId !== ctx.notebookId) {
+      throw new Error(`There is no book "${args.source}" in this notebook. Call sources.`)
+    }
+    const book = await readBook(await ctx.loadSource(record.id))
+    if (args.finish_by === undefined) {
+      return clearReadingPlan(ctx.db, record.id)
+        ? `Removed the reading plan for "${book.title}".`
+        : `"${book.title}" had no reading plan.`
+    }
+    const day = localPlanDay(new Date())
+    const problem = finishByProblem(args.finish_by, day.date)
+    if (problem) throw new Error(`Not set: ${problem}`)
+    setReadingPlan(ctx.db, {
+      notebookId: ctx.notebookId,
+      bookId: record.id,
+      finishBy: args.finish_by,
+    })
+    return `Set. ${planLine(planStatus(ctx.db, book, args.finish_by, day), day.date)}`
+  },
+})
+
 const bookTocTool = defineTool({
   name: 'book_toc',
   description:
@@ -1575,6 +1623,7 @@ export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   pinAsideTool,
   recordRecallTool,
   recordWarmupTool,
+  setReadingPlanTool,
   bookTocTool,
   listAnnotationsTool,
   listStudyLogTool,

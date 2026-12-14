@@ -150,6 +150,23 @@ describe('describeToolCall', () => {
     })
   })
 
+  it('describes setting and removing a reading plan', () => {
+    const args = { source: 'bk', finish_by: '2027-01-20' }
+    expect(describeToolCall('mcp__corvus__set_reading_plan', args, 'Set.', false)).toMatchObject({
+      kind: 'contents',
+      verb: 'Set a reading plan',
+      target: { kind: 'text', text: 'finish by 2027-01-20' },
+    })
+    expect(describeToolCall('set_reading_plan', { source: 'bk' }, 'Removed', false)).toMatchObject({
+      verb: 'Removed the reading plan',
+      target: null,
+    })
+    expect(describeToolCall('set_reading_plan', args, 'Not set', true)).toMatchObject({
+      verb: 'Tried to set a reading plan',
+      showOutput: true,
+    })
+  })
+
   it('describes git tool calls with command, source, and trimmed args', () => {
     const diff = describeToolCall(
       'mcp__corvus__git',

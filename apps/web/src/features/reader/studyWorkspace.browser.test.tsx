@@ -3,6 +3,7 @@ import type {
   AnnotationDto,
   BookDto,
   DueRecallsResponse,
+  ReadingPlanDto,
   ReadingProgressDto,
   SectionRecallDto,
   SectionWarmupDto,
@@ -12,6 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { App } from '../../app/App.tsx'
+import { localDate } from '../../lib/time.ts'
 import { resetReadingStore } from '../../state/reading.ts'
 import {
   createFakeApi,
@@ -100,6 +102,7 @@ function install(
     recalls?: SectionRecallDto[]
     warmups?: SectionWarmupDto[]
     dueRecalls?: DueRecallsResponse
+    plans?: ReadingPlanDto[]
     onPostTurn?: () => Response
     threads?: ThreadDto[]
     messagesByThread?: Record<string, MessageDto[]>
@@ -127,6 +130,7 @@ function install(
     recalls: options.recalls ? { sp: options.recalls } : undefined,
     warmups: options.warmups ? { sp: options.warmups } : undefined,
     dueRecalls: options.dueRecalls,
+    plans: options.plans,
     onPostTurn: options.onPostTurn,
     files: {
       'sp:ch06/01-disks.md': bookFile('ch06/01-disks.md', DISKS),
@@ -531,6 +535,65 @@ describe('The Reader as a study workspace', () => {
     await expect.element(panel.getByRole('textbox', { name: 'What you remember' })).toBeVisible()
     expect(window.location.hash).toBe(SECTION)
     await expect.element(screen.getByText(/A platter has two surfaces/)).not.toBeVisible()
+  })
+
+  it('sets a finish date on the contents page and lists the sections for today', async () => {
+    await page.viewport(1440, 900)
+    api = install()
+    window.location.hash = '#/n/default/read/sp/ch06'
+    const screen = await render(<App />)
+
+    await screen.getByRole('button', { name: 'Set a finish date' }).click()
+    const later = new Date()
+    later.setDate(later.getDate() + 10)
+    const finishBy = localDate(later)
+    await screen.getByLabelText('Finish this book by').fill(finishBy)
+    await screen.getByRole('button', { name: 'Save' }).click()
+
+    const plan = screen.getByRole('region', { name: 'Reading plan' })
+    await expect.element(plan.getByText(/^Finish by /)).toBeVisible()
+    await expect.element(plan.getByText('Today: 2 sections.')).toBeVisible()
+    await expect
+      .element(
+        plan.getByRole('list', { name: "Today's sections" }).getByRole('link', { name: 'Disks' }),
+      )
+      .toHaveAttribute('href', SECTION)
+    const put = api.calls.find((c) => c.method === 'PUT' && c.pathname.endsWith('/books/sp/plan'))
+    expect(put?.body).toEqual({ finishBy })
+    expect(put?.search).toContain('day=')
+  })
+
+  it("offers today's reading from Daily review when nothing is due", async () => {
+    await page.viewport(1440, 900)
+    api = install({
+      plans: [
+        {
+          bookId: 'sp',
+          bookTitle: BOOK.title,
+          finishBy: '2099-01-20',
+          totalSections: 2,
+          sectionsLeft: 2,
+          daysLeft: 2,
+          todayTarget: 1,
+          openedToday: 0,
+          next: [
+            {
+              chapter: 'ch06',
+              chapterTitle: 'Chapter 6: Filesystems',
+              file: 'ch06/01-disks.md',
+              title: 'Disks',
+            },
+          ],
+        },
+      ],
+    })
+    window.location.hash = '#/n/default/review/due'
+    const screen = await render(<App />)
+
+    await expect.element(screen.getByRole('heading', { name: 'Reading today' })).toBeVisible()
+    await expect.element(screen.getByText(/^1 section today · finish by/)).toBeVisible()
+    await screen.getByRole('button', { name: 'Read Disks' }).click()
+    expect(window.location.hash).toBe(SECTION)
   })
 
   it('tags paragraphs, keeps them across a reload, and finds one from Notes', async () => {

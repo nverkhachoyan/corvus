@@ -83,6 +83,12 @@ screen lists them under **Next: sections to recall**. The Library's Daily
 review row counts both (`3 cards · 2 sections due`) and shows in a notebook
 with recalls due but no decks.
 
+Books with a [reading plan](reader.md#reading-plan) and sections left for today
+show under **Reading today** (book, `2 sections today · finish by Wed, Jan 20`
+and the next section); **Read** opens that section. With nothing to review or
+recall the screen reads **Nothing to review** with **Start reading**, and the
+done screen lists them too.
+
 ## Companion
 
 Uses the same companion panel as the [Reader](reader.md#companion) with **Chat**,

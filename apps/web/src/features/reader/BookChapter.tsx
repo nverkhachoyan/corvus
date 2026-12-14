@@ -45,6 +45,7 @@ import { adjacentSections, chapterAnnotations, chapterBlocks } from './chapter.l
 import { FixSheet, PageSheet } from './Flags.tsx'
 import { openFlagCounts } from './flags.logic.ts'
 import { ReadingModeToggle } from './ReadingModeToggle.tsx'
+import { ReadingPlan } from './ReadingPlan.tsx'
 import { ChapterRecallInvite, RecallInvite, RecallPanel } from './Recall.tsx'
 import {
   anchorLine,
@@ -459,6 +460,8 @@ export function BookChapter({
               onToggleNotes={() => setShowNotes((shown) => !shown)}
             />
           </div>
+
+          {recalling?.file !== null && <ReadingPlan bookId={book.id} />}
 
           {recalling?.file === null && (
             <RecallPanel
