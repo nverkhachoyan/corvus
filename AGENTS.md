@@ -87,6 +87,7 @@ pnpm check                              # Biome, typecheck, and all workspace te
 pnpm knip                               # Unused files, exports and dependencies (not in pnpm check)
 pnpm dev                                # Local API (:4321) + Vite (:5173)
 cd tools/pdf-extract && uv run pytest   # PDF extractor tests (no model download)
+pnpm audit                              # Published advisories against the npm lockfile
 ```
 
 `pnpm build` fails when the first page load (the entry, its preloaded chunks and
@@ -104,6 +105,13 @@ a browser project `browser-<engine>`. CI also runs `pytest` when
 `tools/pdf-extract/` or `apps/server/src/books/split.ts` changes. With a build in
 `apps/web/dist`, the server tests also check that `corvus serve` serves it.
 
+`audit.yml` checks the locked dependencies for published advisories (`pnpm audit --audit-level
+moderate`, `pnpm audit signatures`, and `pip-audit` on the extractor's `uv export --locked`) when a
+lockfile or manifest changes, weekly on `main`, and before every release. Fix an advisory by
+updating the dependency; to accept one on purpose, add its GHSA id to `auditConfig.ignoreGhsas` in
+`pnpm-workspace.yaml` (or `--ignore-vuln <id>` in the workflow's `pip-audit` step) with a comment
+saying why.
+
 ## Commits and branches
 
 - Small Conventional Commits (`feat(reader): ...`, `fix(ingest): ...`,
@@ -113,5 +121,5 @@ a browser project `browser-<engine>`. CI also runs `pytest` when
   `main`.
 - Cut releases from a clean `main` with `pnpm release <version>` (use `--dry-run`
   to preview). Pushing the `v*.*.*` tag triggers `.github/workflows/release.yml`, which runs
-  `ci.yml` and `pdf-extract.yml` themselves (via `workflow_call`) before it publishes, so
+  `ci.yml`, `pdf-extract.yml` and `audit.yml` themselves (via `workflow_call`) before it publishes, so
   change checks there, not in a copy.

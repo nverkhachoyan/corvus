@@ -1,0 +1,70 @@
+name: audit
+
+# Published advisories against the locked npm and PyPI dependencies, and npm registry signatures.
+# Advisories appear without any change here, so this runs weekly on main and before releases too,
+# and on PRs only when dependencies change, so a new advisory doesn't fail unrelated changes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - "**/package.json"
+      - tools/pdf-extract/uv.lock
+      - tools/pdf-extract/pyproject.toml
+      - .github/workflows/audit.yml
+  pull_request:
+    paths:
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - "**/package.json"
+      - tools/pdf-extract/uv.lock
+      - tools/pdf-extract/pyproject.toml
+      - .github/workflows/audit.yml
+  schedule:
+    - cron: "23 15 * * 1"
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # Every workspace, devDependencies included: they run in CI and on contributors' machines.
+      - run: pnpm audit --audit-level moderate
+
+      - run: pnpm audit signatures
+
+  pypi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.1
+
+      # Hashed and fully pinned, so pip-audit checks exactly the lock without installing anything.
+      - name: Export the extractor's locked dependencies
+        working-directory: tools/pdf-extract
+        run: uv export --locked --format requirements-txt --no-emit-project -o "$RUNNER_TEMP/requirements.txt"
+
+      - run: uvx pip-audit@2.10.1 --disable-pip --require-hashes -r "$RUNNER_TEMP/requirements.txt"

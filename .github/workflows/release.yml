@@ -67,8 +67,12 @@ jobs:
     needs: verify
     uses: ./.github/workflows/pdf-extract.yml
 
+  audit:
+    needs: verify
+    uses: ./.github/workflows/audit.yml
+
   publish:
-    needs: [verify, check, pdf-extract]
+    needs: [verify, check, pdf-extract, audit]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
