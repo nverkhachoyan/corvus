@@ -25,6 +25,7 @@ const DEFAULT_POLL_MS = 2_000
 export type PodcastRunner = {
   wake(): void
   cancel(id: string): Promise<boolean>
+  cancelNotebook(notebookId: string): Promise<void>
   idle(): Promise<void>
   running(): string | null
   close(): Promise<void>
@@ -76,7 +77,12 @@ export function createPodcastRunner(deps: PodcastRunnerDeps): PodcastRunner {
   const stitchAudio = deps.stitchAudioFn ?? stitchPodcastAudio
   const log = deps.log ?? (() => {})
 
-  let current: { id: string; controller: AbortController } | null = null
+  let current: {
+    id: string
+    notebookId: string
+    controller: AbortController
+    done: Promise<void>
+  } | null = null
   let drainPromise: Promise<void> | null = null
   let closed = false
 
@@ -220,13 +226,26 @@ export function createPodcastRunner(deps: PodcastRunnerDeps): PodcastRunner {
       const row = getPodcast(deps.db, nextId)
       if (row?.status !== 'queued') continue
       const controller = new AbortController()
-      current = { id: row.id, controller }
+      const done = processOne(row, controller)
+      current = { id: row.id, notebookId: row.notebookId, controller, done }
       try {
-        await processOne(row, controller)
+        await done
       } finally {
         if (current?.controller === controller) current = null
       }
     }
+  }
+
+  function markCancelled(id: string, stageDetail: string): void {
+    updatePodcast(deps.db, id, { status: 'cancelled', stageDetail, error: 'Cancelled' })
+  }
+
+  // Waits for the running podcast only; the drain carries on with the rest of the queue.
+  async function stopCurrent(): Promise<void> {
+    const running = current
+    if (!running) return
+    running.controller.abort()
+    await running.done.catch(() => {})
   }
 
   function wake(): void {
@@ -263,24 +282,24 @@ export function createPodcastRunner(deps: PodcastRunnerDeps): PodcastRunner {
       const existing = getPodcast(deps.db, id)
       if (!existing) return false
       if (current?.id === id) {
-        updatePodcast(deps.db, id, {
-          status: 'cancelled',
-          stageDetail: 'Cancelling',
-          error: 'Cancelled',
-        })
-        current.controller.abort()
-        await drainPromise?.catch(() => {})
+        markCancelled(id, 'Cancelling')
+        await stopCurrent()
         return true
       }
       if (existing.status === 'queued') {
-        updatePodcast(deps.db, id, {
-          status: 'cancelled',
-          stageDetail: 'Cancelled',
-          error: 'Cancelled',
-        })
+        markCancelled(id, 'Cancelled')
         return true
       }
       return false
+    },
+    async cancelNotebook(notebookId: string) {
+      for (const id of listQueuedPodcastIds(deps.db)) {
+        if (getPodcast(deps.db, id)?.notebookId === notebookId) markCancelled(id, 'Cancelled')
+      }
+      if (current?.notebookId === notebookId) {
+        markCancelled(current.id, 'Cancelling')
+        await stopCurrent()
+      }
     },
     async idle() {
       if (drainPromise) await drainPromise.catch(() => {})

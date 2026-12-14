@@ -116,6 +116,7 @@ export function createApp(deps: AppDependencies): Hono {
       db: deps.db,
       watchers: deps.watchers,
       turns,
+      podcasts: deps.podcast?.runner,
       uploadsDir: deps.uploadsDir,
       booksDir: deps.booksDir,
       notebooksDir: deps.notebooksDir,

@@ -1,6 +1,6 @@
 import type { TurnStreamEvent } from '@corvus/shared/chat'
 import { describe, expect, it } from 'vitest'
-import { bufferEvent } from './turns.ts'
+import { bufferEvent, createTurnRegistry } from './turns.ts'
 
 const text = (t: string): TurnStreamEvent => ({ type: 'event', event: { type: 'text', text: t } })
 const input = (id: string, chars: number): TurnStreamEvent => ({
@@ -55,5 +55,36 @@ describe('bufferEvent thinking', () => {
       bufferEvent(backlog, event)
     }
     expect(backlog).toEqual([think('Look it up.', 1200), think('Next.')])
+  })
+})
+
+describe('TurnRegistry.stop', () => {
+  it('aborts the turn and waits for it to end', async () => {
+    const turns = createTurnRegistry()
+    let ended = false
+    turns.start('t1', async (_emit, signal) => {
+      await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()))
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      ended = true
+    })
+    expect(await turns.stop('t1')).toBe(true)
+    expect(ended).toBe(true)
+    expect(turns.isActive('t1')).toBe(false)
+    expect(await turns.stop('t1')).toBe(true)
+  })
+
+  it('gives up after the timeout when a turn ignores the abort', async () => {
+    const turns = createTurnRegistry()
+    let release = () => {}
+    turns.start(
+      't1',
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve
+        }),
+    )
+    expect(await turns.stop('t1', 20)).toBe(false)
+    expect(turns.isActive('t1')).toBe(true)
+    release()
   })
 })

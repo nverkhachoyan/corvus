@@ -16,6 +16,7 @@ import {
   listNotebooks,
   renameNotebook,
 } from '../notebooks/notebooks.ts'
+import type { PodcastRunner } from '../podcasts/runner.ts'
 import { listSources } from '../registry.ts'
 import {
   getGlobalDefault,
@@ -67,6 +68,7 @@ export function notebookRoutes(deps: {
   db: DatabaseSync
   watchers: Map<string, Watcher>
   turns: TurnRegistry
+  podcasts?: Pick<PodcastRunner, 'cancelNotebook'>
   uploadsDir?: string
   booksDir?: string
   notebooksDir?: string
@@ -140,11 +142,14 @@ export function notebookRoutes(deps: {
     if (sources.some((s) => s.kind === 'book') && !deps.booksDir) {
       return c.json({ error: 'Books are not available on this server' }, 503)
     }
-    for (const thread of deps.db
+    const threadIds = deps.db
       .prepare('SELECT id FROM threads WHERE notebook_id = ?')
-      .all(notebook.id)) {
-      deps.turns.cancel(String(thread.id))
-    }
+      .all(notebook.id)
+      .map((row) => String(row.id))
+    await Promise.all([
+      ...threadIds.map((id) => deps.turns.stop(id)),
+      deps.podcasts?.cancelNotebook(notebook.id),
+    ])
     for (const source of sources) {
       const watcher = deps.watchers.get(source.id)
       if (watcher) {

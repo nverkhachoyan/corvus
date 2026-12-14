@@ -270,6 +270,17 @@ export async function runChatTurn(
   if (artifactTitle) updateThread(db, threadId, { title: titleFromText(artifactTitle) })
 
   const toolEvents = storedEvents(result.events)
+  const outcome = {
+    text: result.text,
+    events: result.events,
+    status: result.status,
+    error: result.error,
+    model: result.reportedModel,
+    effort: selectedEffort,
+    fastMode: selectedFastMode,
+  }
+  // The chat was deleted while the turn ran: there is nothing left to save it to.
+  if (!getThread(db, threadId)) return outcome
 
   if (result.status === 'completed') {
     const assistantMessage = addMessage(db, threadId, {
@@ -305,15 +316,7 @@ export async function runChatTurn(
     await opts?.onAssistantMessage?.(assistantMessage)
   }
 
-  return {
-    text: result.text,
-    events: result.events,
-    status: result.status,
-    error: result.error,
-    model: result.reportedModel,
-    effort: selectedEffort,
-    fastMode: selectedFastMode,
-  }
+  return outcome
 }
 
 function reviewHeaderFor(

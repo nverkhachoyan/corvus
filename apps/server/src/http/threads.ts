@@ -340,13 +340,13 @@ export function threadRoutes(deps: {
     )
   })
 
-  app.delete('/api/threads/:id', (c) => {
+  app.delete('/api/threads/:id', async (c) => {
     const id = c.req.param('id')
     const thread = getThread(deps.db, id)
     if (!thread) {
       return c.json({ error: `Thread not found: ${id}` }, 404)
     }
-    deps.turns.cancel(id)
+    await deps.turns.stop(id)
     deleteThread(deps.db, id)
     return c.json({ ok: true })
   })
