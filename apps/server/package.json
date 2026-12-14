@@ -28,7 +28,7 @@
     "hono": "4.13.23",
     "rehype-parse": "9.0.1",
     "rehype-remark": "10.0.1",
-    "remark-gfm": "catalog:",
+    "remark-gfm": "4.0.1",
     "remark-stringify": "11.0.0",
     "ts-fsrs": "^6.0.1",
     "unified": "11.0.5",

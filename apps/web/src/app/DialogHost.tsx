@@ -1,20 +1,40 @@
+import { lazy, Suspense, useState } from 'react'
 import { useArtifacts } from '../api/artifacts.ts'
 import { useStatus } from '../api/status.ts'
 import { useThreads } from '../api/threads.ts'
 import { FileBrowserDialog } from '../features/files/FileBrowserDialog.tsx'
-import { GenerateDialog } from '../features/library/GenerateDialog.tsx'
 import { CommandPalette } from '../features/palette/CommandPalette.tsx'
 import { ShortcutsDialog } from '../features/palette/ShortcutsDialog.tsx'
-import { PodcastDialog } from '../features/podcasts/PodcastDialog.tsx'
-import { PinDialog } from '../features/reader/PinDialog.tsx'
 import { useOpenRef } from '../features/reader/useOpenRef.ts'
-import { SettingsDialog } from '../features/settings/SettingsDialog.tsx'
-import { AddSourceDialog } from '../features/sources/AddSourceDialog.tsx'
 import type { ThemePreference } from '../lib/theme.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { sendToChat } from '../state/draft.ts'
 import { useLayoutStore } from '../state/layout.ts'
 import { getRoute, hasSidePanel, navigate } from '../state/route.ts'
+
+// Dialogs that open on request load on first open, so notebook pages don't download them up front.
+const GenerateDialog = lazy(() =>
+  import('../features/library/GenerateDialog.tsx').then((m) => ({ default: m.GenerateDialog })),
+)
+const PodcastDialog = lazy(() =>
+  import('../features/podcasts/PodcastDialog.tsx').then((m) => ({ default: m.PodcastDialog })),
+)
+const PinDialog = lazy(() =>
+  import('../features/reader/PinDialog.tsx').then((m) => ({ default: m.PinDialog })),
+)
+const SettingsDialog = lazy(() =>
+  import('../features/settings/SettingsDialog.tsx').then((m) => ({ default: m.SettingsDialog })),
+)
+const AddSourceDialog = lazy(() =>
+  import('../features/sources/AddSourceDialog.tsx').then((m) => ({ default: m.AddSourceDialog })),
+)
+
+/** True from the first time `open` is true, so a dialog stays mounted for its closing animation. */
+function useOpenedOnce(open: boolean): boolean {
+  const [opened, setOpened] = useState(open)
+  if (open && !opened) setOpened(true)
+  return opened || open
+}
 
 type DialogHostProps = {
   theme: ThemePreference
@@ -49,6 +69,7 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
   const artifacts = artifactsQuery.data ?? []
 
   const selectRef = useOpenRef()
+  const addSourceOpened = useOpenedOnce(addSourceOpen)
 
   return (
     <>
@@ -73,24 +94,32 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
       )}
 
       {generateTool && (
-        <GenerateDialog
-          tool={generateTool}
-          sourceIds={sourceIds}
-          onGenerate={(text) => sendToChat(text, { send: true })}
-          onClose={closeGenerate}
-        />
+        <Suspense fallback={null}>
+          <GenerateDialog
+            tool={generateTool}
+            sourceIds={sourceIds}
+            onGenerate={(text) => sendToChat(text, { send: true })}
+            onClose={closeGenerate}
+          />
+        </Suspense>
       )}
 
       {podcastTopic !== null && (
-        <PodcastDialog
-          initialTopic={podcastTopic}
-          sourceIds={sourceIds}
-          capability={statusQuery.data?.capabilities?.podcast ?? null}
-          onClose={closePodcast}
-        />
+        <Suspense fallback={null}>
+          <PodcastDialog
+            initialTopic={podcastTopic}
+            sourceIds={sourceIds}
+            capability={statusQuery.data?.capabilities?.podcast ?? null}
+            onClose={closePodcast}
+          />
+        </Suspense>
       )}
 
-      {pinTarget && <PinDialog target={pinTarget} onClose={closePin} />}
+      {pinTarget && (
+        <Suspense fallback={null}>
+          <PinDialog target={pinTarget} onClose={closePin} />
+        </Suspense>
+      )}
 
       <CommandPalette
         open={paletteOpen}
@@ -125,18 +154,24 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
         onOpenShortcuts={() => setShortcutsOpen(true)}
       />
 
-      <AddSourceDialog
-        open={addSourceOpen}
-        onAdded={() => setAddSourceOpen(false)}
-        onClose={() => setAddSourceOpen(false)}
-      />
+      {addSourceOpened && (
+        <Suspense fallback={null}>
+          <AddSourceDialog
+            open={addSourceOpen}
+            onAdded={() => setAddSourceOpen(false)}
+            onClose={() => setAddSourceOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {settingsOpen && (
-        <SettingsDialog
-          theme={theme}
-          onSetTheme={onSetTheme}
-          onClose={() => setSettingsOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <SettingsDialog
+            theme={theme}
+            onSetTheme={onSetTheme}
+            onClose={() => setSettingsOpen(false)}
+          />
+        </Suspense>
       )}
 
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />

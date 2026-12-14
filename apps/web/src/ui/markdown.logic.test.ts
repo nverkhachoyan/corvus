@@ -1,5 +1,48 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import ReactMarkdown from 'react-markdown'
 import { describe, expect, it } from 'vitest'
-import { headingSlug, remarkLineAnchors } from './markdown.logic.ts'
+import { headingSlug, remarkGfmParse, remarkLineAnchors } from './markdown.logic.ts'
+
+function renderGfm(markdown: string): string {
+  return renderToStaticMarkup(
+    createElement(ReactMarkdown, { remarkPlugins: [remarkGfmParse] }, markdown),
+  )
+}
+
+describe('remarkGfmParse', () => {
+  it('renders GitHub-flavored markdown', () => {
+    const html = renderGfm(
+      [
+        '| Term | Meaning |',
+        '| :--- | ---: |',
+        '| ~~old~~ | new |',
+        '',
+        '- [x] read chapter 2',
+        '- [ ] quiz',
+        '',
+        'See https://example.com/notes and a note.[^1]',
+        '',
+        '[^1]: The footnote.',
+      ].join('\n'),
+    )
+    expect(html).toContain('<table>')
+    expect(html).toContain('<th style="text-align:left">Term</th>')
+    expect(html).toContain('<del>old</del>')
+    expect(html).toContain('<input type="checkbox" disabled="" checked=""/>')
+    expect(html).toContain('<a href="https://example.com/notes">https://example.com/notes</a>')
+    expect(html).toContain('data-footnotes')
+    expect(html).toContain('The footnote.')
+  })
+
+  it('registers the parser extensions and no markdown writer', () => {
+    const data: { micromarkExtensions?: unknown[]; fromMarkdownExtensions?: unknown[] } = {}
+    remarkGfmParse.call({ data: () => data })
+    expect(data.micromarkExtensions).toHaveLength(1)
+    expect(data.fromMarkdownExtensions).toHaveLength(1)
+    expect(data).not.toHaveProperty('toMarkdownExtensions')
+  })
+})
 
 describe('remarkLineAnchors', () => {
   it('marks blocks and list items with their first source line', () => {

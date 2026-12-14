@@ -14,14 +14,13 @@ import {
   useState,
 } from 'react'
 import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { RefChip } from '../features/files/RefChip.tsx'
 import { remarkBook } from '../features/reader/book.logic.ts'
 import { copyToClipboard } from '../lib/clipboard.ts'
 import { languageLabel } from '../lib/highlight.ts'
 import { useHighlightedCode } from '../lib/useHighlighter.ts'
 import { HighlightedHtml } from './HighlightedCode.tsx'
-import { headingSlug, remarkLineAnchors } from './markdown.logic.ts'
+import { headingSlug, remarkGfmParse, remarkLineAnchors } from './markdown.logic.ts'
 
 const InsidePreContext = createContext(false)
 
@@ -235,7 +234,7 @@ function CodeBlockAwareCode({
   )
 }
 
-const PLAIN_PLUGINS = [remarkGfm]
+const PLAIN_PLUGINS = [remarkGfmParse]
 
 export function Markdown({
   content,
@@ -252,7 +251,7 @@ export function Markdown({
   const plugins = useMemo(
     () =>
       isBook
-        ? [remarkGfm, remarkLineAnchors, () => remarkBook({ skipBlock, asideBlocks })]
+        ? [remarkGfmParse, remarkLineAnchors, () => remarkBook({ skipBlock, asideBlocks })]
         : PLAIN_PLUGINS,
     [isBook, skipBlock, asideBlocks],
   )

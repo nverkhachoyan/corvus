@@ -2,7 +2,7 @@ import './home.css'
 import type { NotebookDto } from '@corvus/shared/notebooks'
 import { Link } from '@tanstack/react-router'
 import { Bird, Plus, Settings } from 'lucide-react'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, lazy, Suspense, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -17,10 +17,16 @@ import { confirm } from '../../state/confirm.ts'
 import { openNotebook } from '../../state/route.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
-import { NotebookModelDialog } from '../settings/NotebookModelDialog.tsx'
-import { SettingsDialog } from '../settings/SettingsDialog.tsx'
 import { notebookActivity, notebookContents } from './home.logic.ts'
 import { NotebookMenu } from './NotebookMenu.tsx'
+
+// Opened on request, so the notebook list doesn't download them up front.
+const NotebookModelDialog = lazy(() =>
+  import('../settings/NotebookModelDialog.tsx').then((m) => ({ default: m.NotebookModelDialog })),
+)
+const SettingsDialog = lazy(() =>
+  import('../settings/SettingsDialog.tsx').then((m) => ({ default: m.SettingsDialog })),
+)
 
 /** `#/`: the notebooks, each with its own sources, chats and library. */
 export function HomeView() {
@@ -114,13 +120,19 @@ export function HomeView() {
         </Hint>
       </header>
       {settingsOpen && (
-        <SettingsDialog
-          theme={theme}
-          onSetTheme={setTheme}
-          onClose={() => setSettingsOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <SettingsDialog
+            theme={theme}
+            onSetTheme={setTheme}
+            onClose={() => setSettingsOpen(false)}
+          />
+        </Suspense>
       )}
-      {modelFor && <NotebookModelDialog notebook={modelFor} onClose={() => setModelFor(null)} />}
+      {modelFor && (
+        <Suspense fallback={null}>
+          <NotebookModelDialog notebook={modelFor} onClose={() => setModelFor(null)} />
+        </Suspense>
+      )}
 
       <main className="home-main">
         <div className="home-head">
