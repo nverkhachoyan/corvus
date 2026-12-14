@@ -32,6 +32,7 @@ import type {
   SectionWarmupDto,
   UpdateAnnotationRequest,
 } from '@corvus/shared/books'
+import type { BuildDto } from '@corvus/shared/build'
 import type {
   CreateThreadRequest,
   MessageDto,
@@ -196,6 +197,19 @@ export function makeSource(overrides: Partial<SourceDto> = {}): SourceDto {
     book: null,
     watching: true,
     editable: true,
+    ...overrides,
+  }
+}
+
+export function makeBuild(overrides: Partial<BuildDto> = {}): BuildDto {
+  return {
+    version: '0.1.0',
+    commit: {
+      hash: 'bd495410c2a1e7f3b6d8e9a0f1c2d3e4f5a6b7c8',
+      date: '2026-12-14T13:38:02-08:00',
+      dirty: false,
+    },
+    startedAt: '2026-12-14T21:40:00.000Z',
     ...overrides,
   }
 }
@@ -516,6 +530,7 @@ export type FakeApiOptions = {
   explorers?: ExplorerDto[]
   podcasts?: PodcastDto[]
   podcastCapability?: PodcastCapabilityDto
+  build?: BuildDto
   ingestJobs?: IngestJobDto[]
   onPostTurn?: (
     threadId: string,
@@ -543,6 +558,7 @@ export type FakeApi = {
   explorers: Map<string, ExplorerDto>
   podcasts: Map<string, PodcastDto>
   podcastCapability: PodcastCapabilityDto
+  build: BuildDto
   ingestJobs: IngestJobDto[]
   annotations: AnnotationDto[]
   studyLog: StudyLogEntryDto[]
@@ -759,6 +775,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     explorers,
     podcasts,
     podcastCapability,
+    build: options.build ?? makeBuild(),
     ingestJobs,
     annotations,
     studyLog,
@@ -1390,6 +1407,10 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         ),
       }
       return jsonResponse(dto)
+    }
+
+    if (method === 'GET' && pathname === '/api/build') {
+      return jsonResponse(state.build)
     }
 
     if (method === 'GET' && pathname === '/api/providers') {

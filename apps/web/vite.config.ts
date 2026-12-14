@@ -1,4 +1,6 @@
 import path from 'node:path'
+import type { WebBuild } from '@corvus/shared/build'
+import { readBuildCommit } from '@corvus/shared/build-info'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import react from '@vitejs/plugin-react'
@@ -26,6 +28,20 @@ export function kitCors(): Plugin {
   }
 }
 
+/** Stamps the commit the bundle is built from, so Settings can tell a stale build from the server's. */
+function buildStamp(): Plugin {
+  return {
+    name: 'corvus-build-stamp',
+    async config() {
+      const stamp: WebBuild = {
+        commit: await readBuildCommit(path.resolve(import.meta.dirname, '../..')),
+        builtAt: new Date().toISOString(),
+      }
+      return { define: { 'import.meta.env.CORVUS_WEB_BUILD': JSON.stringify(stamp) } }
+    },
+  }
+}
+
 export default defineConfig({
   // The router plugin generates src/routeTree.gen.ts from src/routes/ and must run before react().
   plugins: [
@@ -33,6 +49,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     kitCors(),
+    buildStamp(),
   ],
   resolve: {
     alias: {

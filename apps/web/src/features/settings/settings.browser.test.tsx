@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { App } from '../../app/App.tsx'
-import { createFakeApi, makeNotebook, makeProvider } from '../../test/fakeApi.ts'
+import { createFakeApi, makeBuild, makeNotebook, makeProvider } from '../../test/fakeApi.ts'
 
 const GROK: ProviderDto = makeProvider({
   id: 'grok',
@@ -121,5 +121,49 @@ describe('Default models and Settings (M19)', () => {
     await expect.poll(() => api.globalDefault).toEqual({ ...grokChoice, model: 'grok-4.7' })
     await expect.poll(() => localStorage.getItem('corvus.prefs.provider')).toBeNull()
     expect(localStorage.getItem('corvus.prefs.model')).toBeNull()
+  })
+
+  it('shows the version and the commit the server runs, linked on GitHub', async () => {
+    window.location.hash = '#/'
+    const api = createFakeApi({ build: makeBuild() })
+    restoreApi = api.install()
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'Settings' }).click()
+    const dialog = screen.getByRole('dialog', { name: 'Settings' })
+    await expect.element(dialog.getByText('0.1.0')).toBeVisible()
+    const link = dialog.getByRole('link', { name: 'bd49541' })
+    await expect
+      .element(link)
+      .toHaveAttribute(
+        'href',
+        'https://github.com/nverkhachoyan/corvus/commit/bd495410c2a1e7f3b6d8e9a0f1c2d3e4f5a6b7c8',
+      )
+    await expect.element(dialog.getByText(/local changes/)).not.toBeInTheDocument()
+  })
+
+  it('marks local changes', async () => {
+    window.location.hash = '#/'
+    const build = makeBuild()
+    const api = createFakeApi({
+      build: { ...build, commit: build.commit && { ...build.commit, dirty: true } },
+    })
+    restoreApi = api.install()
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'Settings' }).click()
+    const dialog = screen.getByRole('dialog', { name: 'Settings' })
+    await expect.element(dialog.getByText(/local changes/)).toBeVisible()
+  })
+
+  it('says the commit is unknown rather than guessing', async () => {
+    window.location.hash = '#/'
+    const api = createFakeApi({ build: makeBuild({ commit: null }) })
+    restoreApi = api.install()
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'Settings' }).click()
+    const dialog = screen.getByRole('dialog', { name: 'Settings' })
+    await expect.element(dialog.getByText('Unknown', { exact: true })).toBeVisible()
+    await expect
+      .element(dialog.getByRole('link', { name: /^[0-9a-f]{7}$/ }))
+      .not.toBeInTheDocument()
   })
 })

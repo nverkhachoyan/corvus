@@ -15,6 +15,7 @@ import {
 import type { ThemePreference } from '../../lib/theme.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { ChoiceList, ModelFields } from '../chat/ModelFields.tsx'
+import { AboutSection } from './AboutSection.tsx'
 import { fallbackNote, shownChoice } from './settings.logic.ts'
 
 const THEMES: { value: ThemePreference; label: string }[] = [
@@ -134,6 +135,7 @@ export function SettingsDialog({
             </div>
             <p className="settings-help">Just for this browser.</p>
           </section>
+          <AboutSection />
         </div>
       </DialogContent>
     </Dialog>

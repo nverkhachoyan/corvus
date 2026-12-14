@@ -11,6 +11,8 @@
     "./api-routes": "./src/api-routes.ts",
     "./artifacts": "./src/artifacts.ts",
     "./books": "./src/books.ts",
+    "./build": "./src/build.ts",
+    "./build-info": "./src/build-info.ts",
     "./chat": "./src/chat.ts",
     "./common": "./src/common.ts",
     "./explorers": "./src/explorers.ts",

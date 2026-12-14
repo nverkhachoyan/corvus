@@ -1,10 +1,12 @@
 import { existsSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
 import type { ChatProvider } from '@corvus/provider-core/types'
+import type { BuildDto } from '@corvus/shared/build'
 import type { PodcastCapabilityDto } from '@corvus/shared/podcasts'
 import type { ProviderDto } from '@corvus/shared/providers'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { readServerBuild } from '../build.ts'
 import { DEFAULT_GEMINI_TTS_MODEL } from '../config.ts'
 import type { IngestRunner } from '../ingest/pdf.ts'
 import { getNotebook } from '../notebooks/notebooks.ts'
@@ -40,6 +42,8 @@ export type AppDependencies = {
   notebooksDir?: string
   webDist?: string
   turns?: TurnRegistry
+  /** Started when the server starts, so it describes the code this process loaded. */
+  build?: Promise<BuildDto>
   ingest?: { dataDir: string; runner: IngestRunner; extractor?: ExtractorCommand }
   podcast?: {
     runner: PodcastRunner
@@ -101,6 +105,12 @@ export function createApp(deps: AppDependencies): Hono {
     cacheExpiresAt = now + 60_000
     return results
   }
+
+  let build = deps.build
+  app.get('/api/build', async (c) => {
+    build ??= readServerBuild()
+    return c.json(await build)
+  })
 
   const turns = deps.turns ?? createTurnRegistry()
   const podcastCapability: () => Promise<PodcastCapabilityDto> =

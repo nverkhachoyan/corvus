@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
+import { describeBuild } from '@corvus/shared/build'
+import { readServerBuild } from './build.ts'
 import {
   type CliIo,
   errorMessage,
@@ -17,20 +18,6 @@ import { runMcp, runServeCommand } from './cli/serve.ts'
 import { runChanges, runIndex, runRead, runSearch, runSource, runWatch } from './cli/sources.ts'
 import { loadConfig, loadDotEnv } from './config.ts'
 import { openDb } from './store/db.ts'
-
-function readPackageVersion(): string {
-  const pkgPath = new URL('../../../package.json', import.meta.url)
-  const parsed: unknown = JSON.parse(readFileSync(pkgPath, 'utf8'))
-  if (
-    typeof parsed === 'object' &&
-    parsed !== null &&
-    'version' in parsed &&
-    typeof parsed.version === 'string'
-  ) {
-    return parsed.version
-  }
-  return '0.0.0'
-}
 
 type DatabaseCommandContext = {
   db: DatabaseSync
@@ -87,7 +74,8 @@ export async function runCliWithoutDatabase(rawArgv: string[], io: CliIo): Promi
     return 0
   }
   if (command === 'version' || command === '--version' || command === '-v') {
-    io.out(readPackageVersion())
+    const build = await readServerBuild()
+    io.out(describeBuild(build.version, build.commit))
     return 0
   }
   if (command === 'providers') return runProviders(rest, io)

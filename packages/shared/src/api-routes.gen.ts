@@ -15,6 +15,7 @@ export const API_ROUTES: readonly string[] = [
   'DELETE /api/threads/:id',
   'GET /api/artifacts/:id',
   'GET /api/artifacts/:id/progress',
+  'GET /api/build',
   'GET /api/explorers/:id',
   'GET /api/files',
   'GET /api/ingest',
