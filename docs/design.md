@@ -214,6 +214,12 @@ commands.
   and closing one of those drops the server's SQLite locks, which lets another
   process delete the live WAL and lose writes. Adding a git or folder source
   at or inside a data directory is refused, and the watcher ignores it.
+- Agent git write commands are refused while git can see a Corvus data
+  directory in the working tree (a tracked or non-ignored `corvus.db*`, or
+  anything visible inside the server's own data directory), since they act on
+  the whole tree and could stage, commit, stash away or overwrite the live
+  database. `git rm --cached` and `git reset` stay allowed so the agent can
+  untrack it; `git stash --all` is always refused.
 - Role globs map files to `reference`, `work`, or `progress` (first match wins,
   default `work`; books are always `reference`) so search and the agent can
   distinguish study material from user code.

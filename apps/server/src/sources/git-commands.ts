@@ -272,6 +272,21 @@ function isTagReadOnly(args: readonly string[]): boolean {
   return !hasPositional || listOrVerify
 }
 
+// `--all` stashes ignored files too, which removes Corvus's data dir, node_modules and .env from disk.
+function rejectStashAll(pushArgs: readonly string[]): void {
+  for (const arg of pushArgs) {
+    if (arg === '--') return
+    if (arg.startsWith('--')) {
+      if (flagName(arg) === '--all') {
+        throw new Error('Flag "--all" is not allowed with "git stash".')
+      }
+    } else if (arg.startsWith('-') && (arg.slice(1).split('m')[0] ?? '').includes('a')) {
+      // Only -m takes a value in `stash push`, so `-ua` bundles -u and -a.
+      throw new Error('Flag "-a" is not allowed with "git stash".')
+    }
+  }
+}
+
 function classifyStash(args: readonly string[]): boolean {
   const first = args[0]
   // Bare `git stash` and flag-first forms default to `push` (write).
@@ -279,9 +294,14 @@ function classifyStash(args: readonly string[]): boolean {
     return false
   }
   if (first.startsWith('-')) {
+    rejectStashAll(args)
     return false
   }
   if (STASH_READ_SUBCOMMANDS.has(first)) return true
+  if (first === 'push') {
+    rejectStashAll(args.slice(1))
+    return false
+  }
   if (STASH_WRITE_SUBCOMMANDS.has(first)) return false
   throw new Error(
     `Stash subcommand "${first}" is not allowed. Allowed: list, show, push, pop, apply.`,

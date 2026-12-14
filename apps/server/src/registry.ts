@@ -1,4 +1,5 @@
 import { statSync } from 'node:fs'
+import { dirname } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { createBookSource, removeBook } from './sources/books.ts'
 import { createFolderSource } from './sources/folder.ts'
@@ -57,7 +58,7 @@ export async function addSource(
       )
     }
   }
-  const source = await openSource(input.id, input.kind, input.rootPath, config)
+  const source = await openSource(db, input.id, input.kind, input.rootPath, config)
   db.prepare(
     'INSERT INTO sources (id, notebook_id, kind, root_path, config_json) VALUES (?, ?, ?, ?, ?)',
   ).run(source.id, input.notebookId, source.kind, source.root, JSON.stringify(config))
@@ -116,10 +117,11 @@ export async function loadSource(db: DatabaseSync, id: string): Promise<Source> 
   if (!record) {
     throw new Error(`Unknown source: ${id}`)
   }
-  return openSource(record.id, record.kind, record.rootPath, record.config)
+  return openSource(db, record.id, record.kind, record.rootPath, record.config)
 }
 
 function openSource(
+  db: DatabaseSync,
   id: string,
   kind: SourceKind,
   rootPath: string,
@@ -127,7 +129,11 @@ function openSource(
 ): Promise<Source> {
   // Git and folder sources are editable by the agent unless their config says readOnly.
   const writable = config.readOnly !== true
-  if (kind === 'git') return createGitSource(id, rootPath, config, { writable })
+  if (kind === 'git') {
+    const location = db.location()
+    const dataDirs = location === null ? [] : [dirname(location)]
+    return createGitSource(id, rootPath, config, { writable, dataDirs })
+  }
   if (kind === 'file') return Promise.resolve(createFileSource(id, rootPath, config))
   if (kind === 'book') return Promise.resolve(createBookSource(id, rootPath, config))
   return Promise.resolve(createFolderSource(id, rootPath, config, { writable }))

@@ -14,6 +14,12 @@ export function hasSkippedSegment(relPath: string): boolean {
 // Opening and closing any of these drops this process's SQLite (fcntl) locks on the
 // database, so sources must never open them, nor anything in a directory holding one.
 const DATABASE_FILE = /^corvus\.db(?:-wal|-shm|-journal)?$/
+export const DATABASE_FILE_NAMES = [
+  'corvus.db',
+  'corvus.db-wal',
+  'corvus.db-shm',
+  'corvus.db-journal',
+]
 export const DATA_DIR_MARKER = 'corvus.db'
 
 export function isDatabaseFileName(name: string): boolean {
