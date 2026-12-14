@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstat, readFile, realpath } from 'node:fs/promises'
+import { devNull } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { removeInside, writeInside } from './edits.ts'
@@ -42,10 +43,49 @@ function isExecFileError(err: unknown): err is ExecFileError {
   return err instanceof Error && 'code' in err
 }
 
+// Hooks and fsmonitor can run a script the agent is able to edit (husky's tracked .husky/,
+// pre-commit's or lefthook's tracked config, a hooksPath inside the working tree).
+const SAFE_CONFIG = ['-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false'] as const
+
+// `git rev-parse --local-env-vars`: these would point git at another repository, index or config.
+export const REPO_ENV_VARS = [
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_CONFIG',
+  'GIT_CONFIG_PARAMETERS',
+  'GIT_CONFIG_COUNT',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_IMPLICIT_WORK_TREE',
+  'GIT_GRAFT_FILE',
+  'GIT_INDEX_FILE',
+  'GIT_NO_REPLACE_OBJECTS',
+  'GIT_REPLACE_REF_BASE',
+  'GIT_PREFIX',
+  'GIT_SHALLOW_FILE',
+  'GIT_COMMON_DIR',
+] as const
+
+function gitEnv(extra: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, ...extra }
+  for (const name of [...REPO_ENV_VARS, 'GIT_EXTERNAL_DIFF']) delete env[name]
+  return env
+}
+
+const DIFF_COMMANDS: ReadonlySet<string> = new Set(['diff', 'log', 'show'])
+
+function withoutExternalDiff(validated: ValidatedGitCommand): string[] {
+  if (DIFF_COMMANDS.has(validated.command)) return ['--no-ext-diff', ...validated.args]
+  if (validated.command === 'stash' && validated.args[0] === 'show') {
+    return ['show', '--no-ext-diff', ...validated.args.slice(1)]
+  }
+  return validated.args
+}
+
 async function runGit(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, {
+  const { stdout } = await execFileAsync('git', [...SAFE_CONFIG, ...args], {
     cwd,
-    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+    env: gitEnv({ GIT_OPTIONAL_LOCKS: '0' }),
     maxBuffer: GIT_MAX_BUFFER,
     encoding: 'utf8',
   })
@@ -393,6 +433,7 @@ export async function createGitSource(
       await resolveInside(realRoot, relPath)
       const uncommitted = await runGit(realRoot, [
         'diff',
+        '--no-ext-diff',
         'HEAD',
         '--unified=0',
         '--',
@@ -401,7 +442,16 @@ export async function createGitSource(
       const diff =
         uncommitted.trim() !== ''
           ? uncommitted
-          : await runGit(realRoot, ['log', '-1', '-p', '--format=', '--unified=0', '--', relPath])
+          : await runGit(realRoot, [
+              'log',
+              '-1',
+              '-p',
+              '--no-ext-diff',
+              '--format=',
+              '--unified=0',
+              '--',
+              relPath,
+            ])
       return diff
         .split('\n')
         .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
@@ -441,18 +491,17 @@ export async function createGitSource(
         return out
       }
 
-      const env: NodeJS.ProcessEnv = {
-        ...process.env,
+      const env = gitEnv({
         GIT_TERMINAL_PROMPT: '0',
         GIT_EDITOR: 'true',
         GIT_PAGER: 'cat',
         ...(validated.readOnly ? { GIT_OPTIONAL_LOCKS: '0' } : {}),
-      }
+      })
 
       try {
         const { stdout, stderr } = await execFileAsync(
           'git',
-          ['--no-pager', validated.command, ...validated.args],
+          [...SAFE_CONFIG, '--no-pager', validated.command, ...withoutExternalDiff(validated)],
           {
             cwd: realRoot,
             env,

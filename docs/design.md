@@ -234,8 +234,20 @@ interactive flags, destructive flags (`--hard`, `-f`, `-D`, `--output`,
 (`--pathspec-from-file`, `blame --contents`/`--ignore-revs-file`/`-S`,
 `commit`/`merge`/`tag -F`) are blocked. git takes any unambiguous prefix of a
 long flag as that flag (`--fil` is `--file`), so the checks count a prefix as the
-flag it abbreviates. The agent still can't run arbitrary code or shell
-commands.
+flag it abbreviates.
+
+Every git process Corvus starts for a source (the `git` tool and Corvus's own
+listing, status and diff calls) runs with `-c core.hooksPath=<null device>` and
+`-c core.fsmonitor=false`, and `diff`, `log`, `show` and `stash show` get
+`--no-ext-diff`. Hooks often run files the agent can edit (husky's tracked
+`.husky/`, the config pre-commit and lefthook read, a `core.hooksPath` inside the
+working tree), so an edit plus a commit would otherwise run code the agent wrote;
+agent commits skip the repo's hooks. The environment drops git's repository
+variables (`git rev-parse --local-env-vars`: `GIT_DIR`, `GIT_INDEX_FILE`,
+`GIT_CONFIG_COUNT`, …) and `GIT_EXTERNAL_DIFF`, so a Corvus started from a hook
+still works in each source's own folder. textconv, filter and merge drivers
+still come from the user's own git config. Apart from those, the agent can't
+run arbitrary code or shell commands.
 
 ### Path safety, filtering, and roles
 
