@@ -30,7 +30,12 @@ citations; **Continue** advances (`Enter` triggers both). **I don't know**
 reveals the answer and counts as missed.
 
 Results display the score (`6/8`), expandable per-question review, and **Retake
-N missed** (an unrecorded practice round).
+N missed** (an unrecorded practice round). With any misses, **Quiz me on these**
+beside the review list sends one prompt in the companion chat asking for a new
+quiz (two questions per miss, 3 to 10) on the ideas behind the missed questions:
+each listed with the wrong pick (or "I didn't know"), the answer and its
+citations, to be tested from a new angle rather than repeated. The button then
+reads **Asked in chat**.
 
 ## Flashcards
 
@@ -40,7 +45,8 @@ advances; `←`/`→` navigate cards.
 
 End-of-pass summary shows the score (`7/15`), lists missed cards, and offers
 **Review N again** (practice only, not saved as an attempt; full passes save an
-attempt).
+attempt). **Quiz me on these** beside the missed list asks the companion chat
+for a quiz on those cards' ideas, the same way as for quiz results.
 
 Spaced review (a deck's **Review N due** or the Library's **Daily review**)
 rates each revealed card **Again** / **Hard** / **Good** / **Easy** (`1`–`4`),

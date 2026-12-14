@@ -2,11 +2,19 @@ import type { QuizQuestion } from '@corvus/shared/artifacts'
 import type { RefObject } from 'react'
 import { scoreAnswers } from '../../lib/study.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
+import { quizDrillPrompt } from './drill.logic.ts'
 import type { Graded, SaveState } from './quizRun.logic.ts'
 import { ReviewItem } from './ReviewItem.tsx'
-import { BackButton, type RefProps, StudyProgress, StudyScreen } from './StudyChrome.tsx'
+import {
+  BackButton,
+  type RefProps,
+  StudyProgress,
+  StudyScreen,
+  StudySectionHead,
+} from './StudyChrome.tsx'
 
 export function ResultsScreen({
+  title,
   graded,
   questions,
   save,
@@ -19,6 +27,7 @@ export function ResultsScreen({
   activeRef,
   onSelectRef,
 }: RefProps & {
+  title: string
   graded: Graded
   questions: QuizQuestion[]
   save: SaveState
@@ -90,9 +99,11 @@ export function ResultsScreen({
         )}
       </div>
       <section className="study-review" aria-labelledby="study-review-title">
-        <h2 id="study-review-title" className="study-section-title">
-          Review
-        </h2>
+        <StudySectionHead
+          id="study-review-title"
+          title="Review"
+          drillPrompt={quizDrillPrompt(title, questions, missed, graded.answers)}
+        />
         <ol className="study-review-list">
           {graded.order.map((qi) => {
             const q = questions[qi]
