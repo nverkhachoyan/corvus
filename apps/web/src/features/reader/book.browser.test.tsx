@@ -341,8 +341,10 @@ describe('The Reader on a book', () => {
     await expect.element(reader.getByRole('heading', { name: 'Disks', level: 2 })).toBeVisible()
     await reader.getByText('In Chapter 1, we introduced files.').hover()
     await expect.element(actions.getByText('p. 247')).toBeVisible()
+    await reader.getByRole('button', { name: 'More section actions' }).click()
+    await expect.element(screen.getByRole('menuitem', { name: 'Warm-up questions' })).toBeVisible()
     await expect
-      .element(reader.getByRole('button', { name: 'More section actions' }))
+      .element(screen.getByRole('menuitem', { name: 'Whole chapter on one page' }))
       .not.toBeInTheDocument()
   })
 

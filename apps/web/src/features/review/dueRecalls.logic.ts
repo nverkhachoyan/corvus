@@ -22,14 +22,14 @@ export function showsBookTitles(items: readonly DueRecallDto[]): boolean {
   return new Set(items.map((item) => item.bookId)).size > 1
 }
 
-/** The Library's Daily review line: due cards and due section recalls. */
-export function dailyReviewMeta(cards: number, sections: number): string {
-  if (cards === 0 && sections === 0) return 'All caught up'
-  const parts = [
+/** The Library's Daily review line: due cards, due section recalls and today's planned reading. */
+export function dailyReviewMeta(cards: number, sections: number, toRead = 0): string {
+  const due = [
     cards > 0 ? plural(cards, 'card') : null,
     sections > 0 ? plural(sections, 'section') : null,
   ].filter((p): p is string => p !== null)
-  return `${parts.join(' · ')} due`
+  if (due.length === 0) return toRead > 0 ? `${plural(toRead, 'section')} to read` : 'All caught up'
+  return `${due.join(' · ')} due${toRead > 0 ? ` · ${toRead} to read` : ''}`
 }
 
 export function sectionsToRecallTitle(sections: number): string {

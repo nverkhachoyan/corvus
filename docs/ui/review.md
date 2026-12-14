@@ -87,7 +87,9 @@ Books with a [reading plan](reader.md#reading-plan) and sections left for today
 show under **Reading today** (book, `2 sections today · finish by Wed, Jan 20`
 and the next section); **Read** opens that section. With nothing to review or
 recall the screen reads **Nothing to review** with **Start reading**, and the
-done screen lists them too.
+done screen lists them too. The Library's Daily review row adds today's reading
+(`3 cards due · 2 to read`, or `2 sections to read` alone) and shows when a plan
+has sections left today even with no decks or recalls.
 
 ## Companion
 
