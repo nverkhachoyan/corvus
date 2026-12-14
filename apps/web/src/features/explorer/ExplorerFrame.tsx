@@ -19,7 +19,7 @@ import {
 import { expandBareRanges } from '@corvus/client/refs'
 import type { ChatEvent } from '@corvus/shared/chat'
 import type { ExplorerError, ExplorerReport } from '@corvus/shared/explorers'
-import { Pin } from 'lucide-react'
+import { MessageCircleQuestion, Pin } from 'lucide-react'
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   useExplorer,
@@ -33,6 +33,7 @@ import { useDialogsStore } from '../../state/dialogs.ts'
 import { sendToChat } from '../../state/draft.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
+import { explorerContext } from '../chat/context.logic.ts'
 import { RefChip } from '../files/RefChip.tsx'
 import { pinPlaces } from '../reader/pin.logic.ts'
 import { useOpenRef } from '../reader/useOpenRef.ts'
@@ -171,8 +172,9 @@ function ExplorerSlot({
 export function SavedExplorer({
   explorerId,
   pinnable = false,
+  onAsk,
   ...refProps
-}: { explorerId: string; pinnable?: boolean } & RefProps) {
+}: { explorerId: string; pinnable?: boolean; onAsk?: () => void } & RefProps) {
   const query = useExplorer(explorerId)
   const row = query.data
   if (!row) {
@@ -195,7 +197,15 @@ export function SavedExplorer({
     at: null,
     status: 'ok',
   }
-  return <ExplorerFrame call={call} liveThreadId={null} pinnable={pinnable} {...refProps} />
+  return (
+    <ExplorerFrame
+      call={call}
+      liveThreadId={null}
+      pinnable={pinnable}
+      onAsk={onAsk}
+      {...refProps}
+    />
+  )
 }
 
 function ExplorerPins({
@@ -218,9 +228,8 @@ function ExplorerPins({
   const openRef = useOpenRef()
   const pins = explorers.data?.find((e) => e.id === explorerId)?.pins ?? []
   const canPin = pinPlaces(cites, bookIds).length > 0
-  if (pins.length === 0 && !canPin) return null
   return (
-    <div className="chat-explorer-pins">
+    <>
       {pins.map((pin) => (
         <button
           key={pin.asideId}
@@ -245,7 +254,7 @@ function ExplorerPins({
           <span>Pin to book</span>
         </button>
       )}
-    </div>
+    </>
   )
 }
 
@@ -261,12 +270,14 @@ function ExplorerFrame({
   call,
   liveThreadId,
   pinnable,
+  onAsk,
   sourceIds,
   onSelectRef,
 }: {
   call: ExplorerCall
   liveThreadId: string | null
   pinnable: boolean
+  onAsk?: () => void
 } & RefProps) {
   const activeRef = useLayoutStore((s) => s.fileRef)
   const figureRef = useRef<HTMLElement>(null)
@@ -351,6 +362,11 @@ function ExplorerFrame({
     },
   }
 
+  const askAbout = (id: string) => {
+    saveRef.current()
+    sendToChat('', { send: false, context: [explorerContext(id, call.title)] })
+    onAsk?.()
+  }
   const askFix = (problem: Parameters<typeof fixRequest>[2]) =>
     sendToChat(fixRequest(call.title, call.explorerId, problem), { send: false })
   const broken = !live && result !== null && result !== 'ok'
@@ -422,14 +438,22 @@ function ExplorerFrame({
           ))}
         </div>
       ) : null}
-      {pinnable && !live && explorerId !== null ? (
-        <ExplorerPins
-          explorerId={explorerId}
-          title={call.title}
-          caption={row?.caption ?? call.caption}
-          cites={cites}
-          threadId={row?.threadId ?? null}
-        />
+      {!live && explorerId !== null ? (
+        <div className="chat-explorer-pins">
+          <button type="button" className="chat-explorer-pin" onClick={() => askAbout(explorerId)}>
+            <MessageCircleQuestion size={12} aria-hidden="true" />
+            <span>Ask about this</span>
+          </button>
+          {pinnable ? (
+            <ExplorerPins
+              explorerId={explorerId}
+              title={call.title}
+              caption={row?.caption ?? call.caption}
+              cites={cites}
+              threadId={row?.threadId ?? null}
+            />
+          ) : null}
+        </div>
       ) : null}
       {note ? <p className="chat-explorer-note">{note}</p> : null}
       {broken ? (

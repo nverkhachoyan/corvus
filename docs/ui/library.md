@@ -33,8 +33,8 @@ by quizzes and flashcard decks newest-first in one ungrouped list, followed by a
   Review's Details).
 - **Explorer row:** sliders icon, title, pin summary (`pinned under
   01-disks.md`, `pinned in 2 places`, or `not pinned`), and age. Clicking opens
-  a dialog displaying the running explorer with **Pin to book** (when citing a
-  book), links to pinned passages with **Unpin**, **Open the chat**, and
+  a dialog displaying the running explorer with **Ask about this**, **Pin to
+  book** (when citing a book), links to pinned passages with **Unpin**, **Open the chat**, and
   **Delete**.
 
 ## Study log

@@ -229,6 +229,28 @@ export function listExplorers(db: DatabaseSync, notebookId: string): ExplorerSum
   }))
 }
 
+export function explorerUse(
+  db: DatabaseSync,
+  id: string,
+): { pins: string[]; replacedBy: string | null } {
+  const pins = db
+    .prepare(
+      `SELECT book_id, block_id, cites_json FROM asides WHERE explorer_id = ?
+       ORDER BY created_at, rowid`,
+    )
+    .all(id)
+    .map((row) => {
+      const file = pinnedFile(row.cites_json)
+      const book = String(row.book_id)
+      const block = String(row.block_id)
+      return file ? `${book}:${file}#${block}` : `${book} (block ${block})`
+    })
+  const newer = db
+    .prepare('SELECT id FROM explorers WHERE replaces = ? ORDER BY created_at DESC, rowid DESC')
+    .get(id)
+  return { pins, replacedBy: newer ? String(newer.id) : null }
+}
+
 export function explorerNotebook(db: DatabaseSync, id: string): string | null {
   const row = db.prepare('SELECT notebook_id FROM explorers WHERE id = ?').get(id)
   return row && typeof row.notebook_id === 'string' ? row.notebook_id : null

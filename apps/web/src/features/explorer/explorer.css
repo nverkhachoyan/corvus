@@ -77,7 +77,7 @@
     padding: 0 12px 10px;
   }
 
-  /* Pin to book, and where it is pinned: quiet links under the cites. */
+  /* Ask about this, Pin to book, and where it is pinned: quiet links under the cites. */
   .chat-explorer-pins {
     display: flex;
     flex-wrap: wrap;

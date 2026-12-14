@@ -4,7 +4,7 @@ import { useCompanionStore } from './companion.ts'
 import { useLayoutStore } from './layout.ts'
 import { getRoute, navigate } from './route.ts'
 
-type ChatContextKind = 'passage' | 'file' | 'section' | 'source' | 'tag' | 'tool'
+type ChatContextKind = 'passage' | 'file' | 'section' | 'source' | 'tag' | 'tool' | 'explorer'
 
 export type ChatContext = {
   ref: string

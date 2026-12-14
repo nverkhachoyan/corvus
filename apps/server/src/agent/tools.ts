@@ -40,6 +40,7 @@ import {
   RECHECK_AFTER_DAYS,
   writeStudyLog,
 } from '../study-log.ts'
+import { explorerText } from './explorer-view.ts'
 import { reviewHistory, reviewHistoryText } from './review-history.ts'
 import { annotationsText, bookSummary, bookToc } from './study.ts'
 import { changesText, studyLogText } from './study-log.ts'
@@ -840,6 +841,26 @@ const renderExplorerTool = defineTool({
   },
 })
 
+const readExplorerTool = defineTool({
+  name: 'read_explorer',
+  description:
+    'Read an explorer in this notebook: its title, caption, the passages it models, where it is ' +
+    "pinned in the Reader, whether it rendered, and the learner's saved state (where they left " +
+    'its controls). Use it when the learner asks about an explorer ("About explorer `<id>`" in ' +
+    'their message names one), so you explain what they see at their current settings. ' +
+    'include_html adds its html, to explain how it computes something or to build a revised one.',
+  input: {
+    id: z.string().uuid().describe('The explorer id.'),
+    include_html: z.boolean().optional().describe('Also return the html (up to 64 KB).'),
+  },
+  async run(ctx, args) {
+    return explorerText(ctx.db, ctx.notebookId, args.id, {
+      includeHtml: args.include_html,
+      threadId: ctx.origin.threadId,
+    })
+  },
+})
+
 const pinAsideTool = defineTool({
   name: 'pin_aside',
   description:
@@ -1350,6 +1371,7 @@ export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   saveFlashcardsTool,
   createPodcastTool,
   renderExplorerTool,
+  readExplorerTool,
   pinAsideTool,
   bookTocTool,
   listAnnotationsTool,

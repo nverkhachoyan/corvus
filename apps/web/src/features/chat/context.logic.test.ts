@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { contextPrompt, mergeContext, splitContextPrompt } from './context.logic.ts'
+import {
+  contextPrompt,
+  explorerContext,
+  mergeContext,
+  splitContextPrompt,
+} from './context.logic.ts'
 
 const disks = { ref: 'bk:ch06/01-disks.md#bdddddd', label: 'Disks · p. 248', quote: null }
 
@@ -42,6 +47,18 @@ describe('splitContextPrompt', () => {
   it('reads back what contextPrompt wrote', () => {
     const sent = contextPrompt(passages, 'Why two?\n\nAnd how?')
     expect(splitContextPrompt(sent)).toEqual({ context: passages, text: 'Why two?\n\nAnd how?' })
+  })
+
+  it('round-trips an explorer chip ahead of a passage', () => {
+    const explorer = explorerContext('0f8e2b7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b', ' Launch\nangle (v2)')
+    const sent = contextPrompt([explorer, passages[1] ?? disks], 'Why does it drop?')
+    expect(sent.split('\n')[0]).toBe(
+      'About explorer `0f8e2b7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b` (Launch angle (v2)):',
+    )
+    expect(splitContextPrompt(sent)).toEqual({
+      context: [explorer, passages[1]],
+      text: 'Why does it drop?',
+    })
   })
 
   it('leaves a message without passages, or with nothing after them, as it is', () => {

@@ -3,7 +3,7 @@ import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { corvusTools, createToolContext } from '../agent/tools.ts'
 import { createThread } from '../chat/threads.ts'
-import { deleteExplorer, insertExplorer, listExplorers } from '../explorers.ts'
+import { deleteExplorer, explorerUse, insertExplorer, listExplorers } from '../explorers.ts'
 import { createApp } from '../http/app.ts'
 import { createNotebook } from '../notebooks/notebooks.ts'
 import { addSource, deleteSource, loadSource } from '../registry.ts'
@@ -255,6 +255,7 @@ describe('createAside', () => {
         ],
       },
     ])
+    expect(explorerUse(db, id).pins).toEqual([`bk:ch06/01-disks.md#${find('Tracks').id}`])
 
     // Deleting the explorer keeps the aside's note.
     expect(deleteExplorer(db, id)).toBe(true)

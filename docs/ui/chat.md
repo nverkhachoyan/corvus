@@ -108,6 +108,12 @@ Explorers follow theme changes live without reloading and persist control state.
 - Explorer buttons (`corvus.ask`) can populate the composer but never auto-send.
 - Off-screen explorers unload while preserving their height to prevent scroll
   jumps.
+- Saved explorers show **Ask about this** (in chat, the Library dialog and
+  Reader asides): it saves the controls' current positions at once, then puts
+  an explorer chip in the composer (the Library dialog closes). The message
+  starts `About explorer \`<id>\` (<title>):`, the sent bubble shows the chip,
+  and the agent reads the explorer and its saved state with `read_explorer`, so
+  it answers about what the learner sees at their current settings.
 - Saved explorers citing a book passage show **Pin to book** and links to any
   existing pins (`Pinned under 01-disks.md`).
 
