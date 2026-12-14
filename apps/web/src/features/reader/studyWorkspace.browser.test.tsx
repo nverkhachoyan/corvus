@@ -231,6 +231,51 @@ describe('The Reader as a study workspace', () => {
     await expect.element(chips.getByText('“seek time”')).toBeVisible()
   })
 
+  it('hides the section to recall it, keeps the draft, and sends it to the chat to check', async () => {
+    await page.viewport(1440, 900)
+    const sse = createSseStream()
+    api = install({ onPostTurn: () => sseResponse(sse.stream) })
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    const tracks = screen.getByText('Tracks hold sectors.')
+    await expect.element(tracks).toBeVisible()
+    await screen.getByRole('button', { name: 'Recall this section' }).click()
+    await expect.element(tracks).not.toBeVisible()
+    const recall = screen.getByRole('region', { name: 'Recall Disks' })
+    const check = recall.getByRole('button', { name: 'Check with Corvus' })
+    await expect.element(check).toBeDisabled()
+    const box = recall.getByRole('textbox', { name: 'What you remember' })
+    await expect.element(box).toHaveFocus()
+    await box.fill('A platter has two surfaces.')
+
+    // Closing keeps the draft for this section.
+    await recall.getByRole('button', { name: 'Close' }).click()
+    await expect.element(tracks).toBeVisible()
+    await screen.getByRole('button', { name: 'Recall', exact: true }).click()
+    await expect.element(box).toHaveValue('A platter has two surfaces.')
+    await expect.element(tracks).not.toBeVisible()
+
+    await recall.getByRole('button', { name: 'Show the text' }).click()
+    await expect.element(tracks).toBeVisible()
+    await expect.element(recall.getByText(/You looked at the text/)).toBeVisible()
+    await check.click()
+
+    await expect.poll(() => api?.calls.find((c) => c.pathname.endsWith('/turn'))).toBeTruthy()
+    const turn = api.calls.find((c) => c.pathname.endsWith('/turn'))
+    const sent =
+      turn?.body && typeof turn.body === 'object' && 'text' in turn.body
+        ? String(turn.body.text)
+        : ''
+    expect(sent).toContain('About `sp:ch06/01-disks.md` (Disks):')
+    expect(sent).toContain('Recall check. I hid the text')
+    expect(sent).toContain('I looked back at it once while writing.')
+    expect(sent).toContain('> A platter has two surfaces.')
+    await expect.element(recall).not.toBeInTheDocument()
+    await expect.element(tracks).toBeVisible()
+    expect(window.localStorage.getItem('corvus:recall:sp:ch06/01-disks.md')).toBeNull()
+  })
+
   it('tags paragraphs, keeps them across a reload, and finds one from Notes', async () => {
     await page.viewport(1440, 900)
     api = install()

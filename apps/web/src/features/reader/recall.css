@@ -1,0 +1,72 @@
+@layer features {
+  .recall {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 8px 0 24px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-left: 2px solid var(--primary);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    background: var(--surface);
+  }
+
+  .recall-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .recall-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+
+  .recall-hint {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+
+  .recall-box {
+    min-height: 9rem;
+    line-height: 1.55;
+  }
+
+  .recall-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .recall-peeked {
+    margin-right: auto;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+
+  .recall-invite {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin: 32px 0 0;
+    padding: 14px 0;
+    border-top: 1px solid var(--line);
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
+
+  .recall-invite p {
+    margin: 0;
+  }
+}
