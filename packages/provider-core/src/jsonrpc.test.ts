@@ -65,6 +65,24 @@ describe('createJsonRpcClient', () => {
     await client.close()
   })
 
+  it('resolves a reply that is read after the process has already exited', async () => {
+    // The child exits before its reply reaches stdout: a grandchild holding the same pipe writes it.
+    const script = `
+      const { spawn } = require('node:child_process');
+      process.stdin.once('data', () => {
+        const reply = JSON.stringify({ jsonrpc: '2.0', id: 1, result: 'late' });
+        spawn(process.execPath, ['-e', 'process.stdout.write(' + JSON.stringify(reply + '\\n') + ')'], {
+          stdio: ['ignore', 'inherit', 'ignore'],
+        });
+        process.exit(0);
+      });
+    `
+    const client = spawnNodeRpc(script)
+    expect(await client.request('ping')).toBe('late')
+    expect((await client.waitForExit()).code).toBe(0)
+    await client.close()
+  })
+
   it('rejects requests with JsonRpcError on RPC error responses', async () => {
     const script = `
       let buf = '';

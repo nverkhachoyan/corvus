@@ -9,6 +9,10 @@ import {
   waitWithTimeout,
 } from './process.ts'
 
+// 'exit' can fire before the last replies have been read off stdout, so pending requests wait
+// this long for stdout to end before they are failed.
+const STDOUT_DRAIN_WAIT_MS = 2_000
+
 export class JsonRpcError extends Error {
   readonly code: number
   readonly data?: unknown
@@ -68,6 +72,14 @@ export function createJsonRpcClient(opts: JsonRpcClientOptions): JsonRpcClient {
   })
 
   const stderr = collectStderr(child)
+  const stdoutDone = new Promise<void>((resolveStdout) => {
+    if (!child.stdout) {
+      resolveStdout()
+      return
+    }
+    child.stdout.once('end', () => resolveStdout())
+    child.stdout.once('close', () => resolveStdout())
+  })
   const pending = new Map<number, PendingRequest>()
   let nextId = 1
   let exited = false
@@ -115,7 +127,7 @@ export function createJsonRpcClient(opts: JsonRpcClientOptions): JsonRpcClient {
     child.once('exit', (code, sig) => {
       exitCode = code
       exitSignal = sig
-      finish()
+      void waitWithTimeout(stdoutDone, STDOUT_DRAIN_WAIT_MS).then(finish)
     })
     child.once('error', (err) => {
       spawnError = err
