@@ -27,8 +27,9 @@ the PDF** (opens [Book from a PDF](pdf.md)).
 
 Displays the chapter breadcrumb (link back to contents), section position and
 printed pages (`Section 3 of 13 · pp. 253–259`), section title, ghost **Ask**,
-**Quiz**, and **Cards** buttons, a `⋯` menu, section body, and previous/next
-navigation cards at the bottom (stacked on phones).
+**Quiz**, **Cards**, and **Recall** buttons, a `⋯` menu, section body, a quiet
+**Recall this section** row after it, and previous/next navigation cards at the
+bottom (stacked on phones).
 
 - **Block markers (`<!-- b:7f3a2c -->`)** are stripped visually while attaching
   block IDs for deep links and actions.
@@ -54,6 +55,24 @@ navigation cards at the bottom (stacked on phones).
 Above ~1080px, a sticky left outline lists all chapter sections, expanding the
 active section's `##`/`###` headings and tracking scroll position. On phones, a
 bottom bar shows previous, `3 / 13 · Contents`, and next.
+
+## Recall
+
+**Recall** (or **Recall this section** under the text) hides the section body and
+opens a panel above where it was: **What do you remember?**, a line asking for
+the main ideas in your own words, and a writing box that takes focus.
+
+- **Show the text / Hide the text** toggles the body. Once the text has been
+  shown, the panel notes `You looked at the text; the check will say so.`
+- **Check with Corvus** (or ⌘/Ctrl+Enter; disabled while empty) sends the attempt
+  to the companion chat with the section attached: `Recall check.`, whether you
+  looked back, your words as a quote, and a request to check them against the
+  section. The agent answers with what you got right, the important ideas you
+  left out, and anything wrong, each with block refs, then asks about the
+  biggest gap. The panel closes and the text returns.
+- **Close** puts the text back and keeps the draft. Drafts are kept per section
+  in the browser (`localStorage`) until sent or emptied.
+- Scroll position isn't saved while the text is hidden.
 
 ## Whole chapter
 
