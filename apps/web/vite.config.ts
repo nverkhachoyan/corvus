@@ -39,6 +39,19 @@ export default defineConfig({
       '@': path.resolve(import.meta.dirname, './src'),
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            // Libraries the first page needs change far less often than app code, so they get
+            // their own long-cached chunk that app-only releases leave untouched.
+            { name: 'vendor', test: /[\\/]node_modules[\\/]/, tags: ['$initial'] },
+          ],
+        },
+      },
+    },
+  },
   server: {
     // Same loopback binding as `corvus serve`; a fixed port so an SSH tunnel stays valid.
     host: '127.0.0.1',
