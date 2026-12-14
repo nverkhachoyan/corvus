@@ -13,6 +13,8 @@ import {
   turnWriting,
 } from '@corvus/client/turn'
 import type { ReadingContext, ReviewContext } from '@corvus/shared/chat'
+import type { ProviderDto } from '@corvus/shared/providers'
+import type { SourceDto } from '@corvus/shared/sources'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStickToBottomContext } from 'use-stick-to-bottom'
 import {
@@ -29,6 +31,7 @@ import { type ChatContext, useDraftStore } from '../../state/draft.ts'
 import { navigate, useNotebookId, useRoute } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { AnswerCard, RetryButton } from './AssistantMessage.tsx'
+import { createRowHandlers, type RowActions } from './answerCard.logic.ts'
 import { ChatEmpty } from './ChatEmpty.tsx'
 import { Composer } from './Composer.tsx'
 import { contextPrompt, mergeContext } from './context.logic.ts'
@@ -73,6 +76,9 @@ export type ChatEmbedding = {
   review: ReviewContext | null
 }
 
+const NO_SOURCES: readonly SourceDto[] = []
+const NO_PROVIDERS: readonly ProviderDto[] = []
+
 export function ChatView({ embedded }: { embedded?: ChatEmbedding }) {
   const route = useRoute()
   const threadId = embedded ? embedded.threadId : route.view === 'chat' ? route.threadId : null
@@ -82,8 +88,8 @@ export function ChatView({ embedded }: { embedded?: ChatEmbedding }) {
   const notebook = useNotebook(notebookId)
   const setNotebookDefault = useSetNotebookDefault()
   const threadsQuery = useThreads()
-  const sources = statusQuery.data?.sources ?? []
-  const providers = statusQuery.data?.providers ?? []
+  const sources = statusQuery.data?.sources ?? NO_SOURCES
+  const providers = statusQuery.data?.providers ?? NO_PROVIDERS
   const sourceIds = useMemo(() => sources.map((s) => s.id), [sources])
   const statusError = statusQuery.error
     ? queryErrorMessage(statusQuery.error, 'Unable to reach Corvus server')
@@ -110,6 +116,14 @@ export function ChatView({ embedded }: { embedded?: ChatEmbedding }) {
 
   const [context, setContext] = useState<ChatContext[]>([])
   const [picked, setPicked] = useState<Record<string, number>>({})
+  // Stored answers are memoized, so they get stable handlers that act on this render's rows.
+  const rowActionsRef = useRef<RowActions | null>(null)
+  const [rowHandlers] = useState(() =>
+    createRowHandlers(() => {
+      if (!rowActionsRef.current) throw new Error('Chat row actions used before render')
+      return rowActionsRef.current
+    }),
+  )
   const turn = useTurn(threadId, {
     onSendStart: () => scrollOnSendRef.current(),
     onThreadCreated: embedded?.onThreadCreated,
@@ -217,6 +231,18 @@ export function ChatView({ embedded }: { embedded?: ChatEmbedding }) {
     setPicked(({ [key]: _, ...rest }) => rest)
     void handleSend(prompt, true)
   }
+  rowActionsRef.current = {
+    regenerate,
+    retry: (key) => {
+      const row = chatRowList.find((r) => r.kind === 'answer' && r.key === key)
+      if (row?.kind === 'answer' && row.prompt) regenerate(key, row.prompt.content)
+    },
+    pick: (key, i) => {
+      const row = chatRowList.find((r) => r.kind === 'answer' && r.key === key)
+      const version = row?.kind === 'answer' ? row.versions[i] : undefined
+      if (version) setPicked((prev) => ({ ...prev, [key]: version.id }))
+    },
+  }
 
   const rows: React.ReactNode[] = []
   for (const row of chatRowList) {
@@ -240,6 +266,7 @@ export function ChatView({ embedded }: { embedded?: ChatEmbedding }) {
     if (!message) continue
     const prompt = row.prompt?.content ?? null
     const ending = message.id === turnMessage ? terminal : storedTurnEnd(message.events)
+    const handlers = rowHandlers(row.key)
     rows.push(
       <AnswerCard
         key={row.key}
@@ -253,22 +280,15 @@ export function ChatView({ embedded }: { embedded?: ChatEmbedding }) {
         providers={providers}
         streaming={streaming}
         onSelectRef={onSelectRef}
-        onRegenerate={(text) => regenerate(row.key, text)}
+        onRegenerate={handlers.regenerate}
         onRetry={
           ending !== null && row === lastRow && prompt !== null && !streaming
-            ? () => regenerate(row.key, prompt)
+            ? handlers.retry
             : null
         }
         versions={
           row.versions.length > 1
-            ? {
-                index,
-                count: row.versions.length,
-                onSelect: (i) => {
-                  const picked = row.versions[i]
-                  if (picked) setPicked((prev) => ({ ...prev, [row.key]: picked.id }))
-                },
-              }
+            ? { index, count: row.versions.length, onSelect: handlers.pick }
             : null
         }
       />,
