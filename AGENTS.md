@@ -105,4 +105,6 @@ WebGL), then `pnpm knip` on PRs and pushes to `main`, and runs `pytest` when
 - Delete branches (locally and on remote) once merged or fast-forwarded into
   `main`.
 - Cut releases from a clean `main` with `pnpm release <version>` (use `--dry-run`
-  to preview). Pushing the `v*.*.*` tag triggers `.github/workflows/release.yml`.
+  to preview). Pushing the `v*.*.*` tag triggers `.github/workflows/release.yml`, which runs
+  `ci.yml` and `pdf-extract.yml` themselves (via `workflow_call`) before it publishes, so
+  change checks there, not in a copy.

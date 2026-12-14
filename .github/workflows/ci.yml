@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # release.yml runs this same workflow on a tag before it publishes.
+  workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}

@@ -58,69 +58,14 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
 
+  # The same workflows main's pushes and pull requests run, so a release checks no less.
   check:
     needs: verify
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Read the Playwright version
-        id: playwright
-        run: echo "version=$(pnpm --filter @corvus/web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Playwright browsers
-        id: playwright-cache
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-
-      - name: Install Playwright browsers
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: pnpm --filter @corvus/web exec playwright install --with-deps chromium firefox
-
-      - name: Install Playwright system dependencies
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: pnpm --filter @corvus/web exec playwright install-deps chromium firefox
-
-      # Before the tests, as in CI, so the server's test of the built app runs against it.
-      - run: pnpm build
-
-      - run: xvfb-run --auto-servernum pnpm check
+    uses: ./.github/workflows/ci.yml
 
   pdf-extract:
     needs: verify
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile --filter @corvus/server...
-
-      - uses: astral-sh/setup-uv@v10.4.1
-        with:
-          enable-cache: true
-          cache-dependency-glob: tools/pdf-extract/uv.lock
-
-      - run: uv run --locked pytest
-        working-directory: tools/pdf-extract
+    uses: ./.github/workflows/pdf-extract.yml
 
   publish:
     needs: [verify, check, pdf-extract]
