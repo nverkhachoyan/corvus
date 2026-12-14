@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayGroup, formatShortAge } from './time.ts'
+import { dayGroup, formatShortAge, localDate, planDayQuery } from './time.ts'
 
 describe('dayGroup', () => {
   const now = new Date(2026, 10, 27, 15, 0, 0)
@@ -24,5 +24,15 @@ describe('formatShortAge', () => {
     expect(formatShortAge('2026-11-27T14:55:00Z', now)).toBe('5m')
     expect(formatShortAge('2026-11-27T12:00:00Z', now)).toBe('3h')
     expect(formatShortAge('2026-11-25T15:00:00Z', now)).toBe('2d')
+  })
+})
+
+describe('planDayQuery', () => {
+  it("names this device's date and when its day began", () => {
+    const now = new Date(2026, 0, 5, 23, 30)
+    expect(localDate(now)).toBe('2026-01-05')
+    const query = new URLSearchParams(planDayQuery(now))
+    expect(query.get('day')).toBe('2026-01-05')
+    expect(query.get('since')).toBe(new Date(2026, 0, 5).toISOString())
   })
 })

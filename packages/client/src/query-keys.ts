@@ -51,6 +51,8 @@ export const queryKeys = {
   recallLists: ['recalls'] as const,
   recalls: (notebookId: string, bookId: string) => ['recalls', notebookId, bookId] as const,
   dueRecalls: (notebookId: string) => ['recalls', 'due', notebookId] as const,
+  planLists: ['plans'] as const,
+  plans: (notebookId: string) => ['plans', notebookId] as const,
   warmupLists: ['warmups'] as const,
   warmups: (notebookId: string, bookId: string) => ['warmups', notebookId, bookId] as const,
   bookFlags: (notebookId: string, bookId: string, chapter: string) =>

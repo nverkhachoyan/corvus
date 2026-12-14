@@ -248,6 +248,13 @@ export function saveProgress(
   const scroll = { ...(current?.scroll ?? {}) }
   if (update.scrollY !== undefined) scroll[update.file] = Math.max(0, Math.round(update.scrollY))
   const block = update.block === undefined ? (current?.block ?? null) : update.block
+  const at = now().toISOString()
+  if (!opened.includes(update.file)) {
+    db.prepare(
+      `INSERT OR IGNORE INTO section_opens (book_id, file, notebook_id, opened_at)
+       VALUES (?, ?, ?, ?)`,
+    ).run(bookId, update.file, notebookId, at)
+  }
   db.prepare(
     `INSERT INTO reading_progress (notebook_id, book_id, chapter, section, block_id, scroll_json,
        visited_json, updated_at)
@@ -263,7 +270,7 @@ export function saveProgress(
     block,
     JSON.stringify(scroll),
     JSON.stringify(opened.includes(update.file) ? opened : [...opened, update.file]),
-    now().toISOString(),
+    at,
   )
   const saved = bookProgress(db, bookId).find((p) => p.chapter === chapter)
   if (!saved) throw new Error('Progress was not stored')

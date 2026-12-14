@@ -446,6 +446,14 @@ export const TOOL_MENTIONS: readonly ToolMention[] = [
     requires: 'book',
   },
   {
+    name: 'set_reading_plan',
+    label: 'Reading plan',
+    description: 'Set the date to finish a book by, paced day by day',
+    icon: 'book',
+    aliases: ['plan', 'deadline', 'schedule', 'exam'],
+    requires: 'book',
+  },
+  {
     name: 'list_study_log',
     label: 'Study log',
     description: 'Inspect open misconceptions and exercises',

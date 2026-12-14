@@ -4,12 +4,13 @@ import type { FsrsRating } from '@corvus/shared/artifacts'
 import type { DueRecallDto } from '@corvus/shared/books'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useDueQueue } from '../../api/artifacts.ts'
-import { useDueRecalls } from '../../api/books.ts'
+import { useDueRecalls, useReadingPlans } from '../../api/books.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { usePublishReview } from '../../state/companion.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { leaveReview } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
+import { plansToReadToday } from '../reader/readingPlan.logic.ts'
 import { DueRecallList, openDueRecall } from './DueRecalls.tsx'
 import {
   type DueSession,
@@ -20,6 +21,7 @@ import {
 } from './dueQueue.logic.ts'
 import { sectionsToRecallTitle } from './dueRecalls.logic.ts'
 import { FsrsCardScreen, FsrsCompleteScreen } from './FsrsReviewScreens.tsx'
+import { openPlanSection, ReadingTodayList } from './ReadingToday.tsx'
 import {
   BackButton,
   enterIsHandled,
@@ -51,6 +53,9 @@ export function DueQueueStudy() {
   const dueQuery = useDueQueue()
   const recallsQuery = useDueRecalls()
   const recalls = recallsQuery.data?.items ?? NO_RECALLS
+  const plansData = useReadingPlans().data
+  const reading = useMemo(() => plansToReadToday(plansData ?? []), [plansData])
+  const readingList = reading.length > 0 ? <ReadingTodayList plans={reading} /> : null
 
   const activeRef = useLayoutStore((s) => s.fileRef)
   const onSelectRef = useOpenRef()
@@ -191,9 +196,12 @@ export function DueQueueStudy() {
           activeRef={activeRef}
           onSelectRef={onSelectRef}
           after={
-            recalls.length > 0 ? (
-              <DueRecallList items={recalls} title="Next: sections to recall" />
-            ) : null
+            <>
+              {recalls.length > 0 && (
+                <DueRecallList items={recalls} title="Next: sections to recall" />
+              )}
+              {readingList}
+            </>
           }
         />
       )
@@ -220,6 +228,7 @@ export function DueQueueStudy() {
   const nextLabel = formatNextDue(dueQueue.nextDueAt)
   const deckCount = new Set(dueQueue.items.map((item) => item.artifactId)).size
   const firstRecall = recalls[0]
+  const firstReading = reading[0]
   const recallList =
     recalls.length > 0 ? (
       <DueRecallList
@@ -246,6 +255,14 @@ export function DueQueueStudy() {
           >
             Start recalling
           </button>
+        ) : firstReading ? (
+          <button
+            type="button"
+            className="study-btn study-btn--primary"
+            onClick={() => openPlanSection(firstReading)}
+          >
+            Start reading
+          </button>
         ) : (
           <button type="button" className="study-btn study-btn--secondary" onClick={leaveReview}>
             Back
@@ -264,7 +281,9 @@ export function DueQueueStudy() {
             ? `${dueQueue.dueCount} ${dueQueue.dueCount === 1 ? 'card' : 'cards'} due`
             : recalls.length > 0
               ? sectionsToRecallTitle(recalls.length)
-              : 'All caught up'
+              : reading.length > 0
+                ? 'Nothing to review'
+                : 'All caught up'
         }
         meta={
           dueQueue.dueCount > 0
@@ -288,6 +307,7 @@ export function DueQueueStudy() {
         titleRef={setFocusTarget}
       >
         {recallList}
+        {readingList}
       </StudyIntro>
     </StudyScreen>
   )

@@ -10,12 +10,15 @@ import type {
   CreateAsideRequest,
   CreateAsideResponse,
   DueRecallsResponse,
+  ReadingPlanDto,
   ReadingProgressDto,
   SaveProgressRequest,
   SectionRecallDto,
   SectionWarmupDto,
+  SetReadingPlanRequest,
 } from '@corvus/shared/books'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { planDayQuery } from '../lib/time.ts'
 import { useNotebookId } from '../state/route.ts'
 import { inNotebook, requestJson, requestVoid } from './http.ts'
 
@@ -265,6 +268,41 @@ export function useDueRecalls() {
   })
 }
 
+function getReadingPlans(notebookId: string, signal?: AbortSignal): Promise<ReadingPlanDto[]> {
+  return requestJson<ReadingPlanDto[]>(
+    inNotebook(notebookId, `/plans?${planDayQuery(new Date())}`),
+    { signal },
+  )
+}
+
+/** The notebook's reading plans as they stand today, on this device's clock. */
+export function useReadingPlans() {
+  const notebookId = useNotebookId()
+  return useQuery({
+    queryKey: queryKeys.plans(notebookId),
+    queryFn: ({ signal }) => getReadingPlans(notebookId, signal),
+    enabled: notebookId !== '',
+    staleTime: 60_000,
+  })
+}
+
+export function useSetReadingPlan(bookId: string) {
+  const notebookId = useNotebookId()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (finishBy: string | null) => {
+      const url = inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/plan`)
+      return finishBy === null
+        ? requestVoid(url, { method: 'DELETE' })
+        : requestVoid(`${url}?${planDayQuery(new Date())}`, {
+            method: 'PUT',
+            body: JSON.stringify({ finishBy } satisfies SetReadingPlanRequest),
+          })
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.planLists }),
+  })
+}
+
 export function useSaveProgress(bookId: string) {
   const notebookId = useNotebookId()
   const queryClient = useQueryClient()
@@ -273,6 +311,10 @@ export function useSaveProgress(bookId: string) {
     mutationFn: ({ chapter, body }: { chapter: string; body: SaveProgressRequest }) =>
       saveBookProgress(notebookId, bookId, chapter, body),
     onMutate: ({ chapter, body }) => {
+      const opened = queryClient
+        .getQueryData<ReadingProgressDto[]>(key)
+        ?.find((p) => p.chapter === chapter)
+        ?.opened.includes(body.file)
       // Until the saved progress has loaded, leave the cache alone: filling it would hide it.
       queryClient.setQueryData<ReadingProgressDto[]>(key, (old) => {
         if (!old) return old
@@ -293,11 +335,13 @@ export function useSaveProgress(bookId: string) {
         }
         return [next, ...list.filter((p) => p.chapter !== chapter)]
       })
+      return { opened: opened === true }
     },
-    onSuccess: (saved) => {
+    onSuccess: (saved, _vars, context) => {
       queryClient.setQueryData<ReadingProgressDto[]>(key, (old) =>
         old ? [saved, ...old.filter((p) => p.chapter !== saved.chapter)] : old,
       )
+      if (!context.opened) void queryClient.invalidateQueries({ queryKey: queryKeys.planLists })
     },
   })
 }

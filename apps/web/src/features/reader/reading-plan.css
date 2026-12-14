@@ -1,0 +1,77 @@
+@layer features {
+  .reading-plan-offer {
+    margin: -8px 0 16px;
+  }
+
+  .reading-plan {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0 0 24px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+
+  .reading-plan-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .reading-plan-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+
+  .reading-plan-meta,
+  .reading-plan-today,
+  .reading-plan-error {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+
+  .reading-plan-meta {
+    color: var(--ink-2);
+  }
+
+  .reading-plan-error {
+    color: var(--danger);
+  }
+
+  .reading-plan-next {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 2px 0 0;
+    padding-left: 1.25rem;
+    font-size: var(--text-sm);
+  }
+
+  .reading-plan-next a {
+    color: var(--primary);
+  }
+
+  .reading-plan-chapter {
+    margin-left: 8px;
+    color: var(--ink-3);
+  }
+
+  .reading-plan-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .reading-plan-date {
+    width: auto;
+  }
+}
