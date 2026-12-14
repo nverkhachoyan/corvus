@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { createJsonRpcClient } from '@corvus/provider-core/jsonrpc'
 import { isRecord } from '@corvus/provider-core/process'
 import type { ModelOption } from '@corvus/provider-core/types'
+import { readUserMcpServerNames } from './config.ts'
 import { buildCodexSpawnArgs } from './protocol.ts'
 
 const PROBE_TIMEOUT_MS = 10_000
@@ -77,6 +78,7 @@ export async function probeCodexModels(opts: {
   workDir: string
   spawnFn?: typeof spawn
   timeoutMs?: number
+  codexHome?: string
 }): Promise<readonly ModelOption[] | null> {
   try {
     await mkdir(opts.workDir, { recursive: true })
@@ -85,7 +87,11 @@ export async function probeCodexModels(opts: {
   }
   const client = createJsonRpcClient({
     bin: opts.bin,
-    args: buildCodexSpawnArgs(),
+    args: buildCodexSpawnArgs(
+      undefined,
+      undefined,
+      opts.codexHome ? await readUserMcpServerNames(opts.codexHome) : [],
+    ),
     cwd: opts.workDir,
     spawnFn: opts.spawnFn,
   })

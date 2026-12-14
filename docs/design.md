@@ -453,7 +453,13 @@ to `apps/server`:
   `-c features.shell_tool=false`, `features.unified_exec`, `features.view_image`
   and `features.web_search_request` off and `web_search="disabled"`, and a turn
   in which Codex still starts a `commandExecution`, `fileChange`, `webSearch` or
-  `imageView` item is interrupted and fails with a plain message. Claude Code runs with
+  `imageView` item is interrupted and fails with a plain message. Codex would also
+  load the MCP servers in the user's own `$CODEX_HOME/config.toml` (default
+  `~/.codex`), and runs some of their tools with no approval request, so each
+  Codex process (turns and the model probe) gets `-c mcp_servers.<name>.enabled=false`
+  for every server that file defines other than `corvus`, and an `mcpToolCall`
+  from any other server fails the turn the same way. Claude Code passes
+  `--strict-mcp-config` and `--setting-sources ''` for the same reason. Claude Code runs with
   `--include-partial-messages` so text streams incrementally and long tool
   inputs emit `tool_input` progress events (not persisted).
 - **Reasoning (`thinking` events):**

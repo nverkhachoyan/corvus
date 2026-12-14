@@ -12,7 +12,8 @@
   },
   "dependencies": {
     "@corvus/provider-core": "workspace:*",
-    "@corvus/shared": "workspace:*"
+    "@corvus/shared": "workspace:*",
+    "smol-toml": "^1.9.1"
   },
   "devDependencies": {
     "@corvus/provider-testing": "workspace:*",

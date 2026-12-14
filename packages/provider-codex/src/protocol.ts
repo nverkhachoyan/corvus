@@ -39,7 +39,29 @@ export function codexBuiltinToolError(tool: string): string {
   )
 }
 
-export function buildCodexSpawnArgs(mcp?: McpLaunch, mcpEnv?: Record<string, string>): string[] {
+export const CORVUS_MCP_SERVER = 'corvus'
+
+// Names the MCP server of a tool call that isn't Corvus's, so a server from the user's own Codex
+// config that slipped past being turned off stops the turn instead of showing as a Corvus tool.
+export function codexForeignMcpServer(item: Record<string, unknown>): string | null {
+  if (item.type !== 'mcpToolCall' || typeof item.server !== 'string') return null
+  return item.server === CORVUS_MCP_SERVER ? null : item.server
+}
+
+export function codexForeignMcpError(server: string): string {
+  return (
+    `Codex called a tool from "${server.slice(0, 80)}", an MCP server in your own Codex settings, ` +
+    'which Corvus keeps turned off because it can reach outside your sources, so Corvus stopped ' +
+    'this answer. Turn that server off in your Codex config (enabled = false) or pick another ' +
+    'model for this chat.'
+  )
+}
+
+export function buildCodexSpawnArgs(
+  mcp?: McpLaunch,
+  mcpEnv?: Record<string, string>,
+  userMcpServers: readonly string[] = [],
+): string[] {
   const args: string[] = [
     'app-server',
     '--disable',
@@ -55,6 +77,8 @@ export function buildCodexSpawnArgs(mcp?: McpLaunch, mcpEnv?: Record<string, str
     // The read-only sandbox still runs read-only commands with no approval and can read the whole
     // disk, so Codex's own tools stay off: Corvus's MCP tools are the agent's only way to sources.
     ...CODEX_BUILTIN_TOOLS_OFF.flatMap((setting) => ['-c', setting]),
+    // Servers from the user's own config.toml would give the agent tools beyond Corvus's.
+    ...userMcpServers.flatMap((name) => ['-c', `mcp_servers.${name}.enabled=false`]),
   ]
   if (mcp) {
     const mergedEnv = { ...mcp.env, ...mcpEnv }
@@ -87,7 +111,7 @@ export function handleCodexServerRequest(method: string, params: unknown): unkno
         : isRecord(params) && typeof params.mcpServer === 'string'
           ? params.mcpServer
           : ''
-    return { decision: server === 'corvus' ? 'accept' : 'decline' }
+    return { decision: server === CORVUS_MCP_SERVER ? 'accept' : 'decline' }
   }
   throw new JsonRpcError(-32601, `Unsupported server request: ${method}`)
 }
