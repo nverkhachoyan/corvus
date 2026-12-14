@@ -53,7 +53,7 @@ There is no background job queue or separate worker process.
 | `chat/`           | Threads, auto-titling, turn execution, event normalization                                     |
 | `mcp/`            | `corvus mcp` stdio MCP server exposing agent tools                                             |
 | `books/`          | Book meta, splitting, block IDs, building, overrides, flags, agent pass, asides, marks         |
-| `ingest/`         | PDF ingest job runner (`pdf.ts`) and website-to-book importer (`website.ts`)                   |
+| `ingest/`         | PDF ingest job runner (`pdf.ts`) and website-to-book importer (`website.ts`, `site-fetch.ts`)  |
 | `study-log.ts`    | Study log entries: validation, dedupe, history and undo, re-checks                             |
 | `source-edits.ts` | The agent's file edits: checks, `source_edits` records, diff stats, undo                       |
 | `explorers.ts`    | Agent-built interactive explorers: static checks, storage, render reports                      |
@@ -304,9 +304,16 @@ tools/pdf-extract pdf-extract …`, overridable via `CORVUS_PDF_EXTRACT`).
 
 `ingest/website.ts` turns a web page into a book (`POST
 /api/notebooks/:nb/sources/website` with `{ id, url, title? }`, synchronous).
-Pages are fetched with `fetch` (http/https only, 30 s timeout, 20 MB per page,
-5 MB per image, at most 400 images), parsed with `rehype-parse`, cleaned, and
-converted with `rehype-remark` + `remark-gfm`.
+Pages are fetched by `ingest/site-fetch.ts` (http/https only, 30 s timeout,
+20 MB per page and 5 MB per image counted while the body streams in, at most
+400 images, redirects followed by hand up to 10), parsed with `rehype-parse`,
+cleaned, and converted with `rehype-remark` + `remark-gfm`. When the typed
+address is public, every page, image and redirect hop must resolve to a public
+address: loopback, private, CGNAT, link-local, unique-local and multicast
+addresses (IPv4-mapped forms too) are refused, and a refused image or linked
+page becomes a warning. An import the learner points at a local or private
+address themselves may fetch there. The check resolves names before
+connecting, so DNS rebinding isn't covered.
 
 - **Chapters:** a page whose content has two or more `<h1>`s is split at them
   (text before the first, if substantial, is a chapter of its own). Otherwise,
