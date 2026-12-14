@@ -10,7 +10,7 @@ import { addBook, addBookChapters } from './add.ts'
 import { addAsides, listAsides, parseAsideFile } from './asides.ts'
 import { CHAPTER, transcriptionFolder } from './books.fixtures.ts'
 import { listBookFlags, listEdits, saveEdits, saveOverride, setFlagStatus } from './flags.ts'
-import { bookBlocks, readBook } from './meta.ts'
+import { BOOK_META_FILE, bookBlocks, readBook } from './meta.ts'
 import { pageSpan, splicePages } from './patch.ts'
 import { splitChapter } from './split.ts'
 
@@ -233,6 +233,73 @@ describe('addBook --replace', () => {
       booksDir,
     })
     expect((await readBook(await loadSource(db, 'bk'))).author).toBe('')
+  })
+})
+
+describe('addBook with repeated section headings', () => {
+  const REPEATED = [
+    '# Sorting',
+    '',
+    '<a id="book-page-1"></a>',
+    '',
+    '## Quicksort',
+    '',
+    'Pick a pivot.',
+    '',
+    'Partition around it.',
+    '',
+    '## Heaps',
+    '',
+    'A heap is a tree.',
+    '',
+    '## Quicksort',
+    '',
+    'Quicksort in practice.',
+    '',
+    'Median of three.',
+    '',
+  ].join('\n')
+
+  async function addRepeated() {
+    const db = openMemoryDb()
+    const folder = await transcriptionFolder(REPEATED)
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
+    const base = { id: 'algo', notebookId: 'default', folder, chapter: '06', booksDir }
+    await addBook(db, { ...base, title: 'Algorithms', author: '' })
+    return { db, base }
+  }
+
+  const idsByFile = (blocks: Awaited<ReturnType<typeof bookBlocks>>) => {
+    const out = new Map<string, string[]>()
+    for (const b of blocks.values()) out.set(b.file, [...(out.get(b.file) ?? []), b.id])
+    return out
+  }
+
+  it('gives each repeated heading its own slug and file', async () => {
+    const { db } = await addRepeated()
+    const book = await readBook(await loadSource(db, 'algo'))
+    expect(book.chapters[0]?.sections.map((s) => [s.slug, s.file])).toEqual([
+      ['quicksort', 'ch06/01-quicksort.md'],
+      ['heaps', 'ch06/02-heaps.md'],
+      ['quicksort-2', 'ch06/03-quicksort-2.md'],
+    ])
+  })
+
+  it("keeps both sections' block ids on --replace of a book whose slugs were saved repeated", async () => {
+    const { db, base } = await addRepeated()
+    const source = await loadSource(db, 'algo')
+    const meta = await source.read(BOOK_META_FILE)
+    expect(meta).toContain('slug: quicksort-2')
+    await writeFile(
+      join(getSource(db, 'algo')?.rootPath ?? '', BOOK_META_FILE),
+      meta.replace('slug: quicksort-2', 'slug: quicksort'),
+    )
+    const before = idsByFile(await bookBlocks(await loadSource(db, 'algo')))
+    const result = await addBook(db, { ...base, replace: true })
+    const after = idsByFile(await bookBlocks(await loadSource(db, 'algo')))
+    expect(after.get('ch06/01-quicksort.md')).toEqual(before.get('ch06/01-quicksort.md'))
+    expect(after.get('ch06/03-quicksort-2.md')).toEqual(before.get('ch06/03-quicksort-2.md'))
+    expect(result.kept).toBe(result.oldBlocks)
   })
 })
 
