@@ -71,6 +71,8 @@ describe('matchesPaletteQuery', () => {
     expect(matchesPaletteQuery('dark theme', 'Theme: Dark')).toBe(true)
     expect(matchesPaletteQuery('quiz repo', 'Chapter 1', 'quiz', 'repo')).toBe(true)
     expect(matchesPaletteQuery('missing', 'Theme: Dark')).toBe(false)
+    expect(matchesPaletteQuery('resume', 'Mon résumé')).toBe(true)
+    expect(matchesPaletteQuery('CAFÉ', 'cafe notes')).toBe(true)
   })
 })
 

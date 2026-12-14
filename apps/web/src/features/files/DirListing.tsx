@@ -2,6 +2,7 @@ import type { ListDto } from '@corvus/shared/sources'
 import { FileCode2, FileText, Folder, Search } from 'lucide-react'
 import { useMemo } from 'react'
 import { languageFromPath } from '../../lib/highlight.ts'
+import { includesFolded } from '../../lib/textMatch.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 
 function formatBytes(size?: number): string {
@@ -32,9 +33,9 @@ export function DirListing({
   onSelectRef: (ref: string) => void
 }) {
   const filteredEntries = useMemo(() => {
-    const needle = filter.trim().toLowerCase()
+    const needle = filter.trim()
     if (!needle) return dirList.entries
-    return dirList.entries.filter((entry) => entry.name.toLowerCase().includes(needle))
+    return dirList.entries.filter((entry) => includesFolded(entry.name, needle))
   }, [dirList, filter])
 
   return (
