@@ -15,6 +15,7 @@ import {
 } from '../../lib/study.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
 import { usePublishReview } from '../../state/companion.ts'
+import { DeckProgress } from './DeckProgress.tsx'
 import { DeckCardScreen, DeckResultsScreen } from './DeckScreens.tsx'
 import {
   type DueSession,
@@ -394,6 +395,7 @@ export function DeckStudy({
         {staleFiles > 0 && (
           <StaleNotice count={staleFiles} noun="deck" onRegenerate={onRegenerate} />
         )}
+        <DeckProgress artifactId={artifactId} />
         <div className="study-options">
           <OptionSwitch
             label="Shuffle cards"

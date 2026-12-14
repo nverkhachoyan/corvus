@@ -130,3 +130,11 @@ export type UndoFlashcardReviewResponse = {
 }
 
 export type ReviewFlashcardResponse = UndoFlashcardReviewResponse & { reviewId: string }
+
+export type DeckProgressDto = {
+  stages: { new: number; learning: number; young: number; mature: number }
+  /** Spaced-review ratings in the last `days` days of cards that were already in review. */
+  retention: { days: number; reviews: number; remembered: number }
+  /** Due times of studied cards due within `days` days, overdue included, soonest first. */
+  upcoming: { days: number; dueAt: string[] }
+}

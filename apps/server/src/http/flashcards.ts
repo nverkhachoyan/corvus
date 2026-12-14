@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { FSRS_RATINGS } from '@corvus/shared/artifacts'
 import { Hono } from 'hono'
 import { z } from 'zod'
+import { getDeckProgress } from '../artifacts/deck-stats.ts'
 import {
   getNotebookDueQueue,
   ReviewUndoConflictError,
@@ -37,6 +38,18 @@ export function flashcardRoutes(deps: { db: DatabaseSync }): Hono {
       }
     }
     return c.json(getNotebookDueQueue(deps.db, notebook.id, new Date(), { artifactId }))
+  })
+
+  app.get('/api/artifacts/:id/progress', (c) => {
+    const id = c.req.param('id')
+    const artifact = getArtifact(deps.db, id)
+    if (!artifact) {
+      return c.json({ error: `Artifact not found: ${id}` }, 404)
+    }
+    if (artifact.kind !== 'flashcards') {
+      return c.json({ error: `Artifact is not a flashcard deck: ${id}` }, 400)
+    }
+    return c.json(getDeckProgress(deps.db, id, artifact.payload.cards.length))
   })
 
   app.post('/api/artifacts/:id/cards/:cardIndex/review', async (c) => {

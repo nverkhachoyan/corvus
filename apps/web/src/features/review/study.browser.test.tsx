@@ -383,6 +383,58 @@ describe('Study flows', () => {
     expect(turns[0]).not.toContain('O_CLOEXEC')
   })
 
+  it('shows how a deck is doing on its cover and refreshes after a review', async () => {
+    await page.viewport(1440, 900)
+    const deck = makeFlashcardsArtifact({ id: 'd1', title: 'Syscalls deck' })
+    const inThreeDays = new Date(Date.now() + 3 * 86_400_000).toISOString()
+    const api = createFakeApi({
+      artifacts: [deck],
+      flashcardSchedules: [
+        {
+          artifactId: 'd1',
+          cardIndex: 0,
+          state: 'review',
+          dueAt: inThreeDays,
+          stability: 30,
+          difficulty: 5,
+          scheduledDays: 30,
+          learningSteps: 0,
+          reps: 6,
+          lapses: 1,
+          lastReviewAt: '2026-01-01T00:00:00.000Z',
+          isDue: false,
+        },
+      ],
+      deckRetention: { d1: { reviews: 20, remembered: 14 } },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/review/d1'
+
+    const screen = await render(<App />)
+    const progress = screen.getByRole('region', { name: 'Progress' })
+    await expect.element(progress.getByText('70%')).toBeVisible()
+    await expect
+      .element(progress.getByText('14 of 20 reviews of cards you had learned'))
+      .toBeVisible()
+    await expect.element(progress.getByText(/Spaced review aims for about 90%/)).toBeVisible()
+    await expect
+      .element(
+        progress.getByRole('img', { name: 'Cards by stage: New 1, Learning 0, Young 0, Mature 1' }),
+      )
+      .toBeVisible()
+    await expect.element(progress.getByRole('listitem', { name: 'Today: 1 due' })).toBeVisible()
+
+    await screen.getByRole('button', { name: 'Review 1 due' }).click()
+    await userEvent.keyboard(' ')
+    await userEvent.keyboard('3')
+    await screen.getByRole('button', { name: 'Done' }).click()
+    await expect
+      .element(
+        progress.getByRole('img', { name: 'Cards by stage: New 0, Learning 1, Young 0, Mature 1' }),
+      )
+      .toBeVisible()
+  })
+
   it('undoes a mis-tapped rating with Z and from the done screen', async () => {
     await page.viewport(1440, 900)
     const deck = makeFlashcardsArtifact({ id: 'd1', title: 'Syscalls deck' })

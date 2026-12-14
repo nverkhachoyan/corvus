@@ -3,6 +3,7 @@ import type {
   ArtifactDto,
   ArtifactSummaryDto,
   AttemptDto,
+  DeckProgressDto,
   DueQueueDto,
   FsrsRating,
   ReviewFlashcardRequest,
@@ -40,6 +41,12 @@ function getDueQueue(
 ): Promise<DueQueueDto> {
   const query = artifactId ? `?artifactId=${encodeURIComponent(artifactId)}` : ''
   return requestJson<DueQueueDto>(inNotebook(notebookId, `/flashcards/due${query}`), { signal })
+}
+
+function getDeckProgress(artifactId: string, signal?: AbortSignal): Promise<DeckProgressDto> {
+  return requestJson<DeckProgressDto>(`/api/artifacts/${encodeURIComponent(artifactId)}/progress`, {
+    signal,
+  })
 }
 
 function reviewFlashcardCard(
@@ -88,6 +95,13 @@ export function useDueQueue(artifactId?: string) {
     queryKey: queryKeys.dueQueue(notebookId, artifactId),
     queryFn: ({ signal }) => getDueQueue(notebookId, artifactId, signal),
     enabled: Boolean(notebookId),
+  })
+}
+
+export function useDeckProgress(artifactId: string) {
+  return useQuery({
+    queryKey: queryKeys.deckProgress(artifactId),
+    queryFn: ({ signal }) => getDeckProgress(artifactId, signal),
   })
 }
 

@@ -15,6 +15,16 @@ cards known such as `Knew 7/15 · 19h ago`, or resume position), with **Start**,
 show a notice with **Regenerate**, which regenerates the artifact in place from
 current sources while keeping past attempts and flashcard FSRS scheduling.
 
+Once any card of a deck has been studied in spaced review, its cover shows
+**Progress**: how much was remembered over the last 30 days (`82%`, with `18 of
+22 reviews of cards you had learned`; ratings of new or still-learning cards
+don't count), a stacked bar and legend of cards by stage (**New**, **Learning**,
+**Young** under a 21-day interval, **Mature** at 21 days or more), and seven
+small bars of how many cards come due each day from today (overdue and new
+cards count toward today). With ten or more such reviews under 80%, a note says
+spaced review aims for about 90% and points to the Slipped list's quiz and
+rework. It refreshes after every rating and undo.
+
 Below the header sit a **Shuffle** toggle (persisted per browser) and a
 collapsible **Details** section showing scope, cited files with versions
 (`changed` / `missing` status), age (and last updated time after regeneration),
