@@ -86,6 +86,7 @@ describe('extractPdf', () => {
 const { mkdirSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 const [, , cmd, pdf, out, ...rest] = process.argv
+if (process.env.FAKE_FAIL === 'explained') { console.error('Traceback\\nURLError'); console.error(JSON.stringify({ error: "Couldn't download the PDF layout model" })); process.exit(3) }
 if (process.env.FAKE_FAIL) { console.error('Traceback\\nValueError: no outline'); process.exit(1) }
 mkdirSync(join(out, 'chapters'), { recursive: true })
 writeFileSync(join(out, 'chapters', '06-files.md'), '# Files\\n')
@@ -129,6 +130,10 @@ console.log(JSON.stringify({ chapters: [{ number: '06', title: 'Files', file: 'c
     try {
       await expect(extractPdf({ dataDir, pdf, extractor })).rejects.toThrow(
         /extractor failed:\nTraceback\nValueError: no outline/,
+      )
+      process.env.FAKE_FAIL = 'explained'
+      await expect(extractPdf({ dataDir, pdf, extractor })).rejects.toThrow(
+        /^Couldn't download the PDF layout model$/,
       )
     } finally {
       delete process.env.FAKE_FAIL

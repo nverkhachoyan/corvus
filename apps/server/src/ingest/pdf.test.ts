@@ -146,6 +146,12 @@ describe('the runner', () => {
     const failed = await readIngestJob(dataDir, job.id)
     expect(failed.state).toMatchObject({ status: 'failed', extracted: TWO })
     expect(failed.state.error).toBe('The extractor failed:\nTraceback\nValueError: bad page')
+    process.env.FAKE_FAIL = 'explained'
+    await runner.start(job.id, { chapters: TWO.slice(0, 1), agent: null })
+    await runner.idle()
+    expect((await readIngestJob(dataDir, job.id)).state.error).toBe(
+      "Couldn't download the PDF layout model",
+    )
     expect(existsSync(join(failed.folder, 'chapters', '02-ch.md'))).toBe(true)
   })
 
