@@ -3,8 +3,10 @@ import { join } from 'node:path'
 import { git, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import { createThread } from '../chat/threads.ts'
 import { indexSource } from '../index/indexer.ts'
 import { addSource, setSourceReadOnly } from '../registry.ts'
+import { undoSourceEdit } from '../source-edits.ts'
 import { openMemoryDb } from '../store/db.ts'
 import { studyLogWorkspace } from '../study-log.fixtures.ts'
 import { listStudyLog } from '../study-log.ts'
@@ -434,6 +436,85 @@ describe('edit tools', () => {
         getTool('write_file').run(fresh, { ref: 'notes:x.md', content: 'x' }),
       ).rejects.toThrow(/turned off/)
       expect(await getTool('sources').run(fresh, {})).toContain('read-only: editing turned off')
+    } finally {
+      db.close()
+    }
+  })
+})
+
+describe('write_file overwrite', () => {
+  const overwrite = (ctx: ReturnType<typeof createToolContext>, content: string) =>
+    getTool('write_file').run(ctx, { ref: 'notes:readme.md', content, overwrite: true })
+
+  it('needs a read of the file in this chat first', async () => {
+    const { db, ctx, folderDir } = await setupWorkspace()
+    try {
+      await expect(overwrite(ctx, '# Guessed\n')).rejects.toThrow(/Read notes:readme\.md before/)
+      expect(await readFile(join(folderDir, 'readme.md'), 'utf8')).toBe(
+        '# Study Notes\n\nGeneral study notes.\n',
+      )
+
+      await getTool('read').run(ctx, { ref: 'notes:readme.md#L1-1' })
+      expect(await overwrite(ctx, '# Rewritten\n')).toMatch(/rewrote notes:readme\.md/)
+      expect(await overwrite(ctx, '# Rewritten again\n')).toMatch(/rewrote notes:readme\.md/)
+      expect(await readFile(join(folderDir, 'readme.md'), 'utf8')).toBe('# Rewritten again\n')
+    } finally {
+      db.close()
+    }
+  })
+
+  it("refuses when the learner saved, undid an edit or ran git since the agent's read", async () => {
+    const { db, ctx, folderDir, gitDir } = await setupWorkspace()
+    try {
+      const readme = join(folderDir, 'readme.md')
+      await getTool('read').run(ctx, { ref: 'notes:readme.md' })
+      await writeFile(readme, '# Study Notes\n\nThe learner added this.\n')
+      await expect(overwrite(ctx, '# Stale\n')).rejects.toThrow(/changed since you last read it/)
+      expect(await readFile(readme, 'utf8')).toContain('The learner added this.')
+
+      await getTool('read').run(ctx, { ref: 'notes:readme.md' })
+      const edited = await getTool('edit_file').run(ctx, {
+        ref: 'notes:readme.md',
+        old: 'The learner added this.',
+        new: 'Edited by the agent.',
+      })
+      const editId = edited.match(/^edit (e[0-9a-f]{12})/)?.[1] ?? ''
+      await undoSourceEdit(db, editId, ctx.loadSource)
+      await expect(overwrite(ctx, '# Stale\n')).rejects.toThrow(/changed since you last read it/)
+      expect(await readFile(readme, 'utf8')).toContain('The learner added this.')
+
+      const ref = 'sysprog:exercises/ch05/stat_demo.c'
+      await getTool('read').run(ctx, { ref })
+      await getTool('edit_file').run(ctx, { ref, old: 'sb->st_ino;', new: 'sb->st_ino + 1;' })
+      await getTool('git').run(ctx, {
+        source: 'sysprog',
+        command: 'restore',
+        args: ['exercises/ch05/stat_demo.c'],
+      })
+      await expect(
+        getTool('write_file').run(ctx, { ref, content: 'int x;\n', overwrite: true }),
+      ).rejects.toThrow(/changed since you last read it/)
+      expect(await readFile(join(gitDir, 'exercises/ch05/stat_demo.c'), 'utf8')).toContain(
+        'return (int)sb->st_ino;',
+      )
+    } finally {
+      db.close()
+    }
+  })
+
+  it("keeps a chat's reads across turns, apart from other chats", async () => {
+    const { db, folderDir } = await setupWorkspace()
+    try {
+      const chat = createThread(db, { notebookId: 'default' })
+      const other = createThread(db, { notebookId: 'default' })
+      const turn = () => createToolContext(db, 'default', { threadId: chat.id, model: null })
+
+      await getTool('read').run(turn(), { ref: 'notes:readme.md' })
+      const elsewhere = createToolContext(db, 'default', { threadId: other.id, model: null })
+      await expect(overwrite(elsewhere, '# Other chat\n')).rejects.toThrow(/before overwriting/)
+      expect(await overwrite(turn(), '# Next turn\n')).toMatch(/rewrote notes:readme\.md/)
+      expect(await overwrite(turn(), '# Turn after\n')).toMatch(/rewrote notes:readme\.md/)
+      expect(await readFile(join(folderDir, 'readme.md'), 'utf8')).toBe('# Turn after\n')
     } finally {
       db.close()
     }

@@ -195,7 +195,12 @@ lines added and removed):
 - **Replace (`edit_file`):** `old` must match exactly once, or every match
   with `replace_all`. LF text matches a CRLF file, keeping its endings.
 - **Write (`write_file`):** creates a file; replacing an existing one needs
-  `overwrite`.
+  `overwrite` and a read of the file as it is now: `agent_file_reads` keeps,
+  per chat, the version of each git or folder file the agent last read (the
+  `read` tool) or wrote (its own edits), and an overwrite is refused (409, read
+  it again) when the agent never read the file or its version has moved since
+  (a learner's save, an undo, a git command). Kept in the database because the
+  tools run in a new MCP process each turn.
 - **Undo (`POST /api/source-edits/:id/undo`):** only while the file's version
   still equals the edit's version after, so later changes (another edit, or
   the learner's own) are never lost; undo those first. A created file is

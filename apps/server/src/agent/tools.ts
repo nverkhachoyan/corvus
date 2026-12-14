@@ -44,6 +44,7 @@ import {
   writeStudyLog,
 } from '../study-log.ts'
 import { explorerText } from './explorer-view.ts'
+import { createFileReads, type FileReads } from './file-reads.ts'
 import { reviewHistory, reviewHistoryText } from './review-history.ts'
 import { annotationsText, bookSummary, bookToc } from './study.ts'
 import { changesText, studyLogText } from './study-log.ts'
@@ -60,6 +61,7 @@ export type ToolContext = {
     turnStartedAt?: string | null
   }
   explorerWait?: { timeoutMs: number; intervalMs: number }
+  fileReads: FileReads
 }
 
 export type CorvusTool<S extends z.ZodRawShape = z.ZodRawShape> = {
@@ -92,6 +94,7 @@ export function createToolContext(
     db,
     notebookId,
     origin,
+    fileReads: createFileReads(db, origin.threadId),
     loadSource(id: string): Promise<Source> {
       const existing = cache.get(id)
       if (existing) {
@@ -355,7 +358,9 @@ const readTool = defineTool({
     let fullText: string
     try {
       parsed = await resolveBlock(source, parsed)
+      const version = isEditableKind(source) ? await source.version(parsed.path) : null
       fullText = await source.read(parsed.path, parsed.range)
+      if (version !== null) ctx.fileReads.record(source.id, parsed.path, version)
     } catch (err) {
       const code = errorCode(err)
       const baseRef = `${parsed.sourceId}:${parsed.path}`
@@ -1212,6 +1217,10 @@ function parseEditRef(input: string): { sourceId: string; path: string } {
   return { sourceId: ref.sourceId, path: ref.path }
 }
 
+function isEditableKind(source: Source): boolean {
+  return source.kind === 'git' || source.kind === 'folder'
+}
+
 async function runEdit(ctx: ToolContext, refInput: string, change: EditChange): Promise<string> {
   let target: { sourceId: string; path: string }
   let source: Source
@@ -1227,13 +1236,17 @@ async function runEdit(ctx: ToolContext, refInput: string, change: EditChange): 
     applied = await applySourceEdit(ctx.db, {
       source,
       path: target.path,
-      change,
+      change:
+        change.kind === 'write'
+          ? { ...change, lastRead: ctx.fileReads.last(source.id, target.path) }
+          : change,
       threadId: originFor(ctx).threadId,
     })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     throw new Error(`Not edited (${target.sourceId}:${target.path}): ${oneLine(msg)}`)
   }
+  ctx.fileReads.record(applied.edit.sourceId, applied.edit.path, applied.edit.afterVersion)
   return editMessage(applied)
 }
 
@@ -1280,7 +1293,9 @@ const writeFileTool = defineTool({
   name: 'write_file',
   description:
     'Write a whole text file in a source: creates it (and its folders), or replaces an ' +
-    'existing file only with overwrite. Prefer edit_file for changes to an existing file. ' +
+    'existing file only with overwrite, and only after you have read the file as it is now in ' +
+    'this chat (a save, undo or git command since your last read means reading it again). ' +
+    'Prefer edit_file for changes to an existing file. ' +
     EDIT_RULES,
   input: {
     ref: z.string().min(1).describe('The file: "source:relative/path", no #L range.'),

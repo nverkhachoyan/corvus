@@ -5,7 +5,8 @@ import type { LineRange, Source } from './sources/types.ts'
 
 export type EditChange =
   | { kind: 'replace'; old: string; new: string; all?: boolean }
-  | { kind: 'write'; text: string; overwrite?: boolean }
+  // lastRead: version of the file the agent last read or wrote (null: never); undefined skips the check.
+  | { kind: 'write'; text: string; overwrite?: boolean; lastRead?: string | null }
 
 export type SourceEdit = {
   id: string
@@ -137,6 +138,30 @@ function applyReplace(
   return { text: text.split(oldText).join(newText), count }
 }
 
+// Runs after `before` is read, so a save landing between the two reads is caught too.
+async function refuseUnreadOverwrite(
+  source: Source,
+  path: string,
+  lastRead: string | null,
+): Promise<void> {
+  const ref = `${source.id}:${path}`
+  if (lastRead === null) {
+    throw new SourceEditError(
+      `Read ${ref} before overwriting it, so no text you haven't seen is replaced, or change ` +
+        'part of it with edit_file.',
+      409,
+    )
+  }
+  if ((await source.version(path)) !== lastRead) {
+    throw new SourceEditError(
+      `${ref} has changed since you last read it in this chat (the learner may have saved it or ` +
+        'undone an edit, or a git command changed it), so nothing was written. Read it again, ' +
+        'then write it.',
+      409,
+    )
+  }
+}
+
 export async function applySourceEdit(
   db: DatabaseSync,
   input: { source: Source; path: string; change: EditChange; threadId: string | null },
@@ -181,6 +206,9 @@ async function applyNow(
       )
     }
     if (before === change.text) throw new SourceEditError('The file already has that content.')
+    if (before !== null && change.lastRead !== undefined) {
+      await refuseUnreadOverwrite(source, path, change.lastRead)
+    }
     after = change.text
     action = before === null ? 'created' : 'rewrote'
   }

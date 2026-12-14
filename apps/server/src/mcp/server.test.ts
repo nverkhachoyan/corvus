@@ -6,6 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { describe, expect, it } from 'vitest'
+import { createFileReads } from '../agent/file-reads.ts'
 import { createToolContext } from '../agent/tools.ts'
 import { getArtifact, listArtifacts } from '../artifacts/store.ts'
 import { createThread } from '../chat/threads.ts'
@@ -115,6 +116,7 @@ describe('mcp server (InMemoryTransport)', () => {
       db,
       notebookId: 'default',
       origin: { threadId: null, model: null },
+      fileReads: createFileReads(db, null),
       async loadSource() {
         throw new Error('boom from loadSource')
       },
