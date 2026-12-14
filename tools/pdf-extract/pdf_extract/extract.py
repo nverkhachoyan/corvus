@@ -15,6 +15,7 @@ import ctypes
 import hashlib
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -73,7 +74,8 @@ class Part:
 
 
 def slugify(title: str) -> str:
-    return re.sub(r'[^a-z0-9]+', '-', title.lower().replace('`', '')).strip('-')
+    folded = ''.join(c for c in unicodedata.normalize('NFKD', title) if not unicodedata.combining(c))
+    return re.sub(r'[^a-z0-9]+', '-', folded.lower().replace('`', '')).strip('-')
 
 
 _SLUG_TITLE = re.compile(r'^\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$')

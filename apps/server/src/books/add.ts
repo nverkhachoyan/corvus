@@ -34,6 +34,7 @@ import {
   type SectionSplit,
   scanBlocks,
   splitLines,
+  uniqueSectionSlugs,
 } from './split.ts'
 import { readChaptersDir, readTranscription, type Transcription } from './transcription.ts'
 
@@ -309,8 +310,9 @@ export async function addBook(
           .filter((b) => b.id !== drop)
           .map((b) => (b.id === rehash?.id ? { ...b, hash: rehash.hash } : b))
       previous.set('front', await blocksOf(oldChapter.front))
-      for (const section of oldChapter.sections) {
-        previous.set(section.slug, await blocksOf(section.file))
+      const oldSlugs = uniqueSectionSlugs(oldChapter.sections.map((s) => s.slug))
+      for (const [i, section] of oldChapter.sections.entries()) {
+        previous.set(oldSlugs[i] ?? section.slug, await blocksOf(section.file))
       }
     }
   }
@@ -329,7 +331,7 @@ export async function addBook(
     oldChapter.sections.some((s) => s.generated)
       ? {
           sections: oldChapter.sections.map((s) => ({ block: s.block, title: s.title })),
-          oldBody: oldChapter.sections.flatMap((s) => previous.get(s.slug) ?? []),
+          oldBody: [...previous].flatMap(([slug, blocks]) => (slug === 'front' ? [] : blocks)),
         }
       : undefined
   const plan = await planChapter(db, {

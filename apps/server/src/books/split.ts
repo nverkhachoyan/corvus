@@ -165,10 +165,24 @@ export function assignBlockIds(chapterId: string, blocks: readonly Block[]): Mar
 
 export function slugify(title: string): string {
   return title
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
     .toLowerCase()
     .replace(/[`*_]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
+}
+
+// Section slugs route the Reader and key block-id reuse, so they must be unique, non-empty and never 'front'.
+export function uniqueSectionSlugs(slugs: readonly string[]): string[] {
+  const used = new Set<string>(['front'])
+  return slugs.map((slug) => {
+    const base = slug || 'section'
+    let unique = base
+    for (let n = 2; used.has(unique); n++) unique = `${base}-${n}`
+    used.add(unique)
+    return unique
+  })
 }
 
 function pageRange(first: number | null, last: number | null): string | null {
@@ -272,26 +286,13 @@ export function splitChapter(
       if ((resolved[0]?.index ?? 0) > 0) {
         resolved.unshift({ index: 0, title: chapterTitle })
       }
-      const usedSlugs = new Set<string>(['front'])
-      const uniqueSlug = (label: string): string => {
-        const base = slugify(label) || 'section'
-        if (!usedSlugs.has(base)) {
-          usedSlugs.add(base)
-          return base
-        }
-        let n = 2
-        while (usedSlugs.has(`${base}-${n}`)) n++
-        const slug = `${base}-${n}`
-        usedSlugs.add(slug)
-        return slug
-      }
       for (const entry of resolved) {
         const block = bodyBlocks[entry.index]
         if (!block) continue
         const prev = blocks[k + entry.index - 1]
         startAt(block, prev?.end ?? 0, null, {
           label: entry.title,
-          slug: uniqueSlug(entry.title),
+          slug: slugify(entry.title) || 'section',
           generated: true,
         })
       }
@@ -365,13 +366,15 @@ export function splitChapter(
 
   const frontEnd = starts[0]?.line ?? lines.length
   const front = part(0, frontEnd, null)
-  const sections = starts.map((s, i) =>
+  const parts = starts.map((s, i) =>
     part(s.line, starts[i + 1]?.line ?? lines.length, s.heading, {
       label: s.label,
       slug: s.slug,
       generated: s.generated,
     }),
   )
+  const slugs = uniqueSectionSlugs(parts.map((p) => p.slug))
+  const sections = parts.map((p, i) => ({ ...p, slug: slugs[i] ?? p.slug }))
   const title = blocks.find((b) => b.level === 1)
   const firstPage = pageAt.find((p) => p !== null) ?? null
   const lastPage = [...pageAt].reverse().find((p) => p !== null) ?? null
