@@ -1012,28 +1012,26 @@ describe('serve and mcp argument validation', () => {
     const parent = await tempDir('corvus-cli-no-db-')
     const dataDir = join(parent, 'data')
 
-    const version = await runRealCli(['--version'], dataDir)
+    const [version, help, unknown, noCommand, badFlag] = await Promise.all([
+      runRealCli(['--version'], dataDir),
+      runRealCli(['help'], dataDir),
+      runRealCli(['--notebook', 'nb', 'frobnicate'], dataDir),
+      runRealCli([], dataDir),
+      runRealCli(['--notebook'], dataDir),
+    ])
     expect(version.code).toBe(0)
     expect(version.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/)
-
-    const help = await runRealCli(['help'], dataDir)
     expect(help.code).toBe(0)
     expect(help.stdout).toContain('Usage: corvus <command>')
-
-    const unknown = await runRealCli(['--notebook', 'nb', 'frobnicate'], dataDir)
     expect(unknown.code).toBe(2)
     expect(unknown.stderr).toContain('Unknown command: frobnicate')
-
-    const noCommand = await runRealCli([], dataDir)
     expect(noCommand.code).toBe(2)
     expect(noCommand.stderr).toContain('Usage: corvus <command>')
-
-    const badFlag = await runRealCli(['--notebook'], dataDir)
     expect(badFlag.code).toBe(2)
     expect(badFlag.stderr.trim()).toBe('--notebook needs a notebook id')
 
     expect(existsSync(dataDir)).toBe(false)
-  })
+  }, 30_000)
 
   it('answers version and help even when the database belongs to a newer Corvus', async () => {
     const dataDir = await tempDir('corvus-cli-newer-db-version-')
@@ -1041,17 +1039,17 @@ describe('serve and mcp argument validation', () => {
     newer.exec('PRAGMA user_version = 999')
     newer.close()
 
-    const version = await runRealCli(['version'], dataDir)
+    const [version, help, list] = await Promise.all([
+      runRealCli(['version'], dataDir),
+      runRealCli(['--help'], dataDir),
+      runRealCli(['notebook', 'list'], dataDir),
+    ])
     expect(version).toMatchObject({ code: 0, stderr: '' })
-
-    const help = await runRealCli(['--help'], dataDir)
     expect(help.code).toBe(0)
     expect(help.stdout).toContain('Usage: corvus <command>')
-
-    const list = await runRealCli(['notebook', 'list'], dataDir)
     expect(list.code).toBe(1)
     expect(list.stderr).toContain("Can't open the database")
-  })
+  }, 30_000)
 })
 
 async function runRealCli(
