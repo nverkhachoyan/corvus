@@ -1,0 +1,54 @@
+@layer features {
+  .warmup-invite {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin: 0 0 20px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
+
+  .warmup-invite p {
+    flex: 1 1 24ch;
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  .warmup {
+    margin: 0 0 24px;
+    padding: 10px 14px;
+    border-left: 2px solid var(--primary);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    background: var(--surface);
+    font-size: var(--text-sm);
+  }
+
+  .warmup summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    color: var(--ink-2);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .warmup ol {
+    margin: 6px 0 4px;
+    padding-left: 1.5em;
+    color: var(--ink);
+    line-height: 1.55;
+  }
+
+  .warmup li + li {
+    margin-top: 4px;
+  }
+
+  .warmup-check + .recall-invite {
+    margin-top: 0;
+  }
+}

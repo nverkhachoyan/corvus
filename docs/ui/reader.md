@@ -48,6 +48,7 @@ bottom (stacked on phones).
     but no open notes offers **Show N fixes** instead.
   - **Whole chapter on one page:** switches to the [whole chapter](#whole-chapter),
     opening at the paragraph that was at the top.
+  - **Warm-up questions:** asks for a [warm-up](#warm-up) on any section.
 - **`#anchor` links** scroll within the section or navigate to the target
   section, looking in the current chapter first and then the rest of the book
   (a chapter-title anchor opens that chapter's contents page).
@@ -55,6 +56,26 @@ bottom (stacked on phones).
 Above ~1080px, a sticky left outline lists all chapter sections, expanding the
 active section's `##`/`###` headings and tracking scroll position. On phones, a
 bottom bar shows previous, `3 / 13 · Contents`, and next.
+
+## Warm-up
+
+Guessing at a few questions before reading a passage, even wrongly, makes the
+answers stick better when you read them (the pretesting or prequestion effect).
+The first time a section is opened, a quiet row above the text offers **Warm
+up** (the `⋯` menu offers **Warm-up questions** on any section):
+
+- **Warm up** sends `Warm-up questions.` to the companion chat with the section
+  attached. The agent reads the section and asks 2–3 questions on its central
+  ideas, fair to guess at without having read it, with no answers or hints, and
+  saves them with `record_warmup`. The row then says the questions are being
+  written in the chat. Guesses go in the chat; the agent doesn't grade them yet.
+- Once saved, the questions show above the text under **Read with these in
+  mind** (collapsible), and after the text **Check my warm-up** sends
+  `Warm-up review.` with the questions: the agent answers each with its
+  paragraph, next to your guess from that chat, and ends on the answer furthest
+  from your guess.
+- The newest set per section is kept. Warm-ups aren't offered in the whole
+  chapter yet.
 
 ## Recall
 

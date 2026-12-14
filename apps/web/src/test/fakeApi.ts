@@ -28,6 +28,7 @@ import type {
   ReadingProgressDto,
   SaveProgressRequest,
   SectionRecallDto,
+  SectionWarmupDto,
   UpdateAnnotationRequest,
 } from '@corvus/shared/books'
 import type {
@@ -498,6 +499,7 @@ export type FakeApiOptions = {
   sourceEdits?: (SourceEditDetailDto & { threadId: string })[]
   progress?: Record<string, ReadingProgressDto[]>
   recalls?: Record<string, SectionRecallDto[]>
+  warmups?: Record<string, SectionWarmupDto[]>
   dueRecalls?: DueRecallsResponse
   flags?: Record<string, BookFlagDto[]>
   blockAnswers?: Record<string, BlockAnswerDto>
@@ -1242,6 +1244,11 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     const recallsMatch = /^\/api\/books\/([^/]+)\/recalls$/.exec(pathname)
     if (recallsMatch && method === 'GET') {
       return jsonResponse(options.recalls?.[decodeURIComponent(recallsMatch[1] ?? '')] ?? [])
+    }
+
+    const warmupsMatch = /^\/api\/books\/([^/]+)\/warmups$/.exec(pathname)
+    if (warmupsMatch && method === 'GET') {
+      return jsonResponse(options.warmups?.[decodeURIComponent(warmupsMatch[1] ?? '')] ?? [])
     }
 
     const progressMatch = /^\/api\/books\/([^/]+)\/progress(?:\/([^/]+))?$/.exec(pathname)

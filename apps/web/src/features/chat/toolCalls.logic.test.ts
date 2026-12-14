@@ -135,6 +135,21 @@ describe('describeToolCall', () => {
     })
   })
 
+  it('describes saved warm-up questions with their count', () => {
+    const args = { section: 'bk:ch06/01-disks.md', questions: ['Why?', 'How?', 'What?'] }
+    expect(describeToolCall('mcp__corvus__record_warmup', args, 'Saved', false)).toMatchObject({
+      kind: 'contents',
+      verb: 'Saved warm-up questions',
+      target: { kind: 'text', text: '3 for the Reader' },
+      showOutput: false,
+    })
+    expect(describeToolCall('record_warmup', {}, 'Not recorded', true)).toMatchObject({
+      verb: 'Tried to save warm-up questions',
+      target: null,
+      showOutput: true,
+    })
+  })
+
   it('describes git tool calls with command, source, and trimmed args', () => {
     const diff = describeToolCall(
       'mcp__corvus__git',

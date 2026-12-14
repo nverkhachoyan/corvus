@@ -24,6 +24,7 @@ import {
   useBookFlags,
   useBookProgress,
   useBookRecalls,
+  useBookWarmups,
   useSaveProgress,
 } from '../../api/books.ts'
 import { useFile, useFiles } from '../../api/files.ts'
@@ -57,6 +58,8 @@ import { lastRecallSentence, recallPrompt, recallStatus } from './recall.logic.t
 import { SectionMenu } from './SectionMenu.tsx'
 import { SectionNav } from './SectionNav.tsx'
 import { type StudyRows, takePendingAnchor, useBookMarkdown } from './useBookMarkdown.ts'
+import { useFirstLook, WarmupCheck, WarmupInvite, WarmupQuestions } from './Warmup.tsx'
+import { offerWarmup, WARMUP_PROMPT, warmupReviewPrompt } from './warmup.logic.ts'
 
 const SCROLL_SAVE_MS = 250
 const EMPTY_FLAGS: readonly BookFlagDto[] = []
@@ -101,6 +104,10 @@ export function BookSection({
   const recalling = recall?.file === file ? recall : null
   const recallingRef = useRef(false)
   recallingRef.current = recalling !== null
+  const warmup = useBookWarmups(book.id).data?.find((w) => w.file === file)
+  const opened = progressQuery.data?.find((p) => p.chapter === chapter.id)?.opened
+  const openedBefore = useFirstLook(ref, progressLoaded ? (opened?.includes(file) ?? false) : null)
+  const [warmupAsked, setWarmupAsked] = useState<string | null>(null)
   const noteCount = openFlagCounts(flags).get(file) ?? 0
   const fixes = useBookFixes(book.id, chapter.id).data ?? EMPTY_FIXES
   const fixCount = fixes.filter((f) => f.file === file).length
@@ -316,6 +323,12 @@ export function BookSection({
     )
   }
 
+  const sectionContext = { ref, label: section.title, quote: null, kind: 'section' as const }
+  const warmUp = () => {
+    setWarmupAsked(ref)
+    sendToChat(WARMUP_PROMPT, { send: true, context: [sectionContext] })
+  }
+
   return (
     <div className="reader-scroll" ref={scrollRef} onScroll={handleScroll}>
       <div className="reader-layout reader-layout--nav">
@@ -376,6 +389,7 @@ export function BookSection({
               fixCount={fixCount}
               showNotes={showNotes}
               onToggleNotes={() => setShowNotes((shown) => !shown)}
+              onWarmup={warmUp}
               onWholeChapter={() => {
                 const block = topBlock()
                 switchReadingMode('chapter', block ? { block } : null)
@@ -402,12 +416,14 @@ export function BookSection({
               onClose={() => setRecall(null)}
               onSend={(prompt) => {
                 setRecall(null)
-                sendToChat(prompt, {
-                  send: true,
-                  context: [{ ref, label: section.title, quote: null, kind: 'section' }],
-                })
+                sendToChat(prompt, { send: true, context: [sectionContext] })
               }}
             />
+          )}
+
+          {text !== undefined && !recalling && warmup && <WarmupQuestions warmup={warmup} />}
+          {text !== undefined && !recalling && offerWarmup(openedBefore, warmup) && (
+            <WarmupInvite asked={warmupAsked === ref} onStart={warmUp} />
           )}
 
           <div
@@ -453,6 +469,17 @@ export function BookSection({
             fromPdf={book.fromPdf}
             onClose={() => setPdfPage(null)}
           />
+
+          {text !== undefined && !recalling && warmup && (
+            <WarmupCheck
+              onCheck={() =>
+                sendToChat(warmupReviewPrompt(warmup.questions), {
+                  send: true,
+                  context: [sectionContext],
+                })
+              }
+            />
+          )}
 
           {text !== undefined && !recalling && (
             <RecallInvite

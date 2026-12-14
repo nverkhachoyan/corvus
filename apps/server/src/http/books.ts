@@ -6,6 +6,7 @@ import type {
   DueRecallsResponse,
   ReadingProgressDto,
   SectionRecallDto,
+  SectionWarmupDto,
 } from '@corvus/shared/books'
 import { type Context, Hono } from 'hono'
 import { z } from 'zod'
@@ -13,6 +14,7 @@ import { bookProgress, saveProgress } from '../books/annotations.ts'
 import { createAside, listAsides, removeAside } from '../books/asides.ts'
 import { BOOK_META_FILE, parseBookMeta, readBook } from '../books/meta.ts'
 import { bookRecalls, notebookDueRecalls } from '../books/recalls.ts'
+import { bookWarmups } from '../books/warmups.ts'
 import { getSource, loadSource } from '../registry.ts'
 import {
   type ExtractorCommand,
@@ -136,6 +138,18 @@ export function bookRoutes(deps: { db: DatabaseSync; extractor?: ExtractorComman
     }
     const recalls: SectionRecallDto[] = bookRecalls(deps.db, id)
     return c.json(recalls)
+  })
+
+  app.get('/api/notebooks/:notebookId/books/:id/warmups', (c) => {
+    const notebook = routeNotebook(deps.db, c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    const warmups: SectionWarmupDto[] = bookWarmups(deps.db, id)
+    return c.json(warmups)
   })
 
   app.put('/api/notebooks/:notebookId/books/:id/progress/:chapter', async (c) => {

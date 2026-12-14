@@ -22,6 +22,12 @@ import {
 import { createAside } from '../books/asides.ts'
 import { readBook } from '../books/meta.ts'
 import { MAX_GAPS_LENGTH, recordRecall } from '../books/recalls.ts'
+import {
+  MAX_WARMUP_QUESTION_LENGTH,
+  MAX_WARMUP_QUESTIONS,
+  MIN_WARMUP_QUESTIONS,
+  recordWarmup,
+} from '../books/warmups.ts'
 import { getThread } from '../chat/threads.ts'
 import {
   checkExplorerHtml,
@@ -995,6 +1001,30 @@ const pinAsideTool = defineTool({
   },
 })
 
+/** The book section a ref points into, for tools that record something about a section. */
+async function bookSection(ctx: ToolContext, text: string) {
+  let ref: ReturnType<typeof parseRef>
+  try {
+    ref = parseRef(text)
+  } catch {
+    throw new Error(`Not recorded: "${text}" is not a ref. Pass book:path/to/section.md.`)
+  }
+  const record = getSource(ctx.db, ref.sourceId)
+  if (record?.kind !== 'book' || record.notebookId !== ctx.notebookId) {
+    throw new Error(`Not recorded: there is no book "${ref.sourceId}" in this notebook.`)
+  }
+  const book = await readBook(await ctx.loadSource(record.id))
+  const chapter = book.chapters.find((c) => c.sections.some((s) => s.file === ref.path))
+  const section = chapter?.sections.find((s) => s.file === ref.path)
+  if (!chapter || !section) {
+    throw new Error(
+      `Not recorded: ${ref.sourceId}:${ref.path} is not a section of "${book.title}". ` +
+        'book_toc with a chapter lists the section refs.',
+    )
+  }
+  return { record, chapter, section }
+}
+
 const recordRecallTool = defineTool({
   name: 'record_recall',
   description:
@@ -1019,25 +1049,7 @@ const recordRecallTool = defineTool({
   },
   readOnly: false,
   async run(ctx, args) {
-    let ref: ReturnType<typeof parseRef>
-    try {
-      ref = parseRef(args.section)
-    } catch {
-      throw new Error(`Not recorded: "${args.section}" is not a ref. Pass book:path/to/section.md.`)
-    }
-    const record = getSource(ctx.db, ref.sourceId)
-    if (record?.kind !== 'book' || record.notebookId !== ctx.notebookId) {
-      throw new Error(`Not recorded: there is no book "${ref.sourceId}" in this notebook.`)
-    }
-    const book = await readBook(await ctx.loadSource(record.id))
-    const chapter = book.chapters.find((c) => c.sections.some((s) => s.file === ref.path))
-    const section = chapter?.sections.find((s) => s.file === ref.path)
-    if (!chapter || !section) {
-      throw new Error(
-        `Not recorded: ${ref.sourceId}:${ref.path} is not a section of "${book.title}". ` +
-          'book_toc with a chapter lists the section refs.',
-      )
-    }
+    const { record, chapter, section } = await bookSection(ctx, args.section)
     const saved = recordRecall(ctx.db, {
       notebookId: ctx.notebookId,
       bookId: record.id,
@@ -1052,6 +1064,39 @@ const recordRecallTool = defineTool({
       `Recorded a ${saved.outcome} recall of "${section.title}" ` +
       `(${record.id}:${section.file}), attempt ${saved.attempts}. ` +
       `The Reader brings it back for recall on ${saved.dueAt.slice(0, 10)}.`
+    )
+  },
+})
+
+const recordWarmupTool = defineTool({
+  name: 'record_warmup',
+  description:
+    'Save the warm-up questions you asked after a "Warm-up questions." message, so the Reader ' +
+    'shows them above the section while the learner reads and offers to check their guesses ' +
+    "afterwards. section is the section's ref (book:ch06/01-disks.md). questions: the same " +
+    'questions, worded exactly as in your reply, without answers or hints.',
+  input: {
+    section: z.string().min(1).describe('A ref to the section the questions are about.'),
+    questions: z
+      .array(z.string().trim().min(1).max(MAX_WARMUP_QUESTION_LENGTH))
+      .min(MIN_WARMUP_QUESTIONS)
+      .max(MAX_WARMUP_QUESTIONS)
+      .describe('The warm-up questions, in the order you asked them.'),
+  },
+  readOnly: false,
+  async run(ctx, args) {
+    const { record, chapter, section } = await bookSection(ctx, args.section)
+    const saved = recordWarmup(ctx.db, {
+      notebookId: ctx.notebookId,
+      bookId: record.id,
+      chapter: chapter.id,
+      file: section.file,
+      questions: args.questions,
+      threadId: originFor(ctx).threadId,
+    })
+    return (
+      `Saved ${saved.questions.length} warm-up questions for "${section.title}" ` +
+      `(${record.id}:${section.file}). The Reader shows them above the section.`
     )
   },
 })
@@ -1529,6 +1574,7 @@ export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   readExplorerTool,
   pinAsideTool,
   recordRecallTool,
+  recordWarmupTool,
   bookTocTool,
   listAnnotationsTool,
   listStudyLogTool,

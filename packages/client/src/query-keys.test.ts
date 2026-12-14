@@ -16,6 +16,11 @@ describe('queryKeys', () => {
       'nb-1',
       'book-1',
     ])
+    expect(queryKeys.warmups('nb-1', 'book-1')).toEqual([
+      ...queryKeys.warmupLists,
+      'nb-1',
+      'book-1',
+    ])
     expect(queryKeys.asides('nb-1', 'book-1', 'ch01')).toEqual([
       ...queryKeys.asideLists,
       'nb-1',

@@ -13,6 +13,7 @@ import type {
   ReadingProgressDto,
   SaveProgressRequest,
   SectionRecallDto,
+  SectionWarmupDto,
 } from '@corvus/shared/books'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
@@ -70,6 +71,17 @@ function getBookRecalls(
 ): Promise<SectionRecallDto[]> {
   return requestJson<SectionRecallDto[]>(
     inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/recalls`),
+    { signal },
+  )
+}
+
+function getBookWarmups(
+  notebookId: string,
+  bookId: string,
+  signal?: AbortSignal,
+): Promise<SectionWarmupDto[]> {
+  return requestJson<SectionWarmupDto[]>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/warmups`),
     { signal },
   )
 }
@@ -226,6 +238,17 @@ export function useBookRecalls(bookId: string) {
   return useQuery({
     queryKey: queryKeys.recalls(notebookId, bookId),
     queryFn: ({ signal }) => getBookRecalls(notebookId, bookId, signal),
+    enabled: notebookId !== '',
+    staleTime: 60_000,
+  })
+}
+
+/** The newest warm-up questions of each section of a book. */
+export function useBookWarmups(bookId: string) {
+  const notebookId = useNotebookId()
+  return useQuery({
+    queryKey: queryKeys.warmups(notebookId, bookId),
+    queryFn: ({ signal }) => getBookWarmups(notebookId, bookId, signal),
     enabled: notebookId !== '',
     staleTime: 60_000,
   })

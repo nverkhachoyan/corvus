@@ -1,4 +1,4 @@
-import { Ellipsis, Flag, ScrollText } from 'lucide-react'
+import { Ellipsis, Flag, Lightbulb, ScrollText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -13,6 +13,7 @@ type Props = {
   showNotes: boolean
   onToggleNotes: () => void
   onWholeChapter?: () => void
+  onWarmup?: () => void
 }
 
 export function SectionMenu({
@@ -21,8 +22,9 @@ export function SectionMenu({
   showNotes,
   onToggleNotes,
   onWholeChapter,
+  onWarmup,
 }: Props) {
-  if (noteCount === 0 && fixCount === 0 && !onWholeChapter) return null
+  if (noteCount === 0 && fixCount === 0 && !onWholeChapter && !onWarmup) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -35,6 +37,12 @@ export function SectionMenu({
           <DropdownMenuItem onClick={onWholeChapter}>
             <ScrollText size={14} aria-hidden="true" />
             <span>Whole chapter on one page</span>
+          </DropdownMenuItem>
+        )}
+        {onWarmup && (
+          <DropdownMenuItem onClick={onWarmup}>
+            <Lightbulb size={14} aria-hidden="true" />
+            <span>Warm-up questions</span>
           </DropdownMenuItem>
         )}
         {(noteCount > 0 || fixCount > 0) && (

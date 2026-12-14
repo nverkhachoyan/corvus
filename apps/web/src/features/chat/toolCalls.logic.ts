@@ -225,6 +225,17 @@ export function describeToolCall(
         showOutput: isError,
       }
     }
+    case 'record_warmup': {
+      const questions = args.questions
+      const count = Array.isArray(questions) ? questions.length : 0
+      return {
+        ...base,
+        kind: 'contents',
+        verb: ok ? 'Saved warm-up questions' : 'Tried to save warm-up questions',
+        target: count > 0 ? { kind: 'text', text: `${count} for the Reader` } : null,
+        showOutput: isError,
+      }
+    }
     case 'edit_file':
     case 'write_file': {
       const ref = str(args, 'ref')

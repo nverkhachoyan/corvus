@@ -166,6 +166,12 @@ interface Source {
   `GET /api/notebooks/:nb/recalls/due` lists due recalls across the notebook's
   books with book, chapter and section titles (sections a re-added book no
   longer has are skipped) and the next due time, for Daily review.
+- **Section warm-ups (`section_warmups` table):** the 2–4 questions the agent
+  asked about a section for the learner to guess at before reading it
+  (`record_warmup`, after a `Warm-up questions.` message). `GET
+  /api/notebooks/:nb/books/:id/warmups` returns each section's newest set; the
+  Reader shows them above the text and sends them back with `Warm-up review.`
+  after it. Rows go with the book, not the chat.
 
 ### Agent edits
 
@@ -759,6 +765,8 @@ reading_progress  notebook_id, book_id, chapter, section, block_id, scroll_json,
                   visited_json, updated_at; PK (book_id, chapter)
 section_recalls   id, notebook_id, book_id, chapter, file, outcome
                   (solid | partial | shaky), peeked, gaps, thread_id, recalled_at
+section_warmups   id, notebook_id, book_id, chapter, file, questions (JSON),
+                  thread_id, created_at
 book_flags        id, book_id, chapter, block_id, block_hash, kind, reason,
                   pdf_page, image, status (open | accepted | fixed),
                   created_at, resolved_at
