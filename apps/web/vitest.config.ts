@@ -7,6 +7,8 @@ import { defineConfig } from 'vitest/config'
 import { kitCors } from './vite.config.ts'
 
 const srcAlias = { '@': path.resolve(import.meta.dirname, './src') }
+// Failure screenshots go in one ignored folder, which CI uploads when a run fails.
+const screenshotDirectory = path.resolve(import.meta.dirname, '.vitest/screenshots')
 // Pre-bundle UI dependencies so Vite doesn't trigger a mid-run dep reload in browser tests.
 const browserOptimizeDeps = {
   include: [
@@ -70,6 +72,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
+            screenshotDirectory,
             provider: playwright(),
             instances: [{ browser: 'chromium' }],
           },
@@ -93,6 +96,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
+            screenshotDirectory,
             // Without this, Firefox refuses WebGL all session if its startup GL probe is slow.
             provider: playwright({
               launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true } },
