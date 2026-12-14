@@ -21,6 +21,8 @@ import type { ChatEvent } from '@corvus/shared/chat'
 import { probeCodexModels } from './models.ts'
 import {
   buildCodexSpawnArgs,
+  codexBuiltinTool,
+  codexBuiltinToolError,
   codexReasoningEvents,
   createCodexReasoningState,
   extractCodexMcpResult,
@@ -120,14 +122,13 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
       const emittedToolResults = new Set<string>()
       const reasoning = createCodexReasoningState()
 
-      let resolveTurnDone!: (result: {
+      type TurnOutcome = {
         status: 'completed' | 'interrupted' | 'failed'
         error?: string
-      }) => void
-      const turnDonePromise = new Promise<{
-        status: 'completed' | 'interrupted' | 'failed'
-        error?: string
-      }>((resolve) => {
+        refused?: boolean
+      }
+      let resolveTurnDone!: (result: TurnOutcome) => void
+      const turnDonePromise = new Promise<TurnOutcome>((resolve) => {
         resolveTurnDone = resolve
       })
 
@@ -135,6 +136,15 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
       let modelEmitted = false
       let activeThreadId: string | undefined
       let activeTurnId: string | undefined
+
+      const refuseBuiltinTool = (tool: string) => {
+        if (turnCompleted) return
+        turnCompleted = true
+        if (activeThreadId && activeTurnId) {
+          client.notify('turn/interrupt', { threadId: activeThreadId, turnId: activeTurnId })
+        }
+        resolveTurnDone({ status: 'failed', error: codexBuiltinToolError(tool), refused: true })
+      }
 
       const emitModel = (model: unknown) => {
         if (!modelEmitted && typeof model === 'string' && model.length > 0) {
@@ -176,6 +186,17 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
                 queue.push({ type: 'text', text: delta })
               }
               return
+            }
+
+            if (
+              (method === 'item/started' || method === 'item/completed') &&
+              isRecord(params.item)
+            ) {
+              const builtin = codexBuiltinTool(params.item)
+              if (builtin) {
+                refuseBuiltinTool(builtin)
+                return
+              }
             }
 
             if (method === 'item/started' && isRecord(params.item)) {
@@ -413,7 +434,7 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
             queue.push({ type: 'done', status: 'interrupted', durationMs: elapsedMs })
             return
           }
-          const stderrTail = client.stderrTail()
+          const stderrTail = 'refused' in outcome && outcome.refused ? '' : client.stderrTail()
           const error =
             outcome.error && stderrTail
               ? `${outcome.error}\nstderr:\n${stderrTail}`
