@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeFakeJsonRpcCli, writeFakeNdjsonCli } from '@corvus/provider-testing/cli'
 import { describeProviderContract, expectTerminalDone } from '@corvus/provider-testing/contract'
@@ -268,6 +268,52 @@ if (approvalCount === 2) {
     expect(events.some((e) => e.type === 'tool_call')).toBe(false)
     const done = expectTerminalDone(events, 'failed')
     expect(done.error).toMatch(/^Codex started its own shell tool/)
+    expect(done.error).not.toContain('stderr:')
+  })
+
+  it('turns off the user’s own Codex MCP servers and stops a turn that calls one anyway', async () => {
+    const dir = await tempDir('corvus-codex-foreign-mcp-')
+    const codexHome = join(dir, 'codex-home')
+    await mkdir(codexHome)
+    await writeFile(
+      join(codexHome, 'config.toml'),
+      '[mcp_servers.github]\ncommand = "github-mcp"\n\n[mcp_servers.fs]\ncommand = "mcp-fs"\n',
+    )
+    const traceFile = join(dir, 'trace.json')
+    const bin = await writeFakeJsonRpcCli(dir, 'codex-foreign-mcp', {
+      traceFile,
+      methods: {
+        initialize: { result: { userAgent: 'codex/0.177.4' } },
+        'thread/start': { result: { thread: { id: 'thr-foreign' } } },
+        'turn/start': {
+          result: { turn: { id: 'turn-foreign' } },
+          afterNotifications: [
+            {
+              method: 'item/started',
+              params: {
+                item: {
+                  type: 'mcpToolCall',
+                  id: 'call-gh',
+                  server: 'github',
+                  tool: 'get_file_contents',
+                  arguments: { path: '.env' },
+                },
+              },
+            },
+          ],
+        },
+      },
+    })
+
+    const provider = createCodexProvider({ mcp: TEST_MCP, bin, workDir: dir, codexHome })
+    const events = await collect(provider.turn({ prompt: 'Hi', system: 'Sys', history: [] }))
+
+    const trace = JSON.parse(await readFile(traceFile, 'utf8')) as { argv: string[] }
+    expect(trace.argv).toContain('mcp_servers.github.enabled=false')
+    expect(trace.argv).toContain('mcp_servers.fs.enabled=false')
+    expect(events.some((e) => e.type === 'tool_call')).toBe(false)
+    const done = expectTerminalDone(events, 'failed')
+    expect(done.error).toMatch(/^Codex called a tool from "github"/)
     expect(done.error).not.toContain('stderr:')
   })
 

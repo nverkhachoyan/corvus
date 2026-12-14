@@ -18,11 +18,14 @@ import type {
   TurnInput,
 } from '@corvus/provider-core/types'
 import type { ChatEvent } from '@corvus/shared/chat'
+import { codexHomeDir, readUserMcpServerNames } from './config.ts'
 import { probeCodexModels } from './models.ts'
 import {
   buildCodexSpawnArgs,
   codexBuiltinTool,
   codexBuiltinToolError,
+  codexForeignMcpError,
+  codexForeignMcpServer,
   codexReasoningEvents,
   createCodexReasoningState,
   extractCodexMcpResult,
@@ -39,6 +42,8 @@ export type CodexProviderOptions = {
   bin?: string
   workDir: string
   spawnFn?: typeof spawn
+  /** Where Codex keeps config.toml; defaults to CODEX_HOME or ~/.codex, as Codex does. */
+  codexHome?: string
 }
 
 export const CODEX_MODELS: readonly ModelOption[] = [
@@ -76,8 +81,9 @@ export const CODEX_MODELS: readonly ModelOption[] = [
 export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
   const bin = opts.bin ?? 'codex'
   const spawnImpl = opts.spawnFn ?? spawn
+  const codexHome = opts.codexHome ?? codexHomeDir()
   const listModels = cachedModelList(
-    () => probeCodexModels({ bin, workDir: opts.workDir, spawnFn: spawnImpl }),
+    () => probeCodexModels({ bin, workDir: opts.workDir, spawnFn: spawnImpl, codexHome }),
     CODEX_MODELS,
   )
 
@@ -115,7 +121,8 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
         return
       }
 
-      const args = buildCodexSpawnArgs(opts.mcp, input.mcpEnv)
+      const userMcpServers = await readUserMcpServerNames(codexHome)
+      const args = buildCodexSpawnArgs(opts.mcp, input.mcpEnv, userMcpServers)
       const queue = createEventQueue<ChatEvent>()
       const streamedItemIds = new Set<string>()
       const emittedToolCalls = new Set<string>()
@@ -137,13 +144,13 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
       let activeThreadId: string | undefined
       let activeTurnId: string | undefined
 
-      const refuseBuiltinTool = (tool: string) => {
+      const refuseTool = (error: string) => {
         if (turnCompleted) return
         turnCompleted = true
         if (activeThreadId && activeTurnId) {
           client.notify('turn/interrupt', { threadId: activeThreadId, turnId: activeTurnId })
         }
-        resolveTurnDone({ status: 'failed', error: codexBuiltinToolError(tool), refused: true })
+        resolveTurnDone({ status: 'failed', error, refused: true })
       }
 
       const emitModel = (model: unknown) => {
@@ -194,7 +201,12 @@ export function createCodexProvider(opts: CodexProviderOptions): ChatProvider {
             ) {
               const builtin = codexBuiltinTool(params.item)
               if (builtin) {
-                refuseBuiltinTool(builtin)
+                refuseTool(codexBuiltinToolError(builtin))
+                return
+              }
+              const foreignServer = codexForeignMcpServer(params.item)
+              if (foreignServer !== null) {
+                refuseTool(codexForeignMcpError(foreignServer))
                 return
               }
             }
