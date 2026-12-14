@@ -228,8 +228,9 @@ function ExplorerPins({
   const openRef = useOpenRef()
   const pins = explorers.data?.find((e) => e.id === explorerId)?.pins ?? []
   const canPin = pinPlaces(cites, bookIds).length > 0
+  if (pins.length === 0 && !canPin) return null
   return (
-    <>
+    <div className="chat-explorer-pins">
       {pins.map((pin) => (
         <button
           key={pin.asideId}
@@ -254,7 +255,7 @@ function ExplorerPins({
           <span>Pin to book</span>
         </button>
       )}
-    </>
+    </div>
   )
 }
 
@@ -383,7 +384,15 @@ function ExplorerFrame({
 
   return (
     <figure ref={figureRef} className="chat-explorer">
-      <figcaption className="chat-explorer-title">{call.title}</figcaption>
+      <figcaption className="chat-explorer-title">
+        <span className="chat-explorer-title-text">{call.title}</span>
+        {!live && explorerId !== null ? (
+          <button type="button" className="chat-explorer-ask" onClick={() => askAbout(explorerId)}>
+            <MessageCircleQuestion size={13} aria-hidden="true" />
+            <span>Ask about this</span>
+          </button>
+        ) : null}
+      </figcaption>
       {frozen ? (
         <div className="chat-explorer-frozen">
           <p>This explorer froze the page last time, so it didn't start.</p>
@@ -438,22 +447,14 @@ function ExplorerFrame({
           ))}
         </div>
       ) : null}
-      {!live && explorerId !== null ? (
-        <div className="chat-explorer-pins">
-          <button type="button" className="chat-explorer-pin" onClick={() => askAbout(explorerId)}>
-            <MessageCircleQuestion size={12} aria-hidden="true" />
-            <span>Ask about this</span>
-          </button>
-          {pinnable ? (
-            <ExplorerPins
-              explorerId={explorerId}
-              title={call.title}
-              caption={row?.caption ?? call.caption}
-              cites={cites}
-              threadId={row?.threadId ?? null}
-            />
-          ) : null}
-        </div>
+      {pinnable && !live && explorerId !== null ? (
+        <ExplorerPins
+          explorerId={explorerId}
+          title={call.title}
+          caption={row?.caption ?? call.caption}
+          cites={cites}
+          threadId={row?.threadId ?? null}
+        />
       ) : null}
       {note ? <p className="chat-explorer-note">{note}</p> : null}
       {broken ? (
