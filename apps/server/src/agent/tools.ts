@@ -40,6 +40,7 @@ import {
   RECHECK_AFTER_DAYS,
   writeStudyLog,
 } from '../study-log.ts'
+import { reviewHistory, reviewHistoryText } from './review-history.ts'
 import { annotationsText, bookSummary, bookToc } from './study.ts'
 import { changesText, studyLogText } from './study-log.ts'
 
@@ -995,6 +996,37 @@ const listStudyLogTool = defineTool({
   },
 })
 
+const DEFAULT_REVIEW_LIMIT = 12
+const MAX_REVIEW_LIMIT = 50
+
+const listReviewHistoryTool = defineTool({
+  name: 'list_review_history',
+  description:
+    'How the learner is doing in Review: the quiz questions and flashcards in this notebook they ' +
+    'have missed, those missed on their latest try first, then by how often. Each item shows its ' +
+    'quiz or deck [id], question or card front, how many tries it got and how many missed, what ' +
+    'they picked last time on a quiz, whether a card is due, its citations and linked study log ' +
+    'ids. Use it for "what am I weak at", "what should I review", "why do I keep missing this", ' +
+    'and before a quiz or deck meant to target what they struggle with.',
+  input: {
+    artifact: z.string().min(1).optional().describe('Only this quiz or deck id.'),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_REVIEW_LIMIT)
+      .optional()
+      .describe(`How many items to show (default ${DEFAULT_REVIEW_LIMIT}).`),
+  },
+  async run(ctx, args) {
+    const history = reviewHistory(ctx.db, ctx.notebookId, { artifactId: args.artifact })
+    if (args.artifact !== undefined && history.quizzes + history.decks === 0) {
+      throw new Error(`There is no quiz or deck "${args.artifact}" in this notebook.`)
+    }
+    return reviewHistoryText(history, args.limit ?? DEFAULT_REVIEW_LIMIT)
+  },
+})
+
 const studyLogEntryInput = z
   .object({
     id: z.string().min(1).optional().describe('An existing entry to update; omit to create one.'),
@@ -1323,6 +1355,7 @@ export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   listAnnotationsTool,
   listStudyLogTool,
   logStudyTool,
+  listReviewHistoryTool,
   editFileTool,
   writeFileTool,
 ]

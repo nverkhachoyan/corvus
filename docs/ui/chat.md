@@ -215,7 +215,7 @@ Typing a trigger directly in the composer opens a keyboard-navigable listbox
 
 - **`/` slash commands** (at the start of the composer): grouped into **Study**
   (`/quiz`, `/flashcards`, `/explorer`, `/explain`, `/review`, `/summarize`,
-  `/log`, `/pin`), **Tools** (`/search`, `/changes`, `/git`, `/marks`,
+  `/log`, `/weak`, `/pin`), **Tools** (`/search`, `/changes`, `/git`, `/marks`,
   `/progress`, `/edit`), and **Chat** (`/new`, `/model`, `/sources`, `/clear`),
   filtered to the current notebook's capabilities. Prompt commands attach as a
   removable chip (removed with `×` or `Backspace` on empty input) and expand to
