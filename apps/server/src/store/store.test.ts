@@ -7,12 +7,16 @@ import { describe, expect, it } from 'vitest'
 import { openDb, openMemoryDb } from './db.ts'
 import { migrate } from './migrate.ts'
 
+const LATEST = readdirSync(new URL('./migrations/', import.meta.url)).filter((name) =>
+  name.endsWith('.sql'),
+).length
+
 describe('store', () => {
-  it('fresh migrate sets user_version to 26', () => {
+  it('fresh migrate sets user_version to the latest migration', () => {
     const db = new DatabaseSync(':memory:')
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(26)
+    expect(row.user_version).toBe(LATEST)
     db.close()
   })
 
@@ -21,7 +25,7 @@ describe('store', () => {
     migrate(db)
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(26)
+    expect(row.user_version).toBe(LATEST)
     db.close()
   })
 
@@ -243,7 +247,7 @@ describe('store', () => {
       expect(existsSync(dbPath)).toBe(true)
 
       const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-      expect(row.user_version).toBe(26)
+      expect(row.user_version).toBe(LATEST)
 
       const journalMode = db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
       expect(journalMode.journal_mode.toLowerCase()).toBe('wal')
@@ -475,6 +479,19 @@ describe('store', () => {
     } finally {
       rmSync(tempDir, { recursive: true, force: true })
     }
+  })
+
+  it('refuses a database migrated by a newer Corvus and leaves it unchanged', () => {
+    const db = new DatabaseSync(':memory:')
+    db.exec(`CREATE TABLE future (id INTEGER PRIMARY KEY); PRAGMA user_version = ${LATEST + 1}`)
+    expect(() => migrate(db)).toThrow(
+      `newer Corvus (schema version ${LATEST + 1}; this Corvus knows up to ${LATEST})`,
+    )
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: LATEST + 1 })
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()).toEqual([
+      { name: 'future' },
+    ])
+    db.close()
   })
 
   it('applies pending migrations together or not at all', () => {

@@ -17,6 +17,9 @@ Repo conventions and technical invariants for coding agents and contributors.
 - **Use refs outside `sources/`.** Outside `apps/server/src/sources/`, address
   content by ref (`source:path#Lx-y` or `source:path#b<id>`), never by absolute
   filesystem path.
+- **Migrations are append-only.** Never edit or remove a file in
+  `apps/server/src/store/migrations/`; add the next numbered file and its line
+  (`sha256sum` format) to `apps/server/src/store/migrations.sha256`.
 - **No shell strings for subprocesses.** Run `git` and the Python extractor via
   `execFile` with argument arrays.
 - **Python stays in `tools/pdf-extract/`.** It is an isolated `uv` project; the

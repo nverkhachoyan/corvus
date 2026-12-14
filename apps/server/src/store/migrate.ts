@@ -56,6 +56,15 @@ export function migrate(
     currentVersion = userVersionRow.user_version
   }
 
+  const latest = migrationFiles.at(-1)?.number ?? 0
+  if (currentVersion > latest) {
+    throw new Error(
+      `This database was last opened by a newer Corvus (schema version ${currentVersion}; this ` +
+        `Corvus knows up to ${latest}), so it was left unchanged. Update Corvus, or set ` +
+        'CORVUS_DATA_DIR to another directory.',
+    )
+  }
+
   const pending = migrationFiles.filter((m) => m.number > currentVersion)
   if (pending.length === 0) return
 

@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { createFakeProvider, type FakeProvider } from '@corvus/provider-testing/fake'
@@ -978,26 +979,53 @@ describe('serve and mcp argument validation', () => {
 
   it('spawns the real cli.ts executable and prints book usage on stderr with exit 2', async () => {
     const dataDir = await tempDir('corvus-cli-book-usage-')
-    const cliPath = resolve(fileURLToPath(new URL('./cli.ts', import.meta.url)))
-    const execFileAsync = promisify(execFile)
-    let code = 0
-    let stdout = ''
-    let stderr = ''
-    try {
-      const res = await execFileAsync(process.execPath, [cliPath, 'book'], {
-        env: { PATH: process.env.PATH ?? '', CORVUS_DATA_DIR: dataDir },
-      })
-      stdout = res.stdout
-      stderr = res.stderr
-    } catch (err: unknown) {
-      if (err && typeof err === 'object') {
-        if ('code' in err && typeof err.code === 'number') code = err.code
-        if ('stdout' in err && typeof err.stdout === 'string') stdout = err.stdout
-        if ('stderr' in err && typeof err.stderr === 'string') stderr = err.stderr
-      }
-    }
+    const { code, stdout, stderr } = await runRealCli(['book'], dataDir)
     expect(code).toBe(2)
     expect(stdout).toBe('')
     expect(stderr).toContain('Usage: corvus book extract')
   })
+
+  it('refuses a database from a newer Corvus in one line, leaving it unchanged', async () => {
+    const dataDir = await tempDir('corvus-cli-newer-db-')
+    const newer = new DatabaseSync(join(dataDir, 'corvus.db'))
+    newer.exec('CREATE TABLE future (id INTEGER PRIMARY KEY); PRAGMA user_version = 999')
+    newer.close()
+
+    const { code, stdout, stderr } = await runRealCli(['notebook', 'list'], dataDir)
+    expect(code).toBe(1)
+    expect(stdout).toBe('')
+    expect(stderr.trim().split('\n')).toEqual([
+      expect.stringMatching(
+        /^Can't open the database in .+: This database was last opened by a newer Corvus \(schema version 999; this Corvus knows up to \d+\)/,
+      ),
+    ])
+
+    const after = new DatabaseSync(join(dataDir, 'corvus.db'), { readOnly: true })
+    expect(after.prepare('PRAGMA user_version').get()).toEqual({ user_version: 999 })
+    expect(after.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()).toEqual([
+      { name: 'future' },
+    ])
+    after.close()
+  })
 })
+
+async function runRealCli(
+  args: string[],
+  dataDir: string,
+): Promise<{ code: number; stdout: string; stderr: string }> {
+  const cliPath = resolve(fileURLToPath(new URL('./cli.ts', import.meta.url)))
+  try {
+    const res = await promisify(execFile)(process.execPath, [cliPath, ...args], {
+      env: { PATH: process.env.PATH ?? '', CORVUS_DATA_DIR: dataDir },
+    })
+    return { code: 0, stdout: res.stdout, stderr: res.stderr }
+  } catch (err: unknown) {
+    const result = { code: -1, stdout: '', stderr: '' }
+    if (err && typeof err === 'object') {
+      if ('code' in err && typeof err.code === 'number') result.code = err.code
+      if ('stdout' in err && typeof err.stdout === 'string') result.stdout = err.stdout
+      if ('stderr' in err && typeof err.stderr === 'string') result.stderr = err.stderr
+    }
+    return result
+  }
+}

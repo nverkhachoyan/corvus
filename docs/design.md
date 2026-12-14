@@ -629,7 +629,11 @@ backed by three pieces of server state:
 ## Data model
 
 SQLite via built-in `node:sqlite` (no native addon), managed by numbered SQL
-migrations in `apps/server/src/store/migrations/`.
+migrations in `apps/server/src/store/migrations/`. Pending migrations apply in one
+transaction and set `PRAGMA user_version`. A database whose version is newer than
+the latest migration (a newer Corvus opened it) is refused, unchanged. Migrations
+are append-only: each merged file is listed in `apps/server/src/store/migrations.sha256`,
+and a test fails when a listed file changes or a new one isn't listed.
 
 ```text
 notebooks         id, name, created_at, default_model_json, cover_file, cover_version
