@@ -86,9 +86,10 @@ cd tools/pdf-extract && uv run pytest   # PDF extractor tests (no model download
 ```
 
 `pnpm build` fails when the first page load (the entry, its preloaded chunks and
-stylesheets, brotli-compressed) outgrows the budget in
-`apps/web/scripts/check-bundle-budget.ts`; keep heavy libraries in lazy routes rather than
-raising it. CI runs `pnpm build`, then `pnpm check` under `xvfb-run` (Chromium + Firefox
+stylesheets, brotli-compressed), or what any route loads on top of it (its chunk, its parent
+layouts' chunks and their static imports), outgrows its budget in
+`apps/web/scripts/check-bundle-budget.ts`; load heavy libraries on demand (a dynamic
+`import()`, as pdf.js and the highlight.js grammars are) rather than raising it. CI runs `pnpm build`, then `pnpm check` under `xvfb-run` (Chromium + Firefox
 WebGL), then `pnpm knip` on PRs and pushes to `main`, and runs `pytest` when
 `tools/pdf-extract/` or `apps/server/src/books/split.ts` changes. With a build in
 `apps/web/dist`, the server tests also check that `corvus serve` serves it.

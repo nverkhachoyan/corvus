@@ -18,7 +18,8 @@ import remarkGfm from 'remark-gfm'
 import { RefChip } from '../features/files/RefChip.tsx'
 import { remarkBook } from '../features/reader/book.logic.ts'
 import { copyToClipboard } from '../lib/clipboard.ts'
-import { highlightCode, languageLabel } from '../lib/highlight.ts'
+import { languageLabel } from '../lib/highlight.ts'
+import { useHighlightedCode } from '../lib/useHighlighter.ts'
 import { HighlightedHtml } from './HighlightedCode.tsx'
 import { headingSlug, remarkLineAnchors } from './markdown.logic.ts'
 
@@ -153,10 +154,7 @@ function FencedCodeBlock({ children }: { children: ReactNode }) {
     return { rawLang: null, code: trimmed }
   }, [children])
 
-  const highlightedHtml = useMemo(
-    () => highlightCode(codeInfo.code, codeInfo.rawLang),
-    [codeInfo.code, codeInfo.rawLang],
-  )
+  const highlightedHtml = useHighlightedCode(codeInfo.code, codeInfo.rawLang)
   const badge = languageLabel(codeInfo.rawLang)
   const lineCount = codeInfo.code ? codeInfo.code.split('\n').length : 0
 

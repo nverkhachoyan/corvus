@@ -40,6 +40,8 @@ export default defineConfig({
     },
   },
   build: {
+    // Read by scripts/check-bundle-budget.ts to size each route, which then deletes it.
+    manifest: true,
     rolldownOptions: {
       output: {
         codeSplitting: {

@@ -1,8 +1,8 @@
 import type { LineRange } from '@corvus/client/refs'
 import type { FileDto } from '@corvus/shared/sources'
 import { type MouseEvent, type RefObject, useCallback, useMemo } from 'react'
-import { highlightCodeLines } from '../../lib/highlight.ts'
 import { mdxToMarkdown } from '../../lib/mdx.ts'
+import { useHighlightedLines } from '../../lib/useHighlighter.ts'
 import { HighlightedHtml } from '../../ui/HighlightedCode.tsx'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
@@ -61,10 +61,7 @@ export function FileBody({
   onSelectRef: (ref: string) => void
   onLineClick: (lineNumber: number, shiftKey: boolean) => void
 }) {
-  const highlightedLines = useMemo(
-    () => highlightCodeLines(file.text, language),
-    [file.text, language],
-  )
+  const highlightedLines = useHighlightedLines(file.text, language)
   const previewText = useMemo(() => {
     if (!showPreview) return ''
     return file.path.toLowerCase().endsWith('.mdx') ? mdxToMarkdown(file.text) : file.text
