@@ -460,6 +460,7 @@ read-only. The harnesses' own edit and shell tools stay disabled.
 | `recent_changes(source?, since?)`                   | Recent git commits (subjects + file stats) and uncommitted files |
 | `git(source, command, args?)`                       | Run allowlisted local git commands (writes need editable source) |
 | `save_quiz`, `save_flashcards`                      | Validate citations and store a quiz or flashcard deck            |
+| `rework_flashcard(deck, card, …, add?)`             | Rewrite one card in place; split-off cards go at the end         |
 | `render_explorer`                                   | Validate, store, and await render confirmation for an explorer   |
 | `read_explorer(id, include_html?)`                  | An explorer's caption, cites, pins and the learner's saved state |
 | `pin_aside`                                         | Pin a note (and optional explorer) onto a book block             |
@@ -581,6 +582,15 @@ scope ─▶ gather context ─▶ structured output (zod) ─▶ validate ─�
   forgotten). Items missed on their
   latest try come first, then by miss count and rate. The prompt has the agent
   use it for "what am I weak at" requests and to aim new quizzes at missed ideas.
+- **Reworking a card (`artifacts/rework.ts`):** a card forgotten 3+ times shows
+  "Rework with Corvus" in the Slipped list, which asks the agent to work out
+  with the learner why it doesn't stick and then call `rework_flashcard`. The
+  card is rewritten at the same index, so its `flashcard_schedule` row,
+  `flashcard_reviews` and practice attempts still line up; its `lapses` restart
+  at 0 and the schedule's `updated_at` moves to the rework. Cards split off it
+  are appended as new cards and bump the deck's revision. A rating can be
+  undone only while the schedule's `updated_at` still equals its
+  `reviewed_at`, so a rating from before a rework stays.
 
 ## Study log
 

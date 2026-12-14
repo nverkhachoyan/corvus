@@ -183,6 +183,18 @@ export function describeToolCall(
         showOutput: isError,
       }
     }
+    case 'rework_flashcard': {
+      const deck = ok ? /^Reworked card \d+ of "(.+)" \(id /.exec(output ?? '')?.[1] : undefined
+      const card = args.card
+      return {
+        ...base,
+        kind: 'cards',
+        verb: ok ? 'Reworked a flashcard' : 'Tried to rework a flashcard',
+        target: deck ? { kind: 'text', text: `“${deck}”` } : null,
+        detail: typeof card === 'number' ? `card ${card}` : null,
+        showOutput: isError,
+      }
+    }
     case 'read_explorer': {
       const title = ok ? /^Explorer "(.+)" \(id /.exec(output ?? '')?.[1] : undefined
       return {

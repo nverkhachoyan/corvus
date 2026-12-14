@@ -317,7 +317,7 @@ export function undoFlashcardReview(
 ): UndoFlashcardReviewResponse {
   const newest = db
     .prepare(
-      `SELECT id, prior_json FROM flashcard_reviews
+      `SELECT id, reviewed_at, prior_json FROM flashcard_reviews
        WHERE artifact_id = ? AND card_index = ?
        ORDER BY reviewed_at DESC, rowid DESC LIMIT 1`,
     )
@@ -325,6 +325,15 @@ export function undoFlashcardReview(
   if (!newest || str(newest, 'id') !== reviewId) {
     throw new ReviewUndoConflictError(
       `Review ${reviewId} is not the newest rating of card ${cardIndex}`,
+    )
+  }
+  // A rating writes its schedule with updated_at = reviewed_at; a later change (a rework) moves it.
+  const current = db
+    .prepare('SELECT updated_at FROM flashcard_schedule WHERE artifact_id = ? AND card_index = ?')
+    .get(artifactId, cardIndex)
+  if (!current || str(current, 'updated_at') !== str(newest, 'reviewed_at')) {
+    throw new ReviewUndoConflictError(
+      `Card ${cardIndex} changed after review ${reviewId}, so that rating can't be undone`,
     )
   }
   const priorJson = strOrNull(newest, 'prior_json')
@@ -346,6 +355,23 @@ export function undoFlashcardReview(
     schedule: toScheduleDto(artifactId, cardIndex, card, now.getTime()),
     previews: previewCardRatings(card, now),
   }
+}
+
+/** Starts a reworked card's lapse count again; returns the count it had. */
+export function restartCardLapses(
+  db: DatabaseSync,
+  artifactId: string,
+  cardIndex: number,
+  now: Date,
+): number {
+  const row = db
+    .prepare('SELECT lapses FROM flashcard_schedule WHERE artifact_id = ? AND card_index = ?')
+    .get(artifactId, cardIndex)
+  if (!row) return 0
+  db.prepare(
+    'UPDATE flashcard_schedule SET lapses = 0, updated_at = ? WHERE artifact_id = ? AND card_index = ?',
+  ).run(now.toISOString(), artifactId, cardIndex)
+  return num(row, 'lapses')
 }
 
 export type CardReview = { rating: FsrsRating; reviewedAt: string }

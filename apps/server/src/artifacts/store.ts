@@ -7,10 +7,11 @@ import type {
   ArtifactScope,
   ArtifactSummaryDto,
   AttemptDto,
+  Flashcard,
   ProvenanceDto,
 } from '@corvus/shared/artifacts'
 import { z } from 'zod'
-import { remapDeckSchedule } from './fsrs.ts'
+import { remapDeckSchedule, restartCardLapses } from './fsrs.ts'
 import { flashcardsPayloadSchema, quizPayloadSchema, scopeSchema } from './schemas.ts'
 
 const UNKNOWN_MODEL = 'unknown'
@@ -158,6 +159,57 @@ export function updateArtifact(
     throw err
   }
   return { revision: nextRevision, updatedAt }
+}
+
+export type DeckCardRework = {
+  cards: Flashcard[]
+  cardIndex: number
+  addsCards: boolean
+  provenance: ProvenanceDto[]
+  model: string | null
+  threadId: string | null
+}
+
+// Card indices stay put (added cards go at the end), so schedules and attempts keep lining up;
+// the revision moves only when the deck grows.
+export function reworkDeckCard(
+  db: DatabaseSync,
+  id: string,
+  input: DeckCardRework,
+  now: Date = new Date(),
+): { revision: number; lapsesBefore: number } {
+  const existing = db.prepare('SELECT kind, revision FROM artifacts WHERE id = ?').get(id)
+  if (!existing || str(existing, 'kind') !== 'flashcards') {
+    throw new Error(`Flashcard deck not found: ${id}`)
+  }
+  const revision = num(existing, 'revision') + (input.addsCards ? 1 : 0)
+  db.exec('BEGIN')
+  try {
+    db.prepare(
+      `UPDATE artifacts
+       SET payload_json = ?, model = ?, thread_id = COALESCE(?, thread_id),
+           revision = ?, updated_at = ?
+       WHERE id = ?`,
+    ).run(
+      JSON.stringify({ cards: input.cards }),
+      input.model ?? UNKNOWN_MODEL,
+      input.threadId,
+      revision,
+      now.toISOString(),
+      id,
+    )
+    db.prepare('DELETE FROM provenance WHERE artifact_id = ?').run(id)
+    const insert = db.prepare(
+      'INSERT INTO provenance (artifact_id, source_id, path, version) VALUES (?, ?, ?, ?)',
+    )
+    for (const p of input.provenance) insert.run(id, p.sourceId, p.path, p.version)
+    const lapsesBefore = restartCardLapses(db, id, input.cardIndex, now)
+    db.exec('COMMIT')
+    return { revision, lapsesBefore }
+  } catch (err) {
+    db.exec('ROLLBACK')
+    throw err
+  }
 }
 
 const SUMMARY_SQL = `

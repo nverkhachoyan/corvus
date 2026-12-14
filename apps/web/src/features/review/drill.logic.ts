@@ -7,9 +7,11 @@ export function drillQuestionCount(missed: number): number {
   return Math.min(Math.max(missed * 2, 3), 10)
 }
 
-function oneLine(text: string): string {
+const MAX_CARD_SIDE = 600
+
+function oneLine(text: string, max = MAX_TEXT): string {
   const flat = text.replace(/\s+/g, ' ').trim()
-  return flat.length > MAX_TEXT ? `${flat.slice(0, MAX_TEXT - 1).trimEnd()}…` : flat
+  return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat
 }
 
 function citesNote(citations: readonly string[]): string {
@@ -106,4 +108,22 @@ export function dueDrillPrompt(missed: readonly DueFlashcardDto[]): string | nul
     "Test whether I understand and can use each idea, not whether I can repeat the card's answer back. " +
       'Spend more questions on the cards I have forgotten most often.',
   )}\n\n${listItems(lines)}`
+}
+
+export function reworkPrompt(item: DueFlashcardDto): string {
+  const forgotten = item.schedule.lapses === 1 ? 'once' : `${item.schedule.lapses} times`
+  const cites =
+    item.card.citations.length > 0
+      ? [`Cites: ${item.card.citations.map((ref) => `\`${ref}\``).join(', ')}`]
+      : []
+  return [
+    `Rework this flashcard. I keep forgetting it (forgotten ${forgotten}).`,
+    '',
+    `Deck ${quoted(item.deckTitle)} (id \`${item.artifactId}\`), card ${item.cardIndex + 1}`,
+    `Front: ${oneLine(item.card.front, MAX_CARD_SIDE)}`,
+    `Back: ${oneLine(item.card.back, MAX_CARD_SIDE)}`,
+    ...cites,
+    '',
+    'Help me work out why it does not stick and propose a better card. Save it once I agree.',
+  ].join('\n')
 }

@@ -1,9 +1,10 @@
 import type { DueFlashcardDto, FsrsRating } from '@corvus/shared/artifacts'
-import { Undo2 } from 'lucide-react'
-import type { ReactNode, RefObject } from 'react'
+import { PencilLine, Undo2 } from 'lucide-react'
+import { type ReactNode, type RefObject, useState } from 'react'
 import { splitLead } from '../../lib/study.ts'
+import { sendToChat } from '../../state/draft.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
-import { dueDrillPrompt } from './drill.logic.ts'
+import { dueDrillPrompt, reworkPrompt } from './drill.logic.ts'
 import {
   type DueSession,
   formatFsrsInterval,
@@ -179,7 +180,7 @@ export function FsrsCardScreen({
           {isChronicLapse(item.schedule.lapses) && (
             <span
               className="study-card-lapses"
-              title="This card keeps slipping. Try asking about the idea behind it in chat."
+              title="This card keeps slipping. You can rework it with Corvus from the summary after this session."
             >
               <span aria-hidden="true">{forgottenLabel(item.schedule.lapses)}</span>
               <span className="sr-only">{forgottenSpoken(item.schedule.lapses)}</span>
@@ -255,7 +256,26 @@ function SlippedRow({
         activeRef={activeRef}
         onSelectRef={onSelectRef}
       />
+      {isChronicLapse(item.schedule.lapses) && <ReworkButton item={item} />}
     </ReviewRow>
+  )
+}
+
+function ReworkButton({ item }: { item: DueFlashcardDto }) {
+  const [asked, setAsked] = useState(false)
+  return (
+    <button
+      type="button"
+      className="study-drill study-rework"
+      disabled={asked}
+      onClick={() => {
+        setAsked(true)
+        sendToChat(reworkPrompt(item), { send: true })
+      }}
+    >
+      <PencilLine size={14} aria-hidden="true" />
+      {asked ? 'Asked in chat' : 'Rework with Corvus'}
+    </button>
   )
 }
 

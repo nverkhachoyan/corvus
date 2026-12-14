@@ -7,8 +7,10 @@ export type SavedPodcast = { id: string; title: string | null }
 const SAVE_TOOLS: Record<string, ArtifactKind> = {
   save_quiz: 'quiz',
   save_flashcards: 'flashcards',
+  rework_flashcard: 'flashcards',
 }
 const SAVED_ID_RE = /\(id ([0-9a-f-]{36})\)/
+const REWORKED_DECK_RE = /^Reworked card \d+ of "(.+)" \(id /
 
 export function savedPodcasts(events: readonly ChatEvent[]): SavedPodcast[] {
   const calls = new Map<string, string | null>()
@@ -56,7 +58,12 @@ export function savedArtifacts(events: readonly ChatEvent[]): SavedArtifact[] {
     } else if (event.type === 'tool_result' && !event.isError) {
       const call = calls.get(event.id)
       const id = SAVED_ID_RE.exec(event.output)?.[1]
-      if (call && id) saved.push({ id, ...call })
+      const title = call?.title ?? REWORKED_DECK_RE.exec(event.output)?.[1] ?? null
+      if (call && id) {
+        const at = saved.findIndex((a) => a.id === id)
+        if (at === -1) saved.push({ id, kind: call.kind, title })
+        else saved[at] = { id, kind: call.kind, title }
+      }
     }
   }
   return saved

@@ -10,9 +10,15 @@ import {
 } from '@corvus/shared/study-log'
 import { z } from 'zod'
 import { checkCitations } from '../artifacts/citations.ts'
+import { reworkFlashcard } from '../artifacts/rework.ts'
 import type { ArtifactOrigin } from '../artifacts/save.ts'
 import { saveGenerated } from '../artifacts/save.ts'
-import { saveFlashcardsInput, saveQuizInput, scopeSchema } from '../artifacts/schemas.ts'
+import {
+  flashcardSchema,
+  saveFlashcardsInput,
+  saveQuizInput,
+  scopeSchema,
+} from '../artifacts/schemas.ts'
 import { createAside } from '../books/asides.ts'
 import { readBook } from '../books/meta.ts'
 import { MAX_GAPS_LENGTH, recordRecall } from '../books/recalls.ts'
@@ -691,6 +697,71 @@ const saveFlashcardsTool = defineTool({
     )
     if (!result.ok) notSaved(result.errors)
     return savedMessage('flashcard deck', args.title, plural(args.cards.length, 'card'), result)
+  },
+})
+
+const MAX_SPLIT_CARDS = 3
+
+const reworkFlashcardTool = defineTool({
+  name: 'rework_flashcard',
+  description:
+    'Rewrite one card of a flashcard deck in place, for a card the learner keeps forgetting ' +
+    '(list_review_history shows it as "card N" of the deck). Pass the new front, back and ' +
+    'citations (checked like save_flashcards). When the card held more than one idea, keep one ' +
+    'on it and put the others in add: they go at the end of the deck as new cards. The card ' +
+    'keeps its spaced-repetition schedule and review history; its forgotten count starts again. ' +
+    'Only after the learner has agreed to the new wording.',
+  input: {
+    deck: z.string().min(1).describe('The deck id.'),
+    card: z
+      .number()
+      .int()
+      .min(1)
+      .describe('Card number, from 1, as list_review_history prints it.'),
+    ...flashcardSchema.shape,
+    add: z
+      .array(flashcardSchema)
+      .min(1)
+      .max(MAX_SPLIT_CARDS)
+      .optional()
+      .describe('Cards split off from this one, added at the end of the deck.'),
+  },
+  readOnly: false,
+  async run(ctx, args) {
+    const result = await reworkFlashcard(
+      ctx.db,
+      ctx.loadSource,
+      {
+        deckId: args.deck,
+        cardIndex: args.card - 1,
+        card: {
+          front: args.front,
+          back: args.back,
+          citations: args.citations,
+          ...(args.studyLogIds !== undefined ? { studyLogIds: args.studyLogIds } : {}),
+        },
+        added: args.add ?? [],
+      },
+      originFor(ctx),
+    )
+    if (!result.ok) notSaved(result.errors)
+    const forgotten =
+      result.lapsesBefore > 0
+        ? ` Its forgotten count starts again from 0 (was ${result.lapsesBefore}).`
+        : ''
+    const added = result.cardCount - result.addedFrom
+    const addedLine =
+      added === 0
+        ? ''
+        : ` Added ${plural(added, 'card')} at the end (${
+            added === 1
+              ? `card ${result.cardCount}`
+              : `cards ${result.addedFrom + 1}-${result.cardCount}`
+          }), new to spaced review.`
+    return (
+      `Reworked card ${args.card} of "${result.title}" (id ${args.deck}). It keeps its ` +
+      `schedule and review history.${forgotten}${addedLine}`
+    )
   },
 })
 
@@ -1447,6 +1518,7 @@ export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   gitTool,
   saveQuizTool,
   saveFlashcardsTool,
+  reworkFlashcardTool,
   createPodcastTool,
   renderExplorerTool,
   readExplorerTool,

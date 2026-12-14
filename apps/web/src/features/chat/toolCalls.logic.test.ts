@@ -103,6 +103,24 @@ describe('describeToolCall', () => {
     })
   })
 
+  it('describes a reworked flashcard with its deck and card', () => {
+    const out = 'Reworked card 4 of "Inodes" (id 0f8e2b7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b). Kept.'
+    expect(
+      describeToolCall('mcp__corvus__rework_flashcard', { card: 4 }, out, false),
+    ).toMatchObject({
+      kind: 'cards',
+      verb: 'Reworked a flashcard',
+      target: { kind: 'text', text: '“Inodes”' },
+      detail: 'card 4',
+      showOutput: false,
+    })
+    expect(describeToolCall('rework_flashcard', { card: 4 }, 'Not saved', true)).toMatchObject({
+      verb: 'Tried to rework a flashcard',
+      target: null,
+      showOutput: true,
+    })
+  })
+
   it('describes a recorded recall with its verdict', () => {
     const args = { section: 'bk:ch06/01-disks.md', outcome: 'partial', peeked: false }
     expect(describeToolCall('mcp__corvus__record_recall', args, 'Recorded', false)).toMatchObject({

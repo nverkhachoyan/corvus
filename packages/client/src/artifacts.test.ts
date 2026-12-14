@@ -22,6 +22,26 @@ describe('savedArtifacts', () => {
     ]
     expect(savedArtifacts(events)).toEqual([{ id: ID, kind: 'quiz', title: 'Inodes' }])
   })
+
+  it('links a reworked deck once, titled from the result', () => {
+    const events: ChatEvent[] = [
+      { type: 'tool_call', id: 'a', name: 'mcp__corvus__rework_flashcard', input: { card: 3 } },
+      {
+        type: 'tool_result',
+        id: 'a',
+        output: `Reworked card 3 of "Ch. 6 cards" (id ${ID}). It keeps its schedule.`,
+        isError: false,
+      },
+      { type: 'tool_call', id: 'b', name: 'rework_flashcard', input: { card: 5 } },
+      {
+        type: 'tool_result',
+        id: 'b',
+        output: `Reworked card 5 of "Ch. 6 cards" (id ${ID}).`,
+        isError: false,
+      },
+    ]
+    expect(savedArtifacts(events)).toEqual([{ id: ID, kind: 'flashcards', title: 'Ch. 6 cards' }])
+  })
 })
 
 describe('savedPodcasts', () => {
