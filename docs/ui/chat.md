@@ -32,7 +32,12 @@ syntax-highlighted code blocks with optional language label and Copy button).
   delta re-renders only the live answer: earlier answers and questions are
   memoized (`AnswerCard`, `UserMessage`, `Markdown`), and their handlers stay
   the same function across renders (`createRowHandlers`), so a long chat costs
-  no more per delta than a short one.
+  no more per delta than a short one. Within the live answer, chat markdown is
+  parsed block by block (`markdownBlocks` splits at blank lines that end every
+  open block, so the result matches one parse), and each block is memoized, so
+  a delta re-parses only the last block and a long answer streams as cheaply
+  as a short one. Text with link or footnote definitions, and Reader pages,
+  parse in one piece.
 - **Tool calls:** each tool call renders as a single readable row with an icon
   and elapsed duration when over 0.5s (e.g., `Searched “statx birth time” · 5
   hits`, `Read The statx() System Call · p. 279`). Expanding shows the result
