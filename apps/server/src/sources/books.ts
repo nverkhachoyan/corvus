@@ -610,12 +610,7 @@ function runExtractor(
         if ('code' in err && err.code === 'ENOENT') {
           return reject(new Error(`Can't run ${cmd.file}: book extract needs uv and Python 3.12`))
         }
-        const tail = String(stderr)
-          .split('\n')
-          .filter((l) => l.trim() && !l.startsWith('{"progress"'))
-          .slice(-5)
-          .join('\n')
-        reject(new Error(`The extractor failed${tail ? `:\n${tail}` : ''}`))
+        reject(new Error(extractorFailure(String(stderr), 'The extractor failed', 5)))
       },
     )
     const onProgress = opts.onProgress
@@ -635,6 +630,24 @@ function runExtractor(
       }
     })
   })
+}
+
+const failureSchema = z.object({ error: z.string().min(1) })
+
+/** The extractor's own `{"error": …}` line when it explains a failure, else the stderr tail. */
+function extractorFailure(stderr: string, prefix: string, tailLines: number): string {
+  const lines = stderr.split('\n').filter((l) => l.trim() && !l.startsWith('{"progress"'))
+  const last = lines.at(-1)?.trim() ?? ''
+  if (last.startsWith('{"error"')) {
+    try {
+      const parsed = failureSchema.safeParse(JSON.parse(last))
+      if (parsed.success) return parsed.data.error
+    } catch {
+      // Not JSON after all: fall back to the tail.
+    }
+  }
+  const tail = lines.slice(-tailLines).join('\n')
+  return tail ? `${prefix}:\n${tail}` : prefix
 }
 
 const RUN_OUTPUTS: readonly string[] = [
@@ -865,9 +878,7 @@ export async function runExtractorTool(
     }))
   } catch (err) {
     const stderr = err && typeof err === 'object' && 'stderr' in err ? String(err.stderr) : ''
-    throw new Error(
-      `pdf-extract ${args[0]} failed: ${stderr.trim().split('\n').slice(-3).join('\n')}`,
-    )
+    throw new Error(extractorFailure(stderr, `pdf-extract ${args[0]} failed`, 3))
   }
   return JSON.parse(stdout.trim().split('\n').at(-1) ?? 'null')
 }

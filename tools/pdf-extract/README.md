@@ -11,7 +11,10 @@ server starts and runs without Python installed.
 - Locked dependencies in `uv.lock` (pypdfium2, onnxruntime, numpy, Pillow,
   markdown-it-py)
 - Layout model: Docling's Heron official ONNX export (Apache-2.0), downloaded on
-  first use into `~/.cache/corvus/models/`
+  first use into `~/.cache/corvus/models/` (or `$XDG_CACHE_HOME/corvus/models/`)
+  from huggingface.co, or from the mirror in `HF_ENDPOINT` if set. If the
+  download fails, the error names the URL and the path to save the file at by
+  hand.
 
 ## Usage
 

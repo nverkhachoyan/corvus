@@ -8,7 +8,10 @@ inside a more confident one. What is left is sorted top to bottom (one column).
 from __future__ import annotations
 
 import hashlib
+import http.client
 import os
+import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,6 +37,8 @@ CLASSES = {'text': 'text', 'code': 'code', 'formula': 'text', 'footnote': 'footn
            'document_index': 'table', 'form': 'text', 'key_value_region': 'text',
            'checkbox_selected': 'text', 'checkbox_unselected': 'text'}
 SIZE = 640
+#: Seconds without data before the model download gives up.
+DOWNLOAD_TIMEOUT = 60.0
 
 
 @dataclass
@@ -50,24 +55,63 @@ def models_dir() -> Path:
     return Path(base) / 'corvus' / 'models'
 
 
-def model_path(root: Path | None = None) -> Path:
+class ModelDownloadError(RuntimeError):
+    """The layout model isn't cached and couldn't be downloaded; its message is for the user."""
+
+
+def model_url() -> str:
+    base = (os.environ.get('HF_ENDPOINT') or 'https://huggingface.co').rstrip('/')
+    return f'{base}/{REPO}/resolve/{REVISION}/model.onnx'
+
+
+def model_path(root: Path | None = None, timeout: float = DOWNLOAD_TIMEOUT) -> Path:
     """The ONNX file, downloaded once and checked against its sha256."""
     target = (root or models_dir()) / REPO.split('/')[1] / REVISION / 'model.onnx'
     if target.exists():
         return target
     target.parent.mkdir(parents=True, exist_ok=True)
-    url = f'https://huggingface.co/{REPO}/resolve/{REVISION}/model.onnx'
-    tmp = target.with_suffix('.part')
+    url = model_url()
+    # One temporary file per process, so two extractions downloading at once don't interleave.
+    tmp = target.with_name(f'model.onnx.{os.getpid()}.part')
+    try:
+        digest = _download(url, tmp, timeout)
+        if digest != SHA256:
+            raise ModelDownloadError(_download_message(
+                url, target, f'the file it sent has sha256 {digest}, not the pinned {SHA256}'))
+        os.replace(tmp, target)
+    except (OSError, http.client.HTTPException) as err:
+        raise ModelDownloadError(_download_message(url, target, _reason(err, timeout))) from err
+    finally:
+        tmp.unlink(missing_ok=True)
+    return target
+
+
+def _download(url: str, out: Path, timeout: float) -> str:
     h = hashlib.sha256()
-    with urllib.request.urlopen(url) as resp, tmp.open('wb') as out:
+    with urllib.request.urlopen(url, timeout=timeout) as resp, out.open('wb') as f:
         while chunk := resp.read(1 << 20):
             h.update(chunk)
-            out.write(chunk)
-    if h.hexdigest() != SHA256:
-        tmp.unlink()
-        raise RuntimeError(f'{url}: sha256 {h.hexdigest()} is not the pinned {SHA256}')
-    tmp.rename(target)
-    return target
+            f.write(chunk)
+    return h.hexdigest()
+
+
+def _reason(err: BaseException, timeout: float) -> str:
+    if isinstance(err, urllib.error.HTTPError):
+        return f'HTTP {err.code} {err.reason}'
+    if isinstance(err, TimeoutError) or isinstance(getattr(err, 'reason', None), TimeoutError):
+        return f'no response for {timeout:g} seconds'
+    if isinstance(err, urllib.error.URLError):
+        return str(err.reason)
+    if isinstance(err, http.client.IncompleteRead):
+        return 'the connection closed before the download finished'
+    return str(err) or type(err).__name__
+
+
+def _download_message(url: str, target: Path, reason: str) -> str:
+    host = urllib.parse.urlsplit(url).hostname or url
+    return (f"Couldn't download the PDF layout model from {host}: {reason}. "
+            'Extraction needs it once, then works offline. Check the connection or proxy and '
+            f'extract again, or download {url} yourself and save it as {target}.')
 
 
 class Heron:
