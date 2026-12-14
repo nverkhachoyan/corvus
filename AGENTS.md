@@ -19,7 +19,8 @@ Repo conventions and technical invariants for coding agents and contributors.
   filesystem path.
 - **Migrations are append-only.** Never edit or remove a file in
   `apps/server/src/store/migrations/`; add the next numbered file and its line
-  (`sha256sum` format) to `apps/server/src/store/migrations.sha256`.
+  (`sha256sum` format) to `apps/server/src/store/migrations.sha256`. Index every
+  new foreign key (`store/indexes.test.ts` checks).
 - **No shell strings for subprocesses.** Run `git` and the Python extractor via
   `execFile` with argument arrays.
 - **Python stays in `tools/pdf-extract/`.** It is an isolated `uv` project; the
