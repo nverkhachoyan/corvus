@@ -289,6 +289,7 @@ export function DeckStudy({
     if (run.done) {
       return (
         <DeckResultsScreen
+          title={artifact.title}
           run={run}
           cards={cards}
           bodyRef={bodyRef}

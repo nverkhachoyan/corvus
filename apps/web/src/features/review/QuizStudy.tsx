@@ -221,6 +221,7 @@ export function QuizStudy({
     const { graded } = view
     return (
       <ResultsScreen
+        title={artifact.title}
         graded={graded}
         questions={questions}
         save={graded.attempt ? { status: 'saved' } : save}

@@ -154,6 +154,99 @@ describe('Study flows', () => {
     await expect.element(screen.getByText(/Knew 1\/2 · /)).toBeVisible()
   })
 
+  it('asks the companion chat for a fresh quiz on what was missed', async () => {
+    await page.viewport(1440, 900)
+    const quiz = makeQuizArtifact({
+      id: 'q2',
+      title: 'Flags quiz',
+      payload: {
+        questions: [
+          {
+            prompt: 'Which flag is read-only?',
+            choices: ['O_RDONLY', 'O_WRONLY', 'O_RDWR'],
+            answer: 0,
+            explanation: 'O_RDONLY opens for reading.',
+            citations: ['sysprog:src/io.c#L1-3'],
+          },
+          {
+            prompt: 'Which flag appends?',
+            choices: ['O_APPEND', 'O_TRUNC'],
+            answer: 0,
+            explanation: 'O_APPEND seeks to the end before each write.',
+            citations: [],
+          },
+        ],
+      },
+    })
+    const turns: string[] = []
+    const api = createFakeApi({
+      artifacts: [quiz],
+      onPostTurn: (_threadId, body) => {
+        turns.push(body.text)
+        const sse = createSseStream()
+        sse.send({ type: 'event', event: { type: 'done', status: 'completed' } })
+        sse.close()
+        return sseResponse(sse.stream)
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/review/q2'
+
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'Start quiz' }).click()
+    await expect.element(screen.getByText('Which flag is read-only?')).toBeVisible()
+    await screen.getByRole('radio', { name: 'O_WRONLY' }).click()
+    await screen.getByRole('button', { name: 'Check' }).click()
+    await screen.getByRole('button', { name: 'Continue' }).click()
+    await expect.element(screen.getByText('Which flag appends?')).toBeVisible()
+    await userEvent.keyboard('1')
+    await userEvent.keyboard('{Enter}')
+    await screen.getByRole('button', { name: 'See results' }).click()
+
+    await expect.element(screen.getByText('/2')).toBeVisible()
+    await screen.getByRole('button', { name: 'Quiz me on these' }).click()
+    await expect.poll(() => turns.length).toBe(1)
+    expect(turns[0]).toContain('Quiz me on the questions I just missed in "Flags quiz"')
+    expect(turns[0]).toContain('I picked "O_WRONLY"; the answer is "O_RDONLY"')
+    expect(turns[0]).toContain('`sysprog:src/io.c#L1-3`')
+    expect(turns[0]).not.toContain('Which flag appends?')
+    await expect.element(screen.getByRole('button', { name: 'Asked in chat' })).toBeDisabled()
+  })
+
+  it('offers a fresh quiz from the flashcard pass summary', async () => {
+    await page.viewport(1440, 900)
+    const deck = makeFlashcardsArtifact({ id: 'd3', title: 'Syscalls deck' })
+    const turns: string[] = []
+    const api = createFakeApi({
+      artifacts: [deck],
+      onPostTurn: (_threadId, body) => {
+        turns.push(body.text)
+        const sse = createSseStream()
+        sse.send({ type: 'event', event: { type: 'done', status: 'completed' } })
+        sse.close()
+        return sseResponse(sse.stream)
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/review/d3'
+
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'Practice all' }).click()
+    await expect.element(screen.getByText(/What does/)).toBeVisible()
+    await userEvent.keyboard(' ')
+    await screen.getByRole('button', { name: 'Again' }).click()
+    await expect.element(screen.getByText(/O_CLOEXEC/)).toBeVisible()
+    await userEvent.keyboard(' ')
+    await screen.getByRole('button', { name: 'Got it' }).click()
+
+    await expect.element(screen.getByRole('heading', { name: 'To go over again' })).toBeVisible()
+    await screen.getByRole('button', { name: 'Quiz me on these' }).click()
+    await expect.poll(() => turns.length).toBe(1)
+    expect(turns[0]).toContain('Quiz me on the flashcards I just missed in "Syscalls deck"')
+    expect(turns[0]).toContain('A blocking syscall was interrupted by a signal handler.')
+    expect(turns[0]).not.toContain('O_CLOEXEC')
+  })
+
   it('runs FSRS due review for a deck, re-queues Again cards, and persists ratings', async () => {
     await page.viewport(1440, 900)
     const deck = makeFlashcardsArtifact({ id: 'd1', title: 'Syscalls deck' })

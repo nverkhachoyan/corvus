@@ -3,7 +3,15 @@ import { Check, RotateCcw } from 'lucide-react'
 import type { RefObject } from 'react'
 import { againCards, type CardRating, type DeckRun, splitLead } from '../../lib/study.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
-import { Citations, type RefProps, ReviewRow, StudyProgress, StudyScreen } from './StudyChrome.tsx'
+import { deckDrillPrompt } from './drill.logic.ts'
+import {
+  Citations,
+  type RefProps,
+  ReviewRow,
+  StudyProgress,
+  StudyScreen,
+  StudySectionHead,
+} from './StudyChrome.tsx'
 
 const NO_SOURCES: readonly string[] = []
 
@@ -125,6 +133,7 @@ export function DeckCardScreen({
 }
 
 export function DeckResultsScreen({
+  title,
   run,
   cards,
   bodyRef,
@@ -135,6 +144,7 @@ export function DeckResultsScreen({
   activeRef,
   onSelectRef,
 }: RefProps & {
+  title: string
   run: DeckRun
   cards: Flashcard[]
   bodyRef: RefObject<HTMLDivElement | null>
@@ -192,9 +202,11 @@ export function DeckResultsScreen({
       </div>
       {again.length > 0 && (
         <section className="study-review" aria-labelledby="study-again-title">
-          <h2 id="study-again-title" className="study-section-title">
-            To go over again
-          </h2>
+          <StudySectionHead
+            id="study-again-title"
+            title="To go over again"
+            drillPrompt={deckDrillPrompt(title, cards, again)}
+          />
           <ol className="study-review-list">
             {again.map((ci) => {
               const card = cards[ci]

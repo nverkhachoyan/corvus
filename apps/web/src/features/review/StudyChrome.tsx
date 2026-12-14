@@ -1,8 +1,8 @@
 import './study-chrome.css'
 import { pathWithFolder } from '@corvus/client/refs'
 import type { ArtifactDto, ProvenanceDto } from '@corvus/shared/artifacts'
-import { AlertTriangle, ArrowLeft, ChevronDown, MessagesSquare, X } from 'lucide-react'
-import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef } from 'react'
+import { AlertTriangle, ArrowLeft, ChevronDown, MessagesSquare, Sparkles, X } from 'lucide-react'
+import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch'
 import { useThreads } from '../../api/threads.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
 import { useCompanionStore } from '../../state/companion.ts'
+import { sendToChat } from '../../state/draft.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { RefChip } from '../files/RefChip.tsx'
 
@@ -377,4 +378,37 @@ export function enterIsHandled(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   if (target.closest('[role="radio"]')) return false
   return Boolean(target.closest('button, a, [role="button"], [role="switch"], [role="tab"]'))
+}
+
+export function StudySectionHead({
+  id,
+  title,
+  drillPrompt,
+}: {
+  id: string
+  title: string
+  drillPrompt: string | null
+}) {
+  const [asked, setAsked] = useState(false)
+  return (
+    <div className="study-section-head">
+      <h2 id={id} className="study-section-title">
+        {title}
+      </h2>
+      {drillPrompt && (
+        <button
+          type="button"
+          className="study-drill"
+          disabled={asked}
+          onClick={() => {
+            setAsked(true)
+            sendToChat(drillPrompt, { send: true })
+          }}
+        >
+          <Sparkles size={14} aria-hidden="true" />
+          {asked ? 'Asked in chat' : 'Quiz me on these'}
+        </button>
+      )}
+    </div>
+  )
 }
