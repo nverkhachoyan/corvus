@@ -1,12 +1,13 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstat, readFile, realpath } from 'node:fs/promises'
-import { join } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { removeInside, writeInside } from './edits.ts'
 import { comparePaths, isBinaryFile, isEnoent, maxBytesFor, readSourceFile } from './files.ts'
-import { validateGitCommand } from './git-commands.ts'
+import { type ValidatedGitCommand, validateGitCommand } from './git-commands.ts'
 import {
+  DATABASE_FILE_NAMES,
   hasSkippedSegment,
   isIncluded,
   isInDataDir,
@@ -178,11 +179,37 @@ function parseGitStatus(raw: string): { path: string; status: string }[] {
   return entries
 }
 
+// Only the index changes, so these stay allowed to untrack a data dir that was committed.
+function onlyTouchesIndex(validated: ValidatedGitCommand): boolean {
+  if (validated.command === 'reset') return true
+  if (validated.command !== 'rm') return false
+  const end = validated.args.indexOf('--')
+  return (end === -1 ? validated.args : validated.args.slice(0, end)).includes('--cached')
+}
+
+async function dataDirsInside(realRoot: string, dataDirs: readonly string[]): Promise<string[]> {
+  const inside: string[] = []
+  for (const dir of dataDirs) {
+    const real = await realpath(dir).catch(() => resolve(dir))
+    const rel = relative(realRoot, real)
+    if (rel === '' || isAbsolute(rel) || rel === '..' || rel.startsWith(`..${sep}`)) continue
+    inside.push(rel.split(sep).join('/'))
+  }
+  return inside
+}
+
+function visibleDataDir(path: string, ownDirs: readonly string[]): string {
+  const own = ownDirs.find((dir) => path === dir || path.startsWith(`${dir}/`))
+  if (own !== undefined) return own
+  const slash = path.lastIndexOf('/')
+  return slash === -1 ? '.' : path.slice(0, slash)
+}
+
 export async function createGitSource(
   id: string,
   root: string,
   config: SourceConfig = {},
-  options: { writable?: boolean } = {},
+  options: { writable?: boolean; dataDirs?: readonly string[] } = {},
 ): Promise<Source> {
   const realRoot = await realpath(root)
 
@@ -204,6 +231,32 @@ export async function createGitSource(
 
   // Cache listed paths to avoid per-file `git check-ignore`; ignored paths stay uncached.
   let listed = new Set<string>()
+
+  // Git writes span the whole working tree, so a data dir git can see could be staged,
+  // committed, stashed away or overwritten while the server holds its database open.
+  async function assertDataDirsHidden(command: string): Promise<void> {
+    const ownDirs = await dataDirsInside(realRoot, options.dataDirs ?? [])
+    const out = await runGit(realRoot, [
+      'ls-files',
+      '-z',
+      '--cached',
+      '--others',
+      '--exclude-standard',
+      '--',
+      ...DATABASE_FILE_NAMES.map((name) => `:(top,glob)**/${name}`),
+      ...ownDirs.map((dir) => `:(top,literal)${dir}`),
+    ])
+    const visible = out.split('\0').filter((path) => path.length > 0)
+    if (visible.length === 0) return
+    const dirs = [...new Set(visible.map((path) => visibleDataDir(path, ownDirs)))].sort()
+    const shown = dirs.map((dir) => (dir === '.' ? './' : `${dir}/`)).join(', ')
+    throw new Error(
+      `Refusing "git ${command}": Corvus's data directory (${shown}) is inside this repository ` +
+        "and git can see it, so this could stage, commit, stash away or overwrite Corvus's live " +
+        `database. Add ${shown} to .gitignore first; if it is already committed, also run ` +
+        `"git rm -r --cached ${dirs.join(' ')}".`,
+    )
+  }
 
   async function isGitIgnored(relPath: string): Promise<boolean> {
     try {
@@ -373,6 +426,10 @@ export async function createGitSource(
         throw new Error(
           `Cannot run "git ${validated.command}" on "${id}": editing is turned off for this source (read-only).`,
         )
+      }
+
+      if (!validated.readOnly && !onlyTouchesIndex(validated)) {
+        await assertDataDirsHidden(validated.command)
       }
 
       const sanitize = (text: string): string => {
