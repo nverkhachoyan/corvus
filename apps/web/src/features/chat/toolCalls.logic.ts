@@ -203,6 +203,16 @@ export function describeToolCall(
         target: title ? { kind: 'text', text: `“${title}”` } : null,
       }
     }
+    case 'record_recall': {
+      const outcome = str(args, 'outcome')
+      return {
+        ...base,
+        kind: 'contents',
+        verb: ok ? 'Noted your recall' : 'Tried to note your recall',
+        target: outcome ? { kind: 'text', text: outcome } : null,
+        showOutput: isError,
+      }
+    }
     case 'edit_file':
     case 'write_file': {
       const ref = str(args, 'ref')

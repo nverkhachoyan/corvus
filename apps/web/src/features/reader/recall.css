@@ -34,6 +34,16 @@
     line-height: 1.5;
   }
 
+  .recall-last {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+
   .recall-box {
     min-height: 9rem;
     line-height: 1.55;
@@ -68,5 +78,10 @@
 
   .recall-invite p {
     margin: 0;
+  }
+
+  .recall-invite[data-due] p {
+    color: var(--ink);
+    font-weight: 500;
   }
 }

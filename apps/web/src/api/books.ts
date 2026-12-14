@@ -11,6 +11,7 @@ import type {
   CreateAsideResponse,
   ReadingProgressDto,
   SaveProgressRequest,
+  SectionRecallDto,
 } from '@corvus/shared/books'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
@@ -57,6 +58,17 @@ function getBookProgress(
 ): Promise<ReadingProgressDto[]> {
   return requestJson<ReadingProgressDto[]>(
     inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/progress`),
+    { signal },
+  )
+}
+
+function getBookRecalls(
+  notebookId: string,
+  bookId: string,
+  signal?: AbortSignal,
+): Promise<SectionRecallDto[]> {
+  return requestJson<SectionRecallDto[]>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/recalls`),
     { signal },
   )
 }
@@ -199,6 +211,16 @@ export function useBookProgress(bookId: string) {
   return useQuery({
     queryKey: queryKeys.progress(notebookId, bookId),
     queryFn: ({ signal }) => getBookProgress(notebookId, bookId, signal),
+    enabled: notebookId !== '',
+    staleTime: 60_000,
+  })
+}
+
+export function useBookRecalls(bookId: string) {
+  const notebookId = useNotebookId()
+  return useQuery({
+    queryKey: queryKeys.recalls(notebookId, bookId),
+    queryFn: ({ signal }) => getBookRecalls(notebookId, bookId, signal),
     enabled: notebookId !== '',
     staleTime: 60_000,
   })

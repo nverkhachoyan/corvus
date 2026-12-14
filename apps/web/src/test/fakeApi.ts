@@ -25,6 +25,7 @@ import type {
   CreateAsideResponse,
   ReadingProgressDto,
   SaveProgressRequest,
+  SectionRecallDto,
   UpdateAnnotationRequest,
 } from '@corvus/shared/books'
 import type {
@@ -492,6 +493,7 @@ export type FakeApiOptions = {
   studyLog?: StudyLogEntryDto[]
   sourceEdits?: (SourceEditDetailDto & { threadId: string })[]
   progress?: Record<string, ReadingProgressDto[]>
+  recalls?: Record<string, SectionRecallDto[]>
   flags?: Record<string, BookFlagDto[]>
   blockAnswers?: Record<string, BlockAnswerDto>
   directories?: Record<string, ListDto>
@@ -1191,6 +1193,11 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         state.annotations[index] = updated
         return jsonResponse(updated)
       }
+    }
+
+    const recallsMatch = /^\/api\/books\/([^/]+)\/recalls$/.exec(pathname)
+    if (recallsMatch && method === 'GET') {
+      return jsonResponse(options.recalls?.[decodeURIComponent(recallsMatch[1] ?? '')] ?? [])
     }
 
     const progressMatch = /^\/api\/books\/([^/]+)\/progress(?:\/([^/]+))?$/.exec(pathname)

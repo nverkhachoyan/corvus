@@ -147,7 +147,7 @@ function bookFile(path: string, text: string) {
   return makeFile({ ref: `sysprog-book:${path}`, sourceId: 'sysprog-book', path, text })
 }
 
-function install() {
+function install(extra: Partial<FakeApiOptions> = {}) {
   return createFakeApi({
     sources: [
       makeSource(),
@@ -178,6 +178,7 @@ function install() {
       'sysprog-book:ch06/01-disks.md': bookFile('ch06/01-disks.md', DISKS),
       'sysprog-book:ch06/02-structure.md': bookFile('ch06/02-structure.md', STRUCTURE),
     },
+    ...extra,
   }).install()
 }
 
@@ -244,6 +245,33 @@ describe('The Reader on a book', () => {
     const cited = screen.getByText('Tracks hold sectors.')
     await expect.element(cited).toBeVisible()
     await expect.element(cited).toHaveClass('reader-cited')
+  })
+
+  it('shows which sections are due for recall on the contents page', async () => {
+    await page.viewport(1440, 900)
+    const day = 24 * 60 * 60 * 1000
+    const recall = (file: string, outcome: 'solid' | 'partial', dueIn: number) => ({
+      chapter: 'ch06',
+      file,
+      outcome,
+      peeked: false,
+      gaps: '',
+      recalledAt: new Date(Date.now() - 3 * day).toISOString(),
+      attempts: 1,
+      dueAt: new Date(Date.now() + dueIn).toISOString(),
+    })
+    restoreApi = install({
+      recalls: {
+        'sysprog-book': [
+          recall('ch06/01-disks.md', 'partial', -day),
+          recall('ch06/02-structure.md', 'solid', 4 * day - 60_000),
+        ],
+      },
+    })
+    window.location.hash = '#/n/default/read/sysprog-book/ch06'
+    const screen = await render(<App />)
+    await expect.element(screen.getByText('Recall due', { exact: true })).toBeVisible()
+    await expect.element(screen.getByText('Recalled well · again in 4 days')).toBeVisible()
   })
 
   it('lands on a block and flashes it', async () => {

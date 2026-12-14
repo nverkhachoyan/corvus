@@ -430,6 +430,14 @@ export const TOOL_MENTIONS: readonly ToolMention[] = [
     requires: 'book',
   },
   {
+    name: 'record_recall',
+    label: 'Record recall',
+    description: 'Save how well you recalled a book section',
+    icon: 'book',
+    aliases: ['recall', 'remember'],
+    requires: 'book',
+  },
+  {
     name: 'list_study_log',
     label: 'Study log',
     description: 'Inspect open misconceptions and exercises',

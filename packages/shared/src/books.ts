@@ -93,6 +93,21 @@ export type ReadingProgressDto = {
   updatedAt: string
 }
 
+export const RECALL_OUTCOMES = ['solid', 'partial', 'shaky'] as const
+export type RecallOutcome = (typeof RECALL_OUTCOMES)[number]
+
+/** A book section's recall record: its newest checked recall and when it is due again. */
+export type SectionRecallDto = {
+  chapter: string
+  file: string
+  outcome: RecallOutcome
+  peeked: boolean
+  gaps: string
+  recalledAt: string
+  attempts: number
+  dueAt: string
+}
+
 export type SaveProgressRequest = { file: string; scrollY?: number; block?: string | null }
 
 export type BookFlagDto = {

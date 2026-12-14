@@ -156,6 +156,12 @@ interface Source {
   chapter)` with last section, visited sections, per-section scroll offsets, and
   top visible block ID so progress syncs across devices. Updated via
   `PUT /api/notebooks/:nb/books/:id/progress/:chapter`.
+- **Section recalls (`section_recalls` table):** one row per free recall of a
+  section that the agent checked (`record_recall`: outcome solid / partial /
+  shaky, looked back or not, gaps). `GET /api/notebooks/:nb/books/:id/recalls`
+  returns each recalled section's newest attempt, attempt count and due date
+  (shaky 1 day, partial 3, solid 7 doubling per solid in a row, max 60).
+  `book_toc` shows them per section and the digest lists sections due again.
 
 ### Agent edits
 
@@ -687,6 +693,8 @@ annotations       id, notebook_id, source_id, path, block_id, block_hash, quote,
                   tags_json, note, created_at, updated_at
 reading_progress  notebook_id, book_id, chapter, section, block_id, scroll_json,
                   visited_json, updated_at; PK (book_id, chapter)
+section_recalls   id, notebook_id, book_id, chapter, file, outcome
+                  (solid | partial | shaky), peeked, gaps, thread_id, recalled_at
 book_flags        id, book_id, chapter, block_id, block_hash, kind, reason,
                   pdf_page, image, status (open | accepted | fixed),
                   created_at, resolved_at
