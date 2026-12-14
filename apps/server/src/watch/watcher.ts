@@ -1,11 +1,11 @@
 import type { Stats } from 'node:fs'
 import { realpath } from 'node:fs/promises'
-import { isAbsolute, matchesGlob, relative, sep } from 'node:path'
+import { dirname, isAbsolute, matchesGlob, relative, sep } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { watch } from 'chokidar'
 import type { IndexStats } from '../index/indexer.ts'
 import { indexPath, indexSource } from '../index/indexer.ts'
-import { isIncluded } from '../sources/paths.ts'
+import { isDatabaseFileName, isDataDirSync, isIncluded } from '../sources/paths.ts'
 import type { Source, SourceConfig } from '../sources/types.ts'
 
 export type WatchEvent =
@@ -73,7 +73,10 @@ function createIgnoredMatcher(
       return true
     }
     if (stats === undefined || stats.isDirectory()) {
-      return isIgnoredDir(config, relPath)
+      return isDataDirSync(absPath) || isIgnoredDir(config, relPath)
+    }
+    if (isDatabaseFileName(relPath.split('/').at(-1) ?? '') || isDataDirSync(dirname(absPath))) {
+      return true
     }
     return !isIncluded(config, relPath)
   }

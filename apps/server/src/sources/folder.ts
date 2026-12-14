@@ -4,8 +4,11 @@ import { join, resolve } from 'node:path'
 import { removeInside, writeInside } from './edits.ts'
 import { comparePaths, isBinaryFile, isEnoent, maxBytesFor, readSourceFile } from './files.ts'
 import {
+  DATA_DIR_MARKER,
   hasSkippedSegment,
+  isDatabaseFileName,
   isIncluded,
+  isInDataDir,
   notListedError,
   resolveInside,
   SKIPPED_DIRS,
@@ -29,7 +32,8 @@ export function createFolderSource(
 
   const readOnlyListed = options.readOnlyListed ?? true
 
-  function assertListed(relPath: string): void {
+  async function assertListed(relPath: string): Promise<void> {
+    if (await isInDataDir(resolvedRoot, relPath)) throw notListedError(relPath)
     if (!readOnlyListed) return
     if (hasSkippedSegment(relPath) || !isIncluded(config, relPath)) {
       throw notListedError(relPath)
@@ -39,18 +43,22 @@ export function createFolderSource(
   const edits: Pick<Source, 'writeFile' | 'deleteFile'> = options.writable
     ? {
         async writeFile(relPath: string, text: string): Promise<void> {
-          assertWritable(relPath)
+          await assertWritable(relPath)
           await writeInside(resolvedRoot, relPath, text, maxFileBytes)
         },
         async deleteFile(relPath: string): Promise<void> {
-          assertWritable(relPath)
+          await assertWritable(relPath)
           await removeInside(resolvedRoot, relPath)
         },
       }
     : {}
 
-  function assertWritable(relPath: string): void {
-    if (hasSkippedSegment(relPath) || !isIncluded(config, relPath)) {
+  async function assertWritable(relPath: string): Promise<void> {
+    if (
+      hasSkippedSegment(relPath) ||
+      !isIncluded(config, relPath) ||
+      (await isInDataDir(resolvedRoot, relPath))
+    ) {
       throw new Error(`Not part of this source, so not editable: ${relPath}`)
     }
   }
@@ -68,6 +76,7 @@ export function createFolderSource(
 
       async function walk(dirPath: string, relPrefix: string): Promise<void> {
         const dirents = await readdir(dirPath, { withFileTypes: true })
+        if (dirents.some((d) => d.name === DATA_DIR_MARKER)) return
         for (const dirent of dirents) {
           if (dirent.isSymbolicLink()) {
             continue
@@ -83,7 +92,7 @@ export function createFolderSource(
             continue
           }
 
-          if (!dirent.isFile()) {
+          if (!dirent.isFile() || isDatabaseFileName(dirent.name)) {
             continue
           }
           if (!isIncluded(config, relPath)) {
@@ -124,12 +133,12 @@ export function createFolderSource(
     },
 
     async read(relPath: string, range?: LineRange): Promise<string> {
-      assertListed(relPath)
+      await assertListed(relPath)
       return readSourceFile(resolvedRoot, relPath, maxFileBytes, range)
     },
 
     async version(relPath: string): Promise<string> {
-      assertListed(relPath)
+      await assertListed(relPath)
       const fullPath = await resolveInside(resolvedRoot, relPath)
       const bytes = await readFile(fullPath)
       const hex = createHash('sha256').update(bytes).digest('hex')

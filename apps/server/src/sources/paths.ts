@@ -1,5 +1,6 @@
-import { realpath } from 'node:fs/promises'
-import { isAbsolute, matchesGlob, resolve, sep } from 'node:path'
+import { existsSync } from 'node:fs'
+import { lstat, realpath } from 'node:fs/promises'
+import { dirname, isAbsolute, join, matchesGlob, resolve, sep } from 'node:path'
 import type { Role, SourceConfig } from './types.ts'
 
 const BINARY_SAMPLE_BYTES = 8000
@@ -8,6 +9,59 @@ export const SKIPPED_DIRS: ReadonlySet<string> = new Set(['.git', 'node_modules'
 
 export function hasSkippedSegment(relPath: string): boolean {
   return relPath.split('/').some((seg) => SKIPPED_DIRS.has(seg))
+}
+
+// Opening and closing any of these drops this process's SQLite (fcntl) locks on the
+// database, so sources must never open them, nor anything in a directory holding one.
+const DATABASE_FILE = /^corvus\.db(?:-wal|-shm|-journal)?$/
+export const DATA_DIR_MARKER = 'corvus.db'
+
+export function isDatabaseFileName(name: string): boolean {
+  return DATABASE_FILE.test(name)
+}
+
+export function isDataDirSync(dirPath: string): boolean {
+  return existsSync(join(dirPath, DATA_DIR_MARKER))
+}
+
+async function isDataDir(dirPath: string): Promise<boolean> {
+  try {
+    await lstat(join(dirPath, DATA_DIR_MARKER))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Whether `relPath` is a database file or sits in a Corvus data dir at or below `root`. */
+export async function isInDataDir(
+  root: string,
+  relPath: string,
+  dirCache: Map<string, boolean> = new Map(),
+): Promise<boolean> {
+  const segments = relPath.split('/')
+  if (isDatabaseFileName(segments.at(-1) ?? '')) return true
+  for (let depth = 0; depth < segments.length; depth++) {
+    const dir = segments.slice(0, depth).join('/')
+    let found = dirCache.get(dir)
+    if (found === undefined) {
+      found = await isDataDir(join(root, dir))
+      dirCache.set(dir, found)
+    }
+    if (found) return true
+  }
+  return false
+}
+
+/** The data dir that `path` is or sits inside, if any. Checks every ancestor up to `/`. */
+export function enclosingDataDir(path: string): string | null {
+  let dir = resolve(path)
+  for (;;) {
+    if (isDataDirSync(dir)) return dir
+    const parent = dirname(dir)
+    if (parent === dir) return null
+    dir = parent
+  }
 }
 
 // Uses ENOENT so callers treat excluded/ignored paths as missing without revealing existence.

@@ -208,6 +208,12 @@ commands.
   source root, `..` is rejected, and symlinks leaving the root are ignored.
 - Files are filtered by `.gitignore`, per-source include/ignore globs, and a
   max file size limit (default 512 KB).
+- Git and folder sources never list, read, hash or edit anything inside a
+  Corvus data directory (any folder holding `corvus.db`, wherever it sits in
+  the tree), or any `corvus.db`, `-wal`, `-shm` or `-journal` file. Opening
+  and closing one of those drops the server's SQLite locks, which lets another
+  process delete the live WAL and lose writes. Adding a git or folder source
+  at or inside a data directory is refused, and the watcher ignores it.
 - Role globs map files to `reference`, `work`, or `progress` (first match wins,
   default `work`; books are always `reference`) so search and the agent can
   distinguish study material from user code.
