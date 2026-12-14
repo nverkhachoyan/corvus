@@ -53,6 +53,16 @@ rates each revealed card **Again** / **Hard** / **Good** / **Easy** (`1`–`4`),
 each showing its next interval. After a rating, **Undo** (`Z`) above the next
 card, or on the done screen, restores the card's previous schedule and brings it
 back with its answer showing; repeated undos walk back through the session.
+A card forgotten three or more times (its FSRS lapses) carries a red
+**Forgotten N×** mark beside its state badge.
+
+The spaced-review done screen lists **Slipped this session**: every card rated
+**Again** at least once, in the order it was first missed, expandable to its
+answer and citations (plus its deck in daily review, and how often it has been
+forgotten). **Quiz me on these** beside the list asks the companion chat for a
+quiz on those cards' ideas, naming each card's deck (when several decks are in
+the list) and lapse count so the agent can spend more on the chronic ones.
+Undoing an Again takes the card off the list again if that was its only miss.
 
 ## Companion
 

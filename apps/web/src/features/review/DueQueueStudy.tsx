@@ -166,6 +166,7 @@ export function DueQueueStudy() {
       return (
         <FsrsCompleteScreen
           session={session}
+          showDeckTitle
           nextDueAt={dueQueue.nextDueAt}
           bodyRef={bodyRef}
           setFocusTarget={setFocusTarget}
@@ -173,6 +174,9 @@ export function DueQueueStudy() {
           undoError={rateError}
           onUndo={() => void undo()}
           onDone={leave}
+          sourceIds={sourceIds}
+          activeRef={activeRef}
+          onSelectRef={onSelectRef}
         />
       )
     }

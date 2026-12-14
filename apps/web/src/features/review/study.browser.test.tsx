@@ -318,6 +318,71 @@ describe('Study flows', () => {
     await screen.getByRole('button', { name: 'Done' }).click()
     await expect.element(screen.getByRole('heading', { name: 'All caught up' })).toBeVisible()
   })
+  it('lists cards that slipped in daily review and turns them into a quiz', async () => {
+    await page.viewport(1440, 900)
+    const deck = makeFlashcardsArtifact({ id: 'd1', title: 'Syscalls deck' })
+    const turns: string[] = []
+    const api = createFakeApi({
+      artifacts: [deck],
+      flashcardSchedules: [
+        {
+          artifactId: 'd1',
+          cardIndex: 0,
+          state: 'review',
+          dueAt: '2026-01-01T00:00:00.000Z',
+          stability: 2,
+          difficulty: 7,
+          scheduledDays: 2,
+          learningSteps: 0,
+          reps: 9,
+          lapses: 3,
+          lastReviewAt: '2025-12-30T00:00:00.000Z',
+          isDue: true,
+        },
+      ],
+      onPostTurn: (_threadId, body) => {
+        turns.push(body.text)
+        const sse = createSseStream()
+        sse.send({ type: 'event', event: { type: 'done', status: 'completed' } })
+        sse.close()
+        return sseResponse(sse.stream)
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/n/default/review/due'
+
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'Start daily review' }).click()
+
+    await expect.element(screen.getByText(/What does/)).toBeVisible()
+    await expect.element(screen.getByText('Forgotten 3×')).toBeVisible()
+    await userEvent.keyboard(' ')
+    await userEvent.keyboard('1')
+
+    await expect.element(screen.getByText(/O_CLOEXEC/)).toBeVisible()
+    await expect.element(screen.getByText(/Forgotten \d/)).not.toBeInTheDocument()
+    await userEvent.keyboard(' ')
+    await userEvent.keyboard('3')
+
+    await expect.element(screen.getByText('Forgotten 4×')).toBeVisible()
+    await userEvent.keyboard(' ')
+    await userEvent.keyboard('3')
+
+    await expect
+      .element(screen.getByRole('heading', { name: 'Slipped this session' }))
+      .toBeVisible()
+    const slipped = screen.getByRole('region', { name: 'Slipped this session' })
+    expect(slipped.getByRole('listitem').elements()).toHaveLength(1)
+    await slipped.getByRole('button', { name: /What does/ }).click()
+    await expect.element(slipped.getByText('Syscalls deck · Forgotten 4 times')).toBeVisible()
+
+    await screen.getByRole('button', { name: 'Quiz me on these' }).click()
+    await expect.poll(() => turns.length).toBe(1)
+    expect(turns[0]).toContain('Quiz me on the flashcards I just missed in "Syscalls deck"')
+    expect(turns[0]).toContain('[forgotten 4 times before]')
+    expect(turns[0]).not.toContain('O_CLOEXEC')
+  })
+
   it('undoes a mis-tapped rating with Z and from the done screen', async () => {
     await page.viewport(1440, 900)
     const deck = makeFlashcardsArtifact({ id: 'd1', title: 'Syscalls deck' })

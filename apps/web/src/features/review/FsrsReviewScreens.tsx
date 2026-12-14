@@ -1,14 +1,34 @@
-import type { FsrsRating } from '@corvus/shared/artifacts'
+import type { DueFlashcardDto, FsrsRating } from '@corvus/shared/artifacts'
 import { Undo2 } from 'lucide-react'
 import type { RefObject } from 'react'
+import { splitLead } from '../../lib/study.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
+import { dueDrillPrompt } from './drill.logic.ts'
 import {
   type DueSession,
   formatFsrsInterval,
   formatNextDue,
+  isChronicLapse,
   STATE_LABELS,
 } from './dueQueue.logic.ts'
-import { Citations, type RefProps, StudyProgress, StudyScreen } from './StudyChrome.tsx'
+import {
+  Citations,
+  type RefProps,
+  ReviewRow,
+  StudyProgress,
+  StudyScreen,
+  StudySectionHead,
+} from './StudyChrome.tsx'
+
+const NO_SOURCES: readonly string[] = []
+
+function forgottenLabel(lapses: number): string {
+  return lapses === 1 ? 'Forgotten once' : `Forgotten ${lapses}×`
+}
+
+function forgottenSpoken(lapses: number): string {
+  return lapses === 1 ? 'Forgotten once' : `Forgotten ${lapses} times`
+}
 
 const RATING_LABELS: Record<FsrsRating, string> = {
   again: 'Again',
@@ -156,6 +176,15 @@ export function FsrsCardScreen({
           <span className={`study-card-badge study-card-badge--${item.schedule.state}`}>
             {STATE_LABELS[item.schedule.state]}
           </span>
+          {isChronicLapse(item.schedule.lapses) && (
+            <span
+              className="study-card-lapses"
+              title="This card keeps slipping. Try asking about the idea behind it in chat."
+            >
+              <span aria-hidden="true">{forgottenLabel(item.schedule.lapses)}</span>
+              <span className="sr-only">{forgottenSpoken(item.schedule.lapses)}</span>
+            </span>
+          )}
           {showDeckTitle && <span className="study-card-deck">{item.deckTitle}</span>}
         </div>
         <div
@@ -191,8 +220,48 @@ export function FsrsCardScreen({
   )
 }
 
+function SlippedRow({
+  item,
+  showDeckTitle,
+  sourceIds,
+  activeRef,
+  onSelectRef,
+}: RefProps & { item: DueFlashcardDto; showDeckTitle: boolean }) {
+  const { lead, rest } = splitLead(item.card.front)
+  const meta = [
+    showDeckTitle ? item.deckTitle : null,
+    item.schedule.lapses > 0 ? forgottenSpoken(item.schedule.lapses) : null,
+  ].filter((m): m is string => m !== null)
+  return (
+    <ReviewRow summary={lead}>
+      {meta.length > 0 && <p className="study-slip-meta">{meta.join(' · ')}</p>}
+      {rest && (
+        <Markdown
+          content={rest}
+          sourceIds={NO_SOURCES}
+          activeRef={null}
+          onSelectRef={onSelectRef}
+        />
+      )}
+      <Markdown
+        content={item.card.back}
+        sourceIds={sourceIds}
+        activeRef={activeRef}
+        onSelectRef={onSelectRef}
+      />
+      <Citations
+        refs={item.card.citations}
+        shownIn={item.card.back}
+        activeRef={activeRef}
+        onSelectRef={onSelectRef}
+      />
+    </ReviewRow>
+  )
+}
+
 export function FsrsCompleteScreen({
   session,
+  showDeckTitle = false,
   nextDueAt,
   bodyRef,
   setFocusTarget,
@@ -200,8 +269,12 @@ export function FsrsCompleteScreen({
   undoError,
   onUndo,
   onDone,
-}: {
+  sourceIds,
+  activeRef,
+  onSelectRef,
+}: RefProps & {
   session: DueSession
+  showDeckTitle?: boolean
   nextDueAt: string | null
   bodyRef: RefObject<HTMLDivElement | null>
   setFocusTarget: (el: HTMLElement | null) => void
@@ -251,6 +324,27 @@ export function FsrsCompleteScreen({
           </div>
         ))}
       </dl>
+      {session.missed.length > 0 && (
+        <section className="study-review" aria-labelledby="study-slipped-title">
+          <StudySectionHead
+            id="study-slipped-title"
+            title="Slipped this session"
+            drillPrompt={dueDrillPrompt(session.missed)}
+          />
+          <ol className="study-review-list">
+            {session.missed.map((item) => (
+              <SlippedRow
+                key={`${item.artifactId}:${item.cardIndex}`}
+                item={item}
+                showDeckTitle={showDeckTitle}
+                sourceIds={sourceIds}
+                activeRef={activeRef}
+                onSelectRef={onSelectRef}
+              />
+            ))}
+          </ol>
+        </section>
+      )}
     </StudyScreen>
   )
 }

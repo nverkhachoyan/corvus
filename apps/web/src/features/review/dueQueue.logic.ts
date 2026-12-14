@@ -19,7 +19,25 @@ export type DueSession = {
   completedCount: number
   totalInitial: number
   counts: Record<FsrsRating, number>
+  // Cards rated Again this session, in first-miss order, each with its latest schedule.
+  missed: DueFlashcardDto[]
   lastRating: DueRatingStep | null
+}
+
+const CHRONIC_LAPSES = 3
+
+export function isChronicLapse(lapses: number): boolean {
+  return lapses >= CHRONIC_LAPSES
+}
+
+function sameCard(a: DueFlashcardDto, b: DueFlashcardDto): boolean {
+  return a.artifactId === b.artifactId && a.cardIndex === b.cardIndex
+}
+
+function recordMiss(missed: readonly DueFlashcardDto[], item: DueFlashcardDto): DueFlashcardDto[] {
+  const at = missed.findIndex((m) => sameCard(m, item))
+  if (at === -1) return [...missed, item]
+  return missed.map((m, i) => (i === at ? item : m))
 }
 
 export function startDueSession(items: readonly DueFlashcardDto[]): DueSession {
@@ -29,6 +47,7 @@ export function startDueSession(items: readonly DueFlashcardDto[]): DueSession {
     completedCount: 0,
     totalInitial: items.length,
     counts: { again: 0, hard: 0, good: 0, easy: 0 },
+    missed: [],
     lastRating: null,
   }
 }
@@ -56,17 +75,21 @@ export function applyDueRating(
     rating,
     before: { ...session, revealed: true },
   }
+  const rated: DueFlashcardDto = {
+    ...current,
+    schedule: updated.schedule,
+    previews: updated.previews,
+  }
+  const wasMissed = session.missed.some((m) => sameCard(m, current))
+  const missed =
+    rating === 'again' || wasMissed ? recordMiss(session.missed, rated) : session.missed
   if (rating === 'again') {
-    const requeued: DueFlashcardDto = {
-      ...current,
-      schedule: updated.schedule,
-      previews: updated.previews,
-    }
     return {
       ...session,
-      queue: [...rest, requeued],
+      queue: [...rest, rated],
       revealed: false,
       counts,
+      missed,
       lastRating,
     }
   }
@@ -76,6 +99,7 @@ export function applyDueRating(
     revealed: false,
     completedCount: session.completedCount + 1,
     counts,
+    missed,
     lastRating,
   }
 }
