@@ -5,7 +5,12 @@ import type { DatabaseSync } from 'node:sqlite'
 import { watch } from 'chokidar'
 import type { IndexStats } from '../index/indexer.ts'
 import { indexPath, indexSource } from '../index/indexer.ts'
-import { isDatabaseFileName, isDataDirSync, isIncluded } from '../sources/paths.ts'
+import {
+  hasSkippedSegment,
+  isDatabaseFileName,
+  isDataDirSync,
+  isIncluded,
+} from '../sources/paths.ts'
 import type { Source, SourceConfig } from '../sources/types.ts'
 
 export type WatchEvent =
@@ -24,7 +29,6 @@ export type WatchOptions = {
 }
 
 const DEFAULT_DEBOUNCE_MS = 250
-const SKIPPED_DIRS = new Set(['.git', 'node_modules'])
 
 function toError(err: unknown): Error {
   return err instanceof Error ? err : new Error(String(err))
@@ -39,10 +43,6 @@ function toRelPath(realRoot: string, absPath: string): string | null {
     return null
   }
   return sep === '/' ? rel : rel.split(sep).join('/')
-}
-
-function hasSkippedSegment(relPath: string): boolean {
-  return relPath.split('/').some((seg) => SKIPPED_DIRS.has(seg))
 }
 
 function escapeLike(value: string): string {

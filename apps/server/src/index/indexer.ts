@@ -1,5 +1,5 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
-import { isIncluded, roleFor } from '../sources/paths.ts'
+import { isIncluded, isSkippedDirName, roleFor } from '../sources/paths.ts'
 import { isRefablePath } from '../sources/refs.ts'
 import type { Source } from '../sources/types.ts'
 import { CHUNKER_VERSION, chunkFile } from './chunk.ts'
@@ -11,8 +11,6 @@ export type IndexStats = {
   unchanged: number
   chunks: number
 }
-
-const FOLDER_SKIPPED_DIRS = new Set(['.git', 'node_modules'])
 
 function indexVersion(fileVersion: string): string {
   return `c${CHUNKER_VERSION}/${fileVersion}`
@@ -120,8 +118,7 @@ export async function isIndexable(source: Source, path: string): Promise<boolean
     return false
   }
   if (source.kind === 'folder') {
-    const segments = path.split('/')
-    if (segments.slice(0, -1).some((seg) => FOLDER_SKIPPED_DIRS.has(seg))) {
+    if (path.split('/').slice(0, -1).some(isSkippedDirName)) {
       return false
     }
   }

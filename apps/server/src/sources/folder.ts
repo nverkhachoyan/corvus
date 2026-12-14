@@ -9,9 +9,9 @@ import {
   isDatabaseFileName,
   isIncluded,
   isInDataDir,
+  isSkippedDirName,
   notListedError,
   resolveInside,
-  SKIPPED_DIRS,
 } from './paths.ts'
 import type { Entry, LineRange, Source, SourceConfig } from './types.ts'
 
@@ -90,7 +90,7 @@ export function createFolderSource(
           const fullPath = join(dirPath, dirent.name)
 
           if (dirent.isDirectory()) {
-            if (SKIPPED_DIRS.has(dirent.name)) {
+            if (isSkippedDirName(dirent.name)) {
               continue
             }
             await walk(fullPath, relPath)

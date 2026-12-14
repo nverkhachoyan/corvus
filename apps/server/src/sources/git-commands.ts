@@ -43,9 +43,10 @@ export type ValidatedGitCommand = {
 const READ_SET: ReadonlySet<string> = new Set(GIT_READ_COMMANDS)
 const WRITE_SET: ReadonlySet<string> = new Set(GIT_WRITE_COMMANDS)
 
-/** Long flags blocked on every git command (arbitrary writes, repo escape, exec, interactive). */
+/** Long flags blocked on every git command (arbitrary reads or writes, repo escape, exec, interactive). */
 const GLOBAL_FORBIDDEN_LONG_FLAGS: ReadonlySet<string> = new Set([
   '--output',
+  '--pathspec-from-file',
   '--no-index',
   '--ext-diff',
   '--exec',
@@ -95,7 +96,8 @@ const COMMAND_FORBIDDEN_FLAGS: Partial<Record<GitCommand, FlagRule>> = {
   },
   'cherry-pick': { long: ['--edit'], short: ['e'] },
   revert: { long: ['--edit'], short: ['e'] },
-  merge: { long: ['--edit'], short: ['e'] },
+  merge: { long: ['--edit', '--file'], short: ['e', 'F'] },
+  blame: { long: ['--contents', '--ignore-revs-file'], short: ['S'] },
 }
 
 // Short options whose trailing characters in the same token are a value, not bundled flags.
@@ -166,6 +168,18 @@ function flagName(arg: string): string {
   return eq === -1 ? arg : arg.slice(0, eq)
 }
 
+// Real flags that are also prefixes of a listed one; git takes an exact name as itself.
+const FULL_FLAG_NAMES: ReadonlySet<string> = new Set(['--ignore-rev'])
+
+// git accepts any unambiguous prefix of a long flag (`--fil` is `--file`), so a prefix counts as the flag.
+function isFlag(name: string, flags: Iterable<string>): boolean {
+  const abbreviation = name.length > 2 && !FULL_FLAG_NAMES.has(name)
+  for (const flag of flags) {
+    if (flag === name || (abbreviation && flag.startsWith(name))) return true
+  }
+  return false
+}
+
 function shortFlagLetters(arg: string): string[] {
   const letters: string[] = []
   for (let i = 1; i < arg.length; i++) {
@@ -179,14 +193,14 @@ function shortFlagLetters(arg: string): string[] {
 
 function checkForbiddenFlags(command: GitCommand, args: readonly string[]): void {
   const rule = COMMAND_FORBIDDEN_FLAGS[command]
-  const cmdLong = rule?.long ? new Set(rule.long) : null
+  const forbiddenLong = [...GLOBAL_FORBIDDEN_LONG_FLAGS, ...(rule?.long ?? [])]
   const cmdShort = rule?.short ? new Set(rule.short) : null
 
   for (const arg of args) {
     if (arg === '--') break
     if (arg.startsWith('--')) {
       const name = flagName(arg)
-      if (GLOBAL_FORBIDDEN_LONG_FLAGS.has(name) || cmdLong?.has(name)) {
+      if (isFlag(name, forbiddenLong)) {
         throw new Error(`Flag "${name}" is not allowed with "git ${command}".`)
       }
       continue
@@ -214,9 +228,9 @@ function isBranchReadOnly(args: readonly string[]): boolean {
     }
     if (arg.startsWith('--')) {
       const name = flagName(arg)
-      if (BRANCH_WRITE_LONG_FLAGS.has(name)) return false
-      if (name === '--list') listMode = true
-      if (BRANCH_VALUE_FLAGS.has(name) && !arg.includes('=')) {
+      if (isFlag(name, BRANCH_WRITE_LONG_FLAGS)) return false
+      if (isFlag(name, ['--list'])) listMode = true
+      if (isFlag(name, BRANCH_VALUE_FLAGS) && !arg.includes('=')) {
         expectValue = true
       }
       continue
@@ -247,9 +261,9 @@ function isTagReadOnly(args: readonly string[]): boolean {
     }
     if (arg.startsWith('--')) {
       const name = flagName(arg)
-      if (TAG_WRITE_LONG_FLAGS.has(name)) return false
-      if (name === '--list' || name === '--verify') listOrVerify = true
-      if (TAG_VALUE_FLAGS.has(name) && !arg.includes('=')) {
+      if (isFlag(name, TAG_WRITE_LONG_FLAGS)) return false
+      if (isFlag(name, ['--list', '--verify'])) listOrVerify = true
+      if (isFlag(name, TAG_VALUE_FLAGS) && !arg.includes('=')) {
         expectValue = true
       }
       continue
@@ -277,7 +291,7 @@ function rejectStashAll(pushArgs: readonly string[]): void {
   for (const arg of pushArgs) {
     if (arg === '--') return
     if (arg.startsWith('--')) {
-      if (flagName(arg) === '--all') {
+      if (isFlag(flagName(arg), ['--all'])) {
         throw new Error('Flag "--all" is not allowed with "git stash".')
       }
     } else if (arg.startsWith('-') && (arg.slice(1).split('m')[0] ?? '').includes('a')) {
