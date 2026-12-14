@@ -10,6 +10,35 @@ function formatTomlInlineTable(env: Record<string, string>): string {
   return `{ ${entries.join(', ')} }`
 }
 
+const CODEX_BUILTIN_TOOLS_OFF: readonly string[] = [
+  'features.shell_tool=false',
+  'features.unified_exec=false',
+  'features.view_image=false',
+  'features.web_search_request=false',
+  'web_search="disabled"',
+]
+
+const CODEX_BUILTIN_TOOL_ITEMS: ReadonlyMap<string, string> = new Map([
+  ['commandExecution', 'shell'],
+  ['fileChange', 'file edit'],
+  ['webSearch', 'web search'],
+  ['imageView', 'image viewer'],
+])
+
+// Names Codex's own tool when an item is one, so a turn that slips past the config overrides
+// (an older Codex, a user setting) is stopped instead of reading files Corvus never sees.
+export function codexBuiltinTool(item: Record<string, unknown>): string | null {
+  return typeof item.type === 'string' ? (CODEX_BUILTIN_TOOL_ITEMS.get(item.type) ?? null) : null
+}
+
+export function codexBuiltinToolError(tool: string): string {
+  return (
+    `Codex started its own ${tool} tool, which Corvus keeps turned off because it can read files ` +
+    'outside your sources, so Corvus stopped this answer. Updating Codex usually fixes this; ' +
+    'until then, pick another model for this chat.'
+  )
+}
+
 export function buildCodexSpawnArgs(mcp?: McpLaunch, mcpEnv?: Record<string, string>): string[] {
   const args: string[] = [
     'app-server',
@@ -23,6 +52,9 @@ export function buildCodexSpawnArgs(mcp?: McpLaunch, mcpEnv?: Record<string, str
     'approval_policy="on-request"',
     '-c',
     'sandbox_mode="read-only"',
+    // The read-only sandbox still runs read-only commands with no approval and can read the whole
+    // disk, so Codex's own tools stay off: Corvus's MCP tools are the agent's only way to sources.
+    ...CODEX_BUILTIN_TOOLS_OFF.flatMap((setting) => ['-c', setting]),
   ]
   if (mcp) {
     const mergedEnv = { ...mcp.env, ...mcpEnv }
