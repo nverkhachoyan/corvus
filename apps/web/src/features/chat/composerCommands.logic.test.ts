@@ -218,6 +218,12 @@ describe('parseLeadingSlashCommand and formatCommandPrompt', () => {
       'Run `git diff --stat` on my repository and explain the output.',
     )
     expect(formatCommandPrompt(byName('progress'), '', false)).toContain('Where am I?')
+    expect(formatCommandPrompt(byName('weak'), '', false)).toContain(
+      'What do I keep getting wrong in Review?',
+    )
+    expect(formatCommandPrompt(byName('weak'), 'chapter 6.', false)).toContain(
+      'What do I keep getting wrong in Review on chapter 6?',
+    )
   })
 })
 

@@ -425,6 +425,7 @@ read-only. The harnesses' own edit and shell tools stay disabled.
 | `list_annotations(source?, tag?, chapter?, limit?)` | User tags and notes with block refs                              |
 | `list_study_log(filters?)`                          | Study log entries filtered by place, kind, status or re-check    |
 | `log_study(entries)`                                | Create or update 1–10 study log entries in one transaction       |
+| `list_review_history(artifact?, limit?)`            | Quiz questions and cards the learner missed, latest misses first |
 | `edit_file(ref, old, new, replace_all?)`            | Replace exact text in a file of an editable source               |
 | `write_file(ref, content, overwrite?)`              | Create a file (or replace one with `overwrite`)                  |
 
@@ -439,7 +440,9 @@ sessions see live workspace state.
   counts, last-read position, tag counts), and a `## Study log` section
   (`agent/study-log.ts`: counts by kind and status, then up to 8 open
   misconceptions and unfinished exercises with their ids, those in each book's
-  last-read chapter first).
+  last-read chapter first), and a `## Review` section
+  (`agent/review-history.ts`: quiz and deck counts, cards in the due queue, and
+  how many items were missed on the latest try).
 - **Reading context:** turns from the Reader companion include
   `{bookId, chapter, section?, block?}`, prepended as a
   `[Currently reading in the Reader…]` header for that turn only (not stored in
@@ -521,6 +524,13 @@ scope ─▶ gather context ─▶ structured output (zod) ─▶ validate ─�
   days ago). A re-check is done once an item tagged with the entry is answered
   right (a quiz answer matching `answer`, a card rated 1) in an attempt made
   after `resolved_at`.
+- **Review history:** `list_review_history` (`agent/review-history.ts`) scores
+  each quiz question from recorded attempts on the current revision, and each
+  card from practice-pass ratings plus FSRS `lapses`. FSRS keeps no rating
+  history, so a card's latest result counts from spaced review only when its
+  state is `review` (recalled) or `relearning` (forgotten). Items missed on their
+  latest try come first, then by miss count and rate. The prompt has the agent
+  use it for "what am I weak at" requests and to aim new quizzes at missed ideas.
 
 ## Study log
 

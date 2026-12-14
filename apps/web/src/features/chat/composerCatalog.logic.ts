@@ -191,6 +191,18 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     aliases: ['study-log', 'misconception', 'log_study'],
   },
   {
+    id: 'cmd:weak',
+    name: 'weak',
+    label: 'Weak spots',
+    description: 'Go over the quiz questions and cards you keep missing',
+    group: 'Study',
+    icon: 'review',
+    kind: 'prompt',
+    canSendEmpty: true,
+    placeholder: 'Optional topic or deck (Enter for everything)…',
+    aliases: ['missed', 'struggling', 'mistakes', 'list_review_history'],
+  },
+  {
     id: 'cmd:pin',
     name: 'pin',
     label: 'Pin aside',
@@ -423,6 +435,13 @@ export const TOOL_MENTIONS: readonly ToolMention[] = [
     description: 'Inspect open misconceptions and exercises',
     icon: 'study-log',
     aliases: ['misconceptions', 'progress'],
+  },
+  {
+    name: 'list_review_history',
+    label: 'Review history',
+    description: 'Quiz questions and cards you keep missing',
+    icon: 'review',
+    aliases: ['weak', 'missed', 'mistakes'],
   },
   {
     name: 'log_study',
