@@ -93,9 +93,10 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm --filter @corvus/web exec playwright install-deps chromium firefox
 
-      - run: xvfb-run --auto-servernum pnpm check
-
+      # Before the tests, as in CI, so the server's test of the built app runs against it.
       - run: pnpm build
+
+      - run: xvfb-run --auto-servernum pnpm check
 
   pdf-extract:
     needs: verify

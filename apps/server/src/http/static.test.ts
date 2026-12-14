@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { mkdir, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -139,7 +139,9 @@ describe.runIf(existsSync(builtIndex))('the built web app (apps/web/dist)', () =
       expect(res.headers.get('Cache-Control'), ref).toBe('public, max-age=31536000, immutable')
       const type = res.headers.get('Content-Type') ?? ''
       expect(type, ref).toMatch(ref.endsWith('.css') ? /text\/css/ : /javascript/)
-      expect(res.headers.get('Content-Encoding'), ref).toBe('br')
+      // The build leaves files under 1 KB (such as the bundler's runtime chunk) uncompressed.
+      const compressed = statSync(join(builtDist, ref)).size >= 1024
+      expect(res.headers.get('Content-Encoding'), ref).toBe(compressed ? 'br' : null)
     }
 
     db.close()
