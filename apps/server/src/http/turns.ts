@@ -24,6 +24,8 @@ export type TurnRegistry = {
   ): boolean
   subscribe(threadId: string, listener: Listener): TurnSubscription | null
   cancel(threadId: string): boolean
+  // Aborts the turn and waits for it to end, at most `timeoutMs`; resolves false when it didn't end in time.
+  stop(threadId: string, timeoutMs?: number): Promise<boolean>
   cancelAll(): Promise<void>
 }
 
@@ -53,6 +55,8 @@ export function bufferEvent(backlog: TurnStreamEvent[], event: TurnStreamEvent):
   }
   backlog.push(event)
 }
+
+const STOP_TIMEOUT_MS = 10_000
 
 export function createTurnRegistry(): TurnRegistry {
   const turns = new Map<string, ActiveTurn>()
@@ -102,6 +106,21 @@ export function createTurnRegistry(): TurnRegistry {
       if (!turn) return false
       turn.controller.abort()
       return true
+    },
+
+    async stop(threadId, timeoutMs = STOP_TIMEOUT_MS) {
+      const turn = turns.get(threadId)
+      if (!turn) return true
+      turn.controller.abort()
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const timedOut = new Promise<false>((resolve) => {
+        timer = setTimeout(() => resolve(false), timeoutMs)
+      })
+      try {
+        return await Promise.race([turn.finished.then(() => true), timedOut])
+      } finally {
+        clearTimeout(timer)
+      }
     },
 
     async cancelAll() {

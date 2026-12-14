@@ -9,7 +9,14 @@ import { saveGenerated } from '../artifacts/save.ts'
 import { getArtifact } from '../artifacts/store.ts'
 import { addSource, loadSource } from '../registry.ts'
 import { openMemoryDb } from '../store/db.ts'
-import { addMessage, createThread, getMessages, getThread, updateThread } from './threads.ts'
+import {
+  addMessage,
+  createThread,
+  deleteThread,
+  getMessages,
+  getThread,
+  updateThread,
+} from './threads.ts'
 import { titleFromText } from './title.ts'
 import { runChatTurn, savedArtifactTitle } from './turn.ts'
 
@@ -26,6 +33,22 @@ function fakeChatProvider() {
 }
 
 describe('chat/turn', () => {
+  it('saves nothing when its chat is deleted while the turn runs', async () => {
+    const db = openMemoryDb()
+    const provider = fakeChatProvider()
+    const thread = createThread(db, { notebookId: 'default' })
+    provider.scriptedTurns.push(async function* () {
+      yield { type: 'text', text: 'partial' }
+      deleteThread(db, thread.id)
+      yield { type: 'done', status: 'interrupted' }
+    })
+    const result = await runChatTurn(db, provider, thread.id, 'hello')
+    expect(result.status).toBe('interrupted')
+    expect(result.text).toBe('partial')
+    expect(getMessages(db, thread.id)).toEqual([])
+    db.close()
+  })
+
   it('tells the MCP server the thread and model, and records the reported model on artifacts', async () => {
     const db = openMemoryDb()
     const tempDir = mkdtempSync(join(tmpdir(), 'corvus-turn-artifact-'))

@@ -6,10 +6,14 @@ import type { ProviderDto } from '@corvus/shared/providers'
 import type { SearchHitDto } from '@corvus/shared/sources'
 import { commitAll, git, tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
+import { createThread } from '../chat/threads.ts'
 import { indexSource } from '../index/indexer.ts'
+import { createPodcastRunner } from '../podcasts/runner.ts'
+import { createPodcast, DEFAULT_SPEAKERS, updatePodcast } from '../podcasts/store.ts'
 import { addSource } from '../registry.ts'
+import { openMemoryDb } from '../store/db.ts'
 import type { Watcher } from '../watch/watcher.ts'
-import { createTestApp, fakeChatProvider } from './app.fixtures.ts'
+import { createTestApp, fakeChatProvider, parseSSEEvents } from './app.fixtures.ts'
 
 describe('HTTP notebooks, status, and providers routes', () => {
   it('returns status shape with files/chunks counts, git branch/head, watching flag', async () => {
@@ -197,6 +201,95 @@ describe('HTTP notebooks, status, and providers routes', () => {
     expect(after.map((n) => n.id)).toEqual(['default'])
     expect(existsSync(join(folderDir, 'a.md'))).toBe(true)
 
+    db.close()
+  })
+
+  it('stops the notebook’s podcast and chat turn before deleting it', async () => {
+    const notebooksDir = await tempDir('corvus-test-nb-delete-')
+    let synthSignal: AbortSignal | undefined
+    let synthStarted = () => {}
+    const synthesizing = new Promise<void>((resolve) => {
+      synthStarted = resolve
+    })
+    const stitched: string[] = []
+    const db = openMemoryDb()
+    const runner = createPodcastRunner({
+      db,
+      notebooksDir,
+      providers: [],
+      geminiApiKey: 'test-key',
+      pollIntervalMs: 0,
+      synthesizeChunksFn: async ({ script, tmpDir: chunkDir, signal }) => {
+        synthSignal = signal
+        await writeFile(join(chunkDir, 'chunk-000.pcm'), new Uint8Array(10))
+        synthStarted()
+        await new Promise<void>((resolve) => signal?.addEventListener('abort', () => resolve()))
+        return { chunks: [], scriptWithTimestamps: script }
+      },
+      stitchAudioFn: async ({ outputPath }) => {
+        stitched.push(outputPath)
+        await writeFile(outputPath, 'mp3')
+        return { durationSec: 1, bytes: 3 }
+      },
+    })
+    const provider = fakeChatProvider()
+    provider.scriptedTurns.push(async function* (input) {
+      yield { type: 'text', text: 'partial' }
+      await new Promise<void>((resolve) => input.signal?.addEventListener('abort', () => resolve()))
+      yield { type: 'done', status: 'interrupted' }
+    })
+    const { app } = createTestApp({
+      db,
+      providers: [provider],
+      notebooksDir,
+      podcast: { runner, capability: async () => ({ available: true, reason: null }) },
+    })
+
+    const created = (await (
+      await app.request('/api/notebooks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Doomed' }),
+      })
+    ).json()) as NotebookDto
+    const podcast = createPodcast(db, {
+      notebookId: created.id,
+      title: 'Doomed episode',
+      scope: {},
+      options: { length: 'short', speakers: DEFAULT_SPEAKERS },
+    })
+    updatePodcast(db, podcast.id, {
+      script: {
+        title: 'Doomed',
+        summary: 'A test.',
+        chapters: [],
+        turns: [{ speaker: 'Host1', text: 'Hi' }],
+      },
+    })
+    runner.wake()
+    await synthesizing
+
+    const thread = createThread(db, { notebookId: created.id })
+    const turn = await app.request(`/api/threads/${thread.id}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'hello' }),
+    })
+    const stream = turn.text()
+    while (!provider.calls[0]) await new Promise((resolve) => setTimeout(resolve, 5))
+
+    const res = await app.request(`/api/notebooks/${created.id}`, { method: 'DELETE' })
+    expect(res.status).toBe(200)
+    expect(synthSignal?.aborted).toBe(true)
+    expect(provider.calls[0]?.signal?.aborted).toBe(true)
+    expect(runner.running()).toBeNull()
+
+    const events = parseSSEEvents(await stream)
+    expect(events.filter((e) => e.type === 'error')).toEqual([])
+    await runner.idle()
+    expect(stitched).toEqual([])
+    expect(existsSync(join(notebooksDir, created.id))).toBe(false)
+    await runner.close()
     db.close()
   })
 })

@@ -432,6 +432,33 @@ describe('HTTP threads and SSE turn routes', () => {
     db.close()
   })
 
+  it('stops a running turn before deleting its chat', async () => {
+    const provider = fakeChatProvider()
+    provider.scriptedTurns.push(async function* (input) {
+      yield { type: 'text', text: 'partial' }
+      await new Promise<void>((resolve) => input.signal?.addEventListener('abort', () => resolve()))
+      yield { type: 'done', status: 'interrupted' }
+    })
+    const { db, app } = createTestApp({ providers: [provider] })
+    const thread = createThread(db, { notebookId: 'default' })
+    const res = await app.request(`/api/threads/${thread.id}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'hello' }),
+    })
+    const stream = res.text()
+    while (!provider.calls[0]) await new Promise((resolve) => setTimeout(resolve, 5))
+
+    const del = await app.request(`/api/threads/${thread.id}`, { method: 'DELETE' })
+    expect(del.status).toBe(200)
+    expect(provider.calls[0]?.signal?.aborted).toBe(true)
+    const events = parseSSEEvents(await stream)
+    expect(events.filter((e) => e.type === 'error')).toEqual([])
+    expect(getThread(db, thread.id)).toBeNull()
+    expect(getMessages(db, thread.id)).toEqual([])
+    db.close()
+  })
+
   it('renames a thread via PATCH /api/threads/:id and validates title', async () => {
     const { db, app } = createTestApp({ providers: [fakeChatProvider()] })
 

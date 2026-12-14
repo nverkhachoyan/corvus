@@ -1,14 +1,17 @@
 import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { DatabaseSync } from 'node:sqlite'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
+import { createNotebook } from '../notebooks/notebooks.ts'
 import { openMemoryDb } from '../store/db.ts'
 import { createPodcastRunner } from './runner.ts'
 import {
   createPodcast,
   DEFAULT_SPEAKERS,
   getPodcast,
+  type PodcastRow,
   podcastAudioPath,
   podcastTmpDir,
   updatePodcast,
@@ -155,4 +158,118 @@ describe('podcast-runner', () => {
     expect(cancelled?.status).toBe('cancelled')
     db.close()
   })
+
+  it('cancels the running podcast without waiting for the rest of the queue', async () => {
+    const db = openMemoryDb()
+    const notebooksDir = await tempDir('corvus-runner-cancel-queue-')
+    const first = queuedWithScript(db, 'default', 'First')
+    const second = queuedWithScript(db, 'default', 'Second')
+    const started = signals()
+    let releaseSecond = () => {}
+    const secondGate = new Promise<void>((resolve) => {
+      releaseSecond = resolve
+    })
+
+    const runner = createPodcastRunner({
+      db,
+      notebooksDir,
+      providers: [],
+      geminiApiKey: 'test-key',
+      pollIntervalMs: 0,
+      synthesizeChunksFn: async ({ script, signal }) => {
+        started.push(script.title)
+        if (script.title === 'First') await untilAborted(signal)
+        await secondGate
+        throw new Error('TTS outage')
+      },
+    })
+
+    await started.reached('First')
+    expect(await runner.cancel(first.id)).toBe(true)
+    expect(getPodcast(db, first.id)?.status).toBe('cancelled')
+    await started.reached('Second')
+    expect(runner.running()).toBe(second.id)
+
+    releaseSecond()
+    await runner.idle()
+    expect(getPodcast(db, second.id)?.status).toBe('failed')
+    await runner.close()
+    db.close()
+  })
+
+  it('cancelNotebook stops that notebook’s running and queued podcasts and leaves others', async () => {
+    const db = openMemoryDb()
+    createNotebook(db, { id: 'other', name: 'Other' })
+    const notebooksDir = await tempDir('corvus-runner-cancel-notebook-')
+    const running = queuedWithScript(db, 'default', 'Running')
+    const queued = queuedWithScript(db, 'default', 'Queued')
+    const elsewhere = queuedWithScript(db, 'other', 'Elsewhere')
+    const started = signals()
+    let stitched: string[] = []
+
+    const runner = createPodcastRunner({
+      db,
+      notebooksDir,
+      providers: [],
+      geminiApiKey: 'test-key',
+      pollIntervalMs: 0,
+      synthesizeChunksFn: async ({ script, signal }) => {
+        started.push(script.title)
+        if (script.title === 'Running') await untilAborted(signal)
+        return { chunks: [], scriptWithTimestamps: script }
+      },
+      stitchAudioFn: async ({ outputPath }) => {
+        stitched = [...stitched, outputPath]
+        return { durationSec: 1, bytes: 1 }
+      },
+    })
+
+    await started.reached('Running')
+    await runner.cancelNotebook('default')
+    expect(getPodcast(db, running.id)?.status).toBe('cancelled')
+    expect(getPodcast(db, queued.id)?.status).toBe('cancelled')
+
+    await runner.idle()
+    expect(getPodcast(db, elsewhere.id)?.status).toBe('ready')
+    expect(started.seen).toEqual(['Running', 'Elsewhere'])
+    expect(stitched).toEqual([podcastAudioPath(notebooksDir, 'other', elsewhere.id)])
+    await runner.close()
+    db.close()
+  })
 })
+
+function queuedWithScript(db: DatabaseSync, notebookId: string, title: string): PodcastRow {
+  const pod = createPodcast(db, {
+    notebookId,
+    title,
+    scope: {},
+    options: { length: 'short', speakers: DEFAULT_SPEAKERS },
+  })
+  updatePodcast(db, pod.id, {
+    status: 'queued',
+    script: { title, summary: 'A test.', chapters: [], turns: [{ speaker: 'Host1', text: 'Hi' }] },
+  })
+  return pod
+}
+
+function untilAborted(signal: AbortSignal | undefined): Promise<never> {
+  return new Promise<never>((_resolve, reject) => {
+    signal?.addEventListener('abort', () => reject(new Error('Cancelled')), { once: true })
+  })
+}
+
+function signals() {
+  const seen: string[] = []
+  const waiters = new Map<string, () => void>()
+  return {
+    seen,
+    push(name: string) {
+      seen.push(name)
+      waiters.get(name)?.()
+    },
+    reached(name: string): Promise<void> {
+      if (seen.includes(name)) return Promise.resolve()
+      return new Promise<void>((resolve) => waiters.set(name, resolve))
+    },
+  }
+}

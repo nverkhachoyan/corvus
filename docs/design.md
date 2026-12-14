@@ -640,6 +640,14 @@ Notebook-scoped routes live under `/api/notebooks/:id/`; single-item routes stay
 top-level by item ID. The CLI resolves the notebook from `--notebook`,
 `CORVUS_NOTEBOOK`, or the sole existing notebook.
 
+Deleting stops the work still running for what it removes before any row or
+folder goes: deleting a chat aborts its turn and waits for it to end (the stopped
+answer is saved, then removed with the chat), and deleting a notebook does that
+for each of its chats and cancels its podcasts, waiting for the one generating so
+no audio is written into the removed folder. The wait for a turn is capped at
+10 s for a provider that ignores the abort; a turn that outlives its chat saves
+nothing. Cancelling a podcast waits only for that podcast's run, not the queue.
+
 ### Notebook home
 
 The empty chat opens on a notebook home (see [chat](ui/chat.md#notebook-home)),
