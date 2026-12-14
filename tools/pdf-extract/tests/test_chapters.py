@@ -6,6 +6,7 @@ from pdf_extract.extract import (
     display_chapter_title,
     humanize_slug,
     resolve_chapter_title,
+    slugify,
 )
 
 
@@ -33,6 +34,15 @@ def test_a_title_is_optional():
 def test_bad_lists_are_refused(items, message):
     with pytest.raises(ValueError, match=message):
         chapter_list(items, 10)
+
+
+@pytest.mark.parametrize('title, slug', [
+    ('Café', 'cafe'),
+    ('Résumé naïf', 'resume-naif'),
+    ('The `stat()` Call', 'the-stat-call'),
+])
+def test_slugs_fold_accents(title, slug):
+    assert slugify(title) == slug
 
 
 def test_slug_bookmarks_read_as_titles():

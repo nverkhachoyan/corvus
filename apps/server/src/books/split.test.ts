@@ -94,6 +94,27 @@ describe('splitChapter', () => {
     expect(slugify('The Kernel’s Filesystem Interface')).toBe('the-kernel-s-filesystem-interface')
   })
 
+  it('folds accents in slugs', () => {
+    expect(slugify('Café')).toBe('cafe')
+    expect(slugify('Résumé naïf')).toBe('resume-naif')
+    expect(slugify('Señales')).toBe('senales')
+  })
+
+  it('keeps every section slug unique, non-empty and clear of the front matter', () => {
+    const s = splitChapter(
+      'ch01',
+      '# T\n\n## Quicksort\n\nA.\n\n## Heaps\n\nB.\n\n## Quicksort\n\nC.\n\n## 日本語\n\nD.\n\n## Введение\n\nE.\n\n## Front\n\nF.\n',
+    )
+    expect(s.sections.map((p) => p.slug)).toEqual([
+      'quicksort',
+      'heaps',
+      'quicksort-2',
+      'section',
+      'section-2',
+      'front-2',
+    ])
+  })
+
   it('makes a chapter with no ## headings one section named after the chapter', () => {
     const novel = [
       '# Chapter I',
