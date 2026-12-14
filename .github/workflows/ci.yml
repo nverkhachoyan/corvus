@@ -49,6 +49,9 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm --filter @corvus/web exec playwright install-deps chromium firefox
 
+      # Before the tests, so the server's test of the built app (static.test.ts) runs against it.
+      - run: pnpm build
+
       # Biome, TypeScript, then every workspace's tests (web's builds the explorer kit first).
       # Headless Firefox finds no GL driver without a display, and the explorer suites need
       # WebGL, so the tests run under a virtual X server (Firefox then uses Mesa's software GL).
@@ -57,6 +60,8 @@ jobs:
           # The browsers' own output (launch, crashes, GL), kept out of the test log.
           DEBUG: pw:browser
           DEBUG_FILE: ${{ runner.temp }}/playwright-browsers.log
+
+      - run: pnpm knip
 
       # A flaky browser test is diagnosed from what this run saw, not from a rerun that passes.
       - name: Upload browser test evidence

@@ -85,9 +85,10 @@ pnpm dev                                # Local API (:4321) + Vite (:5173)
 cd tools/pdf-extract && uv run pytest   # PDF extractor tests (no model download)
 ```
 
-CI runs `pnpm check` under `xvfb-run` (Chromium + Firefox WebGL) on PRs and
-pushes to `main`, and runs `pytest` when `tools/pdf-extract/` or
-`apps/server/src/books/split.ts` changes.
+CI runs `pnpm build`, then `pnpm check` under `xvfb-run` (Chromium + Firefox
+WebGL), then `pnpm knip` on PRs and pushes to `main`, and runs `pytest` when
+`tools/pdf-extract/` or `apps/server/src/books/split.ts` changes. With a build in
+`apps/web/dist`, the server tests also check that `corvus serve` serves it.
 
 ## Commits and branches
 

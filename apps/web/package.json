@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/build-kit.mjs && vite",
-    "build": "node scripts/build-kit.mjs && vite build",
+    "build": "node scripts/build-kit.mjs && vite build && node scripts/compress-dist.mjs",
     "test": "node scripts/build-kit.mjs && vitest run",
     "typecheck": "tsc -p . --noEmit"
   },
