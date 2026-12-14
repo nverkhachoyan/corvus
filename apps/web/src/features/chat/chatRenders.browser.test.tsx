@@ -1,5 +1,6 @@
 import { splitAnswer } from '@corvus/client/explorer-frame'
 import type { MessageDto } from '@corvus/shared/chat'
+import ReactMarkdown from 'react-markdown'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
@@ -14,6 +15,8 @@ import {
 
 // Every rendered answer card passes its text through splitAnswer, so its calls count renders.
 vi.mock('@corvus/client/explorer-frame', { spy: true })
+// Each call parses the markdown it is given.
+vi.mock('react-markdown', { spy: true })
 
 function storedChat(pairs: number): MessageDto[] {
   const messages: MessageDto[] = []
@@ -80,6 +83,53 @@ describe('Chat rendering while streaming', () => {
     expect(renderedTexts.length).toBeGreaterThan(0)
     expect(renderedTexts.filter((answer) => storedTexts.has(answer))).toEqual([])
     expect(renderedTexts.every((answer) => answer.startsWith('Delta 0.'))).toBe(true)
+
+    sse.send({ type: 'event', event: { type: 'done', status: 'completed' } })
+    sse.close()
+    await expect.element(screen.getByRole('button', { name: 'Send message' })).toBeVisible()
+  })
+
+  it('re-parses only the last block of the live answer for each streamed delta', async () => {
+    await page.viewport(1440, 900)
+    const sse = createSseStream()
+    const api = createFakeApi({
+      threads: [makeThread({ id: 't1', title: 'Long chat' })],
+      messagesByThread: { t1: storedChat(1) },
+      onPostTurn: () => sseResponse(sse.stream),
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/chat/t1'
+
+    const screen = await render(<App />)
+    await expect
+      .element(screen.getByText('Stored answer number 0,', { exact: false }))
+      .toBeVisible()
+
+    const input = screen.getByRole('textbox', { name: 'Ask Corvus about your study sources' })
+    await input.fill('Explain it?')
+    await screen.getByRole('button', { name: 'Send message' }).click()
+    sse.send({
+      type: 'user_message',
+      message: makeMessage({ id: 200, threadId: 't1', role: 'user', content: 'Explain it?' }),
+    })
+    const opening = '## Live heading\n\nFirst paragraph of the live answer.\n\n- one\n- two\n\n'
+    sse.send({ type: 'event', event: { type: 'text', text: `${opening}Word 0.` } })
+    await expect.element(screen.getByText('Word 0.')).toBeVisible()
+
+    const parse = vi.mocked(ReactMarkdown)
+    parse.mockClear()
+    let last = 'Word 0.'
+    for (let i = 1; i <= 10; i++) {
+      last += ` Word ${i}.`
+      sse.send({ type: 'event', event: { type: 'text', text: ` Word ${i}.` } })
+      await expect.element(screen.getByText(last)).toBeVisible()
+    }
+
+    const parsed = parse.mock.calls.map(([props]) => String(props.children ?? ''))
+    expect(parsed.length).toBeGreaterThan(0)
+    expect(parsed.every((text) => text.startsWith('Word 0.'))).toBe(true)
+    await expect.element(screen.getByRole('heading', { name: 'Live heading' })).toBeVisible()
+    await expect.element(screen.getByText('First paragraph of the live answer.')).toBeVisible()
 
     sse.send({ type: 'event', event: { type: 'done', status: 'completed' } })
     sse.close()

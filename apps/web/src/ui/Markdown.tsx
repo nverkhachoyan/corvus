@@ -8,13 +8,19 @@ import {
   isValidElement,
   memo,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react'
-import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown'
+import ReactMarkdown, {
+  type Components,
+  defaultUrlTransform,
+  type Options,
+  type UrlTransform,
+} from 'react-markdown'
 import { RefChip } from '../features/files/RefChip.tsx'
 import { remarkBook } from '../features/reader/book.logic.ts'
 import { copyToClipboard } from '../lib/clipboard.ts'
@@ -22,6 +28,7 @@ import { languageLabel } from '../lib/highlight.ts'
 import { useHighlightedCode } from '../lib/useHighlighter.ts'
 import { HighlightedHtml } from './HighlightedCode.tsx'
 import { headingSlug, remarkGfmParse, remarkLineAnchors } from './markdown.logic.ts'
+import { markdownBlocks } from './markdownBlocks.logic.ts'
 
 const InsidePreContext = createContext(false)
 
@@ -237,7 +244,26 @@ function CodeBlockAwareCode({
 
 const PLAIN_PLUGINS = [remarkGfmParse]
 
-// Memoized: a chat re-renders on every streamed delta, and parsing is the expensive part.
+const MarkdownBlock = memo(function MarkdownBlock({
+  text,
+  plugins,
+  components,
+  urlTransform,
+}: {
+  text: string
+  plugins: Options['remarkPlugins']
+  components: Components
+  urlTransform: UrlTransform
+}) {
+  return (
+    <ReactMarkdown remarkPlugins={plugins} components={components} urlTransform={urlTransform}>
+      {text}
+    </ReactMarkdown>
+  )
+})
+
+// Memoized, and parsed block by block outside the Reader: a streamed delta re-parses only the
+// last block instead of the whole answer.
 export const Markdown = memo(function Markdown({
   content,
   sourceIds,
@@ -390,15 +416,25 @@ export const Markdown = memo(function Markdown({
     }
   }, [sourceIds, activeRef, onSelectRef, resolveLinkRef, book])
 
+  const urlTransform = useCallback<UrlTransform>(
+    (url) => (hrefRef(url, sourceIds) ? url : defaultUrlTransform(url)),
+    [sourceIds],
+  )
+  // Book pages number their lines across the whole section, so they parse in one piece.
+  const blocks = useMemo(() => (isBook ? [content] : markdownBlocks(content)), [isBook, content])
+
   return (
     <div className={className ? `markdown ${className}` : 'markdown'}>
-      <ReactMarkdown
-        remarkPlugins={plugins}
-        components={components}
-        urlTransform={(url) => (hrefRef(url, sourceIds) ? url : defaultUrlTransform(url))}
-      >
-        {content}
-      </ReactMarkdown>
+      {blocks.map((block, index) => (
+        <MarkdownBlock
+          // biome-ignore lint/suspicious/noArrayIndexKey: a block keeps its place as text streams in
+          key={index}
+          text={block}
+          plugins={plugins}
+          components={components}
+          urlTransform={urlTransform}
+        />
+      ))}
     </div>
   )
 })
