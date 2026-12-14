@@ -1,5 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { ArtifactDto, AttemptDto, FlashcardScheduleDto } from '@corvus/shared/artifacts'
+import type {
+  ArtifactDto,
+  AttemptDto,
+  DeckProgressDto,
+  FlashcardScheduleDto,
+} from '@corvus/shared/artifacts'
+import { getDeckProgress, RETENTION_WINDOW_DAYS, studiedCards } from '../artifacts/deck-stats.ts'
 import {
   type CardReview,
   getDeckReviewLog,
@@ -37,6 +43,7 @@ export type ReviewHistory = {
   dueCards: number
   reviewed: boolean
   items: ReviewItem[]
+  deckProgress: { artifactId: string; title: string; progress: DeckProgressDto }[]
 }
 
 function snippet(text: string, max = SNIPPET): string {
@@ -172,6 +179,7 @@ export function reviewHistory(
     dueCards: 0,
     reviewed: false,
     items: [],
+    deckProgress: [],
   }
   for (const summary of summaries) {
     const artifact = getArtifact(db, summary.id)
@@ -184,6 +192,11 @@ export function reviewHistory(
       out.decks += 1
       out.cards += artifact.payload.cards.length
       out.dueCards += due.get(artifact.id)?.dueCount ?? 0
+      out.deckProgress.push({
+        artifactId: artifact.id,
+        title: artifact.title,
+        progress: getDeckProgress(db, artifact.id, artifact.payload.cards.length, now),
+      })
       out.items.push(
         ...deckItems(
           artifact,
@@ -241,6 +254,37 @@ function itemLines(item: ReviewItem): string[] {
   return lines
 }
 
+const LOW_RETENTION = 0.8
+const MIN_RETENTION_REVIEWS = 10
+
+function percent(part: number, whole: number): number {
+  return Math.round((part / whole) * 100)
+}
+
+function retentionNote({ reviews, remembered, days }: DeckProgressDto['retention']): string {
+  if (reviews === 0) return `no ratings of cards in review in the last ${days} days`
+  const low =
+    reviews >= MIN_RETENTION_REVIEWS && remembered / reviews < LOW_RETENTION
+      ? ', below the 90% the schedule aims for'
+      : ''
+  return `remembered ${remembered} of ${counted(reviews, 'review')} (${percent(remembered, reviews)}%) in the last ${days} days${low}`
+}
+
+function deckProgressLines(history: ReviewHistory): string[] {
+  const studied = history.deckProgress.filter((d) => studiedCards(d.progress) > 0)
+  if (studied.length === 0) return []
+  const lines = ['', 'Flashcard decks in spaced review:']
+  for (const { artifactId, title, progress } of studied) {
+    const { stages, upcoming } = progress
+    lines.push(
+      `- Deck "${title}" [${artifactId}]: ${stages.new} new, ${stages.learning} learning, ` +
+        `${stages.young} young, ${stages.mature} mature (interval 21+ days); ` +
+        `${retentionNote(progress.retention)}; ${upcoming.dueAt.length} due within ${upcoming.days} days`,
+    )
+  }
+  return lines
+}
+
 export function reviewHistoryText(history: ReviewHistory, limit: number): string {
   if (history.quizzes + history.decks === 0) {
     return 'No quizzes or flashcard decks here yet.'
@@ -252,7 +296,7 @@ export function reviewHistoryText(history: ReviewHistory, limit: number): string
   }
   if (history.items.length === 0) {
     lines.push('No missed items: everything answered so far was right.')
-    return lines.join('\n')
+    return [...lines, ...deckProgressLines(history)].join('\n')
   }
   const shown = history.items.slice(0, limit)
   const stillMissing = shown.filter((i) => i.latestMissed)
@@ -270,6 +314,7 @@ export function reviewHistoryText(history: ReviewHistory, limit: number): string
     for (const item of recovered) lines.push(...itemLines(item))
   }
   lines.push(
+    ...deckProgressLines(history),
     '',
     'Read the cited passages before explaining. A fresh quiz or deck on these should reword ' +
       'the idea, not repeat the item.',
@@ -287,6 +332,17 @@ export function reviewDigest(db: DatabaseSync, notebookId: string, now?: Date): 
   else {
     lines.push(
       `${counted(missing, 'item')} missed on the latest try, ${history.items.length} missed at least once; list_review_history shows them.`,
+    )
+  }
+  let reviews = 0
+  let remembered = 0
+  for (const { progress } of history.deckProgress) {
+    reviews += progress.retention.reviews
+    remembered += progress.retention.remembered
+  }
+  if (reviews > 0) {
+    lines.push(
+      `Flashcards remembered in spaced review over the last ${RETENTION_WINDOW_DAYS} days: ${percent(remembered, reviews)}% of ${counted(reviews, 'review')}.`,
     )
   }
   return lines.join('\n')

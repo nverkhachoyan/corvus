@@ -2,6 +2,7 @@ import type {
   ArtifactDto,
   ArtifactSummaryDto,
   AttemptDto,
+  DeckProgressDto,
   DueFlashcardDto,
   DueQueueDto,
   FlashcardRatingPreviewsDto,
@@ -485,6 +486,8 @@ export type FakeApiOptions = {
   messagesByThread?: Record<string, MessageDto[]>
   artifacts?: ArtifactDto[]
   flashcardSchedules?: FlashcardScheduleDto[]
+  /** Spaced-review ratings of learned cards from before the test, per deck. */
+  deckRetention?: Record<string, { reviews: number; remembered: number }>
   files?: Record<string, FileDto>
   notebookFiles?: NotebookFileDto[]
   books?: Record<string, BookDto>
@@ -555,8 +558,12 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   const flashcardSchedules = new Map<string, FlashcardScheduleDto>(
     (options.flashcardSchedules ?? []).map((s) => [`${s.artifactId}:${s.cardIndex}`, s]),
   )
-  const flashcardReviews: { id: string; key: string; prior: FlashcardScheduleDto | undefined }[] =
-    []
+  const flashcardReviews: {
+    id: string
+    key: string
+    rating: ReviewFlashcardRequest['rating']
+    prior: FlashcardScheduleDto | undefined
+  }[] = []
 
   const RATING_INTERVALS: Record<FsrsRating, number> = {
     again: 60_000,
@@ -608,6 +615,37 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       lapses: 0,
       lastReviewAt: null,
       isDue: true,
+    }
+  }
+
+  function buildFakeDeckProgress(artifactId: string, cardCount: number): DeckProgressDto {
+    const nowMs = Date.now()
+    const stages = { new: 0, learning: 0, young: 0, mature: 0 }
+    const dueAt: string[] = []
+    for (let i = 0; i < cardCount; i++) {
+      const schedule = getSchedule(artifactId, i, nowMs)
+      if (schedule.state === 'new') {
+        stages.new += 1
+        continue
+      }
+      if (schedule.state === 'review') {
+        if (schedule.scheduledDays >= 21) stages.mature += 1
+        else stages.young += 1
+      } else stages.learning += 1
+      if (Date.parse(schedule.dueAt) <= nowMs + 7 * 86_400_000) dueAt.push(schedule.dueAt)
+    }
+    const seeded = options.deckRetention?.[artifactId] ?? { reviews: 0, remembered: 0 }
+    const logged = flashcardReviews.filter(
+      (r) => r.key.startsWith(`${artifactId}:`) && r.prior?.state === 'review',
+    )
+    return {
+      stages,
+      retention: {
+        days: 30,
+        reviews: seeded.reviews + logged.length,
+        remembered: seeded.remembered + logged.filter((r) => r.rating !== 'again').length,
+      },
+      upcoming: { days: 7, dueAt: dueAt.sort() },
     }
   }
 
@@ -1597,7 +1635,12 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       }
       const key = `${id}:${cardIndex}`
       const reviewId = `review-${flashcardReviews.length + 1}`
-      flashcardReviews.push({ id: reviewId, key, prior: flashcardSchedules.get(key) })
+      flashcardReviews.push({
+        id: reviewId,
+        key,
+        rating: req.rating,
+        prior: flashcardSchedules.get(key),
+      })
       flashcardSchedules.set(key, nextSchedule)
       const response: ReviewFlashcardResponse = {
         reviewId,
@@ -1605,6 +1648,16 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         previews: makeFakePreviews(nowMs),
       }
       return jsonResponse(response)
+    }
+
+    const deckProgressMatch = /^\/api\/artifacts\/([^/]+)\/progress$/.exec(pathname)
+    if (method === 'GET' && deckProgressMatch) {
+      const id = decodeURIComponent(deckProgressMatch[1] ?? '')
+      const artifact = state.artifacts.find((a) => a.id === id)
+      if (artifact?.kind !== 'flashcards') {
+        return jsonResponse({ error: `Flashcard deck not found: ${id}` }, 404)
+      }
+      return jsonResponse(buildFakeDeckProgress(id, artifact.payload.cards.length))
     }
 
     const undoReviewMatch = /^\/api\/artifacts\/([^/]+)\/cards\/(\d+)\/reviews\/([^/]+)$/.exec(

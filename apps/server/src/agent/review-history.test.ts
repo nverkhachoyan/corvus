@@ -170,6 +170,30 @@ describe('reviewHistory', () => {
       '## Review\n1 quiz (1 recorded attempt).\n3 items missed on the latest try, 3 missed at least once; list_review_history shows them.',
     )
   })
+  it('sums up each studied deck: stages, retention and what comes due', () => {
+    const id = makeDeck(
+      db,
+      Array.from({ length: 12 }, (_, i) => `Card ${i + 1}`),
+    )
+    makeDeck(db, ['Untouched'])
+    const start = new Date('2026-12-01T10:00:00.000Z')
+    for (let i = 0; i < 11; i++) reviewFlashcard(db, id, i, 'easy', start)
+    const back = new Date('2026-12-28T10:00:00.000Z')
+    for (let i = 0; i < 11; i++) reviewFlashcard(db, id, i, i < 3 ? 'again' : 'good', back)
+    const now = new Date('2026-12-28T12:00:00.000Z')
+
+    const text = reviewHistoryText(reviewHistory(db, 'default', { now }), 10)
+    expect(text).toContain('Flashcard decks in spaced review:')
+    expect(text).toContain(
+      `- Deck "File I/O" [${id}]: 1 new, 3 learning, 0 young, 8 mature (interval 21+ days); ` +
+        'remembered 8 of 11 reviews (73%) in the last 30 days, below the 90% the schedule aims for; ' +
+        '3 due within 7 days',
+    )
+    expect(text.match(/- Deck "File I\/O"/g)).toHaveLength(4)
+    expect(reviewDigest(db, 'default', now)).toContain(
+      'Flashcards remembered in spaced review over the last 30 days: 73% of 11 reviews.',
+    )
+  })
 })
 
 describe('list_review_history tool', () => {

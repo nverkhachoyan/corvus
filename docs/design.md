@@ -588,6 +588,14 @@ scope ─▶ gather context ─▶ structured output (zod) ─▶ validate ─�
   forgotten). Items missed on their
   latest try come first, then by miss count and rate. The prompt has the agent
   use it for "what am I weak at" requests and to aim new quizzes at missed ideas.
+- **Deck progress (`artifacts/deck-stats.ts`, `GET /api/artifacts/:id/progress`):**
+  cards by stage (new; learning and relearning; young, a review interval under
+  21 days; mature, 21 days or more), the studied cards due within 7 days, and
+  true retention over the last 30 days: ratings in `flashcard_reviews` whose
+  `prior_json` state was review, and how many weren't Again. A card's first
+  ratings and learning steps don't count. The deck cover shows it and
+  `list_review_history` prints a line per studied deck (the review digest adds
+  overall retention).
 - **Reworking a card (`artifacts/rework.ts`):** a card forgotten 3+ times shows
   "Rework with Corvus" in the Slipped list, which asks the agent to work out
   with the learner why it doesn't stick and then call `rework_flashcard`. The

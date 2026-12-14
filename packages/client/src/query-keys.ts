@@ -23,6 +23,8 @@ export const queryKeys = {
   dueQueues: ['flashcards', 'due'] as const,
   dueQueue: (notebookId: string, artifactId?: string) =>
     ['flashcards', 'due', notebookId, artifactId ?? 'all'] as const,
+  // Under dueQueues so every rating, undo and turn end that refreshes due queues refreshes it too.
+  deckProgress: (artifactId: string) => ['flashcards', 'due', 'progress', artifactId] as const,
   explorerLists: ['explorers', 'list'] as const,
   explorers: (notebookId: string) => ['explorers', 'list', notebookId] as const,
   explorer: (id: string) => ['explorers', id] as const,

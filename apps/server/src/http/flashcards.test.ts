@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type {
   ArtifactDto,
   ArtifactSummaryDto,
+  DeckProgressDto,
   DueQueueDto,
   ReviewFlashcardResponse,
   UndoFlashcardReviewResponse,
@@ -161,5 +162,47 @@ describe('flashcard FSRS HTTP routes', () => {
       await app.request('/api/notebooks/default/flashcards/due')
     ).json()) as DueQueueDto
     expect(queue.newCount).toBe(1)
+  })
+
+  it("reports a deck's progress and refuses quizzes and unknown ids", async () => {
+    const deck = saveDeck('Deck', 3)
+    const rate = (index: number, rating: string) =>
+      app.request(`/api/artifacts/${deck}/cards/${index}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating }),
+      })
+    await rate(0, 'easy')
+    await rate(1, 'good')
+
+    const res = await app.request(`/api/artifacts/${deck}/progress`)
+    expect(res.status).toBe(200)
+    const progress = (await res.json()) as DeckProgressDto
+    expect(progress.stages).toEqual({ new: 1, learning: 1, young: 1, mature: 0 })
+    expect(progress.retention).toEqual({ days: 30, reviews: 0, remembered: 0 })
+    expect(progress.upcoming.dueAt).toHaveLength(1)
+
+    const quiz = saveArtifact(db, {
+      kind: 'quiz',
+      title: 'Quiz',
+      scope: { query: 'test' },
+      model: 'test-model',
+      notebookId: 'default',
+      threadId: null,
+      provenance: [],
+      payload: {
+        questions: [
+          {
+            prompt: 'Q',
+            choices: ['a', 'b'],
+            answer: 0,
+            explanation: 'e',
+            citations: ['src:f#L1'],
+          },
+        ],
+      },
+    })
+    expect((await app.request(`/api/artifacts/${quiz}/progress`)).status).toBe(400)
+    expect((await app.request('/api/artifacts/nope/progress')).status).toBe(404)
   })
 })
