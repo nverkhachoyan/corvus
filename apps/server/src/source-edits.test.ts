@@ -88,6 +88,31 @@ describe('applySourceEdit', () => {
     expect(await readFile(join(repo, 'win.txt'), 'utf8')).toBe('one\r\n2\r\n')
   })
 
+  it('refuses to edit or overwrite a Windows-1252 file instead of corrupting it', async () => {
+    const { db, repo, source } = await setup()
+    const original = Buffer.from('/* \xa9 2009 Ren\xe9 */\nint a = 1;\n', 'latin1')
+    await writeFile(join(repo, 'old.c'), original)
+    const s = await source()
+    await expect(
+      applySourceEdit(db, {
+        source: s,
+        path: 'old.c',
+        change: { kind: 'replace', old: 'int a = 1;', new: 'int a = 2;' },
+        threadId: null,
+      }),
+    ).rejects.toThrow(/isn't UTF-8/)
+    await expect(
+      applySourceEdit(db, {
+        source: s,
+        path: 'old.c',
+        change: { kind: 'write', text: 'int a = 2;\n', overwrite: true },
+        threadId: null,
+      }),
+    ).rejects.toThrow(/isn't UTF-8/)
+    expect(await readFile(join(repo, 'old.c'))).toEqual(original)
+    expect(db.prepare('SELECT COUNT(*) AS n FROM source_edits').get()).toEqual({ n: 0 })
+  })
+
   it('creates files, and overwrites only when asked', async () => {
     const { db, repo, source } = await setup()
     const s = await source()

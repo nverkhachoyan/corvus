@@ -1,5 +1,16 @@
+import { isUtf8 } from 'node:buffer'
 import { randomBytes } from 'node:crypto'
-import { chmod, lstat, mkdir, realpath, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  lstat,
+  mkdir,
+  readFile,
+  realpath,
+  rename,
+  rmdir,
+  unlink,
+  writeFile,
+} from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { isEnoent } from './files.ts'
 import { hasSkippedSegment, isProbablyBinary } from './paths.ts'
@@ -76,7 +87,15 @@ export async function writeInside(
   }
   if (isProbablyBinary(bytes)) throw new Error('Refusing to write binary content (NUL bytes)')
 
-  const { target, mode } = await resolveTarget(root, relPath)
+  const { target, exists, mode } = await resolveTarget(root, relPath)
+  // Text is read as UTF-8, so rewriting another encoding would turn its accented bytes into U+FFFD.
+  if (exists && !isUtf8(await readFile(target))) {
+    throw new Error(
+      `${relPath} isn't UTF-8 text (it may be Latin-1 or Windows-1252), so Corvus won't edit it: ` +
+        'saving it would replace its accented characters. Convert it to UTF-8 first ' +
+        '(for example with iconv -f windows-1252 -t utf-8), then edit it.',
+    )
+  }
   const dir = dirname(target)
   await mkdir(dir, { recursive: true })
   const temp = join(dir, `.corvus-${randomBytes(6).toString('hex')}.tmp`)
