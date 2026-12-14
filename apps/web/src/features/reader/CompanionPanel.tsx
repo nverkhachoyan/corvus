@@ -1,6 +1,6 @@
 import './companion.css'
 import { Maximize2, Plus } from 'lucide-react'
-import { type ReactNode, useMemo } from 'react'
+import { lazy, type ReactNode, Suspense, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -15,8 +15,7 @@ import { useThreads } from '../../api/threads.ts'
 import { useCompanionStore, useCompanionThread } from '../../state/companion.ts'
 import { navigate, useRoute } from '../../state/route.ts'
 import { Hint } from '../../ui/Hint.tsx'
-import { ChatView } from '../chat/ChatView.tsx'
-import { StudyLogPanel } from '../studyLog/StudyLogPanel.tsx'
+import type { ChatEmbedding } from '../chat/ChatView.tsx'
 import {
   type CompanionTab,
   type CompanionView,
@@ -24,7 +23,15 @@ import {
   readingContext,
   shownTab,
 } from './companion.logic.ts'
-import { NotesPanel } from './NotesPanel.tsx'
+
+// Each tab's code loads when the tab is first shown (or pointed at), so notebook pages that never
+// open the side panel don't download the chat or the markdown renderer.
+const loadChatView = () => import('../chat/ChatView.tsx')
+const ChatView = lazy(() => loadChatView().then((m) => ({ default: m.ChatView })))
+const NotesPanel = lazy(() => import('./NotesPanel.tsx').then((m) => ({ default: m.NotesPanel })))
+const StudyLogPanel = lazy(() =>
+  import('../studyLog/StudyLogPanel.tsx').then((m) => ({ default: m.StudyLogPanel })),
+)
 
 const TAB_LABELS: Record<CompanionTab, string> = {
   chat: 'Chat',
@@ -64,6 +71,8 @@ export function CompanionTabs({
             id={`companion-tab-${id}`}
             aria-controls="companion-body"
             className="companion-tab"
+            onPointerEnter={id === 'chat' ? loadChatView : undefined}
+            onFocus={id === 'chat' ? loadChatView : undefined}
           >
             {TAB_LABELS[id]}
             {id === 'library' && libraryBadge}
@@ -91,17 +100,19 @@ export function CompanionPanel({ place, library }: { place: CompanionPlace; libr
       role="tabpanel"
       aria-labelledby={`companion-tab-${tab}`}
     >
-      {tab === 'chat' && place.view === 'book' ? (
-        <BookChat bookId={place.bookId} />
-      ) : tab === 'chat' && place.view === 'review' ? (
-        <ReviewChat />
-      ) : tab === 'notes' && place.view === 'book' ? (
-        <NotesPanel bookId={place.bookId} />
-      ) : tab === 'studyLog' ? (
-        <StudyLogPanel />
-      ) : (
-        library
-      )}
+      <Suspense fallback={null}>
+        {tab === 'chat' && place.view === 'book' ? (
+          <BookChat bookId={place.bookId} />
+        ) : tab === 'chat' && place.view === 'review' ? (
+          <ReviewChat />
+        ) : tab === 'notes' && place.view === 'book' ? (
+          <NotesPanel bookId={place.bookId} />
+        ) : tab === 'studyLog' ? (
+          <StudyLogPanel />
+        ) : (
+          library
+        )}
+      </Suspense>
     </div>
   )
 }
@@ -126,7 +137,7 @@ function CompanionChat({
   beside,
   reading,
   review,
-}: Pick<NonNullable<Parameters<typeof ChatView>[0]['embedded']>, 'beside' | 'reading' | 'review'>) {
+}: Pick<ChatEmbedding, 'beside' | 'reading' | 'review'>) {
   const threadId = useCompanionThread()
   const pickThread = useCompanionStore((s) => s.pickThread)
   const threads = useThreads().data ?? []
@@ -178,16 +189,18 @@ function CompanionChat({
           </Hint>
         )}
       </div>
-      <ChatView
-        embedded={{
-          beside,
-          threadId,
-          onThreadCreated: pickThread,
-          onNewChat: () => pickThread(null),
-          reading,
-          review,
-        }}
-      />
+      <Suspense fallback={null}>
+        <ChatView
+          embedded={{
+            beside,
+            threadId,
+            onThreadCreated: pickThread,
+            onNewChat: () => pickThread(null),
+            reading,
+            review,
+          }}
+        />
+      </Suspense>
     </div>
   )
 }

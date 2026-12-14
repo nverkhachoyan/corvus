@@ -1,9 +1,9 @@
+import { isDirRef } from '@corvus/client/refs'
 import { useCallback } from 'react'
 import { useBookIds } from '../../api/status.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { navigate } from '../../state/route.ts'
-import { isDirRef } from '../files/FileBrowserDialog.tsx'
 import { bookTarget } from './book.logic.ts'
 
 /**

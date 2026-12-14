@@ -37,6 +37,13 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+/** True for a source root (`src` or `src:`) or a folder (`src:dir/`). */
+export function isDirRef(ref: string): boolean {
+  if (!ref.includes(':')) return true
+  const rest = refPath(ref)
+  return rest.length === 0 || rest.endsWith('/')
+}
+
 export function formatCanonicalRef(
   sourceId: string,
   path: string,

@@ -2,7 +2,6 @@ import { lazy, Suspense, useState } from 'react'
 import { useArtifacts } from '../api/artifacts.ts'
 import { useStatus } from '../api/status.ts'
 import { useThreads } from '../api/threads.ts'
-import { FileBrowserDialog } from '../features/files/FileBrowserDialog.tsx'
 import { CommandPalette } from '../features/palette/CommandPalette.tsx'
 import { ShortcutsDialog } from '../features/palette/ShortcutsDialog.tsx'
 import { useOpenRef } from '../features/reader/useOpenRef.ts'
@@ -13,6 +12,11 @@ import { useLayoutStore } from '../state/layout.ts'
 import { getRoute, hasSidePanel, navigate } from '../state/route.ts'
 
 // Dialogs that open on request load on first open, so notebook pages don't download them up front.
+const FileBrowserDialog = lazy(() =>
+  import('../features/files/FileBrowserDialog.tsx').then((m) => ({
+    default: m.FileBrowserDialog,
+  })),
+)
 const GenerateDialog = lazy(() =>
   import('../features/library/GenerateDialog.tsx').then((m) => ({ default: m.GenerateDialog })),
 )
@@ -74,23 +78,25 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
   return (
     <>
       {browseRef !== null && (
-        <FileBrowserDialog
-          key={browseRef}
-          initialRef={browseRef}
-          onClose={closeFileBrowser}
-          onGenerate={(kind, ref) => {
-            closeFileBrowser()
-            openGenerate(kind, ref)
-          }}
-          onAskRef={(ref) => {
-            closeFileBrowser()
-            sendToChat(`Explain \`${ref}\`: `, { send: false })
-          }}
-          onDock={(ref) => {
-            closeFileBrowser()
-            selectRef(ref)
-          }}
-        />
+        <Suspense fallback={null}>
+          <FileBrowserDialog
+            key={browseRef}
+            initialRef={browseRef}
+            onClose={closeFileBrowser}
+            onGenerate={(kind, ref) => {
+              closeFileBrowser()
+              openGenerate(kind, ref)
+            }}
+            onAskRef={(ref) => {
+              closeFileBrowser()
+              sendToChat(`Explain \`${ref}\`: `, { send: false })
+            }}
+            onDock={(ref) => {
+              closeFileBrowser()
+              selectRef(ref)
+            }}
+          />
+        </Suspense>
       )}
 
       {generateTool && (

@@ -1,4 +1,4 @@
-import { refPath } from '@corvus/client/refs'
+import { isDirRef, refPath } from '@corvus/client/refs'
 import type { ArtifactKind } from '@corvus/shared/artifacts'
 import { ArrowLeft, FileText, PanelRightOpen, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
@@ -15,13 +15,6 @@ type FileBrowserDialogProps = {
   onAskRef: (ref: string) => void
   /** Moves the open file back into the sidebar, beside the source tree. */
   onDock: (ref: string) => void
-}
-
-export function isDirRef(ref: string): boolean {
-  const colonIdx = ref.indexOf(':')
-  if (colonIdx === -1) return true
-  const rest = refPath(ref)
-  return rest.length === 0 || rest.endsWith('/')
 }
 
 /** The folder a file ref lives in, as a directory ref. */

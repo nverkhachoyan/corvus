@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  breakdown,
   initialAssets,
   type Manifest,
   type MeasuredAsset,
   overBudget,
+  reportWanted,
   routeLoads,
   summary,
   totals,
@@ -104,6 +106,14 @@ describe('routeLoads', () => {
     expect(loads[0]?.assets).toEqual([{ kind: 'script', path: '/assets/home-H.js' }])
   })
 
+  it('marks layouts, whose load every page under them pays', () => {
+    expect(routeLoads(manifest, initial).map((load) => [load.route, load.layout])).toEqual([
+      ['/', false],
+      ['/n/$notebookId', true],
+      ['/n/$notebookId/chat/{-$threadId}', false],
+    ])
+  })
+
   it('leaves out chunks nothing imports statically, such as on-demand libraries', () => {
     const paths = routeLoads(manifest, initial).flatMap((load) => load.assets.map((a) => a.path))
     expect(paths).not.toContain('/assets/pdf-P.js')
@@ -114,5 +124,34 @@ describe('routeLoads', () => {
     expect(overBudget(route, { script: 200 * 1024, style: 0 }, 'route /n/$notebookId')).toEqual([
       'route /n/$notebookId JS is 300.0 KB brotli, over its 200.0 KB budget; largest: /assets/chat-T.js (300.0 KB)',
     ])
+  })
+})
+
+describe('breakdown', () => {
+  it('lists every file biggest first, with its size and kind', () => {
+    const lines = breakdown([
+      { kind: 'script', path: '/assets/a.js', bytes: 1024 },
+      { kind: 'style', path: '/assets/b.css', bytes: 512 },
+      { kind: 'script', path: '/assets/c.js', bytes: 20 * 1024 },
+    ])
+    expect(lines).toEqual([
+      '  20.0 KB  JS   /assets/c.js',
+      '   1.0 KB  JS   /assets/a.js',
+      '   0.5 KB  CSS  /assets/b.css',
+    ])
+  })
+})
+
+describe('reportWanted', () => {
+  it('reports nothing unless asked', () => {
+    expect(reportWanted(undefined, '/n/$notebookId')).toBe(false)
+    expect(reportWanted('', 'initial')).toBe(false)
+  })
+
+  it('reports every load for 1 or all, else the labels containing the setting', () => {
+    expect(reportWanted('1', 'initial')).toBe(true)
+    expect(reportWanted('all', '/n/$notebookId/sources')).toBe(true)
+    expect(reportWanted('read', '/n/$notebookId/read/$bookId')).toBe(true)
+    expect(reportWanted('read', '/n/$notebookId/sources')).toBe(false)
   })
 })

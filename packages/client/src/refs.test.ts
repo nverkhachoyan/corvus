@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   expandBareRanges,
+  isDirRef,
   pathWithFolder,
   refBase,
   refPath,
@@ -256,5 +257,20 @@ describe('refBase and refPath', () => {
     expect(refBase('s:dir/file #1.md#L2')).toBe('s:dir/file #1.md')
     expect(refPath('s:dir/file #1.md#L2')).toBe('dir/file #1.md')
     expect(refPath('s:')).toBe('')
+  })
+})
+
+describe('isDirRef', () => {
+  it('treats a bare source, a source root and a path ending in a slash as folders', () => {
+    expect(isDirRef('docs')).toBe(true)
+    expect(isDirRef('docs:')).toBe(true)
+    expect(isDirRef('docs:guide/')).toBe(true)
+    expect(isDirRef('docs:guide/#L3')).toBe(true)
+  })
+
+  it('treats a path to a file, with or without a range, as a file', () => {
+    expect(isDirRef('docs:guide/intro.md')).toBe(false)
+    expect(isDirRef('docs:guide/intro.md#L3-9')).toBe(false)
+    expect(isDirRef('docs:notes #1.md')).toBe(false)
   })
 })
