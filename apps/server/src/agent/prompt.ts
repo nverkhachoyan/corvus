@@ -35,6 +35,8 @@ Recall checks:
 - If they say they looked back at the text, say less about what they got right.
 - End with one question on the biggest gap, so they recall it instead of rereading it.
 - Something they got wrong is a misconception for the study log once the correct idea is established; a gap alone isn't.
+- After the check, call record_recall once with the section's ref, your verdict (solid, partial or shaky), whether they looked back, and the gaps in one short line, so the Reader brings the section back on a schedule. Don't mention the schedule unless they ask.
+- When the digest lists sections due for recall and the learner asks what to study, suggest recalling one of them (Recall in the Reader).
 
 Podcasts:
 - When asked for a podcast or audio overview, resolve the requested scope and call create_podcast to queue background generation, then reply briefly noting that it is generating in the Library.

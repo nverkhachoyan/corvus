@@ -103,6 +103,20 @@ describe('describeToolCall', () => {
     })
   })
 
+  it('describes a recorded recall with its verdict', () => {
+    const args = { section: 'bk:ch06/01-disks.md', outcome: 'partial', peeked: false }
+    expect(describeToolCall('mcp__corvus__record_recall', args, 'Recorded', false)).toMatchObject({
+      kind: 'contents',
+      verb: 'Noted your recall',
+      target: { kind: 'text', text: 'partial' },
+      showOutput: false,
+    })
+    expect(describeToolCall('record_recall', args, 'Not recorded', true)).toMatchObject({
+      verb: 'Tried to note your recall',
+      showOutput: true,
+    })
+  })
+
   it('describes git tool calls with command, source, and trimmed args', () => {
     const diff = describeToolCall(
       'mcp__corvus__git',

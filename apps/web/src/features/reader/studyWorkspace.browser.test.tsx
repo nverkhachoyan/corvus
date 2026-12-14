@@ -1,5 +1,10 @@
 import type { ArtifactDto } from '@corvus/shared/artifacts'
-import type { AnnotationDto, BookDto, ReadingProgressDto } from '@corvus/shared/books'
+import type {
+  AnnotationDto,
+  BookDto,
+  ReadingProgressDto,
+  SectionRecallDto,
+} from '@corvus/shared/books'
 import type { MessageDto, ThreadDto } from '@corvus/shared/chat'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
@@ -89,6 +94,7 @@ function install(
   options: {
     annotations?: AnnotationDto[]
     progress?: ReadingProgressDto[]
+    recalls?: SectionRecallDto[]
     onPostTurn?: () => Response
     threads?: ThreadDto[]
     messagesByThread?: Record<string, MessageDto[]>
@@ -113,6 +119,7 @@ function install(
     books: { sp: BOOK },
     annotations: options.annotations,
     progress: options.progress ? { sp: options.progress } : undefined,
+    recalls: options.recalls ? { sp: options.recalls } : undefined,
     onPostTurn: options.onPostTurn,
     files: {
       'sp:ch06/01-disks.md': bookFile('ch06/01-disks.md', DISKS),
@@ -274,6 +281,47 @@ describe('The Reader as a study workspace', () => {
     await expect.element(recall).not.toBeInTheDocument()
     await expect.element(tracks).toBeVisible()
     expect(window.localStorage.getItem('corvus:recall:sp:ch06/01-disks.md')).toBeNull()
+  })
+
+  it('brings back last time’s gaps when a section is due for recall', async () => {
+    await page.viewport(1440, 900)
+    const sse = createSseStream()
+    api = install({
+      onPostTurn: () => sseResponse(sse.stream),
+      recalls: [
+        {
+          chapter: 'ch06',
+          file: 'ch06/01-disks.md',
+          outcome: 'partial',
+          peeked: false,
+          gaps: 'Left out seek time.',
+          recalledAt: '2026-12-01T10:00:00.000Z',
+          attempts: 1,
+          dueAt: '2026-12-04T10:00:00.000Z',
+        },
+      ],
+    })
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    await expect.element(screen.getByText(/Time to recall this section again/)).toBeVisible()
+    await screen.getByRole('button', { name: 'Recall this section' }).click()
+    const recall = screen.getByRole('region', { name: 'Recall Disks' })
+    await expect
+      .element(recall.getByText('Last time you recalled part of it. Missed: Left out seek time.'))
+      .toBeVisible()
+    await recall
+      .getByRole('textbox', { name: 'What you remember' })
+      .fill('Seek time moves the arm.')
+    await recall.getByRole('button', { name: 'Check with Corvus' }).click()
+
+    await expect.poll(() => api?.calls.find((c) => c.pathname.endsWith('/turn'))).toBeTruthy()
+    const turn = api.calls.find((c) => c.pathname.endsWith('/turn'))
+    const sent =
+      turn?.body && typeof turn.body === 'object' && 'text' in turn.body
+        ? String(turn.body.text)
+        : ''
+    expect(sent).toContain('Last time I recalled it, I missed: Left out seek time.')
   })
 
   it('tags paragraphs, keeps them across a reload, and finds one from Notes', async () => {

@@ -532,6 +532,11 @@
     font-size: 14px;
   }
 
+  .reader-toc-recall[data-due] {
+    color: var(--primary);
+    font-weight: 500;
+  }
+
   .reader-toc-read {
     align-self: center;
     color: var(--success);

@@ -74,6 +74,18 @@ the main ideas in your own words, and a writing box that takes focus.
   in the browser (`localStorage`) until sent or emptied.
 - Scroll position isn't saved while the text is hidden.
 
+After checking, the agent records its verdict with `record_recall` (**solid**,
+**partial** or **shaky**, whether you looked back, and the gaps in one line).
+Each section then comes back on a simple schedule: shaky after a day, partial
+after three, solid after seven, doubling with each solid recall in a row up to
+60 days (a solid recall written while looking back counts as partial).
+
+- The chapter contents show a recalled section's last verdict and when it comes
+  back (`Recalled in part · again in 3 days`), or **Recall due** once it is due.
+- The **Recall this section** row says when a section is due again, and the
+  panel shows last time's verdict and gaps (`Last time you recalled part of it.
+  Missed: …`). The check then also tells the agent what you missed last time.
+
 ## Whole chapter
 
 The **By section / Whole chapter** toggle (on the contents page and the chapter

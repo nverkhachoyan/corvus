@@ -1,3 +1,5 @@
+import type { RecallOutcome, SectionRecallDto } from '@corvus/shared/books'
+
 const DRAFT_PREFIX = 'corvus:recall:'
 
 export function recallDraftKey(ref: string): string {
@@ -17,14 +19,51 @@ function quoteLines(text: string): string {
 }
 
 /** The chat message for a recall check; the section itself travels as a context chip. */
-export function recallPrompt(text: string, peeked: boolean): string | null {
+export function recallPrompt(
+  text: string,
+  peeked: boolean,
+  lastGaps: string | null = null,
+): string | null {
   if (!hasRecall(text)) return null
   const how = peeked
     ? 'I hid the text and wrote what I remember from this section, but I looked back at it once while writing.'
     : 'I hid the text and wrote what I remember from this section, without looking back.'
+  const gaps = lastGaps?.trim()
   return [
     `Recall check. ${how}`,
     quoteLines(text),
     'Read the section, then check my recall against it: what I got right, the important ideas I left out (most important first), and anything I got wrong or muddled. Cite the paragraphs.',
+    ...(gaps ? [`Last time I recalled it, I missed: ${gaps} Say whether I have it now.`] : []),
   ].join('\n\n')
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const OUTCOME_LABELS: Record<RecallOutcome, string> = {
+  solid: 'Recalled well',
+  partial: 'Recalled in part',
+  shaky: 'Recall was shaky',
+}
+
+const OUTCOME_SENTENCES: Record<RecallOutcome, string> = {
+  solid: 'you recalled it well',
+  partial: 'you recalled part of it',
+  shaky: 'it was hard to recall',
+}
+
+export type RecallStatus = { label: string; due: boolean }
+
+/** A short line for a recalled section: due now, or its last verdict and when it comes back. */
+export function recallStatus(recall: SectionRecallDto, nowMs: number = Date.now()): RecallStatus {
+  const left = Date.parse(recall.dueAt) - nowMs
+  if (left <= 0) return { label: 'Recall due', due: true }
+  const days = Math.ceil(left / DAY_MS)
+  const when = days === 1 ? 'again in a day' : `again in ${days} days`
+  return { label: `${OUTCOME_LABELS[recall.outcome]} · ${when}`, due: false }
+}
+
+/** What the learner sees about their previous recall when they start a new one. */
+export function lastRecallSentence(recall: SectionRecallDto): string {
+  const looked = recall.peeked ? ', looking back at the text' : ''
+  return `Last time ${OUTCOME_SENTENCES[recall.outcome]}${looked}.`
 }

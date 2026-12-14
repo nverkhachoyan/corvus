@@ -23,6 +23,7 @@ import {
   useBookFixes,
   useBookFlags,
   useBookProgress,
+  useBookRecalls,
   useSaveProgress,
 } from '../../api/books.ts'
 import { useFile, useFiles } from '../../api/files.ts'
@@ -52,6 +53,7 @@ import { FixSheet, PageSheet } from './Flags.tsx'
 import { openFlagCounts } from './flags.logic.ts'
 import { RecallInvite, RecallPanel } from './Recall.tsx'
 import { anchorLine, pagesLabel, sectionHeadings, topBlockId } from './reader.logic.ts'
+import { recallStatus } from './recall.logic.ts'
 import { SectionMenu } from './SectionMenu.tsx'
 import { SectionNav } from './SectionNav.tsx'
 import { type StudyRows, takePendingAnchor, useBookMarkdown } from './useBookMarkdown.ts'
@@ -94,6 +96,7 @@ export function BookSection({
   const flags = useBookFlags(book.id, chapter.id).data ?? EMPTY_FLAGS
   const [showNotes, setShowNotes] = useState(false)
   const [pdfPage, setPdfPage] = useState<number | null>(null)
+  const lastRecall = useBookRecalls(book.id).data?.find((r) => r.file === file)
   const [recall, setRecall] = useState<Recall | null>(null)
   const recalling = recall?.file === file ? recall : null
   const recallingRef = useRef(false)
@@ -379,6 +382,7 @@ export function BookSection({
               key={file}
               sectionRef={ref}
               title={section.title}
+              last={lastRecall}
               textShown={recalling.textShown}
               peeked={recalling.peeked}
               onToggleText={() =>
@@ -443,7 +447,12 @@ export function BookSection({
             onClose={() => setPdfPage(null)}
           />
 
-          {text !== undefined && !recalling && <RecallInvite onOpen={openRecall} />}
+          {text !== undefined && !recalling && (
+            <RecallInvite
+              status={lastRecall ? recallStatus(lastRecall) : null}
+              onOpen={openRecall}
+            />
+          )}
 
           <nav className="reader-pager" aria-label="Sections">
             {prev ? (

@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { RECALL_OUTCOMES } from '@corvus/shared/books'
 import type { ExplorerReport } from '@corvus/shared/explorers'
 import { kitModuleLines, MAX_FRAME_HEIGHT } from '@corvus/shared/kit'
 import { PODCAST_LENGTHS, PODCAST_VOICES } from '@corvus/shared/podcasts'
@@ -13,6 +14,8 @@ import type { ArtifactOrigin } from '../artifacts/save.ts'
 import { saveGenerated } from '../artifacts/save.ts'
 import { saveFlashcardsInput, saveQuizInput, scopeSchema } from '../artifacts/schemas.ts'
 import { createAside } from '../books/asides.ts'
+import { readBook } from '../books/meta.ts'
+import { MAX_GAPS_LENGTH, recordRecall } from '../books/recalls.ts'
 import { getThread } from '../chat/threads.ts'
 import {
   checkExplorerHtml,
@@ -916,6 +919,66 @@ const pinAsideTool = defineTool({
   },
 })
 
+const recordRecallTool = defineTool({
+  name: 'record_recall',
+  description:
+    "Save your verdict on the learner's free recall of a book section, after you check a " +
+    '"Recall check." message, so the Reader shows how well they know it and brings it back for ' +
+    "recall on a schedule. section is the section's ref (book:ch06/01-disks.md; a block or line " +
+    'ref inside it also works). outcome: solid when the main ideas are right and nothing ' +
+    'important is missing or wrong; partial when some main ideas are missing or muddled; shaky ' +
+    'when most are missing or wrong. peeked: they looked back at the text while writing. gaps: ' +
+    'what they missed or got wrong, in one short line the learner will see next time.',
+  input: {
+    section: z.string().min(1).describe('A ref to the section that was recalled.'),
+    outcome: z.enum(RECALL_OUTCOMES).describe('Your verdict on the recall.'),
+    peeked: z.boolean().describe('True if they looked back at the text while writing.'),
+    gaps: z
+      .string()
+      .trim()
+      .max(MAX_GAPS_LENGTH)
+      .optional()
+      .describe('The missed or wrong ideas, one short line. Leave out for a solid recall.'),
+  },
+  readOnly: false,
+  async run(ctx, args) {
+    let ref: ReturnType<typeof parseRef>
+    try {
+      ref = parseRef(args.section)
+    } catch {
+      throw new Error(`Not recorded: "${args.section}" is not a ref. Pass book:path/to/section.md.`)
+    }
+    const record = getSource(ctx.db, ref.sourceId)
+    if (record?.kind !== 'book' || record.notebookId !== ctx.notebookId) {
+      throw new Error(`Not recorded: there is no book "${ref.sourceId}" in this notebook.`)
+    }
+    const book = await readBook(await ctx.loadSource(record.id))
+    const chapter = book.chapters.find((c) => c.sections.some((s) => s.file === ref.path))
+    const section = chapter?.sections.find((s) => s.file === ref.path)
+    if (!chapter || !section) {
+      throw new Error(
+        `Not recorded: ${ref.sourceId}:${ref.path} is not a section of "${book.title}". ` +
+          'book_toc with a chapter lists the section refs.',
+      )
+    }
+    const saved = recordRecall(ctx.db, {
+      notebookId: ctx.notebookId,
+      bookId: record.id,
+      chapter: chapter.id,
+      file: section.file,
+      outcome: args.outcome,
+      peeked: args.peeked,
+      gaps: args.gaps ?? '',
+      threadId: originFor(ctx).threadId,
+    })
+    return (
+      `Recorded a ${saved.outcome} recall of "${section.title}" ` +
+      `(${record.id}:${section.file}), attempt ${saved.attempts}. ` +
+      `The Reader brings it back for recall on ${saved.dueAt.slice(0, 10)}.`
+    )
+  },
+})
+
 const bookTocTool = defineTool({
   name: 'book_toc',
   description:
@@ -1373,6 +1436,7 @@ export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   renderExplorerTool,
   readExplorerTool,
   pinAsideTool,
+  recordRecallTool,
   bookTocTool,
   listAnnotationsTool,
   listStudyLogTool,

@@ -1,22 +1,31 @@
 import './recall.css'
+import type { SectionRecallDto } from '@corvus/shared/books'
 import { Brain, Eye, EyeOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { readStored, removeStored, writeStored } from '../../lib/storage.ts'
-import { hasRecall, recallDraftKey, recallPrompt } from './recall.logic.ts'
+import {
+  hasRecall,
+  lastRecallSentence,
+  type RecallStatus,
+  recallDraftKey,
+  recallPrompt,
+} from './recall.logic.ts'
 
 export function RecallPanel({
   sectionRef,
   title,
   textShown,
   peeked,
+  last,
   onToggleText,
   onClose,
   onSend,
 }: {
   sectionRef: string
   title: string
+  last?: SectionRecallDto
   textShown: boolean
   peeked: boolean
   onToggleText: () => void
@@ -38,7 +47,7 @@ export function RecallPanel({
   }
 
   function send(): void {
-    const prompt = recallPrompt(text, peeked)
+    const prompt = recallPrompt(text, peeked, last?.gaps ?? null)
     if (!prompt) return
     removeStored(key)
     onSend(prompt)
@@ -63,6 +72,12 @@ export function RecallPanel({
         Write the main ideas of this section in your own words, without looking back. Corvus then
         checks them against the text and points out what you missed.
       </p>
+      {last && (
+        <p className="recall-last">
+          {lastRecallSentence(last)}
+          {last.gaps && <> Missed: {last.gaps}</>}
+        </p>
+      )}
       <Textarea
         ref={boxRef}
         className="recall-box"
@@ -92,10 +107,22 @@ export function RecallPanel({
   )
 }
 
-export function RecallInvite({ onOpen }: { onOpen: () => void }) {
+export function RecallInvite({
+  status,
+  onOpen,
+}: {
+  status: RecallStatus | null
+  onOpen: () => void
+}) {
   return (
-    <div className="recall-invite">
-      <p>Before you move on, hide the text and see what you remember.</p>
+    <div className="recall-invite" data-due={status?.due ? 'true' : undefined}>
+      <p>
+        {status?.due
+          ? 'Time to recall this section again: hide the text and see what you still remember.'
+          : status
+            ? `${status.label}. Hide the text whenever you want to try again.`
+            : 'Before you move on, hide the text and see what you remember.'}
+      </p>
       <Button type="button" variant="outline" onClick={onOpen}>
         <Brain size={15} aria-hidden="true" />
         <span>Recall this section</span>

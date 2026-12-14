@@ -45,6 +45,8 @@ export const queryKeys = {
   studyLog: (notebookId: string, query: StudyLogQuery) => ['studyLog', notebookId, query] as const,
   tags: (notebookId: string) => ['annotations', notebookId, 'tags'] as const,
   progress: (notebookId: string, bookId: string) => ['progress', notebookId, bookId] as const,
+  recallLists: ['recalls'] as const,
+  recalls: (notebookId: string, bookId: string) => ['recalls', notebookId, bookId] as const,
   bookFlags: (notebookId: string, bookId: string, chapter: string) =>
     ['bookFlags', notebookId, bookId, chapter] as const,
   bookFixes: (notebookId: string, bookId: string, chapter: string) =>

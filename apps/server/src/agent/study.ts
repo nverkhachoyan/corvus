@@ -4,6 +4,7 @@ import type { ReadingContext } from '@corvus/shared/chat'
 import { bookProgress, listAnnotations, listTags } from '../books/annotations.ts'
 import { listAsides } from '../books/asides.ts'
 import { readBook } from '../books/meta.ts'
+import { bookRecalls, dueRecalls } from '../books/recalls.ts'
 import { fileBlocks } from '../books/split.ts'
 import type { Source } from '../sources/types.ts'
 import { chapterStudyLog } from './study-log.ts'
@@ -49,10 +50,24 @@ function tagSummary(db: DatabaseSync, notebookId: string, bookId: string): strin
   return `${count} marked ${count === 1 ? 'passage' : 'passages'}${tags ? `: ${tags}` : ''}`
 }
 
+const MAX_DUE_RECALLS = 3
+
+function dueRecallLine(db: DatabaseSync, source: Source, book: BookDto, now: Date): string | null {
+  const due = dueRecalls(bookRecalls(db, source.id), now)
+  if (due.length === 0) return null
+  const titles = new Map(book.chapters.flatMap((c) => c.sections.map((s) => [s.file, s.title])))
+  const shown = due
+    .slice(0, MAX_DUE_RECALLS)
+    .map((r) => `"${titles.get(r.file) ?? r.file}" (${source.id}:${r.file}, last ${r.outcome})`)
+  const more = due.length > MAX_DUE_RECALLS ? `, and ${due.length - MAX_DUE_RECALLS} more` : ''
+  return `Due for recall again: ${shown.join(', ')}${more}.`
+}
+
 export async function bookDigest(
   db: DatabaseSync,
   notebookId: string,
   source: Source,
+  now: Date = new Date(),
 ): Promise<string> {
   try {
     const book = await readBook(source)
@@ -67,6 +82,8 @@ export async function bookDigest(
     }
     const tags = tagSummary(db, notebookId, source.id)
     if (tags) lines.push(`The learner's tags: ${tags}. list_annotations shows them.`)
+    const recall = dueRecallLine(db, source, book, now)
+    if (recall) lines.push(recall)
     lines.push("For chapters and sections with their refs, call book_toc; don't read book.yaml.")
     return lines.join('\n')
   } catch {
@@ -121,6 +138,7 @@ export async function bookToc(
   const marks = await listAnnotations(db, notebookId, { sourceId: source.id, chapter: chapter.id })
   const asides = await listAsides(db, source.id, chapter.id)
   const opened = progress.find((p) => p.chapter === chapter.id)
+  const recalls = new Map(bookRecalls(db, source.id).map((r) => [r.file, r]))
   const count = (n: number, one: string, many: string) =>
     n > 0 ? ` · ${n} ${n === 1 ? one : many}` : ''
   const lines = [
@@ -132,9 +150,13 @@ export async function bookToc(
     const mine = marks.filter((m) => m.path === s.file).length
     const theirs = asides.filter((a) => a.file === s.file).length
     const seen = opened?.lastFile === s.file ? ' · last read' : ''
+    const recall = recalls.get(s.file)
+    const recalled = recall
+      ? ` · recalled ${recall.recalledAt.slice(0, 10)}: ${recall.outcome}, due again ${recall.dueAt.slice(0, 10)}`
+      : ''
     lines.push(
       `${i + 1}. ${source.id}:${s.file} — ${s.title}${pagesNote(s.pages)}` +
-        `${count(mine, "learner's mark", "learner's marks")}${count(theirs, 'aside', 'asides')}${seen}`,
+        `${count(mine, "learner's mark", "learner's marks")}${count(theirs, 'aside', 'asides')}${seen}${recalled}`,
     )
   }
   return lines.join('\n')

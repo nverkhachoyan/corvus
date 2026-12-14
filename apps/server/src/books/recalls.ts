@@ -1,0 +1,114 @@
+import { randomUUID } from 'node:crypto'
+import type { DatabaseSync } from 'node:sqlite'
+import { RECALL_OUTCOMES, type RecallOutcome, type SectionRecallDto } from '@corvus/shared/books'
+import { z } from 'zod'
+
+export const MAX_GAPS_LENGTH = 300
+const MAX_RECALL_INTERVAL_DAYS = 60
+const INTERVAL_DAYS: Record<RecallOutcome, number> = { shaky: 1, partial: 3, solid: 7 }
+const DAY_MS = 24 * 60 * 60 * 1000
+
+type Attempt = { outcome: RecallOutcome; peeked: boolean }
+
+// A solid recall written while looking back at the text is scheduled like a partial one.
+function counted(attempt: Attempt): RecallOutcome {
+  return attempt.outcome === 'solid' && attempt.peeked ? 'partial' : attempt.outcome
+}
+
+/** Days until a section should be recalled again, from its attempts oldest first. */
+export function recallIntervalDays(attempts: readonly Attempt[]): number {
+  const last = attempts.at(-1)
+  if (!last) return 0
+  const outcome = counted(last)
+  if (outcome !== 'solid') return INTERVAL_DAYS[outcome]
+  let streak = 0
+  for (let i = attempts.length - 1; i >= 0; i--) {
+    const attempt = attempts[i]
+    if (!attempt || counted(attempt) !== 'solid') break
+    streak++
+  }
+  return Math.min(MAX_RECALL_INTERVAL_DAYS, INTERVAL_DAYS.solid * 2 ** (streak - 1))
+}
+
+const rowSchema = z.object({
+  chapter: z.string(),
+  file: z.string(),
+  outcome: z.enum(RECALL_OUTCOMES),
+  peeked: z.number(),
+  gaps: z.string(),
+  recalled_at: z.string(),
+})
+
+/** Each recalled section of a book, most recently recalled first. */
+export function bookRecalls(db: DatabaseSync, bookId: string): SectionRecallDto[] {
+  const rows = db
+    .prepare(
+      `SELECT chapter, file, outcome, peeked, gaps, recalled_at FROM section_recalls
+       WHERE book_id = ? ORDER BY file, recalled_at, rowid`,
+    )
+    .all(bookId)
+    .map((raw) => rowSchema.parse(raw))
+  const byFile = new Map<string, z.infer<typeof rowSchema>[]>()
+  for (const row of rows) byFile.set(row.file, [...(byFile.get(row.file) ?? []), row])
+  const recalls: SectionRecallDto[] = []
+  for (const [file, attempts] of byFile) {
+    const last = attempts.at(-1)
+    if (!last) continue
+    const days = recallIntervalDays(
+      attempts.map((a) => ({ outcome: a.outcome, peeked: a.peeked === 1 })),
+    )
+    recalls.push({
+      chapter: last.chapter,
+      file,
+      outcome: last.outcome,
+      peeked: last.peeked === 1,
+      gaps: last.gaps,
+      recalledAt: last.recalled_at,
+      attempts: attempts.length,
+      dueAt: new Date(Date.parse(last.recalled_at) + days * DAY_MS).toISOString(),
+    })
+  }
+  return recalls.sort((a, b) => b.recalledAt.localeCompare(a.recalledAt))
+}
+
+/** Recalled sections whose next recall is due by `now`, longest overdue first. */
+export function dueRecalls(recalls: readonly SectionRecallDto[], now: Date): SectionRecallDto[] {
+  return recalls
+    .filter((r) => Date.parse(r.dueAt) <= now.getTime())
+    .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
+}
+
+export function recordRecall(
+  db: DatabaseSync,
+  input: {
+    notebookId: string
+    bookId: string
+    chapter: string
+    file: string
+    outcome: RecallOutcome
+    peeked: boolean
+    gaps: string
+    threadId: string | null
+  },
+  now: () => Date = () => new Date(),
+): SectionRecallDto {
+  db.prepare(
+    `INSERT INTO section_recalls (id, notebook_id, book_id, chapter, file, outcome, peeked, gaps,
+       thread_id, recalled_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    randomUUID(),
+    input.notebookId,
+    input.bookId,
+    input.chapter,
+    input.file,
+    input.outcome,
+    input.peeked ? 1 : 0,
+    input.gaps.trim().slice(0, MAX_GAPS_LENGTH),
+    input.threadId,
+    now().toISOString(),
+  )
+  const saved = bookRecalls(db, input.bookId).find((r) => r.file === input.file)
+  if (!saved) throw new Error('Recall was not stored')
+  return saved
+}

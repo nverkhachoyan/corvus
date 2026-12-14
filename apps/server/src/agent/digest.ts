@@ -47,7 +47,7 @@ export async function buildDigest(
         source.kind === 'file'
           ? `## ${source.id} (uploaded file)\nA copy uploaded by the learner; it doesn't change. Search or read it.`
           : source.kind === 'book'
-            ? await bookDigest(db, notebookId, source)
+            ? await bookDigest(db, notebookId, source, opts.now)
             : `## ${source.id} (folder)\nNo history; use search or list to explore it.`,
       )
       continue

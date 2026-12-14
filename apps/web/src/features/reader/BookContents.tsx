@@ -10,7 +10,13 @@ import { Check } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { buttonVariants } from '@/components/ui/button'
 import { useAnnotations } from '../../api/annotations.ts'
-import { bookFigureUrl, useAsides, useBookFlags, useBookProgress } from '../../api/books.ts'
+import {
+  bookFigureUrl,
+  useAsides,
+  useBookFlags,
+  useBookProgress,
+  useBookRecalls,
+} from '../../api/books.ts'
 import { useFile } from '../../api/files.ts'
 import { useReextractChapter } from '../../api/ingest.ts'
 import { sendToChat } from '../../state/draft.ts'
@@ -32,6 +38,7 @@ import { PageSheet } from './Flags.tsx'
 import { blockPdfPages, openFlagCounts, pageFlags, reasonSentence } from './flags.logic.ts'
 import { ReadingModeToggle } from './ReadingModeToggle.tsx'
 import { pagesLabel } from './reader.logic.ts'
+import { type RecallStatus, recallStatus } from './recall.logic.ts'
 import { type StudyRows, useBookMarkdown } from './useBookMarkdown.ts'
 import { useStudyRows } from './useStudyRows.ts'
 
@@ -235,6 +242,11 @@ export function ChapterToc({
   const progress = useBookProgress(book.id).data?.find((p) => p.chapter === chapter.id)
   const opened = new Set(progress?.opened ?? [])
   const flagCounts = useMemo(() => openFlagCounts(flags ?? []), [flags])
+  const recallList = useBookRecalls(book.id).data
+  const recalls = useMemo(
+    () => new Map((recallList ?? []).map((r) => [r.file, recallStatus(r)])),
+    [recallList],
+  )
   return (
     <ol className="reader-toc">
       {chapter.sections.map((section, i) => (
@@ -255,13 +267,11 @@ export function ChapterToc({
             <span className="reader-toc-num tabular">{i + 1}</span>
             <span className="reader-toc-text">
               <span className="reader-toc-title">{section.title}</span>
-              {(section.pages || flagCounts.get(section.file)) && (
-                <span className="reader-toc-meta">
-                  {section.pages ? pagesLabel(section.pages) : ''}
-                  {section.pages && flagCounts.get(section.file) ? ' · ' : ''}
-                  {flagCounts.get(section.file) ? `${flagCounts.get(section.file)} to check` : ''}
-                </span>
-              )}
+              <TocMeta
+                pages={section.pages ? pagesLabel(section.pages) : null}
+                toCheck={flagCounts.get(section.file) ?? 0}
+                recall={recalls.get(section.file) ?? null}
+              />
             </span>
             {opened.has(section.file) && (
               <span className="reader-toc-read">
@@ -273,6 +283,30 @@ export function ChapterToc({
         </li>
       ))}
     </ol>
+  )
+}
+
+function TocMeta({
+  pages,
+  toCheck,
+  recall,
+}: {
+  pages: string | null
+  toCheck: number
+  recall: RecallStatus | null
+}) {
+  const parts = [pages, toCheck ? `${toCheck} to check` : null].filter(Boolean).join(' · ')
+  if (!parts && !recall) return null
+  return (
+    <span className="reader-toc-meta">
+      {parts}
+      {parts && recall ? ' · ' : ''}
+      {recall && (
+        <span className="reader-toc-recall" data-due={recall.due ? 'true' : undefined}>
+          {recall.label}
+        </span>
+      )}
+    </span>
   )
 }
 

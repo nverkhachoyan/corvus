@@ -11,6 +11,11 @@ describe('queryKeys', () => {
     expect(queryKeys.explorers('nb-1')).toEqual([...queryKeys.explorerLists, 'nb-1'])
     expect(queryKeys.podcasts('nb-1')).toEqual([...queryKeys.podcastLists, 'nb-1'])
     expect(queryKeys.notebookFiles('nb-1')).toEqual([...queryKeys.notebookFileLists, 'nb-1'])
+    expect(queryKeys.recalls('nb-1', 'book-1')).toEqual([
+      ...queryKeys.recallLists,
+      'nb-1',
+      'book-1',
+    ])
     expect(queryKeys.asides('nb-1', 'book-1', 'ch01')).toEqual([
       ...queryKeys.asideLists,
       'nb-1',
