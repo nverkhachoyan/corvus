@@ -174,6 +174,7 @@ export function useTurn(
         void queryClient.invalidateQueries({ queryKey: queryKeys.artifactLists })
         void queryClient.invalidateQueries({ queryKey: queryKeys.dueQueues })
         void queryClient.invalidateQueries({ queryKey: queryKeys.recallLists })
+        void queryClient.invalidateQueries({ queryKey: queryKeys.warmupLists })
       }
     },
     [queryClient],

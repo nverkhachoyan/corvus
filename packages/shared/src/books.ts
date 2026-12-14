@@ -123,6 +123,14 @@ export type DueRecallsResponse = {
   nextDueAt: string | null
 }
 
+/** Warm-up questions asked about a book section before reading it, the newest set per section. */
+export type SectionWarmupDto = {
+  chapter: string
+  file: string
+  questions: string[]
+  createdAt: string
+}
+
 export type SaveProgressRequest = { file: string; scrollY?: number; block?: string | null }
 
 export type BookFlagDto = {

@@ -438,6 +438,14 @@ export const TOOL_MENTIONS: readonly ToolMention[] = [
     requires: 'book',
   },
   {
+    name: 'record_warmup',
+    label: 'Record warm-up',
+    description: 'Save warm-up questions to guess at before reading a section',
+    icon: 'book',
+    aliases: ['warm-up', 'warmup', 'pretest'],
+    requires: 'book',
+  },
+  {
     name: 'list_study_log',
     label: 'Study log',
     description: 'Inspect open misconceptions and exercises',

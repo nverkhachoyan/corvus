@@ -5,6 +5,7 @@ import type {
   DueRecallsResponse,
   ReadingProgressDto,
   SectionRecallDto,
+  SectionWarmupDto,
 } from '@corvus/shared/books'
 import type { MessageDto, ThreadDto } from '@corvus/shared/chat'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -97,6 +98,7 @@ function install(
     annotations?: AnnotationDto[]
     progress?: ReadingProgressDto[]
     recalls?: SectionRecallDto[]
+    warmups?: SectionWarmupDto[]
     dueRecalls?: DueRecallsResponse
     onPostTurn?: () => Response
     threads?: ThreadDto[]
@@ -123,6 +125,7 @@ function install(
     annotations: options.annotations,
     progress: options.progress ? { sp: options.progress } : undefined,
     recalls: options.recalls ? { sp: options.recalls } : undefined,
+    warmups: options.warmups ? { sp: options.warmups } : undefined,
     dueRecalls: options.dueRecalls,
     onPostTurn: options.onPostTurn,
     files: {
@@ -304,6 +307,75 @@ describe('The Reader as a study workspace', () => {
     await expect.element(recall).not.toBeInTheDocument()
     await expect.element(tracks).toBeVisible()
     expect(window.localStorage.getItem('corvus:recall:sp:ch06/01-disks.md')).toBeNull()
+  })
+
+  it('offers a warm-up on a first look at a section and asks the chat for questions', async () => {
+    await page.viewport(1440, 900)
+    const sse = createSseStream()
+    api = install({ onPostTurn: () => sseResponse(sse.stream) })
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    await expect.element(screen.getByText('Tracks hold sectors.')).toBeVisible()
+    await screen.getByRole('button', { name: 'Warm up' }).click()
+    const sent = await sentTurnText()
+    expect(sent).toContain('About `sp:ch06/01-disks.md` (Disks):')
+    expect(sent).toContain("Warm-up questions. I haven't read this section yet.")
+    await expect.element(screen.getByText(/Corvus is writing warm-up questions/)).toBeVisible()
+    await expect.element(screen.getByRole('button', { name: 'Warm up' })).not.toBeInTheDocument()
+  })
+
+  it('leaves the warm-up out of a section opened before', async () => {
+    await page.viewport(1440, 900)
+    api = install({
+      progress: [
+        {
+          chapter: 'ch06',
+          lastFile: 'ch06/01-disks.md',
+          block: null,
+          opened: ['ch06/01-disks.md'],
+          scroll: {},
+          updatedAt: '2026-12-01T10:00:00.000Z',
+        },
+      ],
+    })
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    await expect.element(screen.getByText('Tracks hold sectors.')).toBeVisible()
+    await expect.element(screen.getByRole('button', { name: 'Recall this section' })).toBeVisible()
+    await expect.element(screen.getByRole('button', { name: 'Warm up' })).not.toBeInTheDocument()
+    await screen.getByRole('button', { name: 'More section actions' }).click()
+    await expect.element(screen.getByRole('menuitem', { name: 'Warm-up questions' })).toBeVisible()
+  })
+
+  it('shows saved warm-up questions above the text and checks the guesses after it', async () => {
+    await page.viewport(1440, 900)
+    const sse = createSseStream()
+    api = install({
+      onPostTurn: () => sseResponse(sse.stream),
+      warmups: [
+        {
+          chapter: 'ch06',
+          file: 'ch06/01-disks.md',
+          questions: ['Why does a platter have two surfaces?', 'What does seek time measure?'],
+          createdAt: '2026-12-14T10:00:00.000Z',
+        },
+      ],
+    })
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    const questions = screen.getByRole('list', { name: 'Warm-up questions' })
+    await expect.element(questions.getByText('What does seek time measure?')).toBeVisible()
+    await expect.element(screen.getByRole('button', { name: 'Warm up' })).not.toBeInTheDocument()
+    await screen.getByRole('button', { name: 'Check my warm-up' }).click()
+    const sent = await sentTurnText()
+    expect(sent).toContain('About `sp:ch06/01-disks.md` (Disks):')
+    expect(sent).toContain("Warm-up review. I've read the section now.")
+    expect(sent).toContain(
+      '1. Why does a platter have two surfaces?\n2. What does seek time measure?',
+    )
   })
 
   it('brings back last time’s gaps when a section is due for recall', async () => {
