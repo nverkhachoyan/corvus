@@ -13,6 +13,25 @@ import './styles/syntax.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App.tsx'
+import { reloadForStaleBuild } from './app/staleBuild.logic.ts'
+
+function sessionStore(): Storage | null {
+  try {
+    return window.sessionStorage
+  } catch {
+    return null
+  }
+}
+
+window.addEventListener('vite:preloadError', (event) => {
+  const reloaded = reloadForStaleBuild({
+    storage: sessionStore(),
+    now: Date.now,
+    reload: () => window.location.reload(),
+  })
+  // Vite rethrows unless the event is cancelled; keep the error when the page isn't reloading.
+  if (reloaded) event.preventDefault()
+})
 
 const rootEl = document.getElementById('root')
 if (!rootEl) {

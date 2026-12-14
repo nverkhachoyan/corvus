@@ -1,10 +1,8 @@
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { ChatProvider } from '@corvus/provider-core/types'
 import type { PodcastCapabilityDto } from '@corvus/shared/podcasts'
 import type { ProviderDto } from '@corvus/shared/providers'
-import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { DEFAULT_GEMINI_TTS_MODEL } from '../config.ts'
@@ -27,6 +25,7 @@ import { notebookRoutes } from './notebooks.ts'
 import { podcastRoutes } from './podcasts.ts'
 import { sourceEditRoutes } from './source-edits.ts'
 import { sourceRoutes } from './sources.ts'
+import { webRoutes } from './static.ts'
 import { studyLogRoutes } from './study-log.ts'
 import { threadRoutes } from './threads.ts'
 import { createTurnRegistry, type TurnRegistry } from './turns.ts'
@@ -220,12 +219,7 @@ export function createApp(deps: AppDependencies): Hono {
   app.all('/api', (c) => c.json({ error: 'Not found' }, 404))
 
   if (deps.webDist && existsSync(deps.webDist)) {
-    const root = deps.webDist
-    const indexPath = join(root, 'index.html')
-    app.use('*', serveStatic({ root }))
-    if (existsSync(indexPath)) {
-      app.get('*', serveStatic({ path: indexPath }))
-    }
+    app.route('/', webRoutes(deps.webDist))
   }
 
   app.notFound((c) => c.json({ error: 'Not found' }, 404))
