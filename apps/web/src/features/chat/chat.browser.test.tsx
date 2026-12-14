@@ -245,6 +245,56 @@ describe('Chat streaming', () => {
     ).toBe(true)
   })
 
+  it('keeps how a saved answer ended after a reload, with Try again on the last one', async () => {
+    await page.viewport(1440, 900)
+    const bodies: TurnRequest[] = []
+    const sse = createSseStream()
+    const api = createFakeApi({
+      threads: [makeThread({ id: 't1', title: 'Saved endings' })],
+      messagesByThread: {
+        t1: [
+          makeMessage({ id: 1, role: 'user', content: 'Fix the typo in notes' }),
+          makeMessage({
+            id: 2,
+            role: 'assistant',
+            content: '',
+            events: [
+              { type: 'tool_call', id: 'e1', name: 'read', input: { ref: 'notes:a.md' } },
+              { type: 'tool_result', id: 'e1', output: 'text', isError: false },
+              { type: 'tool_call', id: 'e2', name: 'read', input: { ref: 'notes:b.md' } },
+              { type: 'done', status: 'interrupted' },
+            ],
+          }),
+          makeMessage({ id: 3, role: 'user', content: 'What is an inode?' }),
+          makeMessage({
+            id: 4,
+            role: 'assistant',
+            content: 'An inode is',
+            events: [{ type: 'done', status: 'failed', error: 'Rate limited' }],
+          }),
+        ],
+      },
+      onPostTurn: (_id, body) => {
+        bodies.push(body)
+        return sseResponse(sse.stream)
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/chat/t1'
+
+    const screen = await render(<App />)
+    await expect.element(screen.getByText(/^Stopped during/).first()).toBeVisible()
+    expect(screen.getByText('No text in this answer.').elements()).toHaveLength(0)
+    await expect
+      .element(screen.getByRole('alert').getByText('Failed: Rate limited', { exact: true }))
+      .toBeVisible()
+    expect(screen.getByRole('button', { name: 'Try again' }).elements()).toHaveLength(1)
+
+    await screen.getByRole('button', { name: 'Try again' }).click()
+    expect(bodies).toEqual([expect.objectContaining({ text: 'What is an inode?', retry: true })])
+    sse.close()
+  })
+
   it('creates a thread from New chat and updates the URL without a loading flash', async () => {
     await page.viewport(1440, 900)
     const sse = createSseStream()

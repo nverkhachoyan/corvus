@@ -281,6 +281,15 @@ export function turnTerminal(
   return null
 }
 
+/** How a saved answer ended, when it was stopped or failed rather than completed. */
+export function storedTurnEnd(
+  events: readonly ChatEvent[] | null,
+): { readonly status: TerminalStatus; readonly error: string | null } | null {
+  const done = events?.findLast((event) => event.type === 'done')
+  if (done?.type !== 'done' || done.status === 'completed') return null
+  return { status: done.status, error: done.error ?? null }
+}
+
 export function turnMessageId(state: TurnState): number | null {
   return state.status === 'done' || state.status === 'failed' || state.status === 'interrupted'
     ? state.messageId

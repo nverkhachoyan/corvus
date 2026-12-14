@@ -4,6 +4,7 @@ import {
   chatRows,
   hasLiveTurnDraft,
   isTurnStreaming,
+  storedTurnEnd,
   turnAnnouncement,
   turnEvents,
   turnMessageId,
@@ -240,6 +241,7 @@ export function ChatView({
     const message = row.versions[index]
     if (!message) continue
     const prompt = row.prompt?.content ?? null
+    const ending = message.id === turnMessage ? terminal : storedTurnEnd(message.events)
     rows.push(
       <AnswerCard
         key={row.key}
@@ -247,13 +249,18 @@ export function ChatView({
         events={message.events}
         message={message}
         live={null}
-        terminal={message.id === turnMessage ? terminal : null}
+        terminal={ending}
         prevUserPrompt={row === lastRow ? prompt : null}
         sourceIds={sourceIds}
         providers={providers}
         streaming={streaming}
         onSelectRef={onSelectRef}
         onRegenerate={(text) => regenerate(row.key, text)}
+        onRetry={
+          ending !== null && row === lastRow && prompt !== null && !streaming
+            ? () => regenerate(row.key, prompt)
+            : null
+        }
         versions={
           row.versions.length > 1
             ? {

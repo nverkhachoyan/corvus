@@ -292,8 +292,8 @@ export async function runChatTurn(
     }
   }
 
-  // Persist partial text on failure/interruption without advancing `lastSeen`.
-  if (result.text.length > 0) {
+  // Keep a stopped or failed turn that wrote text or ran tools (its edits stay undoable from the chat), without advancing `lastSeen`.
+  if (result.text.length > 0 || toolEvents.some((event) => event.type === 'tool_call')) {
     const assistantMessage = addMessage(db, threadId, {
       role: 'assistant',
       content: result.text,

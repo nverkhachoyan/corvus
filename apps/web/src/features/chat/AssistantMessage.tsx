@@ -123,7 +123,7 @@ export function AnswerCard({
             />
           )}
           liveThreadId={turnStreaming ? (live?.threadId ?? null) : null}
-          emptyText={message ? 'No text in this answer.' : undefined}
+          emptyText={message && terminal === null ? 'No text in this answer.' : undefined}
           sourceIds={sourceIds}
           onSelectRef={onSelectRef}
         />
