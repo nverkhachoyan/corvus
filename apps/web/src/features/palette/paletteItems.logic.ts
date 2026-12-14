@@ -3,6 +3,7 @@ import { shortRefLabel } from '@corvus/client/refs'
 import type { ArtifactKind, ArtifactSummaryDto } from '@corvus/shared/artifacts'
 import type { ThreadDto } from '@corvus/shared/chat'
 import type { SearchHitDto, SourceDto } from '@corvus/shared/sources'
+import { foldText } from '../../lib/textMatch.ts'
 import type { ThemePreference } from '../../lib/theme.ts'
 import { formatShortAge } from '../../lib/time.ts'
 
@@ -63,11 +64,8 @@ export function matchesPaletteQuery(
   ...fields: (string | null | undefined)[]
 ): boolean {
   if (!needle) return true
-  const hay = fields
-    .filter((f): f is string => Boolean(f))
-    .join(' ')
-    .toLowerCase()
-  return needle
+  const hay = foldText(fields.filter((f): f is string => Boolean(f)).join(' '))
+  return foldText(needle)
     .split(/\s+/)
     .filter(Boolean)
     .every((tok) => hay.includes(tok))
@@ -113,7 +111,7 @@ export function sourceSearchNotice(params: {
     const message = params.error instanceof Error ? params.error.message : ''
     return message ? `Source search failed: ${message}` : 'Source search failed.'
   }
-  const words = params.query.match(SEARCH_WORD_RE) ?? []
+  const words = params.query.normalize('NFC').match(SEARCH_WORD_RE) ?? []
   if (words.length > 0 && words.every((word) => [...word].length < MIN_SEARCH_WORD)) {
     return `Source search needs words of at least ${MIN_SEARCH_WORD} characters.`
   }

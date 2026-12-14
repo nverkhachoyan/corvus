@@ -2,6 +2,7 @@ import './threads.css'
 import type { ThreadDto } from '@corvus/shared/chat'
 import { Pencil, Search, Trash2, X } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { includesFolded } from '../../lib/textMatch.ts'
 import { type DayGroup, dayGroup, formatRelativeTime, formatShortAge } from '../../lib/time.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
@@ -55,9 +56,9 @@ export function ThreadList({
     return <StateLine className="rail-empty">No chats yet.</StateLine>
   }
 
-  const needle = filter.trim().toLowerCase()
+  const needle = filter.trim()
   const sorted = [...threads]
-    .filter((t) => !needle || (t.title ?? 'Untitled').toLowerCase().includes(needle))
+    .filter((t) => !needle || includesFolded(t.title ?? 'Untitled', needle))
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
 
   const now = new Date()

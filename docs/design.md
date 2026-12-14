@@ -338,8 +338,10 @@ converted with `rehype-remark` + `remark-gfm`.
   stores `ref`, line range, `version`, and `role`. Boilerplate `## Contents`
   link lists and heading/marker-only chunks are skipped so search matches actual
   prose.
-- **Search:** single SQLite FTS5 table using the `trigram` tokenizer (supports
-  substring/identifier matching like `st_ino` or `utmp`), ranked with `bm25`.
+- **Search:** single SQLite FTS5 table using the `trigram` tokenizer with
+  `remove_diacritics 1` (supports substring/identifier matching like `st_ino` or
+  `utmp`, and `cafe` finds `café`), ranked with `bm25`. Queries are NFC-normalized
+  before they are split into terms.
 - **Incremental updates:** chokidar watches git and folder sources and re-chunks
   files only when `source.version()` changes. Startup runs a catch-up scan
   against stored versions. The index is derived data and can be rebuilt anytime.
@@ -631,7 +633,7 @@ notebook_overviews notebook_id, text, basis, provider, model, created_at
 settings          key, value_json (defaultModel, showThinking)
 sources           id, notebook_id, kind, root_path, config_json, last_indexed_at
 chunks            id, source_id, path, start_line, end_line, version, role, heading, text
-chunks_fts        FTS5(text, path, heading) over chunks, tokenize = trigram
+chunks_fts        FTS5(text, path, heading) over chunks, tokenize = trigram remove_diacritics 1
 threads           id, notebook_id, title, created_at, last_seen_sha, last_seen_json,
                   provider, provider_session, model, effort, fast_mode
 messages          id, thread_id, role, content, tool_calls_json, events_json,

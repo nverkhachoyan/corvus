@@ -8,11 +8,11 @@ import { openDb, openMemoryDb } from './db.ts'
 import { migrate } from './migrate.ts'
 
 describe('store', () => {
-  it('fresh migrate sets user_version to 25', () => {
+  it('fresh migrate sets user_version to 26', () => {
     const db = new DatabaseSync(':memory:')
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(25)
+    expect(row.user_version).toBe(26)
     db.close()
   })
 
@@ -21,7 +21,7 @@ describe('store', () => {
     migrate(db)
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(25)
+    expect(row.user_version).toBe(26)
     db.close()
   })
 
@@ -243,7 +243,7 @@ describe('store', () => {
       expect(existsSync(dbPath)).toBe(true)
 
       const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-      expect(row.user_version).toBe(25)
+      expect(row.user_version).toBe(26)
 
       const journalMode = db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
       expect(journalMode.journal_mode.toLowerCase()).toBe('wal')
@@ -495,6 +495,34 @@ describe('store', () => {
       db.close()
     } finally {
       rmSync(tempDir, { recursive: true, force: true })
+    }
+  })
+
+  it('0026 re-indexes existing chunks so accents fold in search', () => {
+    const oldDir = mkdtempSync(join(tmpdir(), 'corvus-migrations-'))
+    try {
+      const realDir = new URL('./migrations/', import.meta.url)
+      for (const name of readdirSync(realDir)) {
+        if (Number.parseInt(name, 10) < 26) copyFileSync(new URL(name, realDir), join(oldDir, name))
+      }
+      const db = new DatabaseSync(':memory:')
+      migrate(db, pathToFileURL(`${oldDir}/`))
+      db.prepare("INSERT INTO sources (id, kind, root_path) VALUES ('s', 'folder', '/s')").run()
+      db.prepare(
+        "INSERT INTO chunks (id, source_id, path, start_line, end_line, version, role, text) VALUES (1, 's', 'a.md', 1, 1, 'v', 'work', 'Le café')",
+      ).run()
+      const matches = (term: string) =>
+        db.prepare('SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH ?').all(`"${term}"`).length
+      expect(matches('cafe')).toBe(0)
+
+      migrate(db)
+      expect(matches('cafe')).toBe(1)
+      db.prepare('DELETE FROM chunks WHERE id = 1').run()
+      expect(matches('café')).toBe(0)
+      db.exec("INSERT INTO chunks_fts(chunks_fts) VALUES ('integrity-check')")
+      db.close()
+    } finally {
+      rmSync(oldDir, { recursive: true, force: true })
     }
   })
 })

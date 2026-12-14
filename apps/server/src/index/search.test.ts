@@ -317,3 +317,29 @@ describe('column weights', () => {
     expect(search(db, 'zorblax_fn').map((h) => h.path)).toEqual(['b.txt', 'a.txt'])
   })
 })
+
+describe('accents', () => {
+  it('folds accents and case both ways, with composed or decomposed queries', () => {
+    const db = makeDb()
+    db.prepare("INSERT INTO sources (id, kind, root_path) VALUES ('s', 'folder', '/tmp/s')").run()
+    const insert = db.prepare(
+      `INSERT INTO chunks (source_id, path, start_line, end_line, version, role, heading, text)
+       VALUES ('s', ?, 1, 1, 'v', 'work', NULL, ?)`,
+    )
+    insert.run('fr.md', "Le café et le résumé, c'est naïve.")
+    insert.run('en.md', 'A plain cafe menu.')
+    const paths = (query: string) => search(db, query).map((h) => h.path)
+
+    expect(paths('cafe').sort()).toEqual(['en.md', 'fr.md'])
+    expect(paths('CAFÉ').sort()).toEqual(['en.md', 'fr.md'])
+    expect(paths('cafe\u0301').sort()).toEqual(['en.md', 'fr.md'])
+    expect(paths('resume')).toEqual(['fr.md'])
+    expect(paths('naive')).toEqual(['fr.md'])
+    expect(search(db, 'resume')[0]?.snippet).toContain('«résumé»')
+  })
+
+  it('keeps a decomposed accent inside one query term', () => {
+    expect(buildFtsQuery('re\u0301sume\u0301', 'all')).toBe('"résumé"')
+    expect(shortTerms('e\u0301t')).toEqual(['ét'])
+  })
+})

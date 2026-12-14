@@ -64,9 +64,14 @@ function quoteFtsTerm(term: string): string {
   return `"${term.replaceAll('"', '""')}"`
 }
 
+// NFC first: a decomposed accent (e + U+0301) is a mark, which TERM_PATTERN would split a word at.
+function queryTerms(input: string): string[] {
+  return input.normalize('NFC').match(TERM_PATTERN) ?? []
+}
+
 export function shortTerms(input: string): string[] {
   const short = new Set<string>()
-  for (const raw of input.match(TERM_PATTERN) ?? []) {
+  for (const raw of queryTerms(input)) {
     if ([...raw].length < MIN_TERM_LENGTH) short.add(raw.toLowerCase())
   }
   return [...short]
@@ -97,10 +102,7 @@ export function cleanSnippet(snippet: string): string {
 }
 
 export function buildFtsQuery(input: string, mode: 'all' | 'any'): string | null {
-  const matches = input.match(TERM_PATTERN)
-  if (!matches) {
-    return null
-  }
+  const matches = queryTerms(input)
 
   const seen = new Set<string>()
   const terms: string[] = []
