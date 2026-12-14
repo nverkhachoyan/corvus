@@ -1,13 +1,13 @@
 import { shortRefLabel } from '@corvus/client/refs'
 import { type ReactNode, useMemo, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBook } from '../../api/books.ts'
 import { parseRefLineRange, useFile, useFiles } from '../../api/files.ts'
 import { languageFromPath, languageLabel } from '../../lib/highlight.ts'
 import { useHighlightedLines } from '../../lib/useHighlighter.ts'
 import { HighlightedHtml } from '../../ui/HighlightedCode.tsx'
+import { remarkGfmParse } from '../../ui/markdown.logic.ts'
 import { filesBefore, pageAfter } from '../reader/chapter.logic.ts'
 import { type BookRef, bookChipLabel, bookPreview, bookRef } from './refChip.logic.ts'
 
@@ -85,7 +85,7 @@ function RefPreviewContent({ refString }: { refString: string }) {
   )
 }
 
-const BOOK_PLUGINS = [remarkGfm]
+const BOOK_PLUGINS = [remarkGfmParse]
 
 function BookPreviewContent({ refString, book }: { refString: string; book: BookRef }) {
   const preview = useBookPreview(refString, book)

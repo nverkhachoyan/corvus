@@ -19,7 +19,7 @@ import {
 
 // Brotli bytes, as `corvus serve` sends them. Raise deliberately, with the reason in the commit.
 const BUDGET: Budget = { script: 160 * 1024, style: 36 * 1024 }
-const ROUTE_BUDGET: Budget = { script: 224 * 1024, style: 24 * 1024 }
+const ROUTE_BUDGET: Budget = { script: 200 * 1024, style: 24 * 1024 }
 
 const distDir = join(import.meta.dirname, '..', 'dist')
 const manifestDir = join(distDir, '.vite')
