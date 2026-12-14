@@ -3,13 +3,12 @@ import type { ArtifactSummaryDto } from '@corvus/shared/artifacts'
 import type { ExplorerSummaryDto } from '@corvus/shared/explorers'
 import type { PodcastSummaryDto } from '@corvus/shared/podcasts'
 import { Outlet } from '@tanstack/react-router'
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useArtifacts, useDeleteArtifact } from '../api/artifacts.ts'
 import { useDueRecalls } from '../api/books.ts'
 import { useDeleteExplorer, useExplorers } from '../api/explorers.ts'
 import { useDeletePodcast, usePodcasts } from '../api/podcasts.ts'
 import { queryErrorMessage } from '../api/status.ts'
-import { ExplorerDialog } from '../features/library/ExplorerDialog.tsx'
 import { LibraryPanel } from '../features/library/LibraryPanel.tsx'
 import { LibraryBadge, SidePanel } from '../features/library/SidePanel.tsx'
 import { PodcastMiniPlayer } from '../features/podcasts/PodcastMiniPlayer.tsx'
@@ -47,6 +46,10 @@ import { DialogHost } from './DialogHost.tsx'
 import { Rail, type RailState } from './Rail.tsx'
 import { TopBar } from './TopBar.tsx'
 import { useShortcuts } from './useShortcuts.ts'
+
+const ExplorerDialog = lazy(() =>
+  import('../features/library/ExplorerDialog.tsx').then((m) => ({ default: m.ExplorerDialog })),
+)
 
 const MIN_MAIN_WIDTH = 360
 
@@ -381,11 +384,13 @@ export function Shell() {
       </div>
 
       {openExplorerId !== null && (
-        <ExplorerDialog
-          explorerId={openExplorerId}
-          onDelete={(e) => void handleDeleteExplorer(e)}
-          onClose={() => setOpenExplorerId(null)}
-        />
+        <Suspense fallback={null}>
+          <ExplorerDialog
+            explorerId={openExplorerId}
+            onDelete={(e) => void handleDeleteExplorer(e)}
+            onClose={() => setOpenExplorerId(null)}
+          />
+        </Suspense>
       )}
       <DialogHost theme={theme} onSetTheme={setTheme} />
     </div>

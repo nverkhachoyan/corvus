@@ -64,18 +64,16 @@ function composerPlaceholder(beside: 'book' | 'review' | undefined): string {
   return 'Ask about your notebook…'
 }
 
-export function ChatView({
-  embedded,
-}: {
-  embedded?: {
-    beside: 'book' | 'review'
-    threadId: string | null
-    onThreadCreated: (threadId: string) => void
-    onNewChat?: () => void
-    reading: ReadingContext | null
-    review: ReviewContext | null
-  }
-}) {
+export type ChatEmbedding = {
+  beside: 'book' | 'review'
+  threadId: string | null
+  onThreadCreated: (threadId: string) => void
+  onNewChat?: () => void
+  reading: ReadingContext | null
+  review: ReviewContext | null
+}
+
+export function ChatView({ embedded }: { embedded?: ChatEmbedding }) {
   const route = useRoute()
   const threadId = embedded ? embedded.threadId : route.view === 'chat' ? route.threadId : null
 

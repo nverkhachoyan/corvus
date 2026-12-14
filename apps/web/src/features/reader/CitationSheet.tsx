@@ -1,10 +1,10 @@
+import { isDirRef } from '@corvus/client/refs'
 import { PanelLeft, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { sendToChat } from '../../state/draft.ts'
 import { useLayoutStore } from '../../state/layout.ts'
-import { isDirRef } from '../files/FileBrowserDialog.tsx'
 import { FilePanel } from '../files/FilePanel.tsx'
 
 /**

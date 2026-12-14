@@ -88,6 +88,19 @@ export function summary(measured: readonly MeasuredAsset[], budget: Budget): str
     .join(', ')
 }
 
+/** Every file of a load, biggest first, one line each: what `BUNDLE_REPORT` prints. */
+export function breakdown(measured: readonly MeasuredAsset[]): string[] {
+  return measured
+    .toSorted((a, b) => b.bytes - a.bytes || a.path.localeCompare(b.path))
+    .map((asset) => `${kb(asset.bytes).padStart(9)}  ${LABEL[asset.kind].padEnd(3)}  ${asset.path}`)
+}
+
+/** Which loads `BUNDLE_REPORT` asks for: `1` or `all` for every one, else labels containing it. */
+export function reportWanted(setting: string | undefined, label: string): boolean {
+  if (!setting) return false
+  return setting === '1' || setting === 'all' || label.includes(setting)
+}
+
 /** The part of Vite's build manifest this check reads. */
 interface ManifestChunk {
   file: string
@@ -99,6 +112,8 @@ export type Manifest = Record<string, ManifestChunk>
 
 export interface RouteLoad {
   route: string
+  /** A layout (`route.tsx`): every page under it pays for this load. */
+  layout: boolean
   assets: InitialAsset[]
 }
 
@@ -147,7 +162,7 @@ export function routeLoads(manifest: Manifest, initial: readonly InitialAsset[])
     }
     for (const layout of layoutKeys(routeFile)) if (layout !== key) visit(layout)
     visit(key)
-    loads.push({ route: routeLabel(routeFile), assets })
+    loads.push({ route: routeLabel(routeFile), layout: /(^|\/)route$/.test(routeFile), assets })
   }
   return loads.toSorted((a, b) => a.route.localeCompare(b.route))
 }

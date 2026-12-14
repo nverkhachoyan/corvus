@@ -1,3 +1,4 @@
+import { isDirRef } from '@corvus/client/refs'
 import './rail-sources.css'
 import { Link } from '@tanstack/react-router'
 import {
@@ -12,14 +13,12 @@ import {
   Settings2,
   X,
 } from 'lucide-react'
-import type { HTMLAttributes } from 'react'
+import { type HTMLAttributes, lazy, Suspense } from 'react'
 import { Button } from '@/components/ui/button'
 import { stripRefRange } from '../api/files.ts'
 import { UNREACHABLE } from '../api/http.ts'
 import { useNotebook } from '../api/notebooks.ts'
 import { queryErrorMessage, useStatus } from '../api/status.ts'
-import { isDirRef } from '../features/files/FileBrowserDialog.tsx'
-import { FilePanel } from '../features/files/FilePanel.tsx'
 import { SourceTree } from '../features/sources/SourceTree.tsx'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { sendToChat } from '../state/draft.ts'
@@ -28,6 +27,10 @@ import { navigate, useNotebookId } from '../state/route.ts'
 import { Hint } from '../ui/Hint.tsx'
 
 export type RailState = 'open' | 'collapsed' | 'drawer-open' | 'drawer-closed'
+
+const FilePanel = lazy(() =>
+  import('../features/files/FilePanel.tsx').then((m) => ({ default: m.FilePanel })),
+)
 
 type RailProps = {
   railDrawerMode: boolean
@@ -166,16 +169,18 @@ export function Rail({ railDrawerMode, railState, resizeHandleProps, resizing }:
               </Button>
             </Hint>
           </div>
-          <FilePanel
-            refString={fileRef}
-            onGenerate={(kind, ref) => openGenerate(kind, ref)}
-            onAskRef={(ref) => {
-              sendToChat(`Explain \`${ref}\`: `, { send: false })
-              closeRail()
-            }}
-            onSelectRef={selectRef}
-            onEffectiveRefChange={setFileViewRef}
-          />
+          <Suspense fallback={null}>
+            <FilePanel
+              refString={fileRef}
+              onGenerate={(kind, ref) => openGenerate(kind, ref)}
+              onAskRef={(ref) => {
+                sendToChat(`Explain \`${ref}\`: `, { send: false })
+                closeRail()
+              }}
+              onSelectRef={selectRef}
+              onEffectiveRefChange={setFileViewRef}
+            />
+          </Suspense>
         </section>
       )}
 

@@ -92,8 +92,11 @@ cd tools/pdf-extract && uv run pytest   # PDF extractor tests (no model download
 `pnpm build` fails when the first page load (the entry, its preloaded chunks and
 stylesheets, brotli-compressed), or what any route loads on top of it (its chunk, its parent
 layouts' chunks and their static imports), outgrows its budget in
-`apps/web/scripts/check-bundle-budget.ts`; load heavy libraries on demand (a dynamic
-`import()`, as pdf.js and the highlight.js grammars are) rather than raising it. On PRs and
+`apps/web/scripts/check-bundle-budget.ts` (the notebook layout, which every notebook page loads,
+has a tighter one); load heavy libraries and panels that open on request on demand (a dynamic
+`import()` or `React.lazy`, as pdf.js, the side panel's tabs and the file panel are) rather than
+raising it. `BUNDLE_REPORT=1 pnpm build` (or part of a route, like `BUNDLE_REPORT=read`) lists
+each file a load fetches, biggest first. On PRs and
 pushes to `main`, CI's `check` job runs `pnpm build`, Biome, typecheck, every test except the
 web browser projects, and `pnpm knip`; parallel `browser` jobs run those projects under
 `xvfb-run` (Chromium in two `--shard`s, every other `browser*` project with Firefox), so name
