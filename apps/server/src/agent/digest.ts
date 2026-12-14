@@ -3,6 +3,7 @@ import { bookProgress } from '../books/annotations.ts'
 import { listSources } from '../registry.ts'
 import { roleFor } from '../sources/paths.ts'
 import type { Changes, Source } from '../sources/types.ts'
+import { reviewDigest } from './review-history.ts'
 import { bookDigest } from './study.ts'
 import { studyLogDigest } from './study-log.ts'
 
@@ -69,6 +70,8 @@ export async function buildDigest(
 
   const studyLog = studyLogDigest(db, notebookId, readChapters)
   if (studyLog) sections.push(studyLog)
+  const review = reviewDigest(db, notebookId, opts.now)
+  if (review) sections.push(review)
 
   const today = localDate(opts.now ?? new Date())
   const text =

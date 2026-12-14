@@ -63,6 +63,10 @@ export function formatCommandPrompt(
     case 'log':
       if (body) return `Save this to my study log: ${body}`
       return 'Save the key misconceptions, insights, or exercise progress from this chat to my study log.'
+    case 'weak': {
+      const scope = body ? ` on ${body.replace(/[.\s]+$/, '')}` : ''
+      return `What do I keep getting wrong in Review${scope}? Go over the quiz questions and flashcards I miss most, explain the idea behind each from the sources, and suggest what to do next.`
+    }
     case 'pin':
       if (body) return `Pin an aside to the passage: ${body}`
       return 'Pin a concise aside explaining the attached passage.'

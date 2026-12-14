@@ -146,6 +146,21 @@ export function getCardSchedule(
   return toScheduleDto(artifactId, cardIndex, card, now.getTime())
 }
 
+export function getDeckSchedules(
+  db: DatabaseSync,
+  artifactId: string,
+  now: Date = new Date(),
+): Map<number, FlashcardScheduleDto> {
+  const out = new Map<number, FlashcardScheduleDto>()
+  for (const row of db
+    .prepare('SELECT * FROM flashcard_schedule WHERE artifact_id = ?')
+    .all(artifactId)
+    .map(rowToSchedule)) {
+    out.set(row.cardIndex, toScheduleDto(artifactId, row.cardIndex, row.card, now.getTime()))
+  }
+  return out
+}
+
 export function reviewFlashcard(
   db: DatabaseSync,
   artifactId: string,
