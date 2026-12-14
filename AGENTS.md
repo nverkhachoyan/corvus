@@ -93,8 +93,11 @@ cd tools/pdf-extract && uv run pytest   # PDF extractor tests (no model download
 stylesheets, brotli-compressed), or what any route loads on top of it (its chunk, its parent
 layouts' chunks and their static imports), outgrows its budget in
 `apps/web/scripts/check-bundle-budget.ts`; load heavy libraries on demand (a dynamic
-`import()`, as pdf.js and the highlight.js grammars are) rather than raising it. CI runs `pnpm build`, then `pnpm check` under `xvfb-run` (Chromium + Firefox
-WebGL), then `pnpm knip` on PRs and pushes to `main`, and runs `pytest` when
+`import()`, as pdf.js and the highlight.js grammars are) rather than raising it. On PRs and
+pushes to `main`, CI's `check` job runs `pnpm build`, Biome, typecheck, every test except the
+web browser projects, and `pnpm knip`; parallel `browser` jobs run those projects under
+`xvfb-run` (Chromium in two `--shard`s, every other `browser*` project with Firefox), so name
+a browser project `browser-<engine>`. CI also runs `pytest` when
 `tools/pdf-extract/` or `apps/server/src/books/split.ts` changes. With a build in
 `apps/web/dist`, the server tests also check that `corvus serve` serves it.
 
