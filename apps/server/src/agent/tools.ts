@@ -1432,7 +1432,8 @@ const gitTool = defineTool({
     `Local write commands require an editable git source: ${GIT_WRITE_COMMANDS.join(', ')}, ` +
     'plus write forms of branch, tag, and stash (push/pop/apply). ' +
     'Remote commands (push, pull, fetch), interactive flags, and destructive flags (--hard, -f, -D) ' +
-    'are blocked. Only run write commands when the learner asks.',
+    "are blocked. The repository's hooks don't run, so a commit skips pre-commit checks. " +
+    'Only run write commands when the learner asks.',
   input: {
     source: z.string().min(1).describe('Git source id (see the sources tool).'),
     command: z
