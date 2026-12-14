@@ -177,6 +177,10 @@ return (not ignored by git, inside `include`, outside `.git/` and
 - **Writing:** a temporary file in the same folder, then a rename; an existing
   file keeps its mode, and missing folders are created. Deleting a file (to
   undo one the agent created) also removes the folders it leaves empty.
+- **No lost saves:** every write and delete names the text it was based on
+  (none for a new file) and is refused with `SourceChangedError` when the file
+  on disk no longer holds it. `writeFile` returns the version of the text it
+  wrote, so a save landing right after is never mistaken for the edit.
 
 `source-edits.ts` applies a change and records it in `source_edits` (source,
 path, thread, text before (null for a new file) and after, the version after,
@@ -190,6 +194,10 @@ lines added and removed):
   still equals the edit's version after, so later changes (another edit, or
   the learner's own) are never lost; undo those first. A created file is
   deleted. Refused while editing is off.
+- **One at a time:** edits and undos of the same file wait for each other, so
+  parallel tool calls each start from the text the previous one left. A file
+  saved elsewhere between the read and the write gets a 409 asking the agent
+  to read it again; nothing is written.
 - `GET /api/threads/:id/source-edits` lists a thread's edits (no texts);
   `GET /api/source-edits/:id` adds the texts before and after for the diff.
 

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
+import { SourceChangedError } from './sources/edits.ts'
 import type { LineRange, Source } from './sources/types.ts'
 
 export type EditChange =
@@ -32,6 +33,24 @@ export class SourceEditError extends Error {
   constructor(message: string, status: 400 | 404 | 409 = 400) {
     super(message)
     this.status = status
+  }
+}
+
+const fileQueues = new Map<string, Promise<void>>()
+
+// One edit or undo of a file at a time, so parallel tool calls can't both start from the same text.
+async function oneAtATime<T>(source: Source, path: string, run: () => Promise<T>): Promise<T> {
+  const key = `${source.root}\0${path}`
+  const result = (fileQueues.get(key) ?? Promise.resolve()).then(run)
+  const settled = result.then(
+    () => {},
+    () => {},
+  )
+  fileQueues.set(key, settled)
+  try {
+    return await result
+  } finally {
+    if (fileQueues.get(key) === settled) fileQueues.delete(key)
   }
 }
 
@@ -122,6 +141,13 @@ export async function applySourceEdit(
   db: DatabaseSync,
   input: { source: Source; path: string; change: EditChange; threadId: string | null },
 ): Promise<AppliedEdit> {
+  return oneAtATime(input.source, input.path, () => applyNow(db, input))
+}
+
+async function applyNow(
+  db: DatabaseSync,
+  input: { source: Source; path: string; change: EditChange; threadId: string | null },
+): Promise<AppliedEdit> {
   const { source, path, change } = input
   if (!source.writeFile) {
     throw new SourceEditError(
@@ -159,8 +185,17 @@ export async function applySourceEdit(
     action = before === null ? 'created' : 'rewrote'
   }
 
-  await source.writeFile(path, after)
-  const afterVersion = await source.version(path)
+  let afterVersion: string
+  try {
+    afterVersion = await source.writeFile(path, after, before)
+  } catch (err) {
+    if (!(err instanceof SourceChangedError)) throw err
+    throw new SourceEditError(
+      `${source.id}:${path} changed while this edit was being made (it may have just been saved ` +
+        'elsewhere), so nothing was written. Read it again and redo the change.',
+      409,
+    )
+  }
   const stats = diffStats(before, after)
   const edit: SourceEdit = {
     id: `e${randomBytes(6).toString('hex')}`,
@@ -204,6 +239,13 @@ export async function undoSourceEdit(
   if (!edit) throw new SourceEditError(`Unknown edit: ${id}`, 404)
   if (edit.undoneAt) throw new SourceEditError('This edit is already undone.', 409)
   const source = await loadSource(edit.sourceId)
+  return oneAtATime(source, edit.path, () => undoNow(db, edit, source))
+}
+
+async function undoNow(db: DatabaseSync, edit: SourceEdit, source: Source): Promise<SourceEdit> {
+  if (getSourceEdit(db, edit.id)?.undoneAt) {
+    throw new SourceEditError('This edit is already undone.', 409)
+  }
   if (!source.writeFile || !source.deleteFile) {
     throw new SourceEditError(
       `Editing is turned off for ${source.id}; turn it on to undo this edit.`,
@@ -217,18 +259,23 @@ export async function undoSourceEdit(
     if (errorCode(err) !== 'ENOENT') throw err
     current = null
   }
+  const changed = new SourceEditError(
+    `${edit.path} has changed since this edit. Undo later edits first, or fix it by hand.`,
+    409,
+  )
   if (current !== edit.afterVersion) {
-    throw new SourceEditError(
-      current === null
-        ? `${edit.path} has been deleted since this edit.`
-        : `${edit.path} has changed since this edit. Undo later edits first, or fix it by hand.`,
-      409,
-    )
+    throw current === null
+      ? new SourceEditError(`${edit.path} has been deleted since this edit.`, 409)
+      : changed
   }
-  if (edit.before === null) await source.deleteFile(edit.path)
-  else await source.writeFile(edit.path, edit.before)
+  try {
+    if (edit.before === null) await source.deleteFile(edit.path, edit.after)
+    else await source.writeFile(edit.path, edit.before, edit.after)
+  } catch (err) {
+    throw err instanceof SourceChangedError ? changed : err
+  }
   const undoneAt = new Date().toISOString()
-  db.prepare('UPDATE source_edits SET undone_at = ? WHERE id = ?').run(undoneAt, id)
+  db.prepare('UPDATE source_edits SET undone_at = ? WHERE id = ?').run(undoneAt, edit.id)
   return { ...edit, undoneAt }
 }
 

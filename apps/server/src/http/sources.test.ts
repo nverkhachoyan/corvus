@@ -102,6 +102,31 @@ describe('HTTP sources, files, list, and search routes', () => {
     db.close()
   })
 
+  it('keeps watching a source whose delete is refused', async () => {
+    const upload = await tempDir('corvus-refused-delete-')
+    await writeFile(join(upload, 'notes.md'), '# Notes\n')
+    let closed = false
+    const watchers = new Map<string, Watcher>([
+      [
+        'notes',
+        {
+          close: async () => {
+            closed = true
+          },
+          idle: async () => {},
+        },
+      ],
+    ])
+    const { db, app } = createTestApp({ watchers })
+    await addSource(db, { notebookId: 'default', id: 'notes', kind: 'file', rootPath: upload })
+
+    const res = await app.request('/api/sources/notes', { method: 'DELETE' })
+    expect(res.status).toBe(503)
+    expect(closed).toBe(false)
+    expect(watchers.has('notes')).toBe(true)
+    db.close()
+  })
+
   it('handles add source (validation error, success indexes and calls startWatcher), delete, and reindex', async () => {
     const srcDir = await tempDir('corvus-add-src-')
     await writeFile(join(srcDir, 'file.txt'), 'hello\n')

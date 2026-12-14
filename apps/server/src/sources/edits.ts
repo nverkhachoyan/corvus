@@ -17,6 +17,12 @@ import { hasSkippedSegment, isProbablyBinary } from './paths.ts'
 
 // Only module that writes inside a user's source root (agent edits and undo deletes).
 
+export class SourceChangedError extends Error {}
+
+function changedError(relPath: string): SourceChangedError {
+  return new SourceChangedError(`${relPath} changed since it was read`)
+}
+
 function assertRelPath(relPath: string): void {
   if (relPath.length === 0) throw new Error('Path must not be empty')
   if (relPath.includes('\0')) throw new Error('Path must not contain NUL bytes')
@@ -74,12 +80,14 @@ async function resolveTarget(
   }
 }
 
-// Atomic temp-file + rename in target dir; preserves existing file mode.
+// Atomic temp-file + rename in target dir; preserves existing file mode. `expected` is the text the
+// change was based on (null: the file must not exist), so a save made since then is never overwritten.
 export async function writeInside(
   root: string,
   relPath: string,
   text: string,
   maxFileBytes: number,
+  expected: string | null,
 ): Promise<void> {
   const bytes = Buffer.from(text, 'utf8')
   if (bytes.byteLength > maxFileBytes) {
@@ -88,14 +96,16 @@ export async function writeInside(
   if (isProbablyBinary(bytes)) throw new Error('Refusing to write binary content (NUL bytes)')
 
   const { target, exists, mode } = await resolveTarget(root, relPath)
+  const current = exists ? await readFile(target) : null
   // Text is read as UTF-8, so rewriting another encoding would turn its accented bytes into U+FFFD.
-  if (exists && !isUtf8(await readFile(target))) {
+  if (current && !isUtf8(current)) {
     throw new Error(
       `${relPath} isn't UTF-8 text (it may be Latin-1 or Windows-1252), so Corvus won't edit it: ` +
         'saving it would replace its accented characters. Convert it to UTF-8 first ' +
         '(for example with iconv -f windows-1252 -t utf-8), then edit it.',
     )
   }
+  if ((current?.toString('utf8') ?? null) !== expected) throw changedError(relPath)
   const dir = dirname(target)
   await mkdir(dir, { recursive: true })
   const temp = join(dir, `.corvus-${randomBytes(6).toString('hex')}.tmp`)
@@ -109,9 +119,10 @@ export async function writeInside(
   }
 }
 
-export async function removeInside(root: string, relPath: string): Promise<void> {
+export async function removeInside(root: string, relPath: string, expected: string): Promise<void> {
   const { target, exists } = await resolveTarget(root, relPath)
   if (!exists) return
+  if ((await readFile(target, 'utf8')) !== expected) throw changedError(relPath)
   await unlink(target)
   const realRoot = await realpath(root)
   let dir = dirname(target)

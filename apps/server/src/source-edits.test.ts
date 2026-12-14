@@ -131,6 +131,54 @@ describe('applySourceEdit', () => {
     expect((await write('main.c', 'int only;\n', true)).action).toBe('rewrote')
   })
 
+  it('applies parallel edits to the same file one after another', async () => {
+    const { db, repo, source } = await setup()
+    const s = await source()
+    const replace = (old: string, n: string) =>
+      applySourceEdit(db, {
+        source: s,
+        path: 'main.c',
+        change: { kind: 'replace', old, new: n },
+        threadId: null,
+      })
+    const [first, second] = await Promise.all([
+      replace('int a = 1;', 'int a = 10;'),
+      replace('int c = 3;', 'int c = 30;'),
+    ])
+    expect(await readFile(join(repo, 'main.c'), 'utf8')).toBe(
+      'int a = 10;\nint b = 2;\nint c = 30;\n',
+    )
+    expect(second.edit.before).toBe(first.edit.after)
+    await undoSourceEdit(db, second.edit.id, source)
+    await undoSourceEdit(db, first.edit.id, source)
+    expect(await readFile(join(repo, 'main.c'), 'utf8')).toBe(
+      'int a = 1;\nint b = 2;\nint c = 3;\n',
+    )
+  })
+
+  it('writes nothing when the file is saved elsewhere between read and write', async () => {
+    const { db, repo, source } = await setup()
+    const s = await source()
+    const racing = {
+      ...s,
+      async read(path: string) {
+        const text = await s.read(path)
+        await writeFile(join(repo, path), 'saved by the learner\n')
+        return text
+      },
+    }
+    const refused = await applySourceEdit(db, {
+      source: racing,
+      path: 'main.c',
+      change: { kind: 'replace', old: 'int a = 1;', new: 'int a = 10;' },
+      threadId: null,
+    }).catch((e: unknown) => e)
+    expect(refused).toBeInstanceOf(SourceEditError)
+    expect(refused).toMatchObject({ status: 409, message: expect.stringMatching(/Read it again/) })
+    expect(await readFile(join(repo, 'main.c'), 'utf8')).toBe('saved by the learner\n')
+    expect(db.prepare('SELECT count(*) AS n FROM source_edits').get()).toEqual({ n: 0 })
+  })
+
   it('refuses read-only sources', async () => {
     const { db, source } = await setup()
     setSourceReadOnly(db, 'sys', true)
@@ -187,6 +235,61 @@ describe('undoSourceEdit', () => {
     expect(refused instanceof SourceEditError && refused.status).toBe(409)
     await undoSourceEdit(db, second.edit.id, source)
     await undoSourceEdit(db, first.edit.id, source)
+  })
+
+  it('never overwrites a save made right after the edit or right before the undo', async () => {
+    const { db, repo, source } = await setup()
+    const s = await source()
+    const learner = 'saved by the learner\n'
+    const saveAfterWrite = {
+      ...s,
+      async writeFile(path: string, text: string, expected: string | null) {
+        const version = await s.writeFile?.(path, text, expected)
+        await writeFile(join(repo, path), learner)
+        return version ?? ''
+      },
+    }
+    const edit = await applySourceEdit(db, {
+      source: saveAfterWrite,
+      path: 'main.c',
+      change: { kind: 'replace', old: 'int a = 1;', new: 'int a = 10;' },
+      threadId: null,
+    })
+    await expect(undoSourceEdit(db, edit.edit.id, source)).rejects.toThrow(/changed since/)
+    expect(await readFile(join(repo, 'main.c'), 'utf8')).toBe(learner)
+
+    await writeFile(join(repo, 'main.c'), edit.edit.after)
+    const saveBeforeUndo = async () => {
+      const fresh = await source()
+      return {
+        ...fresh,
+        async version(path: string) {
+          const version = await fresh.version(path)
+          await writeFile(join(repo, path), learner)
+          return version
+        },
+      }
+    }
+    await expect(undoSourceEdit(db, edit.edit.id, saveBeforeUndo)).rejects.toThrow(/changed since/)
+    expect(await readFile(join(repo, 'main.c'), 'utf8')).toBe(learner)
+  })
+
+  it('undoes an edit once when undo is pressed twice at the same time', async () => {
+    const { db, repo, source } = await setup()
+    const edit = await applySourceEdit(db, {
+      source: await source(),
+      path: 'main.c',
+      change: { kind: 'replace', old: 'int a = 1;', new: 'int a = 10;' },
+      threadId: null,
+    })
+    const results = await Promise.allSettled([
+      undoSourceEdit(db, edit.edit.id, source),
+      undoSourceEdit(db, edit.edit.id, source),
+    ])
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect(await readFile(join(repo, 'main.c'), 'utf8')).toBe(
+      'int a = 1;\nint b = 2;\nint c = 3;\n',
+    )
   })
 
   it('lists a thread’s edits', async () => {
