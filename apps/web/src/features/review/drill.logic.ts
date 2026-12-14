@@ -1,4 +1,4 @@
-import type { Flashcard, QuizQuestion } from '@corvus/shared/artifacts'
+import type { DueFlashcardDto, Flashcard, QuizQuestion } from '@corvus/shared/artifacts'
 
 const MAX_LISTED = 12
 const MAX_TEXT = 220
@@ -23,10 +23,14 @@ function listItems(lines: string[]): string {
   return shown.join('\n')
 }
 
-function request(what: string, title: string, missed: number, angle: string): string {
+function quoted(title: string): string {
+  return `"${oneLine(title)}"`
+}
+
+function request(what: string, where: string, missed: number, angle: string): string {
   const count = drillQuestionCount(missed)
   return (
-    `Quiz me on the ${what} I just missed in "${oneLine(title)}": make a new quiz of ${count} questions ` +
+    `Quiz me on the ${what} I just missed in ${where}: make a new quiz of ${count} questions ` +
     `on the ideas behind them. ${angle} Read the cited passages first and cite them in every question.`
   )
 }
@@ -51,7 +55,7 @@ export function quizDrillPrompt(
   if (lines.length === 0) return null
   return `${request(
     'questions',
-    title,
+    quoted(title),
     lines.length,
     'Come at each idea from a new angle instead of repeating the question, and aim the wrong choices at the mistake I made.',
   )}\n\n${listItems(lines)}`
@@ -70,8 +74,36 @@ export function deckDrillPrompt(
   if (lines.length === 0) return null
   return `${request(
     'flashcards',
-    title,
+    quoted(title),
     lines.length,
     "Test whether I understand and can use each idea, not whether I can repeat the card's answer back.",
+  )}\n\n${listItems(lines)}`
+}
+
+function lapseNote(lapses: number): string | null {
+  if (lapses <= 0) return null
+  return lapses === 1 ? 'forgotten once before' : `forgotten ${lapses} times before`
+}
+
+export function dueDrillPrompt(missed: readonly DueFlashcardDto[]): string | null {
+  if (missed.length === 0) return null
+  const decks = [...new Set(missed.map((item) => item.deckTitle))]
+  const oneDeck = decks.length === 1 ? decks[0] : undefined
+  const lines = missed.map((item) => {
+    const notes = [
+      oneDeck === undefined ? quoted(item.deckTitle) : null,
+      lapseNote(item.schedule.lapses),
+    ].filter((n): n is string => n !== null)
+    const meta = notes.length > 0 ? ` [${notes.join(', ')}]` : ''
+    return `${oneLine(item.card.front)} → ${oneLine(item.card.back)}${meta}${citesNote(item.card.citations)}`
+  })
+  const where =
+    oneDeck === undefined ? `my daily review across ${decks.length} decks` : quoted(oneDeck)
+  return `${request(
+    'flashcards',
+    where,
+    lines.length,
+    "Test whether I understand and can use each idea, not whether I can repeat the card's answer back. " +
+      'Spend more questions on the cards I have forgotten most often.',
   )}\n\n${listItems(lines)}`
 }

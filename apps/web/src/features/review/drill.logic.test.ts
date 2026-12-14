@@ -1,6 +1,11 @@
-import type { Flashcard, QuizQuestion } from '@corvus/shared/artifacts'
+import type { DueFlashcardDto, Flashcard, QuizQuestion } from '@corvus/shared/artifacts'
 import { describe, expect, it } from 'vitest'
-import { deckDrillPrompt, drillQuestionCount, quizDrillPrompt } from './drill.logic.ts'
+import {
+  deckDrillPrompt,
+  drillQuestionCount,
+  dueDrillPrompt,
+  quizDrillPrompt,
+} from './drill.logic.ts'
 
 const question = (prompt: string, citations: string[] = []): QuizQuestion => ({
   prompt,
@@ -88,5 +93,64 @@ describe('deckDrillPrompt', () => {
 
   it('returns null with no missed cards', () => {
     expect(deckDrillPrompt('Deck', [card('a', 'b')], [])).toBeNull()
+  })
+})
+
+const due = (
+  deckTitle: string,
+  cardIndex: number,
+  lapses: number,
+  citations: string[] = [],
+): DueFlashcardDto => ({
+  artifactId: deckTitle,
+  deckTitle,
+  cardIndex,
+  card: card(`Front ${cardIndex}`, `Back ${cardIndex}`, citations),
+  schedule: {
+    artifactId: deckTitle,
+    cardIndex,
+    state: 'relearning',
+    dueAt: '2026-12-14T12:00:00.000Z',
+    stability: 1,
+    difficulty: 5,
+    scheduledDays: 0,
+    learningSteps: 0,
+    reps: 4,
+    lapses,
+    lastReviewAt: '2026-12-14T11:00:00.000Z',
+    isDue: false,
+  },
+  previews: {
+    again: { dueAt: '2026-12-14T12:01:00.000Z', intervalMs: 60_000 },
+    hard: { dueAt: '2026-12-14T12:05:00.000Z', intervalMs: 300_000 },
+    good: { dueAt: '2026-12-14T12:10:00.000Z', intervalMs: 600_000 },
+    easy: { dueAt: '2026-12-15T12:00:00.000Z', intervalMs: 86_400_000 },
+  },
+})
+
+describe('dueDrillPrompt', () => {
+  it('names one deck in the request and how often each card was forgotten', () => {
+    const text = dueDrillPrompt([
+      due('Syscalls', 2, 4, ['sysprog:io.md#b7']),
+      due('Syscalls', 5, 0),
+    ])
+    expect(text).toContain('Quiz me on the flashcards I just missed in "Syscalls"')
+    expect(text).toContain('make a new quiz of 4 questions')
+    expect(text).toContain('Spend more questions on the cards I have forgotten most often.')
+    expect(text).toContain(
+      '1. Front 2 → Back 2 [forgotten 4 times before] (cites `sysprog:io.md#b7`)',
+    )
+    expect(text?.endsWith('2. Front 5 → Back 5')).toBe(true)
+  })
+
+  it("names each card's deck when the cards come from several decks", () => {
+    const text = dueDrillPrompt([due('Syscalls', 0, 1), due('Memory', 3, 0)])
+    expect(text).toContain('in my daily review across 2 decks:')
+    expect(text).toContain('1. Front 0 → Back 0 ["Syscalls", forgotten once before]')
+    expect(text).toContain('2. Front 3 → Back 3 ["Memory"]')
+  })
+
+  it('returns null when nothing slipped', () => {
+    expect(dueDrillPrompt([])).toBeNull()
   })
 })

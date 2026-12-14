@@ -357,6 +357,12 @@
     padding-left: 0;
   }
 
+  .study-slip-meta {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+  }
+
   .study-answer {
     display: flex;
     flex-wrap: wrap;
@@ -499,6 +505,18 @@
   .study-card-badge--review {
     background: var(--success-soft);
     color: var(--success);
+  }
+
+  .study-card-lapses {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--danger-soft);
+    color: var(--danger);
+    font-weight: 550;
+    font-size: var(--text-xs);
+    white-space: nowrap;
   }
 
   .study-card-deck {

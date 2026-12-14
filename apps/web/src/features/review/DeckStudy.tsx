@@ -266,6 +266,7 @@ export function DeckStudy({
           undoError={rateError}
           onUndo={() => void undoFsrs()}
           onDone={leaveFsrs}
+          {...refProps}
         />
       )
     }

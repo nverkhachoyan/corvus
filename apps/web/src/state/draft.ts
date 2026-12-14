@@ -36,7 +36,7 @@ export function sendToChat(
   })
   const layout = useLayoutStore.getState()
   const view = getRoute().view
-  if (view === 'book' || view === 'review') {
+  if (view === 'book' || view === 'review' || view === 'due') {
     useCompanionStore.getState().setTab('chat')
     layout.showPanel(true)
     return

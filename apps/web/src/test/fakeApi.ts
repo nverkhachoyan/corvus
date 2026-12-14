@@ -482,6 +482,7 @@ export type FakeApiOptions = {
   threads?: ThreadDto[]
   messagesByThread?: Record<string, MessageDto[]>
   artifacts?: ArtifactDto[]
+  flashcardSchedules?: FlashcardScheduleDto[]
   files?: Record<string, FileDto>
   notebookFiles?: NotebookFileDto[]
   books?: Record<string, BookDto>
@@ -547,7 +548,9 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     Object.entries(options.messagesByThread ?? {}).map(([id, msgs]) => [id, [...msgs]]),
   )
   const artifacts = [...(options.artifacts ?? [])]
-  const flashcardSchedules = new Map<string, FlashcardScheduleDto>()
+  const flashcardSchedules = new Map<string, FlashcardScheduleDto>(
+    (options.flashcardSchedules ?? []).map((s) => [`${s.artifactId}:${s.cardIndex}`, s]),
+  )
   const flashcardReviews: { id: string; key: string; prior: FlashcardScheduleDto | undefined }[] =
     []
 

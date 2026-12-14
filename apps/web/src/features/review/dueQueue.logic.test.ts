@@ -4,6 +4,7 @@ import {
   applyDueRating,
   formatFsrsInterval,
   formatNextDue,
+  isChronicLapse,
   isDueSessionDone,
   revealDueCard,
   startDueSession,
@@ -141,5 +142,55 @@ describe('dueQueue.logic', () => {
     const undoneTwice = undoDueRating(undoneOnce)
     expect(undoneTwice).toEqual(start)
     expect(undoneTwice.queue[0]?.schedule.reps).toBe(0)
+  })
+
+  it('lists cards rated Again once, in first-miss order, with their latest schedule', () => {
+    const c0 = makeDueCard(0)
+    const c1 = makeDueCard(1)
+    const c2 = makeDueCard(2)
+    const rate = (
+      session: ReturnType<typeof startDueSession>,
+      rating: 'again' | 'good',
+      reviewId: string,
+      lapses: number,
+    ) => {
+      const current = session.queue[0]
+      if (!current) throw new Error('empty queue')
+      return applyDueRating(revealDueCard(session), rating, {
+        reviewId,
+        schedule: { ...current.schedule, state: 'relearning', lapses },
+        previews: current.previews,
+      })
+    }
+
+    let session = startDueSession([c0, c1, c2])
+    session = rate(session, 'good', 'r1', 0)
+    expect(session.missed).toEqual([])
+    session = rate(session, 'again', 'r2', 1)
+    session = rate(session, 'again', 'r3', 4)
+    expect(session.missed.map((m) => m.cardIndex)).toEqual([1, 2])
+
+    session = rate(session, 'again', 'r4', 2)
+    expect(session.missed.map((m) => [m.cardIndex, m.schedule.lapses])).toEqual([
+      [1, 2],
+      [2, 4],
+    ])
+
+    const beforeLast = session
+    session = rate(session, 'good', 'r5', 2)
+    expect(session.missed.map((m) => [m.cardIndex, m.schedule.lapses])).toEqual([
+      [1, 2],
+      [2, 2],
+    ])
+    expect(undoDueRating(session).missed).toEqual(revealDueCard(beforeLast).missed)
+
+    const firstMiss = undoDueRating(undoDueRating(undoDueRating(session)))
+    expect(firstMiss.missed.map((m) => m.cardIndex)).toEqual([1])
+    expect(undoDueRating(firstMiss).missed).toEqual([])
+  })
+
+  it('treats three or more lapses as a card that keeps slipping', () => {
+    expect(isChronicLapse(2)).toBe(false)
+    expect(isChronicLapse(3)).toBe(true)
   })
 })
