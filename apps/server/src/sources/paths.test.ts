@@ -2,7 +2,14 @@ import { mkdir, realpath, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { isIncluded, isProbablyBinary, resolveInside, roleFor } from './paths.ts'
+import {
+  hasSkippedSegment,
+  isGitDirName,
+  isIncluded,
+  isProbablyBinary,
+  resolveInside,
+  roleFor,
+} from './paths.ts'
 import type { SourceConfig } from './types.ts'
 
 describe('resolveInside', () => {
@@ -105,5 +112,49 @@ describe('isProbablyBinary', () => {
     const nulAt8000 = Buffer.alloc(9000, 0x61)
     nulAt8000[8000] = 0
     expect(isProbablyBinary(nulAt8000)).toBe(false)
+  })
+})
+
+describe('isGitDirName', () => {
+  it('matches every spelling of .git that some filesystem opens as the .git folder', () => {
+    for (const name of [
+      '.git',
+      '.GIT',
+      '.Git',
+      '.git.',
+      '.git..',
+      '.git ',
+      '.git . ',
+      '.git::$INDEX_ALLOCATION',
+      '.git:stream',
+      'git~1',
+      'GIT~1',
+      '.g\u200cit',
+      '\ufeff.git',
+      '.gi\u206at',
+    ]) {
+      expect(isGitDirName(name), JSON.stringify(name)).toBe(true)
+    }
+  })
+
+  it('leaves other names alone', () => {
+    for (const name of [
+      '.gitignore',
+      '.github',
+      'git',
+      '.gitmodules',
+      'my.git',
+      'git~2',
+      '.g it',
+    ]) {
+      expect(isGitDirName(name), name).toBe(false)
+    }
+  })
+
+  it('skips paths that pass through a .git look-alike', () => {
+    expect(hasSkippedSegment('.GIT/config')).toBe(true)
+    expect(hasSkippedSegment('sub/.git./hooks/pre-commit')).toBe(true)
+    expect(hasSkippedSegment('node_modules/pkg/index.js')).toBe(true)
+    expect(hasSkippedSegment('docs/.github/notes.md')).toBe(false)
   })
 })

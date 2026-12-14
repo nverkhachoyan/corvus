@@ -132,6 +132,57 @@ describe('validateGitCommand', () => {
     }
   })
 
+  it('rejects flags that read files outside the repository', () => {
+    const cases: [string, string[]][] = [
+      ['blame', ['--contents=/home/me/.ssh/id_ed25519', 'README.md']],
+      ['blame', ['--contents', '/etc/passwd', 'README.md']],
+      ['blame', ['--ignore-revs-file=/etc/passwd', 'README.md']],
+      ['blame', ['-S', '/etc/passwd', 'README.md']],
+      ['blame', ['-wS/etc/passwd', 'README.md']],
+      ['add', ['--pathspec-from-file=/etc/passwd']],
+      ['restore', ['--pathspec-from-file', '/etc/passwd']],
+      ['stash', ['push', '--pathspec-from-file=/etc/passwd']],
+      ['merge', ['-F', '/etc/passwd', 'side']],
+      ['merge', ['--file=/etc/passwd', 'side']],
+    ]
+    for (const [cmd, args] of cases) {
+      expect(() => validateGitCommand(cmd, args), `${cmd} ${args.join(' ')}`).toThrow()
+    }
+    expect(validateGitCommand('blame', ['--ignore-rev', 'abc1234', 'README.md']).readOnly).toBe(
+      true,
+    )
+    expect(validateGitCommand('log', ['-Sneedle', '--oneline']).readOnly).toBe(true)
+  })
+
+  it('reads an abbreviated long flag as the flag git takes it for', () => {
+    const blocked: [string, string[]][] = [
+      ['commit', ['--fil=/etc/passwd']],
+      ['commit', ['--templ', '/etc/passwd']],
+      ['reset', ['--har', 'HEAD~1']],
+      ['diff', ['--no-inde', '/etc/passwd', '/etc/hosts']],
+      ['diff', ['--outp=/tmp/out.patch']],
+      ['blame', ['--conten=/etc/passwd', 'README.md']],
+      ['add', ['--forc', 'ignored.log']],
+      ['checkout', ['--forc', 'main']],
+      ['tag', ['--fil=/etc/passwd', '-a', 'v1']],
+      ['stash', ['push', '--al']],
+      ['stash', ['--a']],
+    ]
+    for (const [cmd, args] of blocked) {
+      expect(() => validateGitCommand(cmd, args), `${cmd} ${args.join(' ')}`).toThrow()
+    }
+    for (const [cmd, args] of [
+      ['branch', ['--del', 'old']],
+      ['branch', ['--mov', 'old', 'new']],
+      ['tag', ['--del', 'v1']],
+      ['tag', ['--annot', 'v1']],
+    ] as const) {
+      expect(validateGitCommand(cmd, [...args]).readOnly, `${cmd} ${args.join(' ')}`).toBe(false)
+    }
+    expect(validateGitCommand('branch', ['--cont', 'HEAD']).readOnly).toBe(true)
+    expect(validateGitCommand('tag', ['--lis', 'v1.*']).readOnly).toBe(true)
+  })
+
   it('allows flag-like filenames after --', () => {
     expect(validateGitCommand('diff', ['--', '--output', '-f'])).toEqual({
       command: 'diff',

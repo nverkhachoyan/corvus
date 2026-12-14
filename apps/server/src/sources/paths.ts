@@ -5,10 +5,28 @@ import type { Role, SourceConfig } from './types.ts'
 
 const BINARY_SAMPLE_BYTES = 8000
 
-export const SKIPPED_DIRS: ReadonlySet<string> = new Set(['.git', 'node_modules'])
+const SKIPPED_DIRS: ReadonlySet<string> = new Set(['.git', 'node_modules'])
+
+// Code points HFS+ ignores in names, as git's is_hfs_dotgit does.
+const HFS_IGNORABLE = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g
+
+/**
+ * Whether a path segment names the `.git` folder on some filesystem: macOS and Windows
+ * ignore case, HFS+ ignores some invisible code points, and NTFS drops trailing dots and
+ * spaces, reads `name:stream` as `name` and knows `.git` by its short name `git~1`.
+ */
+export function isGitDirName(segment: string): boolean {
+  const folded = segment.replace(HFS_IGNORABLE, '').toLowerCase()
+  const name = (folded.split(':')[0] ?? '').replace(/[. ]+$/, '')
+  return name === '.git' || name === 'git~1'
+}
+
+export function isSkippedDirName(name: string): boolean {
+  return SKIPPED_DIRS.has(name) || isGitDirName(name)
+}
 
 export function hasSkippedSegment(relPath: string): boolean {
-  return relPath.split('/').some((seg) => SKIPPED_DIRS.has(seg))
+  return relPath.split('/').some(isSkippedDirName)
 }
 
 // Opening and closing any of these drops this process's SQLite (fcntl) locks on the

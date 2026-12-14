@@ -100,4 +100,21 @@ describe('createFolderSource', () => {
     }
     expect(await source.read('notes.md')).toBe('notes\n')
   })
+
+  it('neither reads nor writes through a .git look-alike such as .GIT on a case-insensitive disk', async () => {
+    const root = await tempDir('corvus-folder-dotgit-')
+    await mkdir(join(root, '.GIT'), { recursive: true })
+    await writeFile(join(root, '.GIT', 'config'), '[remote "origin"]\n')
+    await writeFile(join(root, 'notes.md'), 'notes\n')
+    const source = createFolderSource('notes', root, {}, { writable: true })
+
+    expect(await source.list()).toEqual([{ path: 'notes.md', size: 6 }])
+    await expect(source.read('.GIT/config')).rejects.toThrow(/Not part of this source/)
+    await expect(
+      source.writeFile?.('.GIT/config', '[core]\n\tfsmonitor = evil\n', '[remote "origin"]\n'),
+    ).rejects.toThrow(/not editable/)
+    await expect(source.writeFile?.('git~1/hooks/pre-commit', '#!/bin/sh\n', null)).rejects.toThrow(
+      /not editable/,
+    )
+  })
 })

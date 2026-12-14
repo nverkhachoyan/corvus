@@ -174,7 +174,11 @@ Git and folder sources are editable by the agent unless their config has
 `{ editable }`; `SourceDto.editable`). Books and uploads never are. A writable
 source gets `writeFile` / `deleteFile`, which accept only paths `list()` could
 return (not ignored by git, inside `include`, outside `.git/` and
-`node_modules/`) and call `sources/edits.ts`:
+`node_modules/`) and call `sources/edits.ts`. Any name a filesystem opens as
+`.git` counts as `.git` (`isGitDirName` in `sources/paths.ts`, after git's own
+check: `.GIT` on macOS and Windows, `.git.`, `.git::$INDEX_ALLOCATION` and
+`git~1` on NTFS, HFS+ invisible code points), for reads as well as writes, so
+the agent can't read `.git/config` or write a hook or `core.fsmonitor` there:
 
 - **Path safety:** relative `/` paths without `.`, `..` or empty segments; the
   nearest existing folder must resolve inside the root, and an existing
@@ -225,8 +229,12 @@ git source, while local write commands (`add`, `restore`, `commit`, `switch`,
 `checkout`, `reset` without `--hard`, `mv`, `rm`, `cherry-pick`, `revert`,
 `merge`, plus write forms of `branch`, `tag`, `stash`) require an editable git
 source. Remote/network commands (`push`, `pull`, `fetch`, `remote`, …),
-interactive flags, and destructive flags (`--hard`, `-f`, `-D`, `--output`,
-`--no-index`) are blocked. The agent still can't run arbitrary code or shell
+interactive flags, destructive flags (`--hard`, `-f`, `-D`, `--output`,
+`--no-index`) and flags that read a file from anywhere on disk
+(`--pathspec-from-file`, `blame --contents`/`--ignore-revs-file`/`-S`,
+`commit`/`merge`/`tag -F`) are blocked. git takes any unambiguous prefix of a
+long flag as that flag (`--fil` is `--file`), so the checks count a prefix as the
+flag it abbreviates. The agent still can't run arbitrary code or shell
 commands.
 
 ### Path safety, filtering, and roles
