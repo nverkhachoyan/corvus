@@ -1,38 +1,44 @@
 import './recall.css'
-import type { SectionRecallDto } from '@corvus/shared/books'
 import { Brain, Eye, EyeOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { readStored, removeStored, writeStored } from '../../lib/storage.ts'
-import {
-  hasRecall,
-  lastRecallSentence,
-  type RecallStatus,
-  recallDraftKey,
-  recallPrompt,
-} from './recall.logic.ts'
+import { hasRecall, type RecallStatus, recallDraftKey } from './recall.logic.ts'
+
+type RecallScope = 'section' | 'chapter'
+
+const HINTS: Record<RecallScope, string> = {
+  section:
+    'Write the main ideas of this section in your own words, without looking back. Corvus then checks them against the text and points out what you missed.',
+  chapter:
+    'Write down everything you remember from this chapter, in your own words and in any order, without looking back. Corvus then checks it section by section and points out what you missed.',
+}
 
 export function RecallPanel({
-  sectionRef,
+  scope = 'section',
+  recallRef,
   title,
+  note,
   textShown,
   peeked,
-  last,
+  buildPrompt,
   onToggleText,
   onClose,
   onSend,
 }: {
-  sectionRef: string
+  scope?: RecallScope
+  recallRef: string
   title: string
-  last?: SectionRecallDto
+  note?: string | null
   textShown: boolean
   peeked: boolean
+  buildPrompt: (text: string, peeked: boolean) => string | null
   onToggleText: () => void
   onClose: () => void
   onSend: (prompt: string) => void
 }) {
-  const key = recallDraftKey(sectionRef)
+  const key = recallDraftKey(recallRef)
   const [text, setText] = useState(() => readStored(key) ?? '')
   const boxRef = useRef<HTMLTextAreaElement | null>(null)
 
@@ -47,7 +53,7 @@ export function RecallPanel({
   }
 
   function send(): void {
-    const prompt = recallPrompt(text, peeked, last?.gaps ?? null)
+    const prompt = buildPrompt(text, peeked)
     if (!prompt) return
     removeStored(key)
     onSend(prompt)
@@ -68,21 +74,13 @@ export function RecallPanel({
           <span>{textShown ? 'Hide the text' : 'Show the text'}</span>
         </Button>
       </div>
-      <p className="recall-hint">
-        Write the main ideas of this section in your own words, without looking back. Corvus then
-        checks them against the text and points out what you missed.
-      </p>
-      {last && (
-        <p className="recall-last">
-          {lastRecallSentence(last)}
-          {last.gaps && <> Missed: {last.gaps}</>}
-        </p>
-      )}
+      <p className="recall-hint">{HINTS[scope]}</p>
+      {note && <p className="recall-last">{note}</p>}
       <Textarea
         ref={boxRef}
         className="recall-box"
         aria-label="What you remember"
-        placeholder="The section explains…"
+        placeholder={scope === 'chapter' ? 'The chapter explains…' : 'The section explains…'}
         value={text}
         onChange={(e) => change(e.target.value)}
         onKeyDown={(e) => {
@@ -126,6 +124,18 @@ export function RecallInvite({
       <Button type="button" variant="outline" onClick={onOpen}>
         <Brain size={15} aria-hidden="true" />
         <span>Recall this section</span>
+      </Button>
+    </div>
+  )
+}
+
+export function ChapterRecallInvite({ onOpen }: { onOpen: () => void }) {
+  return (
+    <div className="recall-invite recall-invite--chapter">
+      <p>Finished the chapter? Hide it and write down everything you remember.</p>
+      <Button type="button" variant="outline" onClick={onOpen}>
+        <Brain size={15} aria-hidden="true" />
+        <span>Recall the chapter</span>
       </Button>
     </div>
   )

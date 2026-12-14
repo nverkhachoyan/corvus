@@ -158,7 +158,8 @@ interface Source {
   `PUT /api/notebooks/:nb/books/:id/progress/:chapter`.
 - **Section recalls (`section_recalls` table):** one row per free recall of a
   section that the agent checked (`record_recall`: outcome solid / partial /
-  shaky, looked back or not, gaps). `GET /api/notebooks/:nb/books/:id/recalls`
+  shaky, looked back or not, gaps; a whole-chapter recall records one row per
+  section). `GET /api/notebooks/:nb/books/:id/recalls`
   returns each recalled section's newest attempt, attempt count and due date
   (shaky 1 day, partial 3, solid 7 doubling per solid in a row, max 60).
   `book_toc` shows them per section and the digest lists sections due again.

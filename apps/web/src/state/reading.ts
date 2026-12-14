@@ -50,10 +50,9 @@ export function takePendingPlace(mode: ReadingMode, file: string | null): Readin
 
 let pendingRecall: { bookId: string; file: string } | null = null
 
-/** Opens a section's Recall once the Reader shows it; Recall lives in the sections mode. */
+/** Opens a section's Recall once the Reader shows it, in either reading mode. */
 export function requestRecall(bookId: string, file: string): void {
   pendingRecall = { bookId, file }
-  if (useReadingStore.getState().mode !== 'sections') useReadingStore.getState().setMode('sections')
 }
 
 export function takeRecallRequest(bookId: string, file: string): boolean {
