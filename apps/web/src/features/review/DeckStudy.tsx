@@ -1,7 +1,6 @@
 import type { ArtifactDto, Flashcard, FsrsRating } from '@corvus/shared/artifacts'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useDueQueue, useReviewFlashcard, useSubmitAttempt } from '../../api/artifacts.ts'
-import { queryErrorMessage } from '../../api/status.ts'
+import { useDueQueue, useSubmitAttempt } from '../../api/artifacts.ts'
 import {
   type CardRating,
   clearRun,
@@ -18,7 +17,6 @@ import { formatRelativeTime } from '../../lib/time.ts'
 import { usePublishReview } from '../../state/companion.ts'
 import { DeckCardScreen, DeckResultsScreen } from './DeckScreens.tsx'
 import {
-  applyDueRating,
   type DueSession,
   formatNextDue,
   isDueSessionDone,
@@ -39,6 +37,7 @@ import {
   StudyScreen,
   useScreenFocus,
 } from './StudyChrome.tsx'
+import { useFsrsRatings } from './useFsrsRatings.ts'
 
 type DeckStudyProps = RefProps & {
   artifact: ArtifactDto
@@ -65,14 +64,19 @@ export function DeckStudy({
 }: DeckStudyProps) {
   const artifactId = artifact.id
   const dueQuery = useDueQueue(artifactId)
-  const reviewMutation = useReviewFlashcard()
 
   const [run, setRun] = useState<DeckRun | null>(() => {
     const saved = loadRun(artifactId, (value) => parseDeckRun(value, cards.length))
     return saved && !saved.done ? saved : null
   })
   const [fsrsSession, setFsrsSession] = useState<DueSession | null>(null)
-  const [rateError, setRateError] = useState<string | null>(null)
+  const {
+    rate: rateFsrs,
+    undo: undoFsrs,
+    busy: ratingBusy,
+    error: rateError,
+    setError: setRateError,
+  } = useFsrsRatings(fsrsSession, setFsrsSession)
   const [view, setView] = useState<'intro' | 'practice' | 'fsrs'>('intro')
   const [shuffle, setShuffle] = useState(() => readShufflePref('flashcards'))
 
@@ -134,7 +138,7 @@ export function DeckStudy({
     setRateError(null)
     setFsrsSession(startDueSession(dueQueue.items))
     setView('fsrs')
-  }, [dueQueue])
+  }, [dueQueue, setRateError])
 
   const leavePractice = useCallback(() => {
     setRun((r) => (r?.done ? null : r))
@@ -146,7 +150,7 @@ export function DeckStudy({
     setRateError(null)
     setView('intro')
     void dueQuery.refetch()
-  }, [dueQuery])
+  }, [dueQuery, setRateError])
 
   const reveal = useCallback(() => {
     setRun((r) => (r && !r.revealed && !r.done ? { ...r, revealed: true } : r))
@@ -159,26 +163,6 @@ export function DeckStudy({
   const revealFsrs = useCallback(() => {
     setFsrsSession((s) => (s ? revealDueCard(s) : s))
   }, [])
-
-  const rateFsrs = useCallback(
-    async (rating: FsrsRating) => {
-      if (!fsrsSession?.revealed || reviewMutation.isPending) return
-      const item = fsrsSession.queue[0]
-      if (!item) return
-      setRateError(null)
-      try {
-        const updated = await reviewMutation.mutateAsync({
-          artifactId: item.artifactId,
-          cardIndex: item.cardIndex,
-          rating,
-        })
-        setFsrsSession((s) => (s ? applyDueRating(s, rating, updated) : s))
-      } catch (err) {
-        setRateError(queryErrorMessage(err, 'Failed to save rating'))
-      }
-    },
-    [fsrsSession, reviewMutation],
-  )
 
   const step = useCallback((delta: number) => {
     setRun((r) => {
@@ -207,11 +191,16 @@ export function DeckStudy({
       }
 
       if (view === 'fsrs') {
+        if ((event.key === 'z' || event.key === 'Z') && fsrsSession?.lastRating) {
+          event.preventDefault()
+          void undoFsrs()
+          return
+        }
         if (!fsrsSession || isDueSessionDone(fsrsSession)) return
         if ((event.key === ' ' || event.key === 'Enter') && ownKey && !fsrsSession.revealed) {
           event.preventDefault()
           revealFsrs()
-        } else if (fsrsSession.revealed && !reviewMutation.isPending) {
+        } else if (fsrsSession.revealed && !ratingBusy) {
           const keyMap: Record<string, FsrsRating> = {
             '1': 'again',
             '2': 'hard',
@@ -258,7 +247,8 @@ export function DeckStudy({
     rate,
     revealFsrs,
     rateFsrs,
-    reviewMutation.isPending,
+    undoFsrs,
+    ratingBusy,
     step,
   ])
 
@@ -272,6 +262,9 @@ export function DeckStudy({
           nextDueAt={nextDueAt}
           bodyRef={bodyRef}
           setFocusTarget={setFocusTarget}
+          undoing={ratingBusy}
+          undoError={rateError}
+          onUndo={() => void undoFsrs()}
           onDone={leaveFsrs}
         />
       )
@@ -279,12 +272,13 @@ export function DeckStudy({
     return (
       <FsrsCardScreen
         session={fsrsSession}
-        submitting={reviewMutation.isPending}
+        submitting={ratingBusy}
         error={rateError}
         bodyRef={bodyRef}
         setFocusTarget={setFocusTarget}
         onReveal={revealFsrs}
         onRate={(r) => void rateFsrs(r)}
+        onUndo={() => void undoFsrs()}
         onLeave={leaveFsrs}
         {...refProps}
       />

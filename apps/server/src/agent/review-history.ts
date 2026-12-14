@@ -1,6 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { ArtifactDto, AttemptDto, FlashcardScheduleDto } from '@corvus/shared/artifacts'
-import { getDeckSchedules, getNotebookDeckDueSummaries } from '../artifacts/fsrs.ts'
+import {
+  type CardReview,
+  getDeckReviewLog,
+  getDeckSchedules,
+  getNotebookDeckDueSummaries,
+} from '../artifacts/fsrs.ts'
 import { getArtifact, listArtifacts } from '../artifacts/store.ts'
 
 const SNIPPET = 120
@@ -94,6 +99,7 @@ function quizItems(artifact: ArtifactDto & { kind: 'quiz' }): ReviewItem[] {
 function deckItems(
   artifact: ArtifactDto & { kind: 'flashcards' },
   schedules: ReadonlyMap<number, FlashcardScheduleDto>,
+  reviewLog: ReadonlyMap<number, readonly CardReview[]>,
 ): ReviewItem[] {
   const attempts = currentAttempts(artifact)
   return artifact.payload.cards.map((card, index) => {
@@ -104,14 +110,19 @@ function deckItems(
     }
     const schedule = schedules.get(index)
     const reviewed = schedule && schedule.reps > 0 ? schedule : undefined
-    // FSRS keeps no rating history: relearning means the last review was Again, review means it
-    // was recalled, and a learning card's last rating is unknown.
+    const logged = reviewLog.get(index) ?? []
     const outcomes = [...passes]
-    if (reviewed?.lastReviewAt && reviewed.state !== 'learning') {
+    let forgotten = reviewed?.lapses ?? 0
+    if (logged.length > 0) {
+      for (const r of logged) outcomes.push({ at: r.reviewedAt, ok: r.rating !== 'again' })
+      forgotten = Math.max(forgotten, logged.filter((r) => r.rating === 'again').length)
+    } else if (reviewed?.lastReviewAt && reviewed.state !== 'learning') {
+      // Ratings from before the review log existed: relearning means the last one was Again.
       outcomes.push({ at: reviewed.lastReviewAt, ok: reviewed.state === 'review' })
     }
     const lapses = reviewed?.lapses ?? 0
     const last = latest(outcomes)
+    const lastRating = logged.at(-1)
     return {
       artifactId: artifact.id,
       title: artifact.title,
@@ -120,12 +131,15 @@ function deckItems(
       prompt: card.front,
       citations: card.citations,
       studyLogIds: card.studyLogIds ?? [],
-      tries: passes.length + (reviewed?.reps ?? 0),
-      misses: passes.filter((o) => !o.ok).length + lapses,
+      tries: passes.length + Math.max(reviewed?.reps ?? 0, logged.length),
+      misses: passes.filter((o) => !o.ok).length + forgotten,
       lapses,
       latestMissed: last ? !last.ok : false,
       lastAt: last?.at ?? reviewed?.lastReviewAt ?? '',
-      latestDetail: null,
+      latestDetail:
+        lastRating && last?.at === lastRating.reviewedAt
+          ? `rated "${lastRating.rating}" in spaced review`
+          : null,
       dueNow: reviewed ? reviewed.isDue : null,
     }
   })
@@ -170,7 +184,13 @@ export function reviewHistory(
       out.decks += 1
       out.cards += artifact.payload.cards.length
       out.dueCards += due.get(artifact.id)?.dueCount ?? 0
-      out.items.push(...deckItems(artifact, getDeckSchedules(db, artifact.id, now)))
+      out.items.push(
+        ...deckItems(
+          artifact,
+          getDeckSchedules(db, artifact.id, now),
+          getDeckReviewLog(db, artifact.id),
+        ),
+      )
     }
   }
   out.reviewed = out.items.some((i) => i.tries > 0)

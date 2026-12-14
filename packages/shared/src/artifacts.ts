@@ -124,7 +124,9 @@ export type DueQueueDto = {
 
 export type ReviewFlashcardRequest = { rating: FsrsRating }
 
-export type ReviewFlashcardResponse = {
+export type UndoFlashcardReviewResponse = {
   schedule: FlashcardScheduleDto
   previews: FlashcardRatingPreviewsDto
 }
+
+export type ReviewFlashcardResponse = UndoFlashcardReviewResponse & { reviewId: string }

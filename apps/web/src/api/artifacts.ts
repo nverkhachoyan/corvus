@@ -8,6 +8,7 @@ import type {
   ReviewFlashcardRequest,
   ReviewFlashcardResponse,
   SubmitAttemptRequest,
+  UndoFlashcardReviewResponse,
 } from '@corvus/shared/artifacts'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNotebookId } from '../state/route.ts'
@@ -52,6 +53,17 @@ function reviewFlashcardCard(
       method: 'POST',
       body: JSON.stringify(body),
     },
+  )
+}
+
+function undoFlashcardReview(
+  artifactId: string,
+  cardIndex: number,
+  reviewId: string,
+): Promise<UndoFlashcardReviewResponse> {
+  return requestJson<UndoFlashcardReviewResponse>(
+    `/api/artifacts/${encodeURIComponent(artifactId)}/cards/${cardIndex}/reviews/${encodeURIComponent(reviewId)}`,
+    { method: 'DELETE' },
   )
 }
 
@@ -117,6 +129,26 @@ export function useReviewFlashcard() {
       rating: FsrsRating
     }) => reviewFlashcardCard(artifactId, cardIndex, { rating }),
     onSuccess: (_data, { artifactId }) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.artifact(artifactId) })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.artifactLists })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dueQueues })
+    },
+  })
+}
+
+export function useUndoFlashcardReview() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      artifactId,
+      cardIndex,
+      reviewId,
+    }: {
+      artifactId: string
+      cardIndex: number
+      reviewId: string
+    }) => undoFlashcardReview(artifactId, cardIndex, reviewId),
+    onSettled: (_data, _err, { artifactId }) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.artifact(artifactId) })
       void queryClient.invalidateQueries({ queryKey: queryKeys.artifactLists })
       void queryClient.invalidateQueries({ queryKey: queryKeys.dueQueues })

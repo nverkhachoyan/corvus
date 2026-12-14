@@ -4,6 +4,7 @@ import type {
   ArtifactSummaryDto,
   DueQueueDto,
   ReviewFlashcardResponse,
+  UndoFlashcardReviewResponse,
 } from '@corvus/shared/artifacts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { saveArtifact } from '../artifacts/store.ts'
@@ -126,5 +127,39 @@ describe('flashcard FSRS HTTP routes', () => {
         })
       ).status,
     ).toBe(400)
+  })
+
+  it('undoes only the newest rating of a card and restores its due state', async () => {
+    const d1 = saveDeck('Deck 1', 1)
+    const rate = async (rating: string) =>
+      (await (
+        await app.request(`/api/artifacts/${d1}/cards/0/review`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rating }),
+        })
+      ).json()) as ReviewFlashcardResponse
+    const undo = (reviewId: string, index = '0', deck = d1) =>
+      app.request(`/api/artifacts/${deck}/cards/${index}/reviews/${reviewId}`, {
+        method: 'DELETE',
+      })
+
+    const first = await rate('easy')
+    const second = await rate('again')
+    expect((await undo(first.reviewId)).status).toBe(409)
+    expect((await undo(second.reviewId, 'x')).status).toBe(400)
+    expect((await undo(second.reviewId, '0', 'nope')).status).toBe(404)
+
+    const restoredRes = await undo(second.reviewId)
+    expect(restoredRes.status).toBe(200)
+    const restored = (await restoredRes.json()) as UndoFlashcardReviewResponse
+    expect(restored.schedule).toEqual(first.schedule)
+    expect((await undo(second.reviewId)).status).toBe(409)
+
+    expect((await undo(first.reviewId)).status).toBe(200)
+    const queue = (await (
+      await app.request('/api/notebooks/default/flashcards/due')
+    ).json()) as DueQueueDto
+    expect(queue.newCount).toBe(1)
   })
 })

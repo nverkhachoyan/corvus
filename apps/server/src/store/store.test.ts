@@ -8,11 +8,11 @@ import { openDb, openMemoryDb } from './db.ts'
 import { migrate } from './migrate.ts'
 
 describe('store', () => {
-  it('fresh migrate sets user_version to 24', () => {
+  it('fresh migrate sets user_version to 25', () => {
     const db = new DatabaseSync(':memory:')
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(24)
+    expect(row.user_version).toBe(25)
     db.close()
   })
 
@@ -21,7 +21,7 @@ describe('store', () => {
     migrate(db)
     migrate(db)
     const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-    expect(row.user_version).toBe(24)
+    expect(row.user_version).toBe(25)
     db.close()
   })
 
@@ -243,7 +243,7 @@ describe('store', () => {
       expect(existsSync(dbPath)).toBe(true)
 
       const row = db.prepare('PRAGMA user_version').get() as { user_version: number }
-      expect(row.user_version).toBe(24)
+      expect(row.user_version).toBe(25)
 
       const journalMode = db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
       expect(journalMode.journal_mode.toLowerCase()).toBe('wal')
@@ -420,6 +420,27 @@ describe('store', () => {
 
     db.prepare("DELETE FROM notebooks WHERE id = 'nb1'").run()
     const count = db.prepare("SELECT COUNT(*) AS count FROM podcasts WHERE id = 'pod1'").get() as {
+      count: number
+    }
+    expect(count.count).toBe(0)
+    db.close()
+  })
+
+  it('0025 adds flashcard_reviews, checks ratings, and cascades from artifacts', () => {
+    const db = openMemoryDb()
+    db.prepare(
+      `INSERT INTO artifacts (id, kind, title, scope_json, payload_json, model, created_at, notebook_id)
+       VALUES ('d1', 'flashcards', 'Deck', '{}', '{"cards":[]}', 'm', '2026-12-05T00:00:00.000Z', 'default')`,
+    ).run()
+    const insert = db.prepare(
+      `INSERT INTO flashcard_reviews (id, artifact_id, card_index, rating, reviewed_at, prior_json)
+       VALUES (?, 'd1', 0, ?, '2026-12-05T00:00:00.000Z', NULL)`,
+    )
+    insert.run('r1', 'good')
+    expect(() => insert.run('r2', 'meh')).toThrow()
+
+    db.prepare("DELETE FROM artifacts WHERE id = 'd1'").run()
+    const count = db.prepare('SELECT COUNT(*) AS count FROM flashcard_reviews').get() as {
       count: number
     }
     expect(count.count).toBe(0)

@@ -5,12 +5,21 @@ import type {
   ReviewFlashcardResponse,
 } from '@corvus/shared/artifacts'
 
+type DueRatingStep = {
+  reviewId: string
+  artifactId: string
+  cardIndex: number
+  rating: FsrsRating
+  before: DueSession
+}
+
 export type DueSession = {
   queue: DueFlashcardDto[]
   revealed: boolean
   completedCount: number
   totalInitial: number
   counts: Record<FsrsRating, number>
+  lastRating: DueRatingStep | null
 }
 
 export function startDueSession(items: readonly DueFlashcardDto[]): DueSession {
@@ -20,6 +29,7 @@ export function startDueSession(items: readonly DueFlashcardDto[]): DueSession {
     completedCount: 0,
     totalInitial: items.length,
     counts: { again: 0, hard: 0, good: 0, easy: 0 },
+    lastRating: null,
   }
 }
 
@@ -39,6 +49,13 @@ export function applyDueRating(
     ...session.counts,
     [rating]: session.counts[rating] + 1,
   }
+  const lastRating: DueRatingStep = {
+    reviewId: updated.reviewId,
+    artifactId: current.artifactId,
+    cardIndex: current.cardIndex,
+    rating,
+    before: { ...session, revealed: true },
+  }
   if (rating === 'again') {
     const requeued: DueFlashcardDto = {
       ...current,
@@ -50,6 +67,7 @@ export function applyDueRating(
       queue: [...rest, requeued],
       revealed: false,
       counts,
+      lastRating,
     }
   }
   return {
@@ -58,7 +76,13 @@ export function applyDueRating(
     revealed: false,
     completedCount: session.completedCount + 1,
     counts,
+    lastRating,
   }
+}
+
+// Steps back to the session as it was when the undone card's answer was showing.
+export function undoDueRating(session: DueSession): DueSession {
+  return session.lastRating?.before ?? session
 }
 
 export function isDueSessionDone(session: DueSession): boolean {

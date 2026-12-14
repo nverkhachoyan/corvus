@@ -2,7 +2,12 @@ import type { DatabaseSync } from 'node:sqlite'
 import { FSRS_RATINGS } from '@corvus/shared/artifacts'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { getNotebookDueQueue, reviewFlashcard } from '../artifacts/fsrs.ts'
+import {
+  getNotebookDueQueue,
+  ReviewUndoConflictError,
+  reviewFlashcard,
+  undoFlashcardReview,
+} from '../artifacts/fsrs.ts'
 import { getArtifact } from '../artifacts/store.ts'
 import { getNotebook } from '../notebooks/notebooks.ts'
 
@@ -65,6 +70,26 @@ export function flashcardRoutes(deps: { db: DatabaseSync }): Hono {
 
     const result = reviewFlashcard(deps.db, id, cardIndex, parsed.data.rating)
     return c.json(result)
+  })
+
+  app.delete('/api/artifacts/:id/cards/:cardIndex/reviews/:reviewId', (c) => {
+    const id = c.req.param('id')
+    const rawIndex = c.req.param('cardIndex')
+    if (!/^\d+$/.test(rawIndex)) {
+      return c.json({ error: `Invalid card index: ${rawIndex}` }, 400)
+    }
+    const artifact = getArtifact(deps.db, id)
+    if (artifact?.kind !== 'flashcards') {
+      return c.json({ error: `Flashcard deck not found: ${id}` }, 404)
+    }
+    try {
+      return c.json(
+        undoFlashcardReview(deps.db, id, Number.parseInt(rawIndex, 10), c.req.param('reviewId')),
+      )
+    } catch (err) {
+      if (err instanceof ReviewUndoConflictError) return c.json({ error: err.message }, 409)
+      throw err
+    }
   })
 
   return app

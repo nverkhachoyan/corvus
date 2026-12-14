@@ -225,6 +225,53 @@ describe('Study flows', () => {
     await screen.getByRole('button', { name: 'Done' }).click()
     await expect.element(screen.getByRole('heading', { name: 'All caught up' })).toBeVisible()
   })
+  it('undoes a mis-tapped rating with Z and from the done screen', async () => {
+    await page.viewport(1440, 900)
+    const deck = makeFlashcardsArtifact({ id: 'd1', title: 'Syscalls deck' })
+    const api = createFakeApi({ artifacts: [deck] })
+    restoreApi = api.install()
+    window.location.hash = '#/review/d1'
+
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'Review 2 due' }).click()
+
+    await expect.element(screen.getByText(/What does/)).toBeVisible()
+    await userEvent.keyboard(' ')
+    await userEvent.keyboard('1')
+    await expect.element(screen.getByText(/O_CLOEXEC/)).toBeVisible()
+    await expect
+      .element(screen.getByRole('button', { name: 'Undo Again on the last card' }))
+      .toBeVisible()
+
+    // Z brings the first card back with its answer showing, ready to re-rate.
+    await userEvent.keyboard('z')
+    await expect.element(screen.getByText(/What does/)).toBeVisible()
+    await expect.element(screen.getByRole('button', { name: /Good/ })).toBeVisible()
+    await expect.element(screen.getByText('New', { exact: true })).toBeVisible()
+    await userEvent.keyboard('3')
+
+    await expect.element(screen.getByText(/O_CLOEXEC/)).toBeVisible()
+    await userEvent.keyboard(' ')
+    await userEvent.keyboard('4')
+    await expect.element(screen.getByText('Cards reviewed')).toBeVisible()
+
+    await screen.getByRole('button', { name: 'Undo Easy on the last card' }).click()
+    await expect.element(screen.getByText(/O_CLOEXEC/)).toBeVisible()
+    await userEvent.keyboard('4')
+    await expect.element(screen.getByText('Cards reviewed')).toBeVisible()
+
+    expect(
+      api.calls.filter(
+        (c) =>
+          c.method === 'DELETE' && /^\/api\/artifacts\/d1\/cards\/\d+\/reviews\//.test(c.pathname),
+      ).length,
+    ).toBe(2)
+    const ratings = screen.getByRole('definition')
+    await expect.element(ratings.nth(0)).toHaveTextContent('0')
+    await expect.element(ratings.nth(2)).toHaveTextContent('1')
+    await expect.element(ratings.nth(3)).toHaveTextContent('1')
+  })
+
   it('opens the companion full screen over Review from its own header on a phone', async () => {
     await page.viewport(390, 844)
     const quiz = makeQuizArtifact({ id: 'q1', title: 'Phone quiz' })

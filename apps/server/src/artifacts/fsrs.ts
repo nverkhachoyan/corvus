@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type {
   DueFlashcardDto,
@@ -8,8 +9,11 @@ import type {
   FsrsCardState,
   FsrsRating,
   ReviewFlashcardResponse,
+  UndoFlashcardReviewResponse,
 } from '@corvus/shared/artifacts'
+import { FSRS_RATINGS } from '@corvus/shared/artifacts'
 import { type Card, createEmptyCard, fsrs, type Grade, Rating, State } from 'ts-fsrs'
+import { z } from 'zod'
 import { flashcardsPayloadSchema } from './schemas.ts'
 import { getArtifact } from './store.ts'
 
@@ -161,27 +165,57 @@ export function getDeckSchedules(
   return out
 }
 
-export function reviewFlashcard(
+const scheduleSnapshotSchema = z.object({
+  state: z.number().int(),
+  due_at: z.string(),
+  stability: z.number(),
+  difficulty: z.number(),
+  scheduled_days: z.number(),
+  learning_steps: z.number(),
+  reps: z.number(),
+  lapses: z.number(),
+  last_review_at: z.string().nullable(),
+  updated_at: z.string(),
+})
+
+type ScheduleSnapshot = z.infer<typeof scheduleSnapshotSchema>
+
+function snapshotOf(row: Record<string, unknown>): ScheduleSnapshot {
+  return {
+    state: num(row, 'state'),
+    due_at: str(row, 'due_at'),
+    stability: num(row, 'stability'),
+    difficulty: num(row, 'difficulty'),
+    scheduled_days: num(row, 'scheduled_days'),
+    learning_steps: num(row, 'learning_steps'),
+    reps: num(row, 'reps'),
+    lapses: num(row, 'lapses'),
+    last_review_at: strOrNull(row, 'last_review_at'),
+    updated_at: str(row, 'updated_at'),
+  }
+}
+
+function snapshotOfCard(card: Card, updatedAt: string): ScheduleSnapshot {
+  return {
+    state: card.state,
+    due_at: card.due.toISOString(),
+    stability: card.stability,
+    difficulty: card.difficulty,
+    scheduled_days: card.scheduled_days,
+    learning_steps: card.learning_steps,
+    reps: card.reps,
+    lapses: card.lapses,
+    last_review_at: card.last_review ? card.last_review.toISOString() : null,
+    updated_at: updatedAt,
+  }
+}
+
+function writeSchedule(
   db: DatabaseSync,
   artifactId: string,
   cardIndex: number,
-  rating: FsrsRating,
-  now: Date = new Date(),
-): ReviewFlashcardResponse {
-  const artifact = getArtifact(db, artifactId)
-  if (!artifact) throw new Error(`Artifact not found: ${artifactId}`)
-  if (artifact.kind !== 'flashcards') {
-    throw new Error(`Artifact is not a flashcard deck: ${artifactId}`)
-  }
-  if (!Number.isInteger(cardIndex) || cardIndex < 0 || cardIndex >= artifact.payload.cards.length) {
-    throw new Error(`Card index out of range: ${cardIndex}`)
-  }
-
-  const current = loadCardRow(db, artifactId, cardIndex) ?? createEmptyCard(now)
-  const grade = RATING_TO_GRADE[rating]
-  const nextCard = scheduler.next(current, now, grade).card
-  const updatedAt = now.toISOString()
-
+  s: ScheduleSnapshot,
+): void {
   db.prepare(
     `INSERT INTO flashcard_schedule
        (artifact_id, card_index, state, due_at, stability, difficulty, scheduled_days,
@@ -201,22 +235,143 @@ export function reviewFlashcard(
   ).run(
     artifactId,
     cardIndex,
-    nextCard.state,
-    nextCard.due.toISOString(),
-    nextCard.stability,
-    nextCard.difficulty,
-    nextCard.scheduled_days,
-    nextCard.learning_steps,
-    nextCard.reps,
-    nextCard.lapses,
-    nextCard.last_review ? nextCard.last_review.toISOString() : null,
-    updatedAt,
+    s.state,
+    s.due_at,
+    s.stability,
+    s.difficulty,
+    s.scheduled_days,
+    s.learning_steps,
+    s.reps,
+    s.lapses,
+    s.last_review_at,
+    s.updated_at,
   )
+}
+
+function inTransaction<T>(db: DatabaseSync, run: () => T): T {
+  db.exec('BEGIN')
+  try {
+    const result = run()
+    db.exec('COMMIT')
+    return result
+  } catch (err) {
+    db.exec('ROLLBACK')
+    throw err
+  }
+}
+
+export function reviewFlashcard(
+  db: DatabaseSync,
+  artifactId: string,
+  cardIndex: number,
+  rating: FsrsRating,
+  now: Date = new Date(),
+): ReviewFlashcardResponse {
+  const artifact = getArtifact(db, artifactId)
+  if (!artifact) throw new Error(`Artifact not found: ${artifactId}`)
+  if (artifact.kind !== 'flashcards') {
+    throw new Error(`Artifact is not a flashcard deck: ${artifactId}`)
+  }
+  if (!Number.isInteger(cardIndex) || cardIndex < 0 || cardIndex >= artifact.payload.cards.length) {
+    throw new Error(`Card index out of range: ${cardIndex}`)
+  }
+
+  const priorRow = db
+    .prepare('SELECT * FROM flashcard_schedule WHERE artifact_id = ? AND card_index = ?')
+    .get(artifactId, cardIndex)
+  const current = priorRow ? rowToSchedule(priorRow).card : createEmptyCard(now)
+  const nextCard = scheduler.next(current, now, RATING_TO_GRADE[rating]).card
+  const reviewId = randomUUID()
+
+  inTransaction(db, () => {
+    writeSchedule(db, artifactId, cardIndex, snapshotOfCard(nextCard, now.toISOString()))
+    db.prepare(
+      `INSERT INTO flashcard_reviews (id, artifact_id, card_index, rating, reviewed_at, prior_json)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(
+      reviewId,
+      artifactId,
+      cardIndex,
+      rating,
+      now.toISOString(),
+      priorRow ? JSON.stringify(snapshotOf(priorRow)) : null,
+    )
+  })
 
   return {
+    reviewId,
     schedule: toScheduleDto(artifactId, cardIndex, nextCard, now.getTime()),
     previews: previewCardRatings(nextCard, now),
   }
+}
+
+export class ReviewUndoConflictError extends Error {}
+
+// Only a card's newest rating can be undone: restoring an older snapshot would erase later ones.
+export function undoFlashcardReview(
+  db: DatabaseSync,
+  artifactId: string,
+  cardIndex: number,
+  reviewId: string,
+  now: Date = new Date(),
+): UndoFlashcardReviewResponse {
+  const newest = db
+    .prepare(
+      `SELECT id, prior_json FROM flashcard_reviews
+       WHERE artifact_id = ? AND card_index = ?
+       ORDER BY reviewed_at DESC, rowid DESC LIMIT 1`,
+    )
+    .get(artifactId, cardIndex)
+  if (!newest || str(newest, 'id') !== reviewId) {
+    throw new ReviewUndoConflictError(
+      `Review ${reviewId} is not the newest rating of card ${cardIndex}`,
+    )
+  }
+  const priorJson = strOrNull(newest, 'prior_json')
+  const prior = priorJson ? scheduleSnapshotSchema.parse(JSON.parse(priorJson)) : null
+
+  inTransaction(db, () => {
+    db.prepare('DELETE FROM flashcard_reviews WHERE id = ?').run(reviewId)
+    if (prior) writeSchedule(db, artifactId, cardIndex, prior)
+    else {
+      db.prepare('DELETE FROM flashcard_schedule WHERE artifact_id = ? AND card_index = ?').run(
+        artifactId,
+        cardIndex,
+      )
+    }
+  })
+
+  const card = loadCardRow(db, artifactId, cardIndex) ?? createEmptyCard(now)
+  return {
+    schedule: toScheduleDto(artifactId, cardIndex, card, now.getTime()),
+    previews: previewCardRatings(card, now),
+  }
+}
+
+export type CardReview = { rating: FsrsRating; reviewedAt: string }
+
+function parseRating(value: string): FsrsRating {
+  const rating = FSRS_RATINGS.find((r) => r === value)
+  if (!rating) throw new Error(`Invalid flashcard rating: ${value}`)
+  return rating
+}
+
+// Oldest first, per card index.
+export function getDeckReviewLog(db: DatabaseSync, artifactId: string): Map<number, CardReview[]> {
+  const out = new Map<number, CardReview[]>()
+  for (const row of db
+    .prepare(
+      `SELECT card_index, rating, reviewed_at FROM flashcard_reviews
+       WHERE artifact_id = ? ORDER BY reviewed_at, rowid`,
+    )
+    .all(artifactId)) {
+    const index = num(row, 'card_index')
+    const entry = { rating: parseRating(str(row, 'rating')), reviewedAt: str(row, 'reviewed_at') }
+    const list = out.get(index)
+    if (list) list.push(entry)
+    else out.set(index, [entry])
+  }
+  return out
 }
 
 export type DeckDueSummary = {
@@ -573,5 +728,17 @@ export function remapDeckSchedule(
       strOrNull(row, 'last_review_at'),
       str(row, 'updated_at'),
     )
+  }
+
+  const newIndexOf = new Map<number, number>()
+  for (const [newIdx, oldIdx] of mapping) newIndexOf.set(oldIdx, newIdx)
+  const moveReview = db.prepare('UPDATE flashcard_reviews SET card_index = ? WHERE id = ?')
+  const dropReview = db.prepare('DELETE FROM flashcard_reviews WHERE id = ?')
+  for (const review of db
+    .prepare('SELECT id, card_index FROM flashcard_reviews WHERE artifact_id = ?')
+    .all(artifactId)) {
+    const newIdx = newIndexOf.get(num(review, 'card_index'))
+    if (newIdx === undefined) dropReview.run(str(review, 'id'))
+    else moveReview.run(newIdx, str(review, 'id'))
   }
 }

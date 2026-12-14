@@ -532,9 +532,10 @@ scope ─▶ gather context ─▶ structured output (zod) ─▶ validate ─�
   after `resolved_at`.
 - **Review history:** `list_review_history` (`agent/review-history.ts`) scores
   each quiz question from recorded attempts on the current revision, and each
-  card from practice-pass ratings plus FSRS `lapses`. FSRS keeps no rating
-  history, so a card's latest result counts from spaced review only when its
-  state is `review` (recalled) or `relearning` (forgotten). Items missed on their
+  card from practice-pass ratings plus its spaced-review ratings in
+  `flashcard_reviews` (Again counts as a miss). Cards rated before that log
+  existed fall back to FSRS `lapses` and state (`review` recalled, `relearning`
+  forgotten). Items missed on their
   latest try come first, then by miss count and rate. The prompt has the agent
   use it for "what am I weak at" requests and to aim new quizzes at missed ideas.
 
@@ -643,6 +644,9 @@ flashcard_schedule
                   artifact_id, card_index, state (0–3), due_at, stability,
                   difficulty, scheduled_days, learning_steps, reps, lapses,
                   last_review_at, updated_at; PK (artifact_id, card_index)
+flashcard_reviews id, artifact_id, card_index, rating, reviewed_at, prior_json
+                  (the schedule row before the rating, NULL if new; undo
+                  restores the newest row of a card)
 asides            id, notebook_id, book_id, block_id, scope, kind, title, body,
                   cites_json, outside_json, explorer_id, source_thread_id,
                   created_at, created_by

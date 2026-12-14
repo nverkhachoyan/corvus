@@ -42,6 +42,12 @@ End-of-pass summary shows the score (`7/15`), lists missed cards, and offers
 **Review N again** (practice only, not saved as an attempt; full passes save an
 attempt).
 
+Spaced review (a deck's **Review N due** or the Library's **Daily review**)
+rates each revealed card **Again** / **Hard** / **Good** / **Easy** (`1`–`4`),
+each showing its next interval. After a rating, **Undo** (`Z`) above the next
+card, or on the done screen, restores the card's previous schedule and brings it
+back with its answer showing; repeated undos walk back through the session.
+
 ## Companion
 
 Uses the same companion panel as the [Reader](reader.md#companion) with **Chat**,

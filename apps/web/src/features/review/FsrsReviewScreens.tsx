@@ -1,4 +1,5 @@
 import type { FsrsRating } from '@corvus/shared/artifacts'
+import { Undo2 } from 'lucide-react'
 import type { RefObject } from 'react'
 import { Markdown } from '../../ui/Markdown.tsx'
 import {
@@ -9,12 +10,49 @@ import {
 } from './dueQueue.logic.ts'
 import { Citations, type RefProps, StudyProgress, StudyScreen } from './StudyChrome.tsx'
 
+const RATING_LABELS: Record<FsrsRating, string> = {
+  again: 'Again',
+  hard: 'Hard',
+  good: 'Good',
+  easy: 'Easy',
+}
+
 const RATING_BUTTONS: readonly { rating: FsrsRating; label: string; keyHint: string }[] = [
-  { rating: 'again', label: 'Again', keyHint: '1' },
-  { rating: 'hard', label: 'Hard', keyHint: '2' },
-  { rating: 'good', label: 'Good', keyHint: '3' },
-  { rating: 'easy', label: 'Easy', keyHint: '4' },
+  { rating: 'again', label: RATING_LABELS.again, keyHint: '1' },
+  { rating: 'hard', label: RATING_LABELS.hard, keyHint: '2' },
+  { rating: 'good', label: RATING_LABELS.good, keyHint: '3' },
+  { rating: 'easy', label: RATING_LABELS.easy, keyHint: '4' },
 ]
+
+function UndoRatingButton({
+  session,
+  disabled,
+  onUndo,
+}: {
+  session: DueSession
+  disabled: boolean
+  onUndo: () => void
+}) {
+  const last = session.lastRating
+  if (!last) return null
+  const label = RATING_LABELS[last.rating]
+  return (
+    <button
+      type="button"
+      className="study-undo"
+      disabled={disabled}
+      onClick={onUndo}
+      aria-keyshortcuts="Z"
+      aria-label={`Undo ${label} on the last card`}
+    >
+      <Undo2 size={14} aria-hidden="true" />
+      Undo {label}
+      <span className="study-fsrs-key" aria-hidden="true">
+        Z
+      </span>
+    </button>
+  )
+}
 
 export function FsrsCardScreen({
   session,
@@ -25,6 +63,7 @@ export function FsrsCardScreen({
   setFocusTarget,
   onReveal,
   onRate,
+  onUndo,
   onLeave,
   sourceIds,
   activeRef,
@@ -38,6 +77,7 @@ export function FsrsCardScreen({
   setFocusTarget: (el: HTMLElement | null) => void
   onReveal: () => void
   onRate: (rating: FsrsRating) => void
+  onUndo: () => void
   onLeave: () => void
 }) {
   const item = session.queue[0]
@@ -98,6 +138,7 @@ export function FsrsCardScreen({
           {error}
         </p>
       )}
+      <UndoRatingButton session={session} disabled={submitting} onUndo={onUndo} />
       <div
         key={`${item.artifactId}:${item.cardIndex}:${item.schedule.reps}`}
         className={session.revealed ? 'study-card study-card--revealed' : 'study-card'}
@@ -155,12 +196,18 @@ export function FsrsCompleteScreen({
   nextDueAt,
   bodyRef,
   setFocusTarget,
+  undoing,
+  undoError,
+  onUndo,
   onDone,
 }: {
   session: DueSession
   nextDueAt: string | null
   bodyRef: RefObject<HTMLDivElement | null>
   setFocusTarget: (el: HTMLElement | null) => void
+  undoing: boolean
+  undoError: string | null
+  onUndo: () => void
   onDone: () => void
 }) {
   const nextLabel = formatNextDue(nextDueAt)
@@ -183,6 +230,12 @@ export function FsrsCompleteScreen({
         </button>
       }
     >
+      {undoError && (
+        <p className="study-score-error" role="alert">
+          {undoError}
+        </p>
+      )}
+      <UndoRatingButton session={session} disabled={undoing} onUndo={onUndo} />
       <div className="study-score" tabIndex={-1} ref={setFocusTarget}>
         <p className="study-score-value tabular">{session.completedCount}</p>
         <p className="study-score-label">
