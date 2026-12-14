@@ -5,7 +5,7 @@ import type { PodcastSummaryDto } from '@corvus/shared/podcasts'
 import { Outlet } from '@tanstack/react-router'
 import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useArtifacts, useDeleteArtifact } from '../api/artifacts.ts'
-import { useDueRecalls } from '../api/books.ts'
+import { useDueRecalls, useReadingPlans } from '../api/books.ts'
 import { useDeleteExplorer, useExplorers } from '../api/explorers.ts'
 import { useDeletePodcast, usePodcasts } from '../api/podcasts.ts'
 import { queryErrorMessage } from '../api/status.ts'
@@ -13,6 +13,7 @@ import { LibraryPanel } from '../features/library/LibraryPanel.tsx'
 import { LibraryBadge, SidePanel } from '../features/library/SidePanel.tsx'
 import { PodcastMiniPlayer } from '../features/podcasts/PodcastMiniPlayer.tsx'
 import { CompanionPanel, CompanionTabs } from '../features/reader/CompanionPanel.tsx'
+import { readingTodayCount } from '../features/reader/readingPlan.logic.ts'
 import { useResizableWidth } from '../lib/resize.ts'
 import { useMediaQuery } from '../lib/storage.ts'
 import { useTheme } from '../lib/theme.ts'
@@ -61,6 +62,7 @@ export function Shell() {
 
   const artifactsQuery = useArtifacts()
   const dueRecallCount = useDueRecalls().data?.items.length ?? 0
+  const toReadToday = readingTodayCount(useReadingPlans().data ?? [])
   const deleteArtifactMutation = useDeleteArtifact()
   const artifacts = artifactsQuery.data ?? []
   const explorersQuery = useExplorers()
@@ -285,6 +287,7 @@ export function Shell() {
       onOpen={(artifactId) => navigate({ view: 'review', artifactId })}
       onOpenDueQueue={() => navigate({ view: 'due' })}
       dueRecallCount={dueRecallCount}
+      readingTodayCount={toReadToday}
       onDelete={(a) => void handleDeleteArtifact(a)}
       onOpenTool={(kind) => openGenerate(kind, '')}
       onOpenAudio={() => openPodcast('')}

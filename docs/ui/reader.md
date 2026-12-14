@@ -92,8 +92,15 @@ up** (the `⋯` menu offers **Warm-up questions** on any section):
   `Warm-up review.` with the questions: the agent answers each with its
   paragraph, next to your guess from that chat, and ends on the answer furthest
   from your guess.
-- The newest set per section is kept. Warm-ups aren't offered in the whole
-  chapter yet.
+- The newest set per section is kept.
+- In the whole-chapter Reader each section shows its saved questions above its
+  text. A chapter with no section opened before and no warm-ups offers **Warm
+  up the chapter** at the top (the `⋯` menu offers **Warm-up questions** any
+  time): it sends `Chapter warm-up questions.` with every section attached, and
+  the agent asks one question for each section with a central idea and saves
+  each with `record_warmup`, so they show in both reading modes. After the last
+  section, **Check my warm-up** sends every saved question, grouped under its
+  section's title, as one `Warm-up review.`.
 
 ## Recall
 

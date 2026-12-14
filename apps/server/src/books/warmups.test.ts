@@ -68,8 +68,11 @@ describe('section warm-ups store', () => {
         createdAt: new Date(2000).toISOString(),
       },
     ])
-    expect(() => recordWarmup(db, { ...base, questions: ['Only one?', ' '] })).toThrow(
-      'at least 2 questions',
+    expect(recordWarmup(db, { ...base, questions: ['Only one?', ' '] }).questions).toEqual([
+      'Only one?',
+    ])
+    expect(() => recordWarmup(db, { ...base, questions: [' ', ''] })).toThrow(
+      'at least one question',
     )
   })
 

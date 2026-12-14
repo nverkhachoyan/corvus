@@ -167,6 +167,25 @@ const STRUCTURE_RECALL: SectionRecallDto = {
   dueAt: '2026-12-04T10:00:00.000Z',
 }
 
+const TODAY_PLAN: ReadingPlanDto = {
+  bookId: 'sp',
+  bookTitle: BOOK.title,
+  finishBy: '2099-01-20',
+  totalSections: 2,
+  sectionsLeft: 2,
+  daysLeft: 2,
+  todayTarget: 1,
+  openedToday: 0,
+  next: [
+    {
+      chapter: 'ch06',
+      chapterTitle: 'Chapter 6: Filesystems',
+      file: 'ch06/01-disks.md',
+      title: 'Disks',
+    },
+  ],
+}
+
 describe('The Reader as a study workspace', () => {
   let api: FakeApi | null = null
 
@@ -494,6 +513,66 @@ describe('The Reader as a study workspace', () => {
     expect(window.localStorage.getItem('corvus:recall:sp:ch06')).toBeNull()
   })
 
+  it('offers a warm-up for a new chapter in the whole-chapter Reader', async () => {
+    await page.viewport(1440, 900)
+    localStorage.setItem('corvus.readingMode', 'chapter')
+    resetReadingStore()
+    const sse = createSseStream()
+    api = install({ onPostTurn: () => sseResponse(sse.stream) })
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    await expect.element(screen.getByText('Tracks hold sectors.')).toBeVisible()
+    await screen.getByRole('button', { name: 'Warm up the chapter' }).click()
+    const sent = await sentTurnText()
+    expect(sent).toContain('About `sp:ch06/01-disks.md` (Disks):')
+    expect(sent).toContain('About `sp:ch06/02-structure.md` (Structure):')
+    expect(sent).toContain("Chapter warm-up questions. I haven't read this chapter yet.")
+    await expect.element(screen.getByText(/Corvus is writing warm-up questions/)).toBeVisible()
+    await expect
+      .element(screen.getByRole('button', { name: 'Warm up the chapter' }))
+      .not.toBeInTheDocument()
+  })
+
+  it('shows saved warm-ups above each section of the whole chapter and checks them together', async () => {
+    await page.viewport(1440, 900)
+    localStorage.setItem('corvus.readingMode', 'chapter')
+    resetReadingStore()
+    const sse = createSseStream()
+    api = install({
+      onPostTurn: () => sseResponse(sse.stream),
+      warmups: [
+        {
+          chapter: 'ch06',
+          file: 'ch06/01-disks.md',
+          questions: ['Why does a platter have two surfaces?'],
+          createdAt: '2026-12-14T10:00:00.000Z',
+        },
+        {
+          chapter: 'ch06',
+          file: 'ch06/02-structure.md',
+          questions: ['Why keep inodes near their data?'],
+          createdAt: '2026-12-14T10:00:00.000Z',
+        },
+      ],
+    })
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    await expect.element(screen.getByText('Why does a platter have two surfaces?')).toBeVisible()
+    await expect.element(screen.getByText('Why keep inodes near their data?')).toBeVisible()
+    await expect
+      .element(screen.getByRole('button', { name: 'Warm up the chapter' }))
+      .not.toBeInTheDocument()
+    await screen.getByRole('button', { name: 'Check my warm-up' }).click()
+    const sent = await sentTurnText()
+    expect(sent).toContain('About `sp:ch06/02-structure.md` (Structure):')
+    expect(sent).toContain("Warm-up review. I've read the chapter now.")
+    expect(sent).toContain(
+      'Disks\n1. Why does a platter have two surfaces?\n\nStructure\n2. Why keep inodes near their data?',
+    )
+  })
+
   it('opens a due section recall from Daily review with Recall already open', async () => {
     await page.viewport(1440, 900)
     const recall: SectionRecallDto = {
@@ -565,28 +644,7 @@ describe('The Reader as a study workspace', () => {
 
   it("offers today's reading from Daily review when nothing is due", async () => {
     await page.viewport(1440, 900)
-    api = install({
-      plans: [
-        {
-          bookId: 'sp',
-          bookTitle: BOOK.title,
-          finishBy: '2099-01-20',
-          totalSections: 2,
-          sectionsLeft: 2,
-          daysLeft: 2,
-          todayTarget: 1,
-          openedToday: 0,
-          next: [
-            {
-              chapter: 'ch06',
-              chapterTitle: 'Chapter 6: Filesystems',
-              file: 'ch06/01-disks.md',
-              title: 'Disks',
-            },
-          ],
-        },
-      ],
-    })
+    api = install({ plans: [TODAY_PLAN] })
     window.location.hash = '#/n/default/review/due'
     const screen = await render(<App />)
 
@@ -594,6 +652,18 @@ describe('The Reader as a study workspace', () => {
     await expect.element(screen.getByText(/^1 section today · finish by/)).toBeVisible()
     await screen.getByRole('button', { name: 'Read Disks' }).click()
     expect(window.location.hash).toBe(SECTION)
+  })
+
+  it('shows Daily review in the Library when only a reading plan has work today', async () => {
+    await page.viewport(1440, 900)
+    api = install({ plans: [TODAY_PLAN] })
+    window.location.hash = '#/n/default/chat'
+    const screen = await render(<App />)
+
+    const daily = screen.getByRole('button', { name: /Daily review/ })
+    await expect.element(daily.getByText('1 section to read')).toBeVisible()
+    await daily.click()
+    await expect.element(screen.getByRole('heading', { name: 'Reading today' })).toBeVisible()
   })
 
   it('tags paragraphs, keeps them across a reload, and finds one from Notes', async () => {
