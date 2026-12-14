@@ -1,7 +1,7 @@
 name: pdf-extract
 
 # The extractor is a separate uv project; its tests run only when it (or the chapter splitter
-# its donetest tests call, apps/server/src/books/split.ts) changes.
+# its donetest tests call, apps/server/src/books/split.ts) changes, and on every release.
 on:
   push:
     branches: [main]
@@ -14,6 +14,7 @@ on:
       - tools/pdf-extract/**
       - apps/server/src/books/split.ts
       - .github/workflows/pdf-extract.yml
+  workflow_call:
 
 concurrency:
   group: pdf-extract-${{ github.ref }}

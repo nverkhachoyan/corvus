@@ -1007,6 +1007,49 @@ describe('serve and mcp argument validation', () => {
     ])
     after.close()
   })
+
+  it('answers help, version and usage errors without opening or creating the database', async () => {
+    const parent = await tempDir('corvus-cli-no-db-')
+    const dataDir = join(parent, 'data')
+
+    const [version, help, unknown, noCommand, badFlag] = await Promise.all([
+      runRealCli(['--version'], dataDir),
+      runRealCli(['help'], dataDir),
+      runRealCli(['--notebook', 'nb', 'frobnicate'], dataDir),
+      runRealCli([], dataDir),
+      runRealCli(['--notebook'], dataDir),
+    ])
+    expect(version.code).toBe(0)
+    expect(version.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/)
+    expect(help.code).toBe(0)
+    expect(help.stdout).toContain('Usage: corvus <command>')
+    expect(unknown.code).toBe(2)
+    expect(unknown.stderr).toContain('Unknown command: frobnicate')
+    expect(noCommand.code).toBe(2)
+    expect(noCommand.stderr).toContain('Usage: corvus <command>')
+    expect(badFlag.code).toBe(2)
+    expect(badFlag.stderr.trim()).toBe('--notebook needs a notebook id')
+
+    expect(existsSync(dataDir)).toBe(false)
+  }, 30_000)
+
+  it('answers version and help even when the database belongs to a newer Corvus', async () => {
+    const dataDir = await tempDir('corvus-cli-newer-db-version-')
+    const newer = new DatabaseSync(join(dataDir, 'corvus.db'))
+    newer.exec('PRAGMA user_version = 999')
+    newer.close()
+
+    const [version, help, list] = await Promise.all([
+      runRealCli(['version'], dataDir),
+      runRealCli(['--help'], dataDir),
+      runRealCli(['notebook', 'list'], dataDir),
+    ])
+    expect(version).toMatchObject({ code: 0, stderr: '' })
+    expect(help.code).toBe(0)
+    expect(help.stdout).toContain('Usage: corvus <command>')
+    expect(list.code).toBe(1)
+    expect(list.stderr).toContain("Can't open the database")
+  }, 30_000)
 })
 
 async function runRealCli(
@@ -1016,7 +1059,12 @@ async function runRealCli(
   const cliPath = resolve(fileURLToPath(new URL('./cli.ts', import.meta.url)))
   try {
     const res = await promisify(execFile)(process.execPath, [cliPath, ...args], {
-      env: { PATH: process.env.PATH ?? '', CORVUS_DATA_DIR: dataDir },
+      env: {
+        PATH: process.env.PATH ?? '',
+        CORVUS_DATA_DIR: dataDir,
+        // Node prints this for node:sqlite on exits that reach the end of the event loop.
+        NODE_OPTIONS: '--disable-warning=ExperimentalWarning',
+      },
     })
     return { code: 0, stdout: res.stdout, stderr: res.stderr }
   } catch (err: unknown) {
