@@ -162,6 +162,9 @@ interface Source {
   returns each recalled section's newest attempt, attempt count and due date
   (shaky 1 day, partial 3, solid 7 doubling per solid in a row, max 60).
   `book_toc` shows them per section and the digest lists sections due again.
+  `GET /api/notebooks/:nb/recalls/due` lists due recalls across the notebook's
+  books with book, chapter and section titles (sections a re-added book no
+  longer has are skipped) and the next due time, for Daily review.
 
 ### Agent edits
 

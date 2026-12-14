@@ -24,6 +24,7 @@ export const useReadingStore = create<ReadingState>()((set) => ({
 
 export function resetReadingStore(): void {
   pendingPlace = null
+  pendingRecall = null
   useReadingStore.setState({ mode: readMode() })
 }
 
@@ -45,4 +46,18 @@ export function takePendingPlace(mode: ReadingMode, file: string | null): Readin
   const { place } = pendingPlace
   pendingPlace = null
   return place
+}
+
+let pendingRecall: { bookId: string; file: string } | null = null
+
+/** Opens a section's Recall once the Reader shows it; Recall lives in the sections mode. */
+export function requestRecall(bookId: string, file: string): void {
+  pendingRecall = { bookId, file }
+  if (useReadingStore.getState().mode !== 'sections') useReadingStore.getState().setMode('sections')
+}
+
+export function takeRecallRequest(bookId: string, file: string): boolean {
+  if (pendingRecall?.bookId !== bookId || pendingRecall.file !== file) return false
+  pendingRecall = null
+  return true
 }

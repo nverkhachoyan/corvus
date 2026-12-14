@@ -108,6 +108,21 @@ export type SectionRecallDto = {
   dueAt: string
 }
 
+/** A section recall that is due again, with what Daily review shows and opens. */
+export type DueRecallDto = SectionRecallDto & {
+  bookId: string
+  bookTitle: string
+  chapterTitle: string
+  sectionTitle: string
+}
+
+export type DueRecallsResponse = {
+  /** Due recalls across the notebook's books, longest overdue first. */
+  items: DueRecallDto[]
+  /** When the next not-yet-due recall falls due, if any. */
+  nextDueAt: string | null
+}
+
 export type SaveProgressRequest = { file: string; scrollY?: number; block?: string | null }
 
 export type BookFlagDto = {

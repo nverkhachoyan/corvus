@@ -1,6 +1,6 @@
 import type { DueFlashcardDto, FsrsRating } from '@corvus/shared/artifacts'
 import { Undo2 } from 'lucide-react'
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { splitLead } from '../../lib/study.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { dueDrillPrompt } from './drill.logic.ts'
@@ -272,10 +272,13 @@ export function FsrsCompleteScreen({
   sourceIds,
   activeRef,
   onSelectRef,
+  after,
 }: RefProps & {
   session: DueSession
   showDeckTitle?: boolean
   nextDueAt: string | null
+  /** More to study once the cards are done. */
+  after?: ReactNode
   bodyRef: RefObject<HTMLDivElement | null>
   setFocusTarget: (el: HTMLElement | null) => void
   undoing: boolean
@@ -345,6 +348,7 @@ export function FsrsCompleteScreen({
           </ol>
         </section>
       )}
+      {after}
     </StudyScreen>
   )
 }

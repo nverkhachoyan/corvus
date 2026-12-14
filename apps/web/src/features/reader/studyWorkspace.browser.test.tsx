@@ -2,6 +2,7 @@ import type { ArtifactDto } from '@corvus/shared/artifacts'
 import type {
   AnnotationDto,
   BookDto,
+  DueRecallsResponse,
   ReadingProgressDto,
   SectionRecallDto,
 } from '@corvus/shared/books'
@@ -95,6 +96,7 @@ function install(
     annotations?: AnnotationDto[]
     progress?: ReadingProgressDto[]
     recalls?: SectionRecallDto[]
+    dueRecalls?: DueRecallsResponse
     onPostTurn?: () => Response
     threads?: ThreadDto[]
     messagesByThread?: Record<string, MessageDto[]>
@@ -120,6 +122,7 @@ function install(
     annotations: options.annotations,
     progress: options.progress ? { sp: options.progress } : undefined,
     recalls: options.recalls ? { sp: options.recalls } : undefined,
+    dueRecalls: options.dueRecalls,
     onPostTurn: options.onPostTurn,
     files: {
       'sp:ch06/01-disks.md': bookFile('ch06/01-disks.md', DISKS),
@@ -322,6 +325,49 @@ describe('The Reader as a study workspace', () => {
         ? String(turn.body.text)
         : ''
     expect(sent).toContain('Last time I recalled it, I missed: Left out seek time.')
+  })
+
+  it('opens a due section recall from Daily review with Recall already open', async () => {
+    await page.viewport(1440, 900)
+    const recall: SectionRecallDto = {
+      chapter: 'ch06',
+      file: 'ch06/01-disks.md',
+      outcome: 'shaky',
+      peeked: false,
+      gaps: 'Left out seek time.',
+      recalledAt: '2026-12-01T10:00:00.000Z',
+      attempts: 1,
+      dueAt: '2026-12-02T10:00:00.000Z',
+    }
+    api = install({
+      recalls: [recall],
+      dueRecalls: {
+        items: [
+          {
+            ...recall,
+            bookId: 'sp',
+            bookTitle: BOOK.title,
+            chapterTitle: 'Chapter 6: Filesystems',
+            sectionTitle: 'Disks',
+          },
+        ],
+        nextDueAt: null,
+      },
+    })
+    window.location.hash = '#/n/default/review/due'
+    const screen = await render(<App />)
+
+    await expect.element(screen.getByRole('heading', { name: '1 section to recall' })).toBeVisible()
+    await expect
+      .element(screen.getByText('Chapter 6: Filesystems · last recall was shaky'))
+      .toBeVisible()
+    await expect.element(screen.getByText('Missed last time: Left out seek time.')).toBeVisible()
+    await screen.getByRole('button', { name: 'Recall Disks' }).click()
+
+    const panel = screen.getByRole('region', { name: 'Recall Disks' })
+    await expect.element(panel.getByRole('textbox', { name: 'What you remember' })).toBeVisible()
+    expect(window.location.hash).toBe(SECTION)
+    await expect.element(screen.getByText(/A platter has two surfaces/)).not.toBeVisible()
   })
 
   it('tags paragraphs, keeps them across a reload, and finds one from Notes', async () => {

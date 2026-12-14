@@ -11,7 +11,13 @@ import { addSource, deleteSource, loadSource } from '../registry.ts'
 import { writeBook } from '../sources/books.ts'
 import { openMemoryDb } from '../store/db.ts'
 import { buildBook } from './build.ts'
-import { bookRecalls, dueRecalls, recallIntervalDays, recordRecall } from './recalls.ts'
+import {
+  bookRecalls,
+  dueRecalls,
+  notebookDueRecalls,
+  recallIntervalDays,
+  recordRecall,
+} from './recalls.ts'
 
 const CHAPTER = [
   '# Chapter 6: Files',
@@ -216,5 +222,51 @@ describe('recalls for the agent and the web', () => {
     expect(await res.json()).toMatchObject([{ file: DISKS, outcome: 'partial', attempts: 1 }])
     const foreign = await app.request(`${base}/notebooks/${other.id}/books/bk/recalls`)
     expect(foreign.status).toBe(404)
+  })
+
+  it('lists due recalls across the notebook with titles for Daily review', async () => {
+    const { db } = await setup()
+    recall(db, 'shaky', '2026-12-01T10:00:00.000Z', { gaps: 'Forgot sectors.' })
+    recall(db, 'solid', '2026-12-02T10:00:00.000Z', { file: 'ch06/02-structure.md' })
+    recall(db, 'partial', '2026-12-01T09:00:00.000Z', { file: 'ch06/09-gone.md' })
+    const due = await notebookDueRecalls(db, 'default', new Date('2026-12-05T00:00:00.000Z'))
+    expect(due).toEqual({
+      items: [
+        {
+          chapter: 'ch06',
+          file: DISKS,
+          outcome: 'shaky',
+          peeked: false,
+          gaps: 'Forgot sectors.',
+          recalledAt: '2026-12-01T10:00:00.000Z',
+          attempts: 1,
+          dueAt: '2026-12-02T10:00:00.000Z',
+          bookId: 'bk',
+          bookTitle: 'Book',
+          chapterTitle: 'Chapter 6: Files',
+          sectionTitle: 'Disks',
+        },
+      ],
+      nextDueAt: '2026-12-09T10:00:00.000Z',
+    })
+    const other = createNotebook(db, { name: 'Other' })
+    expect(await notebookDueRecalls(db, other.id, new Date('2026-12-05T00:00:00.000Z'))).toEqual({
+      items: [],
+      nextDueAt: null,
+    })
+  })
+
+  it('serves the notebook due recalls', async () => {
+    const { db } = await setup()
+    recall(db, 'shaky', '2020-01-01T10:00:00.000Z')
+    const app = createApp({ db, providers: [], watchers: new Map(), startWatcher: async () => {} })
+    const base = 'http://127.0.0.1:4321/api'
+    const res = await app.request(`${base}/notebooks/default/recalls/due`)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({
+      items: [{ bookId: 'bk', file: DISKS, sectionTitle: 'Disks' }],
+      nextDueAt: null,
+    })
+    expect((await app.request(`${base}/notebooks/nope/recalls/due`)).status).toBe(404)
   })
 })

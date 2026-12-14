@@ -1,13 +1,16 @@
 import { useOpenRef } from '../reader/useOpenRef.ts'
 import './study-screens.css'
 import type { FsrsRating } from '@corvus/shared/artifacts'
+import type { DueRecallDto } from '@corvus/shared/books'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useDueQueue } from '../../api/artifacts.ts'
+import { useDueRecalls } from '../../api/books.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { usePublishReview } from '../../state/companion.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { leaveReview } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
+import { DueRecallList, openDueRecall } from './DueRecalls.tsx'
 import {
   type DueSession,
   formatNextDue,
@@ -15,6 +18,7 @@ import {
   revealDueCard,
   startDueSession,
 } from './dueQueue.logic.ts'
+import { sectionsToRecallTitle } from './dueRecalls.logic.ts'
 import { FsrsCardScreen, FsrsCompleteScreen } from './FsrsReviewScreens.tsx'
 import {
   BackButton,
@@ -39,10 +43,14 @@ function describeQueueBreakdown(
   return parts.join(' · ')
 }
 
+const NO_RECALLS: readonly DueRecallDto[] = []
+
 /** Daily spaced-repetition queue across all flashcard decks in the current notebook. */
 export function DueQueueStudy() {
   const statusQuery = useStatus()
   const dueQuery = useDueQueue()
+  const recallsQuery = useDueRecalls()
+  const recalls = recallsQuery.data?.items ?? NO_RECALLS
 
   const activeRef = useLayoutStore((s) => s.fileRef)
   const onSelectRef = useOpenRef()
@@ -105,9 +113,14 @@ export function DueQueueStudy() {
       const ownKey = !enterIsHandled(event.target)
 
       if (!session) {
-        if (event.key === 'Enter' && ownKey && dueQueue && dueQueue.items.length > 0) {
+        if (event.key !== 'Enter' || !ownKey || !dueQueue) return
+        const firstRecall = recalls[0]
+        if (dueQueue.items.length > 0) {
           event.preventDefault()
           start()
+        } else if (firstRecall) {
+          event.preventDefault()
+          openDueRecall(firstRecall)
         }
         return
       }
@@ -137,7 +150,7 @@ export function DueQueueStudy() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [session, dueQueue, start, reveal, rate, undo, ratingBusy])
+  }, [session, dueQueue, recalls, start, reveal, rate, undo, ratingBusy])
 
   const error = dueQuery.error
     ? queryErrorMessage(dueQuery.error, 'Failed to load due queue')
@@ -177,6 +190,11 @@ export function DueQueueStudy() {
           sourceIds={sourceIds}
           activeRef={activeRef}
           onSelectRef={onSelectRef}
+          after={
+            recalls.length > 0 ? (
+              <DueRecallList items={recalls} title="Next: sections to recall" />
+            ) : null
+          }
         />
       )
     }
@@ -201,6 +219,14 @@ export function DueQueueStudy() {
 
   const nextLabel = formatNextDue(dueQueue.nextDueAt)
   const deckCount = new Set(dueQueue.items.map((item) => item.artifactId)).size
+  const firstRecall = recalls[0]
+  const recallList =
+    recalls.length > 0 ? (
+      <DueRecallList
+        items={recalls}
+        title={dueQueue.dueCount > 0 ? 'Sections to recall' : 'Write each from memory'}
+      />
+    ) : null
 
   return (
     <StudyScreen
@@ -211,6 +237,14 @@ export function DueQueueStudy() {
         dueQueue.dueCount > 0 ? (
           <button type="button" className="study-btn study-btn--primary" onClick={start}>
             Start daily review
+          </button>
+        ) : firstRecall ? (
+          <button
+            type="button"
+            className="study-btn study-btn--primary"
+            onClick={() => openDueRecall(firstRecall)}
+          >
+            Start recalling
           </button>
         ) : (
           <button type="button" className="study-btn study-btn--secondary" onClick={leaveReview}>
@@ -228,7 +262,9 @@ export function DueQueueStudy() {
         title={
           dueQueue.dueCount > 0
             ? `${dueQueue.dueCount} ${dueQueue.dueCount === 1 ? 'card' : 'cards'} due`
-            : 'All caught up'
+            : recalls.length > 0
+              ? sectionsToRecallTitle(recalls.length)
+              : 'All caught up'
         }
         meta={
           dueQueue.dueCount > 0
@@ -237,14 +273,22 @@ export function DueQueueStudy() {
                 dueQueue.learningCount,
                 dueQueue.reviewCount,
               )
-            : dueQueue.totalCards === 0
-              ? 'Generate a flashcard deck in this notebook to start spaced repetition.'
-              : nextLabel
-                ? `Next review ${nextLabel}`
-                : 'No cards due right now.'
+            : recalls.length > 0
+              ? dueQueue.totalCards === 0
+                ? null
+                : nextLabel
+                  ? `No cards due. Next card review ${nextLabel}.`
+                  : 'No cards due.'
+              : dueQueue.totalCards === 0
+                ? 'Generate a flashcard deck in this notebook to start spaced repetition.'
+                : nextLabel
+                  ? `Next review ${nextLabel}`
+                  : 'No cards due right now.'
         }
         titleRef={setFocusTarget}
-      />
+      >
+        {recallList}
+      </StudyIntro>
     </StudyScreen>
   )
 }

@@ -23,6 +23,7 @@ import type {
   CreateAnnotationRequest,
   CreateAsideRequest,
   CreateAsideResponse,
+  DueRecallsResponse,
   ReadingProgressDto,
   SaveProgressRequest,
   SectionRecallDto,
@@ -494,6 +495,7 @@ export type FakeApiOptions = {
   sourceEdits?: (SourceEditDetailDto & { threadId: string })[]
   progress?: Record<string, ReadingProgressDto[]>
   recalls?: Record<string, SectionRecallDto[]>
+  dueRecalls?: DueRecallsResponse
   flags?: Record<string, BookFlagDto[]>
   blockAnswers?: Record<string, BlockAnswerDto>
   directories?: Record<string, ListDto>
@@ -1193,6 +1195,10 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         state.annotations[index] = updated
         return jsonResponse(updated)
       }
+    }
+
+    if (pathname === '/api/recalls/due' && method === 'GET') {
+      return jsonResponse(options.dueRecalls ?? { items: [], nextDueAt: null })
     }
 
     const recallsMatch = /^\/api\/books\/([^/]+)\/recalls$/.exec(pathname)
