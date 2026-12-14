@@ -6,6 +6,7 @@ import {
   createContext,
   Fragment,
   isValidElement,
+  memo,
   type ReactNode,
   useContext,
   useEffect,
@@ -236,7 +237,8 @@ function CodeBlockAwareCode({
 
 const PLAIN_PLUGINS = [remarkGfmParse]
 
-export function Markdown({
+// Memoized: a chat re-renders on every streamed delta, and parsing is the expensive part.
+export const Markdown = memo(function Markdown({
   content,
   sourceIds,
   activeRef,
@@ -399,4 +401,4 @@ export function Markdown({
       </ReactMarkdown>
     </div>
   )
-}
+})

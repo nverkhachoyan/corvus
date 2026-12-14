@@ -1,7 +1,7 @@
 import { isDirRef, isParsedRef, splitRefs } from '@corvus/client/refs'
 import type { MessageDto } from '@corvus/shared/chat'
 import { Hash, Sparkles, Wrench } from 'lucide-react'
-import { type ReactNode, useMemo, useState } from 'react'
+import { memo, type ReactNode, useMemo, useState } from 'react'
 import { Message, MessageContent } from '@/components/ai-elements/message'
 import { RefChip } from '../files/RefChip.tsx'
 import { splitContextPrompt } from './context.logic.ts'
@@ -57,7 +57,7 @@ function renderUserText(
   })
 }
 
-export function UserMessage({
+export const UserMessage = memo(function UserMessage({
   message,
   sourceIds = [],
   streaming,
@@ -139,7 +139,7 @@ export function UserMessage({
       </div>
     </Message>
   )
-}
+})
 
 /** A pasted listing or long question: shown clipped until opened, so it doesn't fill the chat. */
 function isLongPrompt(text: string): boolean {

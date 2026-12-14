@@ -1,10 +1,11 @@
 import { modelBrandForId, modelNameForId } from '@corvus/client/models'
 import { expandBareRanges, isParsedRef, splitRefs } from '@corvus/client/refs'
 import { thinkingSegments, unfinishedToolCallId } from '@corvus/client/thinking'
-import { type TerminalStatus, type ToolInput, writingLabel } from '@corvus/client/turn'
+import { type ToolInput, writingLabel } from '@corvus/client/turn'
 import type { ChatEvent, MessageDto } from '@corvus/shared/chat'
 import type { ProviderDto } from '@corvus/shared/providers'
 import { RotateCw } from 'lucide-react'
+import { memo } from 'react'
 import { Message, MessageContent } from '@/components/ai-elements/message'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { useShowThinking } from '../../api/settings.ts'
@@ -13,6 +14,7 @@ import { useDialogsStore } from '../../state/dialogs.ts'
 import { AnswerBody } from '../explorer/ExplorerFrame.tsx'
 import { answerTitle, pinPlaces } from '../reader/pin.logic.ts'
 import { ArtifactLinks } from './ArtifactLinks.tsx'
+import { answerCardPropsEqual, type TurnEnd } from './answerCard.logic.ts'
 import { EditedFiles } from './EditedFiles.tsx'
 import { type AnswerVersions, AssistantMessageActions, type ModelTag } from './MessageActions.tsx'
 import { StudyLogChips } from './StudyLogChips.tsx'
@@ -46,30 +48,13 @@ function extractCitedRefs(content: string, sourceIds: readonly string[]): string
   return refs
 }
 
-export type LiveTurn = {
+type LiveTurn = {
   streaming: boolean
   threadId: string | null
   writing: ToolInput | null
 }
 
-export type TurnEnd = { status: TerminalStatus; error: string | null }
-
-// Shared by live turns and stored messages under one key so explorer iframes don't reload on completion.
-export function AnswerCard({
-  text,
-  events,
-  message,
-  live,
-  terminal,
-  prevUserPrompt,
-  sourceIds,
-  providers,
-  streaming,
-  onSelectRef,
-  onRegenerate,
-  onRetry = null,
-  versions = null,
-}: {
+type AnswerCardProps = {
   text: string
   events: readonly ChatEvent[]
   message: MessageDto | null
@@ -83,7 +68,24 @@ export function AnswerCard({
   onRegenerate: (prompt: string) => void
   onRetry?: (() => void) | null
   versions?: AnswerVersions | null
-}) {
+}
+
+// Shared by live turns and stored messages under one key so explorer iframes don't reload on completion.
+export const AnswerCard = memo(function AnswerCard({
+  text,
+  events,
+  message,
+  live,
+  terminal,
+  prevUserPrompt,
+  sourceIds,
+  providers,
+  streaming,
+  onSelectRef,
+  onRegenerate,
+  onRetry = null,
+  versions = null,
+}: AnswerCardProps) {
   const openGenerate = useDialogsStore((s) => s.openGenerate)
   const turnStreaming = live?.streaming ?? false
   const showThinking = useShowThinking()
@@ -180,7 +182,7 @@ export function AnswerCard({
       </MessageContent>
     </Message>
   )
-}
+}, answerCardPropsEqual)
 
 export function RetryButton({ onRetry }: { onRetry: () => void }) {
   return (

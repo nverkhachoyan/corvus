@@ -28,7 +28,11 @@ syntax-highlighted code blocks with optional language label and Copy button).
   answers share one card with an always-visible `‹ 2 / 3 ›` pager at the start
   of the action row. The latest version is what the agent remembers.
 - **Streaming caret:** while text streams, a small pulsing dot follows the last
-  paragraph, heading or list item (still under reduced motion).
+  paragraph, heading or list item (still under reduced motion). Each streamed
+  delta re-renders only the live answer: earlier answers and questions are
+  memoized (`AnswerCard`, `UserMessage`, `Markdown`), and their handlers stay
+  the same function across renders (`createRowHandlers`), so a long chat costs
+  no more per delta than a short one.
 - **Tool calls:** each tool call renders as a single readable row with an icon
   and elapsed duration when over 0.5s (e.g., `Searched “statx birth time” · 5
   hits`, `Read The statx() System Call · p. 279`). Expanding shows the result
