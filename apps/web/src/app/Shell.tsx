@@ -5,6 +5,7 @@ import type { PodcastSummaryDto } from '@corvus/shared/podcasts'
 import { Outlet } from '@tanstack/react-router'
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import { useArtifacts, useDeleteArtifact } from '../api/artifacts.ts'
+import { useDueRecalls } from '../api/books.ts'
 import { useDeleteExplorer, useExplorers } from '../api/explorers.ts'
 import { useDeletePodcast, usePodcasts } from '../api/podcasts.ts'
 import { queryErrorMessage } from '../api/status.ts'
@@ -56,6 +57,7 @@ export function Shell() {
   const [theme, setTheme] = useTheme()
 
   const artifactsQuery = useArtifacts()
+  const dueRecallCount = useDueRecalls().data?.items.length ?? 0
   const deleteArtifactMutation = useDeleteArtifact()
   const artifacts = artifactsQuery.data ?? []
   const explorersQuery = useExplorers()
@@ -279,6 +281,7 @@ export function Shell() {
       activeDueQueue={route.view === 'due'}
       onOpen={(artifactId) => navigate({ view: 'review', artifactId })}
       onOpenDueQueue={() => navigate({ view: 'due' })}
+      dueRecallCount={dueRecallCount}
       onDelete={(a) => void handleDeleteArtifact(a)}
       onOpenTool={(kind) => openGenerate(kind, '')}
       onOpenAudio={() => openPodcast('')}

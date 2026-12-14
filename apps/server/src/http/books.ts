@@ -3,6 +3,7 @@ import type {
   AsideDto,
   BookDto,
   CreateAsideResponse,
+  DueRecallsResponse,
   ReadingProgressDto,
   SectionRecallDto,
 } from '@corvus/shared/books'
@@ -11,7 +12,7 @@ import { z } from 'zod'
 import { bookProgress, saveProgress } from '../books/annotations.ts'
 import { createAside, listAsides, removeAside } from '../books/asides.ts'
 import { BOOK_META_FILE, parseBookMeta, readBook } from '../books/meta.ts'
-import { bookRecalls } from '../books/recalls.ts'
+import { bookRecalls, notebookDueRecalls } from '../books/recalls.ts'
 import { getSource, loadSource } from '../registry.ts'
 import {
   type ExtractorCommand,
@@ -116,6 +117,13 @@ export function bookRoutes(deps: { db: DatabaseSync; extractor?: ExtractorComman
     }
     const progress: ReadingProgressDto[] = bookProgress(deps.db, id)
     return c.json(progress)
+  })
+
+  app.get('/api/notebooks/:notebookId/recalls/due', async (c) => {
+    const notebook = routeNotebook(deps.db, c)
+    if (!notebook) return unknownNotebook(c)
+    const due: DueRecallsResponse = await notebookDueRecalls(deps.db, notebook.id, new Date())
+    return c.json(due)
   })
 
   app.get('/api/notebooks/:notebookId/books/:id/recalls', (c) => {

@@ -17,6 +17,7 @@ import { formatShortAge } from '../../lib/time.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { describePodcastRow, isPodcastRunning } from '../podcasts/podcast.logic.ts'
+import { dailyReviewMeta } from '../review/dueRecalls.logic.ts'
 
 type LibraryPanelProps = {
   artifacts: readonly ArtifactSummaryDto[]
@@ -28,6 +29,8 @@ type LibraryPanelProps = {
   activeDueQueue?: boolean
   onOpen: (artifactId: string) => void
   onOpenDueQueue?: () => void
+  /** Book sections due for recall, shown with due cards on the Daily review row. */
+  dueRecallCount?: number
   onDelete: (artifact: ArtifactSummaryDto) => void
   /** Opens the Generate dialog for a kind. */
   onOpenTool: (kind: ArtifactKind) => void
@@ -220,6 +223,7 @@ export function LibraryPanel({
   activeDueQueue = false,
   onOpen,
   onOpenDueQueue,
+  dueRecallCount = 0,
   onDelete,
   onOpenTool,
   onRetry,
@@ -270,7 +274,7 @@ export function LibraryPanel({
         )}
       </div>
       <div className="library-panel-scroll">
-        {decks.length > 0 && onOpenDueQueue && (
+        {(decks.length > 0 || dueRecallCount > 0) && onOpenDueQueue && (
           <button
             type="button"
             className={activeDueQueue ? 'lib-due lib-due--active' : 'lib-due'}
@@ -283,9 +287,7 @@ export function LibraryPanel({
             <span className="lib-due-text">
               <span className="lib-row-title">Daily review</span>
               <span className="lib-row-meta tabular">
-                {totalDue > 0
-                  ? `${totalDue} ${totalDue === 1 ? 'card' : 'cards'} due`
-                  : 'All caught up'}
+                {dailyReviewMeta(totalDue, dueRecallCount)}
               </span>
             </span>
           </button>

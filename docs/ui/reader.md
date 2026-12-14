@@ -85,6 +85,9 @@ after three, solid after seven, doubling with each solid recall in a row up to
 - The **Recall this section** row says when a section is due again, and the
   panel shows last time's verdict and gaps (`Last time you recalled part of it.
   Missed: …`). The check then also tells the agent what you missed last time.
+- Due sections also show in the Library's **Daily review** (see
+  [Review](review.md)); opening one there brings you to the section with Recall
+  already open, in the by-section reading mode.
 
 ## Whole chapter
 

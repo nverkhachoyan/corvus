@@ -64,6 +64,15 @@ quiz on those cards' ideas, naming each card's deck (when several decks are in
 the list) and lapse count so the agent can spend more on the chronic ones.
 Undoing an Again takes the card off the list again if that was its only miss.
 
+Daily review also lists book sections due for [recall](reader.md#recall) under
+**Sections to recall** (section, chapter, the book when several books are due,
+last verdict and what was missed). **Recall** opens the section in the Reader
+with its Recall panel open. With no cards due it reads **N sections to recall**
+with **Start recalling** (Enter) instead of **All caught up**, and the done
+screen lists them under **Next: sections to recall**. The Library's Daily
+review row counts both (`3 cards · 2 sections due`) and shows in a notebook
+with recalls due but no decks.
+
 ## Companion
 
 Uses the same companion panel as the [Reader](reader.md#companion) with **Chat**,

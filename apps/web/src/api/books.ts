@@ -9,6 +9,7 @@ import type {
   BookFlagDto,
   CreateAsideRequest,
   CreateAsideResponse,
+  DueRecallsResponse,
   ReadingProgressDto,
   SaveProgressRequest,
   SectionRecallDto,
@@ -71,6 +72,10 @@ function getBookRecalls(
     inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/recalls`),
     { signal },
   )
+}
+
+function getDueRecalls(notebookId: string, signal?: AbortSignal): Promise<DueRecallsResponse> {
+  return requestJson<DueRecallsResponse>(inNotebook(notebookId, '/recalls/due'), { signal })
 }
 
 function saveBookProgress(
@@ -221,6 +226,17 @@ export function useBookRecalls(bookId: string) {
   return useQuery({
     queryKey: queryKeys.recalls(notebookId, bookId),
     queryFn: ({ signal }) => getBookRecalls(notebookId, bookId, signal),
+    enabled: notebookId !== '',
+    staleTime: 60_000,
+  })
+}
+
+/** Section recalls due across the notebook's books, for Daily review and the Library. */
+export function useDueRecalls() {
+  const notebookId = useNotebookId()
+  return useQuery({
+    queryKey: queryKeys.dueRecalls(notebookId),
+    queryFn: ({ signal }) => getDueRecalls(notebookId, signal),
     enabled: notebookId !== '',
     staleTime: 60_000,
   })

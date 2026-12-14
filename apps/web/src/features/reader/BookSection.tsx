@@ -30,7 +30,7 @@ import { useFile, useFiles } from '../../api/files.ts'
 import { queryErrorMessage } from '../../api/status.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { sendToChat } from '../../state/draft.ts'
-import { switchReadingMode, takePendingPlace } from '../../state/reading.ts'
+import { switchReadingMode, takePendingPlace, takeRecallRequest } from '../../state/reading.ts'
 import { type BookAt, formatRoute, useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
@@ -279,6 +279,12 @@ export function BookSection({
     )
 
   const openRecall = () => setRecall({ file, textShown: false, peeked: false })
+
+  useEffect(() => {
+    if (file && takeRecallRequest(book.id, file)) {
+      setRecall({ file, textShown: false, peeked: false })
+    }
+  }, [book.id, file])
 
   const passage = (target: BlockTarget) =>
     passageContext(

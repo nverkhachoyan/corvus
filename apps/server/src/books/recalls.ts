@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import { RECALL_OUTCOMES, type RecallOutcome, type SectionRecallDto } from '@corvus/shared/books'
+import {
+  type DueRecallDto,
+  type DueRecallsResponse,
+  RECALL_OUTCOMES,
+  type RecallOutcome,
+  type SectionRecallDto,
+} from '@corvus/shared/books'
 import { z } from 'zod'
+import { listSources, loadSource } from '../registry.ts'
+import { readBook } from './meta.ts'
 
 export const MAX_GAPS_LENGTH = 300
 const MAX_RECALL_INTERVAL_DAYS = 60
@@ -76,6 +84,51 @@ export function dueRecalls(recalls: readonly SectionRecallDto[], now: Date): Sec
   return recalls
     .filter((r) => Date.parse(r.dueAt) <= now.getTime())
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
+}
+
+/**
+ * Every due section recall in a notebook's books, for Daily review. Recalls of sections the
+ * book no longer has (it was re-added) and books that can't be read are left out.
+ */
+export async function notebookDueRecalls(
+  db: DatabaseSync,
+  notebookId: string,
+  now: Date,
+): Promise<DueRecallsResponse> {
+  const items: DueRecallDto[] = []
+  let nextDueAt: string | null = null
+  for (const record of listSources(db, notebookId)) {
+    if (record.kind !== 'book') continue
+    const recalls = bookRecalls(db, record.id)
+    if (recalls.length === 0) continue
+    let book: Awaited<ReturnType<typeof readBook>>
+    try {
+      book = await readBook(await loadSource(db, record.id))
+    } catch {
+      continue
+    }
+    const sections = new Map(
+      book.chapters.flatMap((chapter) => chapter.sections.map((s) => [s.file, { chapter, s }])),
+    )
+    for (const recall of recalls) {
+      const found = sections.get(recall.file)
+      if (!found) continue
+      if (Date.parse(recall.dueAt) > now.getTime()) {
+        if (!nextDueAt || recall.dueAt < nextDueAt) nextDueAt = recall.dueAt
+        continue
+      }
+      items.push({
+        ...recall,
+        chapter: found.chapter.id,
+        bookId: record.id,
+        bookTitle: book.title,
+        chapterTitle: found.chapter.title,
+        sectionTitle: found.s.title,
+      })
+    }
+  }
+  items.sort((a, b) => a.dueAt.localeCompare(b.dueAt))
+  return { items, nextDueAt }
 }
 
 export function recordRecall(
