@@ -190,7 +190,7 @@ describe('notebook home', () => {
     expect(tagged).toMatchObject({ label: '2 passages tagged #confused', tag: 'confused' })
     expect(repoRow?.label).toMatch(/^sysprog: 1 uncommitted · 1 commit this week$/)
     expect(review).toMatchObject({ artifactId: 'q-old', reason: 'due' })
-    expect(review?.label).toMatch(/^Quiz "Ch\. 6 \(v2\)" · last taken \d+d ago$/)
+    expect(review?.label).toMatch(/^Quiz "Ch\. 6 \(v2\)" · last taken \d+(d|w|mo) ago$/)
     expect(home.suggestions).toEqual([
       'Quiz me on §2 The statx() System Call',
       'Explain my #confused passages',

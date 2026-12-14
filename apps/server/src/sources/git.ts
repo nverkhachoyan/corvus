@@ -6,7 +6,13 @@ import { promisify } from 'node:util'
 import { removeInside, writeInside } from './edits.ts'
 import { comparePaths, isBinaryFile, isEnoent, maxBytesFor, readSourceFile } from './files.ts'
 import { validateGitCommand } from './git-commands.ts'
-import { hasSkippedSegment, isIncluded, notListedError, resolveInside } from './paths.ts'
+import {
+  hasSkippedSegment,
+  isIncluded,
+  isInDataDir,
+  notListedError,
+  resolveInside,
+} from './paths.ts'
 import type {
   Changes,
   Commit,
@@ -213,6 +219,7 @@ export async function createGitSource(
     if (hasSkippedSegment(relPath) || !isIncluded(config, relPath)) {
       throw notListedError(relPath)
     }
+    if (await isInDataDir(realRoot, relPath)) throw notListedError(relPath)
     if (listed.has(relPath)) return
     // Run path checks before check-ignore so `..` and escapes keep their own errors.
     await resolveInside(realRoot, relPath)
@@ -223,7 +230,11 @@ export async function createGitSource(
   }
 
   async function assertWritable(relPath: string): Promise<void> {
-    if (hasSkippedSegment(relPath) || !isIncluded(config, relPath)) {
+    if (
+      hasSkippedSegment(relPath) ||
+      !isIncluded(config, relPath) ||
+      (await isInDataDir(realRoot, relPath))
+    ) {
       throw new Error(`Not part of this source, so not editable: ${relPath}`)
     }
     if (await isGitIgnored(relPath)) {
@@ -263,6 +274,7 @@ export async function createGitSource(
 
       const seen = new Set<string>()
       const entries: Entry[] = []
+      const dataDirs = new Map<string, boolean>()
 
       for (const relPath of stdout.split('\0')) {
         if (relPath.length === 0 || seen.has(relPath)) {
@@ -270,7 +282,7 @@ export async function createGitSource(
         }
         seen.add(relPath)
 
-        if (!isIncluded(config, relPath)) {
+        if (!isIncluded(config, relPath) || (await isInDataDir(realRoot, relPath, dataDirs))) {
           continue
         }
 

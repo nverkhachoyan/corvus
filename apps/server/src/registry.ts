@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { createBookSource, removeBook } from './sources/books.ts'
 import { createFolderSource } from './sources/folder.ts'
 import { createGitSource } from './sources/git.ts'
+import { enclosingDataDir } from './sources/paths.ts'
 import type { Role, Source, SourceConfig } from './sources/types.ts'
 import { createFileSource, removeUpload } from './sources/uploads.ts'
 
@@ -47,6 +48,14 @@ export async function addSource(
   }
   if (!isDir) {
     throw new Error(`Not a directory: ${input.rootPath}`)
+  }
+  if (input.kind === 'git' || input.kind === 'folder') {
+    const dataDir = enclosingDataDir(input.rootPath)
+    if (dataDir !== null) {
+      throw new Error(
+        `${input.rootPath} is inside Corvus's data directory (${dataDir}); add a folder outside it`,
+      )
+    }
   }
   const source = await openSource(input.id, input.kind, input.rootPath, config)
   db.prepare(
