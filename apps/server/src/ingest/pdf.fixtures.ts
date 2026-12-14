@@ -3,7 +3,7 @@
 /**
  * Stands in for the Python extractor. `outline` proposes one chapter over 10 pages; `extract
  * --chapters` writes each chapter with a page marker and a paragraph per page, printing
- * progress on stderr; `render` writes a page image. FAKE_FAIL, FAKE_HANG and FAKE_SLOW steer it.
+ * progress on stderr; `render` writes a page image. FAKE_FAIL (`explained` for the extractor's own error line), FAKE_HANG and FAKE_SLOW steer it.
  */
 export const FAKE_EXTRACTOR = `
 const { mkdirSync, readFileSync, writeFileSync } = require('node:fs')
@@ -18,6 +18,11 @@ if (cmd === 'outline') {
   console.log('{}')
 } else if (cmd === 'extract') {
   const [pdf, out, , list] = rest
+  if (process.env.FAKE_FAIL === 'explained') {
+    console.error(JSON.stringify({ progress: { phase: 'pages', done: 0, total: 1 } }))
+    console.error(JSON.stringify({ error: "Couldn't download the PDF layout model" }))
+    process.exit(3)
+  }
   if (process.env.FAKE_FAIL) { console.error('Traceback\\nValueError: bad page'); process.exit(1) }
   const go = () => {
     const chapters = JSON.parse(readFileSync(list, 'utf8'))

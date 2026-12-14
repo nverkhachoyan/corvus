@@ -6,6 +6,9 @@
     pdf-extract render <file.pdf> <out-dir> --pages 3,5-9 [--dpi 150]
     pdf-extract agent-check <job-dir> <chapter.md> --page N --new <file.md> [--dpi 150]
     pdf-extract wording-check <file.pdf> <old.md> <new.md> --page N [--dpi 150] [--spacing-free]
+
+A failure the user can act on, such as the layout model failing to download, exits 3 with
+{"error": message} as the last line on stderr.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import time
 from pathlib import Path
 
 from .extract import Chapter, Extractor, chapter_list, document_meta, outline_chapters
+from .layout import ModelDownloadError
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -54,6 +58,14 @@ def main(argv: list[str] | None = None) -> int:
     wc.add_argument('--dpi', type=int, default=150, help='of the image the agent saw')
     wc.add_argument('--spacing-free', action='store_true', help="the page's code grid was flagged")
     args = ap.parse_args(argv)
+    try:
+        return run(args)
+    except ModelDownloadError as err:
+        print(json.dumps({'error': str(err)}), file=sys.stderr)
+        return 3
+
+
+def run(args: argparse.Namespace) -> int:
     if args.command == 'render':
         return render(args.pdf, args.out, args.pages, args.dpi)
     if args.command == 'wording-check':
