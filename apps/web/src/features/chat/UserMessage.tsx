@@ -1,6 +1,6 @@
 import { isParsedRef, splitRefs } from '@corvus/client/refs'
 import type { MessageDto } from '@corvus/shared/chat'
-import { Hash, Wrench } from 'lucide-react'
+import { Hash, Sparkles, Wrench } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 import { Message, MessageContent } from '@/components/ai-elements/message'
 import { isDirRef } from '../files/FileBrowserDialog.tsx'
@@ -94,6 +94,11 @@ export function UserMessage({
                     <span className="message-context-pill message-context-pill--tag mono">
                       <Hash size={11} aria-hidden="true" />
                       {c.label.replace(/^#/, '')}
+                    </span>
+                  ) : c.kind === 'explorer' ? (
+                    <span className="message-context-pill" title={`Explorer ${c.ref}`}>
+                      <Sparkles size={11} aria-hidden="true" />
+                      {c.label}
                     </span>
                   ) : c.kind === 'tool' ? (
                     <span className="message-context-pill message-context-pill--tool">

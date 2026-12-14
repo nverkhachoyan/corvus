@@ -439,6 +439,7 @@ read-only. The harnesses' own edit and shell tools stay disabled.
 | `git(source, command, args?)`                       | Run allowlisted local git commands (writes need editable source) |
 | `save_quiz`, `save_flashcards`                      | Validate citations and store a quiz or flashcard deck            |
 | `render_explorer`                                   | Validate, store, and await render confirmation for an explorer   |
+| `read_explorer(id, include_html?)`                  | An explorer's caption, cites, pins and the learner's saved state |
 | `pin_aside`                                         | Pin a note (and optional explorer) onto a book block             |
 | `book_toc(source, chapter?)`                        | Book chapter list or section outline with refs and annotations   |
 | `list_annotations(source?, tag?, chapter?, limit?)` | User tags and notes with block refs                              |
@@ -489,6 +490,13 @@ The agent can build interactive HTML/JS views inline via
   `GET /api/explorers/:id`, `PUT /api/explorers/:id/state` (<= 16 KB),
   `DELETE /api/explorers/:id`, and `GET /api/notebooks/:nb/explorers` (excludes
   failed/replaced explorers unless pinned by an aside).
+- **Questions about an explorer (`agent/explorer-view.ts`):** `read_explorer`
+  shows one explorer of the notebook: where and when it was made, its render
+  status, any newer version that replaced it, caption, cites, Reader pins, and
+  the learner's saved state (control positions), with the html only on request.
+  The web app's **Ask about this** flushes pending state and sends
+  `About explorer \`<id>\` (<title>):` ahead of the question; the prompt has the
+  agent read the explorer first and answer at those settings.
 - **Self-repair loop:** web turns set `CORVUS_VIEWER=web` and
   `CORVUS_TURN_STARTED_AT` for `corvus mcp` and track `toolCallId -> sha256(html)`.
   The browser mounts the iframe as soon as `tool_call` arrives and posts

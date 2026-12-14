@@ -8,10 +8,49 @@
   }
 
   .chat-explorer-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     padding: 10px 12px 0;
     font-size: var(--text-base);
     font-weight: 600;
     color: var(--ink);
+  }
+
+  .chat-explorer-title-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* Negative block margins keep the title row as tall as the title. */
+  .chat-explorer-ask {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 5px;
+    min-height: 28px;
+    margin-block: -4px;
+    padding: 0 2px;
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .chat-explorer-ask {
+      min-height: 44px;
+      margin-block: -12px;
+    }
+  }
+
+  @media (hover: hover) {
+    .chat-explorer-ask:hover {
+      color: var(--ink);
+    }
   }
 
   .chat-explorer-frame {

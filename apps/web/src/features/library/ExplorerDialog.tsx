@@ -67,6 +67,7 @@ export function ExplorerDialog({
               pinnable
               sourceIds={sourceIds}
               onSelectRef={goTo}
+              onAsk={onClose}
             />
             {summary && summary.pins.length > 0 && (
               <ul className="explorer-dialog-pins" aria-label="Pinned in">

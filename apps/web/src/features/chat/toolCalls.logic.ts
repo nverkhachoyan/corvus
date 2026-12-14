@@ -183,6 +183,17 @@ export function describeToolCall(
         showOutput: isError,
       }
     }
+    case 'read_explorer': {
+      const title = ok ? /^Explorer "(.+)" \(id /.exec(output ?? '')?.[1] : undefined
+      return {
+        ...base,
+        kind: 'read',
+        verb: 'Looked at the explorer',
+        target: title ? { kind: 'text', text: `“${title}”` } : null,
+        detail: ok && output?.includes('\nNo saved state') ? 'no saved state' : null,
+        showOutput: isError,
+      }
+    }
     case 'pin_aside': {
       const title = str(args, 'title')
       return {

@@ -177,6 +177,62 @@ describe('Built explorers in chat', () => {
     expect(reports(api)).toHaveLength(0)
   })
 
+  it('asks about a stored explorer with an explorer chip, saving its controls first', async () => {
+    await page.viewport(390, 844)
+    const api = createFakeApi({
+      threads: [makeThread({ id: 't1' })],
+      messagesByThread: {
+        t1: [
+          makeMessage({
+            id: 2,
+            threadId: 't1',
+            role: 'assistant',
+            content: 'Here.',
+            events: [
+              {
+                type: 'tool_call',
+                id: 'c1',
+                name: 'render_explorer',
+                input: { title: 'Seek time', caption: 'c', html: '<p/>' },
+                at: 5,
+              },
+              {
+                type: 'tool_result',
+                id: 'c1',
+                output: `Rendered "Seek time" (id ${ID_B}).`,
+                isError: false,
+              },
+            ],
+          }),
+        ],
+      },
+      explorers: [
+        makeExplorer({
+          id: ID_B,
+          html: `<p>x</p><script>corvus.saveState({ rpm: 7200 }); corvus.ready()</script>`,
+        }),
+      ],
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/chat/t1'
+    const screen = await render(<App />)
+
+    await expect.element(screen.getByTitle('Seek time')).toBeInTheDocument()
+    await sleep(100)
+    await screen.getByRole('button', { name: 'Ask about this' }).click()
+    await waitFor(() => JSON.stringify(api.explorers.get(ID_B)?.state) === '{"rpm":7200}')
+    await expect.element(screen.getByRole('button', { name: 'Remove Seek time' })).toBeVisible()
+
+    const input = screen.getByRole('textbox', { name: 'Ask Corvus about your study sources' })
+    await input.fill('Why is the wait so long?')
+    await screen.getByRole('button', { name: 'Send message' }).click()
+    await expect.poll(() => api.calls.find((c) => c.pathname.endsWith('/turn'))).toBeTruthy()
+    const turn = api.calls.find((c) => c.pathname.endsWith('/turn'))
+    const body = turn?.body
+    const text = body && typeof body === 'object' && 'text' in body ? String(body.text) : ''
+    expect(text).toBe(`About explorer \`${ID_B}\` (Seek time):\n\nWhy is the wait so long?`)
+  })
+
   it('reports a live explorer’s errors, with lines in the agent’s HTML, to the running turn', async () => {
     await page.viewport(390, 844)
     const sse = createSseStream()

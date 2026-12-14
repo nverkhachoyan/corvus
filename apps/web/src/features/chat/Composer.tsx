@@ -11,6 +11,7 @@ import {
   Folder,
   GitBranch,
   Hash,
+  Sparkles,
   Wrench,
   X,
   Zap,
@@ -202,6 +203,8 @@ function contextChipIcon(item: ChatContext, sources: readonly SourceDto[]): Reac
       return <Hash size={12} aria-hidden="true" className="composer-chip-icon" />
     case 'tool':
       return <Wrench size={12} aria-hidden="true" className="composer-chip-icon" />
+    case 'explorer':
+      return <Sparkles size={12} aria-hidden="true" className="composer-chip-icon" />
     case 'section':
       return <BookOpen size={12} aria-hidden="true" className="composer-chip-icon" />
     case 'source': {

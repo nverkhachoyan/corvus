@@ -11,11 +11,16 @@ export function mergeContext(
   return out
 }
 
+export function explorerContext(id: string, title: string): ChatContext {
+  return { ref: id, label: title.replace(/\s+/g, ' ').trim(), quote: null, kind: 'explorer' }
+}
+
 export function contextPrompt(context: readonly ChatContext[], text: string): string {
   if (context.length === 0) return text
   const parts = context.map((c) => {
     if (c.kind === 'tag') return `Tagged \`${c.ref}\`:`
     if (c.kind === 'tool') return `Using tool \`${c.ref}\` (${c.label}):`
+    if (c.kind === 'explorer') return `About explorer \`${c.ref}\` (${c.label}):`
     const head = `About \`${c.ref}\` (${c.label}):`
     return c.quote ? `${head}\n> ${c.quote.replace(/\s*\n\s*/g, ' ')}` : head
   })
@@ -25,6 +30,7 @@ export function contextPrompt(context: readonly ChatContext[], text: string): st
 const PASSAGE_RE = /^About `([^`\n]+)` \(([^\n]*)\):(?:\n> ([^\n]*))?$/
 const TAG_RE = /^Tagged `(#[^`\n]+)`:$/
 const TOOL_RE = /^Using tool `([^`\n]+)` \(([^\n]*)\):$/
+const EXPLORER_RE = /^About explorer `([^`\n]+)` \(([^\n]*)\):$/
 
 export function splitContextPrompt(content: string): { context: ChatContext[]; text: string } {
   const parts = content.split('\n\n')
@@ -40,6 +46,11 @@ export function splitContextPrompt(content: string): { context: ChatContext[]; t
     const tag = TAG_RE.exec(part)
     if (tag?.[1]) {
       context.push({ ref: tag[1], label: tag[1], quote: null, kind: 'tag' })
+      continue
+    }
+    const explorer = EXPLORER_RE.exec(part)
+    if (explorer?.[1]) {
+      context.push({ ref: explorer[1], label: explorer[2] ?? '', quote: null, kind: 'explorer' })
       continue
     }
     const tool = TOOL_RE.exec(part)

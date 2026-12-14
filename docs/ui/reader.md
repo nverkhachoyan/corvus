@@ -172,7 +172,8 @@ prose).
 
 Mounted aside explorers use the same sandboxed `ExplorerFrame` as
 [Chat](chat.md#explorers), sharing saved control state with chat and following
-theme changes live. They load lazily when the aside opens. When the Reader pane
+theme changes live, and offer **Ask about this**, which opens the companion chat
+with an explorer chip. They load lazily when the aside opens. When the Reader pane
 is 1400px or wider, an aside with an explorer expands into the right margin up
 to 1120px total while prose keeps its measure.
 

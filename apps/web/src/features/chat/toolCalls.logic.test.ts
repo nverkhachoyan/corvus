@@ -82,6 +82,27 @@ describe('describeToolCall', () => {
     })
   })
 
+  it('names the explorer it looked at and flags one with no saved state', () => {
+    const id = '0f8e2b7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b'
+    const head = `Explorer "Launch angle" (id ${id}), made 2026-12-14 in this chat.\nRendered cleanly.`
+    expect(
+      describeToolCall('mcp__corvus__read_explorer', { id }, `${head}\nNo saved state: x`, false),
+    ).toMatchObject({
+      kind: 'read',
+      verb: 'Looked at the explorer',
+      target: { kind: 'text', text: '“Launch angle”' },
+      detail: 'no saved state',
+      showOutput: false,
+    })
+    expect(
+      describeToolCall('read_explorer', { id }, `${head}\nThe learner's saved state`, false).detail,
+    ).toBeNull()
+    expect(describeToolCall('read_explorer', { id }, 'There is no explorer', true)).toMatchObject({
+      target: null,
+      showOutput: true,
+    })
+  })
+
   it('describes git tool calls with command, source, and trimmed args', () => {
     const diff = describeToolCall(
       'mcp__corvus__git',

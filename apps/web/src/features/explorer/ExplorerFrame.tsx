@@ -19,7 +19,7 @@ import {
 import { expandBareRanges } from '@corvus/client/refs'
 import type { ChatEvent } from '@corvus/shared/chat'
 import type { ExplorerError, ExplorerReport } from '@corvus/shared/explorers'
-import { Pin } from 'lucide-react'
+import { MessageCircleQuestion, Pin } from 'lucide-react'
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   useExplorer,
@@ -33,6 +33,7 @@ import { useDialogsStore } from '../../state/dialogs.ts'
 import { sendToChat } from '../../state/draft.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
+import { explorerContext } from '../chat/context.logic.ts'
 import { RefChip } from '../files/RefChip.tsx'
 import { pinPlaces } from '../reader/pin.logic.ts'
 import { useOpenRef } from '../reader/useOpenRef.ts'
@@ -171,8 +172,9 @@ function ExplorerSlot({
 export function SavedExplorer({
   explorerId,
   pinnable = false,
+  onAsk,
   ...refProps
-}: { explorerId: string; pinnable?: boolean } & RefProps) {
+}: { explorerId: string; pinnable?: boolean; onAsk?: () => void } & RefProps) {
   const query = useExplorer(explorerId)
   const row = query.data
   if (!row) {
@@ -195,7 +197,15 @@ export function SavedExplorer({
     at: null,
     status: 'ok',
   }
-  return <ExplorerFrame call={call} liveThreadId={null} pinnable={pinnable} {...refProps} />
+  return (
+    <ExplorerFrame
+      call={call}
+      liveThreadId={null}
+      pinnable={pinnable}
+      onAsk={onAsk}
+      {...refProps}
+    />
+  )
 }
 
 function ExplorerPins({
@@ -261,12 +271,14 @@ function ExplorerFrame({
   call,
   liveThreadId,
   pinnable,
+  onAsk,
   sourceIds,
   onSelectRef,
 }: {
   call: ExplorerCall
   liveThreadId: string | null
   pinnable: boolean
+  onAsk?: () => void
 } & RefProps) {
   const activeRef = useLayoutStore((s) => s.fileRef)
   const figureRef = useRef<HTMLElement>(null)
@@ -351,6 +363,11 @@ function ExplorerFrame({
     },
   }
 
+  const askAbout = (id: string) => {
+    saveRef.current()
+    sendToChat('', { send: false, context: [explorerContext(id, call.title)] })
+    onAsk?.()
+  }
   const askFix = (problem: Parameters<typeof fixRequest>[2]) =>
     sendToChat(fixRequest(call.title, call.explorerId, problem), { send: false })
   const broken = !live && result !== null && result !== 'ok'
@@ -367,7 +384,15 @@ function ExplorerFrame({
 
   return (
     <figure ref={figureRef} className="chat-explorer">
-      <figcaption className="chat-explorer-title">{call.title}</figcaption>
+      <figcaption className="chat-explorer-title">
+        <span className="chat-explorer-title-text">{call.title}</span>
+        {!live && explorerId !== null ? (
+          <button type="button" className="chat-explorer-ask" onClick={() => askAbout(explorerId)}>
+            <MessageCircleQuestion size={13} aria-hidden="true" />
+            <span>Ask about this</span>
+          </button>
+        ) : null}
+      </figcaption>
       {frozen ? (
         <div className="chat-explorer-frozen">
           <p>This explorer froze the page last time, so it didn't start.</p>
