@@ -363,6 +363,10 @@
     color: var(--ink-2);
   }
 
+  .study-rework {
+    align-self: flex-start;
+  }
+
   .study-recall-item {
     display: flex;
     align-items: center;

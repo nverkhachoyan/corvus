@@ -22,7 +22,7 @@ function studyLogIdsOf(content: ArtifactContent): string[] {
   return [...new Set(items.flatMap((item) => item.studyLogIds ?? []))]
 }
 
-function studyLogErrors(db: DatabaseSync, notebookId: string, ids: string[]): string[] {
+export function studyLogErrors(db: DatabaseSync, notebookId: string, ids: string[]): string[] {
   if (ids.length === 0) return []
   const known = new Set(listStudyLog(db, notebookId, { ids }).map((e) => e.id))
   return ids

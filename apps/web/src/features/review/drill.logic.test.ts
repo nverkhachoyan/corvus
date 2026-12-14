@@ -5,6 +5,7 @@ import {
   drillQuestionCount,
   dueDrillPrompt,
   quizDrillPrompt,
+  reworkPrompt,
 } from './drill.logic.ts'
 
 const question = (prompt: string, citations: string[] = []): QuizQuestion => ({
@@ -152,5 +153,31 @@ describe('dueDrillPrompt', () => {
 
   it('returns null when nothing slipped', () => {
     expect(dueDrillPrompt([])).toBeNull()
+  })
+})
+
+describe('reworkPrompt', () => {
+  it('names the deck, card number, the card and how often it was forgotten', () => {
+    const prompt = reworkPrompt(due('Ch. 6', 2, 4, ['bk:ch06/01.md#b7f3a2c']))
+    expect(prompt.split('\n')).toEqual([
+      'Rework this flashcard. I keep forgetting it (forgotten 4 times).',
+      '',
+      'Deck "Ch. 6" (id `Ch. 6`), card 3',
+      'Front: Front 2',
+      'Back: Back 2',
+      'Cites: `bk:ch06/01.md#b7f3a2c`',
+      '',
+      'Help me work out why it does not stick and propose a better card. Save it once I agree.',
+    ])
+  })
+
+  it('flattens long sides and leaves out an empty citation line', () => {
+    const item = { ...due('D', 0, 1), card: card(`a\n\n${'x'.repeat(700)}`, 'b') }
+    const prompt = reworkPrompt(item)
+    expect(prompt).toContain('(forgotten once)')
+    expect(prompt).not.toContain('Cites:')
+    const front = prompt.split('\n').find((l) => l.startsWith('Front: ')) ?? ''
+    expect(front.length).toBe('Front: '.length + 600)
+    expect(front.endsWith('…')).toBe(true)
   })
 })
