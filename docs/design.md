@@ -169,7 +169,11 @@ return (not ignored by git, inside `include`, outside `.git/` and
 - **Path safety:** relative `/` paths without `.`, `..` or empty segments; the
   nearest existing folder must resolve inside the root, and an existing
   target must be a regular file, never a symlink.
-- **Content:** UTF-8 text without NUL bytes, at most `maxFileBytes`.
+- **Content:** UTF-8 text without NUL bytes, at most `maxFileBytes`. An
+  existing file must itself be valid UTF-8: sources are read as UTF-8, so
+  rewriting a Latin-1 or Windows-1252 file would turn every accented byte into
+  U+FFFD (and undo could not bring them back). The agent is told to have it
+  converted first.
 - **Writing:** a temporary file in the same folder, then a rename; an existing
   file keeps its mode, and missing folders are created. Deleting a file (to
   undo one the agent created) also removes the folders it leaves empty.

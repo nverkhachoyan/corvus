@@ -40,6 +40,21 @@ describe('writeInside', () => {
     expect(await readFile(join(outside, 'f.txt'), 'utf8')).toBe('x\n')
   })
 
+  it('refuses to rewrite a file that is not UTF-8, leaving its bytes alone', async () => {
+    const root = await tempDir('corvus-edits-')
+    const latin1 = Buffer.from('caf\xe9 au lait\nline two\n', 'latin1')
+    await writeFile(join(root, 'notes.txt'), latin1)
+    await expect(
+      writeInside(root, 'notes.txt', 'caf\uFFFD au lait\nline 2\n', MAX),
+    ).rejects.toThrow(/isn't UTF-8.*Latin-1/)
+    expect(await readFile(join(root, 'notes.txt'))).toEqual(latin1)
+
+    const bom = '\uFEFFcafé\n'
+    await writeFile(join(root, 'bom.txt'), bom)
+    await writeInside(root, 'bom.txt', '\uFEFFcafé crème\n', MAX)
+    expect(await readFile(join(root, 'bom.txt'), 'utf8')).toBe('\uFEFFcafé crème\n')
+  })
+
   it('removes a file and the folders it leaves empty', async () => {
     const root = await tempDir('corvus-edits-')
     await writeInside(root, 'a/b/c.txt', 'x\n', MAX)
