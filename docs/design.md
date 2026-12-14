@@ -898,3 +898,13 @@ default (`clampChoice`). Global defaults live in `settings` (`GET`/`PUT
 jobs (PDF agent pass and single-block redo) follow the same order, filtering to
 providers with `complete()`. CLI chats still honor `--provider` and
 `CORVUS_PROVIDER`.
+
+**Build info.** At startup the server reads the version from the root
+`package.json` and the commit it runs (`@corvus/shared/build-info`): from git only
+when the Corvus directory is itself the top of a work tree (never a repository it
+sits inside), with local changes meaning uncommitted edits to tracked files; else
+from `.git-archival.txt`, which `git archive` stamps through `export-subst` (GitHub
+source archives); else unknown. `GET /api/build`, `corvus --version` and the
+server's first log line report it. Vite stamps the commit the web bundle was built
+from into `import.meta.env.CORVUS_WEB_BUILD`, and Settings → About notes when it
+differs from the server's.

@@ -58,6 +58,12 @@ FORCE=1 scripts/deploy/pull-deploy.sh        # redeploy, ignoring CI and state
 scripts/deploy/install.sh                    # (re)install units after editing them
 ```
 
+To see which commit is running, open **Settings → About** (the short hash links
+to it on GitHub, and a note appears when the web build is from a different
+commit than the server), run `node apps/server/src/cli.ts --version` in the
+checkout, or `curl -s http://127.0.0.1:4321/api/build`. The server reads its
+commit once at startup, so it changes only on a restart.
+
 The UI is published to the tailnet on the host's default HTTPS port with
 `tailscale serve --bg --https=443 http://127.0.0.1:4321`, at
 `https://<host>.<tailnet>.ts.net`.

@@ -2,7 +2,9 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
+import { describeBuild } from '@corvus/shared/build'
 import { serve } from '@hono/node-server'
+import { readServerBuild } from '../build.ts'
 import { type Config, loadConfig } from '../config.ts'
 import { createIngestRunner, STALE_JOB_MS } from '../ingest/pdf.ts'
 import { notebooksDirFor } from '../notebooks/cover.ts'
@@ -118,7 +120,9 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
   })
 
   const turns = createTurnRegistry()
+  const build = readServerBuild()
   const app = createApp({
+    build,
     ingest: { dataDir: opts.dataDir, runner: ingest },
     podcast: {
       runner: podcastRunner,
@@ -141,6 +145,8 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
   const address = server.address()
   const port = typeof address === 'object' && address !== null ? address.port : opts.port
   const url = `http://${opts.host}:${port}`
+  const { version, commit } = await build
+  opts.log(`corvus ${describeBuild(version, commit)}`)
   if (!serveWeb) {
     opts.log(`corvus: API on ${url} (web UI from the Vite dev server)`)
   } else if (!webDist) {

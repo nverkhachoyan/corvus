@@ -6,6 +6,7 @@ export const queryKeys = {
   notebooks: ['notebooks'] as const,
   settings: ['settings'] as const,
   providers: ['providers'] as const,
+  build: ['build'] as const,
   statuses: ['status'] as const,
   status: (notebookId: string) => ['status', notebookId] as const,
   overviews: ['overview'] as const,

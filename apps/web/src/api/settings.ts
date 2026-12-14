@@ -1,4 +1,5 @@
 import { queryKeys } from '@corvus/client/query-keys'
+import type { BuildDto } from '@corvus/shared/build'
 import type { ModelChoice } from '@corvus/shared/models'
 import type { NotebookDto } from '@corvus/shared/notebooks'
 import type { ProviderDto } from '@corvus/shared/providers'
@@ -106,5 +107,18 @@ export function useProviders() {
   return useQuery({
     queryKey: queryKeys.providers,
     queryFn: ({ signal }) => listProviders(signal),
+  })
+}
+
+function getBuild(signal?: AbortSignal): Promise<BuildDto> {
+  return requestJson<BuildDto>('/api/build', { signal })
+}
+
+/** What the server process runs; it changes only when the server restarts. */
+export function useBuild() {
+  return useQuery({
+    queryKey: queryKeys.build,
+    queryFn: ({ signal }) => getBuild(signal),
+    staleTime: 60_000,
   })
 }

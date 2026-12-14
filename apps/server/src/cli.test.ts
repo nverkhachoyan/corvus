@@ -9,6 +9,7 @@ import { promisify } from 'node:util'
 import { createFakeProvider, type FakeProvider } from '@corvus/provider-testing/fake'
 import { git, tempDir } from '@corvus/testing/server'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { CORVUS_ROOT } from './build.ts'
 import { createThread, listThreads } from './chat/threads.ts'
 import { type CliIo, resolveNotebook, takeNotebookFlag } from './cli/args.ts'
 import { runCli } from './cli.ts'
@@ -77,7 +78,11 @@ describe('cli', () => {
     const versionCmd = createIo()
     const codeVersion = await runCli(['--version'], db, versionCmd.io)
     expect(codeVersion).toBe(0)
-    expect(versionCmd.out).toEqual([expect.stringMatching(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)])
+    expect(versionCmd.out).toEqual([
+      expect.stringMatching(
+        /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)? \((?:[0-9a-f]{7}(?: \d{4}-\d\d-\d\d)?(?:, local changes)?|commit unknown)\)$/,
+      ),
+    ])
   })
 
   it('adds (auto-detecting folder and git), lists, and removes sources', async () => {
@@ -1020,7 +1025,8 @@ describe('serve and mcp argument validation', () => {
       runRealCli(['--notebook'], dataDir),
     ])
     expect(version.code).toBe(0)
-    expect(version.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/)
+    const head = (await git(CORVUS_ROOT, 'rev-parse', '--short=7', 'HEAD')).trim()
+    expect(version.stdout.trim()).toMatch(new RegExp(`^\\d+\\.\\d+\\.\\d+\\S* \\(${head} `))
     expect(help.code).toBe(0)
     expect(help.stdout).toContain('Usage: corvus <command>')
     expect(unknown.code).toBe(2)
