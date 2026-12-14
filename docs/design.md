@@ -424,7 +424,12 @@ to `apps/server`:
   backlogs merge adjacent text/thinking deltas for late-attaching SSE clients.
 - **Persistence (`messages.events_json`):** stores tool calls/results, merged
   thinking segments (capped at 20 KB each), and the terminal `done` event with
-  total duration. Reasoning is excluded from message text and chat history.
+  total duration (and, for a stopped or failed turn, its error capped at 1,000
+  characters). Reasoning is excluded from message text and chat history. A
+  stopped or failed turn is saved when it wrote text or called a tool, so its
+  edits stay undoable from the chat; the web app reads the saved `done` to show
+  Stopped / Failed and Try again after a reload. A turn that did neither leaves
+  the question unanswered.
 - **Retry and answer versions (`TurnRequest.retry`):** answers the thread's last
   question again instead of storing a new user message: one left without an
   answer, or one already answered (Regenerate). A regenerated answer is stored

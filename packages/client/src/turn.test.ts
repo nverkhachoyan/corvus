@@ -5,6 +5,7 @@ import {
   hasLiveTurnDraft,
   IDLE_TURN_STATE,
   isTurnStreaming,
+  storedTurnEnd,
   type TurnAction,
   type TurnState,
   turnAnnouncement,
@@ -302,5 +303,23 @@ describe('tool input progress', () => {
     )
     expect(writingLabel({ id: 'a', name: 'save_quiz', chars: 2048 })).toBe('Writing the quiz… 2 KB')
     expect(writingLabel({ id: 'a', name: 'search', chars: 2048 })).toBeNull()
+  })
+})
+
+describe('storedTurnEnd', () => {
+  it('reads a stopped or failed ending from saved events', () => {
+    expect(storedTurnEnd(null)).toBeNull()
+    expect(storedTurnEnd([])).toBeNull()
+    expect(storedTurnEnd([{ type: 'done', status: 'completed', durationMs: 5 }])).toBeNull()
+    expect(storedTurnEnd([{ type: 'done', status: 'interrupted' }])).toEqual({
+      status: 'interrupted',
+      error: null,
+    })
+    expect(
+      storedTurnEnd([
+        { type: 'tool_call', id: 't1', name: 'edit_file', input: {} },
+        { type: 'done', status: 'failed', error: 'Rate limited' },
+      ]),
+    ).toEqual({ status: 'failed', error: 'Rate limited' })
   })
 })

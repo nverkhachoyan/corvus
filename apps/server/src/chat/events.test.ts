@@ -2,6 +2,7 @@ import type { ChatEvent } from '@corvus/shared/chat'
 import { describe, expect, it } from 'vitest'
 import {
   createEventStamper,
+  MAX_STORED_ERROR_CHARS,
   MAX_THINKING_CHARS,
   storedEvents,
   THINKING_CUT_MARKER,
@@ -78,5 +79,16 @@ describe('storedEvents', () => {
     expect(segment?.type === 'thinking' && segment.text).toBe(
       'x'.repeat(MAX_THINKING_CHARS) + THINKING_CUT_MARKER,
     )
+  })
+
+  it('keeps why a turn failed, capped, and no error on a completed one', () => {
+    expect(
+      storedEvents([{ type: 'done', status: 'failed', error: 'Rate limited', durationMs: 10 }]),
+    ).toEqual([{ type: 'done', status: 'failed', error: 'Rate limited', durationMs: 10 }])
+    expect(storedEvents([{ type: 'done', status: 'completed', error: 'stray' }])).toEqual([
+      { type: 'done', status: 'completed' },
+    ])
+    const [done] = storedEvents([{ type: 'done', status: 'failed', error: 'e'.repeat(5000) }])
+    expect(done?.type === 'done' && done.error).toBe(`${'e'.repeat(MAX_STORED_ERROR_CHARS)}…`)
   })
 })

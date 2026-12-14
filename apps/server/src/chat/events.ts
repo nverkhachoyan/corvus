@@ -3,6 +3,7 @@ import type { ChatEvent } from '@corvus/shared/chat'
 // Caps stored thinking length so long reasoning runs cannot bloat `events_json`.
 export const MAX_THINKING_CHARS = 20_000
 export const THINKING_CUT_MARKER = '\n\n… (the rest of this reasoning was not kept)'
+export const MAX_STORED_ERROR_CHARS = 1_000
 
 // Stamps text offsets (`at`) and durations; closes thinking segments with an empty `thinking` delta.
 export function createEventStamper(now: () => number = Date.now) {
@@ -44,7 +45,7 @@ export function createEventStamper(now: () => number = Date.now) {
   }
 }
 
-// Persists tool calls/results, merged capped thinking segments, and `done` (drops text/progress/session).
+// Persists tool calls/results, merged capped thinking segments, and `done` with a capped error (drops text/progress/session).
 export function storedEvents(events: readonly ChatEvent[]): ChatEvent[] {
   const out: ChatEvent[] = []
   let open: Extract<ChatEvent, { type: 'thinking' }> | null = null
@@ -64,6 +65,7 @@ export function storedEvents(events: readonly ChatEvent[]): ChatEvent[] {
     if (event.type === 'tool_call' || event.type === 'tool_result') out.push(event)
     else if (event.type === 'done') {
       const done: ChatEvent = { type: 'done', status: event.status }
+      if (event.status !== 'completed' && event.error) done.error = storedError(event.error)
       if (event.durationMs !== undefined) done.durationMs = event.durationMs
       out.push(done)
     }
@@ -74,4 +76,10 @@ export function storedEvents(events: readonly ChatEvent[]): ChatEvent[] {
     }
   }
   return out.filter((event) => event.type !== 'thinking' || event.text.trim().length > 0)
+}
+
+function storedError(error: string): string {
+  return error.length > MAX_STORED_ERROR_CHARS
+    ? `${error.slice(0, MAX_STORED_ERROR_CHARS)}…`
+    : error
 }

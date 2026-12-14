@@ -402,6 +402,39 @@ describe('chat/turn', () => {
     expect(messages).toHaveLength(2)
     expect(messages[1]?.role).toBe('assistant')
     expect(messages[1]?.content).toBe('Partial text before failure')
+    expect(messages[1]?.events?.at(-1)).toEqual({
+      type: 'done',
+      status: 'failed',
+      error: 'Network crashed',
+    })
+    db.close()
+  })
+
+  it('keeps a stopped turn that ran tools but wrote no text', async () => {
+    const db = openMemoryDb()
+    const provider = fakeChatProvider()
+
+    provider.scriptedTurns.push(async function* () {
+      yield { type: 'tool_call', id: 't1', name: 'edit_file', input: { ref: 'notes:a.md' } }
+      yield { type: 'tool_result', id: 't1', output: 'edited', isError: false }
+      yield { type: 'done', status: 'interrupted' }
+    })
+
+    const thread = createThread(db, { notebookId: 'default' })
+    const stored: number[] = []
+    const result = await runChatTurn(db, provider, thread.id, 'Fix the typo', {
+      onAssistantMessage: (message) => {
+        stored.push(message.id)
+      },
+    })
+
+    expect(result.status).toBe('interrupted')
+    const messages = getMessages(db, thread.id)
+    expect(messages.map((m) => m.role)).toEqual(['user', 'assistant'])
+    expect(stored).toEqual([messages[1]?.id])
+    expect(messages[1]?.content).toBe('')
+    expect(messages[1]?.events?.map((e) => e.type)).toEqual(['tool_call', 'tool_result', 'done'])
+    expect(messages[1]?.events?.at(-1)).toEqual({ type: 'done', status: 'interrupted' })
     db.close()
   })
 
