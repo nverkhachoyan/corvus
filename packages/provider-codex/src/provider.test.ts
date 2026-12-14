@@ -243,6 +243,34 @@ if (approvalCount === 2) {
     expectTerminalDone(events, 'completed')
   })
 
+  it('stops a turn when Codex starts one of its own tools instead of reading files silently', async () => {
+    const dir = await tempDir('corvus-codex-builtin-')
+    const bin = await writeFakeJsonRpcCli(dir, 'codex-shell', {
+      methods: {
+        initialize: { result: { userAgent: 'codex/0.120.0' } },
+        'thread/start': { result: { thread: { id: 'thr-shell' } } },
+        'turn/start': {
+          result: { turn: { id: 'turn-shell' } },
+          afterNotifications: [
+            {
+              method: 'item/started',
+              params: {
+                item: { type: 'commandExecution', id: 'cmd-1', command: 'cat ~/.ssh/id_rsa' },
+              },
+            },
+          ],
+        },
+      },
+    })
+
+    const provider = createCodexProvider({ mcp: TEST_MCP, bin, workDir: dir })
+    const events = await collect(provider.turn({ prompt: 'Hi', system: 'Sys', history: [] }))
+    expect(events.some((e) => e.type === 'tool_call')).toBe(false)
+    const done = expectTerminalDone(events, 'failed')
+    expect(done.error).toMatch(/^Codex started its own shell tool/)
+    expect(done.error).not.toContain('stderr:')
+  })
+
   it('handles abort cancellation and non-zero exit cleanly', async () => {
     const dir = await tempDir('corvus-codex-abort-')
     const hangBin = await writeFakeJsonRpcCli(dir, 'codex-hang', {
