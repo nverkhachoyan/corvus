@@ -435,7 +435,14 @@ to `apps/server`:
 - **Harness providers:** spawn installed agent CLIs headless (Claude Code,
   Codex, Antigravity, Grok) in a scratch directory with built-in edit/shell tools
   disabled. The CLI connects to `corvus mcp` for tools and receives the system
-  prompt and workspace digest via prompt flags. Claude Code runs with
+  prompt and workspace digest via prompt flags. Each keeps its CLI's own tools
+  off, because a sandbox alone doesn't stop reads: Claude Code and Grok pass
+  `--tools ''`; Codex's read-only sandbox runs read-only commands with no
+  approval and can read the whole disk, so `codex app-server` gets
+  `-c features.shell_tool=false`, `features.unified_exec`, `features.view_image`
+  and `features.web_search_request` off and `web_search="disabled"`, and a turn
+  in which Codex still starts a `commandExecution`, `fileChange`, `webSearch` or
+  `imageView` item is interrupted and fails with a plain message. Claude Code runs with
   `--include-partial-messages` so text streams incrementally and long tool
   inputs emit `tool_input` progress events (not persisted).
 - **Reasoning (`thinking` events):**
