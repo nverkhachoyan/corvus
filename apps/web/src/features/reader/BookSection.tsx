@@ -53,7 +53,7 @@ import { FixSheet, PageSheet } from './Flags.tsx'
 import { openFlagCounts } from './flags.logic.ts'
 import { RecallInvite, RecallPanel } from './Recall.tsx'
 import { anchorLine, pagesLabel, sectionHeadings, topBlockId } from './reader.logic.ts'
-import { recallStatus } from './recall.logic.ts'
+import { lastRecallSentence, recallPrompt, recallStatus } from './recall.logic.ts'
 import { SectionMenu } from './SectionMenu.tsx'
 import { SectionNav } from './SectionNav.tsx'
 import { type StudyRows, takePendingAnchor, useBookMarkdown } from './useBookMarkdown.ts'
@@ -386,9 +386,10 @@ export function BookSection({
           {recalling && (
             <RecallPanel
               key={file}
-              sectionRef={ref}
+              recallRef={ref}
               title={section.title}
-              last={lastRecall}
+              note={lastRecall ? lastRecallSentence(lastRecall) : null}
+              buildPrompt={(text, peeked) => recallPrompt(text, peeked, lastRecall?.gaps ?? null)}
               textShown={recalling.textShown}
               peeked={recalling.peeked}
               onToggleText={() =>

@@ -87,7 +87,24 @@ after three, solid after seven, doubling with each solid recall in a row up to
   Missed: …`). The check then also tells the agent what you missed last time.
 - Due sections also show in the Library's **Daily review** (see
   [Review](review.md)); opening one there brings you to the section with Recall
-  already open, in the by-section reading mode.
+  already open, in whichever reading mode you use.
+
+### Recall in the whole chapter
+
+In the [whole chapter](#whole-chapter), each section title has a quiet
+**Recall** button (**Recall due** once due) and each section ends with the same
+**Recall this section** row. Recall there hides only that section's text and
+opens the panel under its title; everything else works as above.
+
+**Recall the chapter** (beside the reading-mode toggle, and in a row after the
+last section) hides the whole chapter and asks you to write down everything you
+remember of it, in any order. The panel says how many of the chapter's sections
+you've recalled before and how many are due. **Check with Corvus** sends
+`Chapter recall check.` with every section attached and the gaps saved from
+earlier recalls of them. The agent answers section by section, then records a
+recall for each section with ideas worth recalling (a section you left out
+counts as shaky), so one sitting schedules the whole chapter. Drafts are kept
+per chapter, and reading progress isn't saved while the chapter is hidden.
 
 ## Whole chapter
 
@@ -100,8 +117,9 @@ The chapter page shows the kicker and chapter heading, the toggle and a
 chapter-wide `⋯` menu (extraction notes across the chapter; there is no
 chapter-wide PDF page, since each paragraph has its own), the opening paragraphs and chapter asides, the numbered section list,
 then every section in order. Each section opens under a rule with just its
-title as a heading (number, pages, and the section's Ask, Quiz, and Cards stay
-in the section view); its text, asides, tags, paragraph actions, and
+title as a heading and a Recall button (number, pages, and the section's Ask,
+Quiz, and Cards stay in the section view; see
+[Recall in the whole chapter](#recall-in-the-whole-chapter)); its text, asides, tags, paragraph actions, and
 fixes work as in the section view. The last section has room to reach the top
 of the view.
 

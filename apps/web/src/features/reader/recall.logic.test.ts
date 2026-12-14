@@ -1,6 +1,8 @@
 import type { SectionRecallDto } from '@corvus/shared/books'
 import { describe, expect, it } from 'vitest'
 import {
+  chapterRecallPrompt,
+  chapterRecallSentence,
   hasRecall,
   lastRecallSentence,
   recallDraftKey,
@@ -95,9 +97,63 @@ describe('recallStatus', () => {
 
 describe('lastRecallSentence', () => {
   it('describes the previous attempt, and whether they looked back', () => {
-    expect(lastRecallSentence(recall())).toBe('Last time you recalled part of it.')
-    expect(lastRecallSentence(recall({ outcome: 'shaky', peeked: true }))).toBe(
+    expect(lastRecallSentence(recall({ gaps: '' }))).toBe('Last time you recalled part of it.')
+    expect(lastRecallSentence(recall({ outcome: 'shaky', peeked: true, gaps: ' ' }))).toBe(
       'Last time it was hard to recall, looking back at the text.',
+    )
+  })
+
+  it('names what was missed', () => {
+    expect(lastRecallSentence(recall())).toBe(
+      'Last time you recalled part of it. Missed: The mask.',
+    )
+  })
+})
+
+describe('chapterRecallPrompt', () => {
+  it('asks for a section-by-section check of the whole chapter', () => {
+    const prompt = chapterRecallPrompt('Disks spin.\nInodes hold metadata.', false)
+    expect(prompt?.split('\n\n')).toEqual([
+      'Chapter recall check. I hid the chapter and wrote what I remember from it, without looking back.',
+      '> Disks spin.\n> Inodes hold metadata.',
+      'Read the attached sections, then check my recall section by section: what I got right, the important ideas I left out (most important first), and anything I got wrong or muddled. Cite the paragraphs.',
+    ])
+  })
+
+  it('says when they looked back, and lists each section’s earlier gaps', () => {
+    const prompt = chapterRecallPrompt('Disks spin.', true, [
+      { title: 'Disks', gaps: 'Left out seek time. ' },
+      { title: 'Structure', gaps: '' },
+      { title: 'Inodes', gaps: 'The mode bits.' },
+    ])
+    const parts = prompt?.split('\n\n') ?? []
+    expect(parts[0]).toContain('but I looked back at it once while writing.')
+    expect(parts.at(-1)).toBe(
+      'Last time I recalled these sections, I missed:\n- Disks: Left out seek time.\n- Inodes: The mode bits.\nSay whether I have them now.',
+    )
+  })
+
+  it('returns null for an empty attempt', () => {
+    expect(chapterRecallPrompt('  \n ', false)).toBeNull()
+  })
+})
+
+describe('chapterRecallSentence', () => {
+  const now = Date.parse('2026-12-14T00:00:00.000Z')
+
+  it('says nothing before the first recall', () => {
+    expect(chapterRecallSentence(4, [], now)).toBeNull()
+  })
+
+  it('counts recalled and due sections', () => {
+    const due = recall()
+    const later = recall({ file: 'ch06/02.md', dueAt: '2026-12-20T00:00:00.000Z' })
+    expect(chapterRecallSentence(4, [later], now)).toBe("You've recalled 1 of 4 sections before.")
+    expect(chapterRecallSentence(4, [due, later], now)).toBe(
+      "You've recalled 2 of 4 sections before; 1 is due again.",
+    )
+    expect(chapterRecallSentence(2, [due, { ...due, file: 'b' }], now)).toBe(
+      "You've recalled every section before; 2 are due again.",
     )
   })
 })

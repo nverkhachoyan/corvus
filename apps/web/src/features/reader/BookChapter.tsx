@@ -6,9 +6,18 @@ import type {
   BookFixDto,
   BookFlagDto,
   BookSectionDto,
+  SectionRecallDto,
 } from '@corvus/shared/books'
-import { ArrowLeft, ArrowRight } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, ArrowRight, Brain } from 'lucide-react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Button } from '@/components/ui/button'
 import { useAnnotations } from '../../api/annotations.ts'
 import {
@@ -16,13 +25,14 @@ import {
   useBookFixes,
   useBookFlags,
   useBookProgress,
+  useBookRecalls,
   useSaveProgress,
 } from '../../api/books.ts'
 import { useFiles } from '../../api/files.ts'
 import { queryErrorMessage } from '../../api/status.ts'
 import { sendToChat } from '../../state/draft.ts'
 import { useFixStore } from '../../state/flags.ts'
-import { switchReadingMode, takePendingPlace } from '../../state/reading.ts'
+import { switchReadingMode, takePendingPlace, takeRecallRequest } from '../../state/reading.ts'
 import { type BookAt, formatRoute, navigate, useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
@@ -35,6 +45,7 @@ import { adjacentSections, chapterAnnotations, chapterBlocks } from './chapter.l
 import { FixSheet, PageSheet } from './Flags.tsx'
 import { openFlagCounts } from './flags.logic.ts'
 import { ReadingModeToggle } from './ReadingModeToggle.tsx'
+import { ChapterRecallInvite, RecallInvite, RecallPanel } from './Recall.tsx'
 import {
   anchorLine,
   currentHeading,
@@ -42,6 +53,14 @@ import {
   sectionHeadings,
   topBlockId,
 } from './reader.logic.ts'
+import {
+  chapterRecallPrompt,
+  chapterRecallSentence,
+  lastRecallSentence,
+  type RecallStatus,
+  recallPrompt,
+  recallStatus,
+} from './recall.logic.ts'
 import { SectionMenu } from './SectionMenu.tsx'
 import { READING_LINE, SectionNav } from './SectionNav.tsx'
 import { type StudyRows, takePendingAnchor, useBookMarkdown } from './useBookMarkdown.ts'
@@ -51,6 +70,10 @@ const SCROLL_SAVE_MS = 250
 const EMPTY_FLAGS: readonly BookFlagDto[] = []
 const EMPTY_FIXES: readonly BookFixDto[] = []
 const EMPTY_MARKS: readonly AnnotationDto[] = []
+const EMPTY_RECALLS: readonly SectionRecallDto[] = []
+
+/** An open Recall: one section's (file), or the whole chapter's (file null). */
+type Recall = { chapter: string; file: string | null; textShown: boolean; peeked: boolean }
 
 const sectionSelector = (file: string) => `[data-section="${CSS.escape(file)}"]`
 
@@ -89,6 +112,16 @@ export function BookChapter({
   const marks = useAnnotations({ source: book.id, chapter: chapter.id }).data ?? EMPTY_MARKS
   const [showNotes, setShowNotes] = useState(false)
   const [pdfPage, setPdfPage] = useState<number | null>(null)
+  const allRecalls = useBookRecalls(book.id).data ?? EMPTY_RECALLS
+  const recalls = useMemo(
+    () => new Map(allRecalls.filter((r) => r.chapter === chapter.id).map((r) => [r.file, r])),
+    [allRecalls, chapter.id],
+  )
+  const [recall, setRecall] = useState<Recall | null>(null)
+  const recalling = recall?.chapter === chapter.id ? recall : null
+  const chapterHidden = recalling !== null && recalling.file === null && !recalling.textShown
+  const chapterHiddenRef = useRef(false)
+  chapterHiddenRef.current = chapterHidden
   const noteCount = [...openFlagCounts(flags).values()].reduce((n, c) => n + c, 0)
   const fixCount = fixes.filter((f) => f.file !== null && pageFiles.includes(f.file)).length
 
@@ -236,6 +269,7 @@ export function BookChapter({
   const handleScroll = useCallback(() => {
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current)
     saveTimer.current = window.setTimeout(() => {
+      if (chapterHiddenRef.current) return
       const section = sections[readingSection()]
       if (!section) return
       saveRef.current({ chapter: chapter.id, body: { file: section.file, block: topBlock() } })
@@ -308,6 +342,63 @@ export function BookChapter({
     )
   }
 
+  const openRecall = (file: string | null) =>
+    setRecall({ chapter: chapter.id, file, textShown: false, peeked: false })
+  const toggleRecallText = () =>
+    setRecall((r) => r && { ...r, textShown: !r.textShown, peeked: r.peeked || !r.textShown })
+
+  useEffect(() => {
+    const file = sections.find((s) => takeRecallRequest(book.id, s.file))?.file
+    if (file) setRecall({ chapter: chapter.id, file, textShown: false, peeked: false })
+  }, [book.id, chapter.id, sections])
+
+  // Bring the opened Recall into view; the panel's focus alone can leave its section's title off screen.
+  const recallTarget = recalling ? (recalling.file ?? '') : null
+  useEffect(() => {
+    const el = scrollRef.current
+    if (recallTarget === null || !el) return
+    if (recallTarget === '') el.scrollTop = 0
+    else el.querySelector(sectionSelector(recallTarget))?.scrollIntoView({ block: 'start' })
+  }, [recallTarget])
+
+  const sendRecall = (prompt: string, context: { ref: string; label: string }[]) => {
+    setRecall(null)
+    sendToChat(prompt, {
+      send: true,
+      context: context.map((c) => ({ ...c, quote: null, kind: 'section' as const })),
+    })
+  }
+
+  const sectionRecallPanel = (section: BookSectionDto) => {
+    if (recalling?.file !== section.file) return null
+    const last = recalls.get(section.file)
+    const ref = `${book.id}:${section.file}`
+    return (
+      <RecallPanel
+        key={section.file}
+        recallRef={ref}
+        title={section.title}
+        note={last ? lastRecallSentence(last) : null}
+        textShown={recalling.textShown}
+        peeked={recalling.peeked}
+        buildPrompt={(text, peeked) => recallPrompt(text, peeked, last?.gaps ?? null)}
+        onToggleText={toggleRecallText}
+        onClose={() => setRecall(null)}
+        onSend={(prompt) => sendRecall(prompt, [{ ref, label: section.title }])}
+      />
+    )
+  }
+
+  const statusOf = (file: string) => {
+    const last = recalls.get(file)
+    return last ? recallStatus(last) : null
+  }
+
+  const chapterRecallGaps = sections.flatMap((s) => {
+    const gaps = recalls.get(s.file)?.gaps
+    return gaps ? [{ title: s.title, gaps }] : []
+  })
+
   const label = chapterLabel(chapter.title)
   const { prev, next } = adjacentSections(current, sections.length)
   const reading = sections[current]
@@ -352,6 +443,15 @@ export function BookChapter({
                 if (mode === 'sections') switchToSections()
               }}
             />
+            <Button
+              type="button"
+              variant="ghost"
+              aria-pressed={recalling?.file === null}
+              onClick={() => (recalling?.file === null ? setRecall(null) : openRecall(null))}
+            >
+              <Brain size={15} aria-hidden="true" />
+              <span>Recall the chapter</span>
+            </Button>
             <SectionMenu
               noteCount={noteCount}
               fixCount={fixCount}
@@ -360,7 +460,28 @@ export function BookChapter({
             />
           </div>
 
-          <div className="chapter-text" ref={bodyRef}>
+          {recalling?.file === null && (
+            <RecallPanel
+              key={chapter.id}
+              scope="chapter"
+              recallRef={`${book.id}:${chapter.id}`}
+              title={label.title}
+              note={chapterRecallSentence(sections.length, [...recalls.values()])}
+              textShown={recalling.textShown}
+              peeked={recalling.peeked}
+              buildPrompt={(text, peeked) => chapterRecallPrompt(text, peeked, chapterRecallGaps)}
+              onToggleText={toggleRecallText}
+              onClose={() => setRecall(null)}
+              onSend={(prompt) =>
+                sendRecall(
+                  prompt,
+                  sections.map((s) => ({ ref: `${book.id}:${s.file}`, label: s.title })),
+                )
+              }
+            />
+          )}
+
+          <div className="chapter-text" ref={bodyRef} hidden={chapterHidden}>
             <ChapterIntro
               book={book}
               chapter={chapter}
@@ -397,11 +518,21 @@ export function BookChapter({
                   fixes={fixes}
                   showNotes={showNotes}
                   study={study.get(section.file)}
+                  recallPanel={sectionRecallPanel(section)}
+                  recallStatus={statusOf(section.file)}
+                  textHidden={recalling?.file === section.file && !recalling.textShown}
+                  onRecall={() =>
+                    recalling?.file === section.file ? setRecall(null) : openRecall(section.file)
+                  }
                   onCite={onCite}
                   onLocalAnchor={onLocalAnchor}
                 />
               ))}
             </div>
+
+            {loaded && recalling === null && (
+              <ChapterRecallInvite onOpen={() => openRecall(null)} />
+            )}
           </div>
 
           {loaded && (
@@ -488,6 +619,10 @@ function ChapterSection({
   fixes,
   showNotes,
   study,
+  recallPanel,
+  recallStatus: status,
+  textHidden,
+  onRecall,
   onCite,
   onLocalAnchor,
 }: {
@@ -502,6 +637,10 @@ function ChapterSection({
   fixes: readonly BookFixDto[]
   showNotes: boolean
   study: StudyRows | undefined
+  recallPanel: ReactNode
+  recallStatus: RecallStatus | null
+  textHidden: boolean
+  onRecall: () => void
   onCite: (ref: string) => void
   onLocalAnchor: (anchor: string) => boolean
 }) {
@@ -522,10 +661,26 @@ function ChapterSection({
 
   return (
     <section className="chapter-section" data-section={section.file} aria-labelledby={titleId}>
-      <h2 className="chapter-section-title" id={titleId}>
-        {section.title}
-      </h2>
-      <div className="reader-body">
+      <div className="chapter-section-head">
+        <h2 className="chapter-section-title" id={titleId}>
+          {section.title}
+        </h2>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="chapter-section-recall"
+          aria-label={`Recall ${section.title}`}
+          aria-pressed={recallPanel !== null}
+          data-due={status?.due ? 'true' : undefined}
+          onClick={onRecall}
+        >
+          <Brain size={14} aria-hidden="true" />
+          <span>{status?.due ? 'Recall due' : 'Recall'}</span>
+        </Button>
+      </div>
+      {recallPanel}
+      <div className="reader-body" hidden={textHidden}>
         {text === undefined && !error && <StateLine className="reader-state">Loading…</StateLine>}
         {error && (
           <StateLine className="reader-state" error>
@@ -542,6 +697,9 @@ function ChapterSection({
           />
         )}
       </div>
+      {text !== undefined && recallPanel === null && (
+        <RecallInvite status={status} onOpen={onRecall} />
+      )}
     </section>
   )
 }

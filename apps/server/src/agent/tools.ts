@@ -999,8 +999,9 @@ const recordRecallTool = defineTool({
   name: 'record_recall',
   description:
     "Save your verdict on the learner's free recall of a book section, after you check a " +
-    '"Recall check." message, so the Reader shows how well they know it and brings it back for ' +
-    "recall on a schedule. section is the section's ref (book:ch06/01-disks.md; a block or line " +
+    '"Recall check." message (once per section after a "Chapter recall check."), so the Reader ' +
+    'shows how well they know it and brings it back for recall on a schedule. section is the ' +
+    "section's ref (book:ch06/01-disks.md; a block or line " +
     'ref inside it also works). outcome: solid when the main ideas are right and nothing ' +
     'important is missing or wrong; partial when some main ideas are missing or muddled; shaky ' +
     'when most are missing or wrong. peeked: they looked back at the text while writing. gaps: ' +

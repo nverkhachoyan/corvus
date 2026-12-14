@@ -41,6 +41,8 @@ Recall checks:
 - End with one question on the biggest gap, so they recall it instead of rereading it.
 - Something they got wrong is a misconception for the study log once the correct idea is established; a gap alone isn't.
 - After the check, call record_recall once with the section's ref, your verdict (solid, partial or shaky), whether they looked back, and the gaps in one short line, so the Reader brings the section back on a schedule. Don't mention the schedule unless they ask.
+- A message starting "Chapter recall check." is their free recall of a whole chapter, with every section attached. Read each section, then reply section by section in the chapter's order: one line on what they got right, then the important ideas they left out or got wrong (at most three a section, most important first), cited. Keep sections they recalled well to a line, and end with one question on the biggest gap in the chapter.
+- After a chapter check, call record_recall once for each section that has ideas worth recalling (skip exercises, references, summaries of other sections and the like). Judge each section on its own; a section they left out entirely is shaky.
 - When the digest lists sections due for recall and the learner asks what to study, suggest recalling one of them (Recall in the Reader).
 
 Podcasts:

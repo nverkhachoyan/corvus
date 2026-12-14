@@ -37,6 +37,35 @@ export function recallPrompt(
   ].join('\n\n')
 }
 
+export type SectionGaps = { title: string; gaps: string }
+
+/** The chat message for a whole-chapter recall; every section travels as its own context chip. */
+export function chapterRecallPrompt(
+  text: string,
+  peeked: boolean,
+  lastGaps: readonly SectionGaps[] = [],
+): string | null {
+  if (!hasRecall(text)) return null
+  const how = peeked
+    ? 'I hid the chapter and wrote what I remember from it, but I looked back at it once while writing.'
+    : 'I hid the chapter and wrote what I remember from it, without looking back.'
+  const gaps = lastGaps.filter((g) => g.gaps.trim())
+  return [
+    `Chapter recall check. ${how}`,
+    quoteLines(text),
+    'Read the attached sections, then check my recall section by section: what I got right, the important ideas I left out (most important first), and anything I got wrong or muddled. Cite the paragraphs.',
+    ...(gaps.length > 0
+      ? [
+          [
+            'Last time I recalled these sections, I missed:',
+            ...gaps.map((g) => `- ${g.title}: ${g.gaps.trim()}`),
+            'Say whether I have them now.',
+          ].join('\n'),
+        ]
+      : []),
+  ].join('\n\n')
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const OUTCOME_LABELS: Record<RecallOutcome, string> = {
@@ -65,5 +94,21 @@ export function recallStatus(recall: SectionRecallDto, nowMs: number = Date.now(
 /** What the learner sees about their previous recall when they start a new one. */
 export function lastRecallSentence(recall: SectionRecallDto): string {
   const looked = recall.peeked ? ', looking back at the text' : ''
-  return `Last time ${OUTCOME_SENTENCES[recall.outcome]}${looked}.`
+  const missed = recall.gaps.trim() ? ` Missed: ${recall.gaps.trim()}` : ''
+  return `Last time ${OUTCOME_SENTENCES[recall.outcome]}${looked}.${missed}`
+}
+
+/** How much of a chapter has been recalled before, for the chapter's Recall panel. */
+export function chapterRecallSentence(
+  sectionCount: number,
+  recalls: readonly SectionRecallDto[],
+  nowMs: number = Date.now(),
+): string | null {
+  if (recalls.length === 0) return null
+  const due = recalls.filter((r) => Date.parse(r.dueAt) <= nowMs).length
+  const done =
+    recalls.length === sectionCount
+      ? `You've recalled every section before`
+      : `You've recalled ${recalls.length} of ${sectionCount} sections before`
+  return due === 0 ? `${done}.` : `${done}; ${due} ${due === 1 ? 'is' : 'are'} due again.`
 }

@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { App } from '../../app/App.tsx'
+import { resetReadingStore } from '../../state/reading.ts'
 import {
   createFakeApi,
   createSseStream,
@@ -148,6 +149,17 @@ function selectWords(block: Element, words: string): void {
 
 const SECTION = '#/n/default/read/sp/ch06/disks'
 
+const STRUCTURE_RECALL: SectionRecallDto = {
+  chapter: 'ch06',
+  file: 'ch06/02-structure.md',
+  outcome: 'partial',
+  peeked: false,
+  gaps: 'Left out the block groups.',
+  recalledAt: '2026-12-01T10:00:00.000Z',
+  attempts: 1,
+  dueAt: '2026-12-04T10:00:00.000Z',
+}
+
 describe('The Reader as a study workspace', () => {
   let api: FakeApi | null = null
 
@@ -156,6 +168,14 @@ describe('The Reader as a study workspace', () => {
     api = null
     document.getSelection()?.removeAllRanges()
   })
+
+  async function sentTurnText(): Promise<string> {
+    await expect.poll(() => api?.calls.find((c) => c.pathname.endsWith('/turn'))).toBeTruthy()
+    const turn = api?.calls.find((c) => c.pathname.endsWith('/turn'))
+    return turn?.body && typeof turn.body === 'object' && 'text' in turn.body
+      ? String(turn.body.text)
+      : ''
+  }
 
   it('asks about a paragraph in the chat beside the book and opens its answer’s ref there', async () => {
     await page.viewport(1440, 900)
@@ -325,6 +345,77 @@ describe('The Reader as a study workspace', () => {
         ? String(turn.body.text)
         : ''
     expect(sent).toContain('Last time I recalled it, I missed: Left out seek time.')
+  })
+
+  it('recalls one section in place in the whole-chapter Reader', async () => {
+    await page.viewport(1440, 900)
+    localStorage.setItem('corvus.readingMode', 'chapter')
+    resetReadingStore()
+    const sse = createSseStream()
+    api = install({ onPostTurn: () => sseResponse(sse.stream), recalls: [STRUCTURE_RECALL] })
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    const tracks = screen.getByText('Tracks hold sectors.')
+    const groups = screen.getByText('Block groups.')
+    await expect.element(tracks).toBeVisible()
+    await expect
+      .element(screen.getByRole('button', { name: 'Recall Structure' }))
+      .toHaveTextContent('Recall due')
+
+    await screen.getByRole('button', { name: 'Recall Disks' }).click()
+    const recall = screen.getByRole('region', { name: 'Recall Disks' })
+    await expect.element(tracks).not.toBeVisible()
+    await expect.element(groups).toBeVisible()
+    await recall.getByRole('textbox', { name: 'What you remember' }).fill('Platters spin.')
+    await recall.getByRole('button', { name: 'Check with Corvus' }).click()
+
+    const sent = await sentTurnText()
+    expect(sent).toContain('About `sp:ch06/01-disks.md` (Disks):')
+    expect(sent).toContain('Recall check. I hid the text')
+    expect(sent).toContain('> Platters spin.')
+    expect(sent).not.toContain('sp:ch06/02-structure.md')
+    await expect.element(recall).not.toBeInTheDocument()
+    await expect.element(tracks).toBeVisible()
+  })
+
+  it('hides the whole chapter to recall it and checks it section by section', async () => {
+    await page.viewport(1440, 900)
+    localStorage.setItem('corvus.readingMode', 'chapter')
+    resetReadingStore()
+    const sse = createSseStream()
+    api = install({ onPostTurn: () => sseResponse(sse.stream), recalls: [STRUCTURE_RECALL] })
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    const tracks = screen.getByText('Tracks hold sectors.')
+    const groups = screen.getByText('Block groups.')
+    await expect.element(tracks).toBeVisible()
+    await screen.getByRole('button', { name: 'Recall the chapter' }).first().click()
+    const recall = screen.getByRole('region', { name: 'Recall Filesystems' })
+    await expect.element(tracks).not.toBeVisible()
+    await expect.element(groups).not.toBeVisible()
+    await expect
+      .element(recall.getByText("You've recalled 1 of 2 sections before; 1 is due again."))
+      .toBeVisible()
+    await recall
+      .getByRole('textbox', { name: 'What you remember' })
+      .fill('Disks have platters.\nBlock groups keep inodes near data.')
+
+    await recall.getByRole('button', { name: 'Show the text' }).click()
+    await expect.element(groups).toBeVisible()
+    await recall.getByRole('button', { name: 'Check with Corvus' }).click()
+
+    const sent = await sentTurnText()
+    expect(sent).toContain('About `sp:ch06/01-disks.md` (Disks):')
+    expect(sent).toContain('About `sp:ch06/02-structure.md` (Structure):')
+    expect(sent).toContain('Chapter recall check. I hid the chapter')
+    expect(sent).toContain('but I looked back at it once while writing.')
+    expect(sent).toContain('> Block groups keep inodes near data.')
+    expect(sent).toContain('- Structure: Left out the block groups.')
+    await expect.element(recall).not.toBeInTheDocument()
+    await expect.element(tracks).toBeVisible()
+    expect(window.localStorage.getItem('corvus:recall:sp:ch06')).toBeNull()
   })
 
   it('opens a due section recall from Daily review with Recall already open', async () => {
