@@ -1,3 +1,4 @@
+import { matchApiRoute } from '@corvus/shared/api-routes'
 import type {
   ArtifactDto,
   ArtifactSummaryDto,
@@ -81,6 +82,13 @@ import type {
   StudyLogEntryDto,
   UpdateStudyLogRequest,
 } from '@corvus/shared/study-log'
+
+const routeProblems: string[] = []
+
+/** Requests since the last call that no server route matches or the fake doesn't handle. */
+export function takeFakeApiRouteProblems(): string[] {
+  return routeProblems.splice(0)
+}
 
 type RecordedCall = {
   method: string
@@ -782,6 +790,9 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
           } catch {
             parsedBody = init.body
           }
+        }
+        if (matchApiRoute(method, url.pathname) === null) {
+          routeProblems.push(`${method} ${url.pathname}: the server has no such route`)
         }
         calls.push({
           method,
@@ -1861,6 +1872,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       }
     }
 
+    routeProblems.push(`${method} ${url.pathname}: the fake API doesn't handle it`)
     return jsonResponse({ error: `Unhandled fakeApi route: ${method} ${pathname}` }, 500)
   }
 
