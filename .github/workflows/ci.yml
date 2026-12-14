@@ -53,3 +53,19 @@ jobs:
       # Headless Firefox finds no GL driver without a display, and the explorer suites need
       # WebGL, so the tests run under a virtual X server (Firefox then uses Mesa's software GL).
       - run: xvfb-run --auto-servernum pnpm check
+        env:
+          # The browsers' own output (launch, crashes, GL), kept out of the test log.
+          DEBUG: pw:browser
+          DEBUG_FILE: ${{ runner.temp }}/playwright-browsers.log
+
+      # A flaky browser test is diagnosed from what this run saw, not from a rerun that passes.
+      - name: Upload browser test evidence
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-test-evidence-${{ github.run_attempt }}
+          path: |
+            apps/web/.vitest/screenshots/
+            ${{ runner.temp }}/playwright-browsers.log
+          if-no-files-found: ignore
+          retention-days: 14

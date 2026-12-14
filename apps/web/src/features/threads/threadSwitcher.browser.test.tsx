@@ -44,10 +44,16 @@ describe('Thread switcher', () => {
     expect(window.location.hash).toBe('#/n/default/chat/t2')
     expect(document.querySelector('.switcher-popup')).toBeNull()
 
-    // Rename a chat from the list.
+    // Row actions are click-through until the row is hovered or focused, and a hover can be lost
+    // before the click lands, so reach Rename from the keyboard.
     await screen.getByRole('button', { name: 'Second chat, switch chat' }).click()
-    await switcher.getByRole('button', { name: /^First chat/ }).hover()
-    await switcher.getByRole('button', { name: 'Rename First chat' }).click()
+    const firstRow = switcher.getByRole('button', { name: /^First chat/ })
+    await expect.element(firstRow).toBeVisible()
+    firstRow.element().focus()
+    await userEvent.keyboard('{Tab}')
+    const rename = switcher.getByRole('button', { name: 'Rename First chat' })
+    await expect.element(rename).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
     const input = switcher.getByRole('textbox', { name: 'Rename chat' })
     await input.fill('Renamed chat')
     await userEvent.keyboard('{Enter}')
