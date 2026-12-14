@@ -5,7 +5,8 @@ import remarkGfm from 'remark-gfm'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBook } from '../../api/books.ts'
 import { parseRefLineRange, useFile, useFiles } from '../../api/files.ts'
-import { highlightCodeLines, languageFromPath, languageLabel } from '../../lib/highlight.ts'
+import { languageFromPath, languageLabel } from '../../lib/highlight.ts'
+import { useHighlightedLines } from '../../lib/useHighlighter.ts'
 import { HighlightedHtml } from '../../ui/HighlightedCode.tsx'
 import { filesBefore, pageAfter } from '../reader/chapter.logic.ts'
 import { type BookRef, bookChipLabel, bookPreview, bookRef } from './refChip.logic.ts'
@@ -16,14 +17,9 @@ function RefPreviewContent({ refString }: { refString: string }) {
   const fileQuery = useFile(refString)
   const file = fileQuery.data
 
-  const highlighted = useMemo(() => {
-    if (!file) return null
-    const lang = languageFromPath(file.path)
-    return {
-      lines: highlightCodeLines(file.text, lang),
-      langLabel: languageLabel(lang),
-    }
-  }, [file])
+  const lang = file ? languageFromPath(file.path) : null
+  const lines = useHighlightedLines(file?.text ?? '', lang)
+  const highlighted = file ? { lines, langLabel: languageLabel(lang) } : null
 
   const range = parseRefLineRange(refString)
 

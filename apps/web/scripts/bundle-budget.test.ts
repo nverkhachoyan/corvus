@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { initialAssets, type MeasuredAsset, overBudget, summary, totals } from './bundle-budget.ts'
+import {
+  initialAssets,
+  type Manifest,
+  type MeasuredAsset,
+  overBudget,
+  routeLoads,
+  summary,
+  totals,
+} from './bundle-budget.ts'
 
 const html = `<!doctype html>
 <html>
@@ -52,6 +60,59 @@ describe('overBudget', () => {
     const problems = overBudget(measured, { script: 100 * 1024, style: 36 * 1024 })
     expect(problems).toEqual([
       'initial JS is 150.0 KB brotli, over its 100.0 KB budget; largest: /assets/vendor-B.js (120.0 KB), /assets/index-A.js (30.0 KB)',
+    ])
+  })
+})
+
+describe('routeLoads', () => {
+  const split = '?tsr-split=component'
+  const manifest: Manifest = {
+    'index.html': {
+      file: 'assets/index-A.js',
+      imports: ['_vendor-B.js'],
+      css: ['assets/index-C.css'],
+    },
+    '_vendor-B.js': { file: 'assets/vendor-B.js' },
+    '_markdown-M.js': { file: 'assets/markdown-M.js', imports: ['_vendor-B.js'] },
+    [`src/routes/index.tsx${split}`]: { file: 'assets/home-H.js', imports: ['_vendor-B.js'] },
+    [`src/routes/n/$notebookId/route.tsx${split}`]: {
+      file: 'assets/route-L.js',
+      imports: ['_markdown-M.js'],
+      css: ['assets/route-L.css'],
+    },
+    [`src/routes/n/$notebookId/chat/{-$threadId}.tsx${split}`]: {
+      file: 'assets/chat-T.js',
+      imports: ['_markdown-M.js', '_vendor-B.js'],
+    },
+    'node_modules/pdfjs-dist/build/pdf.mjs': { file: 'assets/pdf-P.js' },
+  }
+  const initial = initialAssets(html)
+
+  it('counts a route, its parent layouts and their static imports, minus the first load', () => {
+    const loads = routeLoads(manifest, initial)
+    expect(loads.map((load) => load.route)).toEqual([
+      '/',
+      '/n/$notebookId',
+      '/n/$notebookId/chat/{-$threadId}',
+    ])
+    expect(loads[2]?.assets).toEqual([
+      { kind: 'script', path: '/assets/route-L.js' },
+      { kind: 'style', path: '/assets/route-L.css' },
+      { kind: 'script', path: '/assets/markdown-M.js' },
+      { kind: 'script', path: '/assets/chat-T.js' },
+    ])
+    expect(loads[0]?.assets).toEqual([{ kind: 'script', path: '/assets/home-H.js' }])
+  })
+
+  it('leaves out chunks nothing imports statically, such as on-demand libraries', () => {
+    const paths = routeLoads(manifest, initial).flatMap((load) => load.assets.map((a) => a.path))
+    expect(paths).not.toContain('/assets/pdf-P.js')
+  })
+
+  it('labels the problem with the route it belongs to', () => {
+    const route = [{ kind: 'script' as const, path: '/assets/chat-T.js', bytes: 300 * 1024 }]
+    expect(overBudget(route, { script: 200 * 1024, style: 0 }, 'route /n/$notebookId')).toEqual([
+      'route /n/$notebookId JS is 300.0 KB brotli, over its 200.0 KB budget; largest: /assets/chat-T.js (300.0 KB)',
     ])
   })
 })

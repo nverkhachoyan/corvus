@@ -59,7 +59,11 @@ function kb(bytes: number): string {
 }
 
 /** One line per kind over its budget, naming the largest files so the cause is visible. */
-export function overBudget(measured: readonly MeasuredAsset[], budget: Budget): string[] {
+export function overBudget(
+  measured: readonly MeasuredAsset[],
+  budget: Budget,
+  what = 'initial',
+): string[] {
   const sum = totals(measured)
   const problems: string[] = []
   for (const kind of ['script', 'style'] as const) {
@@ -71,7 +75,7 @@ export function overBudget(measured: readonly MeasuredAsset[], budget: Budget): 
       .map((asset) => `${asset.path} (${kb(asset.bytes)})`)
       .join(', ')
     problems.push(
-      `initial ${LABEL[kind]} is ${kb(sum[kind])} brotli, over its ${kb(budget[kind])} budget; largest: ${largest}`,
+      `${what} ${LABEL[kind]} is ${kb(sum[kind])} brotli, over its ${kb(budget[kind])} budget; largest: ${largest}`,
     )
   }
   return problems
@@ -82,4 +86,68 @@ export function summary(measured: readonly MeasuredAsset[], budget: Budget): str
   return (['script', 'style'] as const)
     .map((kind) => `${LABEL[kind]} ${kb(sum[kind])} of ${kb(budget[kind])}`)
     .join(', ')
+}
+
+/** The part of Vite's build manifest this check reads. */
+interface ManifestChunk {
+  file: string
+  imports?: string[]
+  css?: string[]
+}
+
+export type Manifest = Record<string, ManifestChunk>
+
+export interface RouteLoad {
+  route: string
+  assets: InitialAsset[]
+}
+
+// TanStack Router's code-split route components, keyed by their file under src/routes/.
+const ROUTE_COMPONENT = /^src\/routes\/(.+)\.tsx\?tsr-split=component$/
+
+function layoutKeys(routeFile: string): string[] {
+  const dirs = routeFile.split('/').slice(0, -1)
+  return dirs.map((_, depth) => {
+    const dir = dirs.slice(0, depth + 1).join('/')
+    return `src/routes/${dir}/route.tsx?tsr-split=component`
+  })
+}
+
+function routeLabel(routeFile: string): string {
+  const path = routeFile.replace(/(^|\/)(route|index)$/, '')
+  return `/${path}`
+}
+
+/**
+ * What the browser fetches to show each route beyond the first page load: the route's component
+ * chunk, its parent layouts' chunks and everything they import statically. Chunks loaded on
+ * demand (dynamic imports such as pdf.js or a highlighting grammar) are not counted.
+ */
+export function routeLoads(manifest: Manifest, initial: readonly InitialAsset[]): RouteLoad[] {
+  const loaded = new Set(initial.map((asset) => asset.path))
+  const loads: RouteLoad[] = []
+  for (const key of Object.keys(manifest)) {
+    const routeFile = ROUTE_COMPONENT.exec(key)?.[1]
+    if (!routeFile) continue
+    const assets: InitialAsset[] = []
+    const seen = new Set<string>()
+    const add = (asset: InitialAsset) => {
+      if (loaded.has(asset.path) || seen.has(asset.path)) return
+      seen.add(asset.path)
+      assets.push(asset)
+    }
+    const visited = new Set<string>()
+    const visit = (chunkKey: string) => {
+      const current = manifest[chunkKey]
+      if (!current || visited.has(chunkKey)) return
+      visited.add(chunkKey)
+      add({ kind: 'script', path: `/${current.file}` })
+      for (const css of current.css ?? []) add({ kind: 'style', path: `/${css}` })
+      for (const imported of current.imports ?? []) visit(imported)
+    }
+    for (const layout of layoutKeys(routeFile)) if (layout !== key) visit(layout)
+    visit(key)
+    loads.push({ route: routeLabel(routeFile), assets })
+  }
+  return loads.toSorted((a, b) => a.route.localeCompare(b.route))
 }

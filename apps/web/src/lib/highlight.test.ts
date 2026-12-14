@@ -1,10 +1,71 @@
+import eager from 'highlight.js'
 import { describe, expect, it } from 'vitest'
 import {
+  highlightCode,
   highlightCodeLines,
+  highlighterReady,
   languageFromPath,
   languageLabel,
+  loadHighlighter,
+  resolveLanguage,
   splitHighlightedHtmlLines,
 } from './highlight.ts'
+
+const SAMPLES: Record<string, string> = {
+  // Grammars with embedded languages come first, before those languages load on their own.
+  markdown: '# Title\n\nSome *text* with <kbd>Ctrl</kbd> and `code`.\n\n- item',
+  xml: '<style>p { color: red }</style>\n<script>const a = 1 < 2</script>\n<p id="x">hi</p>',
+  bash: 'for f in *.c; do\n  gcc -O2 "$f" -o "$f.out" # build\ndone',
+  c: '#include <stdio.h>\nint main(void) { printf("%d\\n", 1); return 0; }',
+  cpp: 'template <typename T> struct Box { std::vector<T> items; };',
+  css: '.card > a:hover { color: #0af; margin: 0 auto !important; }',
+  diff: '--- a/x.c\n+++ b/x.c\n@@ -1 +1 @@\n-int a;\n+long a;',
+  go: 'package main\nfunc main() { ch := make(chan int); go func() { ch <- 1 }() }',
+  javascript: 'const el = html`<b class="x">hi</b>`\nconst s = css`a { color: red; }`',
+  json: '{ "a": [1, 2.5, true, null], "b": { "c": "d" } }',
+  makefile: 'all: main.o\n\t$(CC) -o app $^ # link',
+  python: 'def area(r: float) -> float:\n    """Circle."""\n    return 3.14 * r ** 2',
+  rust: 'fn main() { let v: Vec<u8> = vec![1, 2]; println!("{:?}", v); }',
+  sql: 'SELECT id, name FROM users WHERE age > 30 ORDER BY name LIMIT 5;',
+  typescript: 'type P = { x: number }\nconst t = html`<p>{p.x}</p>`',
+  x86asm: 'mov eax, 1\nint 0x80 ; exit',
+  yaml: 'name: corvus\nversion: 1.0\nlist:\n  - a\n  - b',
+}
+
+describe('on-demand highlighting', () => {
+  it('returns escaped text until the grammar is loaded, then highlights', async () => {
+    const code = 'fn x() -> u8 { 1 }'
+    expect(highlighterReady('rs')).toBe(false)
+    expect(highlightCode(code, 'rs')).toBe('fn x() -&gt; u8 { 1 }')
+    await loadHighlighter('rs')
+    expect(highlighterReady('rs')).toBe(true)
+    expect(highlightCode(code, 'rs')).toContain('hljs-keyword')
+  })
+
+  it('treats plain text and unknown languages as ready without loading anything', async () => {
+    expect(highlighterReady(null)).toBe(true)
+    expect(highlighterReady('txt')).toBe(true)
+    expect(highlighterReady('zig-ish')).toBe(true)
+    await loadHighlighter('zig-ish')
+    expect(highlightCode('a < b', 'zig-ish')).toBe('a &lt; b')
+  })
+
+  it('matches the eager highlighter for every grammar, embedded languages included', async () => {
+    for (const [language, code] of Object.entries(SAMPLES)) {
+      await loadHighlighter(language)
+      const expected = eager.highlight(code, { language, ignoreIllegals: true }).value
+      expect(highlightCode(code, language), language).toBe(expected)
+    }
+  })
+
+  it('resolves every alias the eager highlighter knew to the same grammar', () => {
+    for (const language of Object.keys(SAMPLES)) {
+      for (const alias of eager.getLanguage(language)?.aliases ?? []) {
+        expect(resolveLanguage(alias), alias).toBe(language)
+      }
+    }
+  })
+})
 
 describe('highlight utilities', () => {
   it('detects languages from file paths and filenames', () => {
@@ -37,7 +98,8 @@ describe('highlight utilities', () => {
     ])
   })
 
-  it('highlights C code into per-line HTML matching line count', () => {
+  it('highlights C code into per-line HTML matching line count', async () => {
+    await loadHighlighter('c')
     const src = '/* multi\nline */\nint main(void) {\n  return 0;\n}\n'
     const lines = highlightCodeLines(src, 'c')
     expect(lines).toHaveLength(5)

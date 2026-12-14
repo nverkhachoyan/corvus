@@ -37,6 +37,27 @@ const browserOptimizeDeps = {
     '@base-ui/react/toggle',
     '@base-ui/react/toggle-group',
     '@base-ui/react/tooltip',
+    // Loaded on demand by src/lib/highlight.ts when a test shows code.
+    'highlight.js/lib/core',
+    ...[
+      'bash',
+      'c',
+      'cpp',
+      'css',
+      'diff',
+      'go',
+      'javascript',
+      'json',
+      'makefile',
+      'markdown',
+      'python',
+      'rust',
+      'sql',
+      'typescript',
+      'x86asm',
+      'xml',
+      'yaml',
+    ].map((grammar) => `highlight.js/lib/languages/${grammar}`),
   ],
 }
 
