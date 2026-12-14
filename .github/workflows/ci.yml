@@ -15,9 +15,10 @@ permissions:
   contents: read
 
 jobs:
+  # Everything but the web app's browser suites, which the browser jobs run.
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -31,46 +32,116 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # The web tests run in Chromium and, for the explorer suites, Firefox.
+      # Before the tests, so the server's test of the built app (static.test.ts) runs against it.
+      - run: pnpm build
+
+      - run: pnpm exec biome check .
+
+      - run: pnpm run typecheck
+
+      - run: pnpm -r --filter '!@corvus/web' test
+
+      - name: Web unit tests
+        working-directory: apps/web
+        run: |
+          node scripts/build-kit.mjs
+          pnpm exec vitest run --project '!browser*'
+
+      - run: pnpm knip
+
+  browser:
+    name: browser (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: chromium 1/2
+            browser: chromium
+            projects: --project browser --shard=1/2
+          - name: chromium 2/2
+            browser: chromium
+            projects: --project browser --shard=2/2
+          # Every browser project but Chromium's, so the jobs together run them all.
+          - name: firefox
+            browser: firefox
+            projects: --project 'browser*' --project '!browser'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
       - name: Read the Playwright version
         id: playwright
         run: echo "version=$(pnpm --filter @corvus/web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Read the runner image
+        id: image
+        run: echo "id=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browsers
         id: playwright-cache
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ matrix.browser }}
 
       - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: pnpm --filter @corvus/web exec playwright install --with-deps chromium firefox
+        run: pnpm --filter @corvus/web exec playwright install ${{ matrix.browser }}
+
+      # The runner's apt mirror sometimes serves at ~100 KB/s, which made this step take 10+ minutes.
+      - name: Cache the browsers' system packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/apt-archives
+          key: apt-${{ steps.image.outputs.id }}-playwright-${{ steps.playwright.outputs.version }}-${{ matrix.browser }}
+          restore-keys: |
+            apt-${{ steps.image.outputs.id }}-
+            apt-
 
       - name: Install Playwright system dependencies
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: pnpm --filter @corvus/web exec playwright install-deps chromium firefox
+        timeout-minutes: 8
+        run: |
+          mkdir -p ~/.cache/apt-archives
+          if compgen -G ~/.cache/apt-archives/'*.deb' > /dev/null; then
+            sudo cp ~/.cache/apt-archives/*.deb /var/cache/apt/archives/
+          fi
+          pnpm --filter @corvus/web exec playwright install-deps ${{ matrix.browser }}
+          # Drops versions the mirror no longer offers, so a cache restored from an older image doesn't grow.
+          sudo apt-get autoclean -qq
+          rm -f ~/.cache/apt-archives/*.deb
+          if compgen -G /var/cache/apt/archives/'*.deb' > /dev/null; then
+            cp /var/cache/apt/archives/*.deb ~/.cache/apt-archives/
+          fi
+          echo "$(ls ~/.cache/apt-archives | wc -l) packages cached"
 
-      # Before the tests, so the server's test of the built app (static.test.ts) runs against it.
-      - run: pnpm build
-
-      # Biome, TypeScript, then every workspace's tests (web's builds the explorer kit first).
       # Headless Firefox finds no GL driver without a display, and the explorer suites need
       # WebGL, so the tests run under a virtual X server (Firefox then uses Mesa's software GL).
-      - run: xvfb-run --auto-servernum pnpm check
+      - name: Browser tests
+        working-directory: apps/web
+        run: |
+          node scripts/build-kit.mjs
+          xvfb-run --auto-servernum pnpm exec vitest run ${{ matrix.projects }}
         env:
           # The browsers' own output (launch, crashes, GL), kept out of the test log.
           DEBUG: pw:browser
           DEBUG_FILE: ${{ runner.temp }}/playwright-browsers.log
-
-      - run: pnpm knip
 
       # A flaky browser test is diagnosed from what this run saw, not from a rerun that passes.
       - name: Upload browser test evidence
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: browser-test-evidence-${{ github.run_attempt }}
+          name: browser-test-evidence-${{ matrix.browser }}-${{ strategy.job-index }}-${{ github.run_attempt }}
           path: |
             apps/web/.vitest/screenshots/
             ${{ runner.temp }}/playwright-browsers.log
