@@ -1,4 +1,5 @@
 import { queryKeys } from '@corvus/client/query-keys'
+import type { PassageCardDto } from '@corvus/shared/artifacts'
 import type {
   AsideDto,
   BlockAnswerDto,
@@ -74,6 +75,17 @@ function getBookRecalls(
 ): Promise<SectionRecallDto[]> {
   return requestJson<SectionRecallDto[]>(
     inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/recalls`),
+    { signal },
+  )
+}
+
+function getPassageCards(
+  notebookId: string,
+  bookId: string,
+  signal?: AbortSignal,
+): Promise<PassageCardDto[]> {
+  return requestJson<PassageCardDto[]>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/cards`),
     { signal },
   )
 }
@@ -241,6 +253,17 @@ export function useBookRecalls(bookId: string) {
   return useQuery({
     queryKey: queryKeys.recalls(notebookId, bookId),
     queryFn: ({ signal }) => getBookRecalls(notebookId, bookId, signal),
+    enabled: notebookId !== '',
+    staleTime: 60_000,
+  })
+}
+
+/** Cards across the notebook's decks that cite a passage of the book, per paragraph cited. */
+export function usePassageCards(bookId: string) {
+  const notebookId = useNotebookId()
+  return useQuery({
+    queryKey: queryKeys.passageCards(notebookId, bookId),
+    queryFn: ({ signal }) => getPassageCards(notebookId, bookId, signal),
     enabled: notebookId !== '',
     staleTime: 60_000,
   })

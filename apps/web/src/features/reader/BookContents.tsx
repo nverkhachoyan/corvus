@@ -1,3 +1,4 @@
+import type { PassageCardDto } from '@corvus/shared/artifacts'
 import type {
   AnnotationDto,
   BookChapterDto,
@@ -16,6 +17,7 @@ import {
   useBookFlags,
   useBookProgress,
   useBookRecalls,
+  usePassageCards,
 } from '../../api/books.ts'
 import { useFile } from '../../api/files.ts'
 import { useReextractChapter } from '../../api/ingest.ts'
@@ -44,6 +46,7 @@ import { type RecallStatus, recallStatus } from './recall.logic.ts'
 import { type StudyRows, useBookMarkdown } from './useBookMarkdown.ts'
 import { useStudyRows } from './useStudyRows.ts'
 
+const EMPTY_CARDS: readonly PassageCardDto[] = []
 const EMPTY_MARKS: readonly AnnotationDto[] = []
 
 export function BookContents({
@@ -72,7 +75,8 @@ export function BookContents({
   const frontFiles = useMemo(() => [chapter.front], [chapter.front])
   const marks = useAnnotations({ source: book.id, chapter: chapter.id }).data ?? EMPTY_MARKS
   const byBlock = useMemo(() => annotationsByBlock(marks, chapter.front), [marks, chapter.front])
-  const { study, edit } = useStudyRows(book.id, marks, frontFiles)
+  const passageCards = usePassageCards(book.id).data ?? EMPTY_CARDS
+  const { study, edit } = useStudyRows(book.id, marks, frontFiles, passageCards, onCite)
   const bookPages = useMemo(() => blockBookPages(front ?? ''), [front])
   const pdfPages = useMemo(() => blockPdfPages(front ?? ''), [front])
   const [pdfPage, setPdfPage] = useState<number | null>(null)
