@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { StudyLogEntryDto } from '@corvus/shared/study-log'
+import { dateIn, type LearnerZone } from '../learner-time.ts'
 import type { StudyLogChange } from '../study-log.ts'
 import { listStudyLog, studyLogCounts } from '../study-log.ts'
 
@@ -18,13 +19,17 @@ function entryHeadline(entry: StudyLogEntryDto): string {
   return `[${entry.id}] ${entry.kind}${entry.status ? ` · ${entry.status}` : ''}${place ? ` · ${place}` : ''} — ${entry.title}`
 }
 
-function resolutionNote(entry: StudyLogEntryDto): string | null {
+function resolutionNote(entry: StudyLogEntryDto, zone: LearnerZone): string | null {
   if (entry.status !== 'resolved') return null
   const item = entry.history.findLast((h) => h.status === 'resolved' && h.note)
-  return item?.note ? `resolved ${item.at.slice(0, 10)}: ${oneLine(item.note)}` : null
+  return item?.note ? `resolved ${dateIn(new Date(item.at), zone)}: ${oneLine(item.note)}` : null
 }
 
-export function studyLogText(entries: readonly StudyLogEntryDto[], total: number): string {
+export function studyLogText(
+  entries: readonly StudyLogEntryDto[],
+  total: number,
+  zone: LearnerZone,
+): string {
   if (entries.length === 0) return 'No study log entries match.'
   const lines = [
     `${total} ${total === 1 ? 'entry' : 'entries'}${total > entries.length ? `, newest ${entries.length}` : ''}, most recently updated first:`,
@@ -33,7 +38,7 @@ export function studyLogText(entries: readonly StudyLogEntryDto[], total: number
     lines.push(`- ${entryHeadline(entry)}`)
     if (entry.body) lines.push(`  ${oneLine(entry.body)}`)
     if (entry.refs.length > 0) lines.push(`  refs: ${entry.refs.join(', ')}`)
-    const resolved = resolutionNote(entry)
+    const resolved = resolutionNote(entry, zone)
     if (resolved) lines.push(`  ${resolved}`)
   }
   return lines.join('\n')

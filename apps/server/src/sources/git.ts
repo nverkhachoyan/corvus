@@ -381,7 +381,11 @@ export async function createGitSource(
         }
         seen.add(relPath)
 
-        if (!isIncluded(config, relPath) || (await isInDataDir(realRoot, relPath, dataDirs))) {
+        if (
+          hasSkippedSegment(relPath) ||
+          !isIncluded(config, relPath) ||
+          (await isInDataDir(realRoot, relPath, dataDirs))
+        ) {
           continue
         }
 

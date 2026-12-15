@@ -1017,6 +1017,7 @@ const readExplorerTool = defineTool({
     return explorerText(ctx.db, ctx.notebookId, args.id, {
       includeHtml: args.include_html,
       threadId: ctx.origin.threadId,
+      timeZone: ctx.origin.timeZone ?? null,
     })
   },
 })
@@ -1458,7 +1459,11 @@ const listStudyLogTool = defineTool({
       dueRecheck: args.due_recheck,
       q: args.query,
     })
-    return studyLogText(all.slice(0, args.limit ?? DEFAULT_STUDY_LOG_LIMIT), all.length)
+    return studyLogText(
+      all.slice(0, args.limit ?? DEFAULT_STUDY_LOG_LIMIT),
+      all.length,
+      ctx.origin.timeZone ?? null,
+    )
   },
 })
 
@@ -1493,7 +1498,11 @@ const listReviewHistoryTool = defineTool({
     if (args.artifact !== undefined && history.quizzes + history.decks === 0) {
       throw new Error(`There is no quiz or deck "${args.artifact}" in this notebook.`)
     }
-    return reviewHistoryText(history, args.limit ?? DEFAULT_REVIEW_LIMIT)
+    return reviewHistoryText(
+      history,
+      args.limit ?? DEFAULT_REVIEW_LIMIT,
+      ctx.origin.timeZone ?? null,
+    )
   },
 })
 

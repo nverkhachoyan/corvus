@@ -278,7 +278,8 @@ interface Source {
   the zone, puts it in the digest ("Today is ...", plan lines) and passes it to
   `corvus mcp` as `CORVUS_TIME_ZONE`, so `set_reading_plan`, `record_recall`'s
   "on <date>" and `book_toc`'s recall dates use the learner's day
-  (`apps/server/src/learner-time.ts`). Without a zone (CLI turns, podcasts)
+  (`apps/server/src/learner-time.ts`), as do the dates in `list_review_history`
+  ("last tried"), `list_study_log` ("resolved") and `read_explorer` ("made"). Without a zone (CLI turns, podcasts)
   they use the machine's clock.
 
 ### Agent edits
@@ -303,8 +304,11 @@ the agent can't read `.git/config` or write a hook or `core.fsmonitor` there:
   rewriting a Latin-1 or Windows-1252 file would turn every accented byte into
   U+FFFD (and undo could not bring them back). The agent is told to have it
   converted first.
-- **Writing:** a temporary file in the same folder, then a rename; an existing
-  file keeps its mode, and missing folders are created. Deleting a file (to
+- **Writing:** a temporary file (`.corvus-<12 hex>.tmp`) in the same folder,
+  then a rename; an existing file keeps its mode, and missing folders are
+  created. If a crash leaves the temporary file, folder and git sources never
+  list, read, edit or delete it and the watcher ignores it; it's the learner's
+  folder, so Corvus doesn't remove it either. Deleting a file (to
   undo one the agent created) also removes the folders it leaves empty.
 - **No lost saves:** every write and delete names the text it was based on
   (none for a new file) and is refused with `SourceChangedError` when the file

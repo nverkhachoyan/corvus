@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { lstat, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join, matchesGlob, resolve, sep } from 'node:path'
@@ -25,8 +26,20 @@ export function isSkippedDirName(name: string): boolean {
   return SKIPPED_DIRS.has(name) || isGitDirName(name)
 }
 
+// The temp file an agent edit writes before renaming it into place; a crash can leave one behind.
+const EDIT_TEMP_FILE = /^\.corvus-[0-9a-f]{12}\.tmp$/
+
+export function editTempName(): string {
+  return `.corvus-${randomBytes(6).toString('hex')}.tmp`
+}
+
+export function isEditTempName(name: string): boolean {
+  return EDIT_TEMP_FILE.test(name)
+}
+
 export function hasSkippedSegment(relPath: string): boolean {
-  return relPath.split('/').some(isSkippedDirName)
+  const segments = relPath.split('/')
+  return segments.some(isSkippedDirName) || isEditTempName(segments.at(-1) ?? '')
 }
 
 // Opening and closing any of these drops this process's SQLite (fcntl) locks on the
