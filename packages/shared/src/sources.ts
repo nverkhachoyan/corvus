@@ -18,6 +18,13 @@ export type SourceDto = {
   } | null
   file: { path: string; bytes: number } | null
   book: { title: string; chapters: { id: string; title: string }[] } | null
+  /** A folder or git source's own `.corvus.yml`: its extra ignore and role rules, or why it was ignored. */
+  manifest: {
+    path: string
+    ignore: string[]
+    roles: { glob: string; role: Role }[]
+    error: string | null
+  } | null
   watching: boolean
   editable: boolean
 }

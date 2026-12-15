@@ -8,6 +8,7 @@ import { getNotebook, type Notebook } from '../notebooks/notebooks.ts'
 import { getSource, loadSource, type SourceRecord } from '../registry.ts'
 import { getNotebookDefault } from '../settings.ts'
 import { BOOK_ROLES } from '../sources/books.ts'
+import { readManifest } from '../sources/manifest.ts'
 import type { Source } from '../sources/types.ts'
 import type { Watcher } from '../watch/watcher.ts'
 
@@ -128,6 +129,17 @@ export async function buildSourceDto(
     }
   }
 
+  let manifest: SourceDto['manifest'] = null
+  if (record.kind === 'git' || record.kind === 'folder') {
+    const found = await readManifest(record.rootPath).catch(() => null)
+    manifest = found && {
+      path: found.path,
+      ignore: found.rules?.ignore ?? [],
+      roles: found.rules?.roles ?? [],
+      error: found.error,
+    }
+  }
+
   return {
     id: record.id,
     kind: record.kind,
@@ -140,6 +152,7 @@ export async function buildSourceDto(
     git: gitInfo,
     file: fileInfo,
     book: bookInfo,
+    manifest,
     watching: watchers.has(record.id),
     editable: (record.kind === 'git' || record.kind === 'folder') && !record.config.readOnly,
   }

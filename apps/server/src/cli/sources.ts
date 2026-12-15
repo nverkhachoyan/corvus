@@ -15,6 +15,7 @@ import {
   removeSource,
 } from '../registry.ts'
 import { booksDirFor } from '../sources/books.ts'
+import { readManifest } from '../sources/manifest.ts'
 import { parseRef, resolveBlock } from '../sources/refs.ts'
 import type { Ref, Role, Source, SourceConfig } from '../sources/types.ts'
 import { uploadsDirFor } from '../sources/uploads.ts'
@@ -117,6 +118,9 @@ async function runSourceAdd(
   }
   try {
     io.out(`Added ${kind} source ${id} (${rootPath})`)
+    const manifest = await readManifest(source.root).catch(() => null)
+    if (manifest?.error) io.err(manifest.error)
+    else if (manifest) io.out(`Using ${manifest.path} from the source`)
     io.out(await indexAndDescribe(db, source))
   } catch (err) {
     // Don't leave a half-registered source behind (matches the HTTP API).

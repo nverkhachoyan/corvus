@@ -70,4 +70,39 @@ describe('Sources page table', () => {
       screen.getByRole('switch', { name: /system-programming-in-linux|bash-builtins-ref/ }).query(),
     ).toBeNull()
   })
+
+  it("marks a source's .corvus.yml, and says when it was ignored", async () => {
+    await page.viewport(1440, 900)
+    const api = createFakeApi({
+      sources: [
+        makeSource({
+          id: 'study',
+          manifest: {
+            path: '.corvus.yml',
+            ignore: ['build/**'],
+            roles: [{ glob: 'notes/**', role: 'progress' }],
+            error: null,
+          },
+        }),
+        makeSource({
+          id: 'broken',
+          manifest: {
+            path: '.corvus.yml',
+            ignore: [],
+            roles: [],
+            error: '.corvus.yml was ignored: unknown role "textbook"',
+          },
+        }),
+      ],
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/n/default/sources'
+    const screen = await render(<App />)
+
+    const used = screen.getByTitle('.corvus.yml adds 2 rules to this source')
+    await expect.element(used).toHaveTextContent('.corvus.yml')
+    await expect
+      .element(screen.getByTitle(/unknown role "textbook"/))
+      .toHaveTextContent('.corvus.yml ignored')
+  })
 })

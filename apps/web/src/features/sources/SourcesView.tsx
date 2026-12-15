@@ -165,6 +165,7 @@ export function SourcesView() {
                             <Badge variant="outline" className="font-sans text-muted-foreground">
                               {source.kind === 'file' ? 'uploaded' : source.kind}
                             </Badge>
+                            {source.manifest && <ManifestBadge manifest={source.manifest} />}
                           </span>
                         </td>
                         <td className="mono cell-path" title={source.rootPath}>
@@ -338,5 +339,25 @@ export function SourcesView() {
         </div>
       </div>
     </section>
+  )
+}
+
+function ManifestBadge({ manifest }: { manifest: NonNullable<SourceDto['manifest']> }) {
+  if (manifest.error) {
+    return (
+      <Badge variant="destructive" className="font-mono" title={manifest.error}>
+        {manifest.path} ignored
+      </Badge>
+    )
+  }
+  const rules = manifest.ignore.length + manifest.roles.length
+  return (
+    <Badge
+      variant="outline"
+      className="font-mono text-muted-foreground"
+      title={`${manifest.path} adds ${rules === 1 ? '1 rule' : `${rules} rules`} to this source`}
+    >
+      {manifest.path}
+    </Badge>
   )
 }
