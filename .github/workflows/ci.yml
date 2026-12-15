@@ -121,6 +121,7 @@ jobs:
           - name: chromium 1/2
             browser: chromium
             projects: --project browser --shard=1/2
+            e2e: true
           - name: chromium 2/2
             browser: chromium
             projects: --project browser --shard=2/2
@@ -128,6 +129,7 @@ jobs:
           - name: firefox
             browser: firefox
             projects: --project 'browser*' --project '!browser'
+            e2e: true
     # Browsers take the zone from TZ; one far from UTC shows dates that a UTC run would hide.
     env:
       TZ: Pacific/Kiritimati
@@ -201,6 +203,19 @@ jobs:
           DEBUG: pw:browser
           DEBUG_FILE: ${{ runner.temp }}/playwright-browsers.log
 
+      # The web tests all run on a fake API; this drives the built app against a real `corvus serve`.
+      - name: Build the web app
+        if: matrix.e2e
+        run: pnpm build
+
+      - name: End-to-end smoke test
+        if: matrix.e2e
+        working-directory: apps/web
+        run: xvfb-run --auto-servernum pnpm e2e
+        env:
+          E2E_BROWSER: ${{ matrix.browser }}
+          E2E_ARTIFACTS: ${{ runner.temp }}/e2e
+
       # A flaky browser test is diagnosed from what this run saw, not from a rerun that passes.
       - name: Upload browser test evidence
         if: failure()
@@ -210,5 +225,6 @@ jobs:
           path: |
             apps/web/.vitest/screenshots/
             ${{ runner.temp }}/playwright-browsers.log
+            ${{ runner.temp }}/e2e/
           if-no-files-found: ignore
           retention-days: 14
