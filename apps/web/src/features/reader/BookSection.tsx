@@ -25,13 +25,20 @@ import { useFile, useFiles } from '../../api/files.ts'
 import { queryErrorMessage } from '../../api/status.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { sendToChat } from '../../state/draft.ts'
-import { useNoteDraftsStore } from '../../state/noteDrafts.ts'
+import { useNoteDraftPlaces } from '../../state/noteDrafts.ts'
 import { switchReadingMode, takePendingPlace, takeRecallRequest } from '../../state/reading.ts'
 import { type BookAt, formatRoute, useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { type AnnotationEdit, useAnnotationMarks } from './Annotations.tsx'
-import { annotationsByBlock, cardPrompt, explorePrompt, passageContext } from './annotate.logic.ts'
+import {
+  annotationsByBlock,
+  cardPrompt,
+  editedAnnotation,
+  explorePrompt,
+  noteDraftKey,
+  passageContext,
+} from './annotate.logic.ts'
 import { BlockActions, type BlockTarget } from './BlockActions.tsx'
 import { chapterLabel, chapterName, sectionSlug } from './book.logic.ts'
 import { chapterBlocks } from './chapter.logic.ts'
@@ -109,7 +116,10 @@ export function BookSection({
     (next: AnnotationEdit | null) => setEditing(next ? { file, edit: next } : null),
     [file],
   )
-  const drafts = useNoteDraftsStore((s) => s.drafts)
+  const drafts = useNoteDraftPlaces(
+    book.id,
+    edit ? noteDraftKey(book.id, edit, editedAnnotation(marks, edit)) : null,
+  )
   const study = useMemo<StudyRows>(
     () =>
       fileStudyRows({

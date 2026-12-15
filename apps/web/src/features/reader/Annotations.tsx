@@ -13,7 +13,7 @@ import { confirm } from '../../state/confirm.ts'
 import { dropNoteDraft, keepNoteDraft, useNoteDraftsStore } from '../../state/noteDrafts.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import {
-  type NoteDraft,
+  type NoteDraftPlace,
   noteDraftChanged,
   noteDraftKey,
   PRESET_TAGS,
@@ -115,13 +115,14 @@ export function UnsavedNote({
   draft,
   onResume,
 }: {
-  draft: NoteDraft
+  draft: NoteDraftPlace
   onResume: (edit: AnnotationEdit) => void
 }) {
   return (
     <button
       type="button"
       className="annotation-unsaved"
+      aria-label="Resume your unsaved note"
       onClick={() => onResume({ block: draft.block, quote: draft.quote, id: draft.id })}
     >
       <span className="annotation-chip">Unsaved note</span>

@@ -1094,13 +1094,13 @@ describe('The Reader as a study workspace', () => {
       .getByRole('toolbar', { name: 'Paragraph actions' })
       .getByRole('button', { name: 'Tag' })
       .click()
-    const resume = screen.getByRole('button', { name: 'Unsaved note Resume' })
+    const resume = screen.getByRole('button', { name: 'Resume your unsaved note' })
     await expect.element(resume).toBeVisible()
     await editor.getByRole('button', { name: 'Cancel' }).click()
 
     // A reload in the same tab keeps it too.
     await screen.rerender(<App key="reloaded" />)
-    await screen.getByRole('button', { name: 'Unsaved note Resume' }).click()
+    await screen.getByRole('button', { name: 'Resume your unsaved note' }).click()
     editor = screen.getByRole('form', { name: 'Tag or note this paragraph' })
     await expect
       .element(editor.getByRole('textbox', { name: 'Note' }))
@@ -1115,7 +1115,7 @@ describe('The Reader as a study workspace', () => {
       .click()
     await expect.element(editor).not.toBeInTheDocument()
     await expect
-      .element(screen.getByRole('button', { name: 'Unsaved note Resume' }))
+      .element(screen.getByRole('button', { name: 'Resume your unsaved note' }))
       .not.toBeInTheDocument()
     expect(sessionStorage.getItem('corvus-note-drafts')).toBeNull()
   })

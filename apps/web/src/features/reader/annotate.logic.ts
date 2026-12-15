@@ -130,6 +130,18 @@ export type NoteDraft = {
   note: string
 }
 
+export type NoteDraftPlace = Pick<NoteDraft, 'bookId' | 'file' | 'block' | 'quote' | 'id'>
+
+export function noteDraftPlace(draft: NoteDraft): NoteDraftPlace {
+  return {
+    bookId: draft.bookId,
+    file: draft.file,
+    block: draft.block,
+    quote: draft.quote,
+    id: draft.id,
+  }
+}
+
 export function noteDraftKey(
   bookId: string,
   edit: { block: string; quote: string | null },
@@ -152,12 +164,12 @@ export function noteDraftChanged(
 
 /** Drafts for this section's paragraphs, one per paragraph, the one being edited left out. */
 export function sectionNoteDrafts(
-  drafts: Readonly<Record<string, NoteDraft>>,
+  drafts: Readonly<Record<string, NoteDraftPlace>>,
   bookId: string,
   file: string,
   editingKey: string | null,
-): Map<string, NoteDraft> {
-  const map = new Map<string, NoteDraft>()
+): Map<string, NoteDraftPlace> {
+  const map = new Map<string, NoteDraftPlace>()
   for (const [key, draft] of Object.entries(drafts)) {
     if (key === editingKey || draft.bookId !== bookId || draft.file !== file) continue
     if (!map.has(draft.block)) map.set(draft.block, draft)

@@ -802,6 +802,10 @@ describe('Flags of a book from a PDF', () => {
     await expect.element(sheet.getByText('What the fix changes')).toBeVisible()
     await expect.element(sheet.getByRole('button', { name: 'Save fix' })).toBeEnabled()
     await sheet.getByRole('button', { name: 'Close' }).click()
+    await screen
+      .getByRole('alertdialog', { name: 'Discard your fix?' })
+      .getByRole('button', { name: 'Discard' })
+      .click()
 
     // A refused answer leaves the block as it is and says why.
     await screen.getByRole('button', { name: 'Check against page 2 of the PDF' }).click()

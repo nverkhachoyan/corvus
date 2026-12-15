@@ -1,5 +1,11 @@
+import { useRef } from 'react'
 import { create } from 'zustand'
-import { type NoteDraft, parseNoteDrafts } from '../features/reader/annotate.logic.ts'
+import {
+  type NoteDraft,
+  type NoteDraftPlace,
+  noteDraftPlace,
+  parseNoteDrafts,
+} from '../features/reader/annotate.logic.ts'
 
 const STORAGE_KEY = 'corvus-note-drafts'
 
@@ -25,8 +31,33 @@ function writeDrafts(drafts: Drafts): void {
 /** Unsaved Reader notes, per paragraph, kept for the tab's life so closing an editor loses nothing. */
 export const useNoteDraftsStore = create<{ drafts: Drafts }>()(() => ({ drafts: readDrafts() }))
 
+/**
+ * Where this book's drafts are, without what they say and without the one being edited, so the
+ * rows that only offer "Unsaved note" don't change (and remount the open editor) while typing.
+ */
+export function useNoteDraftPlaces(
+  bookId: string,
+  editingKey: string | null,
+): Readonly<Record<string, NoteDraftPlace>> {
+  const cache = useRef<{ seen: string; places: Readonly<Record<string, NoteDraftPlace>> }>({
+    seen: '[]',
+    places: {},
+  })
+  return useNoteDraftsStore((s) => {
+    const entries = Object.entries(s.drafts)
+      .filter(([key, draft]) => key !== editingKey && draft.bookId === bookId)
+      .map(([key, draft]): [string, NoteDraftPlace] => [key, noteDraftPlace(draft)])
+      .sort(([a], [b]) => a.localeCompare(b))
+    const seen = JSON.stringify(entries)
+    if (seen !== cache.current.seen) cache.current = { seen, places: Object.fromEntries(entries) }
+    return cache.current.places
+  })
+}
+
 export function keepNoteDraft(key: string, draft: NoteDraft): void {
-  const drafts = { ...useNoteDraftsStore.getState().drafts, [key]: draft }
+  const current = useNoteDraftsStore.getState().drafts
+  if (JSON.stringify(current[key]) === JSON.stringify(draft)) return
+  const drafts = { ...current, [key]: draft }
   useNoteDraftsStore.setState({ drafts })
   writeDrafts(drafts)
 }

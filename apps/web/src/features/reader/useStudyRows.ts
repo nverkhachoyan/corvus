@@ -1,7 +1,7 @@
 import type { PassageCardDto } from '@corvus/shared/artifacts'
 import type { AnnotationDto } from '@corvus/shared/books'
 import { createElement, Fragment, useMemo, useState } from 'react'
-import { useNoteDraftsStore } from '../../state/noteDrafts.ts'
+import { useNoteDraftPlaces } from '../../state/noteDrafts.ts'
 import {
   type AnnotationEdit,
   AnnotationEditor,
@@ -11,7 +11,7 @@ import {
 import {
   annotationsByBlock,
   editedAnnotation,
-  type NoteDraft,
+  type NoteDraftPlace,
   noteDraftKey,
   sectionNoteDrafts,
 } from './annotate.logic.ts'
@@ -35,7 +35,7 @@ export function fileStudyRows({
   file: string
   marks: readonly AnnotationDto[]
   cards: readonly PassageCardDto[]
-  drafts: Readonly<Record<string, NoteDraft>>
+  drafts: Readonly<Record<string, NoteDraftPlace>>
   edit: AnnotationEdit | null
   onEdit: (edit: AnnotationEdit) => void
   onClose: () => void
@@ -96,7 +96,10 @@ export function useStudyRows(
   onCite: (ref: string) => void,
 ): { study: Map<string, StudyRows>; edit: (file: string, edit: AnnotationEdit) => void } {
   const [editing, setEditing] = useState<{ file: string; edit: AnnotationEdit } | null>(null)
-  const drafts = useNoteDraftsStore((s) => s.drafts)
+  const drafts = useNoteDraftPlaces(
+    bookId,
+    editing ? noteDraftKey(bookId, editing.edit, editedAnnotation(marks, editing.edit)) : null,
+  )
   const study = useMemo(() => {
     const rows = new Map<string, StudyRows>()
     for (const file of files) {
