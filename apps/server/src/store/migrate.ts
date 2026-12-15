@@ -13,48 +13,17 @@ export type MigrateOptions = {
   beforeUpgrade?: (fromVersion: number) => void
 }
 
+const MIGRATIONS_DIR = new URL('./migrations/', import.meta.url)
+
 // Upgrades by other processes can take a while (a full-text index rebuild), so wait for them.
 const UPGRADE_LOCK_TIMEOUT_MS = 120_000
 
 export function migrate(
   db: DatabaseSync,
-  migrationsDir: URL = new URL('./migrations/', import.meta.url),
+  migrationsDir: URL = MIGRATIONS_DIR,
   options: MigrateOptions = {},
 ): void {
-  const entries = readdirSync(migrationsDir)
-  const sqlFiles = entries.filter((name) => name.endsWith('.sql'))
-
-  const migrationFiles: MigrationFile[] = []
-  for (const filename of sqlFiles) {
-    const match = filename.match(/^(\d+)-.*\.sql$/)
-    if (!match?.[1]) {
-      throw new Error(`Invalid migration filename format: ${filename}`)
-    }
-    const number = Number.parseInt(match[1], 10)
-    migrationFiles.push({ number, filename })
-  }
-
-  migrationFiles.sort((a, b) => a.number - b.number)
-
-  for (let i = 0; i < migrationFiles.length; i++) {
-    const current = migrationFiles[i]
-    if (!current) continue
-    const expected = i + 1
-    if (i > 0) {
-      const prev = migrationFiles[i - 1]
-      if (prev && current.number === prev.number) {
-        throw new Error(
-          `Duplicate migration number: ${current.number} (${prev.filename} and ${current.filename})`,
-        )
-      }
-    }
-    if (current.number !== expected) {
-      throw new Error(
-        `Migration numbering gap: expected ${expected}, got ${current.number} (${current.filename})`,
-      )
-    }
-  }
-
+  const migrationFiles = readMigrationFiles(migrationsDir)
   const latest = migrationFiles.at(-1)?.number ?? 0
   if (pendingFrom(db, latest) === null) return
 
@@ -97,6 +66,48 @@ export function migrate(
     db.exec(`PRAGMA busy_timeout = ${busyTimeout}`)
     if (foreignKeys) db.exec('PRAGMA foreign_keys = ON')
   }
+}
+
+export function latestSchemaVersion(migrationsDir: URL = MIGRATIONS_DIR): number {
+  return readMigrationFiles(migrationsDir).at(-1)?.number ?? 0
+}
+
+function readMigrationFiles(migrationsDir: URL): MigrationFile[] {
+  const entries = readdirSync(migrationsDir)
+  const sqlFiles = entries.filter((name) => name.endsWith('.sql'))
+
+  const migrationFiles: MigrationFile[] = []
+  for (const filename of sqlFiles) {
+    const match = filename.match(/^(\d+)-.*\.sql$/)
+    if (!match?.[1]) {
+      throw new Error(`Invalid migration filename format: ${filename}`)
+    }
+    const number = Number.parseInt(match[1], 10)
+    migrationFiles.push({ number, filename })
+  }
+
+  migrationFiles.sort((a, b) => a.number - b.number)
+
+  for (let i = 0; i < migrationFiles.length; i++) {
+    const current = migrationFiles[i]
+    if (!current) continue
+    const expected = i + 1
+    if (i > 0) {
+      const prev = migrationFiles[i - 1]
+      if (prev && current.number === prev.number) {
+        throw new Error(
+          `Duplicate migration number: ${current.number} (${prev.filename} and ${current.filename})`,
+        )
+      }
+    }
+    if (current.number !== expected) {
+      throw new Error(
+        `Migration numbering gap: expected ${expected}, got ${current.number} (${current.filename})`,
+      )
+    }
+  }
+
+  return migrationFiles
 }
 
 // The schema version to upgrade from, or null when there is nothing to run.

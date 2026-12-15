@@ -50,6 +50,9 @@ Commands:
   cards [<deck>]                    (no deck: everything due in the notebook)
   quiz [<quiz>]                     (no quiz: list the notebook's quizzes)
   providers
+  db backup [--to <file>]           (a copy of the database, safe while Corvus runs)
+  db backups                        (the copies in <data dir>/backups, newest first)
+  db restore <file> --yes           (with every other corvus process stopped)
   eval <set.yaml> [--provider <id>] [--only <id>]... [--out <report.md>] [--keep-threads]
   mcp
   serve [--port <n>] [--host <h>] [--no-web]

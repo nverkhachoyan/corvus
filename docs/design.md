@@ -921,9 +921,18 @@ command) one upgrades it and the others wait, then find nothing to do. Before th
 pending migration runs on an existing database, a copy of it as it was is saved
 (`VACUUM INTO`, from a second connection while the lock is held) at
 `<data dir>/backups/corvus-v<old version>-<time>.db`; the newest three are kept, and if
-the copy can't be written the database isn't upgraded. To go back, stop Corvus, run the
-Corvus release that matches that version, and put the copy in place of `corvus.db`
-(deleting `corvus.db-wal` and `corvus.db-shm`). Migrations are append-only: each merged file is listed in `apps/server/src/store/migrations.sha256`,
+the copy can't be written the database isn't upgraded. `corvus db backup [--to <file>]`
+saves a copy on demand (also `VACUUM INTO`, safe while Corvus runs; named `…-manual.db`, never
+pruned), and `corvus db backups` lists the copies, newest first, with schema version and size.
+`corvus db restore <copy> --yes` puts one back: it refuses a file that isn't a whole Corvus
+database (SQLite's `quick_check`, a `notebooks` table, a schema version) or comes from a newer
+Corvus, and refuses while any other process has the database open (switching it out of WAL needs
+every other connection closed, so `corvus serve` and agents' `corvus mcp` must be stopped). It saves
+the current database to `…-before-restore.db` first (or moves an unreadable one aside whole, journal
+files included), then copies the backup in through SQLite's backup API rather than over the file.
+An older copy is upgraded on the next start. Books, uploads and clones in the data directory aren't
+in the database and are left as they are. The `db` commands run before the CLI opens its own
+connection. Migrations are append-only: each merged file is listed in `apps/server/src/store/migrations.sha256`,
 and a test fails when a listed file changes or a new one isn't listed.
 SQLite doesn't index the child side of a foreign key, so every foreign key needs an
 index whose leading columns are its columns (`store/indexes.test.ts` fails otherwise);
