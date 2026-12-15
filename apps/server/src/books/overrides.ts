@@ -5,6 +5,7 @@ import { getSource, loadSource } from '../registry.ts'
 import { type BookFile, readBookFiles } from '../sources/books.ts'
 import { addBook } from './add.ts'
 import { listOverrides, reopenFixedFlags, saveOverride, setBlockFlagsFixed } from './flags.ts'
+import { withBookLock } from './lock.ts'
 import { BOOK_META_FILE, type BookMeta, bookBlocks, parseBookMeta, readBook } from './meta.ts'
 import { findLines } from './patch.ts'
 import {
@@ -87,7 +88,14 @@ export async function locateBlock(
   }
 }
 
-export async function overrideBlock(
+export function overrideBlock(
+  db: DatabaseSync,
+  input: Parameters<typeof overrideBlockNow>[1],
+): ReturnType<typeof overrideBlockNow> {
+  return withBookLock(input.bookId, () => overrideBlockNow(db, input))
+}
+
+async function overrideBlockNow(
   db: DatabaseSync,
   input: {
     bookId: string
@@ -182,7 +190,14 @@ async function writeChapterText(
   })
 }
 
-export async function splitBookChapter(
+export function splitBookChapter(
+  db: DatabaseSync,
+  input: Parameters<typeof splitBookChapterNow>[1],
+): ReturnType<typeof splitBookChapterNow> {
+  return withBookLock(input.bookId, () => splitBookChapterNow(db, input))
+}
+
+async function splitBookChapterNow(
   db: DatabaseSync,
   input: {
     bookId: string
@@ -241,7 +256,14 @@ export async function splitBookChapter(
   return { chapter: chapterId, sections: updatedChapter.sections }
 }
 
-export async function undoOverride(
+export function undoOverride(
+  db: DatabaseSync,
+  input: Parameters<typeof undoOverrideNow>[1],
+): ReturnType<typeof undoOverrideNow> {
+  return withBookLock(input.bookId, () => undoOverrideNow(db, input))
+}
+
+async function undoOverrideNow(
   db: DatabaseSync,
   input: { bookId: string; overrideId: string; booksDir: string },
 ): Promise<{ blockIds: string[] }> {
