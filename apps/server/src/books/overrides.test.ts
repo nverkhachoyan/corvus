@@ -79,6 +79,35 @@ describe('overrideBlock', () => {
     ).rejects.toThrow(/block marker/)
   })
 
+  it('keeps both fixes when two blocks of a chapter are fixed at once', async () => {
+    const { db, booksDir, platter } = await setup()
+    const section = await (await loadSource(db, 'bk')).read('ch06/01-disks.md')
+    const next = fileBlocks(section).find((b) => b.block.text.startsWith('Still disks'))
+    if (!next) throw new Error('no second block')
+    await Promise.all([
+      overrideBlock(db, {
+        bookId: 'bk',
+        blockId: platter.id,
+        text: 'A platter is a rigid disk.',
+        booksDir,
+      }),
+      overrideBlock(db, {
+        bookId: 'bk',
+        blockId: next.id,
+        text: 'Still disks, overleaf.',
+        booksDir,
+      }),
+    ])
+    const original = await readFile(join(booksDir, 'bk', 'original', '06-filesystems.md'), 'utf8')
+    expect(original).toContain('A platter is a rigid disk.')
+    expect(original).toContain('Still disks, overleaf.')
+    expect(
+      listOverrides(db, 'bk')
+        .map((o) => o.newText)
+        .sort(),
+    ).toEqual(['A platter is a rigid disk.', 'Still disks, overleaf.'])
+  })
+
   it('folds a second fix into the first and replays it on re-extraction', async () => {
     const { db, booksDir, base, platter } = await setup()
     await overrideBlock(db, {
