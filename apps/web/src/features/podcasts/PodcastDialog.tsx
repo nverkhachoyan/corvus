@@ -63,7 +63,7 @@ export function PodcastDialog({
         voices: preset.voices,
       })
       onClose()
-      navigate({ view: 'podcast', podcastId: created.id })
+      void navigate({ view: 'podcast', podcastId: created.id })
     } catch {
       // Surfaced via createMutation.error below.
     }

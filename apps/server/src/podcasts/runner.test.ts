@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { tempDir } from '@corvus/testing/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createNotebook } from '../notebooks/notebooks.ts'
 import { openMemoryDb } from '../store/db.ts'
 import { createPodcastRunner } from './runner.ts'
@@ -235,6 +235,34 @@ describe('podcast-runner', () => {
     expect(stitched).toEqual([podcastAudioPath(notebooksDir, 'other', elsewhere.id)])
     await runner.close()
     db.close()
+  })
+
+  it('logs a queue failure it cannot record instead of rejecting unhandled', async () => {
+    const db = openMemoryDb()
+    const notebooksDir = await tempDir('corvus-runner-nb-')
+    createPodcast(db, {
+      notebookId: 'default',
+      title: 'Doomed',
+      scope: {},
+      options: { length: 'short', speakers: DEFAULT_SPEAKERS },
+    })
+    const lines: string[] = []
+    const runner = createPodcastRunner({
+      db,
+      notebooksDir,
+      providers: [],
+      geminiApiKey: 'test-key',
+      pollIntervalMs: 0,
+      log: (line) => lines.push(line),
+      generateScriptFn: async () => {
+        db.close()
+        throw new Error('script failed')
+      },
+    })
+    await vi.waitFor(() => {
+      expect(lines.some((line) => line.startsWith('podcasts: queue stopped:'))).toBe(true)
+    })
+    await runner.idle()
   })
 })
 

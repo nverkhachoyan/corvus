@@ -157,7 +157,7 @@ export function Shell() {
         await deleteArtifactMutation.mutateAsync(artifact.id)
         const current = getRoute()
         if (current.view === 'review' && current.artifactId === artifact.id) {
-          leaveReview()
+          void leaveReview()
         }
       } catch {
         // Mutation error is surfaced through artifactsError; onSettled refreshes the list.
@@ -203,7 +203,7 @@ export function Shell() {
         await deletePodcastMutation.mutateAsync(podcast.id)
         const current = getRoute()
         if (current.view === 'podcast' && current.podcastId === podcast.id) {
-          navigate({ view: 'chat', threadId: null })
+          void navigate({ view: 'chat', threadId: null })
         }
       } catch {
         // Refreshed via onSettled.

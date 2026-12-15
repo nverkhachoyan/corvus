@@ -185,7 +185,7 @@ function BookSourceNode({
                   aria-current={active ? 'page' : undefined}
                   title={chapter.title}
                   onClick={() => {
-                    navigate({
+                    void navigate({
                       view: 'book',
                       bookId: source.id,
                       chapter: chapter.id,

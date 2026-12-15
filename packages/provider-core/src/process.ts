@@ -105,10 +105,11 @@ export function killProcessGroup(pid: number | undefined, signal: NodeJS.Signals
 export function waitWithTimeout(promise: Promise<void>, timeoutMs: number): Promise<void> {
   return new Promise<void>((resolveWait) => {
     const timer = setTimeout(resolveWait, timeoutMs)
-    promise.finally(() => {
+    const done = () => {
       clearTimeout(timer)
       resolveWait()
-    })
+    }
+    promise.then(done, done)
   })
 }
 

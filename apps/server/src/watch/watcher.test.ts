@@ -206,6 +206,27 @@ describe('watchSource', () => {
     expect(getIndexedPaths(db, 'notes')).toEqual(['keep.md'])
   })
 
+  it('reports a deleted directory it cannot clear as an error event', async () => {
+    const dir = await tempDir('corvus-watch-unlinkdir-fail-')
+    await mkdir(join(dir, 'chapter1'), { recursive: true })
+    await writeFile(join(dir, 'chapter1', 'a.md'), '# A\nFirst file.\n')
+
+    const db = makeDb()
+    registerSourceRow(db, 'notes', dir)
+    const events: WatchEvent[] = []
+    const watcher = await watchSource(db, createFolderSource('notes', dir), {
+      debounceMs: 50,
+      onEvent: (e) => events.push(e),
+    })
+    activeWatchers.push(watcher)
+
+    openDbs.splice(openDbs.indexOf(db), 1)
+    db.close()
+    await rm(join(dir, 'chapter1'), { recursive: true, force: true })
+    await waitFor(() => events.some((e) => e.type === 'error' && e.path === 'chapter1'))
+    await watcher.idle()
+  })
+
   it('stops further indexing after close()', async () => {
     const dir = await tempDir('corvus-watch-close-')
     await writeFile(join(dir, 'initial.md'), '# Initial\nHello.\n')

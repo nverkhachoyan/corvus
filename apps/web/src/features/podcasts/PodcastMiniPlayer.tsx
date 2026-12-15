@@ -90,8 +90,8 @@ export function PodcastMiniPlayer() {
             type="button"
             className="podcast-mini-link"
             onClick={() => {
-              if (notebookId) navigate({ view: 'podcast', podcastId }, { notebookId })
-              else navigate({ view: 'podcast', podcastId })
+              if (notebookId) void navigate({ view: 'podcast', podcastId }, { notebookId })
+              else void navigate({ view: 'podcast', podcastId })
             }}
           >
             <Headphones size={15} aria-hidden="true" />

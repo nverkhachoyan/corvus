@@ -45,7 +45,7 @@ export function ThreadSwitcher({ activeThreadId, title }: ThreadSwitcherProps) {
 
   function go(threadId: string | null): void {
     setOpen(false)
-    navigate({ view: 'chat', threadId })
+    void navigate({ view: 'chat', threadId })
   }
 
   const runningDot = elsewhereRunning && (

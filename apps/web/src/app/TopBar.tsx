@@ -155,7 +155,7 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
             className="top-bar-new-chat"
             aria-label="New chat"
             onClick={() => {
-              navigate({ view: 'chat', threadId: null })
+              void navigate({ view: 'chat', threadId: null })
               closeRail()
             }}
           >

@@ -125,6 +125,24 @@ describe('waitWithTimeout', () => {
     await waitWithTimeout(never, 20)
     expect(Date.now() - start).toBeGreaterThanOrEqual(10)
   })
+
+  it('resolves without an unhandled rejection when the promise rejects', async () => {
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => unhandled.push(reason)
+    const vitestListeners = process.listeners('unhandledRejection')
+    process.removeAllListeners('unhandledRejection')
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const failed = Promise.reject(new Error('stream broke'))
+      failed.catch(() => {})
+      await waitWithTimeout(failed, 500)
+      await new Promise((resolve) => setImmediate(resolve))
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+      for (const listener of vitestListeners) process.on('unhandledRejection', listener)
+    }
+    expect(unhandled).toEqual([])
+  })
 })
 
 describe('killProcessGroup', () => {

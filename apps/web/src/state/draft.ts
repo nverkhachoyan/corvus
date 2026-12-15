@@ -42,7 +42,7 @@ export function sendToChat(
     return
   }
   if (view !== 'chat') {
-    navigate({ view: 'chat', threadId: null })
+    void navigate({ view: 'chat', threadId: null })
   }
   if (isPanelDrawerViewport()) {
     layout.showPanel(false)

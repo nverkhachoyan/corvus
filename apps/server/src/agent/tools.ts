@@ -120,7 +120,7 @@ export function createToolContext(
     fileReads: createFileReads(db, origin.threadId),
     loadSource(id: string): Promise<Source> {
       const existing = cache.get(id)
-      if (existing) {
+      if (existing !== undefined) {
         return existing
       }
       if (getSource(db, id)?.notebookId !== notebookId) {
