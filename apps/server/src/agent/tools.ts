@@ -98,6 +98,7 @@ const MAX_SEARCH_LIMIT = 25
 const MAX_READ_LINES = 300
 const MAX_READ_BYTES = 24 * 1024
 const MAX_GIT_OUTPUT_LINES = 400
+const DAY_MS = 24 * 60 * 60 * 1000
 const MAX_GIT_OUTPUT_BYTES = 24 * 1024
 const MAX_LIST_ENTRIES = 200
 const DEFAULT_CHANGES_LIMIT = 10
@@ -1068,10 +1069,12 @@ const recordRecallTool = defineTool({
       gaps: args.gaps ?? '',
       threadId: originFor(ctx).threadId,
     })
+    const days = Math.round((Date.parse(saved.dueAt) - Date.parse(saved.recalledAt)) / DAY_MS)
     return (
       `Recorded a ${saved.outcome} recall of "${section.title}" ` +
       `(${record.id}:${section.file}), attempt ${saved.attempts}. ` +
-      `The Reader brings it back for recall on ${saved.dueAt.slice(0, 10)}.`
+      `The Reader brings it back for recall in ${days === 1 ? '1 day' : `${days} days`}, ` +
+      `on ${saved.dueAt.slice(0, 10)}.`
     )
   },
 })

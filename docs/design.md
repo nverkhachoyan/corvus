@@ -166,7 +166,9 @@ interface Source {
   shaky, looked back or not, gaps; a whole-chapter recall records one row per
   section). `GET /api/notebooks/:nb/books/:id/recalls`
   returns each recalled section's newest attempt, attempt count and due date
-  (shaky 1 day, partial 3, solid 7 doubling per solid in a row, max 60).
+  (shaky 1 day, partial 3, solid 7 doubling per solid in a row, max 60; a solid
+  recall after a solid one adds the days since it, up to double, so an early repeat
+  doesn't stretch the schedule).
   `book_toc` shows them per section and the digest lists sections due again.
   `GET /api/notebooks/:nb/recalls/due` lists due recalls across the notebook's
   books with book, chapter and section titles (sections a re-added book no
