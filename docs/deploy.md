@@ -53,10 +53,16 @@ Every push to `main` is a deploy, so:
 ```sh
 journalctl --user -u corvus-deploy -n 50     # deploy log
 journalctl --user -u corvus -f               # server log
+node apps/server/src/cli.ts db backups       # database copies (upgrade, deploy and manual)
+node apps/server/src/cli.ts db backup        # a copy now, safe while the service runs
 systemctl --user start corvus-deploy         # deploy now instead of waiting
 FORCE=1 scripts/deploy/pull-deploy.sh        # redeploy, ignoring CI and state
 scripts/deploy/install.sh                    # (re)install units after editing them
 ```
+
+To put a copy back by hand, stop the service (and any running agent turn), then
+`node apps/server/src/cli.ts db restore <copy> --yes`; it saves the current database to
+`backups/` first and refuses while another process still has it open.
 
 To see which commit is running, open **Settings → About** (the short hash links
 to it on GitHub, and a note appears when the web build is from a different

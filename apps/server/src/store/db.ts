@@ -1,5 +1,5 @@
 import { mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { migrate } from './migrate.ts'
 
@@ -62,17 +62,37 @@ export function openMemoryDb(): DatabaseSync {
   return db
 }
 
-// Called while the upgrading connection holds the write lock, so this separate reader copies the
-// last committed state, before any migration ran.
+// Called while the upgrading connection holds the write lock, so the separate reader in
+// copyDatabase copies the last committed state, before any migration ran.
 function snapshot(dbPath: string, backupsDir: string, fromVersion: number): string {
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  const target = join(backupsDir, `corvus-v${fromVersion}-${stamp}.db`)
+  const target = join(backupsDir, `corvus-v${fromVersion}-${timeStamp()}.db`)
+  try {
+    copyDatabase(dbPath, target)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new Error(
+      `Couldn't save a copy of the database in ${backupsDir} before upgrading it (${reason}), ` +
+        'so it was left unchanged.',
+    )
+  }
+  pruneSnapshots(backupsDir)
+  return target
+}
+
+export function timeStamp(at = new Date()): string {
+  return at.toISOString().replace(/[:.]/g, '-')
+}
+
+// A consistent copy, safe while other processes write: VACUUM INTO from a read-only connection,
+// written beside the target and renamed, so a failed copy never leaves a half-written file.
+export function copyDatabase(dbPath: string, target: string): void {
   const partial = `${target}.partial`
   try {
-    mkdirSync(backupsDir, { recursive: true })
+    mkdirSync(dirname(target), { recursive: true })
     rmSync(partial, { force: true })
     const reader = new DatabaseSync(dbPath, { readOnly: true })
     try {
+      reader.exec('PRAGMA busy_timeout = 5000')
       reader.prepare('VACUUM INTO ?').run(partial)
     } finally {
       reader.close()
@@ -82,14 +102,8 @@ function snapshot(dbPath: string, backupsDir: string, fromVersion: number): stri
     try {
       rmSync(partial, { force: true })
     } catch {}
-    const reason = error instanceof Error ? error.message : String(error)
-    throw new Error(
-      `Couldn't save a copy of the database in ${backupsDir} before upgrading it (${reason}), ` +
-        'so it was left unchanged.',
-    )
+    throw error
   }
-  pruneSnapshots(backupsDir)
-  return target
 }
 
 function pruneSnapshots(backupsDir: string): void {
