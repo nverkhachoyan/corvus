@@ -22,7 +22,12 @@ import {
   SMOKE_EDIT_REQUEST,
   SMOKE_OVERVIEW,
 } from './e2e-fake-claude.logic.ts'
-import { type Problem, problemFromConsole, problemFromResponse } from './e2e-smoke.logic.ts'
+import {
+  type Problem,
+  problemFromConsole,
+  problemFromRequestFailure,
+  problemFromResponse,
+} from './e2e-smoke.logic.ts'
 
 const run = promisify(execFile)
 const repoRoot = join(import.meta.dirname, '..', '..', '..')
@@ -298,8 +303,8 @@ async function main(): Promise<void> {
       if (problem) problems.push(problem)
     })
     page.on('requestfailed', (request) => {
-      const problem = problemFromResponse(base, request.url(), 0)
-      if (problem && !request.failure()?.errorText.includes('ERR_ABORTED')) problems.push(problem)
+      const problem = problemFromRequestFailure(base, request.url(), request.failure()?.errorText)
+      if (problem) problems.push(problem)
     })
 
     await smoke(page, base, join(root, 'study-notes', NOTE_PATH))
