@@ -304,8 +304,11 @@ describe('Shell layout, shortcuts and Esc', () => {
     window.location.hash = '#/chat/t1'
 
     const screen = await render(<App />)
+    // The shell can mount after render resolves when this test is the first to load its chunks.
+    await expect
+      .poll(() => document.getElementById('app-left-rail')?.dataset.rail)
+      .toBe('collapsed')
     const rail = document.getElementById('app-left-rail')
-    expect(rail?.dataset.rail).toBe('collapsed')
 
     await screen.getByRole('button', { name: 'Open sysprog:src/io.c#L3-5' }).click()
     await expect.element(screen.getByRole('region', { name: 'Open file' })).toBeVisible()
