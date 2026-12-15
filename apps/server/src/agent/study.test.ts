@@ -199,6 +199,20 @@ describe('book_toc', () => {
     expect((await buildDigest(db, 'default', ctx.loadSource)).text).toContain(
       'Muddled or missed when last tested: sector.',
     )
+
+    const sectorLine = async () =>
+      (await tool('book_toc').run(ctx, { source: 'bk', chapter: 'ch06' }))
+        .split('\n')
+        .find((line) => line.startsWith('- sector'))
+    recordTermResults(db, 'bk', [{ term: 'sector', result: 'knew' }])
+    expect(await sectorLine()).toContain(
+      '[knew when last tested, slipped 2 of 3; known 1 time in a row since, coming back to check it stuck]',
+    )
+    recordTermResults(db, 'bk', [{ term: 'sector', result: 'knew' }])
+    recordTermResults(db, 'bk', [{ term: 'sector', result: 'knew' }])
+    expect(await sectorLine()).toContain(
+      '[knew when last tested, slipped 2 of 5; known 3 times in a row since, settled]',
+    )
   })
 })
 

@@ -68,7 +68,13 @@ describe('due term lines', () => {
     block: 'b1',
     createdAt: '2026-12-01T10:00:00.000Z',
     updatedAt: '2026-12-01T10:00:00.000Z',
-    grasp: { last: 'missed', tested: 2, slipped: 1, testedAt: '2026-12-01T10:00:00.000Z' },
+    grasp: {
+      last: 'missed',
+      tested: 2,
+      slipped: 1,
+      streak: 0,
+      testedAt: '2026-12-01T10:00:00.000Z',
+    },
     bookId: 'bk',
     bookTitle: 'Operating Systems',
     chapterTitle: 'Chapter 6: Files',
@@ -81,11 +87,31 @@ describe('due term lines', () => {
     expect(
       dueTermMeta(
         term({
-          grasp: { last: 'muddled', tested: 1, slipped: 1, testedAt: '2026-12-01T10:00:00.000Z' },
+          grasp: {
+            last: 'muddled',
+            tested: 1,
+            slipped: 1,
+            streak: 0,
+            testedAt: '2026-12-01T10:00:00.000Z',
+          },
         }),
         true,
       ),
     ).toBe('Operating Systems · Chapter 6: Files · muddled last time')
+    expect(
+      dueTermMeta(
+        term({
+          grasp: {
+            last: 'knew',
+            tested: 2,
+            slipped: 1,
+            streak: 1,
+            testedAt: '2026-12-01T10:00:00.000Z',
+          },
+        }),
+        false,
+      ),
+    ).toBe('Chapter 6: Files · known last time, checking it stuck')
     expect(termsToRevisitTitle(1)).toBe('1 term to revisit')
     expect(termsToRevisitTitle(3)).toBe('3 terms to revisit')
   })

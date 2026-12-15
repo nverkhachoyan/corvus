@@ -4,6 +4,7 @@ import {
   type BookChapterDto,
   type BookDto,
   type BookTermDto,
+  isConfirmingTerm,
   isShakyTerm,
   type ReadingProgressDto,
 } from '@corvus/shared/books'
@@ -253,7 +254,11 @@ function chapterTermLines(
 function graspNote(grasp: BookTermDto['grasp']): string {
   if (!grasp) return ''
   const slipped = grasp.slipped > 0 ? `, slipped ${grasp.slipped} of ${grasp.tested}` : ''
-  return ` [${grasp.last} when last tested${slipped}]`
+  const since =
+    grasp.last === 'knew' && grasp.slipped > 0
+      ? `; known ${counted(grasp.streak, 'time')} in a row since, ${isConfirmingTerm({ grasp }) ? 'coming back to check it stuck' : 'settled'}`
+      : ''
+  return ` [${grasp.last} when last tested${slipped}${since}]`
 }
 
 function excerpt(text: string): string {

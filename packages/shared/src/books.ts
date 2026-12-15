@@ -141,6 +141,8 @@ type TermGraspDto = {
   /** Times tested, and how many of those were muddled or missed. */
   tested: number
   slipped: number
+  /** Times known in a row since the term last slipped (0 when the last result was a slip). */
+  streak: number
   testedAt: string
 }
 
@@ -162,16 +164,41 @@ export function isShakyTerm(term: Pick<BookTermDto, 'grasp'>): boolean {
   return term.grasp !== null && term.grasp.last !== 'knew'
 }
 
-/** Days after a test that a shaky term comes back in Daily review; a known term doesn't. */
+/** Days after a test that a shaky term comes back in Daily review. */
 export const TERM_RETEST_DAYS = { missed: 1, muddled: 3 } as const
 
-/** When a shaky term is due to be tested again, or null for a term that is known or untested. */
+/**
+ * Days after each "knew" in a row that a term which slipped before comes back to check it stuck.
+ * Known once more after the last of these, it counts as settled and stops coming back.
+ */
+export const TERM_CONFIRM_DAYS = [7, 21] as const
+
+/** A term that slipped before and was known since, but not yet often enough to count as settled. */
+export function isConfirmingTerm(term: Pick<BookTermDto, 'grasp'>): boolean {
+  const grasp = term.grasp
+  return (
+    grasp !== null &&
+    grasp.last === 'knew' &&
+    grasp.slipped > 0 &&
+    grasp.streak >= 1 &&
+    grasp.streak <= TERM_CONFIRM_DAYS.length
+  )
+}
+
+/**
+ * When a term is due to be tested again: a shaky one soon, one known since slipping after a
+ * growing gap. Null for an untested term, one known without ever slipping, or a settled one.
+ */
 export function termDueAt(term: Pick<BookTermDto, 'grasp'>): string | null {
   const grasp = term.grasp
-  if (!grasp || grasp.last === 'knew') return null
+  if (!grasp) return null
+  let days: number
+  if (grasp.last !== 'knew') days = TERM_RETEST_DAYS[grasp.last]
+  else if (isConfirmingTerm(term)) days = TERM_CONFIRM_DAYS[grasp.streak - 1] ?? 0
+  else return null
   const at = Date.parse(grasp.testedAt)
   if (Number.isNaN(at)) return null
-  return new Date(at + TERM_RETEST_DAYS[grasp.last] * 24 * 60 * 60 * 1000).toISOString()
+  return new Date(at + days * 24 * 60 * 60 * 1000).toISOString()
 }
 
 export type DueTermDto = BookTermDto & {
@@ -182,9 +209,9 @@ export type DueTermDto = BookTermDto & {
 }
 
 export type DueTermsResponse = {
-  /** Shaky key terms due again across the notebook's books, longest overdue first. */
+  /** Key terms due again across the notebook's books (shaky ones and checks that known ones stuck), longest overdue first. */
   items: DueTermDto[]
-  /** When the next shaky term not yet due falls due, if any. */
+  /** When the next term not yet due falls due, if any. */
   nextDueAt: string | null
 }
 
