@@ -78,14 +78,13 @@ describe('runServe', () => {
 
     expect(boundUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
 
-    for (let i = 0; i < 50; i++) {
-      if (!existsSync(leftover)) break
+    const tidied = 'corvus: removed 1 leftover folder(s) and file(s) from interrupted writes'
+    for (let i = 0; i < 100; i++) {
+      if (logs.includes(tidied)) break
       await new Promise((r) => setTimeout(r, 50))
     }
+    expect(logs).toContain(tidied)
     expect(existsSync(leftover)).toBe(false)
-    expect(logs).toContain(
-      'corvus: removed 1 leftover folder(s) and file(s) from interrupted writes',
-    )
 
     const res = await fetch(`${boundUrl}/api/notebooks/default/status`)
     expect(res.status).toBe(200)
