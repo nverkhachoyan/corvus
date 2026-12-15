@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { withBookLock } from './books/lock.ts'
 import {
   addSource,
   deleteSource,
@@ -11,6 +10,7 @@ import {
   loadSource,
   removeSource,
 } from './registry.ts'
+import { withSourceLock } from './source-lock.ts'
 import { openMemoryDb } from './store/db.ts'
 
 async function tempFolder(): Promise<string> {
@@ -70,7 +70,7 @@ describe('registry', () => {
     writeFileSync(join(root, 'book.yaml'), 'title: B\n')
     await addSource(db, { id: 'bk', notebookId: 'default', kind: 'book', rootPath: root })
     const writing = Promise.withResolvers<void>()
-    const write = withBookLock('bk', () => writing.promise)
+    const write = withSourceLock('bk', () => writing.promise)
     const deleting = deleteSource(db, 'bk', { uploadsDir: '', booksDir })
     await new Promise((r) => setImmediate(r))
     expect(getSource(db, 'bk')).not.toBeNull()

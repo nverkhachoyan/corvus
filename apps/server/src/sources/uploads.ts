@@ -1,5 +1,6 @@
 // Writes uploaded copies strictly under `<data dir>/uploads/<id>/`.
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { DEFAULT_MAX_FILE_BYTES } from './files.ts'
 import { createFolderSource } from './folder.ts'
@@ -36,6 +37,8 @@ export function checkUpload(name: string, text: string): UploadCheck {
   return { ok: true, name: base }
 }
 
+// The caller holds the source lock for `id` and has checked that no source owns it, so a folder
+// already there is left by an add or delete that didn't finish.
 export async function writeUpload(
   uploadsDir: string,
   id: string,
@@ -45,21 +48,24 @@ export async function writeUpload(
   const root = join(resolve(uploadsDir), id)
   assertUploadRoot(uploadsDir, root)
   await mkdir(resolve(uploadsDir), { recursive: true })
-  try {
-    await mkdir(root)
-  } catch (err) {
-    if (err instanceof Error && 'code' in err && err.code === 'EEXIST') {
-      throw new Error(`An upload folder already exists for ${id}`)
-    }
-    throw err
-  }
+  await removeUpload(uploadsDir, root)
+  await mkdir(root)
   await writeFile(join(root, name), text, { encoding: 'utf8', flag: 'wx' })
   return root
 }
 
+// Renamed aside first, so the id is free again even if removing the files then fails.
 export async function removeUpload(uploadsDir: string, root: string): Promise<void> {
   assertUploadRoot(uploadsDir, root)
-  await rm(resolve(root), { recursive: true, force: true })
+  const resolved = resolve(root)
+  const removing = join(dirname(resolved), `.removing-${basename(resolved)}-${randomUUID()}`)
+  try {
+    await rename(resolved, removing)
+  } catch (err) {
+    if (err instanceof Error && 'code' in err && err.code === 'ENOENT') return
+    throw err
+  }
+  await rm(removing, { recursive: true, force: true })
 }
 
 function assertUploadRoot(uploadsDir: string, root: string): void {

@@ -13,7 +13,6 @@ import {
 import { addBook, addBookChapters } from '../books/add.ts'
 import { agentPass, readJobEdits, readJobSplits, splitJobChapters } from '../books/agent.ts'
 import { listEdits, listOverrides } from '../books/flags.ts'
-import { withBookLock } from '../books/lock.ts'
 import { BOOK_META_FILE, parseBookMeta } from '../books/meta.ts'
 import { createNotebook, deleteNotebook, getNotebook } from '../notebooks/notebooks.ts'
 import {
@@ -23,6 +22,7 @@ import {
   loadSource,
   type OwnedDirs,
 } from '../registry.ts'
+import { withSourceLock } from '../source-lock.ts'
 import {
   createIngestJob,
   type ExtractorCommand,
@@ -273,7 +273,7 @@ export async function addJobBook(
   const target = state.target
   if (target) {
     // Checked under the book's lock, so a book deleted meanwhile isn't added back as a new one.
-    return withBookLock(target.book, async () => {
+    return withSourceLock(target.book, async () => {
       const record = getSource(db, target.book)
       if (record?.kind !== 'book') throw new Error(`Unknown book: ${target.book}`)
       const result = await addBook(db, {

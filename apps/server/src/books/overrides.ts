@@ -2,10 +2,10 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { BookSectionDto } from '@corvus/shared/books'
 import { z } from 'zod'
 import { getSource, loadSource } from '../registry.ts'
+import { withSourceLock } from '../source-lock.ts'
 import { type BookFile, readBookFiles } from '../sources/books.ts'
 import { addBook } from './add.ts'
 import { listOverrides, reopenFixedFlags, saveOverride, setBlockFlagsFixed } from './flags.ts'
-import { withBookLock } from './lock.ts'
 import { BOOK_META_FILE, type BookMeta, bookBlocks, parseBookMeta, readBook } from './meta.ts'
 import { findLines } from './patch.ts'
 import {
@@ -92,7 +92,7 @@ export function overrideBlock(
   db: DatabaseSync,
   input: Parameters<typeof overrideBlockNow>[1],
 ): ReturnType<typeof overrideBlockNow> {
-  return withBookLock(input.bookId, () => overrideBlockNow(db, input))
+  return withSourceLock(input.bookId, () => overrideBlockNow(db, input))
 }
 
 async function overrideBlockNow(
@@ -194,7 +194,7 @@ export function splitBookChapter(
   db: DatabaseSync,
   input: Parameters<typeof splitBookChapterNow>[1],
 ): ReturnType<typeof splitBookChapterNow> {
-  return withBookLock(input.bookId, () => splitBookChapterNow(db, input))
+  return withSourceLock(input.bookId, () => splitBookChapterNow(db, input))
 }
 
 async function splitBookChapterNow(
@@ -260,7 +260,7 @@ export function undoOverride(
   db: DatabaseSync,
   input: Parameters<typeof undoOverrideNow>[1],
 ): ReturnType<typeof undoOverrideNow> {
-  return withBookLock(input.bookId, () => undoOverrideNow(db, input))
+  return withSourceLock(input.bookId, () => undoOverrideNow(db, input))
 }
 
 async function undoOverrideNow(
