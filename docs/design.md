@@ -183,13 +183,18 @@ interface Source {
 - **Reading plans (`reading_plans`, `section_opens` tables):** a book's
   finish-by date (`PUT`/`DELETE /api/notebooks/:nb/books/:id/plan`, or the
   agent's `set_reading_plan`). `saveProgress` stamps the first time each section
-  is opened in `section_opens`. `GET /api/notebooks/:nb/plans?day=&since=`
+  is opened in `section_opens` (the progress route refuses a file that isn't one
+  of the chapter's sections). `GET /api/notebooks/:nb/plans?day=&since=`
   (the device's date and when its day began; the server's own day without
   them) spreads the sections not opened yet across the days left, today and
   the finish day included: today's target is
   `ceil((left + opened today) / days left)`, so it doesn't shrink as the
   learner reads, and `next` lists the unopened sections still needed today in
-  book order. Past the date, everything left is today's. The Reader's chapter
+  book order. With more days than sections the plan spreads them out
+  (`everyDays` = floor(days / sections)): a section is due when none was first
+  opened in the last `everyDays - 1` days, else today's target is 0 and
+  `nextReadingDay` says when the next one is due. Past the date, everything
+  left is today's. The Reader's chapter
   pages and Daily review show it; the digest has one line per planned book.
 - **The learner's clock for the agent:** web turns send the device's IANA time
   zone (`TurnRequest.timeZone`); the server keeps it only when its own ICU knows

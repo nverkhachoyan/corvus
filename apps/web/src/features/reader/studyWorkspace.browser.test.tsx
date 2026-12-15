@@ -176,6 +176,8 @@ const TODAY_PLAN: ReadingPlanDto = {
   daysLeft: 2,
   todayTarget: 1,
   openedToday: 0,
+  everyDays: 1,
+  nextReadingDay: null,
   next: [
     {
       chapter: 'ch06',
