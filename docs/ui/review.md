@@ -107,6 +107,11 @@ One card at a time. Tapping the card, clicking **Show answer**, or pressing
 `Space` reveals the back. **Again** (`1`) or **Got it** (`2`) rates and
 advances; `←`/`→` navigate cards.
 
+On a touchscreen, a revealed card can also be swiped: left for **Again**,
+right for **Got it** (**Good** in spaced review). The card follows the finger and
+names the rating once the drag is far enough; a shorter drag snaps back, and an
+up-or-down drag scrolls the page as usual.
+
 End-of-pass summary shows the score (`7/15`), lists missed cards, and offers
 **Review N again** (practice only, not saved as an attempt; full passes save an
 attempt). **Quiz me on these** beside the missed list asks the companion chat

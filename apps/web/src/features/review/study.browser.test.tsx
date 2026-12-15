@@ -155,6 +155,57 @@ describe('Study flows', () => {
     await expect.element(screen.getByText(/Knew 1\/2 · /)).toBeVisible()
   })
 
+  it('rates a revealed deck card by swiping it on a touchscreen', async () => {
+    await page.viewport(390, 844)
+    const deck = makeFlashcardsArtifact({ id: 'd1', title: 'Syscalls deck' })
+    const api = createFakeApi({ artifacts: [deck] })
+    restoreApi = api.install()
+    window.location.hash = '#/review/d1'
+
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'Practice all' }).click()
+    await expect.element(screen.getByText(/What does/)).toBeVisible()
+    await screen.getByRole('button', { name: 'Show answer' }).click()
+    await expect
+      .element(screen.getByText('A blocking syscall was interrupted by a signal handler.'))
+      .toBeVisible()
+
+    const swipe = (dx: number) => {
+      const card = document.querySelector<HTMLElement>('.study-card')
+      if (!card) throw new Error('no card')
+      const box = card.getBoundingClientRect()
+      const y = box.top + box.height / 2
+      const x = box.left + box.width / 2
+      const fire = (type: string, clientX: number) =>
+        card.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            pointerId: 1,
+            pointerType: 'touch',
+            isPrimary: true,
+            clientX,
+            clientY: y,
+          }),
+        )
+      fire('pointerdown', x)
+      for (let step = 1; step <= 4; step++) fire('pointermove', x + (dx * step) / 4)
+      fire('pointerup', x + dx)
+    }
+
+    swipe(-30)
+    await expect
+      .element(screen.getByText('A blocking syscall was interrupted by a signal handler.'))
+      .toBeVisible()
+    swipe(-300)
+    await expect.element(screen.getByText(/O_CLOEXEC/)).toBeVisible()
+    await screen.getByRole('button', { name: 'Show answer' }).click()
+    await expect.element(screen.getByText(/Closes the file descriptor/)).toBeVisible()
+    swipe(300)
+
+    await expect.element(screen.getByRole('heading', { name: 'To go over again' })).toBeVisible()
+    await expect.poll(() => api.artifacts[0]?.attempts[0]?.answers).toEqual([0, 1])
+  })
+
   it('asks the companion chat for a fresh quiz on what was missed', async () => {
     await page.viewport(1440, 900)
     const quiz = makeQuizArtifact({
