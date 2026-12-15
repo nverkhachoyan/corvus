@@ -697,6 +697,14 @@ scope ─▶ gather context ─▶ structured output (zod) ─▶ validate ─�
   are appended as new cards and bump the deck's revision. A rating can be
   undone only while the schedule's `updated_at` still equals its
   `reviewed_at`, so a rating from before a rework stays.
+- **Cards on a passage (`artifacts/passage-cards.ts`,
+  `GET /api/notebooks/:nb/books/:id/cards`):** every card in the notebook's decks
+  that cites the book, once per paragraph it cites: a block ref by its id (blocks
+  a re-added book lost are left out), a line ref by the block its first line falls
+  in, as an aside pinned there would hang. Each carries its deck, index, front,
+  back and schedule (new cards have no due time). The Reader folds them under
+  their paragraphs; the query key sits under the due queues, so ratings, undo
+  and turn ends refresh it.
 - **Missed questions to cards (`artifacts/missed-cards.ts`):** quiz results'
   "Add N to flashcards" (`POST /api/artifacts/:id/missed-cards`) turns each
   missed question into a card (front: the question, plus its choices when it

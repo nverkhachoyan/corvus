@@ -11,6 +11,7 @@ import type {
   FlashcardsPayload,
   FsrsRating,
   MissedCardsDto,
+  PassageCardDto,
   QuizPayload,
   ReviewFlashcardRequest,
   ReviewFlashcardResponse,
@@ -524,6 +525,7 @@ export type FakeApiOptions = {
   progress?: Record<string, ReadingProgressDto[]>
   recalls?: Record<string, SectionRecallDto[]>
   warmups?: Record<string, SectionWarmupDto[]>
+  passageCards?: Record<string, PassageCardDto[]>
   dueRecalls?: DueRecallsResponse
   plans?: ReadingPlanDto[]
   flags?: Record<string, BookFlagDto[]>
@@ -1328,6 +1330,12 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       return jsonResponse(options.recalls?.[decodeURIComponent(recallsMatch[1] ?? '')] ?? [])
     }
 
+    const passageCardsMatch = /^\/api\/books\/([^/]+)\/cards$/.exec(pathname)
+    if (passageCardsMatch && method === 'GET') {
+      return jsonResponse(
+        options.passageCards?.[decodeURIComponent(passageCardsMatch[1] ?? '')] ?? [],
+      )
+    }
     const warmupsMatch = /^\/api\/books\/([^/]+)\/warmups$/.exec(pathname)
     if (warmupsMatch && method === 'GET') {
       return jsonResponse(options.warmups?.[decodeURIComponent(warmupsMatch[1] ?? '')] ?? [])

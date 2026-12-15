@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { PassageCardDto } from '@corvus/shared/artifacts'
 import type {
   AsideDto,
   BookDto,
@@ -11,9 +12,10 @@ import type {
 } from '@corvus/shared/books'
 import { type Context, Hono } from 'hono'
 import { z } from 'zod'
+import { bookPassageCards } from '../artifacts/passage-cards.ts'
 import { bookProgress, saveProgress } from '../books/annotations.ts'
 import { createAside, listAsides, removeAside } from '../books/asides.ts'
-import { BOOK_META_FILE, parseBookMeta, readBook } from '../books/meta.ts'
+import { BOOK_META_FILE, bookBlocks, parseBookMeta, readBook } from '../books/meta.ts'
 import {
   clearReadingPlan,
   finishByProblem,
@@ -199,6 +201,26 @@ export function bookRoutes(deps: { db: DatabaseSync; extractor?: ExtractorComman
     }
     const recalls: SectionRecallDto[] = bookRecalls(deps.db, id)
     return c.json(recalls)
+  })
+
+  app.get('/api/notebooks/:notebookId/books/:id/cards', async (c) => {
+    const notebook = routeNotebook(deps.db, c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    try {
+      const source = await loadSource(deps.db, id)
+      const cards: PassageCardDto[] = await bookPassageCards(deps.db, notebook.id, id, {
+        blocks: await bookBlocks(source),
+        read: (file) => source.read(file),
+      })
+      return c.json(cards)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
+    }
   })
 
   app.get('/api/notebooks/:notebookId/books/:id/warmups', (c) => {

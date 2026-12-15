@@ -215,6 +215,17 @@ tap, or active text selection:
   before it, so its first blocks have a page too. This is the only way to open
   a PDF page; there is no section- or chapter-wide one.
 
+## Cards on a passage
+
+A paragraph that any of the notebook's flashcards cites (by block, or by a line
+range that starts in it) shows a quiet row under it: "2 cards · 1 due". It opens
+into the cards, each with its deck, whether it is new, due or when it comes back,
+and its front. **Show answer** turns it; a due or new card then takes Again /
+Hard / Good / Easy, the same rating Daily review saves, and says when it comes
+back. A card that isn't due yet shows its answer but can't be rated early. A card
+citing several paragraphs shows under each. Works in the section, whole-chapter
+and contents pages; the list refreshes with every rating, here or in Review.
+
 ## Tags and notes
 
 Annotated blocks have an amber left margin rule; quoted text is highlighted and

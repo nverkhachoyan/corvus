@@ -25,6 +25,7 @@ import {
   useBookProgress,
   useBookRecalls,
   useBookWarmups,
+  usePassageCards,
   useSaveProgress,
 } from '../../api/books.ts'
 import { useFile, useFiles } from '../../api/files.ts'
@@ -53,6 +54,8 @@ import { chapterLabel, chapterName, sectionSlug } from './book.logic.ts'
 import { chapterBlocks } from './chapter.logic.ts'
 import { FixSheet, PageSheet } from './Flags.tsx'
 import { openFlagCounts } from './flags.logic.ts'
+import { PassageCards } from './PassageCards.tsx'
+import { cardsByBlock } from './passageCards.logic.ts'
 import { RecallInvite, RecallPanel } from './Recall.tsx'
 import { anchorLine, pagesLabel, sectionHeadings, topBlockId } from './reader.logic.ts'
 import { lastRecallSentence, recallPrompt, recallStatus } from './recall.logic.ts'
@@ -114,6 +117,8 @@ export function BookSection({
   const fixCount = fixes.filter((f) => f.file === file).length
   const marks = useAnnotations({ source: book.id, chapter: chapter.id }).data ?? EMPTY_MARKS
   const byBlock = useMemo(() => annotationsByBlock(marks, file), [marks, file])
+  const passageCards = usePassageCards(book.id).data
+  const cardBlocks = useMemo(() => cardsByBlock(passageCards ?? [], file), [passageCards, file])
   const [editing, setEditing] = useState<{ file: string; edit: AnnotationEdit } | null>(null)
   const edit = editing?.file === file ? editing.edit : null
   const setEdit = useCallback(
@@ -122,11 +127,14 @@ export function BookSection({
   )
   const study = useMemo<StudyRows>(
     () => ({
-      blocks: new Set([...byBlock.keys(), ...(edit ? [edit.block] : [])]),
+      blocks: new Set([...byBlock.keys(), ...cardBlocks.keys(), ...(edit ? [edit.block] : [])]),
       render: (block) =>
         createElement(
           Fragment,
           null,
+          cardBlocks.has(block)
+            ? createElement(PassageCards, { cards: cardBlocks.get(block) ?? [], onCite })
+            : null,
           byBlock.has(block)
             ? createElement(AnnotationList, { marks: byBlock.get(block) ?? [], onEdit: setEdit })
             : null,
@@ -141,7 +149,7 @@ export function BookSection({
             : null,
         ),
     }),
-    [byBlock, edit, setEdit, marks, book.id],
+    [byBlock, cardBlocks, onCite, edit, setEdit, marks, book.id],
   )
   const markdown = useBookMarkdown(
     book,

@@ -1,10 +1,12 @@
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { PassageCardDto } from '@corvus/shared/artifacts'
 import type { BookDto } from '@corvus/shared/books'
 import type { SourceDto } from '@corvus/shared/sources'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
+import { saveArtifact } from '../artifacts/store.ts'
 import { addBook } from '../books/add.ts'
 import { buildBook } from '../books/build.ts'
 import { indexSource } from '../index/indexer.ts'
@@ -13,6 +15,47 @@ import { writeBook } from '../sources/books.ts'
 import { createTestApp } from './app.fixtures.ts'
 
 describe('HTTP books routes', () => {
+  it("lists the notebook's cards that cite a book under the paragraphs they cite", async () => {
+    const dataDir = await tempDir('corvus-book-cards-http-')
+    const booksDir = join(dataDir, 'books')
+    const text = '# Chapter 6: Files\n\nIntro.\n\n## Disks\n\nPlatters.\n'
+    const built = buildBook({
+      chapter: '06',
+      transcription: { chapterFile: '06-files.md', text, bytes: Buffer.from(text), figures: [] },
+      title: 'A Book',
+      author: 'An Author',
+      origin: { kind: 'transcription', folder: null },
+    })
+    const root = await writeBook(booksDir, 'the-book', built.files)
+    const { db, app } = createTestApp({ booksDir })
+    await addSource(db, { id: 'the-book', notebookId: 'default', kind: 'book', rootPath: root })
+    const disks = built.files.find((f) => f.path === 'ch06/01-disks.md')?.data
+    if (typeof disks !== 'string') throw new Error('no section text')
+    const line = disks.split('\n').indexOf('Platters.') + 1
+    saveArtifact(db, {
+      kind: 'flashcards',
+      title: 'Deck',
+      scope: { query: 'disks' },
+      model: 'test-model',
+      notebookId: 'default',
+      threadId: null,
+      provenance: [],
+      payload: {
+        cards: [
+          { front: 'What?', back: 'Platters', citations: [`the-book:ch06/01-disks.md#L${line}`] },
+        ],
+      },
+    })
+
+    const res = await app.request('/api/notebooks/default/books/the-book/cards')
+    expect(res.status).toBe(200)
+    const cards = (await res.json()) as PassageCardDto[]
+    expect(cards).toMatchObject([{ file: 'ch06/01-disks.md', front: 'What?', state: 'new' }])
+    expect(cards[0]?.block).toMatch(/^b[0-9a-f]{6,}$/)
+    expect((await app.request('/api/notebooks/other/books/the-book/cards')).status).toBe(404)
+    expect((await app.request('/api/notebooks/default/books/nope/cards')).status).toBe(404)
+  })
+
   it('serves a book with its chapters, lists it as a source and deletes its folder on remove', async () => {
     const dataDir = await tempDir('corvus-books-')
     const booksDir = join(dataDir, 'books')

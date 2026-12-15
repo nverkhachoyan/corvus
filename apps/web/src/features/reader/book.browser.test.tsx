@@ -1,3 +1,4 @@
+import type { PassageCardDto } from '@corvus/shared/artifacts'
 import type { AsideDto, BookDto, BookFlagDto } from '@corvus/shared/books'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
@@ -9,6 +10,7 @@ import {
   createFakeApi,
   type FakeApiOptions,
   makeFile,
+  makeFlashcardsArtifact,
   makeMessage,
   makeProvider,
   makeSource,
@@ -147,7 +149,7 @@ function bookFile(path: string, text: string) {
   return makeFile({ ref: `sysprog-book:${path}`, sourceId: 'sysprog-book', path, text })
 }
 
-function install(extra: Partial<FakeApiOptions> = {}) {
+function fakeBookApi(extra: Partial<FakeApiOptions> = {}) {
   return createFakeApi({
     sources: [
       makeSource(),
@@ -179,7 +181,11 @@ function install(extra: Partial<FakeApiOptions> = {}) {
       'sysprog-book:ch06/02-structure.md': bookFile('ch06/02-structure.md', STRUCTURE),
     },
     ...extra,
-  }).install()
+  })
+}
+
+function install(extra: Partial<FakeApiOptions> = {}) {
+  return fakeBookApi(extra).install()
 }
 
 describe('The Reader on a book', () => {
@@ -412,6 +418,74 @@ describe('The Reader on a book', () => {
     // A book ref in the note opens the citation sheet, not another page.
     await screen.getByRole('button', { name: 'Open sysprog-book:ch06/01-disks.md#bbbbbbb' }).click()
     await expect.element(screen.getByRole('dialog', { name: 'Cited source' })).toBeVisible()
+  })
+
+  it('folds the cards that cite a paragraph under it, to answer and rate in place', async () => {
+    await page.viewport(1440, 900)
+    const passage = (overrides: Partial<PassageCardDto>): PassageCardDto => ({
+      file: 'ch06/01-disks.md',
+      block: 'bdddddd',
+      deckId: 'd1',
+      deckTitle: 'Disks deck',
+      cardIndex: 0,
+      front: 'What do tracks hold?',
+      back: 'Sectors.',
+      state: 'review',
+      dueAt: '2026-01-01T00:00:00Z',
+      isDue: true,
+      lapses: 0,
+      ...overrides,
+    })
+    const api = fakeBookApi({
+      artifacts: [makeFlashcardsArtifact({ title: 'Disks deck' })],
+      passageCards: {
+        'sysprog-book': [
+          passage({}),
+          passage({
+            cardIndex: 1,
+            front: 'How many surfaces?',
+            back: 'Two.',
+            state: 'review',
+            dueAt: '2099-01-01T00:00:00Z',
+            isDue: false,
+          }),
+        ],
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
+    const screen = await render(<App />)
+
+    const row = screen.getByRole('button', { name: '2 cards · 1 due' })
+    await expect.element(row).toHaveAttribute('aria-expanded', 'false')
+    const block = screen.container.querySelector('[data-block="bdddddd"]')
+    expect(block?.nextElementSibling?.classList.contains('passage-cards')).toBe(true)
+    await expect.element(screen.getByText('What do tracks hold?')).not.toBeInTheDocument()
+
+    await row.click()
+    const list = screen.getByRole('list', { name: 'Cards on this passage' })
+    await expect.element(list.getByText('What do tracks hold?')).toBeVisible()
+    await expect.element(list.getByText('Due')).toBeVisible()
+    await expect.element(list.getByText(/^Next review in/)).toBeVisible()
+    await expect.element(list.getByText('Sectors.')).not.toBeInTheDocument()
+
+    const first = list.getByRole('listitem').first()
+    await first.getByRole('button', { name: 'Show answer' }).click()
+    await expect.element(first.getByText('Sectors.')).toBeVisible()
+    await first.getByRole('button', { name: 'Good' }).click()
+    await expect.element(first.getByText('Rated Good')).toBeVisible()
+    await expect.element(first.getByText(/^Next review/)).toBeVisible()
+    expect(
+      api.calls.some(
+        (c) => c.method === 'POST' && c.pathname.endsWith('/artifacts/d1/cards/0/review'),
+      ),
+    ).toBe(true)
+
+    // A card that isn't due shows its answer but can't be rated early.
+    const second = list.getByRole('listitem').nth(1)
+    await second.getByRole('button', { name: 'Show answer' }).click()
+    await expect.element(second.getByText('Two.')).toBeVisible()
+    await expect.element(second.getByRole('button', { name: 'Good' })).not.toBeInTheDocument()
   })
 
   it("says when an aside's passage changed, and removes an aside after asking", async () => {
