@@ -136,7 +136,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     let db: DatabaseSync
     try {
-      db = openDb(config.dataDir)
+      db = openDb(config.dataDir, (saved) =>
+        console.error(`Upgrading the database; a copy from before the upgrade is in ${saved}`),
+      )
     } catch (err) {
       console.error(`Can't open the database in ${config.dataDir}: ${errorMessage(err)}`)
       process.exit(1)

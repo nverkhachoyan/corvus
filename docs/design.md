@@ -860,8 +860,16 @@ backed by three pieces of server state:
 SQLite via built-in `node:sqlite` (no native addon), managed by numbered SQL
 migrations in `apps/server/src/store/migrations/`. Pending migrations apply in one
 transaction and set `PRAGMA user_version`. A database whose version is newer than
-the latest migration (a newer Corvus opened it) is refused, unchanged. Migrations
-are append-only: each merged file is listed in `apps/server/src/store/migrations.sha256`,
+the latest migration (a newer Corvus opened it) is refused, unchanged. The upgrade
+takes the write lock (`BEGIN IMMEDIATE`) before it reads the version, so when several
+processes open one database at once (`corvus serve`, the agents' `corvus mcp`, a CLI
+command) one upgrades it and the others wait, then find nothing to do. Before the first
+pending migration runs on an existing database, a copy of it as it was is saved
+(`VACUUM INTO`, from a second connection while the lock is held) at
+`<data dir>/backups/corvus-v<old version>-<time>.db`; the newest three are kept, and if
+the copy can't be written the database isn't upgraded. To go back, stop Corvus, run the
+Corvus release that matches that version, and put the copy in place of `corvus.db`
+(deleting `corvus.db-wal` and `corvus.db-shm`). Migrations are append-only: each merged file is listed in `apps/server/src/store/migrations.sha256`,
 and a test fails when a listed file changes or a new one isn't listed.
 SQLite doesn't index the child side of a foreign key, so every foreign key needs an
 index whose leading columns are its columns (`store/indexes.test.ts` fails otherwise);
