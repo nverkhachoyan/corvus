@@ -49,7 +49,6 @@ describe('Built explorers in chat', () => {
     delete document.documentElement.dataset.theme
   })
 
-  // First in the file: the frozen set is read once, when the first stored explorer mounts.
   it("doesn't start an explorer that froze the page last time", async () => {
     await page.viewport(390, 844)
     window.sessionStorage.setItem(HANG_KEY, JSON.stringify([ID_A]))

@@ -73,6 +73,11 @@ function frozeLastTime(key: string): boolean {
   return frozenAtLoad.has(key)
 }
 
+/** Reads the markers again at the next mount, as a page load would; tests call it between cases. */
+export function resetFrozenAtLoad(): void {
+  frozenAtLoad = null
+}
+
 function currentScheme(): 'light' | 'dark' {
   return getComputedStyle(document.documentElement).colorScheme.includes('dark') ? 'dark' : 'light'
 }
