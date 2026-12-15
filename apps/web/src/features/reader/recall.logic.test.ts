@@ -171,7 +171,13 @@ describe('key terms in recall checks', () => {
   it('names the terms muddled or missed last time first', () => {
     const shaky = {
       ...term('statx', 'ch06/09-statx.md'),
-      grasp: { last: 'missed' as const, tested: 1, slipped: 1, testedAt: '2026-12-14T00:00:00Z' },
+      grasp: {
+        last: 'missed' as const,
+        tested: 1,
+        slipped: 1,
+        streak: 0,
+        testedAt: '2026-12-14T00:00:00Z',
+      },
     }
     expect(
       recallTerms(

@@ -279,6 +279,14 @@ they have it now. A recall check names the section's shaky terms first, as
 `seek time (muddled last time)`. Shaky terms also come back on
 [Daily review](review.md) a day (missed) or three days (muddled) after that test.
 
+Known once after slipping isn't proof a term has stuck. Such a term carries
+**Checking it stuck** in the tab, its popover says `You knew it when last
+tested, after slipping before. It comes back to check it stuck.`, and it comes
+back on Daily review 7 days after it was known again, then 21 days after the
+next time. Known three times in a row, it counts as settled and the label goes.
+A muddle or miss along the way starts it over. Drills ask these terms after the
+shaky ones and before the untested ones.
+
 The agent sees the glossary too: `book_toc` counts each chapter's terms and,
 for one chapter, lists them with refs and definitions in section order, and
 the notebook digest says how many a book has. It uses the saved terms when it

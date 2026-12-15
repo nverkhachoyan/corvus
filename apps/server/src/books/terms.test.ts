@@ -1,5 +1,8 @@
+import { copyFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { isShakyTerm, termDueAt } from '@corvus/shared/books'
+import { DatabaseSync } from 'node:sqlite'
+import { pathToFileURL } from 'node:url'
+import { isConfirmingTerm, isShakyTerm, termDueAt } from '@corvus/shared/books'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { corvusTools, createToolContext } from '../agent/tools.ts'
@@ -9,6 +12,7 @@ import { createNotebook } from '../notebooks/notebooks.ts'
 import { addSource, deleteSource, loadSource } from '../registry.ts'
 import { writeBook } from '../sources/books.ts'
 import { openMemoryDb } from '../store/db.ts'
+import { migrate } from '../store/migrate.ts'
 import { buildBook } from './build.ts'
 import { fileBlocks } from './split.ts'
 import {
@@ -272,7 +276,7 @@ describe('record_term_results', () => {
       'Recorded 1 term result. Marked shaky in the Terms tab: Platter. They come back in Daily review (missed ones after 1 day, muddled ones after 3 days). Not in the glossary, so not recorded: Spindle.',
     )
     expect(await run([{ term: 'platter', result: 'knew' }])).toBe(
-      'Recorded 1 term result. All of them known this time.',
+      'Recorded 1 term result. All of them known this time. Known again after slipping before: Platter. They come back in Daily review to check they stuck (after 7, then 21 days) and settle once known 3 times in a row.',
     )
     await expect(run([{ term: 'Spindle', result: 'knew' }])).rejects.toThrow(
       'has no key term named "Spindle"',
@@ -287,13 +291,49 @@ describe('record_term_results', () => {
   })
 })
 
+describe('term streak migration', () => {
+  it('starts terms last known at a streak of one, and others at zero', async () => {
+    const migrations = new URL('../store/migrations/', import.meta.url)
+    const upTo38 = await tempDir('corvus-migrations-')
+    for (const name of readdirSync(migrations).filter((n) => n.endsWith('.sql') && n < '0039')) {
+      copyFileSync(new URL(name, migrations), join(upTo38, name))
+    }
+    const db = new DatabaseSync(':memory:')
+    migrate(db, pathToFileURL(`${upTo38}/`))
+    db.exec(
+      "INSERT INTO sources (id, kind, root_path, notebook_id) VALUES ('bk', 'book', '/b', 'default')",
+    )
+    const insert = db.prepare(
+      `INSERT INTO book_terms (id, notebook_id, book_id, term, term_key, definition, chapter, file,
+         block, created_at, updated_at, grasp, tested_count, slipped_count, tested_at)
+       VALUES (?, 'default', 'bk', ?, ?, 'd', 'ch', 'f', 'b', 't', 't', ?, 1, ?, 't')`,
+    )
+    insert.run('1', 'Known', 'known', 'knew', 1)
+    insert.run('2', 'Muddled', 'muddled', 'muddled', 1)
+    insert.run('3', 'Untested', 'untested', null, 0)
+    migrate(db)
+    expect(db.prepare('SELECT id, known_streak FROM book_terms ORDER BY id').all()).toEqual([
+      { id: '1', known_streak: 1 },
+      { id: '2', known_streak: 0 },
+      { id: '3', known_streak: 0 },
+    ])
+    db.close()
+  })
+})
+
 describe('due key terms', () => {
   const DAY = 24 * 60 * 60 * 1000
 
   it('brings a missed term back after a day and a muddled one after three', () => {
     const testedAt = '2026-12-01T10:00:00.000Z'
     const grasp = (last: 'knew' | 'muddled' | 'missed') => ({
-      grasp: { last, tested: 1, slipped: last === 'knew' ? 0 : 1, testedAt },
+      grasp: {
+        last,
+        tested: 1,
+        slipped: last === 'knew' ? 0 : 1,
+        streak: last === 'knew' ? 1 : 0,
+        testedAt,
+      },
     })
     expect(termDueAt(grasp('missed'))).toBe('2026-12-02T10:00:00.000Z')
     expect(termDueAt(grasp('muddled'))).toBe('2026-12-04T10:00:00.000Z')
@@ -368,6 +408,69 @@ describe('due key terms', () => {
       items: [],
       nextDueAt: null,
     })
+  })
+
+  it('checks a term known after slipping 7 and then 21 days later, until known 3 times in a row', async () => {
+    const { db, platter, inode } = await setup()
+    saveTerms(db, {
+      notebookId: 'default',
+      bookId: 'bk',
+      threadId: null,
+      terms: [
+        { term: 'Platter', definition: 'A surface.', ...at(platter) },
+        { term: 'Inode', definition: 'File metadata.', ...at(inode) },
+      ],
+    })
+    const start = Date.parse('2026-12-01T10:00:00.000Z')
+    const record = (term: string, result: 'knew' | 'muddled' | 'missed', day: number) =>
+      recordTermResults(db, 'bk', [{ term, result }], () => new Date(start + day * DAY)).recorded[0]
+    const dueDay = (term: ReturnType<typeof record>) => {
+      const dueAt = term ? termDueAt(term) : null
+      return dueAt === null ? null : (Date.parse(dueAt) - start) / DAY
+    }
+
+    expect(dueDay(record('Inode', 'knew', 0))).toBeNull()
+    expect(dueDay(record('Inode', 'knew', 5))).toBeNull()
+
+    expect(dueDay(record('Platter', 'missed', 0))).toBe(1)
+    const once = record('Platter', 'knew', 1)
+    expect(once?.grasp).toMatchObject({ last: 'knew', slipped: 1, streak: 1 })
+    expect(isShakyTerm(once ?? { grasp: null })).toBe(false)
+    expect(isConfirmingTerm(once ?? { grasp: null })).toBe(true)
+    expect(dueDay(once)).toBe(8)
+    expect(dueDay(record('Platter', 'knew', 8))).toBe(29)
+    const settled = record('Platter', 'knew', 29)
+    expect(settled?.grasp).toMatchObject({ streak: 3, tested: 4, slipped: 1 })
+    expect(isConfirmingTerm(settled ?? { grasp: null })).toBe(false)
+    expect(dueDay(settled)).toBeNull()
+
+    expect(record('Platter', 'muddled', 60)?.grasp?.streak).toBe(0)
+    expect(dueDay(record('Platter', 'knew', 63))).toBe(70)
+
+    const due = await notebookDueTerms(db, 'default', new Date(start + 70 * DAY))
+    expect(due.items.map((t) => [t.term, t.dueAt])).toEqual([
+      ['Platter', new Date(start + 70 * DAY).toISOString()],
+    ])
+    expect(await notebookDueTerms(db, 'default', new Date(start + 69 * DAY))).toEqual({
+      items: [],
+      nextDueAt: new Date(start + 70 * DAY).toISOString(),
+    })
+  })
+
+  it('schedules the checks from the streak, only for terms that slipped', () => {
+    const grasp = (streak: number, slipped: number) => ({
+      grasp: {
+        last: 'knew' as const,
+        tested: streak + slipped,
+        slipped,
+        streak,
+        testedAt: '2026-12-01T10:00:00.000Z',
+      },
+    })
+    expect(termDueAt(grasp(1, 2))).toBe('2026-12-08T10:00:00.000Z')
+    expect(termDueAt(grasp(2, 2))).toBe('2026-12-22T10:00:00.000Z')
+    expect(termDueAt(grasp(3, 2))).toBeNull()
+    expect(termDueAt(grasp(1, 0))).toBeNull()
   })
 
   it('serves the notebook due terms', async () => {

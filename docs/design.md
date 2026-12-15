@@ -248,12 +248,16 @@ interface Source {
   or chapter's terms (by stored file) in its recall-check message. After a
   terms drill or a recall check the agent calls `record_term_results` (knew,
   muddled or missed per term, matched by `term_key`): the row keeps the last
-  result (`grasp`), how often it was tested and how often it slipped, and when.
+  result (`grasp`), how often it was tested and how often it slipped, how many
+  times in a row it was known since its last slip (`known_streak`), and when.
   Saving the term again keeps them. `book_toc` marks each term's last result,
   the digest names the shaky ones, and the web app's Terms tab, term popover,
   drill order and recall checks put them first. A shaky term falls due again a
-  set time after its last test (`TERM_RETEST_DAYS`: missed 1 day, muddled 3; a
-  known term doesn't come back): `GET /api/notebooks/:nb/terms/due` lists the
+  set time after its last test (`TERM_RETEST_DAYS`: missed 1 day, muddled 3). A
+  term that slipped before and has been known since comes back to check it
+  stuck (`TERM_CONFIRM_DAYS`: 7 days after the first knew, 21 after the second)
+  and settles once known three times in a row; a term known without ever
+  slipping doesn't come back: `GET /api/notebooks/:nb/terms/due` lists the
   due ones across the notebook's books with book and chapter titles (terms whose
   section a re-added book no longer has are skipped) and the next due time, for
   Daily review. Recording a result moves the term on.
@@ -993,7 +997,8 @@ section_warmups   id, notebook_id, book_id, chapter, file, questions (JSON),
 book_terms        id, notebook_id, book_id, term, term_key, definition, chapter,
                   file, block, thread_id, created_at, updated_at, grasp
                   (knew | muddled | missed | null), tested_count,
-                  slipped_count, tested_at; UNIQUE (book_id, term_key)
+                  slipped_count, known_streak, tested_at;
+                  UNIQUE (book_id, term_key)
 reading_plans     book_id (PK), notebook_id, finish_by (YYYY-MM-DD),
                   created_at, updated_at
 section_opens     book_id, file, notebook_id, opened_at; PK (book_id, file)

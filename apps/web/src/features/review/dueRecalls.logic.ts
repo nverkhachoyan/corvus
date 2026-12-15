@@ -46,7 +46,12 @@ export function termsToRevisitTitle(terms: number): string {
 
 /** Where a due term comes from and how it went last time; the book only when several are due. */
 export function dueTermMeta(item: DueTermDto, showBook: boolean): string {
-  const last = item.grasp?.last === 'missed' ? 'missed last time' : 'muddled last time'
+  const last =
+    item.grasp?.last === 'missed'
+      ? 'missed last time'
+      : item.grasp?.last === 'muddled'
+        ? 'muddled last time'
+        : 'known last time, checking it stuck'
   return [showBook ? item.bookTitle : null, item.chapterTitle, last]
     .filter((part): part is string => part !== null)
     .join(' · ')

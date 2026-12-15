@@ -160,7 +160,9 @@ with recalls due but no decks.
 
 [Key terms](reader.md#key-terms) muddled or missed the last time they were
 tested come back on Daily review under **Terms to revisit**: a missed term one
-day after that test, a muddled one three days after. Each row shows only the
+day after that test, a muddled one three days after. A term known since it
+slipped comes back too, 7 and then 21 days after each time it was known, until
+it has been known three times in a row (`known last time, checking it stuck`). Each row shows only the
 term, its chapter (and book when several books are due) and how it went, not
 the definition, since the drill asks for it. **Test me on these N** sends the
 same drill as the Terms tab to the chat, missed terms first, across books; when

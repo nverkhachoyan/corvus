@@ -1,4 +1,4 @@
-import type { BookChapterDto, BookTermDto } from '@corvus/shared/books'
+import { type BookChapterDto, type BookTermDto, isConfirmingTerm } from '@corvus/shared/books'
 import { foldText } from '../../lib/textMatch.ts'
 import type { TextPoint } from './annotate.logic.ts'
 
@@ -112,10 +112,16 @@ export function termCardsPrompt(bookId: string, terms: readonly BookTermDto[]): 
   ].join('\n')
 }
 
-/** A line under a term's definition when the learner muddled or missed it last time. */
+/**
+ * A line under a term's definition when the learner muddled or missed it last time, or knew it
+ * last time after slipping before.
+ */
 export function shakyNote(term: Pick<BookTermDto, 'grasp'>): string | null {
   const grasp = term.grasp
-  if (!grasp || grasp.last === 'knew') return null
+  if (!grasp) return null
+  if (isConfirmingTerm(term))
+    return 'You knew it when last tested, after slipping before. It comes back to check it stuck.'
+  if (grasp.last === 'knew') return null
   const how = grasp.last === 'missed' ? 'couldn’t name it' : 'muddled it'
   const often = grasp.slipped > 1 ? ` (${grasp.slipped} of ${grasp.tested} times)` : ''
   return `You ${how} when last tested${often}.`

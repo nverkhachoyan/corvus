@@ -30,6 +30,7 @@ const rowSchema = z.object({
   grasp: z.enum(TERM_RESULTS).nullable(),
   tested_count: z.number(),
   slipped_count: z.number(),
+  known_streak: z.number(),
   tested_at: z.string().nullable(),
 })
 
@@ -48,6 +49,7 @@ const toDto = (row: z.infer<typeof rowSchema>): BookTermDto => ({
           last: row.grasp,
           tested: row.tested_count,
           slipped: row.slipped_count,
+          streak: row.known_streak,
           testedAt: row.tested_at,
         }
       : null,
@@ -55,7 +57,7 @@ const toDto = (row: z.infer<typeof rowSchema>): BookTermDto => ({
 
 const COLUMNS =
   'id, term, definition, chapter, file, block, created_at, updated_at, grasp, tested_count, ' +
-  'slipped_count, tested_at'
+  'slipped_count, known_streak, tested_at'
 
 /** A book's key terms in alphabetical order. */
 export function bookTerms(db: DatabaseSync, bookId: string): BookTermDto[] {
@@ -154,7 +156,8 @@ export function recordTermResults(
   for (const r of results) byKey.set(termKey(r.term), r)
   const update = db.prepare(
     `UPDATE book_terms SET grasp = ?, tested_count = tested_count + 1,
-       slipped_count = slipped_count + ?, tested_at = ?
+       slipped_count = slipped_count + ?,
+       known_streak = CASE WHEN ? = 'knew' THEN known_streak + 1 ELSE 0 END, tested_at = ?
      WHERE book_id = ? AND term_key = ?
      RETURNING ${COLUMNS}`,
   )
@@ -164,7 +167,7 @@ export function recordTermResults(
   db.exec('BEGIN')
   try {
     for (const [key, r] of byKey) {
-      const row = update.get(r.result, r.result === 'knew' ? 0 : 1, at, bookId, key)
+      const row = update.get(r.result, r.result === 'knew' ? 0 : 1, r.result, at, bookId, key)
       if (row) recorded.push(toDto(rowSchema.parse(row)))
       else unknown.push(r.term.trim())
     }
@@ -177,8 +180,9 @@ export function recordTermResults(
 }
 
 /**
- * The shaky key terms due to be tested again across a notebook's books, for Daily review. Terms
- * whose section the book no longer has (it was re-added) and books that can't be read are left out.
+ * The key terms due to be tested again across a notebook's books, for Daily review: shaky ones,
+ * and ones known since slipping that are back to check they stuck. Terms whose section the book no
+ * longer has (it was re-added) and books that can't be read are left out.
  */
 export async function notebookDueTerms(
   db: DatabaseSync,

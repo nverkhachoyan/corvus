@@ -1,6 +1,7 @@
 import type { BookTermDto } from '@corvus/shared/books'
 import { describe, expect, it } from 'vitest'
 import {
+  confirmingLabel,
   DRILL_SIZE,
   drillLabel,
   dueTermsDrillPrompt,
@@ -120,7 +121,7 @@ describe('dueTermsDrillPrompt', () => {
     const testedAt = '2026-12-14T00:00:00.000Z'
     const due = (book: string, t: BookTermDto, last: 'muddled' | 'missed') => ({
       ...t,
-      grasp: { last, tested: 1, slipped: 1, testedAt },
+      grasp: { last, tested: 1, slipped: 1, streak: 0, testedAt },
       bookId: book,
       bookTitle: book,
       chapterTitle: 'Chapter 1',
@@ -149,18 +150,26 @@ describe('drillLabel', () => {
 })
 
 describe('shaky terms', () => {
-  const tested = (last: 'knew' | 'muddled' | 'missed', slipped = 1) => ({
-    grasp: { last, tested: 2, slipped, testedAt: '2026-12-15T00:00:00.000Z' },
+  const tested = (last: 'knew' | 'muddled' | 'missed', slipped = 1, streak = 0) => ({
+    grasp: { last, tested: 2, slipped, streak, testedAt: '2026-12-15T00:00:00.000Z' },
   })
   const graded = [
-    term('a', 'thread', tested('knew', 0)),
+    term('a', 'thread', tested('knew', 0, 2)),
     term('b', 'mutex'),
     term('c', 'lock', tested('muddled')),
     term('d', 'race', tested('missed', 2)),
+    term('e', 'fence', tested('knew', 1, 1)),
   ]
 
-  it('labels only the terms muddled or missed last time', () => {
-    expect(graded.map(shakyLabel)).toEqual([null, null, 'Muddled last time', 'Missed last time'])
+  it('labels the terms muddled or missed last time, and ones checking they stuck', () => {
+    expect(graded.map(shakyLabel)).toEqual([
+      null,
+      null,
+      'Muddled last time',
+      'Missed last time',
+      null,
+    ])
+    expect(graded.map(confirmingLabel)).toEqual([null, null, null, null, 'Checking it stuck'])
   })
 
   it('keeps only shaky terms when asked', () => {
@@ -170,13 +179,14 @@ describe('shaky terms', () => {
     expect(glossaryGroups(book, graded, 'thread', 'ch01', true)).toEqual([])
   })
 
-  it('drills missed, then muddled, then untested, then known terms, marking the shaky ones', () => {
+  it('drills missed, muddled, checking, untested, then known terms, marking each', () => {
     const lines = termDrillPrompt('bk', graded).text.split('\n').slice(2)
     expect(lines).toEqual([
       '1. race: race means something. (bk:ch01/01-basics.md#bd) [missed last time]',
       '2. lock: lock means something. (bk:ch01/01-basics.md#bc) [muddled last time]',
-      '3. mutex: mutex means something. (bk:ch01/01-basics.md#bb)',
-      '4. thread: thread means something. (bk:ch01/01-basics.md#ba)',
+      '3. fence: fence means something. (bk:ch01/01-basics.md#be) [known last time, checking it stuck]',
+      '4. mutex: mutex means something. (bk:ch01/01-basics.md#bb)',
+      '5. thread: thread means something. (bk:ch01/01-basics.md#ba)',
     ])
     expect(shakyToggleLabel(2)).toBe('Shaky only (2)')
   })

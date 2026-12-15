@@ -119,13 +119,22 @@ describe('key term prompts', () => {
 })
 
 describe('shakyNote', () => {
-  const grasp = (last: 'knew' | 'muddled' | 'missed', tested: number, slipped: number) => ({
-    grasp: { last, tested, slipped, testedAt: '2026-12-15T00:00:00.000Z' },
+  const grasp = (
+    last: 'knew' | 'muddled' | 'missed',
+    tested: number,
+    slipped: number,
+    streak = 0,
+  ) => ({
+    grasp: { last, tested, slipped, streak, testedAt: '2026-12-15T00:00:00.000Z' },
   })
 
-  it('speaks up only when the term was muddled or missed last time', () => {
+  it('speaks up when the term was muddled or missed last time, or known since slipping', () => {
     expect(shakyNote(term('a', 'inode'))).toBeNull()
-    expect(shakyNote(grasp('knew', 3, 1))).toBeNull()
+    expect(shakyNote(grasp('knew', 2, 0, 2))).toBeNull()
+    expect(shakyNote(grasp('knew', 4, 1, 3))).toBeNull()
+    expect(shakyNote(grasp('knew', 3, 1, 1))).toBe(
+      'You knew it when last tested, after slipping before. It comes back to check it stuck.',
+    )
     expect(shakyNote(grasp('muddled', 1, 1))).toBe('You muddled it when last tested.')
     expect(shakyNote(grasp('missed', 3, 2))).toBe(
       'You couldn’t name it when last tested (2 of 3 times).',

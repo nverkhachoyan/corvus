@@ -1,5 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { RECALL_OUTCOMES, TERM_RESULTS, TERM_RETEST_DAYS } from '@corvus/shared/books'
+import {
+  isConfirmingTerm,
+  isShakyTerm,
+  RECALL_OUTCOMES,
+  TERM_CONFIRM_DAYS,
+  TERM_RESULTS,
+  TERM_RETEST_DAYS,
+} from '@corvus/shared/books'
 import type { ExplorerReport } from '@corvus/shared/explorers'
 import { kitModuleLines, MAX_FRAME_HEIGHT } from '@corvus/shared/kit'
 import { PODCAST_LENGTHS, PODCAST_VOICES } from '@corvus/shared/podcasts'
@@ -1301,12 +1308,18 @@ const recordTermResultsTool = defineTool({
           'book_toc with a chapter lists the saved terms; save_key_terms adds one.',
       )
     }
-    const shaky = recorded.filter((t) => t.grasp?.last !== 'knew').map((t) => t.term)
+    const shaky = recorded.filter(isShakyTerm).map((t) => t.term)
+    const confirming = recorded.filter(isConfirmingTerm).map((t) => t.term)
     return [
       `Recorded ${plural(recorded.length, 'term result')}.`,
       shaky.length > 0
         ? `Marked shaky in the Terms tab: ${shaky.join(', ')}. They come back in Daily review (missed ones after ${plural(TERM_RETEST_DAYS.missed, 'day')}, muddled ones after ${plural(TERM_RETEST_DAYS.muddled, 'day')}).`
         : 'All of them known this time.',
+      ...(confirming.length > 0
+        ? [
+            `Known again after slipping before: ${confirming.join(', ')}. They come back in Daily review to check they stuck (after ${TERM_CONFIRM_DAYS.join(', then ')} days) and settle once known ${plural(TERM_CONFIRM_DAYS.length + 1, 'time')} in a row.`,
+          ]
+        : []),
       ...(unknown.length > 0
         ? [`Not in the glossary, so not recorded: ${unknown.join(', ')}.`]
         : []),

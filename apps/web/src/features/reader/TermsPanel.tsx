@@ -10,6 +10,7 @@ import { useRoute } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { findTermsPrompt, termRef } from './keyTerms.logic.ts'
 import {
+  confirmingLabel,
   drillLabel,
   glossaryCount,
   glossaryGroups,
@@ -130,6 +131,7 @@ export function TermsPanel({ bookId }: { bookId: string }) {
             <ul className="terms-list">
               {group.terms.map((t) => {
                 const shaky = shakyLabel(t)
+                const confirming = confirmingLabel(t)
                 return (
                   <li key={t.id}>
                     <button
@@ -140,6 +142,7 @@ export function TermsPanel({ bookId }: { bookId: string }) {
                       <span className="terms-term">
                         {t.term}
                         {shaky && <span className="terms-shaky">{shaky}</span>}
+                        {confirming && <span className="terms-confirming">{confirming}</span>}
                       </span>
                       <span className="terms-definition">{t.definition}</span>
                       {t.section && <span className="terms-section">{t.section}</span>}

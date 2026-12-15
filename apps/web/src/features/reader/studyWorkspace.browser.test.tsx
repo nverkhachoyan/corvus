@@ -704,7 +704,7 @@ describe('The Reader as a study workspace', () => {
       block: `b${id}`,
       createdAt: testedAt,
       updatedAt: testedAt,
-      grasp: { last, tested: 1, slipped: 1, testedAt },
+      grasp: { last, tested: 1, slipped: 1, streak: 0, testedAt },
       bookId: 'sp',
       bookTitle: BOOK.title,
       chapterTitle: 'Chapter 6: Filesystems',
@@ -890,6 +890,7 @@ describe('The Reader as a study workspace', () => {
       last,
       tested: 2,
       slipped: 2,
+      streak: 0,
       testedAt: '2026-12-14T10:00:00.000Z',
     })
     api = install({

@@ -3,6 +3,7 @@ import {
   type BookSectionDto,
   type BookTermDto,
   type DueTermDto,
+  isConfirmingTerm,
   isShakyTerm,
 } from '@corvus/shared/books'
 import { foldText, includesFolded } from '../../lib/textMatch.ts'
@@ -86,11 +87,19 @@ export function shakyLabel(term: Pick<BookTermDto, 'grasp'>): string | null {
   return term.grasp?.last === 'missed' ? 'Missed last time' : 'Muddled last time'
 }
 
-const DRILL_RANK = { missed: 0, muddled: 1, untested: 2, knew: 3 } as const
+/** What the learner sees beside a term known since it slipped, while it comes back to check it stuck. */
+export function confirmingLabel(term: Pick<BookTermDto, 'grasp'>): string | null {
+  return isConfirmingTerm(term) ? 'Checking it stuck' : null
+}
 
-/** Shaky terms first (missed before muddled), then untested ones, then known ones. */
+/** Shaky terms first (missed before muddled), then ones checking they stuck, untested, known. */
 function drillOrder<T extends Pick<BookTermDto, 'grasp'>>(terms: readonly T[]): T[] {
-  const rank = (t: T) => DRILL_RANK[t.grasp?.last ?? 'untested']
+  const rank = (t: T) => {
+    if (!t.grasp) return 3
+    if (t.grasp.last === 'missed') return 0
+    if (t.grasp.last === 'muddled') return 1
+    return isConfirmingTerm(t) ? 2 : 4
+  }
   return [...terms].sort((a, b) => rank(a) - rank(b))
 }
 
@@ -103,7 +112,8 @@ function drillPromptText(round: readonly DrillTerm[], left: number): string {
     'Test me on these key terms.',
     'Give me one definition at a time in your own words, without the term or an obvious giveaway, in a mixed order. I name the term; tell me whether I got it (a close synonym counts, a neighbouring idea does not), then go on. At the end, list the ones I missed and offer to make flashcards for them.',
     ...round.map((t, i) => {
-      const before = shakyLabel(t)
+      const before =
+        shakyLabel(t) ?? (isConfirmingTerm(t) ? 'Known last time, checking it stuck' : null)
       const note = before ? ` [${before.toLowerCase()}]` : ''
       return `${i + 1}. ${t.term}: ${t.definition} (${termRef(t.bookId, t)})${note}`
     }),
