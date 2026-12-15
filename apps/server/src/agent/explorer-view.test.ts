@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createThread } from '../chat/threads.ts'
 import {
   boundReport,
@@ -78,5 +78,24 @@ describe('read_explorer', () => {
     const ctx = createToolContext(db, 'default')
     await expect(tool.run(ctx, { id: crypto.randomUUID() })).rejects.toThrow('There is no explorer')
     expect(await tool.run(ctx, { id })).toContain('in the chat "Projectiles"')
+  })
+
+  it("dates the explorer on the learner's clock, not UTC", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    let made: ReturnType<typeof setup>
+    try {
+      vi.setSystemTime(new Date('2026-12-15T04:00:00Z'))
+      made = setup()
+    } finally {
+      vi.useRealTimers()
+    }
+    const { db, id } = made
+    const tool = corvusTools.find((t) => t.name === 'read_explorer')
+    if (!tool) throw new Error('read_explorer is not registered')
+    const inZone = (timeZone: string) =>
+      tool.run(createToolContext(db, 'default', { threadId: null, model: null, timeZone }), { id })
+
+    expect(await inZone('America/Los_Angeles')).toContain('made 2026-12-14 in the chat')
+    expect(await inZone('Asia/Tokyo')).toContain('made 2026-12-15 in the chat')
   })
 })

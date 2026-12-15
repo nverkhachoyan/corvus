@@ -13,6 +13,7 @@ import {
 import { addAsides, listAsides, parseAsideFile, removeAside } from '../books/asides.ts'
 import { listBookFlags, listEdits, listOverrides } from '../books/flags.ts'
 import { splitBookChapter } from '../books/overrides.ts'
+import { dateIn } from '../learner-time.ts'
 import { booksDirFor, extractPdf, readIngestJob } from '../sources/books.ts'
 import { type CliIo, errorMessage, type NotebookResolver, resolveDataDir } from './args.ts'
 import { resolveProvider } from './chat.ts'
@@ -290,7 +291,7 @@ function runBookEdits(
   for (const e of edits) {
     const by = `${e.provider}${e.model ? ` ${e.model}` : ''}`
     io.out(
-      `${e.chapter} p${e.pdfPage}  ${e.status}  ${by}  ${e.at.slice(0, 10)}${e.reason ? `: ${e.reason}` : ''}`,
+      `${e.chapter} p${e.pdfPage}  ${e.status}  ${by}  ${dateIn(new Date(e.at), null)}${e.reason ? `: ${e.reason}` : ''}`,
     )
   }
   if (edits.length === 0) io.out('No agent edits')

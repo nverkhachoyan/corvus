@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { git, tempDir } from '@corvus/testing/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { createThread } from '../chat/threads.ts'
 import { indexSource } from '../index/indexer.ts'
@@ -370,6 +370,33 @@ describe('study log tools', () => {
       't1',
       't1',
     ])
+  })
+
+  it("dates a resolution on the learner's clock, not UTC", async () => {
+    const { db, log } = await studyLogTools()
+    const created = await log([
+      {
+        kind: 'misconception',
+        title: 'Thinks read() always fills the buffer',
+        refs: ['bk:ch05/01-io.md#L2-4'],
+      },
+    ])
+    const id = created.split(' ')[1] ?? ''
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-15T04:00:00Z'))
+      await log([{ id, status: 'resolved', note: 'Watched a pipe return 3 bytes' }])
+    } finally {
+      vi.useRealTimers()
+    }
+    const list = (timeZone: string) =>
+      getTool('list_study_log').run(
+        createToolContext(db, 'default', { threadId: null, model: null, timeZone }),
+        {},
+      )
+
+    expect(await list('America/Los_Angeles')).toContain('resolved 2026-12-14: Watched a pipe')
+    expect(await list('Asia/Tokyo')).toContain('resolved 2026-12-15: Watched a pipe')
   })
 
   it('refuses duplicates with the matching id and writes nothing from a bad batch', async () => {

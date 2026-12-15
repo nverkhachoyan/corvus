@@ -278,7 +278,8 @@ interface Source {
   the zone, puts it in the digest ("Today is ...", plan lines) and passes it to
   `corvus mcp` as `CORVUS_TIME_ZONE`, so `set_reading_plan`, `record_recall`'s
   "on <date>" and `book_toc`'s recall dates use the learner's day
-  (`apps/server/src/learner-time.ts`). Without a zone (CLI turns, podcasts)
+  (`apps/server/src/learner-time.ts`), as do the dates in `list_review_history`
+  ("last tried"), `list_study_log` ("resolved") and `read_explorer` ("made"). Without a zone (CLI turns, podcasts)
   they use the machine's clock.
 
 ### Agent edits

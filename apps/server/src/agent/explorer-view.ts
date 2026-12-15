@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { getThread } from '../chat/threads.ts'
 import { explorerNotebook, explorerUse, getExplorer } from '../explorers.ts'
+import { dateIn, type LearnerZone } from '../learner-time.ts'
 
 const NO_STATE =
   "No saved state: the learner hasn't moved a control yet, or the page doesn't save its " +
@@ -18,7 +19,7 @@ export function explorerText(
   db: DatabaseSync,
   notebookId: string,
   id: string,
-  opts: { includeHtml?: boolean; threadId?: string | null } = {},
+  opts: { includeHtml?: boolean; threadId?: string | null; timeZone?: LearnerZone } = {},
 ): string {
   const explorer = explorerNotebook(db, id) === notebookId ? getExplorer(db, id) : null
   if (!explorer) throw new Error(`There is no explorer "${id}" in this notebook.`)
@@ -31,7 +32,7 @@ export function explorerText(
         ? 'in this chat'
         : `in the chat "${thread?.title ?? 'Untitled'}"`
   const lines = [
-    `Explorer "${explorer.title}" (id ${explorer.id}), made ${explorer.createdAt.slice(0, 10)} ${where}.`,
+    `Explorer "${explorer.title}" (id ${explorer.id}), made ${dateIn(new Date(explorer.createdAt), opts.timeZone ?? null)} ${where}.`,
     renderLine(explorer.report?.status ?? null, explorer.report?.errors.length ?? 0),
   ]
   if (use.replacedBy) lines.push(`A newer version replaced it: ${use.replacedBy}.`)
