@@ -17,7 +17,12 @@ import {
   writeMarkdownPreviewPref,
   writeWrapPref,
 } from './filePrefs.ts'
-import { EMPTY_LINE_SELECTION, type LineSelectionState, selectLine } from './lineSelection.logic.ts'
+import {
+  EMPTY_LINE_SELECTION,
+  type LinePick,
+  type LineSelectionState,
+  selectLine,
+} from './lineSelection.logic.ts'
 
 type FilePanelProps = {
   refString: string
@@ -155,8 +160,8 @@ export function FilePanel({
     copyTimeoutRef.current = window.setTimeout(() => setCopyState('idle'), 1600)
   }, [effectiveRef])
 
-  const handleLineClick = useCallback((lineNumber: number, shiftKey: boolean) => {
-    setLineSelection((prev) => selectLine(prev, lineNumber, shiftKey))
+  const handleLineClick = useCallback((lineNumber: number, pick: LinePick) => {
+    setLineSelection((prev) => selectLine(prev, lineNumber, pick))
   }, [])
 
   const breadcrumbs = useMemo<BreadcrumbItem[]>(() => {
