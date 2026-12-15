@@ -4,6 +4,7 @@ import type { RefObject } from 'react'
 import { againCards, type CardRating, type DeckRun, splitLead } from '../../lib/study.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { deckDrillPrompt } from './drill.logic.ts'
+import { StudyButton } from './StudyButton.tsx'
 import {
   Citations,
   type RefProps,
@@ -75,19 +76,11 @@ export function DeckCardScreen({
       foot={
         run.revealed ? (
           <>
-            <button
-              type="button"
-              className="study-btn study-btn--secondary study-btn--rate"
-              onClick={() => onRate('again')}
-            >
+            <StudyButton tone="secondary" onClick={() => onRate('again')}>
               <RotateCcw size={16} aria-hidden="true" className="study-rate-icon--again" />
               <span>Again</span>
-            </button>
-            <button
-              type="button"
-              className="study-btn study-btn--secondary study-btn--rate"
-              onClick={() => onRate('known')}
-            >
+            </StudyButton>
+            <StudyButton tone="secondary" onClick={() => onRate('known')}>
               <Check
                 size={17}
                 strokeWidth={2.5}
@@ -95,12 +88,12 @@ export function DeckCardScreen({
                 className="study-rate-icon--known"
               />
               <span>Got it</span>
-            </button>
+            </StudyButton>
           </>
         ) : (
-          <button type="button" className="study-btn study-btn--primary" onClick={onReveal}>
+          <StudyButton tone="primary" onClick={onReveal}>
             Show answer
-          </button>
+          </StudyButton>
         )
       }
     >
@@ -210,29 +203,21 @@ export function DeckResultsScreen({
       foot={
         again.length > 0 ? (
           <>
-            <button type="button" className="study-btn study-btn--secondary" onClick={onLeave}>
+            <StudyButton tone="secondary" onClick={onLeave}>
               Done
-            </button>
-            <button
-              type="button"
-              className="study-btn study-btn--primary"
-              onClick={() => onStart(again)}
-            >
+            </StudyButton>
+            <StudyButton tone="primary" onClick={() => onStart(again)}>
               Review {again.length} again
-            </button>
+            </StudyButton>
           </>
         ) : (
           <>
-            <button
-              type="button"
-              className="study-btn study-btn--secondary"
-              onClick={() => onStart()}
-            >
+            <StudyButton tone="secondary" onClick={() => onStart()}>
               Start over
-            </button>
-            <button type="button" className="study-btn study-btn--primary" onClick={onLeave}>
+            </StudyButton>
+            <StudyButton tone="primary" onClick={onLeave}>
               Done
-            </button>
+            </StudyButton>
           </>
         )
       }

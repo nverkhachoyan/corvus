@@ -150,32 +150,12 @@
   }
 
   .aside-foot-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
     min-height: 28px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--ink-3);
-    font: inherit;
-    font-size: var(--text-sm);
-    cursor: pointer;
   }
 
   @media (pointer: coarse) {
     .aside-foot-btn {
       min-height: 44px;
-    }
-  }
-
-  @media (hover: hover) {
-    .aside-foot-btn:hover {
-      color: var(--ink);
-    }
-
-    .aside-foot-btn--danger:hover {
-      color: var(--danger);
     }
   }
 
