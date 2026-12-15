@@ -1,3 +1,4 @@
+import { enableCompileCache } from 'node:module'
 import type { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { describeBuild } from '@corvus/shared/build'
@@ -10,12 +11,6 @@ import {
   takeNotebookFlag,
   USAGE,
 } from './cli/args.ts'
-import { runAside, runBook } from './cli/books.ts'
-import { runAsk, runChat, runProviders, runThreads } from './cli/chat.ts'
-import { runEval } from './cli/eval.ts'
-import { runNotebook } from './cli/notebooks.ts'
-import { runMcp, runServeCommand } from './cli/serve.ts'
-import { runChanges, runIndex, runRead, runSearch, runSource, runWatch } from './cli/sources.ts'
 import { loadConfig, loadDotEnv } from './config.ts'
 import { openDb } from './store/db.ts'
 
@@ -26,26 +21,37 @@ type DatabaseCommandContext = {
   notebookFlag: string | undefined
 }
 
+// Each command loads its module when it runs: every agent turn spawns `corvus mcp`, which would
+// otherwise wait on the web server, providers and book ingest (cli-startup.test.ts checks).
 const DATABASE_COMMANDS: Record<
   string,
-  (args: string[], ctx: DatabaseCommandContext) => number | Promise<number>
+  (args: string[], ctx: DatabaseCommandContext) => Promise<number>
 > = {
-  notebook: (args, { db, io }) => runNotebook(args, db, io),
-  source: (args, { db, io, notebook }) => runSource(args, db, io, notebook),
-  aside: (args, { db, io }) => runAside(args, db, io),
-  book: (args, { db, io, notebook }) => runBook(args, db, io, notebook),
-  index: (args, { db, io, notebook, notebookFlag }) =>
-    runIndex(args, db, io, notebook, notebookFlag),
-  search: (args, { db, io, notebook }) => runSearch(args, db, io, notebook),
-  read: (args, { db, io }) => runRead(args, db, io),
-  changes: (args, { db, io }) => runChanges(args, db, io),
-  watch: (args, { db, io }) => runWatch(args, db, io),
-  ask: (args, { db, io, notebook }) => runAsk(args, db, io, notebook),
-  chat: (args, { db, io, notebook }) => runChat(args, db, io, notebook),
-  threads: (args, { db, io, notebook }) => runThreads(args, db, io, notebook),
-  eval: (args, { db, io, notebookFlag }) => runEval(args, db, io, notebookFlag),
-  mcp: (args, { db, io, notebook }) => runMcp(args, db, io, notebook),
-  serve: (args, { db, io }) => runServeCommand(args, db, io),
+  notebook: async (args, { db, io }) =>
+    (await import('./cli/notebooks.ts')).runNotebook(args, db, io),
+  source: async (args, { db, io, notebook }) =>
+    (await import('./cli/sources.ts')).runSource(args, db, io, notebook),
+  aside: async (args, { db, io }) => (await import('./cli/books.ts')).runAside(args, db, io),
+  book: async (args, { db, io, notebook }) =>
+    (await import('./cli/books.ts')).runBook(args, db, io, notebook),
+  index: async (args, { db, io, notebook, notebookFlag }) =>
+    (await import('./cli/sources.ts')).runIndex(args, db, io, notebook, notebookFlag),
+  search: async (args, { db, io, notebook }) =>
+    (await import('./cli/sources.ts')).runSearch(args, db, io, notebook),
+  read: async (args, { db, io }) => (await import('./cli/sources.ts')).runRead(args, db, io),
+  changes: async (args, { db, io }) => (await import('./cli/sources.ts')).runChanges(args, db, io),
+  watch: async (args, { db, io }) => (await import('./cli/sources.ts')).runWatch(args, db, io),
+  ask: async (args, { db, io, notebook }) =>
+    (await import('./cli/chat.ts')).runAsk(args, db, io, notebook),
+  chat: async (args, { db, io, notebook }) =>
+    (await import('./cli/chat.ts')).runChat(args, db, io, notebook),
+  threads: async (args, { db, io, notebook }) =>
+    (await import('./cli/chat.ts')).runThreads(args, db, io, notebook),
+  eval: async (args, { db, io, notebookFlag }) =>
+    (await import('./cli/eval.ts')).runEval(args, db, io, notebookFlag),
+  mcp: async (args, { db, io, notebook }) =>
+    (await import('./cli/mcp.ts')).runMcp(args, db, io, notebook),
+  serve: async (args, { db, io }) => (await import('./cli/serve.ts')).runServeCommand(args, db, io),
 }
 
 function databaseCommand(command: string) {
@@ -78,7 +84,7 @@ export async function runCliWithoutDatabase(rawArgv: string[], io: CliIo): Promi
     io.out(describeBuild(build.version, build.commit))
     return 0
   }
-  if (command === 'providers') return runProviders(rest, io)
+  if (command === 'providers') return (await import('./cli/chat.ts')).runProviders(rest, io)
   if (databaseCommand(command)) return null
   io.err(`Unknown command: ${command}\n\n${USAGE}`)
   return 2
@@ -105,6 +111,7 @@ export async function runCli(rawArgv: string[], db: DatabaseSync, io: CliIo): Pr
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  enableCompileCache()
   loadDotEnv()
   const stop = new AbortController()
   process.once('SIGINT', () => stop.abort())
