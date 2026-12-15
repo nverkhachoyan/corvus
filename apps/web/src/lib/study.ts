@@ -1,4 +1,4 @@
-import type { QuizQuestion } from '@corvus/shared/artifacts'
+import { QUIZ_CONFIDENCE, type QuizConfidence, type QuizQuestion } from '@corvus/shared/artifacts'
 import { readStored, writeStored } from './storage.ts'
 
 export function shuffleIndices(length: number, rng: () => number = Math.random): number[] {
@@ -42,6 +42,7 @@ export type QuizRun = {
   order: number[]
   choiceOrders: number[][]
   answers: (number | null)[]
+  confidence: (QuizConfidence | null)[]
   pos: number
   checked: boolean
   practice: boolean
@@ -56,6 +57,7 @@ export function startQuizRun(
     order,
     choiceOrders: buildChoiceOrders(questions, options.shuffle, options.rng),
     answers: questions.map(() => null),
+    confidence: questions.map(() => null),
     pos: 0,
     checked: false,
     practice: options.subset !== undefined,
@@ -133,6 +135,7 @@ const RUN_KEY_PREFIX = 'corvus.study.run.'
 const SHUFFLE_KEY_PREFIX = 'corvus.study.shuffle.'
 const TYPE_ANSWERS_KEY = 'corvus.study.typeAnswers'
 const ANSWER_FIRST_KEY = 'corvus.study.answerFirst'
+const RATE_CONFIDENCE_KEY = 'corvus.study.rateConfidence'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -152,7 +155,7 @@ function isIndexList(value: unknown, length: number): value is number[] {
 
 export function parseQuizRun(value: unknown, questions: readonly QuizQuestion[]): QuizRun | null {
   if (!isRecord(value)) return null
-  const { order, choiceOrders, answers, pos, checked, practice } = value
+  const { order, choiceOrders, answers, confidence, pos, checked, practice } = value
   if (!isIndexList(order, questions.length) || order.length === 0) return null
   if (!isIndexIn(pos, order.length)) return null
   if (typeof checked !== 'boolean' || typeof practice !== 'boolean') return null
@@ -171,7 +174,37 @@ export function parseQuizRun(value: unknown, questions: readonly QuizQuestion[])
     else if (isIndexIn(a, q.choices.length)) picks.push(a)
     else return null
   }
-  return { order, choiceOrders: orders, answers: picks, pos, checked, practice }
+  const sureness = parseConfidence(confidence, picks)
+  if (!sureness) return null
+  return {
+    order,
+    choiceOrders: orders,
+    answers: picks,
+    confidence: sureness,
+    pos,
+    checked,
+    practice,
+  }
+}
+
+function isConfidence(value: unknown): value is QuizConfidence {
+  return QUIZ_CONFIDENCE.some((level) => level === value)
+}
+
+// Runs saved before confidence existed have none, so every answer starts unrated.
+function parseConfidence(
+  value: unknown,
+  picks: readonly (number | null)[],
+): (QuizConfidence | null)[] | null {
+  if (value === undefined) return picks.map(() => null)
+  if (!Array.isArray(value) || value.length !== picks.length) return null
+  const out: (QuizConfidence | null)[] = []
+  for (const item of value) {
+    if (item === null) out.push(null)
+    else if (isConfidence(item)) out.push(item)
+    else return null
+  }
+  return out
 }
 
 export function parseDeckRun(value: unknown, cardCount: number): DeckRun | null {
@@ -233,6 +266,14 @@ export function readAnswerFirstPref(): boolean {
 
 export function writeAnswerFirstPref(on: boolean): void {
   writeStored(ANSWER_FIRST_KEY, on ? 'true' : 'false')
+}
+
+export function readRateConfidencePref(): boolean {
+  return readStored(RATE_CONFIDENCE_KEY) === 'true'
+}
+
+export function writeRateConfidencePref(on: boolean): void {
+  writeStored(RATE_CONFIDENCE_KEY, on ? 'true' : 'false')
 }
 
 export function plainSummary(markdown: string): string {

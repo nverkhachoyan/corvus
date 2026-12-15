@@ -107,6 +107,40 @@ describe('reviewHistory', () => {
     expect(text.indexOf('"Recovered"')).toBeGreaterThan(recovered)
   })
 
+  it('shows confidence: confident misses, lucky guesses and how sure answers turned out', () => {
+    const id = makeQuiz(db, ['Sure but wrong', 'Guessed right', 'Known'])
+    addAttempt(db, id, [1, 0, 0], ['sure', 'guess', 'sure'])
+
+    const history = reviewHistory(db, 'default')
+    expect(history.items.map((i) => [i.index, i.latestMissed, i.latestGuessed])).toEqual([
+      [0, true, false],
+      [1, false, true],
+    ])
+    const text = reviewHistoryText(history, 10)
+    expect(text).toContain(
+      'Confidence the learner gave quiz answers: sure 2 (1 right), a guess 1 (1 right); 1 confident miss.',
+    )
+    expect(text).toContain('1 item missed at least once and 1 only guessed right, shakiest first.')
+    expect(text).toContain('latest: picked "vfork"; marked sure (a confident miss); answer "fork"')
+    const guessed = text.indexOf('Right on the latest try, but marked as a guess (not known yet):')
+    expect(guessed).toBeGreaterThan(text.indexOf('Missed on the latest try:'))
+    expect(text.indexOf('"Guessed right"')).toBeGreaterThan(guessed)
+    expect(text).toContain('never missed in 1 attempt')
+    expect(text).toContain('latest: right, but marked as a guess; answer "fork"')
+    expect(text).not.toContain('"Known"')
+
+    const digest = reviewDigest(db, 'default')
+    expect(digest).toContain('1 item missed on the latest try, 1 missed at least once')
+    expect(digest).toContain('1 confident miss')
+  })
+
+  it('drops a lucky guess once a later attempt is right without guessing', () => {
+    const id = makeQuiz(db, ['Guessed first'])
+    addAttempt(db, id, [0], ['guess'])
+    addAttempt(db, id, [0], ['sure'])
+    expect(reviewHistory(db, 'default').items).toEqual([])
+  })
+
   it('ignores attempts saved against an earlier revision of a quiz', () => {
     const id = makeQuiz(db, ['Old question'])
     addAttempt(db, id, [2])

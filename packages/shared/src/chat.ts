@@ -1,3 +1,5 @@
+import type { QuizConfidence } from './artifacts.ts'
+
 export type ChatEvent =
   | { type: 'session'; sessionId: string }
   | { type: 'model'; model: string }
@@ -95,6 +97,8 @@ export type ReviewContext = {
   typed?: string
   /** A quiz question whose choices stay hidden until the learner has answered from memory. */
   choicesHidden?: boolean
+  /** How sure the learner said they were of a checked quiz answer. */
+  confidence?: QuizConfidence
 }
 
 export type TurnRequest = {

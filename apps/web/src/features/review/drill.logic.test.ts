@@ -50,6 +50,30 @@ describe('quizDrillPrompt', () => {
     expect(text).not.toContain('Which call waits?')
   })
 
+  it('says which misses the learner was sure of and adds lucky guesses after the misses', () => {
+    const questions = [
+      question('Which call replaces the process image?'),
+      question('Which call waits?'),
+      question('Which call duplicates the process?'),
+    ]
+    const text = quizDrillPrompt(
+      'Process API',
+      questions,
+      [0],
+      [2, 1, 1],
+      ['sure', 'guess', 'guess'],
+      [1, 2],
+    )
+    expect(text).toContain('questions I just missed or only guessed right in "Process API"')
+    expect(text).toContain('make a new quiz of 6 questions')
+    expect(text).toContain('Where I was sure of a wrong pick, find the belief behind it first.')
+    expect(text).toContain(
+      '1. Which call replaces the process image? I picked "wait" and was sure of it; the answer is "exec".',
+    )
+    expect(text).toContain('2. Which call waits? I guessed "exec" and got it right by luck.')
+    expect(text).toContain('3. Which call duplicates the process? I guessed "exec"')
+  })
+
   it('returns null when nothing was missed', () => {
     expect(quizDrillPrompt('Quiz', [question('Q?')], [], [1])).toBeNull()
     expect(quizDrillPrompt('Quiz', [question('Q?')], [5], [1])).toBeNull()

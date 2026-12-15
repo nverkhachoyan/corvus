@@ -111,6 +111,19 @@ describe('quiz runs', () => {
     // A run saved for a different quiz shape is dropped.
     expect(parseQuizRun(run, SAMPLE_QUESTIONS.slice(0, 2))).toBeNull()
   })
+
+  it('reads confidence from a saved run, and none from runs saved before it existed', () => {
+    const run = { ...startQuizRun(SAMPLE_QUESTIONS, { shuffle: false }), pos: 1, checked: true }
+    run.answers[0] = 1
+    run.confidence[0] = 'guess'
+    expect(parseQuizRun(JSON.parse(JSON.stringify(run)), SAMPLE_QUESTIONS)).toEqual(run)
+    const { confidence: _, ...older } = run
+    expect(parseQuizRun(older, SAMPLE_QUESTIONS)?.confidence).toEqual([null, null, null])
+    expect(
+      parseQuizRun({ ...run, confidence: ['certain', null, null] }, SAMPLE_QUESTIONS),
+    ).toBeNull()
+    expect(parseQuizRun({ ...run, confidence: [null] }, SAMPLE_QUESTIONS)).toBeNull()
+  })
 })
 
 describe('deck runs', () => {

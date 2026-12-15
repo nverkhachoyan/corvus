@@ -430,7 +430,7 @@ export async function createGitSource(
     },
 
     async latestAdditions(relPath: string): Promise<string[]> {
-      await resolveInside(realRoot, relPath)
+      await assertListed(relPath)
       const uncommitted = await runGit(realRoot, [
         'diff',
         '--no-ext-diff',

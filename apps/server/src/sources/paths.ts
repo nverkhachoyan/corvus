@@ -93,6 +93,8 @@ export function notListedError(relPath: string): Error {
   return Object.assign(new Error(`Not part of this source: ${relPath}`), { code: 'ENOENT' })
 }
 
+// Every path check (globs, `.git`, gitignore, data dirs) reads the path as given, so a path is
+// served only under the one name list() would give it: canonical, and never through a symlink.
 export async function resolveInside(root: string, relPath: string): Promise<string> {
   if (root.includes('\0')) {
     throw new Error('Root path must not contain NUL bytes')
@@ -106,8 +108,16 @@ export async function resolveInside(root: string, relPath: string): Promise<stri
   if (isAbsolute(relPath)) {
     throw new Error(`Path must be relative: ${relPath}`)
   }
-  if (relPath.split('/').includes('..')) {
+  const segments = relPath.split('/')
+  if (segments.includes('..')) {
     throw new Error(`Path must not contain ".." segments: ${relPath}`)
+  }
+  if (relPath !== '.' && (segments.includes('.') || segments.includes(''))) {
+    const plain = segments.filter((s) => s !== '.' && s !== '').join('/')
+    throw new Error(
+      `Path must not contain empty or "." segments: ${relPath}` +
+        (plain ? ` (write it as ${plain})` : ''),
+    )
   }
 
   const realRoot = await realpath(root)
@@ -118,6 +128,8 @@ export async function resolveInside(root: string, relPath: string): Promise<stri
   if (!realTarget.startsWith(prefix)) {
     throw new Error(`Path resolves outside source root: ${relPath}`)
   }
+  // Also differs where a path's case or Unicode form isn't the stored one (macOS, Windows).
+  if (realTarget !== candidate) throw notListedError(relPath)
 
   return realTarget
 }

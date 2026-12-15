@@ -1,5 +1,10 @@
 import { formatScore } from '@corvus/client/artifacts'
-import type { ArtifactDto, QuizQuestion } from '@corvus/shared/artifacts'
+import type {
+  ArtifactDto,
+  QuizConfidence,
+  QuizQuestion,
+  SubmitAttemptRequest,
+} from '@corvus/shared/artifacts'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useSubmitAttempt } from '../../api/artifacts.ts'
 import {
@@ -8,21 +13,24 @@ import {
   missedQuestionIndices,
   parseQuizRun,
   readAnswerFirstPref,
+  readRateConfidencePref,
   readShufflePref,
   saveRun,
   writeAnswerFirstPref,
+  writeRateConfidencePref,
   writeShufflePref,
 } from '../../lib/study.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
 import { usePublishReview } from '../../state/companion.ts'
+import { confidenceKey } from './confidence.logic.ts'
 import { QuestionScreen } from './QuestionScreen.tsx'
 import {
-  answersToSubmitOnAdvance,
   choiceKeyIndex,
   choicesVisible,
   createInitialQuizSession,
   quizSessionReducer,
   type SaveState,
+  submissionOnAdvance,
 } from './quizRun.logic.ts'
 import { ResultsScreen } from './ResultsScreen.tsx'
 import { quizReviewContext, withTyped } from './reviewContext.logic.ts'
@@ -76,6 +84,7 @@ export function QuizStudy({
   const { run, view } = session
   const [shuffle, setShuffle] = useState(() => readShufflePref('quiz'))
   const [answerFirst, setAnswerFirst] = useState(readAnswerFirstPref)
+  const [rateConfidence, setRateConfidence] = useState(readRateConfidencePref)
   const typedAnswers = useTypedAnswers()
   const [shown, setShown] = useState<ReadonlySet<number>>(() => new Set())
   const [save, setSave] = useState<SaveState>({ status: 'idle' })
@@ -135,18 +144,18 @@ export function QuizStudy({
   }, [currentQuestion])
 
   const submit = useCallback(
-    async (answers: (number | null)[]) => {
+    async (submission: SubmitAttemptRequest) => {
       const seq = runSeqRef.current
       setSave({ status: 'saving' })
       try {
-        await submitAttemptMutation.mutateAsync({ answers })
+        await submitAttemptMutation.mutateAsync(submission)
         if (seq === runSeqRef.current) setSave({ status: 'saved' })
       } catch (err: unknown) {
         if (seq !== runSeqRef.current) return
         setSave({
           status: 'error',
           message: err instanceof Error ? err.message : 'Could not save',
-          answers,
+          submission,
         })
       }
     },
@@ -154,15 +163,19 @@ export function QuizStudy({
   )
 
   const select = useCallback((choice: number) => dispatch({ type: 'select', choice }), [])
-  const check = useCallback(() => dispatch({ type: 'check' }), [])
+  const check = useCallback(
+    (confidence?: QuizConfidence) =>
+      dispatch(confidence ? { type: 'check', confidence } : { type: 'check' }),
+    [],
+  )
   const dontKnow = useCallback(() => dispatch({ type: 'dont_know' }), [])
   const resume = useCallback(() => dispatch({ type: 'resume' }), [])
   const close = useCallback(() => dispatch({ type: 'close' }), [])
 
   const advance = useCallback(() => {
-    const answers = answersToSubmitOnAdvance(run)
+    const submission = submissionOnAdvance(run)
     dispatch({ type: 'advance' })
-    if (answers) void submit(answers)
+    if (submission) void submit(submission)
   }, [run, submit])
 
   const checkedNow = view.name === 'run' && run !== null && run.checked
@@ -211,11 +224,22 @@ export function QuizStudy({
             select(choice)
             return
           }
+          const confidence = rateConfidence ? confidenceKey(event.key) : null
+          if (confidence && qi !== undefined && run.answers[qi] !== null) {
+            event.preventDefault()
+            check(confidence)
+            return
+          }
         }
+        // With confidence on, Enter only continues: checking takes a Sure, Unsure or Guess.
         if (event.key === 'Enter' && !enterIsHandled(event.target)) {
-          event.preventDefault()
-          if (run.checked) advance()
-          else check()
+          if (run.checked) {
+            event.preventDefault()
+            advance()
+          } else if (!rateConfidence) {
+            event.preventDefault()
+            check()
+          }
         }
       } else if (view.name === 'intro' && event.key === 'Enter' && !enterIsHandled(event.target)) {
         event.preventDefault()
@@ -225,7 +249,18 @@ export function QuizStudy({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [view.name, run, choicesShown, showChoices, select, check, advance, resume, start])
+  }, [
+    view.name,
+    run,
+    choicesShown,
+    rateConfidence,
+    showChoices,
+    select,
+    check,
+    advance,
+    resume,
+    start,
+  ])
 
   const currentRevision = artifact.revision ?? 1
   const lastAttempt = attempts[0] ?? null
@@ -248,6 +283,7 @@ export function QuizStudy({
         feedbackRef={feedbackRef}
         setFocusTarget={setFocusTarget}
         answerFirst={answerFirst}
+        rateConfidence={rateConfidence}
         choicesShown={choicesShown}
         typed={typed}
         onType={typeAnswer}
@@ -275,7 +311,7 @@ export function QuizStudy({
         save={graded.attempt ? { status: 'saved' } : save}
         bodyRef={bodyRef}
         setFocusTarget={setFocusTarget}
-        onRetrySave={(answers) => void submit(answers)}
+        onRetrySave={(submission) => void submit(submission)}
         onRetake={(missed) => start(missed)}
         onDone={close}
         {...refProps}
@@ -359,6 +395,14 @@ export function QuizStudy({
             onChange={(next) => {
               setAnswerFirst(next)
               writeAnswerFirstPref(next)
+            }}
+          />
+          <OptionSwitch
+            label="Rate confidence"
+            checked={rateConfidence}
+            onChange={(next) => {
+              setRateConfidence(next)
+              writeRateConfidencePref(next)
             }}
           />
         </div>

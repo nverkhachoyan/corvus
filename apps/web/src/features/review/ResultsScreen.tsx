@@ -1,7 +1,8 @@
-import type { QuizQuestion } from '@corvus/shared/artifacts'
+import type { QuizQuestion, SubmitAttemptRequest } from '@corvus/shared/artifacts'
 import type { RefObject } from 'react'
 import { scoreAnswers } from '../../lib/study.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
+import { calibration, calibrationNote, confidentMisses, luckyGuesses } from './confidence.logic.ts'
 import { quizDrillPrompt } from './drill.logic.ts'
 import { MissedCards } from './MissedCards.tsx'
 import type { Graded, SaveState } from './quizRun.logic.ts'
@@ -36,11 +37,14 @@ export function ResultsScreen({
   save: SaveState
   bodyRef: RefObject<HTMLDivElement | null>
   setFocusTarget: (el: HTMLElement | null) => void
-  onRetrySave: (answers: (number | null)[]) => void
+  onRetrySave: (submission: SubmitAttemptRequest) => void
   onRetake: (missed: number[]) => void
   onDone: () => void
 }) {
   const { correct, total, missed } = scoreAnswers(questions, graded.order, graded.answers)
+  const guessed = luckyGuesses(questions, graded)
+  const rows = calibration(questions, graded)
+  const calibrationText = calibrationNote(confidentMisses(questions, graded).length, guessed.length)
   const note = graded.attempt
     ? `Attempt from ${formatRelativeTime(graded.attempt.createdAt)}`
     : graded.practice
@@ -95,19 +99,46 @@ export function ResultsScreen({
         {save.status === 'error' && (
           <p className="study-score-error" role="alert">
             Couldn't save this attempt ({save.message}).{' '}
-            <button type="button" className="link-button" onClick={() => onRetrySave(save.answers)}>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => onRetrySave(save.submission)}
+            >
               Try again
             </button>
           </p>
+        )}
+        {rows.length > 0 && (
+          <div className="study-calibration">
+            <ul className="study-calibration-list" aria-label="Right by confidence">
+              {rows.map((row) => (
+                <li key={row.level}>
+                  <span className="study-calibration-level">{row.label}</span>{' '}
+                  <span className="tabular">
+                    {row.right}/{row.rated}
+                  </span>{' '}
+                  right
+                </li>
+              ))}
+            </ul>
+            {calibrationText && <p className="study-calibration-note">{calibrationText}</p>}
+          </div>
         )}
       </div>
       <section className="study-review" aria-labelledby="study-review-title">
         <StudySectionHead
           id="study-review-title"
           title="Review"
-          drillPrompt={quizDrillPrompt(title, questions, missed, graded.answers)}
+          drillPrompt={quizDrillPrompt(
+            title,
+            questions,
+            missed,
+            graded.answers,
+            graded.confidence,
+            guessed,
+          )}
         >
-          <MissedCards quizId={quizId} missed={missed} />
+          <MissedCards quizId={quizId} missed={[...missed, ...guessed]} />
         </StudySectionHead>
         <ol className="study-review-list">
           {graded.order.map((qi) => {
@@ -118,6 +149,7 @@ export function ResultsScreen({
                 key={qi}
                 question={q}
                 chosen={graded.answers[qi] ?? null}
+                confidence={graded.confidence[qi] ?? null}
                 sourceIds={sourceIds}
                 activeRef={activeRef}
                 onSelectRef={onSelectRef}

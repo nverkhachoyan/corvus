@@ -23,14 +23,28 @@ describe('resolveInside', () => {
     expect(resolved).toBe(await realpath(file))
   })
 
-  it('allows an internal symlink pointing inside root', async () => {
+  it('refuses a symlink even when it points inside root, as list() never shows one', async () => {
     const root = await tempDir('corvus-paths-internal-')
-    const target = join(root, 'real.txt')
-    await writeFile(target, 'ok\n')
-    await symlink(target, join(root, 'link.txt'))
+    await mkdir(join(root, 'dir'))
+    await writeFile(join(root, 'real.txt'), 'ok\n')
+    await writeFile(join(root, 'dir', 'x.txt'), 'ok\n')
+    await symlink(join(root, 'real.txt'), join(root, 'link.txt'))
+    await symlink(join(root, 'dir'), join(root, 'linked-dir'))
 
-    const resolved = await resolveInside(root, 'link.txt')
-    expect(resolved).toBe(await realpath(target))
+    await expect(resolveInside(root, 'link.txt')).rejects.toThrow(/Not part of this source/)
+    await expect(resolveInside(root, 'linked-dir/x.txt')).rejects.toThrow(/Not part of this source/)
+    await expect(resolveInside(root, 'link.txt')).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('refuses spellings globs would not match: ./, // and trailing slashes', async () => {
+    const root = await tempDir('corvus-paths-spelling-')
+    await mkdir(join(root, 'sub'))
+    await writeFile(join(root, 'sub', 'ok.txt'), 'ok\n')
+
+    for (const path of ['./sub/ok.txt', 'sub/./ok.txt', 'sub//ok.txt', 'sub/', './']) {
+      await expect(resolveInside(root, path)).rejects.toThrow(/empty or "\." segments/)
+    }
+    await expect(resolveInside(root, './sub/ok.txt')).rejects.toThrow(/write it as sub\/ok\.txt/)
   })
 
   it('rejects .., absolute paths, NUL bytes, empty paths, and root itself', async () => {

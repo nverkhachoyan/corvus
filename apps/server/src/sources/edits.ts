@@ -40,7 +40,7 @@ function isInside(realRoot: string, path: string): boolean {
   return path === realRoot || path.startsWith(prefix)
 }
 
-// Nearest existing ancestor must stay inside root; existing target must be a regular file (never follow symlinks out).
+// Nearest existing ancestor must be a real folder inside root; an existing target must be a regular file (never follow symlinks).
 async function resolveTarget(
   root: string,
   relPath: string,
@@ -59,6 +59,8 @@ async function resolveTarget(
       if (!isInside(realRoot, real)) {
         throw new Error(`Path resolves outside source root: ${relPath}`)
       }
+      // A symlinked folder would put the file under another path, past `.git` and ignore checks.
+      if (real !== ancestor) throw new Error(`Refusing to write through a symlink: ${relPath}`)
       const info = await lstat(real)
       if (!info.isDirectory())
         throw new Error(`Not a folder: ${ancestor.slice(realRoot.length + 1)}`)

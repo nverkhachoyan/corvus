@@ -1326,8 +1326,9 @@ const listReviewHistoryTool = defineTool({
     'How the learner is doing in Review: the quiz questions and flashcards in this notebook they ' +
     'have missed, those missed on their latest try first, then by how often. Each item shows its ' +
     'quiz or deck [id], question or card front, how many tries it got and how many missed, what ' +
-    'they picked last time on a quiz, whether a card is due, its citations and linked study log ' +
-    'ids. For each flashcard deck in spaced review it also gives cards by stage (new, learning, ' +
+    'they picked last time on a quiz (and how sure they said they were), whether a card is due, ' +
+    'its citations and linked study log ids. Quiz questions they got right but marked as a guess ' +
+    'are listed too, and a line sums up how their sure, unsure and guessed answers turned out. For each flashcard deck in spaced review it also gives cards by stage (new, learning, ' +
     'young, mature), how many reviews they remembered over the last 30 days, and how many cards ' +
     'come due within a week. Use it for "what am I weak at", "what should I review", "how am I ' +
     'doing", "why do I keep missing this", ' +

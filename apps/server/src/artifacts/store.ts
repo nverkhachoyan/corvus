@@ -9,7 +9,9 @@ import type {
   AttemptDto,
   Flashcard,
   ProvenanceDto,
+  QuizConfidence,
 } from '@corvus/shared/artifacts'
+import { QUIZ_CONFIDENCE } from '@corvus/shared/artifacts'
 import { z } from 'zod'
 import { remapDeckSchedule, restartCardLapses } from './fsrs.ts'
 import { flashcardsPayloadSchema, quizPayloadSchema, scopeSchema } from './schemas.ts'
@@ -26,6 +28,7 @@ export type NewArtifact = ArtifactContent & {
 }
 
 const answersSchema = z.array(z.number().int().min(0).nullable())
+const confidenceSchema = z.array(z.enum(QUIZ_CONFIDENCE).nullable())
 
 function str(row: Record<string, unknown>, key: string): string {
   const value = row[key]
@@ -280,10 +283,16 @@ export function deleteArtifact(db: DatabaseSync, id: string): boolean {
   return db.prepare('DELETE FROM artifacts WHERE id = ?').run(id).changes > 0
 }
 
+function attemptConfidence(row: Record<string, unknown>): Pick<AttemptDto, 'confidence'> {
+  const json = strOrNull(row, 'confidence_json')
+  return json === null ? {} : { confidence: confidenceSchema.parse(JSON.parse(json)) }
+}
+
 function toAttempt(row: Record<string, unknown>): AttemptDto {
   return {
     id: num(row, 'id'),
     answers: answersSchema.parse(JSON.parse(str(row, 'answers_json'))),
+    ...attemptConfidence(row),
     score: numOrNull(row, 'score') ?? 0,
     createdAt: str(row, 'created_at'),
     revision: num(row, 'artifact_revision'),
@@ -294,6 +303,7 @@ export function addAttempt(
   db: DatabaseSync,
   artifactId: string,
   answers: (number | null)[],
+  confidence?: (QuizConfidence | null)[],
 ): AttemptDto {
   const artifact = getArtifact(db, artifactId)
   if (!artifact) throw new Error(`Artifact not found: ${artifactId}`)
@@ -301,6 +311,18 @@ export function addAttempt(
   const noun = artifact.kind === 'quiz' ? 'answers' : 'ratings'
   if (answers.length !== items.length) {
     throw new Error(`Expected ${items.length} ${noun}, got ${answers.length}`)
+  }
+  const rated = confidence?.some((c) => c !== null) ? confidence : undefined
+  if (rated) {
+    if (artifact.kind !== 'quiz') throw new Error('Only quiz answers take a confidence')
+    if (rated.length !== answers.length) {
+      throw new Error(`Expected ${answers.length} confidence ratings, got ${rated.length}`)
+    }
+    rated.forEach((c, i) => {
+      if (c !== null && answers[i] === null) {
+        throw new Error(`Answer ${i + 1} is skipped, so it takes no confidence`)
+      }
+    })
   }
   let correct = 0
   answers.forEach((answer, i) => {
@@ -321,10 +343,24 @@ export function addAttempt(
   const revision = artifact.revision ?? 1
   const result = db
     .prepare(
-      'INSERT INTO attempts (artifact_id, answers_json, score, created_at, artifact_revision) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO attempts (artifact_id, answers_json, confidence_json, score, created_at, artifact_revision) VALUES (?, ?, ?, ?, ?, ?)',
     )
-    .run(artifactId, JSON.stringify(answers), score, createdAt, revision)
-  return { id: Number(result.lastInsertRowid), answers, score, createdAt, revision }
+    .run(
+      artifactId,
+      JSON.stringify(answers),
+      rated ? JSON.stringify(rated) : null,
+      score,
+      createdAt,
+      revision,
+    )
+  return {
+    id: Number(result.lastInsertRowid),
+    answers,
+    ...(rated ? { confidence: rated } : {}),
+    score,
+    createdAt,
+    revision,
+  }
 }
 
 // Backfills actual turn model because MCP tool calls only see the requested model.

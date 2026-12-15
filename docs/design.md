@@ -218,8 +218,9 @@ check: `.GIT` on macOS and Windows, `.git.`, `.git::$INDEX_ALLOCATION` and
 the agent can't read `.git/config` or write a hook or `core.fsmonitor` there:
 
 - **Path safety:** relative `/` paths without `.`, `..` or empty segments; the
-  nearest existing folder must resolve inside the root, and an existing
-  target must be a regular file, never a symlink.
+  nearest existing folder must be a real folder inside the root (not reached
+  through a symlinked folder), and an existing target must be a regular file,
+  never a symlink.
 - **Content:** UTF-8 text without NUL bytes, at most `maxFileBytes`. An
   existing file must itself be valid UTF-8: sources are read as UTF-8, so
   rewriting a Latin-1 or Windows-1252 file would turn every accented byte into
@@ -289,7 +290,11 @@ run arbitrary code or shell commands.
 ### Path safety, filtering, and roles
 
 - Path safety is enforced in `sources/`: resolved paths must stay inside the
-  source root, `..` is rejected, and symlinks leaving the root are ignored.
+  source root and `..` is rejected. A file is served only under the name
+  `list()` gives it, because the glob, `.git`, `.gitignore` and data-dir checks
+  read the path as written: `./a.md`, `a//b.md` and `a/` are refused, and so is
+  any path through a symlink, even one pointing inside the root (`list()` never
+  shows symlinks, and following `docs/x -> ../.env` would read an ignored file).
 - Files are filtered by `.gitignore`, per-source include/ignore globs, and a
   max file size limit (default 512 KB).
 - Git and folder sources never list, read, hash or edit anything inside a
@@ -571,12 +576,14 @@ Node's on-disk compile cache (`NODE_DISABLE_COMPILE_CACHE=1` turns it off).
   the user message). The header ends with up to 5 study log entries for that
   chapter.
 - **Review context (`agent/review.ts`):** turns from the Review companion include
-  `{artifactId, item?, answer?, revealed?, typed?, choicesHidden?}`, prepended as a
+  `{artifactId, item?, answer?, revealed?, typed?, choicesHidden?, confidence?}`, prepended as a
   `[Currently in Review…]` header containing only what is visible on screen
   (hiding answers/backs until checked or revealed); `typed` is what the learner
   wrote before turning a flashcard or before a quiz question's choices showed,
   clipped to 2000 characters, and `choicesHidden` (quiz Answer before choices)
-  leaves the choices out of the header too.
+  leaves the choices out of the header too. `confidence` (sure, unsure, guess) on
+  a checked quiz answer is named beside it, with a note for a confident miss
+  (sure but wrong) or a lucky guess (right but a guess).
 - **Continuity:** Corvus owns threads and messages in SQLite; a provider's
   session ID is stored on the thread only as a resume hint.
 
@@ -662,7 +669,10 @@ scope ─▶ gather context ─▶ structured output (zod) ─▶ validate ─�
   `flashcard_reviews` (Again counts as a miss). Cards rated before that log
   existed fall back to FSRS `lapses` and state (`review` recalled, `relearning`
   forgotten). Items missed on their
-  latest try come first, then by miss count and rate. The prompt has the agent
+  latest try come first, then by miss count and rate. Quiz questions right on
+  their latest try but marked as a guess are listed after them, and a line sums
+  up how sure, unsure and guessed answers turned out (`attempts.confidence_json`),
+  counting confident misses. The prompt has the agent
   use it for "what am I weak at" requests and to aim new quizzes at missed ideas.
 - **Deck progress (`artifacts/deck-stats.ts`, `GET /api/artifacts/:id/progress`):**
   cards by stage (new; learning and relearning; young, a review interval under
@@ -821,7 +831,8 @@ messages          id, thread_id, role, content, tool_calls_json, events_json,
 artifacts         id, notebook_id, kind, title, scope_json, payload_json, model,
                   created_at, updated_at, revision, thread_id
 provenance        artifact_id, source_id, path, version
-attempts          id, artifact_id, answers_json, score, created_at, artifact_revision
+attempts          id, artifact_id, answers_json, confidence_json (quiz only,
+                  null when nothing was rated), score, created_at, artifact_revision
 flashcard_schedule
                   artifact_id, card_index, state (0–3), due_at, stability,
                   difficulty, scheduled_days, learning_steps, reps, lapses,

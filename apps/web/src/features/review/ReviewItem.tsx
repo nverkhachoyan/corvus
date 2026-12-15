@@ -1,7 +1,8 @@
-import type { QuizQuestion } from '@corvus/shared/artifacts'
+import type { QuizConfidence, QuizQuestion } from '@corvus/shared/artifacts'
 import { Check, X } from 'lucide-react'
 import { splitLead } from '../../lib/study.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
+import { confidenceTag } from './confidence.logic.ts'
 import { Citations, type RefProps, ReviewRow } from './StudyChrome.tsx'
 
 const NO_SOURCES: readonly string[] = []
@@ -9,17 +10,31 @@ const NO_SOURCES: readonly string[] = []
 export function ReviewItem({
   question,
   chosen,
+  confidence = null,
   sourceIds,
   activeRef,
   onSelectRef,
-}: RefProps & { question: QuizQuestion; chosen: number | null }) {
+}: RefProps & {
+  question: QuizQuestion
+  chosen: number | null
+  confidence?: QuizConfidence | null
+}) {
   const right = chosen === question.answer
   const chosenText = chosen !== null ? question.choices[chosen] : undefined
   const answerText = question.choices[question.answer] ?? ''
   const { lead, rest } = splitLead(question.prompt)
+  const tag = confidenceTag(right, confidence)
+  const warn = !right && confidence === 'sure'
   return (
     <ReviewRow
       summary={lead}
+      badge={
+        tag && (
+          <span className={warn ? 'study-sure-tag study-sure-tag--warn' : 'study-sure-tag'}>
+            {tag}
+          </span>
+        )
+      }
       mark={
         <span className={right ? 'study-mark study-mark--right' : 'study-mark study-mark--wrong'}>
           {right ? (
