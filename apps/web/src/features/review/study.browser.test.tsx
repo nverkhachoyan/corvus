@@ -214,6 +214,54 @@ describe('Study flows', () => {
     await expect.element(screen.getByRole('button', { name: 'Asked in chat' })).toBeDisabled()
   })
 
+  it('adds missed quiz questions to a flashcard deck', async () => {
+    await page.viewport(1440, 900)
+    const quiz = makeQuizArtifact({
+      id: 'q3',
+      title: 'Flags quiz',
+      payload: {
+        questions: [
+          {
+            prompt: 'Which flag is read-only?',
+            choices: ['O_RDONLY', 'O_WRONLY'],
+            answer: 0,
+            explanation: 'O_RDONLY opens for reading.',
+            citations: ['sysprog:src/io.c#L1-3'],
+          },
+          {
+            prompt: 'Which flag appends?',
+            choices: ['O_APPEND', 'O_TRUNC'],
+            answer: 0,
+            explanation: 'O_APPEND seeks to the end before each write.',
+            citations: ['sysprog:src/io.c#L1-3'],
+          },
+        ],
+      },
+    })
+    const api = createFakeApi({ artifacts: [quiz] })
+    restoreApi = api.install()
+    window.location.hash = '#/review/q3'
+
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'Start quiz' }).click()
+    await screen.getByRole('radio', { name: 'O_WRONLY' }).click()
+    await screen.getByRole('button', { name: 'Check' }).click()
+    await screen.getByRole('button', { name: 'Continue' }).click()
+    await screen.getByRole('radio', { name: 'O_TRUNC' }).click()
+    await screen.getByRole('button', { name: 'Check' }).click()
+    await screen.getByRole('button', { name: 'See results' }).click()
+
+    await screen.getByRole('button', { name: 'Add 2 to flashcards' }).click()
+    await expect.element(screen.getByText(/Added 2 cards to/)).toBeVisible()
+    const deck = api.artifacts.find((a) => a.id === 'missed-q3')
+    expect(deck?.kind === 'flashcards' && deck.payload.cards.map((c) => c.front)).toEqual([
+      'Which flag is read-only?',
+      'Which flag appends?',
+    ])
+    await screen.getByRole('button', { name: 'Missed: Flags quiz' }).click()
+    await expect.element(screen.getByRole('heading', { name: 'Missed: Flags quiz' })).toBeVisible()
+  })
+
   it('offers a fresh quiz from the flashcard pass summary', async () => {
     await page.viewport(1440, 900)
     const deck = makeFlashcardsArtifact({ id: 'd3', title: 'Syscalls deck' })

@@ -10,6 +10,7 @@ import type {
   FlashcardScheduleDto,
   FlashcardsPayload,
   FsrsRating,
+  MissedCardsDto,
   QuizPayload,
   ReviewFlashcardRequest,
   ReviewFlashcardResponse,
@@ -586,6 +587,16 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   const flashcardSchedules = new Map<string, FlashcardScheduleDto>(
     (options.flashcardSchedules ?? []).map((s) => [`${s.artifactId}:${s.cardIndex}`, s]),
   )
+  const missedDecks = new Map<string, { deckId: string; questions: number[] }>()
+  const missedCardsOf = (quizId: string): MissedCardsDto => {
+    const link = missedDecks.get(quizId)
+    const deck = link && artifacts.find((a) => a.id === link.deckId)
+    if (!link || deck?.kind !== 'flashcards') return { deck: null, questions: [] }
+    return {
+      deck: { id: deck.id, title: deck.title, cardCount: deck.payload.cards.length },
+      questions: [...link.questions].sort((a, b) => a - b),
+    }
+  }
   const flashcardReviews: {
     id: string
     key: string
@@ -1769,6 +1780,46 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
           const q = buildFakeDueQueue(a.id)
           return toArtifactSummary(a, { dueCount: q.dueCount, nextDueAt: q.nextDueAt })
         }),
+      )
+    }
+
+    const missedMatch = /^\/api\/artifacts\/([^/]+)\/missed-cards$/.exec(pathname)
+    if (missedMatch && (method === 'GET' || method === 'POST')) {
+      const id = decodeURIComponent(missedMatch[1] ?? '')
+      const quiz = state.artifacts.find((a) => a.id === id)
+      if (quiz?.kind !== 'quiz') return jsonResponse({ error: `Not a quiz: ${id}` }, 400)
+      if (method === 'GET') return jsonResponse(missedCardsOf(id))
+      const current = missedCardsOf(id)
+      const fresh = (body as { questions: number[] }).questions.filter(
+        (i) => !current.questions.includes(i),
+      )
+      const cards = fresh.flatMap((i) => {
+        const q = quiz.payload.questions[i]
+        return q
+          ? [{ front: q.prompt, back: q.choices[q.answer] ?? '', citations: q.citations }]
+          : []
+      })
+      const existing = current.deck && state.artifacts.find((a) => a.id === current.deck?.id)
+      let deckId: string
+      if (existing?.kind === 'flashcards') {
+        existing.payload.cards.push(...cards)
+        existing.itemCount = existing.payload.cards.length
+        deckId = existing.id
+      } else {
+        deckId = `missed-${id}`
+        state.artifacts.push(
+          makeFlashcardsArtifact({
+            id: deckId,
+            title: `Missed: ${quiz.title}`,
+            itemCount: cards.length,
+            payload: { cards },
+          }),
+        )
+      }
+      missedDecks.set(id, { deckId, questions: [...current.questions, ...fresh] })
+      return jsonResponse(
+        { ...missedCardsOf(id), added: cards.length },
+        cards.length > 0 ? 201 : 200,
       )
     }
 

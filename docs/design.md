@@ -673,6 +673,19 @@ scope ─▶ gather context ─▶ structured output (zod) ─▶ validate ─�
   are appended as new cards and bump the deck's revision. A rating can be
   undone only while the schedule's `updated_at` still equals its
   `reviewed_at`, so a rating from before a rework stays.
+- **Missed questions to cards (`artifacts/missed-cards.ts`):** quiz results'
+  "Add N to flashcards" (`POST /api/artifacts/:id/missed-cards`) turns each
+  missed question into a card (front: the question, plus its choices when it
+  points at them, as in "of the following" or "NOT"; back: the answer in bold
+  and the explanation; same citations and study-log ids) in one deck per quiz,
+  "Missed: <quiz title>", made on first use with the quiz's scope and model.
+  Later misses are appended with `updateArtifact`, so existing cards keep their
+  schedules, and the deck's provenance takes the quiz's file versions.
+  `quiz_missed_cards` links (quiz, revision, question) to the deck, so a
+  question isn't added twice; a question whose card front is already in the
+  deck (a regenerated quiz) is linked without a new card. Deleting the deck
+  starts over; deleting the quiz keeps the deck. `GET` on the same path says
+  which questions of the quiz's current revision are in the deck.
 
 ## Study log
 
@@ -798,6 +811,8 @@ flashcard_schedule
 flashcard_reviews id, artifact_id, card_index, rating, reviewed_at, prior_json
                   (the schedule row before the rating, NULL if new; undo
                   restores the newest row of a card)
+quiz_missed_cards quiz_id, quiz_revision, question_index, deck_id, created_at
+                  (missed quiz questions turned into cards; one deck per quiz)
 asides            id, notebook_id, book_id, block_id, scope, kind, title, body,
                   cites_json, outside_json, explorer_id, source_thread_id,
                   created_at, created_by

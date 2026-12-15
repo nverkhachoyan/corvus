@@ -43,7 +43,7 @@ function citedFiles(cards: readonly Flashcard[]): Set<string> {
 }
 
 // Untouched cards keep the file versions they were saved from; files no card cites any more go.
-function nextProvenance(
+export function nextProvenance(
   kept: readonly ProvenanceDto[],
   fresh: readonly ProvenanceDto[],
   cards: readonly Flashcard[],

@@ -632,7 +632,7 @@ export function getNotebookDueQueue(
   }
 }
 
-function normalizeFront(text: string): string {
+export function normalizeFront(text: string): string {
   return text.trim().toLowerCase().replace(/\s+/g, ' ')
 }
 

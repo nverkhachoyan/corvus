@@ -1,14 +1,17 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type {
+  AddMissedCardsResponse,
   ArtifactDto,
   ArtifactSummaryDto,
   AttemptDto,
+  MissedCardsDto,
   ProvenanceDto,
 } from '@corvus/shared/artifacts'
 import type { ExplorerSummaryDto } from '@corvus/shared/explorers'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { getDeckDueSummary, getNotebookDeckDueSummaries } from '../artifacts/fsrs.ts'
+import { addMissedCards, getMissedCards } from '../artifacts/missed-cards.ts'
 import { addAttempt, deleteArtifact, getArtifact, listArtifacts } from '../artifacts/store.ts'
 import {
   deleteExplorer,
@@ -21,6 +24,10 @@ import { resolveLiveVersions, routeNotebook, unknownNotebook } from './helpers.t
 
 const SubmitAttemptSchema = z.object({
   answers: z.array(z.number().int().min(0).nullable()),
+})
+
+const AddMissedCardsSchema = z.object({
+  questions: z.array(z.number().int().min(0)).min(1).max(100),
 })
 
 export function artifactRoutes(deps: { db: DatabaseSync }): Hono {
@@ -192,6 +199,32 @@ export function artifactRoutes(deps: { db: DatabaseSync }): Hono {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
     }
     return c.json(attempt, 201)
+  })
+
+  app.get('/api/artifacts/:id/missed-cards', (c) => {
+    const id = c.req.param('id')
+    const quiz = getArtifact(deps.db, id)
+    if (!quiz) return c.json({ error: `Artifact not found: ${id}` }, 404)
+    if (quiz.kind !== 'quiz') return c.json({ error: `${quiz.title} is not a quiz` }, 400)
+    const missed: MissedCardsDto = getMissedCards(deps.db, quiz)
+    return c.json(missed)
+  })
+
+  app.post('/api/artifacts/:id/missed-cards', async (c) => {
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400)
+    }
+    const parsed = AddMissedCardsSchema.safeParse(body)
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid body' }, 400)
+    }
+    const result = addMissedCards(deps.db, c.req.param('id'), parsed.data.questions)
+    if (!result.ok) return c.json({ error: result.error }, result.status)
+    const response: AddMissedCardsResponse = { ...result.missed, added: result.added }
+    return c.json(response, result.added > 0 ? 201 : 200)
   })
 
   return app

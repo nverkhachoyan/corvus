@@ -384,10 +384,12 @@ export function StudySectionHead({
   id,
   title,
   drillPrompt,
+  children,
 }: {
   id: string
   title: string
   drillPrompt: string | null
+  children?: ReactNode
 }) {
   const [asked, setAsked] = useState(false)
   return (
@@ -395,20 +397,23 @@ export function StudySectionHead({
       <h2 id={id} className="study-section-title">
         {title}
       </h2>
-      {drillPrompt && (
-        <button
-          type="button"
-          className="study-drill"
-          disabled={asked}
-          onClick={() => {
-            setAsked(true)
-            sendToChat(drillPrompt, { send: true })
-          }}
-        >
-          <Sparkles size={14} aria-hidden="true" />
-          {asked ? 'Asked in chat' : 'Quiz me on these'}
-        </button>
-      )}
+      <div className="study-section-actions">
+        {drillPrompt && (
+          <button
+            type="button"
+            className="study-drill"
+            disabled={asked}
+            onClick={() => {
+              setAsked(true)
+              sendToChat(drillPrompt, { send: true })
+            }}
+          >
+            <Sparkles size={14} aria-hidden="true" />
+            {asked ? 'Asked in chat' : 'Quiz me on these'}
+          </button>
+        )}
+        {children}
+      </div>
     </div>
   )
 }

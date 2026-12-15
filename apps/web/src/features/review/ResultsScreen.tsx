@@ -3,6 +3,7 @@ import type { RefObject } from 'react'
 import { scoreAnswers } from '../../lib/study.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
 import { quizDrillPrompt } from './drill.logic.ts'
+import { MissedCards } from './MissedCards.tsx'
 import type { Graded, SaveState } from './quizRun.logic.ts'
 import { ReviewItem } from './ReviewItem.tsx'
 import {
@@ -14,6 +15,7 @@ import {
 } from './StudyChrome.tsx'
 
 export function ResultsScreen({
+  quizId,
   title,
   graded,
   questions,
@@ -27,6 +29,7 @@ export function ResultsScreen({
   activeRef,
   onSelectRef,
 }: RefProps & {
+  quizId: string
   title: string
   graded: Graded
   questions: QuizQuestion[]
@@ -103,7 +106,9 @@ export function ResultsScreen({
           id="study-review-title"
           title="Review"
           drillPrompt={quizDrillPrompt(title, questions, missed, graded.answers)}
-        />
+        >
+          <MissedCards quizId={quizId} missed={missed} />
+        </StudySectionHead>
         <ol className="study-review-list">
           {graded.order.map((qi) => {
             const q = questions[qi]
