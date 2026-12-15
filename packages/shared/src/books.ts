@@ -162,6 +162,32 @@ export function isShakyTerm(term: Pick<BookTermDto, 'grasp'>): boolean {
   return term.grasp !== null && term.grasp.last !== 'knew'
 }
 
+/** Days after a test that a shaky term comes back in Daily review; a known term doesn't. */
+export const TERM_RETEST_DAYS = { missed: 1, muddled: 3 } as const
+
+/** When a shaky term is due to be tested again, or null for a term that is known or untested. */
+export function termDueAt(term: Pick<BookTermDto, 'grasp'>): string | null {
+  const grasp = term.grasp
+  if (!grasp || grasp.last === 'knew') return null
+  const at = Date.parse(grasp.testedAt)
+  if (Number.isNaN(at)) return null
+  return new Date(at + TERM_RETEST_DAYS[grasp.last] * 24 * 60 * 60 * 1000).toISOString()
+}
+
+export type DueTermDto = BookTermDto & {
+  bookId: string
+  bookTitle: string
+  chapterTitle: string
+  dueAt: string
+}
+
+export type DueTermsResponse = {
+  /** Shaky key terms due again across the notebook's books, longest overdue first. */
+  items: DueTermDto[]
+  /** When the next shaky term not yet due falls due, if any. */
+  nextDueAt: string | null
+}
+
 export type SaveProgressRequest = { file: string; scrollY?: number; block?: string | null }
 
 export type BookFlagDto = {

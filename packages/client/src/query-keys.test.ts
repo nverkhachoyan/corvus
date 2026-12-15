@@ -22,6 +22,7 @@ describe('queryKeys', () => {
       'book-1',
     ])
     expect(queryKeys.terms('nb-1', 'book-1')).toEqual([...queryKeys.termLists, 'nb-1', 'book-1'])
+    expect(queryKeys.dueTerms('nb-1')).toEqual([...queryKeys.termLists, 'due', 'nb-1'])
     expect(queryKeys.asides('nb-1', 'book-1', 'ch01')).toEqual([
       ...queryKeys.asideLists,
       'nb-1',

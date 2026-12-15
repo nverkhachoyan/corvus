@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DRILL_SIZE,
   drillLabel,
+  dueTermsDrillPrompt,
   glossaryCount,
   glossaryGroups,
   shakyLabel,
@@ -111,6 +112,31 @@ describe('termDrillPrompt', () => {
     expect(text).toContain(`${DRILL_SIZE}. term ${DRILL_SIZE - 1}:`)
     expect(text).not.toContain(`term ${DRILL_SIZE}:`)
     expect(text).toContain("(3 more terms after these; I'll ask again.)")
+  })
+})
+
+describe('dueTermsDrillPrompt', () => {
+  it('gives each due term the ref of its own book, missed ones first', () => {
+    const testedAt = '2026-12-14T00:00:00.000Z'
+    const due = (book: string, t: BookTermDto, last: 'muddled' | 'missed') => ({
+      ...t,
+      grasp: { last, tested: 1, slipped: 1, testedAt },
+      bookId: book,
+      bookTitle: book,
+      chapterTitle: 'Chapter 1',
+      dueAt: testedAt,
+    })
+    const { text, count } = dueTermsDrillPrompt([
+      due('ostep', term('a', 'lock'), 'muddled'),
+      due('sicp', term('b', 'closure'), 'missed'),
+    ])
+    expect(count).toBe(2)
+    expect(text).toContain(
+      '1. closure: closure means something. (sicp:ch01/01-basics.md#bb) [missed last time]',
+    )
+    expect(text).toContain(
+      '2. lock: lock means something. (ostep:ch01/01-basics.md#ba) [muddled last time]',
+    )
   })
 })
 

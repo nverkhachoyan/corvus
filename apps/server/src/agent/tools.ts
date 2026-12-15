@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { RECALL_OUTCOMES, TERM_RESULTS } from '@corvus/shared/books'
+import { RECALL_OUTCOMES, TERM_RESULTS, TERM_RETEST_DAYS } from '@corvus/shared/books'
 import type { ExplorerReport } from '@corvus/shared/explorers'
 import { kitModuleLines, MAX_FRAME_HEIGHT } from '@corvus/shared/kit'
 import { PODCAST_LENGTHS, PODCAST_VOICES } from '@corvus/shared/podcasts'
@@ -1304,7 +1304,7 @@ const recordTermResultsTool = defineTool({
     return [
       `Recorded ${plural(recorded.length, 'term result')}.`,
       shaky.length > 0
-        ? `Marked shaky in the Terms tab: ${shaky.join(', ')}.`
+        ? `Marked shaky in the Terms tab: ${shaky.join(', ')}. They come back in Daily review (missed ones after ${plural(TERM_RETEST_DAYS.missed, 'day')}, muddled ones after ${plural(TERM_RETEST_DAYS.muddled, 'day')}).`
         : 'All of them known this time.',
       ...(unknown.length > 0
         ? [`Not in the glossary, so not recorded: ${unknown.join(', ')}.`]

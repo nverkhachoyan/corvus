@@ -31,6 +31,9 @@ Open the **Library** tab in the side panel and pick **Daily review** at the top
 - **Sections to recall:** sections whose [recall](ui/reader.md#recall) is due.
   **Recall** opens the section in the Reader with the Recall panel already open.
   With no cards due, the button reads **Start recalling**.
+- **Terms to revisit:** key terms you muddled or missed in a drill or a recall
+  check, a day (missed) or three (muddled) later. **Test me on these N** runs
+  the terms drill in the chat; the ones you now know drop off.
 - **Reading today:** books with a plan and sections left today. **Read** opens
   the next one. With nothing to review or recall, the button reads **Start
   reading**.

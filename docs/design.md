@@ -251,7 +251,12 @@ interface Source {
   result (`grasp`), how often it was tested and how often it slipped, and when.
   Saving the term again keeps them. `book_toc` marks each term's last result,
   the digest names the shaky ones, and the web app's Terms tab, term popover,
-  drill order and recall checks put them first.
+  drill order and recall checks put them first. A shaky term falls due again a
+  set time after its last test (`TERM_RETEST_DAYS`: missed 1 day, muddled 3; a
+  known term doesn't come back): `GET /api/notebooks/:nb/terms/due` lists the
+  due ones across the notebook's books with book and chapter titles (terms whose
+  section a re-added book no longer has are skipped) and the next due time, for
+  Daily review. Recording a result moves the term on.
 - **Reading plans (`reading_plans`, `section_opens` tables):** a book's
   finish-by date (`PUT`/`DELETE /api/notebooks/:nb/books/:id/plan`, or the
   agent's `set_reading_plan`). `saveProgress` stamps the first time each section
