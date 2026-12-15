@@ -2,10 +2,16 @@ import type { ActivityDayDto, StudyActivityDto } from '@corvus/shared/study-acti
 import { describe, expect, it } from 'vitest'
 import {
   activityWeeks,
+  dayHeading,
+  dayIsEmpty,
   dayLabel,
+  dayShowsBooks,
   gridSummary,
+  moveDay,
+  quizScores,
   recentFigures,
   recentLine,
+  sectionName,
   streakLine,
 } from './studyActivity.logic.ts'
 
@@ -135,5 +141,75 @@ describe('summaries', () => {
       '1 section read',
     ])
     expect(recentFigures(activity())).toEqual([])
+  })
+})
+
+describe('moveDay', () => {
+  const dates = [
+    '2026-12-01',
+    '2026-12-02',
+    '2026-12-03',
+    '2026-12-04',
+    '2026-12-05',
+    '2026-12-06',
+    '2026-12-07',
+    '2026-12-08',
+    '2026-12-09',
+  ]
+
+  it('steps a day up and down and a week left and right, staying in the window', () => {
+    expect(moveDay(dates, '2026-12-02', 'ArrowDown')).toBe('2026-12-03')
+    expect(moveDay(dates, '2026-12-02', 'ArrowUp')).toBe('2026-12-01')
+    expect(moveDay(dates, '2026-12-02', 'ArrowRight')).toBe('2026-12-09')
+    expect(moveDay(dates, '2026-12-05', 'ArrowRight')).toBe('2026-12-09')
+    expect(moveDay(dates, '2026-12-05', 'ArrowLeft')).toBe('2026-12-01')
+    expect(moveDay(dates, '2026-12-01', 'ArrowUp')).toBe('2026-12-01')
+    expect(moveDay(dates, '2026-12-05', 'Home')).toBe('2026-12-01')
+    expect(moveDay(dates, '2026-12-05', 'End')).toBe('2026-12-09')
+  })
+
+  it('ignores other keys and days outside the window', () => {
+    expect(moveDay(dates, '2026-12-05', 'Enter')).toBeNull()
+    expect(moveDay(dates, '2026-11-30', 'ArrowDown')).toBeNull()
+  })
+})
+
+describe('day detail text', () => {
+  const section = {
+    bookId: 'os',
+    bookTitle: 'Operating Systems',
+    chapter: 'ch06',
+    file: 'ch06/01-disks.md',
+    sectionTitle: 'Disks',
+  }
+
+  it('lists quiz scores in the order taken', () => {
+    expect(quizScores([{ right: 3, questions: 4 }])).toBe('3/4')
+    expect(
+      quizScores([
+        { right: 1, questions: 4 },
+        { right: 3, questions: 4 },
+        { right: 4, questions: 4 },
+      ]),
+    ).toBe('1/4, 3/4, then 4/4')
+    expect(quizScores([])).toBe('')
+  })
+
+  it('names a section the book lost, and books only when there are several', () => {
+    expect(sectionName(section)).toBe('Disks')
+    expect(sectionName({ ...section, chapter: null, sectionTitle: null })).toBe(
+      'A section no longer in the book',
+    )
+    const day = { date: '2026-12-09', decks: [], quizzes: [], recalls: [], sections: [] }
+    expect(dayIsEmpty(day)).toBe(true)
+    const oneBook = {
+      ...day,
+      recalls: [{ ...section, outcome: 'solid' as const }],
+      sections: [section],
+    }
+    expect(dayIsEmpty(oneBook)).toBe(false)
+    expect(dayShowsBooks(oneBook)).toBe(false)
+    expect(dayShowsBooks({ ...oneBook, sections: [{ ...section, bookId: 'net' }] })).toBe(true)
+    expect(dayHeading('2026-12-09')).toBe('Wed, Dec 9')
   })
 })

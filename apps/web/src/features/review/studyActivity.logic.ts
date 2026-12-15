@@ -1,6 +1,9 @@
+import type { RecallOutcome } from '@corvus/shared/books'
 import {
   ACTIVITY_SUMMARY_DAYS,
+  type ActivityDayDetailDto,
   type ActivityDayDto,
+  type ActivitySectionDto,
   type StudyActivityDto,
   studiedOn,
 } from '@corvus/shared/study-activity'
@@ -137,3 +140,50 @@ export function recentFigures(activity: StudyActivityDto): ActivityFigure[] {
 
 export const WEEK_PROMPT =
   'How did my studying go over the last 7 days? Look at what I studied and how much I remembered, and suggest how to pace the next few days.'
+
+const STEP: Record<string, number> = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 }
+
+/**
+ * The day a key moves to on the grid, whose columns are weeks: up and down step a day, left and
+ * right a week, Home and End go to the first and last day. Null for any other key.
+ */
+export function moveDay(dates: readonly string[], current: string, key: string): string | null {
+  const index = dates.indexOf(current)
+  if (index < 0 || dates.length === 0) return null
+  if (key === 'Home') return dates[0] ?? null
+  if (key === 'End') return dates.at(-1) ?? null
+  const step = STEP[key]
+  if (step === undefined) return null
+  const next = Math.min(dates.length - 1, Math.max(0, index + step))
+  return dates[next] ?? null
+}
+
+export function dayHeading(date: string): string {
+  return dayFormat.format(atNoon(date))
+}
+
+export function quizScores(scores: ActivityDayDetailDto['quizzes'][number]['scores']): string {
+  const each = scores.map((s) => `${s.right}/${s.questions}`)
+  const last = each.pop()
+  if (last === undefined) return ''
+  return each.length > 0 ? `${each.join(', ')}, then ${last}` : last
+}
+
+export const RECALL_RESULT: Record<RecallOutcome, string> = {
+  solid: 'recalled well',
+  partial: 'recalled in part',
+  shaky: 'shaky',
+}
+
+export function sectionName(section: ActivitySectionDto): string {
+  return section.sectionTitle ?? 'A section no longer in the book'
+}
+
+export function dayIsEmpty(day: ActivityDayDetailDto): boolean {
+  return day.decks.length + day.quizzes.length + day.recalls.length + day.sections.length === 0
+}
+
+/** Whether the day's sections come from more than one book, so each line names its book. */
+export function dayShowsBooks(day: ActivityDayDetailDto): boolean {
+  return new Set([...day.recalls, ...day.sections].map((s) => s.bookId)).size > 1
+}

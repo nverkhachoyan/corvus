@@ -3,7 +3,7 @@ import { ACTIVITY_DAYS } from '@corvus/shared/study-activity'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { saveArtifact } from './artifacts/store.ts'
 import { openMemoryDb } from './store/db.ts'
-import { studyActivity, studyRhythmDigest } from './study-activity.ts'
+import { studyActivity, studyDay, studyRhythmDigest } from './study-activity.ts'
 
 const LA = 'America/Los_Angeles'
 // Monday 2026-12-14, 10 AM in Los Angeles.
@@ -213,5 +213,65 @@ describe('studyRhythmDigest', () => {
     expect(studyRhythmDigest(db, 'default', NOW, LA)).toBe(
       '## Study rhythm\nNothing studied in the last 7 days; last studied on 2026-11-30.',
     )
+  })
+})
+
+describe('studyDay', () => {
+  it("lists one learner day's decks, quiz scores, recalls and first reads, and nothing from either side", async () => {
+    const deck = artifact('flashcards')
+    const quiz = artifact('quiz')
+    db.prepare(
+      "INSERT INTO notebooks (id, name, created_at) VALUES ('other', 'Other', 'now')",
+    ).run()
+    const otherNotebook = artifact('flashcards', 'other')
+    book('bk')
+    // 2026-12-13 in Los Angeles runs from 08:00Z on the 13th to 08:00Z on the 14th.
+    rate(deck, '2026-12-13T07:59:00.000Z')
+    rate(deck, '2026-12-13T09:00:00.000Z')
+    rate(deck, '2026-12-14T07:00:00.000Z', 'again')
+    attempt(deck, [1, null, 0], 0, '2026-12-13T10:00:00.000Z')
+    attempt(quiz, [0, 0, 1, 1], 0.5, '2026-12-13T11:00:00.000Z')
+    attempt(quiz, [0, 0, 0, 0], 1, '2026-12-13T12:00:00.000Z')
+    attempt(quiz, [0, 0, 0, 0], 1, '2026-12-14T08:00:00.000Z')
+    rate(otherNotebook, '2026-12-13T09:00:00.000Z')
+    recall('bk', '2026-12-13T20:00:00.000Z')
+    open('bk', 'ch1/a.md', '2026-12-13T19:00:00.000Z')
+    open('bk', 'ch1/b.md', '2026-12-14T09:00:00.000Z')
+
+    const detail = await studyDay(db, 'default', '2026-12-13', LA)
+    expect(detail.date).toBe('2026-12-13')
+    expect(detail.decks).toEqual([{ id: deck, title: 'flashcards', cards: 4 }])
+    expect(detail.quizzes).toEqual([
+      {
+        id: quiz,
+        title: 'quiz',
+        scores: [
+          { right: 2, questions: 4 },
+          { right: 4, questions: 4 },
+        ],
+      },
+    ])
+    const unread = {
+      bookId: 'bk',
+      bookTitle: 'bk',
+      chapter: null,
+      file: 'ch1/a.md',
+      sectionTitle: null,
+    }
+    expect(detail.recalls).toEqual([{ ...unread, outcome: 'solid' }])
+    expect(detail.sections).toEqual([unread])
+
+    const cardsThatDay = day('2026-12-13').cards
+    expect(detail.decks.reduce((sum, d) => sum + d.cards, 0)).toBe(cardsThatDay)
+  })
+
+  it('is empty on a day with nothing studied', async () => {
+    expect(await studyDay(db, 'default', '2026-12-01', LA)).toEqual({
+      date: '2026-12-01',
+      decks: [],
+      quizzes: [],
+      recalls: [],
+      sections: [],
+    })
   })
 })

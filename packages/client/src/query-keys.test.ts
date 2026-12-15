@@ -29,6 +29,9 @@ describe('queryKeys', () => {
       '2026-12-15',
     ])
     expect(queryKeys.activityLists.slice(0, 2)).toEqual([...queryKeys.dueQueues])
+    expect(queryKeys.activityDay('nb-1', '2026-12-09').slice(0, 3)).toEqual([
+      ...queryKeys.activityLists,
+    ])
     expect(queryKeys.asides('nb-1', 'book-1', 'ch01')).toEqual([
       ...queryKeys.asideLists,
       'nb-1',

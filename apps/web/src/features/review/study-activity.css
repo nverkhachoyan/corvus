@@ -26,8 +26,30 @@
   .study-activity-day {
     width: 12px;
     height: 12px;
+    padding: 0;
+    border: 0;
     border-radius: 3px;
     background: var(--surface-2);
+  }
+
+  @media (pointer: coarse) {
+    .study-activity-day {
+      width: 16px;
+      height: 16px;
+    }
+  }
+
+  button.study-activity-day {
+    cursor: pointer;
+  }
+
+  button.study-activity-day:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+
+  button.study-activity-day[aria-pressed="true"] {
+    box-shadow: 0 0 0 2px var(--ink);
   }
 
   .study-activity-day[data-level="1"] {
@@ -48,6 +70,79 @@
 
   .study-activity-pad {
     background: transparent;
+  }
+
+  .study-activity-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--surface-2);
+  }
+
+  .study-activity-detail-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .study-activity-detail-head h3 {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .study-activity-close {
+    display: inline-flex;
+    padding: 4px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--ink-3);
+    cursor: pointer;
+  }
+
+  .study-activity-close:focus-visible {
+    outline: 2px solid var(--primary);
+  }
+
+  .study-activity-note {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--ink-3);
+  }
+
+  .study-activity-lists {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+
+  .study-activity-lists dt {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--ink-3);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .study-activity-lists dd {
+    margin: 2px 0 0;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+  }
+
+  .study-activity-lists a {
+    color: var(--ink);
+  }
+
+  .study-activity-book {
+    color: var(--ink-3);
   }
 
   .study-activity-figures {

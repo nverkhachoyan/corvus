@@ -300,6 +300,11 @@ interface Source {
   learned cards and quiz answers right. Daily review draws it as the Activity
   grid; the digest's `## Study rhythm` lines give the agent the same last-7-days
   summary (or when the learner last studied) for pacing.
+  `GET /api/notebooks/:nb/activity/:date?tz=` (`studyDay`) opens one of those
+  days: decks with cards rated, quizzes with each attempt's score, recall checks
+  with their outcome and first section opens, with book and section titles read
+  from the book (a section the book lost, or a book that can't be read, keeps
+  its file and loses its link). A date that isn't a real `YYYY-MM-DD` is 400.
 - **The learner's clock for the agent:** web turns send the device's IANA time
   zone (`TurnRequest.timeZone`); the server keeps it only when its own ICU knows
   the zone, puts it in the digest ("Today is ...", plan lines) and passes it to

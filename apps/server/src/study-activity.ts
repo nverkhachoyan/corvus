@@ -1,13 +1,18 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { RECALL_OUTCOMES } from '@corvus/shared/books'
 import {
   ACTIVITY_DAYS,
   ACTIVITY_SUMMARY_DAYS,
+  type ActivityDayDetailDto,
   type ActivityDayDto,
+  type ActivitySectionDto,
   type StudyActivityDto,
   studiedOn,
 } from '@corvus/shared/study-activity'
 import { wasInReview } from './artifacts/deck-stats.ts'
+import { readBook } from './books/meta.ts'
 import { dateIn, type LearnerZone, startOfDateIn } from './learner-time.ts'
+import { loadSource } from './registry.ts'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -172,4 +177,122 @@ export function studyRhythmDigest(
   if (sections > 0) parts.push(`${counted(sections, 'section')} read for the first time`)
   lines.push(`Last ${ACTIVITY_SUMMARY_DAYS} days: ${parts.join('; ')}.`)
   return lines.join('\n')
+}
+
+type SectionNames = { bookTitle: string; sections: Map<string, { chapter: string; title: string }> }
+
+async function sectionNames(db: DatabaseSync, bookId: string): Promise<SectionNames | null> {
+  try {
+    const book = await readBook(await loadSource(db, bookId))
+    return {
+      bookTitle: book.title,
+      sections: new Map(
+        book.chapters.flatMap((chapter) =>
+          chapter.sections.map((s) => [s.file, { chapter: chapter.id, title: s.title }]),
+        ),
+      ),
+    }
+  } catch {
+    return null
+  }
+}
+
+/** What was studied on one of the learner's days; sections of a book that can't be read keep only their file. */
+export async function studyDay(
+  db: DatabaseSync,
+  notebookId: string,
+  date: string,
+  zone: LearnerZone,
+): Promise<ActivityDayDetailDto> {
+  const from = startOfDateIn(date, zone).toISOString()
+  const to = startOfDateIn(shiftDate(date, 1), zone).toISOString()
+
+  const decks = new Map<string, ActivityDayDetailDto['decks'][number]>()
+  const deck = (id: unknown, title: unknown) => {
+    const key = String(id)
+    let entry = decks.get(key)
+    if (!entry) {
+      entry = { id: key, title: String(title), cards: 0 }
+      decks.set(key, entry)
+    }
+    return entry
+  }
+  for (const row of db
+    .prepare(
+      `SELECT a.id, a.title FROM artifacts a
+       JOIN flashcard_reviews r ON r.artifact_id = a.id
+       WHERE a.notebook_id = ? AND r.reviewed_at >= ? AND r.reviewed_at < ?
+       ORDER BY r.reviewed_at`,
+    )
+    .all(notebookId, from, to)) {
+    deck(row.id, row.title).cards += 1
+  }
+
+  const quizzes = new Map<string, ActivityDayDetailDto['quizzes'][number]>()
+  for (const row of db
+    .prepare(
+      `SELECT a.id, a.kind, a.title, t.answers_json, t.score FROM artifacts a
+       JOIN attempts t ON t.artifact_id = a.id
+       WHERE a.notebook_id = ? AND t.created_at >= ? AND t.created_at < ?
+       ORDER BY t.created_at, t.id`,
+    )
+    .all(notebookId, from, to)) {
+    if (row.kind === 'flashcards') {
+      deck(row.id, row.title).cards += answeredCount(row.answers_json)
+      continue
+    }
+    const key = String(row.id)
+    let quiz = quizzes.get(key)
+    if (!quiz) {
+      quiz = { id: key, title: String(row.title), scores: [] }
+      quizzes.set(key, quiz)
+    }
+    const questions = questionCount(row.answers_json)
+    quiz.scores.push({ right: Math.round(Number(row.score ?? 0) * questions), questions })
+  }
+
+  const recallRows = db
+    .prepare(
+      `SELECT book_id, file, outcome FROM section_recalls
+       WHERE notebook_id = ? AND recalled_at >= ? AND recalled_at < ?
+       ORDER BY recalled_at`,
+    )
+    .all(notebookId, from, to)
+  const openRows = db
+    .prepare(
+      `SELECT book_id, file FROM section_opens
+       WHERE notebook_id = ? AND opened_at >= ? AND opened_at < ?
+       ORDER BY opened_at`,
+    )
+    .all(notebookId, from, to)
+
+  const books = new Map<string, SectionNames | null>()
+  for (const row of [...recallRows, ...openRows]) {
+    const bookId = String(row.book_id)
+    if (!books.has(bookId)) books.set(bookId, await sectionNames(db, bookId))
+  }
+  const section = (row: Record<string, unknown>): ActivitySectionDto => {
+    const bookId = String(row.book_id)
+    const file = String(row.file)
+    const names = books.get(bookId)
+    const found = names?.sections.get(file)
+    return {
+      bookId,
+      bookTitle: names?.bookTitle ?? bookId,
+      chapter: found?.chapter ?? null,
+      file,
+      sectionTitle: found?.title ?? null,
+    }
+  }
+
+  return {
+    date,
+    decks: [...decks.values()].filter((d) => d.cards > 0),
+    quizzes: [...quizzes.values()],
+    recalls: recallRows.flatMap((row) => {
+      const outcome = RECALL_OUTCOMES.find((o) => o === row.outcome)
+      return outcome ? [{ ...section(row), outcome }] : []
+    }),
+    sections: openRows.map(section),
+  }
 }
