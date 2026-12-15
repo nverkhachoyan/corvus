@@ -218,8 +218,9 @@ check: `.GIT` on macOS and Windows, `.git.`, `.git::$INDEX_ALLOCATION` and
 the agent can't read `.git/config` or write a hook or `core.fsmonitor` there:
 
 - **Path safety:** relative `/` paths without `.`, `..` or empty segments; the
-  nearest existing folder must resolve inside the root, and an existing
-  target must be a regular file, never a symlink.
+  nearest existing folder must be a real folder inside the root (not reached
+  through a symlinked folder), and an existing target must be a regular file,
+  never a symlink.
 - **Content:** UTF-8 text without NUL bytes, at most `maxFileBytes`. An
   existing file must itself be valid UTF-8: sources are read as UTF-8, so
   rewriting a Latin-1 or Windows-1252 file would turn every accented byte into
@@ -289,7 +290,11 @@ run arbitrary code or shell commands.
 ### Path safety, filtering, and roles
 
 - Path safety is enforced in `sources/`: resolved paths must stay inside the
-  source root, `..` is rejected, and symlinks leaving the root are ignored.
+  source root and `..` is rejected. A file is served only under the name
+  `list()` gives it, because the glob, `.git`, `.gitignore` and data-dir checks
+  read the path as written: `./a.md`, `a//b.md` and `a/` are refused, and so is
+  any path through a symlink, even one pointing inside the root (`list()` never
+  shows symlinks, and following `docs/x -> ../.env` would read an ignored file).
 - Files are filtered by `.gitignore`, per-source include/ignore globs, and a
   max file size limit (default 512 KB).
 - Git and folder sources never list, read, hash or edit anything inside a
