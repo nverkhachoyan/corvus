@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { MAX_PDF_BYTES } from '@corvus/shared/ingest'
 import { z } from 'zod'
-import { DEFAULT_MAX_FILE_BYTES } from './files.ts'
+import { DEFAULT_MAX_FILE_BYTES, isEnoent } from './files.ts'
 import { createFolderSource } from './folder.ts'
 import { bookTempFiles, leftoversIn } from './leftovers.ts'
 import { resolveInside } from './paths.ts'
@@ -92,7 +92,12 @@ export async function writeBook(
       if (!opts.replace) throw new Error(`A book folder already exists for ${id}`)
       previous = join(dir, `.previous-${id}-${randomUUID()}`)
       await rename(root, previous)
-      await rename(staging, root)
+      try {
+        await rename(staging, root)
+      } catch (swapErr) {
+        await putBack(previous, root, swapErr)
+        throw swapErr
+      }
     }
     if (previous) await rm(previous, { recursive: true, force: true })
   } catch (err) {
@@ -100,6 +105,19 @@ export async function writeBook(
     throw err
   }
   return root
+}
+
+// If this fails too, the old copy stays aside and restoreReplacedBook puts it back at the next start.
+async function putBack(previous: string, root: string, cause: unknown): Promise<void> {
+  try {
+    await rename(previous, root)
+  } catch (err) {
+    const why = cause instanceof Error ? cause.message : String(cause)
+    throw new Error(
+      `Could not swap in the new copy of ${basename(root)} (${why}) or put the old one back; it is kept in ${basename(previous)} and restored when Corvus next starts`,
+      { cause: err },
+    )
+  }
 }
 
 // Stages dot-files and renames into place before removing dropped paths; never removes `book.yaml`.
@@ -182,6 +200,34 @@ export async function bookLeftoverIds(booksDir: string): Promise<string[]> {
     if ((await bookTempFiles(join(dir, book.name))).length > 0) ids.add(book.name)
   }
   return [...ids].sort()
+}
+
+/**
+ * When a replace was cut off after moving the book's folder aside, the aside copy is the only one
+ * left, so it goes back in place instead of being tidied away. Returns its folder name, if any.
+ * The caller holds the source lock for `id`.
+ */
+export async function restoreReplacedBook(booksDir: string, id: string): Promise<string | null> {
+  const dir = resolve(booksDir)
+  const root = join(dir, id)
+  assertBookRoot(booksDir, root)
+  try {
+    await stat(root)
+    return null
+  } catch (err) {
+    if (!isEnoent(err)) throw err
+  }
+  const aside = (await leftoversIn(dir, ['previous'])).filter((leftover) => leftover.id === id)
+  if (aside.length === 0) return null
+  const moved = await Promise.all(
+    aside.map(async (leftover) => ({
+      name: leftover.name,
+      at: (await stat(join(dir, leftover.name))).ctimeMs,
+    })),
+  )
+  const newest = moved.reduce((a, b) => (b.at > a.at ? b : a))
+  await rename(join(dir, newest.name), root)
+  return newest.name
 }
 
 /**

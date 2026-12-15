@@ -186,6 +186,11 @@ interface Source {
   touched; each folder's own module (`sources/books.ts`, `uploads.ts`,
   `remote.ts`) finds and removes its leftovers. Folders no source owns are left
   alone: after a database restore they may hold books worth keeping.
+  A replace moves the old folder to `.previous-<id>-*` before moving the new
+  one in; if that second move fails it puts the old folder back, and if the
+  book's folder is missing at the next start (a crash between the two moves),
+  the tidy puts the newest `.previous-<id>-*` back in place instead of
+  removing it, since it is then the book's only copy.
   Only `chNN/*.md`
   files are indexed (all with role `reference`); there is no watcher.
   `sources/books.ts` is the only writer. `#b<id>` refs resolve to the block's

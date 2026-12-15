@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -41,7 +41,7 @@ describe('tidyLeftovers', () => {
     const { booksDir, uploadsDir, reposDir } = dirs
     await plant(join(booksDir, `.removing-old-book-${randomUUID()}`))
     await plant(join(booksDir, `.staging-new-book-${randomUUID()}`))
-    await plant(join(booksDir, `.previous-new-book-${randomUUID()}`))
+    await plant(join(booksDir, `.previous-kept-${randomUUID()}`))
     await plant(join(uploadsDir, `.removing-notes-${randomUUID()}`))
     await plant(join(reposDir, `.cloning-big-repo-${randomUUID()}`))
     await plant(join(reposDir, `.removing-big-repo-${randomUUID()}`))
@@ -64,6 +64,26 @@ describe('tidyLeftovers', () => {
     ])
     expect(await readdir(uploadsDir)).toEqual(['notes'])
     expect(await readdir(reposDir)).toEqual([])
+    expect(await tidyLeftovers(db, dirs)).toBe(0)
+  })
+
+  it('puts back a book whose replace stopped after moving its only copy aside', async () => {
+    const { db, dirs } = await dataDir()
+    const aside = await plant(join(dirs.booksDir, `.previous-bk-${randomUUID()}`))
+    await writeFile(join(aside, 'book.yaml'), 'title: Old\n')
+    await plant(join(dirs.booksDir, `.staging-bk-${randomUUID()}`))
+    const lines: string[] = []
+
+    expect(await tidyLeftovers(db, dirs, { log: (line) => lines.push(line) })).toBe(1)
+
+    expect(await readdir(dirs.booksDir)).toEqual(['bk'])
+    expect(await readFile(join(dirs.booksDir, 'bk', 'book.yaml'), 'utf8')).toBe('title: Old\n')
+    expect(await readFile(join(dirs.booksDir, 'bk', 'sub', 'file.md'), 'utf8')).toBe(
+      '# Left behind\n',
+    )
+    expect(lines).toEqual([
+      `bk: put back the copy an interrupted replace moved aside (${basename(aside)})`,
+    ])
     expect(await tidyLeftovers(db, dirs)).toBe(0)
   })
 
