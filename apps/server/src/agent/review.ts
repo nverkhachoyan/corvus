@@ -48,10 +48,22 @@ export function reviewHeader(artifact: ArtifactDto, review: ReviewContext): stri
     return lines.join('\n')
   }
   lines.push(`Card ${item + 1} of ${cards.length}, front: ${card.front}`)
-  if (review.revealed) lines.push(`Back (turned): ${card.back}`)
-  else lines.push("The card isn't turned yet. Don't give the back away unless they ask for it.")
+  const typed = clip(review.typed?.trim() ?? '')
+  if (review.revealed) {
+    if (typed) lines.push(`The learner typed this answer before turning it: ${typed}`)
+    lines.push(`Back (turned): ${card.back}`)
+  } else {
+    if (typed) lines.push(`The learner's answer so far (typed, not checked yet): ${typed}`)
+    lines.push("The card isn't turned yet. Don't give the back away unless they ask for it.")
+  }
   if (card.citations.length > 0) lines.push(`Cites: ${card.citations.join(', ')}`)
   return lines.join('\n')
+}
+
+const TYPED_LIMIT = 2000
+
+function clip(text: string): string {
+  return text.length > TYPED_LIMIT ? `${text.slice(0, TYPED_LIMIT)}… (cut)` : text
 }
 
 function counted(n: number, noun: string): string {
