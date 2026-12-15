@@ -8,7 +8,7 @@
       "ignore": [".agents/skills/**"]
     },
     "apps/web": {
-      "entry": ["kit/*/corvus.css"],
+      "entry": ["kit/*/corvus.css", "scripts/e2e-fake-claude.ts"],
       "ignoreDependencies": ["@observablehq/plot", "d3", "katex", "three"]
     },
     "packages/*": {

@@ -1,24 +1,28 @@
 // Drives the built web app against a real `corvus serve` in a fresh data dir: seeds a notebook,
 // a folder source and a book with the CLI, then opens the home page, the Reader, the sources page
-// and a search in a browser. Fails on a page error, a console error or a failed API request, which
-// the web tests (all on the fake API) can't see. Needs `pnpm build` and a Playwright browser first.
+// and a search in a browser, and asks a question in the chat. A fake `claude` CLI first on PATH
+// (e2e-fake-claude.ts) answers it through the real `corvus mcp`. Fails on a page error, a console
+// error or a failed API request, which the web tests (all on the fake API) can't see. Needs
+// `pnpm build` and a Playwright browser first.
 // `E2E_BROWSER=firefox` picks the engine; `E2E_ARTIFACTS=<dir>` keeps a screenshot and the server
 // log of a failed run.
 
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { promisify } from 'node:util'
 import { type Browser, chromium, firefox, type Page } from 'playwright'
+import { SMOKE_OVERVIEW } from './e2e-fake-claude.logic.ts'
 import { type Problem, problemFromConsole, problemFromResponse } from './e2e-smoke.logic.ts'
 
 const run = promisify(execFile)
 const repoRoot = join(import.meta.dirname, '..', '..', '..')
 const cli = join(repoRoot, 'apps', 'server', 'src', 'cli.ts')
 const distIndex = join(repoRoot, 'apps', 'web', 'dist', 'index.html')
+const fakeClaude = join(import.meta.dirname, 'e2e-fake-claude.ts')
 const STEP_TIMEOUT_MS = 15_000
 
 const NOTEBOOK_ID = 'smoke'
@@ -28,6 +32,8 @@ const BOOK_TITLE = 'Field Notes on Herons'
 const SECTION_TITLE = 'Standing Still'
 const SECTION_TEXT = 'The heron waits in the shallows until the fish forgets it is there.'
 const NOTE_PATH = 'notes/photosynthesis.md'
+const NOTE_REF = `notes:${NOTE_PATH}#L1-3`
+const QUESTION = 'What light does chlorophyll absorb?'
 
 async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -44,6 +50,18 @@ async function freePort(): Promise<number> {
 async function corvus(env: NodeJS.ProcessEnv, ...args: string[]): Promise<string> {
   const { stdout } = await run(process.execPath, [cli, ...args], { cwd: repoRoot, env })
   return stdout
+}
+
+async function installFakeClaude(root: string): Promise<string> {
+  const bin = join(root, 'bin')
+  await mkdir(bin, { recursive: true })
+  const claude = join(bin, 'claude')
+  await writeFile(
+    claude,
+    `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(fakeClaude)} "$@"\n`,
+  )
+  await chmod(claude, 0o755)
+  return bin
 }
 
 async function seed(root: string, env: NodeJS.ProcessEnv): Promise<void> {
@@ -169,6 +187,31 @@ async function smoke(page: Page, base: string): Promise<void> {
       .first()
       .waitFor()
   })
+
+  await step('chat answers through the provider CLI and corvus mcp', async () => {
+    await page.goto(`${notebook}/chat`)
+    await page.getByText(SMOKE_OVERVIEW).waitFor()
+    await page.getByRole('textbox', { name: 'Ask Corvus about your study sources' }).fill(QUESTION)
+    await page.getByRole('button', { name: 'Send message' }).click()
+    await page.getByText('blue and red', { exact: true }).waitFor()
+    await page.getByRole('button', { name: `Open ${NOTE_REF}` }).waitFor()
+    await page.waitForFunction(
+      (prefix) => window.location.hash.startsWith(prefix),
+      `#/n/${NOTEBOOK_ID}/chat/`,
+    )
+  })
+
+  await step('the answer is stored and its cite opens the note', async () => {
+    await page.reload()
+    await page.getByText(QUESTION).first().waitFor()
+    await page.getByText('blue and red', { exact: true }).waitFor()
+    await page.getByRole('button', { name: `Open ${NOTE_REF}` }).click()
+    await page
+      .getByRole('region', { name: 'File viewer' })
+      .getByText(/Chlorophyll absorbs mostly blue/)
+      .first()
+      .waitFor()
+  })
 }
 
 async function main(): Promise<void> {
@@ -178,6 +221,7 @@ async function main(): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), 'corvus-e2e-'))
   const env: NodeJS.ProcessEnv = { ...process.env, CORVUS_DATA_DIR: join(root, 'data') }
   delete env.CORVUS_NOTEBOOK
+  delete env.CLAUDECODE
   const serverLog: string[] = []
   const problems: Problem[] = []
   let server: ChildProcess | undefined
@@ -186,6 +230,7 @@ async function main(): Promise<void> {
   let failed = false
   try {
     await seed(root, env)
+    env.PATH = `${await installFakeClaude(root)}${delimiter}${process.env.PATH ?? ''}`
     const port = await freePort()
     const base = `http://127.0.0.1:${port}`
     server = startServer(env, port, serverLog)
