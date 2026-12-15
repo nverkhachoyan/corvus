@@ -16,3 +16,17 @@ export function problemFromResponse(base: string, url: string, status: number): 
     detail: status === 0 ? `${path} (no response)` : `${status} ${path}`,
   }
 }
+
+// A reload or navigation cancels requests still in flight, like the status poll; each engine
+// names that cancel its own way.
+const ABORTED = ['ERR_ABORTED', 'NS_BINDING_ABORTED', 'cancelled']
+
+export function problemFromRequestFailure(
+  base: string,
+  url: string,
+  errorText: string | undefined,
+): Problem | null {
+  if (errorText !== undefined && ABORTED.some((name) => errorText.includes(name))) return null
+  const problem = problemFromResponse(base, url, 0)
+  return problem && errorText ? { ...problem, detail: `${problem.detail}: ${errorText}` } : problem
+}

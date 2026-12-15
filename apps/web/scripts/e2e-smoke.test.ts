@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { problemFromConsole, problemFromResponse } from './e2e-smoke.logic.ts'
+import {
+  problemFromConsole,
+  problemFromRequestFailure,
+  problemFromResponse,
+} from './e2e-smoke.logic.ts'
 
 const base = 'http://127.0.0.1:4555'
 
@@ -32,5 +36,26 @@ describe('problemFromResponse', () => {
     expect(problemFromResponse(base, `${base}/assets/a.js`, 304)).toBeNull()
     expect(problemFromResponse(base, 'https://example.com/x', 500)).toBeNull()
     expect(problemFromResponse(base, `${base}0/api`, 500)).toBeNull()
+  })
+})
+
+describe('problemFromRequestFailure', () => {
+  const status = `${base}/api/notebooks/x/status`
+
+  it('ignores requests a reload cancelled, in every engine', () => {
+    expect(problemFromRequestFailure(base, status, 'net::ERR_ABORTED')).toBeNull()
+    expect(problemFromRequestFailure(base, status, 'NS_BINDING_ABORTED')).toBeNull()
+    expect(problemFromRequestFailure(base, status, 'cancelled')).toBeNull()
+  })
+
+  it('reports any other failure to the app server with its reason', () => {
+    expect(problemFromRequestFailure(base, status, 'net::ERR_CONNECTION_REFUSED')).toEqual({
+      kind: 'failed request',
+      detail: '/api/notebooks/x/status (no response): net::ERR_CONNECTION_REFUSED',
+    })
+    expect(problemFromRequestFailure(base, status, undefined)?.detail).toBe(
+      '/api/notebooks/x/status (no response)',
+    )
+    expect(problemFromRequestFailure(base, 'https://example.com/x', 'boom')).toBeNull()
   })
 })

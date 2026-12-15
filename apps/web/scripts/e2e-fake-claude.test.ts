@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -7,20 +7,29 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   answerChunks,
   answerFor,
+  callFor,
   completeLines,
+  EDIT_CALL,
+  editFailure,
   fakeClaudeMode,
   finishLines,
   firstRef,
   isRecord,
+  SEARCH_CALL,
+  SMOKE_EDIT,
+  SMOKE_EDIT_ANSWER,
+  SMOKE_EDIT_REQUEST,
   SMOKE_OVERVIEW,
   searchFailure,
   toolLines,
+  turnAnswer,
 } from './e2e-fake-claude.logic.ts'
 
 const run = promisify(execFile)
 const repoRoot = join(import.meta.dirname, '..', '..', '..')
 const cli = join(repoRoot, 'apps', 'server', 'src', 'cli.ts')
 const fakeClaude = join(import.meta.dirname, 'e2e-fake-claude.ts')
+const NOTE_TEXT = '# Photosynthesis\n\nChlorophyll absorbs mostly blue and red light.\n'
 
 function deltaText(line: unknown): string {
   if (!isRecord(line) || !isRecord(line.event) || !isRecord(line.event.delta)) return ''
@@ -86,6 +95,37 @@ describe('search results', () => {
   })
 })
 
+describe('the turn plan', () => {
+  it('edits the note only when asked to, and searches otherwise', () => {
+    expect(callFor('What light does chlorophyll absorb?')).toBe(SEARCH_CALL)
+    expect(callFor(JSON.stringify({ message: { content: SMOKE_EDIT_REQUEST } }))).toBe(EDIT_CALL)
+  })
+
+  const edited =
+    'edit e1a2b3: edited notes:notes/photosynthesis.md#L3-4 (+2 −1)\nThe learner sees it under your answer.'
+
+  it('answers an edit only when the tool reports one', () => {
+    expect(editFailure({ output: edited, isError: false })).toBeNull()
+    expect(turnAnswer(EDIT_CALL, { output: edited, isError: false })).toEqual({
+      answer: SMOKE_EDIT_ANSWER,
+    })
+    expect(turnAnswer(EDIT_CALL, { output: 'Not edited: unknown source', isError: true })).toEqual({
+      failure: expect.stringMatching(/edit_file call failed: Not edited/),
+    })
+    expect(editFailure({ output: 'nothing changed', isError: false })).toMatch(/reported no edit/)
+  })
+
+  it('answers a search with the first ref it found', () => {
+    const output = 'notes:a.md#L1  [work]  A'
+    expect(turnAnswer(SEARCH_CALL, { output, isError: false })).toEqual({
+      answer: answerFor('notes:a.md#L1'),
+    })
+    expect(turnAnswer(SEARCH_CALL, { output: 'No results', isError: false })).toEqual({
+      failure: expect.stringMatching(/returned no ref/),
+    })
+  })
+})
+
 describe('stream lines', () => {
   it('streams the whole answer in chunks', () => {
     const answer = answerFor('notes:a.md#L1')
@@ -94,13 +134,22 @@ describe('stream lines', () => {
   })
 
   it('reports the tool call and its result under the session id', () => {
-    const [init, call, result] = toolLines('s1', { output: 'hits', isError: false })
+    const [init, call, result] = toolLines('s1', SEARCH_CALL, { output: 'hits', isError: false })
     expect(init).toMatchObject({ type: 'system', subtype: 'init', session_id: 's1' })
     expect(call).toMatchObject({
       message: { content: [{ type: 'tool_use', name: 'mcp__corvus__search' }] },
     })
     expect(result).toMatchObject({
-      message: { content: [{ type: 'tool_result', is_error: false }] },
+      message: {
+        content: [{ type: 'tool_result', tool_use_id: 'toolu_smoke_search', is_error: false }],
+      },
+    })
+    expect(toolLines('s1', EDIT_CALL, { output: 'x', isError: true })[1]).toMatchObject({
+      message: {
+        content: [
+          { name: 'mcp__corvus__edit_file', input: SMOKE_EDIT, id: 'toolu_smoke_edit_file' },
+        ],
+      },
     })
     expect(finishLines('s1', 'Done.', 5).at(-1)).toMatchObject({
       type: 'result',
@@ -120,17 +169,19 @@ describe('the fake claude CLI', () => {
     root = undefined
   })
 
-  it('answers a turn through the real corvus mcp', { timeout: 60_000 }, async () => {
+  async function seededNotebook(): Promise<{
+    config: string
+    note: string
+    env: NodeJS.ProcessEnv
+  }> {
     root = await mkdtemp(join(tmpdir(), 'corvus-fake-claude-'))
     const dataDir = join(root, 'data')
     const env: NodeJS.ProcessEnv = { ...process.env, CORVUS_DATA_DIR: dataDir }
     delete env.CORVUS_NOTEBOOK
     const corvus = (...args: string[]) => run(process.execPath, [cli, ...args], { env })
+    const note = join(root, 'notes', 'notes', 'photosynthesis.md')
     await mkdir(join(root, 'notes', 'notes'), { recursive: true })
-    await writeFile(
-      join(root, 'notes', 'notes', 'photosynthesis.md'),
-      '# Photosynthesis\n\nChlorophyll absorbs mostly blue and red light.\n',
-    )
+    await writeFile(note, NOTE_TEXT)
     await corvus('notebook', 'add', 'Smoke', '--id', 'smoke')
     await corvus(
       'source',
@@ -143,7 +194,6 @@ describe('the fake claude CLI', () => {
       'smoke',
     )
     await corvus('index', '--notebook', 'smoke')
-
     const config = JSON.stringify({
       mcpServers: {
         corvus: {
@@ -153,21 +203,47 @@ describe('the fake claude CLI', () => {
         },
       },
     })
+    return { config, note, env }
+  }
+
+  async function fakeTurn(
+    config: string,
+    env: NodeJS.ProcessEnv,
+    prompt: string,
+  ): Promise<unknown[]> {
     const child = run(
       process.execPath,
       [fakeClaude, '-p', '--mcp-config', config, '--session-id', 's1'],
-      {
-        env,
-      },
+      { env },
     )
-    child.child.stdin?.end('What light does chlorophyll absorb?')
+    child.child.stdin?.end(prompt)
     const { stdout } = await child
-    const lines = stdout
+    return stdout
       .trim()
       .split('\n')
       .map((line): unknown => JSON.parse(line))
-    const text = lines.map(deltaText).join('')
-    expect(text).toBe(answerFor('notes:notes/photosynthesis.md#L1-3'))
+  }
+
+  it('answers a turn through the real corvus mcp', { timeout: 60_000 }, async () => {
+    const { config, env } = await seededNotebook()
+    const lines = await fakeTurn(config, env, 'What light does chlorophyll absorb?')
+    expect(lines.map(deltaText).join('')).toBe(answerFor('notes:notes/photosynthesis.md#L1-3'))
     expect(lines.at(-1)).toMatchObject({ type: 'result', subtype: 'success', session_id: 's1' })
+  })
+
+  it('edits the note through the real corvus mcp when asked to', { timeout: 60_000 }, async () => {
+    const { config, note, env } = await seededNotebook()
+    const lines = await fakeTurn(config, env, SMOKE_EDIT_REQUEST)
+    expect(lines.map(deltaText).join('')).toBe(SMOKE_EDIT_ANSWER)
+    expect(JSON.stringify(lines)).toMatch(/edit e[0-9a-f]+: edited notes:notes\/photosynthesis\.md/)
+    expect(lines.at(-1)).toMatchObject({ type: 'result', subtype: 'success' })
+    expect(await readFile(note, 'utf8')).toBe(NOTE_TEXT.replace(SMOKE_EDIT.old, SMOKE_EDIT.new))
+
+    await writeFile(note, '# Photosynthesis\n')
+    expect((await fakeTurn(config, env, SMOKE_EDIT_REQUEST)).at(-1)).toMatchObject({
+      type: 'result',
+      subtype: 'error_during_execution',
+      result: expect.stringMatching(/edit_file call failed: Not edited/),
+    })
   })
 })
