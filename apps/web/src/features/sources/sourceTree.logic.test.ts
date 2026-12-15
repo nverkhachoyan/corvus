@@ -3,11 +3,15 @@ import { makeSource } from '../../test/fakeApi.ts'
 import {
   changeLetter,
   changeMarks,
+  filterMatches,
   parseExpanded,
+  revealKeys,
+  serverFilterWord,
   sortSources,
   sourceDetail,
   sourceDetailParts,
   toggleExpanded,
+  withExpanded,
 } from './sourceTree.logic.ts'
 
 describe('changeLetter', () => {
@@ -109,5 +113,63 @@ describe('expanded nodes', () => {
     expect([...toggleExpanded(start, 's:ch6')].sort()).toEqual(['s:', 's:ch60', 't:'])
     expect([...toggleExpanded(start, 's:')].sort()).toEqual(['t:'])
     expect([...toggleExpanded(new Set(), 's:ch5')]).toEqual(['s:ch5'])
+  })
+})
+
+describe('revealKeys', () => {
+  it('opens the source and every folder above the file', () => {
+    expect(revealKeys('sysprog:ch6/io/load_buf.c')).toEqual([
+      'sysprog:',
+      'sysprog:ch6',
+      'sysprog:ch6/io',
+    ])
+    expect(revealKeys('notes:README.md')).toEqual(['notes:'])
+    expect(revealKeys('no-colon')).toEqual([])
+  })
+
+  it('adds only what is missing, and nothing when all is open', () => {
+    const open = new Set(['sysprog:', 'other:'])
+    expect(withExpanded(open, ['sysprog:', 'sysprog:ch6'])).toEqual(
+      new Set(['sysprog:', 'other:', 'sysprog:ch6']),
+    )
+    expect(withExpanded(open, ['sysprog:'])).toBeNull()
+  })
+})
+
+describe('filterMatches', () => {
+  const sources = [
+    makeSource({ id: 'notes', kind: 'folder', git: null }),
+    makeSource({ id: 'sysprog' }),
+    makeSource({ id: 'tlpi', kind: 'book', git: null }),
+  ]
+  const files = [
+    { ref: 'notes:io/buffers.md', sourceId: 'notes', sourceKind: 'folder', path: 'io/buffers.md' },
+    {
+      ref: 'sysprog:ch6/load_buf.c',
+      sourceId: 'sysprog',
+      sourceKind: 'git',
+      path: 'ch6/load_buf.c',
+    },
+    { ref: 'sysprog:ch10/buf.c', sourceId: 'sysprog', sourceKind: 'git', path: 'ch10/buf.c' },
+    { ref: 'sysprog:ch2/buf.c', sourceId: 'sysprog', sourceKind: 'git', path: 'ch2/buf.c' },
+    { ref: 'tlpi:ch01/01-buf.md', sourceId: 'tlpi', sourceKind: 'book', path: 'ch01/01-buf.md' },
+    { ref: 'gone:buf.c', sourceId: 'gone', sourceKind: 'git', path: 'buf.c' },
+  ]
+
+  it('keeps files matching every word, in tree order, without books', () => {
+    expect(filterMatches(files, sources, '  BUF ').map((m) => m.ref)).toEqual([
+      'sysprog:ch2/buf.c',
+      'sysprog:ch6/load_buf.c',
+      'sysprog:ch10/buf.c',
+      'notes:io/buffers.md',
+    ])
+    expect(filterMatches(files, sources, 'buf ch6')).toEqual([
+      { ref: 'sysprog:ch6/load_buf.c', sourceId: 'sysprog', name: 'load_buf.c', dir: 'ch6' },
+    ])
+    expect(filterMatches(files, sources, '   ')).toEqual([])
+  })
+
+  it('sends the server the longest word', () => {
+    expect(serverFilterWord('ch6  Load_buf x')).toBe('load_buf')
   })
 })
