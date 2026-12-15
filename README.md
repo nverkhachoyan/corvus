@@ -17,6 +17,8 @@ tracked in [GitHub Issues](https://github.com/nverkhachoyan/corvus/issues) and
 - [Design](docs/design.md): architecture, modules, and data model.
 - [UI](docs/ui.md): web UI tokens, layout, and conventions, with per-view specs
   in [docs/ui/](docs/ui/).
+- [Daily study routine](docs/study-routine.md): how to use Daily review,
+  warm-ups, Recall and reading plans together.
 - [Evals](evals/README.md): evaluation question sets for retrieval and answers.
 
 ## Layout
