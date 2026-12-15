@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { parseArgs } from 'node:util'
 import { loadConfig, parsePort } from '../config.ts'
 import { runServe } from '../http/serve.ts'
+import { knownTimeZone } from '../learner-time.ts'
 import { runMcpStdio } from '../mcp/server.ts'
 import { type CliIo, errorMessage, type NotebookResolver } from './args.ts'
 
@@ -99,6 +100,7 @@ export async function runMcp(
       model: process.env.CORVUS_MODEL || null,
       viewer: process.env.CORVUS_VIEWER === 'web' ? ('web' as const) : null,
       turnStartedAt: process.env.CORVUS_TURN_STARTED_AT || null,
+      timeZone: knownTimeZone(process.env.CORVUS_TIME_ZONE),
     }
     await runMcpStdio(db, {
       notebookId,
