@@ -1,10 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { NotebookDto } from '@corvus/shared/notebooks'
+import { API_ROUTES, matchApiRoute } from '@corvus/shared/api-routes'
 import { describe, expect, it } from 'vitest'
-import { addMessage, createThread } from '../chat/threads.ts'
-import { insertExplorer } from '../explorers.ts'
-import { createTestApp } from '../http/app.fixtures.ts'
+import { z } from 'zod'
+import { buildDigest } from '../agent/digest.ts'
+import { corvusTools, createToolContext } from '../agent/tools.ts'
 import { openMemoryDb } from './db.ts'
+import { deletePaths, routePaths, studiedNotebook, toolArgs } from './studied-notebook.fixtures.ts'
 
 function names(db: DatabaseSync, sql: string): string[] {
   return db
@@ -59,7 +60,17 @@ const GROWING = [
   'flashcard_schedule',
   'flashcard_reviews',
   'section_recalls',
+  'section_warmups',
+  'section_opens',
+  'reading_progress',
   'podcasts',
+  'provenance',
+  'agent_file_reads',
+  'quiz_missed_cards',
+  'book_card_decks',
+  'book_flags',
+  'book_edits',
+  'book_overrides',
 ]
 
 // The query plan names a table by its alias when the query gives it one.
@@ -85,14 +96,23 @@ function fullScans(db: DatabaseSync, sql: string): string[] {
   return scans
 }
 
-function recordStatements(db: DatabaseSync): Set<string> {
+function recordStatements(db: DatabaseSync): () => string[] {
   const seen = new Set<string>()
   const prepare = db.prepare.bind(db)
   db.prepare = (sql: string) => {
     seen.add(sql)
     return prepare(sql)
   }
-  return seen
+  return () => {
+    db.prepare = prepare
+    return [...seen]
+  }
+}
+
+function scanReport(db: DatabaseSync, statements: readonly string[]): string[] {
+  return statements.flatMap((sql) =>
+    fullScans(db, sql).map((scan) => `${scan}\n  in: ${sql.replace(/\s+/g, ' ').trim()}`),
+  )
 }
 
 describe('indexes', () => {
@@ -102,60 +122,56 @@ describe('indexes', () => {
     db.close()
   })
 
-  it('keep the chat, notebook and explorer routes off full scans of growing tables', async () => {
-    const { db, app } = createTestApp()
-    const thread = createThread(db, { notebookId: 'default' })
-    addMessage(db, thread.id, { role: 'user', content: 'hello' })
-    const first = insertExplorer(db, {
-      notebookId: 'default',
-      threadId: thread.id,
-      title: 'Orbit',
-      caption: 'An orbit',
-      html: '<p>orbit</p>',
-      model: null,
-    })
-    insertExplorer(db, {
-      notebookId: 'default',
-      threadId: thread.id,
-      title: 'Orbit',
-      caption: 'A better orbit',
-      html: '<p>orbit 2</p>',
-      model: null,
-      replaces: first,
-    })
+  it('keep filling a notebook and every GET and DELETE route off full scans of growing tables', async () => {
+    const db = openMemoryDb()
+    const stopRecording = recordStatements(db)
+    const { app, ids } = await studiedNotebook(db)
 
-    const statements = recordStatements(db)
-    for (const path of [
-      '/api/notebooks',
-      '/api/notebooks/default/threads',
-      `/api/threads/${thread.id}`,
-      '/api/notebooks/default/explorers',
-      `/api/explorers/${first}`,
-      '/api/notebooks/default/study-log',
-      '/api/notebooks/default/flashcards/due',
-      '/api/notebooks/default/artifacts',
-      '/api/notebooks/default/sources',
-      '/api/notebooks/default/annotations',
-      '/api/notebooks/default/podcasts',
-    ]) {
-      const res = await app.request(path)
-      expect(res.status, path).toBe(200)
+    for (const [method, paths] of [
+      ['GET', routePaths(ids)],
+      ['DELETE', deletePaths(ids)],
+    ] as const) {
+      const wanted: Record<string, string> = {}
+      const got: Record<string, string> = {}
+      for (const [route, { path, status = 200 }] of Object.entries(paths)) {
+        const reached = matchApiRoute(method, new URL(path, 'http://corvus').pathname)
+        wanted[path] = `${route} ${status}`
+        got[path] = `${reached} ${(await app.request(path, { method })).status}`
+      }
+      expect(got).toEqual(wanted)
+      const unrun = API_ROUTES.filter((r) => r.startsWith(`${method} `) && !(r in paths))
+      expect(unrun, 'add these to the studied notebook so their queries are checked').toEqual([])
     }
-    const deleted = await app.request(`/api/threads/${thread.id}`, { method: 'DELETE' })
-    expect(deleted.ok).toBe(true)
-    const other = await app.request('/api/notebooks', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Other' }),
-    })
-    const { id } = (await other.json()) as NotebookDto
-    expect((await app.request(`/api/notebooks/${id}`, { method: 'DELETE' })).ok).toBe(true)
 
-    expect(statements.size).toBeGreaterThan(10)
-    const scans = [...statements].flatMap((sql) =>
-      fullScans(db, sql).map((scan) => `${scan}\n  in: ${sql.replace(/\s+/g, ' ').trim()}`),
-    )
-    expect(scans).toEqual([])
+    const statements = stopRecording()
+    expect(statements.length).toBeGreaterThan(80)
+    expect(scanReport(db, statements)).toEqual([])
+    db.close()
+  })
+
+  it('keep the agent digest and read-only tools off full scans of growing tables', async () => {
+    const { db, ids } = await studiedNotebook()
+    const ctx = createToolContext(db, 'default', { threadId: ids.thread, model: null })
+    const args = toolArgs(ids)
+
+    const stopRecording = recordStatements(db)
+    await buildDigest(db, 'default', ctx.loadSource)
+    const ran: string[] = []
+    for (const tool of corvusTools.filter((t) => t.readOnly !== false)) {
+      const input = args[tool.name]
+      if (!input) continue
+      await tool.run(ctx, z.object(tool.input).parse(input))
+      ran.push(tool.name)
+    }
+    const statements = stopRecording()
+
+    const unrun = corvusTools.filter((t) => t.readOnly !== false && !ran.includes(t.name))
+    expect(
+      unrun.map((t) => t.name),
+      'add these to toolArgs',
+    ).toEqual([])
+    expect(statements.length).toBeGreaterThan(15)
+    expect(scanReport(db, statements)).toEqual([])
     db.close()
   })
 })
