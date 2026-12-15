@@ -26,15 +26,24 @@ export function planPace(plan: ReadingPlanDto): string {
   const left = `${plan.sectionsLeft} of ${plan.totalSections} sections left`
   if (plan.daysLeft === 0) return `The date has passed · ${left}`
   if (plan.daysLeft === 1) return `${left} · last day`
-  return `${left} · ${plan.daysLeft} days · about ${plan.todayTarget} a day`
+  const pace =
+    plan.everyDays > 1 ? `about 1 every ${plan.everyDays} days` : `about ${plan.todayTarget} a day`
+  return `${left} · ${plan.daysLeft} days · ${pace}`
 }
 
 export function planToday(plan: ReadingPlanDto): string | null {
   if (plan.sectionsLeft === 0) return null
   const left = sectionsLeftToday(plan)
   if (left === 0) {
-    return plan.openedToday > 0
-      ? `Today's reading is done: ${plural(plan.openedToday, 'section')} opened.`
+    const next =
+      plan.everyDays > 1 && plan.nextReadingDay
+        ? ` Next section: ${formatPlanDate(plan.nextReadingDay)}.`
+        : ''
+    if (plan.openedToday > 0) {
+      return `Today's reading is done: ${plural(plan.openedToday, 'section')} opened.${next}`
+    }
+    return plan.todayTarget === 0 && next
+      ? `Nothing to read today.${next}`
       : "Today's reading is done."
   }
   if (plan.daysLeft === 0) return `Still to read: ${plural(left, 'section')}.`

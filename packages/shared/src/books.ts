@@ -196,7 +196,8 @@ export type PlanSectionDto = {
 
 /**
  * A book's reading plan: finish it by a date, at an even pace through the sections not opened
- * yet. Days are the learner's own (the request says which day it is and when it began).
+ * yet, spaced out when there are more days than sections. Days are the learner's own (the
+ * request says which day it is and when it began).
  */
 export type ReadingPlanDto = {
   bookId: string
@@ -210,6 +211,13 @@ export type ReadingPlanDto = {
   /** Sections to open today to keep the pace, counting the ones already opened today. */
   todayTarget: number
   openedToday: number
+  /**
+   * With more days left than sections, the plan asks for one section every this many days, and
+   * todayTarget is 0 on the days between; 1 when it asks for at least one a day.
+   */
+  everyDays: number
+  /** YYYY-MM-DD of the next day with a section to read, when today's reading is done. */
+  nextReadingDay: string | null
   /** The next sections not opened yet, in book order, as many as today still needs (at most 5). */
   next: PlanSectionDto[]
 }
