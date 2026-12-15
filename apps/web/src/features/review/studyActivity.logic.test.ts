@@ -2,9 +2,12 @@ import type { ActivityDayDto, StudyActivityDto } from '@corvus/shared/study-acti
 import { describe, expect, it } from 'vitest'
 import {
   activityWeeks,
+  canQuizDay,
+  DAY_QUIZ_SECTIONS,
   dayHeading,
   dayIsEmpty,
   dayLabel,
+  dayQuizPrompt,
   dayShowsBooks,
   gridSummary,
   moveDay,
@@ -211,5 +214,78 @@ describe('day detail text', () => {
     expect(dayShowsBooks(oneBook)).toBe(false)
     expect(dayShowsBooks({ ...oneBook, sections: [{ ...section, bookId: 'net' }] })).toBe(true)
     expect(dayHeading('2026-12-09')).toBe('Wed, Dec 9')
+  })
+})
+
+describe('dayQuizPrompt', () => {
+  const at = (file: string, title: string, bookId = 'os') => ({
+    bookId,
+    bookTitle: bookId === 'os' ? 'Operating Systems' : 'Networks',
+    chapter: 'ch06',
+    file,
+    sectionTitle: title,
+  })
+  const blank = { date: '2026-12-14', decks: [], quizzes: [], recalls: [], sections: [] }
+
+  it('puts the shakiest recalls first, keeps a section once with its last recall, and skips lost ones', () => {
+    const day = {
+      ...blank,
+      sections: [
+        at('ch06/01-disks.md', 'Disks'),
+        at('ch06/02-files.md', 'Files'),
+        { ...at('ch06/09-gone.md', 'Gone'), chapter: null, sectionTitle: null },
+      ],
+      recalls: [
+        { ...at('ch06/02-files.md', 'Files'), outcome: 'shaky' as const },
+        { ...at('ch06/03-raid.md', 'RAID'), outcome: 'solid' as const },
+        { ...at('ch06/02-files.md', 'Files'), outcome: 'partial' as const },
+      ],
+      decks: [{ id: 'deck-1', title: 'Disk terms', cards: 24 }],
+      quizzes: [
+        {
+          id: 'quiz-1',
+          title: 'Files quiz',
+          scores: [
+            { right: 2, questions: 4 },
+            { right: 4, questions: 4 },
+          ],
+        },
+      ],
+    }
+    const { text, sections } = dayQuizPrompt(day)
+    expect(text).toBe(
+      [
+        'Quiz me on what I studied on Mon, Dec 14.',
+        'Sections:',
+        '1. Files · recalled in part',
+        '2. Disks · read for the first time',
+        '3. RAID · recalled well',
+        'Flashcards rated: Disk terms [deck-1] (24 cards)',
+        'Quizzes taken: Files quiz [quiz-1] (2/4, then 4/4)',
+      ].join('\n'),
+    )
+    expect(sections.map((s) => s.file)).toEqual([
+      'ch06/02-files.md',
+      'ch06/01-disks.md',
+      'ch06/03-raid.md',
+    ])
+    expect(canQuizDay(day)).toBe(true)
+  })
+
+  it('names books when there are several and caps the sections', () => {
+    const many = Array.from({ length: DAY_QUIZ_SECTIONS + 2 }, (_, i) =>
+      at(`ch06/${i}.md`, `Part ${i}`, i === 0 ? 'net' : 'os'),
+    )
+    const { text, sections } = dayQuizPrompt({ ...blank, sections: many })
+    expect(sections).toHaveLength(DAY_QUIZ_SECTIONS)
+    expect(text).toContain('1. Part 0 (Networks) · read for the first time')
+    expect(text).toContain('(2 more sections that day; leave them for now.)')
+  })
+
+  it('has nothing to quiz when every section left its book', () => {
+    const lost = { ...at('ch06/09-gone.md', 'Gone'), chapter: null }
+    expect(canQuizDay({ ...blank, sections: [lost] })).toBe(false)
+    expect(canQuizDay(blank)).toBe(false)
+    expect(canQuizDay({ ...blank, decks: [{ id: 'd', title: 'D', cards: 1 }] })).toBe(true)
   })
 })
