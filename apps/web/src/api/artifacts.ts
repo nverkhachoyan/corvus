@@ -15,6 +15,7 @@ import type {
   UndoFlashcardReviewResponse,
 } from '@corvus/shared/artifacts'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { refreshDelay } from '../lib/dueRefresh.ts'
 import { useNotebookId } from '../state/route.ts'
 import { inNotebook, requestJson, requestVoid } from './http.ts'
 
@@ -98,6 +99,8 @@ export function useArtifacts() {
   return useQuery({
     queryKey: queryKeys.artifacts(notebookId),
     queryFn: ({ signal }) => listArtifacts(notebookId, signal),
+    refetchInterval: (query) => refreshDelay(query.state.data?.map((a) => a.nextDueAt) ?? []),
+    refetchIntervalInBackground: true,
   })
 }
 
@@ -114,6 +117,8 @@ export function useDueQueue(artifactId?: string) {
     queryKey: queryKeys.dueQueue(notebookId, artifactId),
     queryFn: ({ signal }) => getDueQueue(notebookId, artifactId, signal),
     enabled: Boolean(notebookId),
+    refetchInterval: (query) => refreshDelay([query.state.data?.nextDueAt]),
+    refetchIntervalInBackground: true,
   })
 }
 

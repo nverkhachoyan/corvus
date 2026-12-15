@@ -56,7 +56,8 @@ export const queryKeys = {
   recalls: (notebookId: string, bookId: string) => ['recalls', notebookId, bookId] as const,
   dueRecalls: (notebookId: string) => ['recalls', 'due', notebookId] as const,
   planLists: ['plans'] as const,
-  plans: (notebookId: string) => ['plans', notebookId] as const,
+  // The device's day is part of the key: a plan's share for today changes when the day turns.
+  plans: (notebookId: string, day: string) => ['plans', notebookId, day] as const,
   warmupLists: ['warmups'] as const,
   warmups: (notebookId: string, bookId: string) => ['warmups', notebookId, bookId] as const,
   termLists: ['terms'] as const,

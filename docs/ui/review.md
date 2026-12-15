@@ -161,6 +161,10 @@ done screen lists them too. The Library's Daily review row adds today's reading
 (`3 cards due · 2 to read`, or `2 sections to read` alone) and shows when a plan
 has sections left today even with no decks or recalls.
 
+These counts keep up with the clock in a tab left open: a card or section recall
+that falls due shows on Daily review, the deck cover and the Library row within
+seconds, and after midnight **Reading today** moves to the new day's target.
+
 ## Companion
 
 Uses the same companion panel as the [Reader](reader.md#companion) with **Chat**,
