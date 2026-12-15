@@ -231,6 +231,12 @@ box: "Not sent. <reason> Your question is back in the box below." No Failed
 answer is shown for it. Sending again clears the line. Stop pressed in a new
 chat before Corvus has created it works the same way ("You stopped it before
 it was sent."), and the empty chat the create left on the server is deleted.
+Stop pressed in an existing chat before the server has opened the turn (it is
+still checking the provider and model) doesn't drop the request: the server
+can't cancel a turn it hasn't registered yet, so the chat waits for it to open
+and then cancels it, keeping the question with a Stopped answer (or puts the
+question back if the server refuses it). After 10 seconds with no answer it
+gives up and shows Stopped as before.
 
 ### Commands and tagging
 

@@ -6,6 +6,7 @@ import { App } from '../../app/App.tsx'
 import {
   createFakeApi,
   createSseStream,
+  jsonResponse,
   makeMessage,
   makeThread,
   sseResponse,
@@ -243,6 +244,98 @@ describe('Chat streaming', () => {
     expect(
       api.calls.some((c) => c.method === 'POST' && c.pathname === '/api/threads/t1/cancel'),
     ).toBe(true)
+  })
+
+  it('stops a turn the server had not opened yet once it opens, keeping the question', async () => {
+    await page.viewport(1440, 900)
+    const question = makeMessage({ id: 40, threadId: 't1', role: 'user', content: 'Explain TLBs' })
+    const stopped = makeMessage({
+      id: 41,
+      threadId: 't1',
+      role: 'assistant',
+      content: '',
+      events: [{ type: 'done', status: 'interrupted' }],
+    })
+    const sse = createSseStream()
+    let openTurn = () => {}
+    let turnSignal: AbortSignal | undefined
+    let cancels = 0
+    const api = createFakeApi({
+      threads: [makeThread({ id: 't1', title: 'Early stop' })],
+      messagesByThread: { t1: [] },
+      onPostTurn: (_id, _body, signal) => {
+        turnSignal = signal
+        return new Promise<Response>((resolve) => {
+          openTurn = () => resolve(sseResponse(sse.stream))
+        })
+      },
+      onCancelTurn: () => {
+        cancels += 1
+        if (cancels === 1) return { cancelled: false }
+        api.messagesByThread.set('t1', [question, stopped])
+        sse.send({ type: 'event', event: { type: 'done', status: 'interrupted' } })
+        sse.send({ type: 'assistant_message', message: stopped })
+        sse.close()
+        return { cancelled: true }
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/chat/t1'
+
+    const screen = await render(<App />)
+    const input = screen.getByRole('textbox', { name: 'Ask Corvus about your study sources' })
+    await input.fill('Explain TLBs')
+    await screen.getByRole('button', { name: 'Send message' }).click()
+    await screen.getByRole('button', { name: 'Stop response' }).click()
+    await expect.poll(() => cancels).toBe(1)
+    expect(turnSignal?.aborted).toBe(false)
+
+    openTurn()
+    api.messagesByThread.set('t1', [question])
+    sse.send({ type: 'user_message', message: question })
+
+    await expect.poll(() => cancels).toBe(2)
+    await expect.element(screen.getByText('Stopped')).toBeVisible()
+    await expect.element(screen.getByText('Explain TLBs')).toBeVisible()
+    expect(turnSignal?.aborted).toBe(false)
+    await expect.element(screen.getByRole('button', { name: 'Send message' })).toBeVisible()
+  })
+
+  it('gives the question back when the server refuses a turn that Stop was waiting on', async () => {
+    await page.viewport(1440, 900)
+    let refuseTurn = () => {}
+    let cancels = 0
+    const api = createFakeApi({
+      threads: [makeThread({ id: 't1', title: 'Refused after stop' })],
+      messagesByThread: { t1: [] },
+      onPostTurn: () =>
+        new Promise<Response>((resolve) => {
+          refuseTurn = () =>
+            resolve(jsonResponse({ error: 'A turn is already in progress for thread: t1' }, 409))
+        }),
+      onCancelTurn: () => {
+        cancels += 1
+        return { cancelled: false }
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/chat/t1'
+
+    const screen = await render(<App />)
+    const input = screen.getByRole('textbox', { name: 'Ask Corvus about your study sources' })
+    await input.fill('Explain page faults')
+    await screen.getByRole('button', { name: 'Send message' }).click()
+    await screen.getByRole('button', { name: 'Stop response' }).click()
+    await expect.poll(() => cancels).toBe(1)
+
+    refuseTurn()
+    await expect
+      .element(screen.getByRole('alert'))
+      .toHaveTextContent(
+        'Not sent. Corvus is still answering in this chat, maybe in another tab. Your question is back in the box below.',
+      )
+    await expect.element(input).toHaveValue('Explain page faults')
+    expect(cancels).toBe(1)
   })
 
   it('keeps how a saved answer ended after a reload, with Try again on the last one', async () => {
