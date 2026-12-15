@@ -64,6 +64,8 @@ describe('writeBook and removeBook', () => {
     await expect(removeBook(booksDir, join(booksDir, '..'))).rejects.toThrow(/Not a book folder/)
     await removeBook(booksDir, root)
     expect(existsSync(root)).toBe(false)
+    expect((await readdir(booksDir)).filter((n) => n.startsWith('.'))).toEqual([])
+    await expect(removeBook(booksDir, root)).resolves.toBeUndefined()
   })
 })
 

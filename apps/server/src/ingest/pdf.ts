@@ -13,6 +13,7 @@ import {
 import { addBook, addBookChapters } from '../books/add.ts'
 import { agentPass, readJobEdits, readJobSplits, splitJobChapters } from '../books/agent.ts'
 import { listEdits, listOverrides } from '../books/flags.ts'
+import { withBookLock } from '../books/lock.ts'
 import { BOOK_META_FILE, parseBookMeta } from '../books/meta.ts'
 import { createNotebook, deleteNotebook, getNotebook } from '../notebooks/notebooks.ts'
 import {
@@ -269,27 +270,31 @@ export async function addJobBook(
   const splitsByChapter = await readJobSplits(job)
   const flagsOf = (r: { flags: { open: number } }) => r.flags.open
 
-  if (state.target) {
-    const record = getSource(db, state.target.book)
-    if (record?.kind !== 'book') throw new Error(`Unknown book: ${state.target.book}`)
-    const result = await addBook(db, {
-      id: record.id,
-      notebookId: record.notebookId,
-      folder: job.folder,
-      chapter: state.target.chapter,
-      booksDir: input.dirs.booksDir,
-      replace: true,
-      pdf: job.pdf,
-      edits,
-      splits: splitsByChapter.get(`ch${state.target.chapter}`),
+  const target = state.target
+  if (target) {
+    // Checked under the book's lock, so a book deleted meanwhile isn't added back as a new one.
+    return withBookLock(target.book, async () => {
+      const record = getSource(db, target.book)
+      if (record?.kind !== 'book') throw new Error(`Unknown book: ${target.book}`)
+      const result = await addBook(db, {
+        id: record.id,
+        notebookId: record.notebookId,
+        folder: job.folder,
+        chapter: target.chapter,
+        booksDir: input.dirs.booksDir,
+        replace: true,
+        pdf: job.pdf,
+        edits,
+        splits: splitsByChapter.get(`ch${target.chapter}`),
+      })
+      await removeIngestJob(input.dataDir, job.id)
+      return {
+        notebookId: record.notebookId,
+        bookId: record.id,
+        chapters: [result.chapter],
+        flags: flagsOf(result),
+      }
     })
-    await removeIngestJob(input.dataDir, job.id)
-    return {
-      notebookId: record.notebookId,
-      bookId: record.id,
-      chapters: [result.chapter],
-      flags: flagsOf(result),
-    }
   }
 
   const { bookId, title, author } = input.request

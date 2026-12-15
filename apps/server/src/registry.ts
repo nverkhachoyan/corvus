@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import { withBookLock } from './books/lock.ts'
 import { createBookSource, removeBook } from './sources/books.ts'
 import { createFolderSource } from './sources/folder.ts'
 import { createGitSource } from './sources/git.ts'
@@ -88,9 +89,18 @@ export async function deleteSource(
 ): Promise<boolean> {
   const record = getSource(db, id)
   if (!record) return false
+  if (record.kind === 'book') return withBookLock(id, () => deleteBookNow(db, id, dirs))
   removeSource(db, id)
   if (record.kind === 'file') await removeUpload(dirs.uploadsDir, record.rootPath)
-  if (record.kind === 'book') await removeBook(dirs.booksDir, record.rootPath)
+  return true
+}
+
+// Waits for a running fix or chapter add, which would otherwise write into the folder as it goes.
+async function deleteBookNow(db: DatabaseSync, id: string, dirs: OwnedDirs): Promise<boolean> {
+  const record = getSource(db, id)
+  if (record?.kind !== 'book') return false
+  removeSource(db, id)
+  await removeBook(dirs.booksDir, record.rootPath)
   return true
 }
 

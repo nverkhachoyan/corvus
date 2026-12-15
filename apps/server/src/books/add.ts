@@ -273,6 +273,9 @@ function flagRows(plan: ChapterPlan) {
   }))
 }
 
+// No source owns the id here, so a folder in its place is one a failed removal left behind.
+const LEFTOVER_FOLDER = { replace: true }
+
 export function addBook(
   db: DatabaseSync,
   input: Parameters<typeof addBookNow>[1],
@@ -411,7 +414,7 @@ async function addBookNow(
       READING_COPY.test(path),
     )
   } else {
-    root = await writeBook(input.booksDir, input.id, built.files)
+    root = await writeBook(input.booksDir, input.id, built.files, LEFTOVER_FOLDER)
   }
 
   const source = existing
@@ -527,7 +530,7 @@ async function addBookChaptersNow(
     }
   }
   if (pdfRel && pdfData) files.push({ path: pdfRel, data: pdfData })
-  const root = await writeBook(input.booksDir, input.id, files)
+  const root = await writeBook(input.booksDir, input.id, files, LEFTOVER_FOLDER)
   const source = await addSource(db, {
     id: input.id,
     notebookId: input.notebookId,
