@@ -146,6 +146,10 @@ interface Source {
   section splits) reads `book.yaml` and the chapter text and writes them back,
   so `books/lock.ts` runs them one at a time per book within the process; two
   processes writing one book (the CLI beside `corvus serve`) can still race.
+  Deleting a book (or its notebook) takes the same lock, so it waits for a
+  running write, and a write queued behind it finds the book gone. The folder
+  is renamed aside before it is removed; a new book whose folder no source
+  owns replaces that leftover folder.
   Only `chNN/*.md`
   files are indexed (all with role `reference`); there is no watcher.
   `sources/books.ts` is the only writer. `#b<id>` refs resolve to the block's

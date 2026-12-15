@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { loadSource } from '../registry.ts'
+import { deleteSource, getSource, loadSource } from '../registry.ts'
 import { openMemoryDb } from '../store/db.ts'
 import { addBook } from './add.ts'
 import { addAsides, listAsides, parseAsideFile } from './asides.ts'
@@ -77,6 +77,37 @@ describe('overrideBlock', () => {
     await expect(
       overrideBlock(db, { bookId: 'bk', blockId: platter.id, text: '<!-- b:abcdef -->', booksDir }),
     ).rejects.toThrow(/block marker/)
+  })
+
+  it('lets a fix finish before the book is deleted, and leaves no folder behind', async () => {
+    const { db, booksDir, platter } = await setup()
+    const fixing = overrideBlock(db, {
+      bookId: 'bk',
+      blockId: platter.id,
+      text: 'A platter is a rigid disk.',
+      booksDir,
+    })
+    const deleting = deleteSource(db, 'bk', { uploadsDir: '', booksDir })
+    const [fixed, deleted] = await Promise.allSettled([fixing, deleting])
+    expect(fixed).toMatchObject({ status: 'fulfilled' })
+    expect(deleted).toEqual({ status: 'fulfilled', value: true })
+    expect(getSource(db, 'bk')).toBeNull()
+    expect(existsSync(join(booksDir, 'bk'))).toBe(false)
+  })
+
+  it("refuses a fix that waited for the book's deletion", async () => {
+    const { db, booksDir, platter } = await setup()
+    const deleting = deleteSource(db, 'bk', { uploadsDir: '', booksDir })
+    const fixing = overrideBlock(db, {
+      bookId: 'bk',
+      blockId: platter.id,
+      text: 'A platter is a rigid disk.',
+      booksDir,
+    })
+    const [deleted, fixed] = await Promise.allSettled([deleting, fixing])
+    expect(deleted).toEqual({ status: 'fulfilled', value: true })
+    expect(fixed).toMatchObject({ status: 'rejected', reason: { message: 'Unknown book: bk' } })
+    expect(existsSync(join(booksDir, 'bk'))).toBe(false)
   })
 
   it('keeps both fixes when two blocks of a chapter are fixed at once', async () => {
