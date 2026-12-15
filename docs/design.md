@@ -165,8 +165,11 @@ interface Source {
   and block fixes use staged renames (`writeBookChapter`, `book.yaml` renamed
   last). Every write to one book (adding chapters, block fixes and their undo,
   section splits) reads `book.yaml` and the chapter text and writes them back,
-  so `source-lock.ts` runs them one at a time per book within the process; two
-  processes writing one book (the CLI beside `corvus serve`) can still race.
+  so `source-lock.ts` runs them one at a time per book: queued within the
+  process, then held as a row in `source_locks`, so a CLI command beside
+  `corvus serve` waits too. The holder refreshes the row every 20 s; a row
+  whose holder's pid is gone on this machine, or that wasn't refreshed for
+  2 min, is taken over.
   Deleting a book (or its notebook) takes the same lock, so it waits for a
   running write, and a write queued behind it finds the book gone. The folder
   is renamed aside before it is removed; a new book whose folder no source
