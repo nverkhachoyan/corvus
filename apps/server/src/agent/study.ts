@@ -1,9 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { cardsPerFile, type SectionCards } from '@corvus/shared/artifacts'
 import type { BookChapterDto, BookDto, ReadingProgressDto } from '@corvus/shared/books'
 import type { ReadingContext } from '@corvus/shared/chat'
+import { bookPassageCards } from '../artifacts/passage-cards.ts'
+import { listArtifacts } from '../artifacts/store.ts'
 import { bookProgress, listAnnotations, listTags } from '../books/annotations.ts'
 import { listAsides } from '../books/asides.ts'
-import { readBook } from '../books/meta.ts'
+import { bookBlocks, readBook } from '../books/meta.ts'
 import { bookFinishBy, planDayIn, planLine, planStatus } from '../books/plans.ts'
 import { bookRecalls, dueRecalls } from '../books/recalls.ts'
 import { fileBlocks } from '../books/split.ts'
@@ -109,6 +112,24 @@ export async function bookSummary(db: DatabaseSync, source: Source): Promise<str
   }
 }
 
+async function bookCards(
+  db: DatabaseSync,
+  notebookId: string,
+  source: Source,
+): Promise<Map<string, SectionCards>> {
+  if (!listArtifacts(db, notebookId).some((a) => a.kind === 'flashcards')) return new Map()
+  const cards = await bookPassageCards(db, notebookId, source.id, {
+    blocks: await bookBlocks(source),
+    read: (file) => source.read(file),
+  })
+  return cardsPerFile(cards)
+}
+
+function cardsNote(counts: SectionCards | undefined): string {
+  if (!counts) return ''
+  return ` · ${counted(counts.cards, 'card')}${counts.due > 0 ? ` (${counts.due} due)` : ''}`
+}
+
 export async function bookToc(
   db: DatabaseSync,
   notebookId: string,
@@ -118,6 +139,7 @@ export async function bookToc(
 ): Promise<string> {
   const book = await readBook(source)
   const progress = bookProgress(db, source.id)
+  const cards = await bookCards(db, notebookId, source)
   if (!chapterId) {
     const last = lastRead(book, progress)
     const lines = [
@@ -130,8 +152,10 @@ export async function bookToc(
     for (const c of book.chapters) {
       const opened = progress.find((p) => p.chapter === c.id)?.opened.length ?? 0
       const read = opened > 0 ? ` · opened ${opened}/${c.sections.length}` : ''
+      const carded = c.sections.filter((s) => cards.has(s.file)).length
+      const covered = carded > 0 ? ` · cards on ${carded}/${c.sections.length}` : ''
       lines.push(
-        `- ${c.id}: ${c.title}${pagesNote(c.pages)} · ${counted(c.sections.length, 'section')}${read}`,
+        `- ${c.id}: ${c.title}${pagesNote(c.pages)} · ${counted(c.sections.length, 'section')}${read}${covered}`,
       )
     }
     lines.push('', 'Call book_toc with a chapter id for its sections and their refs.')
@@ -165,9 +189,19 @@ export async function bookToc(
       : ''
     lines.push(
       `${i + 1}. ${source.id}:${s.file} — ${s.title}${pagesNote(s.pages)}` +
-        `${count(mine, "learner's mark", "learner's marks")}${count(theirs, 'aside', 'asides')}${seen}${recalled}`,
+        `${count(mine, "learner's mark", "learner's marks")}${count(theirs, 'aside', 'asides')}` +
+        `${cardsNote(cards.get(s.file))}${seen}${recalled}`,
     )
   }
+  const carded = chapter.sections.filter((s) => cards.has(s.file)).length
+  lines.push(
+    '',
+    carded === 0
+      ? 'No flashcard cites this chapter yet.'
+      : carded === chapter.sections.length
+        ? 'Flashcards cite every section.'
+        : `Flashcards cite ${carded} of ${counted(chapter.sections.length, 'section')}; the others have none.`,
+  )
   return lines.join('\n')
 }
 
