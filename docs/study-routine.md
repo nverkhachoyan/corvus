@@ -38,6 +38,11 @@ Open the **Library** tab in the side panel and pick **Daily review** at the top
 When the cards are done, the summary lists **Slipped this session**: every card
 you rated **Again**.
 
+From a terminal, `corvus cards` reviews the same due cards (`corvus cards <deck>`
+for one deck): Enter shows the back, `1`–`4` rates it, `q` stops. `corvus quiz`
+lists the notebook's quizzes and `corvus quiz <quiz>` takes one and saves the
+attempt. Both take `--notebook <id>`.
+
 - **Quiz me on these** asks the chat for a short quiz on the ideas behind those
   cards, from a new angle rather than the same wording.
 - A card forgotten three or more times carries a red **Forgotten N×** mark, and

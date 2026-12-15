@@ -9,6 +9,8 @@ export type CliIo = {
   err: (line: string) => void
   // Ends long-running commands such as `watch`; otherwise they run until exit.
   signal?: AbortSignal
+  // Answers for `cards` and `quiz`, one per line; stdin when unset.
+  input?: AsyncIterable<string>
   dataDir?: string
   providers?: ChatProvider[]
   // Set only by the real CLI process, so `serve` can guard against crashes.
@@ -44,6 +46,8 @@ Commands:
   ask <question...> [--provider <id>] [--model <id>] [--effort <level>] [--fast] [--thread <id>]
   chat [--provider <id>] [--model <id>] [--effort <level>] [--fast] [--thread <id>]
   threads [--limit <n>]
+  cards [<deck>]                    (no deck: everything due in the notebook)
+  quiz [<quiz>]                     (no quiz: list the notebook's quizzes)
   providers
   eval <set.yaml> [--provider <id>] [--only <id>]... [--out <report.md>] [--keep-threads]
   mcp
