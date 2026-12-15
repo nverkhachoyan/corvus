@@ -1,25 +1,34 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
 import {
   answerChunks,
   answerFor,
-  callFor,
+  CREATE_CALL,
   completeLines,
   EDIT_CALL,
   editFailure,
   fakeClaudeMode,
   finishLines,
   firstRef,
+  HANG_PID_FILE,
   isRecord,
+  planFor,
   SEARCH_CALL,
+  SMOKE_CREATE,
+  SMOKE_CREATE_ANSWER,
+  SMOKE_CREATE_REQUEST,
   SMOKE_EDIT,
   SMOKE_EDIT_ANSWER,
   SMOKE_EDIT_REQUEST,
   SMOKE_OVERVIEW,
+  SMOKE_STOP_PARTIAL,
+  SMOKE_STOP_REQUEST,
   searchFailure,
   toolLines,
   turnAnswer,
@@ -96,31 +105,67 @@ describe('search results', () => {
 })
 
 describe('the turn plan', () => {
-  it('edits the note only when asked to, and searches otherwise', () => {
-    expect(callFor('What light does chlorophyll absorb?')).toBe(SEARCH_CALL)
-    expect(callFor(JSON.stringify({ message: { content: SMOKE_EDIT_REQUEST } }))).toBe(EDIT_CALL)
+  it('edits or starts a note only when asked to, hangs on the walk-through, else searches', () => {
+    expect(planFor('What light does chlorophyll absorb?')).toEqual({
+      call: SEARCH_CALL,
+      hang: false,
+    })
+    expect(planFor(JSON.stringify({ message: { content: SMOKE_EDIT_REQUEST } }))).toEqual({
+      call: EDIT_CALL,
+      hang: false,
+    })
+    expect(planFor(`x ${SMOKE_CREATE_REQUEST}`)).toEqual({ call: CREATE_CALL, hang: false })
+    expect(planFor(SMOKE_STOP_REQUEST)).toEqual({ call: SEARCH_CALL, hang: true })
   })
 
   const edited =
     'edit e1a2b3: edited notes:notes/photosynthesis.md#L3-4 (+2 −1)\nThe learner sees it under your answer.'
+  const created = 'edit e4c5d6: created notes:notes/herons.md (+3 −0)\nThe learner sees it.'
 
   it('answers an edit only when the tool reports one', () => {
-    expect(editFailure({ output: edited, isError: false })).toBeNull()
-    expect(turnAnswer(EDIT_CALL, { output: edited, isError: false })).toEqual({
+    const edit = { call: EDIT_CALL, hang: false }
+    expect(editFailure(EDIT_CALL, { output: edited, isError: false })).toBeNull()
+    expect(turnAnswer(edit, { output: edited, isError: false })).toEqual({
       answer: SMOKE_EDIT_ANSWER,
     })
-    expect(turnAnswer(EDIT_CALL, { output: 'Not edited: unknown source', isError: true })).toEqual({
+    expect(turnAnswer(edit, { output: 'Not edited: unknown source', isError: true })).toEqual({
       failure: expect.stringMatching(/edit_file call failed: Not edited/),
     })
-    expect(editFailure({ output: 'nothing changed', isError: false })).toMatch(/reported no edit/)
+    expect(editFailure(EDIT_CALL, { output: 'nothing changed', isError: false })).toMatch(
+      /reported nothing edited/,
+    )
+  })
+
+  it('answers a new note only when the tool reports it created', () => {
+    const create = { call: CREATE_CALL, hang: false }
+    expect(turnAnswer(create, { output: created, isError: false })).toEqual({
+      answer: SMOKE_CREATE_ANSWER,
+    })
+    expect(editFailure(CREATE_CALL, { output: edited, isError: false })).toMatch(
+      /write_file call reported nothing created/,
+    )
+    expect(turnAnswer(create, { output: 'Not edited: exists', isError: true })).toEqual({
+      failure: expect.stringMatching(/write_file call failed/),
+    })
   })
 
   it('answers a search with the first ref it found', () => {
     const output = 'notes:a.md#L1  [work]  A'
-    expect(turnAnswer(SEARCH_CALL, { output, isError: false })).toEqual({
+    const search = { call: SEARCH_CALL, hang: false }
+    expect(turnAnswer(search, { output, isError: false })).toEqual({
       answer: answerFor('notes:a.md#L1'),
     })
-    expect(turnAnswer(SEARCH_CALL, { output: 'No results', isError: false })).toEqual({
+    expect(turnAnswer(search, { output: 'No results', isError: false })).toEqual({
+      failure: expect.stringMatching(/returned no ref/),
+    })
+  })
+
+  it('starts the walk-through only after a search that found something', () => {
+    const hang = { call: SEARCH_CALL, hang: true }
+    expect(turnAnswer(hang, { output: 'notes:a.md#L1  [work]  A', isError: false })).toEqual({
+      answer: SMOKE_STOP_PARTIAL,
+    })
+    expect(turnAnswer(hang, { output: 'No results', isError: false })).toEqual({
       failure: expect.stringMatching(/returned no ref/),
     })
   })
@@ -245,5 +290,53 @@ describe('the fake claude CLI', () => {
       subtype: 'error_during_execution',
       result: expect.stringMatching(/edit_file call failed: Not edited/),
     })
+  })
+
+  it('creates a note through the real corvus mcp when asked to', { timeout: 60_000 }, async () => {
+    const { config, note, env } = await seededNotebook()
+    const lines = await fakeTurn(config, env, SMOKE_CREATE_REQUEST)
+    expect(lines.map(deltaText).join('')).toBe(SMOKE_CREATE_ANSWER)
+    expect(JSON.stringify(lines)).toMatch(/edit e[0-9a-f]+: created notes:notes\/herons\.md/)
+    const created = join(note, '..', 'herons.md')
+    expect(await readFile(created, 'utf8')).toBe(SMOKE_CREATE.content)
+
+    expect((await fakeTurn(config, env, SMOKE_CREATE_REQUEST)).at(-1)).toMatchObject({
+      subtype: 'error_during_execution',
+      result: expect.stringMatching(/write_file call failed/),
+    })
+  })
+
+  it('streams the start of the walk-through, notes its pid and waits to be stopped', {
+    timeout: 60_000,
+  }, async () => {
+    const { config, env } = await seededNotebook()
+    const fakeDir = await mkdtemp(join(tmpdir(), 'corvus-fake-claude-pid-'))
+    onTestFinished(() => rm(fakeDir, { recursive: true, force: true }))
+    const child = spawn(
+      process.execPath,
+      [fakeClaude, '-p', '--mcp-config', config, '--session-id', 's1'],
+      { env: { ...env, E2E_FAKE_CLAUDE_DIR: fakeDir }, stdio: ['pipe', 'pipe', 'inherit'] },
+    )
+    const exited = new Promise<NodeJS.Signals | null>((resolve) =>
+      child.once('exit', (_code, signal) => resolve(signal)),
+    )
+    const lines: unknown[] = []
+    createInterface({ input: child.stdout }).on('line', (line) => lines.push(JSON.parse(line)))
+    child.stdin.end(SMOKE_STOP_REQUEST)
+    const pidFile = join(fakeDir, HANG_PID_FILE)
+    const streamed = () => lines.map(deltaText).join('')
+    try {
+      const deadline = Date.now() + 30_000
+      while (!(existsSync(pidFile) && streamed() === SMOKE_STOP_PARTIAL)) {
+        if (Date.now() > deadline) throw new Error(`No pid file; streamed ${streamed()}`)
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      expect(await readFile(pidFile, 'utf8')).toBe(String(child.pid))
+      expect(lines.some((line) => isRecord(line) && line.type === 'result')).toBe(false)
+      expect(child.exitCode).toBeNull()
+    } finally {
+      child.kill('SIGTERM')
+    }
+    expect(await exited).toBe('SIGTERM')
   })
 })

@@ -3,6 +3,7 @@ import {
   problemFromConsole,
   problemFromRequestFailure,
   problemFromResponse,
+  stoppedAnswerProblem,
 } from './e2e-smoke.logic.ts'
 
 const base = 'http://127.0.0.1:4555'
@@ -57,5 +58,41 @@ describe('problemFromRequestFailure', () => {
       '/api/notebooks/x/status (no response)',
     )
     expect(problemFromRequestFailure(base, 'https://example.com/x', 'boom')).toBeNull()
+  })
+})
+
+describe('stoppedAnswerProblem', () => {
+  const partial = 'First the heron wades out'
+  const detail = (running: boolean, last: unknown) => ({
+    thread: { id: 't1', running },
+    messages: [{ role: 'user', content: 'Walk me through it', events: [] }, last],
+  })
+  const answer = (content: string, status: string) => ({
+    role: 'assistant',
+    content,
+    events: [
+      { type: 'text', text: content },
+      { type: 'done', status },
+    ],
+  })
+
+  it('accepts a stored partial answer that ended as stopped, with no turn running', () => {
+    expect(stoppedAnswerProblem(detail(false, answer(partial, 'interrupted')), partial)).toBeNull()
+  })
+
+  it('names what is wrong otherwise', () => {
+    expect(stoppedAnswerProblem(detail(true, answer(partial, 'interrupted')), partial)).toMatch(
+      /still lists a running turn/,
+    )
+    expect(
+      stoppedAnswerProblem(detail(false, { role: 'user', content: 'x', events: [] }), partial),
+    ).toMatch(/not stored/)
+    expect(stoppedAnswerProblem(detail(false, answer('', 'interrupted')), partial)).toMatch(
+      /lost its partial text/,
+    )
+    expect(stoppedAnswerProblem(detail(false, answer(partial, 'completed')), partial)).toMatch(
+      /did not end as stopped/,
+    )
+    expect(stoppedAnswerProblem({ error: 'Thread not found' }, partial)).toMatch(/unexpected shape/)
   })
 })
