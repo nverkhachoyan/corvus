@@ -26,8 +26,9 @@ Commands:
   notebook add <name...> [--id <id>]
   notebook rename <id> <name...>
   notebook remove <id> --yes
-  source add <id> <path> [--kind git|folder] [--ignore <glob>]... [--role <glob>=<role>]...
+  source add <id> <path|https-url> [--kind git|folder] [--ignore <glob>]... [--role <glob>=<role>]...
   source list
+  source pull <id>
   source remove <id>
   book extract <file.pdf> [--pages <a-b>] [--chapter <NN>] [--title <t>]
                [--agent <provider>[:<model>]] [--agent-pages flagged|all] [--book <id>]

@@ -40,6 +40,7 @@ const gitSource: SourceDto = {
   manifest: null,
   watching: true,
   editable: true,
+  remote: null,
 }
 
 const bookSource: SourceDto = {
@@ -60,6 +61,7 @@ const bookSource: SourceDto = {
   manifest: null,
   watching: false,
   editable: false,
+  remote: null,
 }
 
 const files: NotebookFileDto[] = [

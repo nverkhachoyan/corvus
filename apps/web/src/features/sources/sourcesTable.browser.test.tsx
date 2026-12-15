@@ -105,4 +105,39 @@ describe('Sources page table', () => {
       .element(screen.getByTitle(/unknown role "textbook"/))
       .toHaveTextContent('.corvus.yml ignored')
   })
+
+  it('pulls a cloned repository now and says what came in', async () => {
+    await page.viewport(1440, 900)
+    const api = createFakeApi({
+      sources: [
+        makeSource({
+          id: 'ostep',
+          rootPath: '/data/repos/ostep',
+          editable: false,
+          remote: {
+            url: 'https://github.com/someone/ostep.git',
+            pulledAt: '2026-11-28T10:00:00.000Z',
+            error: 'fatal: Not possible to fast-forward, aborting.',
+          },
+        }),
+      ],
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/n/default/sources'
+    const screen = await render(<App />)
+
+    await expect
+      .element(screen.getByRole('cell', { name: 'Clone of https://github.com/someone/ostep.git' }))
+      .toBeVisible()
+    await expect.element(screen.getByText('pull failed')).toBeVisible()
+    expect(
+      screen.getByRole('switch', { name: 'Let the agent edit files in ostep' }).query(),
+    ).toBeNull()
+
+    await screen.getByRole('button', { name: 'Pull ostep now' }).click()
+    await expect
+      .element(screen.getByText('Pulled ostep to 2222222: +1 added, ~2 updated, -0 removed.'))
+      .toBeVisible()
+    expect(api.calls.some((c) => c.pathname === '/api/sources/ostep/pull')).toBe(true)
+  })
 })

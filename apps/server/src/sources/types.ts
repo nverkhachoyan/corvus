@@ -12,6 +12,8 @@ export type SourceConfig = {
   maxFileBytes?: number
   roles?: { glob: string; role: Role }[] // first match wins; default 'work'
   readOnly?: boolean
+  /** A clone Corvus made of a public https repository, and how its last pull went. */
+  remote?: { url: string; pulledAt?: string; error?: string }
 }
 
 export type Commit = {

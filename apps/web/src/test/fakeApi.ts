@@ -73,9 +73,11 @@ import type { ProviderDto } from '@corvus/shared/providers'
 import type { SettingsDto, UpdateSettingsRequest } from '@corvus/shared/settings'
 import type {
   AddSourceRequest,
+  CloneSourceRequest,
   FileDto,
   IndexResultDto,
   ListDto,
+  PullResultDto,
   SearchHitDto,
   SourceDto,
   SourceEditDetailDto,
@@ -202,6 +204,7 @@ export function makeSource(overrides: Partial<SourceDto> = {}): SourceDto {
     manifest: null,
     watching: true,
     editable: true,
+    remote: null,
     ...overrides,
   }
 }
@@ -1523,6 +1526,36 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       })
       state.sources.push(created)
       return jsonResponse(created, 201)
+    }
+
+    if (method === 'POST' && pathname === '/api/sources/clone') {
+      const req = body as CloneSourceRequest
+      const created = makeSource({
+        id: req.id,
+        rootPath: `/data/repos/${req.id}`,
+        ignore: req.ignore ?? [],
+        roles: req.roles ?? [],
+        git: { branch: 'main', head: '1111111', uncommitted: 0, changes: [] },
+        editable: false,
+        remote: { url: req.url, pulledAt: '2026-11-28T10:00:00.000Z', error: null },
+      })
+      state.sources.push(created)
+      return jsonResponse(created, 201)
+    }
+
+    const sourcePullMatch = /^\/api\/sources\/([^/]+)\/pull$/.exec(pathname)
+    if (method === 'POST' && sourcePullMatch) {
+      const source = state.sources.find(
+        (s) => s.id === decodeURIComponent(sourcePullMatch[1] ?? ''),
+      )
+      if (!source?.remote) return jsonResponse({ error: 'Nothing to pull' }, 400)
+      const result: PullResultDto = {
+        changed: true,
+        head: '2222222abc',
+        pulledAt: '2026-11-28T11:00:00.000Z',
+        index: { added: 1, updated: 2, removed: 0, unchanged: 39, chunks: 215 },
+      }
+      return jsonResponse(result)
     }
 
     if (method === 'POST' && pathname === '/api/sources/upload') {

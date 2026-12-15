@@ -1,11 +1,16 @@
 import './sources.css'
-import type { IndexResultDto, SourceDto } from '@corvus/shared/sources'
-import { FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import type { IndexResultDto, PullResultDto, SourceDto } from '@corvus/shared/sources'
+import { ArrowDownToLine, FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { useReindexSource, useRemoveSource, useUpdateSource } from '../../api/sources.ts'
+import {
+  usePullSource,
+  useReindexSource,
+  useRemoveSource,
+  useUpdateSource,
+} from '../../api/sources.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
 import { confirm } from '../../state/confirm.ts'
@@ -16,6 +21,14 @@ import { AddSourcePanel } from './AddSourcePanel.tsx'
 
 function formatIndexSummary(sourceId: string, result: IndexResultDto): string {
   return `Re-indexed ${sourceId}: +${result.added} added, ~${result.updated} updated, -${result.removed} removed · ${result.chunks} chunks (${result.durationMs} ms)`
+}
+
+function formatPullSummary(sourceId: string, result: PullResultDto): string {
+  if (!result.changed) return `${sourceId} is up to date.`
+  const head = result.head ? ` to ${result.head.slice(0, 7)}` : ''
+  const index = result.index
+  if (!index) return `Pulled ${sourceId}${head}.`
+  return `Pulled ${sourceId}${head}: +${index.added} added, ~${index.updated} updated, -${index.removed} removed.`
 }
 
 export function SourcesView() {
@@ -29,6 +42,7 @@ export function SourcesView() {
 
   const [formOpen, setFormOpen] = useState(false)
   const reindexMutation = useReindexSource()
+  const pullMutation = usePullSource()
   const removeMutation = useRemoveSource()
   const updateMutation = useUpdateSource()
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null)
@@ -58,6 +72,19 @@ export function SourcesView() {
     }
   }
 
+  async function handlePull(sourceId: string): Promise<void> {
+    setNotice(null)
+    try {
+      const result = await pullMutation.mutateAsync(sourceId)
+      setNotice({ kind: 'info', text: formatPullSummary(sourceId, result) })
+    } catch (err: unknown) {
+      setNotice({
+        kind: 'error',
+        text: err instanceof Error ? err.message : `Failed to pull ${sourceId}`,
+      })
+    }
+  }
+
   async function handleRemove(sourceId: string, kind: SourceDto['kind']): Promise<void> {
     const confirmed = await confirm({
       title: `Remove source "${sourceId}"?`,
@@ -66,7 +93,9 @@ export function SourcesView() {
           ? 'The book Corvus keeps will be deleted, with its index and its asides.'
           : kind === 'file'
             ? "Corvus's copy of the uploaded file will be deleted, with its index."
-            : 'Indexed chunks will be removed; files on disk are never modified.',
+            : kind === 'git' && sources.find((s) => s.id === sourceId)?.remote
+              ? "Corvus's clone of the repository will be deleted, with its index."
+              : 'Indexed chunks will be removed; files on disk are never modified.',
       confirmLabel: 'Remove',
       destructive: true,
     })
@@ -151,9 +180,11 @@ export function SourcesView() {
                     const busyAction =
                       reindexMutation.isPending && reindexMutation.variables === source.id
                         ? 'reindex'
-                        : removeMutation.isPending && removeMutation.variables === source.id
-                          ? 'remove'
-                          : null
+                        : pullMutation.isPending && pullMutation.variables === source.id
+                          ? 'pull'
+                          : removeMutation.isPending && removeMutation.variables === source.id
+                            ? 'remove'
+                            : null
                     const isBusy = busyAction !== null
                     return (
                       <tr key={source.id}>
@@ -166,10 +197,27 @@ export function SourcesView() {
                               {source.kind === 'file' ? 'uploaded' : source.kind}
                             </Badge>
                             {source.manifest && <ManifestBadge manifest={source.manifest} />}
+                            {source.remote?.error && (
+                              <Badge variant="destructive" title={source.remote.error}>
+                                pull failed
+                              </Badge>
+                            )}
                           </span>
                         </td>
-                        <td className="mono cell-path" title={source.rootPath}>
-                          {source.kind === 'file' ? (
+                        <td
+                          className="mono cell-path"
+                          title={
+                            source.remote
+                              ? `${source.remote.url} · pulled ${formatRelativeTime(source.remote.pulledAt)}`
+                              : source.rootPath
+                          }
+                        >
+                          {source.remote ? (
+                            <>
+                              <span className="text-muted-foreground">Clone of </span>
+                              {source.remote.url}
+                            </>
+                          ) : source.kind === 'file' ? (
                             <>
                               <span className="text-muted-foreground">Copy of </span>
                               {source.file?.path ?? 'a missing file'}
@@ -246,10 +294,19 @@ export function SourcesView() {
                         </td>
                         <td
                           data-empty={
-                            source.kind === 'git' || source.kind === 'folder' ? undefined : 'true'
+                            (source.kind === 'git' || source.kind === 'folder') && !source.remote
+                              ? undefined
+                              : 'true'
                           }
                         >
-                          {source.kind === 'git' || source.kind === 'folder' ? (
+                          {source.remote ? (
+                            <span
+                              className="text-muted-foreground"
+                              title="Corvus pulls this clone every hour, so the agent never edits it"
+                            >
+                              —
+                            </span>
+                          ) : source.kind === 'git' || source.kind === 'folder' ? (
                             <span className="edits-cell">
                               <Switch
                                 checked={source.editable}
@@ -289,6 +346,25 @@ export function SourcesView() {
                                 <span className="row-action-label">Browse</span>
                               </Button>
                             </Hint>
+                            {source.remote && (
+                              <Hint label="Pull now" side="top">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className="row-action"
+                                  disabled={isBusy}
+                                  aria-busy={busyAction === 'pull'}
+                                  aria-label={`Pull ${source.id} now`}
+                                  onClick={() => handlePull(source.id)}
+                                >
+                                  <ArrowDownToLine size={13} aria-hidden="true" />
+                                  <span className="row-action-label">
+                                    {busyAction === 'pull' ? 'Pulling…' : 'Pull'}
+                                  </span>
+                                </Button>
+                              </Hint>
+                            )}
                             <Hint label="Re-index" side="top">
                               <Button
                                 type="button"

@@ -45,6 +45,7 @@ There is no background job queue or separate worker process.
 | `notebooks/`      | Notebook CRUD, cover images, cached overview, pick-up rows and prompts                         |
 | `podcasts/`       | Two-host audio overviews: store, prompts, script generation, Gemini TTS, ffmpeg runner         |
 | `registry.ts`     | Source registration, loading, and removal                                                      |
+| `remotes.ts`      | Cloned git sources: add, pull and re-index, hourly pulls                                       |
 | `index/`          | Chunking, FTS5 indexing, incremental re-index, and search                                      |
 | `watch/`          | Chokidar file watchers for incremental re-indexing                                             |
 | `agent/`          | System prompt, workspace/book/review context builders, tool definitions                        |
@@ -111,6 +112,23 @@ interface Source {
 - **Git:** local working tree read directly from disk. Versions come from
   `git hash-object` / `git ls-files -s`; history and status come from `git log`
   and `git diff` via `execFile` with argument arrays.
+- **Cloned git:** a git source whose working tree Corvus cloned from a public
+  `https://` address into `data/repos/<id>/` (`POST
+  /api/notebooks/:id/sources/clone`, or `corvus source add <id> <https-url>`).
+  `sources/remote.ts` is the only writer: it clones into a temporary folder
+  renamed into place, and pulls with `git pull --ff-only` from the address kept
+  in the source's config (`config.remote`: `url`, `pulledAt`, last `error`).
+  Addresses with a user name or password, and any scheme but https, are refused,
+  and git runs with no credential helper, askpass or terminal prompt, so only
+  public repositories work. The server, never the agent, does the network
+  work: `corvus serve` pulls every clone once an hour (`remotes.ts`,
+  `startRemotePulls`), **Pull** on the Sources page or `POST
+  /api/sources/:id/pull` (and `corvus source pull <id>`) pulls one now, and a
+  pull that brings commits re-indexes the source. A clone is read-only to the
+  agent (its edits would block the fast-forward) and the agent's `git` tool
+  still refuses every network command. A pull that cannot fast-forward (the
+  remote's history was rewritten) is recorded on the source and leaves the
+  clone as it was; removing the source deletes the clone.
 - **Folder:** local directory read from disk.
 - **File:** uploaded Markdown file copied to `data/uploads/<id>/<name>`. Read
   as a single-file folder source with no file watcher. `sources/uploads.ts` is

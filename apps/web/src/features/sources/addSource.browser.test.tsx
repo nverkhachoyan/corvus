@@ -24,7 +24,7 @@ describe('Add source from the rail', () => {
     await expect.element(dialog).toBeVisible()
     await dialog.getByRole('button', { name: 'Folder or repo' }).click()
 
-    const path = dialog.getByLabelText('Root path')
+    const path = dialog.getByLabelText('Path or repository address')
     const id = dialog.getByLabelText('ID')
     await expect.element(path).toHaveFocus()
     await userEvent.type(path, '~/projects/System Programming')
@@ -41,6 +41,29 @@ describe('Add source from the rail', () => {
     await expect.element(screen.getByRole('button', { name: /sysprog/ }).first()).toBeVisible()
   })
 
+  it('clones a repository when the path is an https address', async () => {
+    await page.viewport(1440, 900)
+    const api = createFakeApi({ sources: [] })
+    restoreApi = api.install()
+    const screen = await render(<App />)
+
+    await screen.getByRole('button', { name: 'Add source' }).click()
+    const dialog = screen.getByRole('dialog', { name: 'Add a source' })
+    await dialog.getByRole('button', { name: 'Folder or repo' }).click()
+    await userEvent.type(
+      dialog.getByLabelText('Path or repository address'),
+      'https://github.com/someone/Ostep-Notes.git',
+    )
+    await expect.element(dialog.getByLabelText('ID')).toHaveValue('ostep-notes')
+    await expect.element(dialog.getByText(/pulls it every hour/)).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Clone & index' }).click()
+    await expect.element(dialog).not.toBeInTheDocument()
+    expect(api.sources.find((s) => s.id === 'ostep-notes')?.remote?.url).toBe(
+      'https://github.com/someone/Ostep-Notes.git',
+    )
+  })
+
   it('opens More options when a role glob is invalid', async () => {
     await page.viewport(1440, 900)
     const api = createFakeApi({ sources: [] })
@@ -50,7 +73,7 @@ describe('Add source from the rail', () => {
     await screen.getByRole('button', { name: 'Add source' }).click()
     const dialog = screen.getByRole('dialog', { name: 'Add a source' })
     await dialog.getByRole('button', { name: 'Folder or repo' }).click()
-    await userEvent.type(dialog.getByLabelText('Root path'), '/srv/notes')
+    await userEvent.type(dialog.getByLabelText('Path or repository address'), '/srv/notes')
     await dialog.getByRole('button', { name: 'More options' }).click()
     await userEvent.type(dialog.getByLabelText('Role globs'), 'book/**')
     await dialog.getByRole('button', { name: 'More options' }).click()

@@ -12,7 +12,9 @@ import { createPodcastRunner } from '../podcasts/runner.ts'
 import { createPodcastCapabilityChecker } from '../podcasts/store.ts'
 import { defaultMcpLaunch, listProviders } from '../providers.ts'
 import { listAllSources, loadSource } from '../registry.ts'
+import { startRemotePulls } from '../remotes.ts'
 import { booksDirFor, settleIngestJobs } from '../sources/books.ts'
+import { reposDirFor } from '../sources/remote.ts'
 import { uploadsDirFor } from '../sources/uploads.ts'
 import type { Watcher } from '../watch/watcher.ts'
 import { watchSource } from '../watch/watcher.ts'
@@ -136,6 +138,7 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     startWatcher,
     uploadsDir: uploadsDirFor(opts.dataDir),
     booksDir: booksDirFor(opts.dataDir),
+    reposDir: reposDirFor(opts.dataDir),
     notebooksDir,
     webDist,
   })
@@ -168,6 +171,8 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     }
   }
 
+  const pulls = startRemotePulls(db, { log: opts.log })
+
   await new Promise<void>((resolve) => {
     if (opts.signal?.aborted) {
       return resolve()
@@ -185,6 +190,7 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
   // Stop running turns and background jobs so their CLI/ffmpeg processes don't outlive the server.
   await turns.cancelAll()
   await podcastRunner.close()
+  await pulls.close()
   const extracting = ingest.running()
   if (extracting) await ingest.cancel(extracting)
   await Promise.all([...watchers.values()].map((w) => w.close()))

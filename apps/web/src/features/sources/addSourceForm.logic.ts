@@ -61,3 +61,8 @@ export function suggestSourceId(path: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
 }
+
+/** Whether the path field holds a repository address for Corvus to clone, not a path on the server. */
+export function isRepoAddress(path: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(path.trim())
+}

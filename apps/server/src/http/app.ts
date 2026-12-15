@@ -39,6 +39,7 @@ export type AppDependencies = {
   startWatcher: (id: string) => Promise<void>
   uploadsDir?: string
   booksDir?: string
+  reposDir?: string
   notebooksDir?: string
   webDist?: string
   turns?: TurnRegistry
@@ -142,6 +143,7 @@ export function createApp(deps: AppDependencies): Hono {
       startWatcher: deps.startWatcher,
       uploadsDir: deps.uploadsDir,
       booksDir: deps.booksDir,
+      reposDir: deps.reposDir,
       ingestDataDir: deps.ingest?.dataDir,
     }),
   )

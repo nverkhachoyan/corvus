@@ -14,9 +14,11 @@ import {
   loadSource,
   removeSource,
 } from '../registry.ts'
+import { addRemoteSource, pullRemoteSource } from '../remotes.ts'
 import { booksDirFor } from '../sources/books.ts'
 import { readManifest } from '../sources/manifest.ts'
 import { parseRef, resolveBlock } from '../sources/refs.ts'
+import { reposDirFor } from '../sources/remote.ts'
 import type { Ref, Role, Source, SourceConfig } from '../sources/types.ts'
 import { uploadsDirFor } from '../sources/uploads.ts'
 import type { Watcher } from '../watch/watcher.ts'
@@ -64,7 +66,7 @@ async function runSourceAdd(
   const [id, rawPath] = parsed.positionals
   if (parsed.positionals.length !== 2 || !id || !rawPath) {
     io.err(
-      'Usage: corvus source add <id> <path> [--kind git|folder] [--ignore <glob>]... [--role <glob>=<role>]...',
+      'Usage: corvus source add <id> <path|https-url> [--kind git|folder] [--ignore <glob>]... [--role <glob>=<role>]...',
     )
     return 2
   }
@@ -78,8 +80,15 @@ async function runSourceAdd(
     explicitKind = parsed.values.kind
   }
 
-  const rootPath = resolve(rawPath)
-  const kind: SourceKind = explicitKind ?? (existsSync(join(rootPath, '.git')) ? 'git' : 'folder')
+  const cloning = /^[a-z][a-z0-9+.-]*:\/\//i.test(rawPath)
+  if (cloning && explicitKind === 'folder') {
+    io.err('A repository address is cloned as a git source; leave out --kind folder')
+    return 2
+  }
+  const rootPath = cloning ? rawPath : resolve(rawPath)
+  const kind: SourceKind = cloning
+    ? 'git'
+    : (explicitKind ?? (existsSync(join(rootPath, '.git')) ? 'git' : 'folder'))
 
   const roles: { glob: string; role: Role }[] = []
   if (parsed.values.role) {
@@ -111,20 +120,33 @@ async function runSourceAdd(
   if (!notebookId) return 1
   let source: Source
   try {
-    source = await addSource(db, { id, notebookId, kind, rootPath, config })
+    source = cloning
+      ? await addRemoteSource(db, {
+          id,
+          notebookId,
+          url: rawPath,
+          reposDir: reposDirFor(resolveDataDir(io)),
+          config,
+        })
+      : await addSource(db, { id, notebookId, kind, rootPath, config })
   } catch (err) {
     io.err(errorMessage(err))
     return 1
   }
   try {
-    io.out(`Added ${kind} source ${id} (${rootPath})`)
+    io.out(
+      cloning
+        ? `Cloned ${rawPath} as git source ${id}; \`corvus serve\` pulls it every hour`
+        : `Added ${kind} source ${id} (${rootPath})`,
+    )
     const manifest = await readManifest(source.root).catch(() => null)
     if (manifest?.error) io.err(manifest.error)
     else if (manifest) io.out(`Using ${manifest.path} from the source`)
     io.out(await indexAndDescribe(db, source))
   } catch (err) {
     // Don't leave a half-registered source behind (matches the HTTP API).
-    removeSource(db, id)
+    if (cloning) await deleteSource(db, id, ownedDirs(io)).catch(() => false)
+    else removeSource(db, id)
     io.err(`Indexing failed: ${errorMessage(err)}`)
     return 1
   }
@@ -156,6 +178,35 @@ function runSourceList(
   return 0
 }
 
+function ownedDirs(io: CliIo): { uploadsDir: string; booksDir: string } {
+  const dataDir = resolveDataDir(io)
+  return { uploadsDir: uploadsDirFor(dataDir), booksDir: booksDirFor(dataDir) }
+}
+
+async function runSourcePull(args: string[], db: DatabaseSync, io: CliIo): Promise<number> {
+  const [id] = args
+  if (args.length !== 1 || !id) {
+    io.err('Usage: corvus source pull <id>')
+    return 2
+  }
+  try {
+    const result = await pullRemoteSource(db, id)
+    if (!result.changed) {
+      io.out(`${id} is up to date`)
+      return 0
+    }
+    const index = result.index
+    io.out(
+      `Pulled ${id} to ${result.head?.slice(0, 7) ?? 'its new head'}` +
+        (index ? `: +${index.added} ~${index.updated} -${index.removed}` : ''),
+    )
+  } catch (err) {
+    io.err(errorMessage(err))
+    return 1
+  }
+  return 0
+}
+
 async function runSourceRemove(args: string[], db: DatabaseSync, io: CliIo): Promise<number> {
   const [id] = args
   if (args.length !== 1 || !id) {
@@ -163,11 +214,7 @@ async function runSourceRemove(args: string[], db: DatabaseSync, io: CliIo): Pro
     return 2
   }
   try {
-    const dataDir = resolveDataDir(io)
-    const removed = await deleteSource(db, id, {
-      uploadsDir: uploadsDirFor(dataDir),
-      booksDir: booksDirFor(dataDir),
-    })
+    const removed = await deleteSource(db, id, ownedDirs(io))
     if (!removed) {
       io.err(`Unknown source: ${id}`)
       return 1
@@ -189,6 +236,7 @@ export async function runSource(
   if (sub === 'add') return runSourceAdd(rest, db, io, notebook)
   if (sub === 'list') return runSourceList(rest, db, io, notebook)
   if (sub === 'remove') return runSourceRemove(rest, db, io)
+  if (sub === 'pull') return runSourcePull(rest, db, io)
   io.err(USAGE)
   return 2
 }
