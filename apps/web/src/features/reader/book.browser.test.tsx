@@ -614,7 +614,6 @@ describe('Flags of a book from a PDF', () => {
     await expect.element(sheet).not.toBeInTheDocument()
     expect(api.calls.some((c) => c.pathname.endsWith('/blocks/bdddddd/fix'))).toBe(false)
     await expect.element(screen.getByRole('alertdialog')).not.toBeInTheDocument()
-    await screen.getByRole('button', { name: 'More section actions' }).hover()
 
     // Unchanged, it closes at once.
     await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
@@ -809,11 +808,13 @@ describe('Flags of a book from a PDF', () => {
       .getByRole('button', { name: 'Discard' })
       .click()
     await expect.element(screen.getByRole('alertdialog')).not.toBeInTheDocument()
-    // Off the paragraphs, so their hover toolbar doesn't cover the next row.
-    await screen.getByRole('button', { name: 'More section actions' }).hover()
 
-    // A refused answer leaves the block as it is and says why.
-    await screen.getByRole('button', { name: 'Check against page 2 of the PDF' }).click()
+    // A refused answer leaves the block as it is and says why. (By keyboard: the pointer was left
+    // over a paragraph, whose hover toolbar covers the row.)
+    const row = screen.getByRole('button', { name: 'Check against page 2 of the PDF' }).element()
+    if (!(row instanceof HTMLElement)) throw new Error('No page 2 row')
+    row.focus()
+    await userEvent.keyboard('{Enter}')
     const other = screen.getByRole('dialog', { name: 'Page 2 of the PDF' })
     await other.getByRole('button', { name: 'Ask the agent' }).click()
     await expect.element(other.getByText(/changed the wording, so it isn’t used/)).toBeVisible()
