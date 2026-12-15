@@ -1,8 +1,9 @@
 // Drives the built web app against a real `corvus serve` in a fresh data dir: seeds a notebook,
 // a folder source and a book with the CLI, then opens the home page, the Reader, the sources page
 // and a search in a browser, and asks a question in the chat. A fake `claude` CLI first on PATH
-// (e2e-fake-claude.ts) answers it through the real `corvus mcp`, then edits the note when asked
-// and the test undoes that edit from the chat. Fails on a page error, a console
+// (e2e-fake-claude.ts) answers it through the real `corvus mcp`, then edits the note and starts a
+// new one when asked, and the test undoes both from the chat; last it stops an answer mid-turn.
+// Fails on a page error, a console
 // error or a failed API request, which the web tests (all on the fake API) can't see. Needs
 // `pnpm build` and a Playwright browser first.
 // `E2E_BROWSER=firefox` picks the engine; `E2E_ARTIFACTS=<dir>` keeps a screenshot and the server
@@ -17,16 +18,23 @@ import { delimiter, join } from 'node:path'
 import { promisify } from 'node:util'
 import { type Browser, chromium, firefox, type Page } from 'playwright'
 import {
+  HANG_PID_FILE,
+  SMOKE_CREATE,
+  SMOKE_CREATE_ANSWER,
+  SMOKE_CREATE_REQUEST,
   SMOKE_EDIT,
   SMOKE_EDIT_ANSWER,
   SMOKE_EDIT_REQUEST,
   SMOKE_OVERVIEW,
+  SMOKE_STOP_PARTIAL,
+  SMOKE_STOP_REQUEST,
 } from './e2e-fake-claude.logic.ts'
 import {
   type Problem,
   problemFromConsole,
   problemFromRequestFailure,
   problemFromResponse,
+  stoppedAnswerProblem,
 } from './e2e-smoke.logic.ts'
 
 const run = promisify(execFile)
@@ -46,7 +54,10 @@ const NOTE_PATH = 'notes/photosynthesis.md'
 const NOTE_REF = `notes:${NOTE_PATH}#L1-3`
 const NOTE_TEXT = `# Photosynthesis\n\nChlorophyll absorbs mostly blue and red light.\n`
 const EDITED_NOTE = NOTE_TEXT.replace(SMOKE_EDIT.old, SMOKE_EDIT.new)
+const CREATED_PATH = SMOKE_CREATE.ref.slice('notes:'.length)
 const QUESTION = 'What light does chlorophyll absorb?'
+
+type SmokePaths = { folder: string; fakeClaudeDir: string }
 
 async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -152,6 +163,23 @@ async function step(name: string, body: () => Promise<void>): Promise<void> {
   console.log(`ok  ${name} (${Date.now() - started} ms)`)
 }
 
+async function waitUntil(what: string, check: () => Promise<boolean> | boolean): Promise<void> {
+  const deadline = Date.now() + STEP_TIMEOUT_MS
+  while (!(await check())) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting until ${what}`)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+}
+
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return err instanceof Error && 'code' in err && err.code === 'EPERM'
+  }
+}
+
 async function expectFile(path: string, text: string, what: string): Promise<void> {
   const deadline = Date.now() + STEP_TIMEOUT_MS
   let found = await readFile(path, 'utf8')
@@ -163,8 +191,11 @@ async function expectFile(path: string, text: string, what: string): Promise<voi
     throw new Error(`${what}: expected ${JSON.stringify(text)}, found ${JSON.stringify(found)}`)
 }
 
-async function smoke(page: Page, base: string, notePath: string): Promise<void> {
+async function smoke(page: Page, base: string, paths: SmokePaths): Promise<void> {
   const notebook = `${base}/#/n/${NOTEBOOK_ID}`
+  const notePath = join(paths.folder, NOTE_PATH)
+  const createdPath = join(paths.folder, CREATED_PATH)
+  const composer = page.getByRole('textbox', { name: 'Ask Corvus about your study sources' })
   let chatUrl = ''
 
   await step('home lists the notebook', async () => {
@@ -213,7 +244,7 @@ async function smoke(page: Page, base: string, notePath: string): Promise<void> 
   await step('chat answers through the provider CLI and corvus mcp', async () => {
     await page.goto(`${notebook}/chat`)
     await page.getByText(SMOKE_OVERVIEW).waitFor()
-    await page.getByRole('textbox', { name: 'Ask Corvus about your study sources' }).fill(QUESTION)
+    await composer.fill(QUESTION)
     await page.getByRole('button', { name: 'Send message' }).click()
     await page.getByText('blue and red', { exact: true }).waitFor()
     await page.getByRole('button', { name: `Open ${NOTE_REF}` }).waitFor()
@@ -241,9 +272,7 @@ async function smoke(page: Page, base: string, notePath: string): Promise<void> 
   await step('the agent edits the note through corvus mcp', async () => {
     await page.goto(chatUrl)
     await page.reload()
-    await page
-      .getByRole('textbox', { name: 'Ask Corvus about your study sources' })
-      .fill(SMOKE_EDIT_REQUEST)
+    await composer.fill(SMOKE_EDIT_REQUEST)
     await page.getByRole('button', { name: 'Send message' }).click()
     await page.getByText(SMOKE_EDIT_ANSWER).waitFor()
     await page.getByRole('list', { name: 'Files the agent edited' }).waitFor()
@@ -266,6 +295,63 @@ async function smoke(page: Page, base: string, notePath: string): Promise<void> 
       throw new Error('The reloaded chat still offers Undo for an undone edit')
     }
   })
+
+  const createdFiles = page
+    .getByRole('list', { name: 'Files the agent edited' })
+    .filter({ hasText: 'herons.md' })
+
+  await step('the agent creates a note through corvus mcp', async () => {
+    await composer.fill(SMOKE_CREATE_REQUEST)
+    await page.getByRole('button', { name: 'Send message' }).click()
+    await page.getByText(SMOKE_CREATE_ANSWER).waitFor()
+    await createdFiles.getByText('Created', { exact: true }).waitFor()
+    await expectFile(createdPath, SMOKE_CREATE.content, 'The note the agent created')
+  })
+
+  await step('Undo in the chat removes the created note', async () => {
+    await createdFiles
+      .getByRole('button', { name: `Undo the edits to ${SMOKE_CREATE.ref}` })
+      .click()
+    await createdFiles.getByText('Undone', { exact: true }).waitFor()
+    await waitUntil('the created note is gone', () => !existsSync(createdPath))
+    await expectFile(notePath, NOTE_TEXT, 'The other note after removing the created one')
+  })
+
+  const threadId = new URL(chatUrl).hash.split('/').at(-1) ?? ''
+  const pidFile = join(paths.fakeClaudeDir, HANG_PID_FILE)
+  const stopped = page.getByRole('status').filter({ hasText: /^Stopped/ })
+
+  await step('Stop ends a running answer and keeps what it said', async () => {
+    await composer.fill(SMOKE_STOP_REQUEST)
+    await page.getByRole('button', { name: 'Send message' }).click()
+    await page.getByText(SMOKE_STOP_PARTIAL).waitFor()
+    await waitUntil('the provider CLI notes its pid', () => existsSync(pidFile))
+    const pid = Number(await readFile(pidFile, 'utf8'))
+    await page.getByRole('button', { name: 'Stop response' }).click()
+    await stopped.waitFor()
+    await waitUntil('the provider CLI has exited', () => !processAlive(pid))
+    const deadline = Date.now() + STEP_TIMEOUT_MS
+    for (;;) {
+      const response = await fetch(`${base}/api/threads/${encodeURIComponent(threadId)}`)
+      const problem = stoppedAnswerProblem(await response.json(), SMOKE_STOP_PARTIAL)
+      if (problem === null) break
+      if (Date.now() > deadline) throw new Error(`After Stop: ${problem}`)
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+  })
+
+  await step('the stopped answer is still there after a reload', async () => {
+    await page.reload()
+    await page.getByText(SMOKE_STOP_PARTIAL).waitFor()
+    await stopped.waitFor()
+  })
+
+  await step('the chat answers again after a stop', async () => {
+    await composer.fill(QUESTION)
+    await page.getByRole('button', { name: 'Send message' }).click()
+    await page.getByText('blue and red', { exact: true }).nth(1).waitFor()
+    await page.getByRole('button', { name: 'Send message' }).waitFor()
+  })
 }
 
 async function main(): Promise<void> {
@@ -285,6 +371,9 @@ async function main(): Promise<void> {
   try {
     await seed(root, env)
     env.PATH = `${await installFakeClaude(root)}${delimiter}${process.env.PATH ?? ''}`
+    const fakeClaudeDir = join(root, 'fake-claude')
+    await mkdir(fakeClaudeDir)
+    env.E2E_FAKE_CLAUDE_DIR = fakeClaudeDir
     const port = await freePort()
     const base = `http://127.0.0.1:${port}`
     server = startServer(env, port, serverLog)
@@ -307,7 +396,7 @@ async function main(): Promise<void> {
       if (problem) problems.push(problem)
     })
 
-    await smoke(page, base, join(root, 'study-notes', NOTE_PATH))
+    await smoke(page, base, { folder: join(root, 'study-notes'), fakeClaudeDir })
     if (problems.length > 0) {
       throw new Error(
         `The pages worked, but reported problems:\n${problems.map((p) => `  ${p.kind}: ${p.detail}`).join('\n')}`,
