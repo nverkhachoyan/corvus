@@ -6,6 +6,7 @@ import '../styles/markdown.css'
 import '../styles/syntax.css'
 import { afterEach, beforeEach } from 'vitest'
 import { resetFrozenAtLoad } from '../features/explorer/frozenExplorers.ts'
+import { resetChatDraftsStore } from '../state/chatDrafts.ts'
 import { resetCompanionStore } from '../state/companion.ts'
 import { resetConfirmStore } from '../state/confirm.ts'
 import { resetDialogsStore } from '../state/dialogs.ts'
@@ -35,6 +36,7 @@ beforeEach(() => {
   resetConfirmStore()
   resetDraftStore()
   resetNoteDraftsStore()
+  resetChatDraftsStore()
   resetCompanionStore()
   resetFrozenAtLoad()
   delete document.documentElement.dataset.theme
@@ -72,5 +74,6 @@ afterEach(() => {
   resetConfirmStore()
   resetDraftStore()
   resetNoteDraftsStore()
+  resetChatDraftsStore()
   resetCompanionStore()
 })

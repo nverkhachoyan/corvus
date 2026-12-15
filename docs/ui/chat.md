@@ -220,6 +220,16 @@ A bordered box at the bottom containing:
 3. Footer row with a `+` menu button, the **model chip**, and the send/stop
    button.
 
+Each chat keeps its own typed text and chips, and so does a new chat (one on the
+chat page, one beside the Reader), for the tab's life (`sessionStorage` key
+`corvus-chat-drafts`, `apps/web/src/state/chatDrafts.ts`): switching chats or
+reloading loses nothing. When the server refuses a question before storing it
+(a turn already running, an unavailable model or provider, the server
+unreachable), the question and its chips go back in the box of the chat it was
+sent in, ahead of anything typed since, with a dismissible red line above the
+box: "Not sent. <reason> Your question is back in the box below." No Failed
+answer is shown for it. Sending again clears the line.
+
 ### Commands and tagging
 
 Clicking the `+` button opens a menu with **Add source…**, **Sources ›**, and

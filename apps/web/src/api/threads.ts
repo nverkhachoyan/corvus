@@ -152,6 +152,18 @@ export function upsertThreadMessage(
   })
 }
 
+export function removeThreadMessage(
+  queryClient: QueryClient,
+  threadId: string,
+  messageId: number,
+): void {
+  queryClient.setQueryData<ThreadDetailDto>(queryKeys.thread(threadId), (prev) =>
+    prev?.messages.some((m) => m.id === messageId)
+      ? { ...prev, messages: prev.messages.filter((m) => m.id !== messageId) }
+      : prev,
+  )
+}
+
 export function useRenameThread() {
   const queryClient = useQueryClient()
   return useMutation({
