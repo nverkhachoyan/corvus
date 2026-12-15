@@ -27,6 +27,8 @@ jobs:
         env:
           ACTIONLINT_VERSION: 1.7.12
           ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+          # Style and info notes are taste, not bugs.
+          SHELLCHECK_OPTS: --severity=warning
         run: |
           # actionlint skips run: scripts without a word when shellcheck is missing.
           command -v shellcheck
@@ -137,7 +139,7 @@ jobs:
           if compgen -G /var/cache/apt/archives/'*.deb' > /dev/null; then
             cp /var/cache/apt/archives/*.deb ~/.cache/apt-archives/
           fi
-          echo "$(ls ~/.cache/apt-archives | wc -l) packages cached"
+          echo "$(find ~/.cache/apt-archives -name '*.deb' | wc -l) packages cached"
 
       # Headless Firefox finds no GL driver without a display, and the explorer suites need
       # WebGL, so the tests run under a virtual X server (Firefox then uses Mesa's software GL).
