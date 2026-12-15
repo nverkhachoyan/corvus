@@ -2,7 +2,9 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
+import { saveGenerated } from '../artifacts/save.ts'
 import { loadSource } from '../registry.ts'
+import { parseRef, resolveBlock } from '../sources/refs.ts'
 import { openMemoryDb } from '../store/db.ts'
 import { addBook } from './add.ts'
 import { bookProgress, createAnnotation, saveProgress } from './annotations.ts'
@@ -89,6 +91,30 @@ describe('re-adding a chapter whose sections shift', () => {
     expect(opens.map((row) => row.file)).toEqual(['ch06/02-disks.md', 'ch06/03-structure.md'])
     const path = db.prepare('SELECT path FROM annotations WHERE id = ?').get(note.id)?.path
     expect(path).toBe('ch06/03-structure.md')
+  })
+
+  it('keeps block cites made before the re-add readable and savable', async () => {
+    const { db, folder, base, note } = await studiedBook()
+    const cite = `bk:ch06/02-structure.md#${note.block}`
+    await writeFile(join(folder, 'chapters', '06-filesystems.md'), WITH_INTRO)
+    await addBook(db, { ...base, replace: true })
+    const source = await loadSource(db, 'bk')
+
+    expect((await resolveBlock(source, parseRef(cite))).path).toBe('ch06/03-structure.md')
+    const saved = await saveGenerated(
+      db,
+      (id) => loadSource(db, id),
+      {
+        kind: 'flashcards',
+        title: 'Structure',
+        scope: {},
+        payload: { cards: [{ front: 'What is a table?', back: 'A table.', citations: [cite] }] },
+      },
+      { notebookId: 'default', threadId: null, model: 'test-model' },
+    )
+    expect(saved).toMatchObject({ ok: true })
+    const row = db.prepare('SELECT payload_json FROM artifacts').get()
+    expect(String(row?.payload_json)).toContain(`bk:ch06/03-structure.md#${note.block}`)
   })
 
   it('reports sections with study state that no new section holds, and leaves their rows', async () => {

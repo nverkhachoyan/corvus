@@ -1,6 +1,6 @@
 import type { ProvenanceDto } from '@corvus/shared/artifacts'
-import { blockRange, formatRef, parseRef } from '../sources/refs.ts'
-import type { Source } from '../sources/types.ts'
+import { formatRef, parseRef, resolveBlock } from '../sources/refs.ts'
+import type { Ref, Source } from '../sources/types.ts'
 
 export type CitationCheck = {
   normalized: Map<string, string>
@@ -14,8 +14,12 @@ function lineCount(text: string): number {
   return text.endsWith('\n') ? lines - 1 : lines
 }
 
+function hasCode(err: unknown): err is { code: unknown } {
+  return typeof err === 'object' && err !== null && 'code' in err
+}
+
 function message(err: unknown): string {
-  if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'ENOENT') {
+  if (hasCode(err) && err.code === 'ENOENT') {
     return 'file not found'
   }
   return err instanceof Error ? err.message.replace(/\s+/g, ' ').trim() : String(err)
@@ -54,6 +58,8 @@ export async function checkCitations(
   }
 
   const badFiles = new Set<string>()
+  const kept = new Set<string>()
+  const unvouched = new Set<string>()
   const lineCounts = new Map<string, number>()
   for (const item of pending) {
     const file = files.get(item.key)
@@ -64,10 +70,23 @@ export async function checkCitations(
     }
     try {
       if (item.block !== null) {
-        if (!blockRange(await file.source.read(file.path), item.block)) {
-          errors.push(`${item.input}: ${file.path} has no block ${item.block}`)
+        const ref = { sourceId: file.source.id, path: file.path, block: item.block }
+        let found: Ref
+        try {
+          found = await resolveBlock(file.source, ref)
+        } catch (err) {
+          errors.push(`${item.input}: ${message(err)}`)
           normalized.delete(item.input)
+          if (hasCode(err)) unvouched.add(item.key)
+          else kept.add(item.key)
+          continue
         }
+        if (found.path !== file.path) {
+          const key = `${found.sourceId}:${found.path}`
+          if (!files.has(key)) files.set(key, { source: file.source, path: found.path })
+          normalized.set(item.input, formatRef({ ...ref, path: found.path }))
+          unvouched.add(item.key)
+        } else kept.add(item.key)
         continue
       }
       let lines = lineCounts.get(item.key)
@@ -79,6 +98,7 @@ export async function checkCitations(
         errors.push(`${item.input}: line range ends past the end of the file (${lines} lines)`)
         normalized.delete(item.input)
       }
+      kept.add(item.key)
     } catch (err) {
       errors.push(`${item.input}: ${message(err)}`)
       normalized.delete(item.input)
@@ -88,7 +108,7 @@ export async function checkCitations(
 
   const provenance: ProvenanceDto[] = []
   for (const [key, file] of files) {
-    if (badFiles.has(key)) continue
+    if (badFiles.has(key) || (unvouched.has(key) && !kept.has(key))) continue
     try {
       const version = await file.source.version(file.path)
       provenance.push({ sourceId: file.source.id, path: file.path, version })

@@ -138,7 +138,13 @@ interface Source {
   and block fixes use staged renames (`writeBookChapter`). Only `chNN/*.md`
   files are indexed (all with role `reference`); there is no watcher.
   `sources/books.ts` is the only writer. `#b<id>` refs resolve to the block's
-  current line range.
+  current line range. Refs stored elsewhere (quiz and card citations, explorer
+  and study-log refs, notes, chat) keep the old file name, so in a book a block
+  ref whose file is gone or no longer holds the block resolves to the reading
+  copy that holds it now, cited chapter first (`resolveBlock` in
+  `sources/refs.ts`): `read`, `/api/files` and the CLI read it there,
+  `checkCitations` rewrites it to the new file, and the Reader moves a cite to
+  the section the server finds it in (`movedBlock.logic.ts`).
 
 ### Book metadata and study state
 
