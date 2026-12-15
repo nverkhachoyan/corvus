@@ -1,4 +1,9 @@
-import type { DueFlashcardDto, Flashcard, QuizQuestion } from '@corvus/shared/artifacts'
+import type {
+  DueFlashcardDto,
+  Flashcard,
+  QuizConfidence,
+  QuizQuestion,
+} from '@corvus/shared/artifacts'
 
 const MAX_LISTED = 12
 const MAX_TEXT = 220
@@ -32,7 +37,7 @@ function quoted(title: string): string {
 function request(what: string, where: string, missed: number, angle: string): string {
   const count = drillQuestionCount(missed)
   return (
-    `Quiz me on the ${what} I just missed in ${where}: make a new quiz of ${count} questions ` +
+    `Quiz me on the ${what} in ${where}: make a new quiz of ${count} questions ` +
     `on the ideas behind them. ${angle} Read the cited passages first and cite them in every question.`
   )
 }
@@ -42,24 +47,38 @@ export function quizDrillPrompt(
   questions: readonly QuizQuestion[],
   missed: readonly number[],
   answers: readonly (number | null)[],
+  confidence: readonly (QuizConfidence | null)[] = [],
+  guessed: readonly number[] = [],
 ): string | null {
-  const lines = missed.flatMap((qi) => {
+  const line = (qi: number) => {
     const q = questions[qi]
     if (!q) return []
     const pickedIndex = answers[qi]
+    const right = oneLine(q.choices[q.answer] ?? '')
+    if (guessed.includes(qi)) {
+      return [
+        `${oneLine(q.prompt)} I guessed "${right}" and got it right by luck${citesNote(q.citations)}.`,
+      ]
+    }
+    const sure = confidence[qi] === 'sure' ? ' and was sure of it' : ''
     const picked =
       pickedIndex === null || pickedIndex === undefined
         ? "I didn't know"
-        : `I picked "${oneLine(q.choices[pickedIndex] ?? '')}"`
-    const right = oneLine(q.choices[q.answer] ?? '')
+        : `I picked "${oneLine(q.choices[pickedIndex] ?? '')}"${sure}`
     return [`${oneLine(q.prompt)} ${picked}; the answer is "${right}"${citesNote(q.citations)}.`]
-  })
+  }
+  const lines = [...missed, ...guessed.filter((qi) => !missed.includes(qi))].flatMap(line)
   if (lines.length === 0) return null
+  const what =
+    guessed.length > 0 ? 'questions I just missed or only guessed right' : 'questions I just missed'
+  const sureNote = missed.some((qi) => confidence[qi] === 'sure')
+    ? ' Where I was sure of a wrong pick, find the belief behind it first.'
+    : ''
   return `${request(
-    'questions',
+    what,
     quoted(title),
     lines.length,
-    'Come at each idea from a new angle instead of repeating the question, and aim the wrong choices at the mistake I made.',
+    `Come at each idea from a new angle instead of repeating the question, and aim the wrong choices at the mistake I made.${sureNote}`,
   )}\n\n${listItems(lines)}`
 }
 
@@ -75,7 +94,7 @@ export function deckDrillPrompt(
   })
   if (lines.length === 0) return null
   return `${request(
-    'flashcards',
+    'flashcards I just missed',
     quoted(title),
     lines.length,
     "Test whether I understand and can use each idea, not whether I can repeat the card's answer back.",
@@ -102,7 +121,7 @@ export function dueDrillPrompt(missed: readonly DueFlashcardDto[]): string | nul
   const where =
     oneDeck === undefined ? `my daily review across ${decks.length} decks` : quoted(oneDeck)
   return `${request(
-    'flashcards',
+    'flashcards I just missed',
     where,
     lines.length,
     "Test whether I understand and can use each idea, not whether I can repeat the card's answer back. " +

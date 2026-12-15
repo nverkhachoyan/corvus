@@ -213,6 +213,18 @@ describe('saveGenerated and the artifact store', () => {
     expect(artifact?.attempts.map((a) => a.score)).toEqual([1, 0.5])
     expect(listArtifacts(db, 'default')[0]).toMatchObject({ attemptCount: 2, lastScore: 1 })
 
+    const rated = addAttempt(db, result.id, [1, null], ['sure', null])
+    expect(rated.confidence).toEqual(['sure', null])
+    expect(addAttempt(db, result.id, [1, 0], [null, null])).not.toHaveProperty('confidence')
+    expect(() => addAttempt(db, result.id, [1, 0], ['sure'])).toThrow(/2 confidence ratings/)
+    expect(() => addAttempt(db, result.id, [1, null], [null, 'guess'])).toThrow(/skipped/)
+    expect(getArtifact(db, result.id)?.attempts.map((a) => a.confidence ?? 'none')).toEqual([
+      'none',
+      ['sure', null],
+      'none',
+      'none',
+    ])
+
     expect(deleteArtifact(db, result.id)).toBe(true)
     expect(db.prepare('SELECT COUNT(*) AS n FROM attempts').get()).toEqual({ n: 0 })
     expect(db.prepare('SELECT COUNT(*) AS n FROM provenance').get()).toEqual({ n: 0 })
@@ -232,6 +244,9 @@ describe('saveGenerated and the artifact store', () => {
     expect(addAttempt(db, result.id, [1, 0, 1, null]).score).toBe(0.5)
     expect(() => addAttempt(db, result.id, [1])).toThrow(/Expected 4 ratings/)
     expect(() => addAttempt(db, result.id, [2, 0, 0, 0])).toThrow(/must be 0 or 1/)
+    expect(() => addAttempt(db, result.id, [1, 0, 1, 1], ['sure', null, null, null])).toThrow(
+      /Only quiz answers/,
+    )
     expect(listArtifacts(db, 'default')[0]).toMatchObject({ attemptCount: 1, lastScore: 0.5 })
   })
 

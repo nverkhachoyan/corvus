@@ -7,6 +7,7 @@ import type {
   MissedCardsDto,
   ProvenanceDto,
 } from '@corvus/shared/artifacts'
+import { QUIZ_CONFIDENCE } from '@corvus/shared/artifacts'
 import type { ExplorerSummaryDto } from '@corvus/shared/explorers'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -24,6 +25,7 @@ import { resolveLiveVersions, routeNotebook, unknownNotebook } from './helpers.t
 
 const SubmitAttemptSchema = z.object({
   answers: z.array(z.number().int().min(0).nullable()),
+  confidence: z.array(z.enum(QUIZ_CONFIDENCE).nullable()).optional(),
 })
 
 const AddMissedCardsSchema = z.object({
@@ -194,7 +196,7 @@ export function artifactRoutes(deps: { db: DatabaseSync }): Hono {
     }
     let attempt: AttemptDto
     try {
-      attempt = addAttempt(deps.db, id, parsed.data.answers)
+      attempt = addAttempt(deps.db, id, parsed.data.answers, parsed.data.confidence)
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
     }

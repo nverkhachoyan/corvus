@@ -77,6 +77,26 @@ or only recognized. While the choices are hidden the companion chat gets the
 prompt and the answer so far but not the choices; once they show it gets both.
 Written answers last for the run only.
 
+### Rate confidence
+
+With **Rate confidence** on (a switch on the quiz cover, persisted per browser,
+off by default), **Check** becomes three buttons under the choices, **Sure**,
+**Unsure** and **Guess** (`J`, `K`, `L`; `Enter` then only continues), so each
+answer is checked together with how sure the learner was, at no extra tap. The
+feedback speaks up for the two answers that matter most: a wrong answer marked
+**Sure** ("You were sure of this one…"), and a right one marked **Guess**
+("Right, but a guess. It comes back with the misses."). **I don't know** takes
+no rating.
+
+The results add how each level turned out (**Sure 4/6 right · Unsure 2/3 right
+· Guess 1/1 right**) with a line counting confident misses and lucky guesses,
+and tag those questions **Sure, but wrong** and **Lucky guess** in the list.
+Lucky guesses count as not known: **Quiz me on these** and **Add N to
+flashcards** take them along with the misses, and the drill prompt says which
+misses the learner was sure of. The ratings are saved with the attempt, show
+again when a past attempt is opened, go to the companion chat once a question
+is checked, and reach the agent through `list_review_history`.
+
 ## Flashcards
 
 One card at a time. Tapping the card, clicking **Show answer**, or pressing

@@ -4,6 +4,7 @@ import type {
   AttemptDto,
   DeckProgressDto,
   FlashcardScheduleDto,
+  QuizConfidence,
 } from '@corvus/shared/artifacts'
 import { getDeckProgress, RETENTION_WINDOW_DAYS, studiedCards } from '../artifacts/deck-stats.ts'
 import {
@@ -13,6 +14,7 @@ import {
   getNotebookDeckDueSummaries,
 } from '../artifacts/fsrs.ts'
 import { getArtifact, listArtifacts } from '../artifacts/store.ts'
+import { CONFIDENCE_LABEL } from './review.ts'
 
 const SNIPPET = 120
 
@@ -30,14 +32,20 @@ type ReviewItem = {
   misses: number
   lapses: number
   latestMissed: boolean
+  /** Right on the latest try, but the learner marked it as a guess. */
+  latestGuessed: boolean
   lastAt: string
   latestDetail: string | null
   dueNow: boolean | null
 }
 
+type Calibration = Record<QuizConfidence, { rated: number; right: number }>
+
 export type ReviewHistory = {
   quizzes: number
   quizAttempts: number
+  /** Quiz answers by the confidence the learner gave them, on attempts where they rated any. */
+  calibration: Calibration
   decks: number
   cards: number
   dueCards: number
@@ -64,6 +72,31 @@ function latest(outcomes: readonly Outcome[]): Outcome | undefined {
   )
 }
 
+function emptyCalibration(): Calibration {
+  return {
+    sure: { rated: 0, right: 0 },
+    unsure: { rated: 0, right: 0 },
+    guess: { rated: 0, right: 0 },
+  }
+}
+
+function addCalibration(into: Calibration, artifact: ArtifactDto & { kind: 'quiz' }): void {
+  for (const attempt of currentAttempts(artifact)) {
+    attempt.confidence?.forEach((confidence, index) => {
+      if (confidence === null) return
+      const question = artifact.payload.questions[index]
+      into[confidence].rated += 1
+      if (question && attempt.answers[index] === question.answer) into[confidence].right += 1
+    })
+  }
+}
+
+function confidenceTag(confidence: QuizConfidence | null, right: boolean): string {
+  if (confidence === null) return ''
+  if (!right && confidence === 'sure') return '; marked sure (a confident miss)'
+  return `; marked ${CONFIDENCE_LABEL[confidence]}`
+}
+
 function quizItems(artifact: ArtifactDto & { kind: 'quiz' }): ReviewItem[] {
   const attempts = currentAttempts(artifact)
   return artifact.payload.questions.map((question, index) => {
@@ -73,17 +106,20 @@ function quizItems(artifact: ArtifactDto & { kind: 'quiz' }): ReviewItem[] {
       outcomes.push({ at: attempt.createdAt, ok: attempt.answers[index] === question.answer })
     }
     const last = latest(outcomes)
+    const lastAttempt = last ? attempts.find((a) => a.createdAt === last.at) : undefined
+    const confidence = lastAttempt?.confidence?.[index] ?? null
+    const correct = snippet(question.choices[question.answer] ?? '', 80)
     let latestDetail: string | null = null
     if (last && !last.ok) {
-      const lastAttempt = attempts.find((a) => a.createdAt === last.at)
       const picked = lastAttempt?.answers[index] ?? null
       const pickedText = picked === null ? undefined : question.choices[picked]
-      const correct = snippet(question.choices[question.answer] ?? '', 80)
       latestDetail =
         pickedText === undefined
           ? `said they didn't know; answer "${correct}"`
-          : `picked "${snippet(pickedText, 80)}"; answer "${correct}"`
+          : `picked "${snippet(pickedText, 80)}"${confidenceTag(confidence, false)}; answer "${correct}"`
     }
+    const latestGuessed = last?.ok === true && confidence === 'guess'
+    if (latestGuessed) latestDetail = `right, but marked as a guess; answer "${correct}"`
     return {
       artifactId: artifact.id,
       title: artifact.title,
@@ -96,6 +132,7 @@ function quizItems(artifact: ArtifactDto & { kind: 'quiz' }): ReviewItem[] {
       misses: outcomes.filter((o) => !o.ok).length,
       lapses: 0,
       latestMissed: last ? !last.ok : false,
+      latestGuessed,
       lastAt: last?.at ?? '',
       latestDetail,
       dueNow: null,
@@ -142,6 +179,7 @@ function deckItems(
       misses: passes.filter((o) => !o.ok).length + forgotten,
       lapses,
       latestMissed: last ? !last.ok : false,
+      latestGuessed: false,
       lastAt: last?.at ?? reviewed?.lastReviewAt ?? '',
       latestDetail:
         lastRating && last?.at === lastRating.reviewedAt
@@ -154,6 +192,7 @@ function deckItems(
 
 function compareItems(a: ReviewItem, b: ReviewItem): number {
   if (a.latestMissed !== b.latestMissed) return a.latestMissed ? -1 : 1
+  if (a.latestGuessed !== b.latestGuessed) return a.latestGuessed ? -1 : 1
   if (a.misses !== b.misses) return b.misses - a.misses
   const rateA = a.misses / Math.max(1, a.tries)
   const rateB = b.misses / Math.max(1, b.tries)
@@ -174,6 +213,7 @@ export function reviewHistory(
   const out: ReviewHistory = {
     quizzes: 0,
     quizAttempts: 0,
+    calibration: emptyCalibration(),
     decks: 0,
     cards: 0,
     dueCards: 0,
@@ -187,6 +227,7 @@ export function reviewHistory(
     if (artifact.kind === 'quiz') {
       out.quizzes += 1
       out.quizAttempts += currentAttempts(artifact).length
+      addCalibration(out.calibration, artifact)
       out.items.push(...quizItems(artifact))
     } else {
       out.decks += 1
@@ -207,7 +248,7 @@ export function reviewHistory(
     }
   }
   out.reviewed = out.items.some((i) => i.tries > 0)
-  out.items = out.items.filter((i) => i.misses > 0).sort(compareItems)
+  out.items = out.items.filter((i) => i.misses > 0 || i.latestGuessed).sort(compareItems)
   return out
 }
 
@@ -231,7 +272,11 @@ function totalsLine(h: ReviewHistory): string {
 }
 
 function triesNote(item: ReviewItem): string {
-  if (item.kind === 'quiz') return `missed in ${item.misses} of ${counted(item.tries, 'attempt')}`
+  if (item.kind === 'quiz') {
+    return item.misses > 0
+      ? `missed in ${item.misses} of ${counted(item.tries, 'attempt')}`
+      : `never missed in ${counted(item.tries, 'attempt')}`
+  }
   const lapses =
     item.lapses > 0 ? `, forgotten ${counted(item.lapses, 'time')} in spaced review` : ''
   return `missed ${counted(item.misses, 'time')} over ${counted(item.tries, 'review')}${lapses}`
@@ -285,6 +330,19 @@ function deckProgressLines(history: ReviewHistory): string[] {
   return lines
 }
 
+function calibrationLine(calibration: Calibration): string | null {
+  const parts = (['sure', 'unsure', 'guess'] as const).flatMap((level) => {
+    const { rated, right } = calibration[level]
+    return rated > 0 ? [`${CONFIDENCE_LABEL[level]} ${rated} (${right} right)`] : []
+  })
+  if (parts.length === 0) return null
+  const sure = calibration.sure
+  const confidentMisses = sure.rated - sure.right
+  const misses =
+    confidentMisses > 0 ? `; ${counted(confidentMisses, 'confident miss', 'confident misses')}` : ''
+  return `Confidence the learner gave quiz answers: ${parts.join(', ')}${misses}.`
+}
+
 export function reviewHistoryText(history: ReviewHistory, limit: number): string {
   if (history.quizzes + history.decks === 0) {
     return 'No quizzes or flashcard decks here yet.'
@@ -294,20 +352,30 @@ export function reviewHistoryText(history: ReviewHistory, limit: number): string
     lines.push('Nothing has been answered or reviewed yet.')
     return lines.join('\n')
   }
+  const calibration = calibrationLine(history.calibration)
+  if (calibration) lines.push(calibration)
   if (history.items.length === 0) {
     lines.push('No missed items: everything answered so far was right.')
     return [...lines, ...deckProgressLines(history)].join('\n')
   }
   const shown = history.items.slice(0, limit)
   const stillMissing = shown.filter((i) => i.latestMissed)
-  const recovered = shown.filter((i) => !i.latestMissed)
+  const guessed = shown.filter((i) => i.latestGuessed)
+  const recovered = shown.filter((i) => !i.latestMissed && !i.latestGuessed)
   const total = history.items.length
+  const everMissed = history.items.filter((i) => i.misses > 0).length
+  const guessedTotal = history.items.filter((i) => i.latestGuessed && i.misses === 0).length
+  const guessNote = guessedTotal > 0 ? ` and ${guessedTotal} only guessed right` : ''
   lines.push(
-    `${counted(total, 'item')} missed at least once${total > shown.length ? `, ${shown.length} shown` : ''}, shakiest first.`,
+    `${counted(everMissed, 'item')} missed at least once${guessNote}${total > shown.length ? `, ${shown.length} shown` : ''}, shakiest first.`,
   )
   if (stillMissing.length > 0) {
     lines.push('', 'Missed on the latest try:')
     for (const item of stillMissing) lines.push(...itemLines(item))
+  }
+  if (guessed.length > 0) {
+    lines.push('', 'Right on the latest try, but marked as a guess (not known yet):')
+    for (const item of guessed) lines.push(...itemLines(item))
   }
   if (recovered.length > 0) {
     lines.push('', 'Missed before, right on the latest try:')
@@ -327,13 +395,16 @@ export function reviewDigest(db: DatabaseSync, notebookId: string, now?: Date): 
   if (history.quizzes + history.decks === 0) return null
   const lines = ['## Review', `${totalsLine(history)}.`]
   const missing = history.items.filter((i) => i.latestMissed).length
+  const everMissed = history.items.filter((i) => i.misses > 0).length
   if (!history.reviewed) lines.push('Nothing answered or reviewed yet.')
-  else if (history.items.length === 0) lines.push('Nothing missed so far.')
+  else if (everMissed === 0) lines.push('Nothing missed so far.')
   else {
     lines.push(
-      `${counted(missing, 'item')} missed on the latest try, ${history.items.length} missed at least once; list_review_history shows them.`,
+      `${counted(missing, 'item')} missed on the latest try, ${everMissed} missed at least once; list_review_history shows them.`,
     )
   }
+  const calibration = calibrationLine(history.calibration)
+  if (calibration) lines.push(calibration)
   let reviews = 0
   let remembered = 0
   for (const { progress } of history.deckProgress) {

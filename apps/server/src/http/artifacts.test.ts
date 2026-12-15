@@ -65,9 +65,21 @@ describe('HTTP artifacts routes', () => {
     expect(((await attemptRes.json()) as AttemptDto).score).toBe(1)
     expect((await post([0, 1])).status).toBe(400)
     expect((await post(['x'])).status).toBe(400)
+    const rated = await app.request(`/api/artifacts/${saved.id}/attempts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answers: [0], confidence: ['sure'] }),
+    })
+    expect(((await rated.json()) as AttemptDto).confidence).toEqual(['sure'])
+    const badLevel = await app.request(`/api/artifacts/${saved.id}/attempts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answers: [0], confidence: ['certain'] }),
+    })
+    expect(badLevel.status).toBe(400)
 
     const after = (await (await app.request(`/api/artifacts/${saved.id}`)).json()) as ArtifactDto
-    expect(after.attempts).toHaveLength(1)
+    expect(after.attempts.map((a) => a.confidence ?? null)).toEqual([['sure'], null])
 
     expect((await app.request('/api/artifacts/nope')).status).toBe(404)
     expect((await app.request(`/api/artifacts/${saved.id}`, { method: 'DELETE' })).status).toBe(200)

@@ -1,5 +1,5 @@
 // Omits answers/explanations and card backs until revealed so the agent sees only what's on screen.
-import type { ArtifactDto } from '@corvus/shared/artifacts'
+import type { ArtifactDto, QuizConfidence } from '@corvus/shared/artifacts'
 import type { ReviewContext } from '@corvus/shared/chat'
 
 export function reviewHeader(artifact: ArtifactDto, review: ReviewContext): string {
@@ -34,9 +34,13 @@ export function reviewHeader(artifact: ArtifactDto, review: ReviewContext): stri
       const correct = question.choices[question.answer] ?? ''
       if (pickedText === undefined) lines.push("The learner's answer: none (they didn't know)")
       else {
+        const right = picked === question.answer
+        const sure = review.confidence ? `, marked ${CONFIDENCE_LABEL[review.confidence]}` : ''
         lines.push(
-          `The learner's answer: ${pickedText} (${picked === question.answer ? 'correct' : 'incorrect'})`,
+          `The learner's answer: ${pickedText} (${right ? 'correct' : 'incorrect'}${sure})`,
         )
+        const note = review.confidence ? confidenceNote(right, review.confidence) : null
+        if (note) lines.push(note)
       }
       lines.push(`Correct answer: ${correct}`)
       lines.push(`Explanation shown: ${question.explanation}`)
@@ -70,6 +74,22 @@ export function reviewHeader(artifact: ArtifactDto, review: ReviewContext): stri
   }
   if (card.citations.length > 0) lines.push(`Cites: ${card.citations.join(', ')}`)
   return lines.join('\n')
+}
+
+export const CONFIDENCE_LABEL: Record<QuizConfidence, string> = {
+  sure: 'sure',
+  unsure: 'unsure',
+  guess: 'a guess',
+}
+
+function confidenceNote(right: boolean, confidence: QuizConfidence): string | null {
+  if (!right && confidence === 'sure') {
+    return 'A confident miss: find the belief behind the wrong pick and show why it fails before restating the answer.'
+  }
+  if (right && confidence === 'guess') {
+    return "A lucky guess: they don't know this yet, so treat it like a miss."
+  }
+  return null
 }
 
 const TYPED_LIMIT = 2000

@@ -10,6 +10,7 @@ const QUIZ: QuizRun = {
     [1, 0],
   ],
   answers: [null, null, 1],
+  confidence: [null, null, null],
   pos: 0,
   checked: true,
   practice: false,
@@ -52,6 +53,23 @@ describe('quizReviewContext with Answer first', () => {
     })
     expect(quizReviewContext('q1', QUIZ, true, true)).not.toHaveProperty('choicesHidden')
     expect(quizReviewContext('q1', open, true, false)).not.toHaveProperty('choicesHidden')
+  })
+})
+
+describe('quizReviewContext with confidence', () => {
+  const rated: QuizRun = { ...QUIZ, confidence: [null, null, 'sure'] }
+
+  it('passes the confidence on once the question is checked', () => {
+    expect(quizReviewContext('q1', rated, true)).toEqual({
+      artifactId: 'q1',
+      item: 2,
+      answer: 1,
+      revealed: true,
+      confidence: 'sure',
+    })
+    expect(quizReviewContext('q1', { ...rated, checked: false }, true)).not.toHaveProperty(
+      'confidence',
+    )
   })
 })
 
