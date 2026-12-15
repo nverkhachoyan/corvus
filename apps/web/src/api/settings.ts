@@ -44,6 +44,20 @@ export function useSetGlobalDefault() {
   })
 }
 
+export function useSetBackgroundModel() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (backgroundModel: ModelChoice | null) => putSettings({ backgroundModel }),
+    onMutate: (backgroundModel) => {
+      queryClient.setQueryData<SettingsDto>(queryKeys.settings, (prev) =>
+        prev ? { ...prev, backgroundModel } : prev,
+      )
+    },
+    onSuccess: (settings) => queryClient.setQueryData(queryKeys.settings, settings),
+    onError: () => void queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
+  })
+}
+
 export function useShowThinking(): boolean {
   return useSettings().data?.showThinking ?? true
 }

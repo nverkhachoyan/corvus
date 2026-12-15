@@ -61,7 +61,7 @@ describe('Default models and Settings (M19)', () => {
         const id = region.getAttribute('aria-labelledby')
         return id ? document.getElementById(id)?.textContent : null
       })
-    expect(titles).toEqual(['Appearance', 'Chat', 'Default model', 'About'])
+    expect(titles).toEqual(['Appearance', 'Chat', 'Default model', 'Background work', 'About'])
 
     const appearance = dialog.getByRole('region', { name: 'Appearance' })
     await expect.element(appearance.getByRole('radio', { name: 'System' })).toBeChecked()
@@ -77,6 +77,36 @@ describe('Default models and Settings (M19)', () => {
     await expect
       .element(dialog.getByRole('region', { name: 'About' }).getByText('0.1.0'))
       .toBeVisible()
+  })
+
+  it('gives background work its own model, and puts it back on the chat default', async () => {
+    window.location.hash = '#/'
+    const api = createFakeApi({ providers: [makeProvider(), GROK] })
+    restoreApi = api.install()
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'Settings' }).click()
+    const section = screen
+      .getByRole('dialog', { name: 'Settings' })
+      .getByRole('region', { name: 'Background work' })
+
+    const same = section.getByRole('radio', {
+      name: 'Same as chat (Claude Code · Default (Opus 5.5))',
+    })
+    await expect.element(same).toBeChecked()
+    await expect
+      .element(section.getByRole('radiogroup', { name: 'Provider' }))
+      .not.toBeInTheDocument()
+
+    await section.getByRole('radio', { name: 'Choose a model' }).click()
+    await expect
+      .poll(() => api.backgroundModel)
+      .toEqual({ provider: 'claude-code', model: 'default', effort: 'default', fastMode: false })
+    await section.getByRole('radio', { name: 'Grok CLI' }).click()
+    await expect.poll(() => api.backgroundModel).toEqual(grokChoice)
+    expect(api.globalDefault).toBeNull()
+
+    await same.click()
+    await expect.poll(() => api.backgroundModel).toBeNull()
   })
 
   it('notes a saved default that is not installed', async () => {

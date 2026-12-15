@@ -19,11 +19,13 @@ import {
 import type { PodcastRunner } from '../podcasts/runner.ts'
 import { listSources } from '../registry.ts'
 import {
+  getBackgroundModel,
   getGlobalDefault,
   getShowThinking,
   ModelChoiceSchema,
   resolveGlobalDefault,
   resolveNotebookDefault,
+  setBackgroundModel,
   setGlobalDefault,
   setNotebookDefault,
   setShowThinking,
@@ -60,9 +62,15 @@ const UpdateNotebookSchema = z
 const UpdateSettingsSchema = z
   .object({
     defaultModel: ModelChoiceSchema.nullable().optional(),
+    backgroundModel: ModelChoiceSchema.nullable().optional(),
     showThinking: z.boolean().optional(),
   })
-  .refine((v) => v.defaultModel !== undefined || v.showThinking !== undefined)
+  .refine(
+    (v) =>
+      v.defaultModel !== undefined ||
+      v.backgroundModel !== undefined ||
+      v.showThinking !== undefined,
+  )
 
 export function notebookRoutes(deps: {
   db: DatabaseSync
@@ -81,6 +89,7 @@ export function notebookRoutes(deps: {
     return {
       defaultModel: getGlobalDefault(deps.db),
       resolved: resolveGlobalDefault(deps.db, await deps.getDetectedProviders()),
+      backgroundModel: getBackgroundModel(deps.db),
       showThinking: getShowThinking(deps.db),
     }
   }
@@ -195,13 +204,14 @@ export function notebookRoutes(deps: {
       return c.json(
         {
           error:
-            'Expected {"defaultModel"?: {provider, model, effort, fastMode} | null, "showThinking"?: boolean}',
+            'Expected {"defaultModel"?: {provider, model, effort, fastMode} | null, "backgroundModel"?: {provider, model, effort, fastMode} | null, "showThinking"?: boolean}',
         },
         400,
       )
     }
     const reqData: UpdateSettingsRequest = parsed.data
     if (reqData.defaultModel !== undefined) setGlobalDefault(deps.db, reqData.defaultModel)
+    if (reqData.backgroundModel !== undefined) setBackgroundModel(deps.db, reqData.backgroundModel)
     if (reqData.showThinking !== undefined) setShowThinking(deps.db, reqData.showThinking)
     return c.json(await buildSettingsDto())
   })

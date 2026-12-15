@@ -4,7 +4,7 @@ import { pickProvider } from '@corvus/provider-core/registry'
 import type { ChatProvider } from '@corvus/provider-core/types'
 import type { PodcastScript } from '@corvus/shared/podcasts'
 import { DEFAULT_GEMINI_TTS_MODEL } from '../config.ts'
-import { resolveNotebookDefault } from '../settings.ts'
+import { resolveBackgroundModel } from '../settings.ts'
 import { stitchPodcastAudio } from './audio.ts'
 import { generatePodcastScript } from './script.ts'
 import {
@@ -113,7 +113,7 @@ export function createPodcastRunner(deps: PodcastRunnerDeps): PodcastRunner {
         const detected = deps.getDetectedProviders
           ? await deps.getDetectedProviders()
           : await detectProvidersFallback(deps.providers)
-        const resolved = resolveNotebookDefault(deps.db, notebookId, detected)
+        const resolved = resolveBackgroundModel(deps.db, notebookId, detected)
         const provider = resolved
           ? await pickProvider(deps.providers, resolved.choice.provider).catch(() => null)
           : null

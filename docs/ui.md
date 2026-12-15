@@ -180,6 +180,9 @@ default):
   - **Default model:** Provider, Model, Effort, and Fast mode fields saved
     immediately; applies globally unless overridden per notebook. Shows a
     fallback notice under the card when the configured CLI is missing.
+  - **Background work:** **Same as chat** (the default) or **Choose a model**,
+    which shows the same fields. Notebook overviews, podcast scripts and book
+    fixes run on it.
   - **About:** version and the commit the server runs, with a note when this
     page was built from another commit.
   - A notebook's **Default model…** dialog uses the same card.
