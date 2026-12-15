@@ -63,8 +63,8 @@ function databaseCommand(command: string) {
 }
 
 /**
- * Answers the commands that need no database (help, version, providers, usage errors), or
- * returns null so the caller opens it: these must still work when it can't be opened.
+ * Answers the commands that need no database connection (help, version, providers, db, usage
+ * errors), or returns null so the caller opens it: these must still work when it can't be opened.
  */
 export async function runCliWithoutDatabase(rawArgv: string[], io: CliIo): Promise<number | null> {
   let argv: string[]
@@ -89,6 +89,7 @@ export async function runCliWithoutDatabase(rawArgv: string[], io: CliIo): Promi
     return 0
   }
   if (command === 'providers') return (await import('./cli/chat.ts')).runProviders(rest, io)
+  if (command === 'db') return (await import('./cli/db.ts')).runDb(rest, io)
   if (databaseCommand(command)) return null
   io.err(`Unknown command: ${command}\n\n${USAGE}`)
   return 2
