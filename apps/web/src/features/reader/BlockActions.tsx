@@ -1,4 +1,4 @@
-import { FileText, MessageSquare, SlidersHorizontal, Tag } from 'lucide-react'
+import { CopyPlus, FileText, MessageSquare, SlidersHorizontal, Tag } from 'lucide-react'
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { cleanQuote } from './annotate.logic.ts'
 
@@ -12,6 +12,7 @@ type Props = {
   onAsk: (target: BlockTarget) => void
   onTag: (target: BlockTarget) => void
   onExplore: (target: BlockTarget) => void
+  onCard: (target: BlockTarget) => void
   onPdf: (page: number) => void
 }
 
@@ -29,6 +30,7 @@ export function BlockActions({
   onAsk,
   onTag,
   onExplore,
+  onCard,
   onPdf,
 }: Props) {
   const [target, setTarget] = useState<BlockTarget | null>(null)
@@ -127,6 +129,15 @@ export function BlockActions({
       <button type="button" className="block-action" onClick={act(onExplore)}>
         <SlidersHorizontal size={14} aria-hidden="true" />
         <span>Explore</span>
+      </button>
+      <button
+        type="button"
+        className="block-action"
+        aria-label={target.quote ? 'Make a flashcard from the selected words' : 'Make a flashcard'}
+        onClick={act(onCard)}
+      >
+        <CopyPlus size={14} aria-hidden="true" />
+        <span>Card</span>
       </button>
       {page !== undefined && (
         <button

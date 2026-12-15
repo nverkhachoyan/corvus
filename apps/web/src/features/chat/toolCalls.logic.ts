@@ -43,6 +43,16 @@ function str(input: Record<string, unknown>, key: string): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null
 }
 
+const ADDED_CARDS_RE = /^Added (\d+) cards? to "(.+)" \(id [^)]+\)/
+const STARTED_DECK_RE = /^Started the deck "(.+)" \(id [^)]+\) with (\d+) cards?\./
+
+function addedCards(output: string): { deck: string; count: number } | null {
+  const added = ADDED_CARDS_RE.exec(output)
+  if (added) return { deck: added[2] ?? '', count: Number(added[1]) }
+  const started = STARTED_DECK_RE.exec(output)
+  return started ? { deck: started[1] ?? '', count: Number(started[2]) } : null
+}
+
 function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`
 }
@@ -192,6 +202,23 @@ export function describeToolCall(
         verb: ok ? 'Reworked a flashcard' : 'Tried to rework a flashcard',
         target: deck ? { kind: 'text', text: `“${deck}”` } : null,
         detail: typeof card === 'number' ? `card ${card}` : null,
+        showOutput: isError,
+      }
+    }
+    case 'add_flashcards': {
+      const added = ok ? addedCards(output ?? '') : null
+      return {
+        ...base,
+        kind: 'cards',
+        verb: !added
+          ? 'Tried to add flashcards'
+          : added.count === 1
+            ? 'Added a flashcard'
+            : added.count === 0
+              ? 'Already had these flashcards'
+              : 'Added flashcards',
+        target: added ? { kind: 'text', text: `“${added.deck}”` } : null,
+        detail: added && added.count > 1 ? plural(added.count, 'card') : null,
         showOutput: isError,
       }
     }

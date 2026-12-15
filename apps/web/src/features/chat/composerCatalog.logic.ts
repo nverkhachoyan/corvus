@@ -430,6 +430,14 @@ export const TOOL_MENTIONS: readonly ToolMention[] = [
     requires: 'book',
   },
   {
+    name: 'add_flashcards',
+    label: 'Add flashcards',
+    description: 'Keep a book passage as cards in your deck for that book',
+    icon: 'flashcards',
+    aliases: ['card', 'flashcard', 'keep'],
+    requires: 'book',
+  },
+  {
     name: 'record_recall',
     label: 'Record recall',
     description: 'Save how well you recalled a book section',

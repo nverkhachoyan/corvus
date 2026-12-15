@@ -39,7 +39,7 @@ import { type BookAt, formatRoute, navigate, useNotebookId } from '../../state/r
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { useAnnotationMarks } from './Annotations.tsx'
-import { explorePrompt, passageContext } from './annotate.logic.ts'
+import { cardPrompt, explorePrompt, passageContext } from './annotate.logic.ts'
 import { BlockActions, type BlockTarget } from './BlockActions.tsx'
 import { ChapterIntro, ChapterNote, ChapterToc } from './BookContents.tsx'
 import { chapterLabel, sectionSlug } from './book.logic.ts'
@@ -601,6 +601,9 @@ export function BookChapter({
               }}
               onExplore={(target) =>
                 sendToChat(explorePrompt(target.quote), { send: true, context: [passage(target)] })
+              }
+              onCard={(target) =>
+                sendToChat(cardPrompt(target.quote), { send: true, context: [passage(target)] })
               }
               onPdf={setPdfPage}
             />

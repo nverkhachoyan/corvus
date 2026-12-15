@@ -29,6 +29,7 @@ import { AsideList } from './Aside.tsx'
 import {
   annotationsByBlock,
   blockBookPages,
+  cardPrompt,
   explorePrompt,
   passageContext,
 } from './annotate.logic.ts'
@@ -133,6 +134,9 @@ export function BookContents({
               onTag={(target) => edit(chapter.front, { ...target, id: null })}
               onExplore={(target) =>
                 sendToChat(explorePrompt(target.quote), { send: true, context: [passage(target)] })
+              }
+              onCard={(target) =>
+                sendToChat(cardPrompt(target.quote), { send: true, context: [passage(target)] })
               }
               onPdf={setPdfPage}
             />
