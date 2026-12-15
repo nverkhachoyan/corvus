@@ -1,5 +1,4 @@
 import { isUtf8 } from 'node:buffer'
-import { randomBytes } from 'node:crypto'
 import {
   chmod,
   lstat,
@@ -13,7 +12,7 @@ import {
 } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { isEnoent } from './files.ts'
-import { hasSkippedSegment, isProbablyBinary } from './paths.ts'
+import { editTempName, hasSkippedSegment, isProbablyBinary } from './paths.ts'
 
 // Only module that writes inside a user's source root (agent edits and undo deletes).
 
@@ -110,7 +109,7 @@ export async function writeInside(
   if ((current?.toString('utf8') ?? null) !== expected) throw changedError(relPath)
   const dir = dirname(target)
   await mkdir(dir, { recursive: true })
-  const temp = join(dir, `.corvus-${randomBytes(6).toString('hex')}.tmp`)
+  const temp = join(dir, editTempName())
   try {
     await writeFile(temp, bytes, { flag: 'wx' })
     if (mode !== null) await chmod(temp, mode)

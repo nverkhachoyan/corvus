@@ -242,6 +242,21 @@ describe('createGitSource', () => {
     expect(await narrowed.read('new.c')).toBe('int fresh;\n')
   })
 
+  it("leaves out a crashed edit's untracked .corvus-*.tmp file", async () => {
+    const repo = await tempDir('corvus-git-edit-temp-')
+    await git(repo, 'init')
+    await writeFile(join(repo, 'main.c'), 'int main(void) { return 0; }\n')
+    await commitAll(repo, 'initial')
+    await writeFile(join(repo, '.corvus-0123456789ab.tmp'), 'int main(void) { return 1; }\n')
+
+    const source = await createGitSource('demo', repo, {}, { writable: true })
+    expect((await source.list()).map((e) => e.path)).toEqual(['main.c'])
+    await expect(source.read('.corvus-0123456789ab.tmp')).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(
+      source.deleteFile?.('.corvus-0123456789ab.tmp', 'int main(void) { return 1; }\n'),
+    ).rejects.toThrow(/not editable/)
+  })
+
   it('runs read-only git commands on read-only sources and blocks write commands', async () => {
     const repo = await tempDir('corvus-git-ro-')
     await git(repo, 'init')

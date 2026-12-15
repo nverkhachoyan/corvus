@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import {
+  editTempName,
   hasSkippedSegment,
   isGitDirName,
   isIncluded,
@@ -170,5 +171,12 @@ describe('isGitDirName', () => {
     expect(hasSkippedSegment('sub/.git./hooks/pre-commit')).toBe(true)
     expect(hasSkippedSegment('node_modules/pkg/index.js')).toBe(true)
     expect(hasSkippedSegment('docs/.github/notes.md')).toBe(false)
+  })
+
+  it("skips an agent edit's temp file by name, and only that name", () => {
+    expect(hasSkippedSegment(editTempName())).toBe(true)
+    expect(hasSkippedSegment(`ch05/${editTempName()}`)).toBe(true)
+    expect(hasSkippedSegment('ch05/.corvus-notes.tmp')).toBe(false)
+    expect(hasSkippedSegment('.corvus-0123456789ab.tmp/notes.md')).toBe(false)
   })
 })
