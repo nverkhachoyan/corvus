@@ -111,7 +111,10 @@ interface Source {
 
 - **Git:** local working tree read directly from disk. Versions come from
   `git hash-object` / `git ls-files -s`; history and status come from `git log`
-  and `git diff` via `execFile` with argument arrays.
+  and `git diff` via `execFile` with argument arrays. The notebook status poll
+  (every 10 s while a notebook is open) reads a git source's head, branch and
+  uncommitted files from one `git status --porcelain=v2 --branch -z` plus a
+  `rev-parse --show-toplevel` check (`readGitWorkingState`), never `git log`.
 - **Cloned git:** a git source whose working tree Corvus cloned from a public
   `https://` address into `data/repos/<id>/` (`POST
   /api/notebooks/:id/sources/clone`, or `corvus source add <id> <https-url>`).
