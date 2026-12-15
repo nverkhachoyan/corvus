@@ -199,6 +199,7 @@ export function makeSource(overrides: Partial<SourceDto> = {}): SourceDto {
     },
     file: null,
     book: null,
+    manifest: null,
     watching: true,
     editable: true,
     ...overrides,
@@ -1533,6 +1534,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         files: 1,
         git: null,
         file: { path: req.name, bytes: new TextEncoder().encode(req.text).length },
+        manifest: null,
         watching: false,
       })
       state.sources.push(created)

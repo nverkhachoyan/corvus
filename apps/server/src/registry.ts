@@ -5,6 +5,7 @@ import { withSourceLock } from './source-lock.ts'
 import { createBookSource, removeBook } from './sources/books.ts'
 import { createFolderSource } from './sources/folder.ts'
 import { createGitSource } from './sources/git.ts'
+import { applyManifest, readManifest } from './sources/manifest.ts'
 import { enclosingDataDir } from './sources/paths.ts'
 import type { Role, Source, SourceConfig } from './sources/types.ts'
 import { createFileSource, removeUpload } from './sources/uploads.ts'
@@ -129,23 +130,27 @@ export async function loadSource(db: DatabaseSync, id: string): Promise<Source> 
   return openSource(db, record.id, record.kind, record.rootPath, record.config)
 }
 
-function openSource(
+async function openSource(
   db: DatabaseSync,
   id: string,
   kind: SourceKind,
   rootPath: string,
-  config: SourceConfig,
+  ownConfig: SourceConfig,
 ): Promise<Source> {
   // Git and folder sources are editable by the agent unless their config says readOnly.
-  const writable = config.readOnly !== true
+  const writable = ownConfig.readOnly !== true
+  const config =
+    kind === 'git' || kind === 'folder'
+      ? applyManifest(ownConfig, await readManifest(rootPath).catch(() => null))
+      : ownConfig
   if (kind === 'git') {
     const location = db.location()
     const dataDirs = location === null ? [] : [dirname(location)]
     return createGitSource(id, rootPath, config, { writable, dataDirs })
   }
-  if (kind === 'file') return Promise.resolve(createFileSource(id, rootPath, config))
-  if (kind === 'book') return Promise.resolve(createBookSource(id, rootPath, config))
-  return Promise.resolve(createFolderSource(id, rootPath, config, { writable }))
+  if (kind === 'file') return createFileSource(id, rootPath, config)
+  if (kind === 'book') return createBookSource(id, rootPath, config)
+  return createFolderSource(id, rootPath, config, { writable })
 }
 
 function toRecord(row: Record<string, unknown>): SourceRecord {

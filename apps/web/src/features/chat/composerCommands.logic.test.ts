@@ -37,6 +37,7 @@ const gitSource: SourceDto = {
   },
   file: null,
   book: null,
+  manifest: null,
   watching: true,
   editable: true,
 }
@@ -56,6 +57,7 @@ const bookSource: SourceDto = {
     title: 'The Linux Programming Interface',
     chapters: [{ id: 'ch06', title: 'Processes' }],
   },
+  manifest: null,
   watching: false,
   editable: false,
 }

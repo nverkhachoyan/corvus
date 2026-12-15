@@ -61,6 +61,7 @@ const SOURCE: SourceDto = {
   git: null,
   file: null,
   book: null,
+  manifest: null,
   watching: true,
   editable: true,
 }

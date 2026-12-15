@@ -346,6 +346,23 @@ run arbitrary code or shell commands.
 - Role globs map files to `reference`, `work`, or `progress` (first match wins,
   default `work`; books are always `reference`) so search and the agent can
   distinguish study material from user code.
+- A git or folder source can carry its own rules in a `.corvus.yml` (or
+  `.corvus.yaml`) at its root, so every notebook that adds the repo gets them:
+
+  ```yaml
+  ignore: [build/**, "*.log"]
+  roles:
+    docs/**: reference
+    notes/**: progress
+  ```
+
+  `sources/manifest.ts` reads it each time the source is opened (a running
+  watcher keeps the rules it started with). Its ignore globs add to the
+  source's own, and its roles come after the source's own, so the rules set in
+  Corvus win. Only the source's own config is stored. A manifest that is
+  malformed, has an unknown key or role, is a symlink or is over 64 KB is
+  ignored whole; `corvus source add` and the Sources table say why. The file
+  itself stays listed and searchable.
 
 ## Books from PDFs
 
