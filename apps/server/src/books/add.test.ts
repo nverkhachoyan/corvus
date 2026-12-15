@@ -219,6 +219,31 @@ describe('addBook --replace', () => {
     expect(existsSync(join(booksDir, 'bk', 'original', '06-filesystems.md'))).toBe(true)
   })
 
+  it('keeps both chapters when two are added to a book at once', async () => {
+    const db = openMemoryDb()
+    const folder = await transcriptionFolder()
+    await writeFile(
+      join(folder, 'chapters', '07-dirs.md'),
+      '# Chapter 7: Dirs\n\n## Trees\n\nRoots.\n',
+    )
+    await writeFile(
+      join(folder, 'chapters', '08-links.md'),
+      '# Chapter 8: Links\n\n## Hard\n\nInodes.\n',
+    )
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
+    const base = { id: 'bk', notebookId: 'default', folder, booksDir }
+    await addBook(db, { ...base, chapter: '06', title: 'Book', author: 'Author' })
+    await Promise.all([
+      addBook(db, { ...base, chapter: '07' }),
+      addBook(db, { ...base, chapter: '08' }),
+    ])
+    const book = await readBook(await loadSource(db, 'bk'))
+    expect(book.chapters.map((c) => c.id)).toEqual(['ch06', 'ch07', 'ch08'])
+    const paths = (await (await loadSource(db, 'bk')).list()).map((e) => e.path)
+    expect(paths).toContain('ch07/01-trees.md')
+    expect(paths).toContain('ch08/01-hard.md')
+  })
+
   it('allows an empty author', async () => {
     const db = openMemoryDb()
     const folder = await transcriptionFolder()
