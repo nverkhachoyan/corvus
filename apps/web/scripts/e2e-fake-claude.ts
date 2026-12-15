@@ -1,27 +1,27 @@
 // A stand-in for the `claude` CLI that the e2e smoke test puts first on PATH. It answers
 // `--version`; for a chat turn it launches the MCP server from its --mcp-config, calls the real
-// `search` tool and prints Claude Code stream-json citing what the search found; a background
-// completion (the notebook overview) gets a fixed reply. The model probe gets no answer, so the
+// `search` tool (or `edit_file` when asked to edit the note) and prints Claude Code stream-json
+// citing what it found or saying what it changed; a background completion (the notebook
+// overview) gets a fixed reply. The model probe gets no answer, so the
 // server keeps its built-in model list. No model and no network.
 
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import {
   answerChunks,
-  answerFor,
+  callFor,
   completeLines,
   type FakeClaudeMode,
   failureLine,
   fakeClaudeMode,
   finishLines,
-  firstRef,
   isRecord,
   SMOKE_OVERVIEW,
-  SMOKE_QUERY,
-  searchFailure,
+  type ToolCall,
   type ToolOutcome,
   textDeltaLine,
   toolLines,
+  turnAnswer,
 } from './e2e-fake-claude.logic.ts'
 
 const MCP_TIMEOUT_MS = 20_000
@@ -45,7 +45,7 @@ function textOf(content: unknown): string {
     .join('\n')
 }
 
-async function callSearch(mode: TurnMode): Promise<ToolOutcome> {
+async function callTool(mode: TurnMode, call: ToolCall): Promise<ToolOutcome> {
   const child = spawn(mode.mcp.command, mode.mcp.args, {
     env: { ...process.env, ...mode.mcp.env },
     stdio: ['pipe', 'pipe', 'inherit'],
@@ -83,10 +83,7 @@ async function callSearch(mode: TurnMode): Promise<ToolOutcome> {
     child.stdin.write(
       `${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`,
     )
-    const reply = await request('tools/call', {
-      name: 'search',
-      arguments: { query: SMOKE_QUERY },
-    })
+    const reply = await request('tools/call', { name: call.name, arguments: call.input })
     const result = reply.result
     if (!isRecord(result)) return { output: JSON.stringify(reply.error ?? reply), isError: true }
     return { output: textOf(result.content), isError: result.isError === true }
@@ -102,16 +99,15 @@ async function callSearch(mode: TurnMode): Promise<ToolOutcome> {
 
 async function turn(mode: TurnMode): Promise<void> {
   const started = Date.now()
-  await readStdin()
-  const outcome = await callSearch(mode)
-  for (const line of toolLines(mode.sessionId, outcome)) print(line)
-  const failure = searchFailure(outcome)
-  const ref = firstRef(outcome.output)
-  if (failure !== null || ref === null) {
-    print(failureLine(mode.sessionId, failure ?? 'no ref'))
+  const call = callFor(await readStdin())
+  const outcome = await callTool(mode, call)
+  for (const line of toolLines(mode.sessionId, call, outcome)) print(line)
+  const result = turnAnswer(call, outcome)
+  if ('failure' in result) {
+    print(failureLine(mode.sessionId, result.failure))
     return
   }
-  const answer = answerFor(ref)
+  const { answer } = result
   for (const chunk of answerChunks(answer)) {
     print(textDeltaLine(mode.sessionId, chunk))
     await new Promise((resolve) => setTimeout(resolve, 25))

@@ -1,7 +1,8 @@
 // Drives the built web app against a real `corvus serve` in a fresh data dir: seeds a notebook,
 // a folder source and a book with the CLI, then opens the home page, the Reader, the sources page
 // and a search in a browser, and asks a question in the chat. A fake `claude` CLI first on PATH
-// (e2e-fake-claude.ts) answers it through the real `corvus mcp`. Fails on a page error, a console
+// (e2e-fake-claude.ts) answers it through the real `corvus mcp`, then edits the note when asked
+// and the test undoes that edit from the chat. Fails on a page error, a console
 // error or a failed API request, which the web tests (all on the fake API) can't see. Needs
 // `pnpm build` and a Playwright browser first.
 // `E2E_BROWSER=firefox` picks the engine; `E2E_ARTIFACTS=<dir>` keeps a screenshot and the server
@@ -9,13 +10,18 @@
 
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { promisify } from 'node:util'
 import { type Browser, chromium, firefox, type Page } from 'playwright'
-import { SMOKE_OVERVIEW } from './e2e-fake-claude.logic.ts'
+import {
+  SMOKE_EDIT,
+  SMOKE_EDIT_ANSWER,
+  SMOKE_EDIT_REQUEST,
+  SMOKE_OVERVIEW,
+} from './e2e-fake-claude.logic.ts'
 import { type Problem, problemFromConsole, problemFromResponse } from './e2e-smoke.logic.ts'
 
 const run = promisify(execFile)
@@ -33,6 +39,8 @@ const SECTION_TITLE = 'Standing Still'
 const SECTION_TEXT = 'The heron waits in the shallows until the fish forgets it is there.'
 const NOTE_PATH = 'notes/photosynthesis.md'
 const NOTE_REF = `notes:${NOTE_PATH}#L1-3`
+const NOTE_TEXT = `# Photosynthesis\n\nChlorophyll absorbs mostly blue and red light.\n`
+const EDITED_NOTE = NOTE_TEXT.replace(SMOKE_EDIT.old, SMOKE_EDIT.new)
 const QUESTION = 'What light does chlorophyll absorb?'
 
 async function freePort(): Promise<number> {
@@ -70,10 +78,7 @@ async function seed(root: string, env: NodeJS.ProcessEnv): Promise<void> {
 
   const folder = join(root, 'study-notes')
   await mkdir(join(folder, 'notes'), { recursive: true })
-  await writeFile(
-    join(folder, NOTE_PATH),
-    `# Photosynthesis\n\nChlorophyll absorbs mostly blue and red light.\n`,
-  )
+  await writeFile(join(folder, NOTE_PATH), NOTE_TEXT)
   await corvus(env, 'source', 'add', 'notes', folder, '--kind', 'folder', ...inNotebook)
 
   const book = join(root, 'heron-book')
@@ -142,8 +147,20 @@ async function step(name: string, body: () => Promise<void>): Promise<void> {
   console.log(`ok  ${name} (${Date.now() - started} ms)`)
 }
 
-async function smoke(page: Page, base: string): Promise<void> {
+async function expectFile(path: string, text: string, what: string): Promise<void> {
+  const deadline = Date.now() + STEP_TIMEOUT_MS
+  let found = await readFile(path, 'utf8')
+  while (found !== text && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    found = await readFile(path, 'utf8')
+  }
+  if (found !== text)
+    throw new Error(`${what}: expected ${JSON.stringify(text)}, found ${JSON.stringify(found)}`)
+}
+
+async function smoke(page: Page, base: string, notePath: string): Promise<void> {
   const notebook = `${base}/#/n/${NOTEBOOK_ID}`
+  let chatUrl = ''
 
   await step('home lists the notebook', async () => {
     await page.goto(`${base}/`)
@@ -199,6 +216,7 @@ async function smoke(page: Page, base: string): Promise<void> {
       (prefix) => window.location.hash.startsWith(prefix),
       `#/n/${NOTEBOOK_ID}/chat/`,
     )
+    chatUrl = page.url()
   })
 
   await step('the answer is stored and its cite opens the note', async () => {
@@ -211,6 +229,37 @@ async function smoke(page: Page, base: string): Promise<void> {
       .getByText(/Chlorophyll absorbs mostly blue/)
       .first()
       .waitFor()
+  })
+
+  const undoEdit = `Undo the edits to notes:${NOTE_PATH}`
+
+  await step('the agent edits the note through corvus mcp', async () => {
+    await page.goto(chatUrl)
+    await page.reload()
+    await page
+      .getByRole('textbox', { name: 'Ask Corvus about your study sources' })
+      .fill(SMOKE_EDIT_REQUEST)
+    await page.getByRole('button', { name: 'Send message' }).click()
+    await page.getByText(SMOKE_EDIT_ANSWER).waitFor()
+    await page.getByRole('list', { name: 'Files the agent edited' }).waitFor()
+    await expectFile(notePath, EDITED_NOTE, 'The note after the edit')
+  })
+
+  await step('Undo in the chat restores the note', async () => {
+    const edited = page.getByRole('list', { name: 'Files the agent edited' })
+    await edited.getByRole('button', { name: undoEdit }).click()
+    await edited.getByText('Undone', { exact: true }).waitFor()
+    await expectFile(notePath, NOTE_TEXT, 'The note after Undo')
+  })
+
+  await step('the undone edit stays undone after a reload', async () => {
+    await page.reload()
+    await page.getByText(SMOKE_EDIT_ANSWER).waitFor()
+    const edited = page.getByRole('list', { name: 'Files the agent edited' })
+    await edited.getByText('Undone', { exact: true }).waitFor()
+    if ((await edited.getByRole('button', { name: undoEdit }).count()) > 0) {
+      throw new Error('The reloaded chat still offers Undo for an undone edit')
+    }
   })
 }
 
@@ -253,7 +302,7 @@ async function main(): Promise<void> {
       if (problem && !request.failure()?.errorText.includes('ERR_ABORTED')) problems.push(problem)
     })
 
-    await smoke(page, base)
+    await smoke(page, base, join(root, 'study-notes', NOTE_PATH))
     if (problems.length > 0) {
       throw new Error(
         `The pages worked, but reported problems:\n${problems.map((p) => `  ${p.kind}: ${p.detail}`).join('\n')}`,

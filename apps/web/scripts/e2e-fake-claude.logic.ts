@@ -1,7 +1,15 @@
-export const SMOKE_QUERY = 'chlorophyll'
+const SMOKE_QUERY = 'chlorophyll'
 const SMOKE_MODEL = 'fake-claude-smoke'
 export const SMOKE_OVERVIEW =
   'Notes on photosynthesis and a field book on herons. Start with how chlorophyll takes in light.'
+export const SMOKE_EDIT_REQUEST = 'Add to my photosynthesis note that leaves reflect green light.'
+export const SMOKE_EDIT = {
+  ref: 'notes:notes/photosynthesis.md',
+  old: 'Chlorophyll absorbs mostly blue and red light.',
+  new: 'Chlorophyll absorbs mostly blue and red light.\nLeaves look green because they reflect green light.',
+}
+export const SMOKE_EDIT_ANSWER =
+  'I added a line on why leaves look green to your photosynthesis note.'
 
 type McpLaunch = { command: string; args: string[]; env: Record<string, string> }
 
@@ -52,6 +60,15 @@ export function fakeClaudeMode(args: readonly string[]): FakeClaudeMode {
   return { kind: 'other' }
 }
 
+export type ToolCall = { name: string; input: Record<string, unknown> }
+
+export const SEARCH_CALL: ToolCall = { name: 'search', input: { query: SMOKE_QUERY } }
+export const EDIT_CALL: ToolCall = { name: 'edit_file', input: SMOKE_EDIT }
+
+export function callFor(prompt: string): ToolCall {
+  return prompt.includes(SMOKE_EDIT_REQUEST) ? EDIT_CALL : SEARCH_CALL
+}
+
 export function firstRef(searchOutput: string): string | null {
   return searchOutput.match(/^\s*(\S+:\S+#L\d+(?:-\d+)?)/m)?.[1] ?? null
 }
@@ -68,9 +85,8 @@ export function answerChunks(answer: string, size = 12): string[] {
 
 export type ToolOutcome = { output: string; isError: boolean }
 
-const TOOL_USE_ID = 'toolu_smoke_search'
-
-export function toolLines(sessionId: string, outcome: ToolOutcome): unknown[] {
+export function toolLines(sessionId: string, call: ToolCall, outcome: ToolOutcome): unknown[] {
+  const toolUseId = `toolu_smoke_${call.name}`
   return [
     {
       type: 'system',
@@ -87,9 +103,9 @@ export function toolLines(sessionId: string, outcome: ToolOutcome): unknown[] {
         content: [
           {
             type: 'tool_use',
-            id: TOOL_USE_ID,
-            name: 'mcp__corvus__search',
-            input: { query: SMOKE_QUERY },
+            id: toolUseId,
+            name: `mcp__corvus__${call.name}`,
+            input: call.input,
           },
         ],
       },
@@ -101,7 +117,7 @@ export function toolLines(sessionId: string, outcome: ToolOutcome): unknown[] {
         content: [
           {
             type: 'tool_result',
-            tool_use_id: TOOL_USE_ID,
+            tool_use_id: toolUseId,
             content: [{ type: 'text', text: outcome.output }],
             is_error: outcome.isError,
           },
@@ -153,6 +169,28 @@ export function searchFailure(outcome: ToolOutcome): string | null {
     return `The fake Claude CLI's search for "${SMOKE_QUERY}" returned no ref: ${outcome.output}`
   }
   return null
+}
+
+export function editFailure(outcome: ToolOutcome): string | null {
+  if (outcome.isError) return `The fake Claude CLI's edit_file call failed: ${outcome.output}`
+  if (!/^edit e[0-9a-f]+: edited /m.test(outcome.output)) {
+    return `The fake Claude CLI's edit_file call reported no edit: ${outcome.output}`
+  }
+  return null
+}
+
+export function turnAnswer(
+  call: ToolCall,
+  outcome: ToolOutcome,
+): { answer: string } | { failure: string } {
+  if (call.name === EDIT_CALL.name) {
+    const failure = editFailure(outcome)
+    return failure === null ? { answer: SMOKE_EDIT_ANSWER } : { failure }
+  }
+  const failure = searchFailure(outcome)
+  const ref = firstRef(outcome.output)
+  if (failure !== null || ref === null) return { failure: failure ?? 'no ref' }
+  return { answer: answerFor(ref) }
 }
 
 export function completeLines(text: string): unknown[] {
