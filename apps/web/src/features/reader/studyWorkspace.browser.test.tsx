@@ -796,6 +796,55 @@ describe('The Reader as a study workspace', () => {
     await expect.element(pop).not.toBeInTheDocument()
   })
 
+  it('lists the book key terms in the study panel, opens one, filters them and drills them', async () => {
+    await page.viewport(1440, 900)
+    const sse = createSseStream()
+    api = install({
+      onPostTurn: () => sseResponse(sse.stream),
+      terms: [...TERMS.slice(0, 2), keyTerm('t3', 'Sector', 'ch06/02-structure.md', 'bffffff')],
+    })
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    const panel = screen.getByRole('complementary', { name: 'Study panel' })
+    await panel.getByRole('tab', { name: 'Terms' }).click()
+    await expect.element(panel.getByText('3 key terms in this book')).toBeVisible()
+    const chapter = panel.getByRole('region', { name: 'Chapter 6: Filesystems' })
+    await expect.element(chapter.getByText('Reading')).toBeVisible()
+    expect(
+      chapter
+        .getByRole('listitem')
+        .elements()
+        .map((li) => li.querySelector('.terms-term')?.textContent),
+    ).toEqual(['Platter', 'Sector', 'Seek time'])
+
+    await chapter.getByRole('button', { name: /Sector/ }).click()
+    await expect.poll(() => window.location.hash).toBe('#/n/default/read/sp/ch06/structure/bffffff')
+
+    await panel.getByRole('searchbox', { name: 'Filter key terms' }).fill('SECTOR')
+    await expect.element(panel.getByText('1 of 3 key terms')).toBeVisible()
+    await expect.element(panel.getByText('Platter')).not.toBeInTheDocument()
+    await panel.getByRole('button', { name: 'Test me on this one' }).click()
+    const sent = await sentTurnText()
+    expect(sent).toContain('Test me on these key terms.')
+    expect(sent).toContain('1. Sector: What sector means. (sp:ch06/02-structure.md#bffffff)')
+    expect(sent).not.toContain('Platter')
+  })
+
+  it('offers to find key terms from an empty Terms tab', async () => {
+    await page.viewport(1440, 900)
+    const sse = createSseStream()
+    api = install({ onPostTurn: () => sseResponse(sse.stream) })
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    const panel = screen.getByRole('complementary', { name: 'Study panel' })
+    await panel.getByRole('tab', { name: 'Terms' }).click()
+    await expect.element(panel.getByText('No key terms saved for this book yet.')).toBeVisible()
+    await panel.getByRole('button', { name: 'Find key terms in Chapter 6: Filesystems' }).click()
+    expect(await sentTurnText()).toContain('Find the key terms in Chapter 6: Filesystems.')
+  })
+
   it("offers today's reading from Daily review when nothing is due", async () => {
     await page.viewport(1440, 900)
     api = install({ plans: [TODAY_PLAN] })

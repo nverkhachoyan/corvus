@@ -256,6 +256,17 @@ exist) asks Corvus for the chapter's terms with its sections attached, those
 with no term yet first, eight at a time, and names the terms already saved.
 **Make cards from these** asks for one card per term in the book's own deck.
 
+The study panel's **Terms** tab is the whole book's glossary: every key term,
+grouped by chapter in book order with the chapter being read first (marked
+**Reading**), alphabetical within a chapter. Each row shows the term, its
+definition and the section that introduces it, and opens that paragraph. A
+filter box matches the term or its definition, case and accents aside
+(`2 of 14 key terms`). **Test me on these** (`Test me on this one`, or `Test me
+on 20 of these` past twenty) sends the terms shown to the side chat as a drill:
+Corvus paraphrases one definition at a time, the learner names the term, and at
+the end Corvus lists the misses and offers cards for them. With no terms saved,
+the tab offers **Find key terms in <chapter>** for the chapter being read.
+
 The agent sees the glossary too: `book_toc` counts each chapter's terms and,
 for one chapter, lists them with refs and definitions in section order, and
 the notebook digest says how many a book has. It uses the saved terms when it
@@ -273,7 +284,7 @@ devices.
 ## Companion
 
 Beside the Reader (and [Review](review.md#companion)), the right panel renders
-the companion with four tabs (toggle tooltip: `"Study panel"`):
+the companion with five tabs (toggle tooltip: `"Study panel"`):
 
 - **Chat:** embeds the notebook's active chat with a thread selector, **+** new
   chat button, and **Expand** (moves the thread to the full Chat view). Book
@@ -284,6 +295,7 @@ the companion with four tabs (toggle tooltip: `"Study panel"`):
 - **Notes:** lists all annotations for this book in block order with tag filter
   pills (`All 3`, `#confused 1`). Clicking an entry navigates to and highlights
   the block in the Reader.
+- **Terms:** the book's [key terms](#key-terms) as a glossary (see below).
 - **Study log:** the notebook's [study log](library.md#study-log).
 - **Library:** embeds the [Library](library.md).
 
