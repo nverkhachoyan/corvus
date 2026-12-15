@@ -20,3 +20,9 @@ export function deckReviewContext(
   if (!run || item === undefined) return { artifactId }
   return { artifactId, item, revealed: run.revealed }
 }
+
+/** Adds what the learner typed on the open card; nothing when no card is open or the box is empty. */
+export function withTyped(context: ReviewContext, typed: string): ReviewContext {
+  if (context.item === undefined || context.item === null || typed.trim() === '') return context
+  return { ...context, typed }
+}

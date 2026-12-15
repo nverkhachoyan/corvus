@@ -1,8 +1,7 @@
 import type { DueFlashcardDto, FsrsRating } from '@corvus/shared/artifacts'
-import { PencilLine, Undo2 } from 'lucide-react'
-import { type ReactNode, type RefObject, useState } from 'react'
+import { Undo2 } from 'lucide-react'
+import type { ReactNode, RefObject } from 'react'
 import { splitLead } from '../../lib/study.ts'
-import { sendToChat } from '../../state/draft.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { dueDrillPrompt, reworkPrompt } from './drill.logic.ts'
 import {
@@ -20,6 +19,8 @@ import {
   StudyScreen,
   StudySectionHead,
 } from './StudyChrome.tsx'
+import { AnswerBox, AskButton, TypedAnswerShown } from './TypedAnswer.tsx'
+import { comparePrompt } from './typedAnswer.logic.ts'
 
 const NO_SOURCES: readonly string[] = []
 
@@ -86,12 +87,19 @@ export function FsrsCardScreen({
   onRate,
   onUndo,
   onLeave,
+  typing,
+  typed,
+  onType,
   sourceIds,
   activeRef,
   onSelectRef,
 }: RefProps & {
   session: DueSession
   showDeckTitle?: boolean
+  /** The learner types each answer before turning the card. */
+  typing: boolean
+  typed: string
+  onType: (text: string) => void
   submitting: boolean
   error: string | null
   bodyRef: RefObject<HTMLDivElement | null>
@@ -180,7 +188,7 @@ export function FsrsCardScreen({
           {isChronicLapse(item.schedule.lapses) && (
             <span
               className="study-card-lapses"
-              title="This card keeps slipping. You can rework it with Corvus from the summary after this session."
+              title="This card keeps slipping. Turn it to rework it with Corvus."
             >
               <span aria-hidden="true">{forgottenLabel(item.schedule.lapses)}</span>
               <span className="sr-only">{forgottenSpoken(item.schedule.lapses)}</span>
@@ -191,7 +199,7 @@ export function FsrsCardScreen({
         <div
           className="study-card-front"
           tabIndex={-1}
-          ref={session.revealed ? undefined : setFocusTarget}
+          ref={session.revealed || typing ? undefined : setFocusTarget}
         >
           <Markdown
             content={item.card.front}
@@ -200,6 +208,27 @@ export function FsrsCardScreen({
             onSelectRef={onSelectRef}
           />
         </div>
+        {typing && !session.revealed && (
+          <AnswerBox
+            value={typed}
+            onChange={onType}
+            onSubmit={onReveal}
+            inputRef={setFocusTarget}
+          />
+        )}
+        {typing && session.revealed && (
+          <TypedAnswerShown
+            value={typed}
+            comparePrompt={comparePrompt({
+              deckTitle: item.deckTitle,
+              deckId: item.artifactId,
+              cardIndex: item.cardIndex,
+              card: item.card,
+              typed,
+              ratings: 'spaced',
+            })}
+          />
+        )}
         {session.revealed && (
           <div className="study-card-back" tabIndex={-1} ref={setFocusTarget}>
             <Markdown
@@ -214,6 +243,9 @@ export function FsrsCardScreen({
               activeRef={activeRef}
               onSelectRef={onSelectRef}
             />
+            {isChronicLapse(item.schedule.lapses) && (
+              <AskButton prompt={reworkPrompt(item)} label="Rework with Corvus" />
+            )}
           </div>
         )}
       </div>
@@ -256,26 +288,10 @@ function SlippedRow({
         activeRef={activeRef}
         onSelectRef={onSelectRef}
       />
-      {isChronicLapse(item.schedule.lapses) && <ReworkButton item={item} />}
+      {isChronicLapse(item.schedule.lapses) && (
+        <AskButton prompt={reworkPrompt(item)} label="Rework with Corvus" />
+      )}
     </ReviewRow>
-  )
-}
-
-function ReworkButton({ item }: { item: DueFlashcardDto }) {
-  const [asked, setAsked] = useState(false)
-  return (
-    <button
-      type="button"
-      className="study-drill study-rework"
-      disabled={asked}
-      onClick={() => {
-        setAsked(true)
-        sendToChat(reworkPrompt(item), { send: true })
-      }}
-    >
-      <PencilLine size={14} aria-hidden="true" />
-      {asked ? 'Asked in chat' : 'Rework with Corvus'}
-    </button>
   )
 }
 

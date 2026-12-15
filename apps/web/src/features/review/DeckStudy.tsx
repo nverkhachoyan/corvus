@@ -9,9 +9,11 @@ import {
   parseDeckRun,
   rateCurrentCard,
   readShufflePref,
+  readTypeAnswersPref,
   saveRun,
   startDeckRun,
   writeShufflePref,
+  writeTypeAnswersPref,
 } from '../../lib/study.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
 import { usePublishReview } from '../../state/companion.ts'
@@ -25,7 +27,7 @@ import {
   startDueSession,
 } from './dueQueue.logic.ts'
 import { FsrsCardScreen, FsrsCompleteScreen } from './FsrsReviewScreens.tsx'
-import { deckReviewContext } from './reviewContext.logic.ts'
+import { deckReviewContext, withTyped } from './reviewContext.logic.ts'
 import {
   ArtifactDetails,
   BackButton,
@@ -38,6 +40,7 @@ import {
   StudyScreen,
   useScreenFocus,
 } from './StudyChrome.tsx'
+import { useTypedAnswers } from './TypedAnswer.tsx'
 import { useFsrsRatings } from './useFsrsRatings.ts'
 
 type DeckStudyProps = RefProps & {
@@ -80,6 +83,8 @@ export function DeckStudy({
   } = useFsrsRatings(fsrsSession, setFsrsSession)
   const [view, setView] = useState<'intro' | 'practice' | 'fsrs'>('intro')
   const [shuffle, setShuffle] = useState(() => readShufflePref('flashcards'))
+  const [typing, setTyping] = useState(readTypeAnswersPref)
+  const typedAnswers = useTypedAnswers()
 
   const dueQueue = dueQuery.data ?? null
   const dueCount = dueQueue?.dueCount ?? artifact.dueCount ?? 0
@@ -103,11 +108,29 @@ export function DeckStudy({
           : `card:${run.pos}:${run.order[run.pos]}:${run.revealed ? 'back' : 'front'}`
         : 'intro'
 
+  const practiceCard = view === 'practice' && run && !run.done ? run.order[run.pos] : undefined
+  const typedKey = activeFsrsItem
+    ? `fsrs:${activeFsrsItem.cardIndex}:${activeFsrsItem.schedule.reps}`
+    : practiceCard !== undefined
+      ? `card:${practiceCard}`
+      : null
+  const typed = (typedKey && typedAnswers.typed[typedKey]) || ''
+  const setTypedAnswer = typedAnswers.set
+  const onType = useCallback(
+    (text: string) => {
+      if (typedKey) setTypedAnswer(typedKey, text)
+    },
+    [typedKey, setTypedAnswer],
+  )
+
   const { bodyRef, setFocusTarget } = useScreenFocus(screenKey)
   usePublishReview(
-    view === 'fsrs' && fsrsSession && activeFsrsItem
-      ? { artifactId, item: activeFsrsItem.cardIndex, revealed: fsrsSession.revealed }
-      : deckReviewContext(artifactId, run, view === 'practice'),
+    withTyped(
+      view === 'fsrs' && fsrsSession && activeFsrsItem
+        ? { artifactId, item: activeFsrsItem.cardIndex, revealed: fsrsSession.revealed }
+        : deckReviewContext(artifactId, run, view === 'practice'),
+      typing ? typed : '',
+    ),
   )
 
   // A pass in progress survives reloads; a finished one is not resumed.
@@ -126,20 +149,23 @@ export function DeckStudy({
     submitAttempt({ answers: deckAnswers(run) })
   }, [run, cards.length, submitAttempt])
 
+  const resetTyped = typedAnswers.reset
   const startPractice = useCallback(
     (subset?: number[]) => {
+      resetTyped()
       setRun(startDeckRun(cards.length, subset ? { subset, shuffle } : { shuffle }))
       setView('practice')
     },
-    [cards.length, shuffle],
+    [cards.length, shuffle, resetTyped],
   )
 
   const startFsrs = useCallback(() => {
     if (!dueQueue || dueQueue.items.length === 0) return
     setRateError(null)
+    resetTyped()
     setFsrsSession(startDueSession(dueQueue.items))
     setView('fsrs')
-  }, [dueQueue, setRateError])
+  }, [dueQueue, setRateError, resetTyped])
 
   const leavePractice = useCallback(() => {
     setRun((r) => (r?.done ? null : r))
@@ -282,6 +308,9 @@ export function DeckStudy({
         onRate={(r) => void rateFsrs(r)}
         onUndo={() => void undoFsrs()}
         onLeave={leaveFsrs}
+        typing={typing}
+        typed={typed}
+        onType={onType}
         {...refProps}
       />
     )
@@ -304,8 +333,13 @@ export function DeckStudy({
     }
     return (
       <DeckCardScreen
+        deckId={artifactId}
+        deckTitle={artifact.title}
         run={run}
         cards={cards}
+        typing={typing}
+        typed={typed}
+        onType={onType}
         bodyRef={bodyRef}
         setFocusTarget={setFocusTarget}
         onReveal={reveal}
@@ -403,6 +437,14 @@ export function DeckStudy({
             onChange={(next) => {
               setShuffle(next)
               writeShufflePref('flashcards', next)
+            }}
+          />
+          <OptionSwitch
+            label="Type answers"
+            checked={typing}
+            onChange={(next) => {
+              setTyping(next)
+              writeTypeAnswersPref(next)
             }}
           />
         </div>

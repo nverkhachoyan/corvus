@@ -70,6 +70,7 @@ export function usePublishReview(review: ReviewContext | null): void {
   const item = review?.item
   const answer = review?.answer
   const revealed = review?.revealed
+  const typed = review?.typed
   useEffect(() => {
     if (artifactId === null) {
       useCompanionStore.getState().setReview(null)
@@ -80,8 +81,9 @@ export function usePublishReview(review: ReviewContext | null): void {
       ...(item === undefined ? {} : { item }),
       ...(answer === undefined ? {} : { answer }),
       ...(revealed === undefined ? {} : { revealed }),
+      ...(typed === undefined ? {} : { typed }),
     })
-  }, [artifactId, item, answer, revealed])
+  }, [artifactId, item, answer, revealed, typed])
   useEffect(() => () => useCompanionStore.getState().setReview(null), [])
 }
 

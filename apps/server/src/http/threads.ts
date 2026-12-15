@@ -103,6 +103,7 @@ const TurnRequestSchema = z.object({
       item: z.number().int().min(0).nullish(),
       answer: z.number().int().min(0).nullish(),
       revealed: z.boolean().optional(),
+      typed: z.string().max(20_000).optional(),
     })
     .optional(),
 })

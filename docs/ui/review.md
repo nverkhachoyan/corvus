@@ -25,7 +25,8 @@ cards count toward today). With ten or more such reviews under 80%, a note says
 spaced review aims for about 90% and points to the Slipped list's quiz and
 rework. It refreshes after every rating and undo.
 
-Below the header sit a **Shuffle** toggle (persisted per browser) and a
+Below the header sit **Shuffle** and, on decks, **Type answers** toggles
+(persisted per browser; see [Typing answers](#typing-answers)) and a
 collapsible **Details** section showing scope, cited files with versions
 (`changed` / `missing` status), age (and last updated time after regeneration),
 model label, chat link, past attempts/passes (current-version quiz attempts
@@ -64,7 +65,23 @@ each showing its next interval. After a rating, **Undo** (`Z`) above the next
 card, or on the done screen, restores the card's previous schedule and brings it
 back with its answer showing; repeated undos walk back through the session.
 A card forgotten three or more times (its FSRS lapses) carries a red
-**Forgotten N×** mark beside its state badge.
+**Forgotten N×** mark beside its state badge; once it is turned, **Rework with
+Corvus** under its back asks the companion chat to help rewrite it (the same
+prompt as in the Slipped list below), then reads **Asked in chat**.
+
+### Typing answers
+
+With **Type answers** on (a switch on the deck cover and on Daily review's start
+screen, shared and persisted per browser, off by default), every card's front
+in a pass or in spaced review has a **Your answer** box that takes focus. Typing
+never triggers study shortcuts; `Enter` turns the card (`Shift`+`Enter` for a
+new line) and **Show answer** still works. Once turned, **Your answer** sits
+between the front and the back (or **No answer typed**), and rating works as
+usual. Typed answers are kept for the session, so Undo or stepping back shows
+them again. The typed answer goes to the companion chat with the card, before
+and after turning, and **Compare with Corvus** (after turning, when something
+was typed) sends one prompt with the front, the answer and the back asking what
+was right, what was missed and which rating fits.
 
 The spaced-review done screen lists **Slipped this session**: every card rated
 **Again** at least once, in the order it was first missed, expandable to its
