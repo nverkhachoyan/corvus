@@ -863,8 +863,10 @@ are append-only: each merged file is listed in `apps/server/src/store/migrations
 and a test fails when a listed file changes or a new one isn't listed.
 SQLite doesn't index the child side of a foreign key, so every foreign key needs an
 index whose leading columns are its columns (`store/indexes.test.ts` fails otherwise);
-the same test runs the chat, notebook and explorer routes and fails when a query does a
-full scan of a table that grows with use (messages, explorers, study_log, …).
+the same test fills a notebook with a row in every learner table, runs every API route
+(writes with a body that reaches the handler, a turn through a fake provider) and every
+agent tool against it, and fails when a query does a full scan of a table that grows with
+use (messages, explorers, study_log, …) or a route or tool isn't in the fixture.
 
 ```text
 notebooks         id, name, created_at, default_model_json, cover_file, cover_version

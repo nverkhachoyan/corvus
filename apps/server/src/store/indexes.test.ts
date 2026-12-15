@@ -5,7 +5,25 @@ import { z } from 'zod'
 import { buildDigest } from '../agent/digest.ts'
 import { corvusTools, createToolContext } from '../agent/tools.ts'
 import { openMemoryDb } from './db.ts'
-import { deletePaths, routePaths, studiedNotebook, toolArgs } from './studied-notebook.fixtures.ts'
+import {
+  deletePaths,
+  routePaths,
+  studiedNotebook,
+  toolArgs,
+  writePaths,
+  writeToolArgs,
+} from './studied-notebook.fixtures.ts'
+
+type RouteRequest = { path: string; json?: unknown; status?: number }
+
+function init(method: string, request: RouteRequest): RequestInit {
+  if (!('json' in request)) return { method }
+  return {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(request.json),
+  }
+}
 
 function names(db: DatabaseSync, sql: string): string[] {
   return db
@@ -123,24 +141,34 @@ describe('indexes', () => {
     db.close()
   })
 
-  it('keep filling a notebook and every GET and DELETE route off full scans of growing tables', async () => {
+  it('keep filling a notebook and every route off full scans of growing tables', async () => {
     const db = openMemoryDb()
     const stopRecording = recordStatements(db)
     const { app, ids } = await studiedNotebook(db)
 
-    for (const [method, paths] of [
+    const requests: [string, Record<string, RouteRequest>][] = [
       ['GET', routePaths(ids)],
+      ['WRITE', writePaths(ids)],
       ['DELETE', deletePaths(ids)],
-    ] as const) {
+    ]
+    for (const [kind, paths] of requests) {
       const wanted: Record<string, string> = {}
       const got: Record<string, string> = {}
-      for (const [route, { path, status = 200 }] of Object.entries(paths)) {
+      for (const [route, request] of Object.entries(paths)) {
+        const method = route.slice(0, route.indexOf(' '))
+        const { path, status = 200 } = request
         const reached = matchApiRoute(method, new URL(path, 'http://corvus').pathname)
-        wanted[path] = `${route} ${status}`
-        got[path] = `${reached} ${(await app.request(path, { method })).status}`
+        wanted[route] = `${route} ${status}`
+        const response = await app.request(path, init(method, request))
+        const body = await response.text()
+        got[route] = `${reached} ${response.status}`
+        if (response.status !== status) got[route] += ` ${body}`
       }
       expect(got).toEqual(wanted)
-      const unrun = API_ROUTES.filter((r) => r.startsWith(`${method} `) && !(r in paths))
+      const methods = kind === 'WRITE' ? ['POST', 'PUT', 'PATCH'] : [kind]
+      const unrun = API_ROUTES.filter(
+        (r) => methods.some((m) => r.startsWith(`${m} `)) && !(r in paths),
+      )
       expect(unrun, 'add these to the studied notebook so their queries are checked').toEqual([])
     }
 
@@ -150,27 +178,38 @@ describe('indexes', () => {
     db.close()
   })
 
-  it('keep the agent digest and read-only tools off full scans of growing tables', async () => {
+  it('keep the agent digest and every agent tool off full scans of growing tables', async () => {
     const { db, ids } = await studiedNotebook()
     const ctx = createToolContext(db, 'default', { threadId: ids.thread, model: null })
-    const args = toolArgs(ids)
+    const readArgs = toolArgs(ids)
+    const writeArgs = writeToolArgs(ids)
 
     const stopRecording = recordStatements(db)
     await buildDigest(db, 'default', ctx.loadSource)
-    const ran: string[] = []
-    for (const tool of corvusTools.filter((t) => t.readOnly !== false)) {
-      const input = args[tool.name]
-      if (!input) continue
-      await tool.run(ctx, z.object(tool.input).parse(input))
-      ran.push(tool.name)
+    const outcomes: Record<string, string> = {}
+    const runs = [
+      ...corvusTools.filter((t) => t.readOnly !== false).map((t) => [t, readArgs[t.name]] as const),
+      ...Object.entries(writeArgs).map(
+        ([name, input]) => [corvusTools.find((t) => t.name === name), input] as const,
+      ),
+    ]
+    for (const [tool, input] of runs) {
+      if (!tool || !input) continue
+      const key = tool.readOnly === false ? `${tool.name} (write)` : tool.name
+      try {
+        await tool.run(ctx, z.object(tool.input).parse(input))
+        outcomes[key] = 'ok'
+      } catch (err) {
+        outcomes[key] = err instanceof Error ? err.message : String(err)
+      }
     }
     const statements = stopRecording()
 
-    const unrun = corvusTools.filter((t) => t.readOnly !== false && !ran.includes(t.name))
-    expect(
-      unrun.map((t) => t.name),
-      'add these to toolArgs',
-    ).toEqual([])
+    const wanted = Object.fromEntries([
+      ...corvusTools.filter((t) => t.readOnly !== false).map((t) => [t.name, 'ok']),
+      ...corvusTools.filter((t) => t.readOnly === false).map((t) => [`${t.name} (write)`, 'ok']),
+    ])
+    expect(outcomes, 'add missing tools to toolArgs or writeToolArgs').toEqual(wanted)
     expect(statements.length).toBeGreaterThan(15)
     expect(scanReport(db, statements)).toEqual([])
     db.close()

@@ -6,6 +6,8 @@ import { addAttempt, saveArtifact } from '../artifacts/store.ts'
 import { createAnnotation, saveProgress } from '../books/annotations.ts'
 import { createAside } from '../books/asides.ts'
 import { buildBook } from '../books/build.ts'
+import { listOverrides } from '../books/flags.ts'
+import { overrideBlock } from '../books/overrides.ts'
 import { setReadingPlan } from '../books/plans.ts'
 import { recordRecall } from '../books/recalls.ts'
 import { fileBlocks } from '../books/split.ts'
@@ -13,8 +15,10 @@ import { saveTerms } from '../books/terms.ts'
 import { recordWarmup } from '../books/warmups.ts'
 import { addMessage, createThread } from '../chat/threads.ts'
 import { insertExplorer } from '../explorers.ts'
+import { fakeChatProvider } from '../http/app.fixtures.ts'
 import { createApp } from '../http/app.ts'
 import { indexSource } from '../index/indexer.ts'
+import { createIngestRunner } from '../ingest/pdf.ts'
 import { createNotebook } from '../notebooks/notebooks.ts'
 import { createPodcast, DEFAULT_SPEAKERS } from '../podcasts/store.ts'
 import { addSource, loadSource } from '../registry.ts'
@@ -26,18 +30,24 @@ import { openMemoryDb } from './db.ts'
 const CHAPTER =
   '# Chapter 6: Files\n\nIntro.\n\n## Disks\n\nTwo platters.\n\n## Inodes\n\nMetadata.\n'
 const DISKS = 'ch06/01-disks.md'
+const INODES = 'ch06/02-inodes.md'
 
 /** A notebook with rows in every table a learner fills: a book, a repo, chat, explorers, decks, quizzes, recalls, plans. */
 export async function studiedNotebook(db = openMemoryDb()) {
   const dataDir = await tempDir('corvus-studied-')
+  const ingestDir = join(dataDir, 'ingest')
   const app = createApp({
     db,
-    providers: [],
+    providers: [fakeChatProvider()],
     watchers: new Map(),
     startWatcher: async () => {},
     booksDir: join(dataDir, 'books'),
     uploadsDir: join(dataDir, 'uploads'),
     notebooksDir: join(dataDir, 'notebooks'),
+    ingest: {
+      dataDir: ingestDir,
+      runner: createIngestRunner({ db, dataDir: ingestDir, providers: [] }),
+    },
   })
 
   const built = buildBook({
@@ -60,6 +70,18 @@ export async function studiedNotebook(db = openMemoryDb()) {
   const block = fileBlocks(disks).find((b) => b.block.text.trim() === 'Two platters.')
   if (!block) throw new Error('no block')
   const cite = `bk:${DISKS}#${block.id}`
+  const inodes = fileBlocks(await book.read(INODES)).find(
+    (b) => b.block.text.trim() === 'Metadata.',
+  )
+  if (!inodes) throw new Error('no inodes block')
+  await overrideBlock(db, {
+    bookId: 'bk',
+    blockId: inodes.id,
+    text: 'File metadata.',
+    booksDir: join(dataDir, 'books'),
+  })
+  const fix = listOverrides(db, 'bk')[0]
+  if (!fix) throw new Error('no fix')
 
   const repo = join(dataDir, 'repo')
   await mkdir(repo, { recursive: true })
@@ -127,7 +149,12 @@ export async function studiedNotebook(db = openMemoryDb()) {
     notebookId: 'default',
     threadId: null,
     provenance: [],
-    payload: { cards: [{ front: 'Platters?', back: 'Two', citations: [cite] }] },
+    payload: {
+      cards: [
+        { front: 'Platters?', back: 'Two', citations: [cite] },
+        { front: 'Sides used?', back: 'Both', citations: [cite] },
+      ],
+    },
   })
   const review = reviewFlashcard(db, deck, 0, 'again')
 
@@ -176,6 +203,9 @@ export async function studiedNotebook(db = openMemoryDb()) {
     options: { length: 'standard', speakers: DEFAULT_SPEAKERS },
   })
   createNotebook(db, { id: 'other', name: 'Other' })
+  const folder = join(dataDir, 'papers')
+  await mkdir(folder, { recursive: true })
+  await writeFile(join(folder, 'paper.md'), '# Paper\n\nOn disks.\n')
 
   return {
     db,
@@ -193,6 +223,10 @@ export async function studiedNotebook(db = openMemoryDb()) {
       term: term?.id ?? '',
       studyLog: logged.changes[0]?.entry.id ?? '',
       file: DISKS,
+      block: block.id,
+      cite,
+      fix: fix.id,
+      folder,
     },
   }
 }
@@ -210,10 +244,9 @@ export function routePaths(ids: Ids): Record<string, { path: string; status?: nu
     'GET /api/build': { path: '/api/build' },
     'GET /api/explorers/:id': { path: `/api/explorers/${ids.explorer}` },
     'GET /api/files': { path: `/api/files?ref=${encodeURIComponent(`bk:${ids.file}`)}` },
-    // PDF ingest jobs live on disk, and the app here runs without an ingest runner.
-    'GET /api/ingest': { path: '/api/ingest', status: 503 },
-    'GET /api/ingest/:job': { path: '/api/ingest/none', status: 503 },
-    'GET /api/ingest/:job/pages/:page': { path: '/api/ingest/none/pages/1', status: 503 },
+    'GET /api/ingest': { path: '/api/ingest' },
+    'GET /api/ingest/:job': { path: '/api/ingest/none', status: 404 },
+    'GET /api/ingest/:job/pages/:page': { path: '/api/ingest/none/pages/1', status: 404 },
     'GET /api/list': { path: `/api/list?ref=${encodeURIComponent('bk:')}` },
     'GET /api/notebooks': { path: '/api/notebooks' },
     'GET /api/notebooks/:notebookId/annotations': { path: `${nb}/annotations` },
@@ -279,7 +312,7 @@ export function deletePaths(ids: Ids): Record<string, { path: string; status?: n
       path: '/api/notebooks/default/books/bk/plan',
     },
     'DELETE /api/notebooks/:notebookId/cover': { path: '/api/notebooks/default/cover' },
-    'DELETE /api/ingest/:job': { path: '/api/ingest/none', status: 503 },
+    'DELETE /api/ingest/:job': { path: '/api/ingest/none', status: 404 },
     'DELETE /api/threads/:id': { path: `/api/threads/${ids.thread}` },
     'DELETE /api/artifacts/:id': { path: `/api/artifacts/${ids.quiz}` },
     'DELETE /api/explorers/:id': { path: `/api/explorers/${ids.explorer}` },
@@ -302,6 +335,203 @@ export function toolArgs(ids: Ids): Record<string, Record<string, unknown>> {
     list_annotations: {},
     list_study_log: {},
     list_review_history: {},
-    git: { source: 'notes', command: 'log' },
+  }
+}
+
+function daysFromNow(days: number): string {
+  return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+}
+
+type WriteRequest = { path: string; json: unknown; status?: number }
+
+/** A request for each POST, PUT and PATCH route, and the status it gets from the studied notebook. */
+export function writePaths(ids: Ids): Record<string, WriteRequest> {
+  const nb = '/api/notebooks/default'
+  const bk = `${nb}/books/bk`
+  const thread = `/api/threads/${ids.thread}`
+  return {
+    'PUT /api/settings': { path: '/api/settings', json: { showThinking: true } },
+    'POST /api/notebooks': { path: '/api/notebooks', json: { name: 'Third' }, status: 201 },
+    'PATCH /api/notebooks/:notebookId': { path: nb, json: { name: 'Studied' } },
+    'POST /api/notebooks/:notebookId/cover': {
+      path: `${nb}/cover`,
+      json: 'not an image',
+      status: 400,
+    },
+    'POST /api/notebooks/:notebookId/overview/refresh': {
+      path: `${nb}/overview/refresh`,
+      json: {},
+      status: 202,
+    },
+    'POST /api/notebooks/:notebookId/threads': { path: `${nb}/threads`, json: {}, status: 201 },
+    'PATCH /api/threads/:id': { path: thread, json: { title: 'Disks' } },
+    'POST /api/threads/:id/turn': { path: `${thread}/turn`, json: { text: 'Why two?' } },
+    'POST /api/threads/:id/explorer-reports': {
+      path: `${thread}/explorer-reports`,
+      json: { toolCallId: 'call', status: 'ok', errors: [] },
+      status: 409,
+    },
+    'POST /api/threads/:id/cancel': { path: `${thread}/cancel`, json: {} },
+    'POST /api/artifacts/:id/attempts': {
+      path: `/api/artifacts/${ids.quiz}/attempts`,
+      json: { answers: [1], confidence: ['unsure'], typed: ['Two'] },
+      status: 201,
+    },
+    'POST /api/artifacts/:id/missed-cards': {
+      path: `/api/artifacts/${ids.quiz}/missed-cards`,
+      json: { questions: [0] },
+      status: 201,
+    },
+    'POST /api/artifacts/:id/cards/:cardIndex/review': {
+      path: `/api/artifacts/${ids.deck}/cards/1/review`,
+      json: { rating: 'good' },
+    },
+    'PUT /api/explorers/:id/state': {
+      path: `/api/explorers/${ids.explorer}/state`,
+      json: { state: { speed: 2 } },
+    },
+    'POST /api/notebooks/:notebookId/annotations': {
+      path: `${nb}/annotations`,
+      json: { sourceId: 'bk', block: ids.block, note: 'Check the inner one.' },
+      status: 201,
+    },
+    'PATCH /api/annotations/:id': {
+      path: `/api/annotations/${ids.annotation}`,
+      json: { tags: ['disk', 'hardware'] },
+    },
+    'POST /api/notebooks/:notebookId/books/:id/asides': {
+      path: `${bk}/asides`,
+      json: { at: ids.cite, title: 'Platters', body: 'Both sides are used.' },
+      status: 201,
+    },
+    'PUT /api/notebooks/:notebookId/books/:id/plan': {
+      path: `${bk}/plan`,
+      json: { finishBy: daysFromNow(60) },
+    },
+    'PUT /api/notebooks/:notebookId/books/:id/progress/:chapter': {
+      path: `${bk}/progress/ch06`,
+      json: { file: ids.file, scrollY: 40, block: ids.block },
+    },
+    'POST /api/notebooks/:notebookId/study-log': {
+      path: `${nb}/study-log`,
+      json: { kind: 'insight', title: 'Why two platters?', refs: [ids.cite] },
+      status: 201,
+    },
+    'PATCH /api/study-log/:id': {
+      path: `/api/study-log/${ids.studyLog}`,
+      json: { note: 'Cleared up.' },
+    },
+    'POST /api/study-log/:id/undo': { path: `/api/study-log/${ids.studyLog}/undo`, json: {} },
+    'POST /api/notebooks/:notebookId/books/:id/blocks/:block/fix': {
+      path: `${bk}/blocks/${ids.block}/fix`,
+      json: { text: 'Two platters, both sides.' },
+    },
+    'POST /api/notebooks/:notebookId/books/:id/fixes/:fixId/undo': {
+      path: `${bk}/fixes/${ids.fix}/undo`,
+      json: {},
+    },
+    'POST /api/notebooks/:notebookId/books/:id/flags/:flagId': {
+      path: `${bk}/flags/none`,
+      json: { status: 'accepted' },
+      status: 404,
+    },
+    // The book has no page images to ask about, and the fake provider can't propose splits.
+    'POST /api/notebooks/:notebookId/books/:id/blocks/:block/ask': {
+      path: `${bk}/blocks/${ids.block}/ask`,
+      json: {},
+      status: 400,
+    },
+    'POST /api/notebooks/:notebookId/books/:id/chapters/:chapter/splits/propose': {
+      path: `${bk}/chapters/06/splits/propose`,
+      json: {},
+      status: 400,
+    },
+    // The chapter already has sections, and the book has no PDF to re-extract from.
+    'POST /api/notebooks/:notebookId/books/:id/chapters/:chapter/splits': {
+      path: `${bk}/chapters/06/splits`,
+      json: { splits: [] },
+      status: 400,
+    },
+    'POST /api/notebooks/:notebookId/books/:id/chapters/:chapter/reextract': {
+      path: `${bk}/chapters/06/reextract`,
+      json: {},
+      status: 400,
+    },
+    'POST /api/ingest': { path: '/api/ingest', json: {}, status: 400 },
+    'POST /api/ingest/:job/add': { path: '/api/ingest/none/add', json: {}, status: 404 },
+    'POST /api/ingest/:job/cancel': { path: '/api/ingest/none/cancel', json: {}, status: 404 },
+    'POST /api/ingest/:job/extract': { path: '/api/ingest/none/extract', json: {}, status: 404 },
+    'POST /api/notebooks/:notebookId/podcasts': {
+      path: `${nb}/podcasts`,
+      json: { title: 'Disks', scope: { query: 'disks' } },
+      status: 503,
+    },
+    'POST /api/podcasts/:id/cancel': { path: `/api/podcasts/${ids.podcast}/cancel`, json: {} },
+    'POST /api/podcasts/:id/retry': {
+      path: `/api/podcasts/${ids.podcast}/retry`,
+      json: {},
+      status: 503,
+    },
+    'PATCH /api/sources/:id': { path: '/api/sources/notes', json: { editable: true } },
+    'POST /api/source-edits/:id/undo': { path: `/api/source-edits/${ids.edit}/undo`, json: {} },
+    'POST /api/sources/:id/index': { path: '/api/sources/notes/index', json: {} },
+    'POST /api/notebooks/:notebookId/sources': {
+      path: `${nb}/sources`,
+      json: { id: 'papers', path: ids.folder },
+      status: 201,
+    },
+    'POST /api/notebooks/:notebookId/sources/upload': {
+      path: `${nb}/sources/upload`,
+      json: { id: 'upload', name: 'notes.md', text: '# Notes\n\nTracks.\n' },
+      status: 201,
+    },
+    // Website imports refuse the local network before fetching anything.
+    'POST /api/notebooks/:notebookId/sources/website': {
+      path: `${nb}/sources/website`,
+      json: { id: 'site', url: 'http://127.0.0.1/' },
+      status: 400,
+    },
+  }
+}
+
+/** Arguments for each agent tool that writes, run in this order after the read-only ones. */
+export function writeToolArgs(ids: Ids): Record<string, Record<string, unknown>> {
+  const section = `bk:${ids.file}`
+  const card = { front: 'How many platters?', back: 'Two', citations: [ids.cite] }
+  return {
+    save_quiz: {
+      title: 'Platters quiz',
+      scope: { refs: [section] },
+      questions: [
+        {
+          prompt: 'Platters?',
+          choices: ['One', 'Two'],
+          answer: 1,
+          explanation: 'Two.',
+          citations: [ids.cite],
+        },
+      ],
+    },
+    save_flashcards: { title: 'Platters deck', scope: { refs: [section] }, cards: [card] },
+    rework_flashcard: { deck: ids.deck, card: 1, ...card },
+    add_flashcards: {
+      book: 'bk',
+      cards: [{ front: 'Sides per platter?', back: 'Two', citations: [ids.cite] }],
+    },
+    render_explorer: {
+      title: 'Platters',
+      caption: 'Two platters',
+      html: '<p>two</p>',
+      cites: [ids.cite],
+    },
+    pin_aside: { book: 'bk', block: ids.block, title: 'Both sides', body: 'Each platter has two.' },
+    record_recall: { section, outcome: 'solid', peeked: false },
+    record_warmup: { section, questions: ['What spins?'] },
+    set_reading_plan: { source: 'bk', finish_by: daysFromNow(30) },
+    log_study: { entries: [{ kind: 'insight', title: 'Two sides a platter', refs: [ids.cite] }] },
+    edit_file: { ref: 'notes:notes.md', old: 'one', new: 'uno' },
+    write_file: { ref: 'notes:todo.md', content: '- read ch06\n' },
+    git: { source: 'notes', command: 'add', args: ['todo.md'] },
+    create_podcast: { title: 'Disks', scope: { refs: [section] } },
   }
 }
