@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
@@ -242,6 +242,39 @@ describe('addBook --replace', () => {
     const paths = (await (await loadSource(db, 'bk')).list()).map((e) => e.path)
     expect(paths).toContain('ch07/01-trees.md')
     expect(paths).toContain('ch08/01-hard.md')
+  })
+
+  it('lets a chapter add finish before the book is deleted, and the id can be added again', async () => {
+    const db = openMemoryDb()
+    const folder = await transcriptionFolder()
+    await writeFile(
+      join(folder, 'chapters', '07-dirs.md'),
+      '# Chapter 7: Dirs\n\n## Trees\n\nRoots.\n',
+    )
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
+    const base = { id: 'bk', notebookId: 'default', folder, booksDir }
+    await addBook(db, { ...base, chapter: '06', title: 'Book', author: 'Author' })
+    const adding = addBook(db, { ...base, chapter: '07' })
+    const deleting = deleteSource(db, 'bk', { uploadsDir: '', booksDir })
+    const [added, deleted] = await Promise.allSettled([adding, deleting])
+    expect(added).toMatchObject({ status: 'fulfilled', value: { chapter: 'ch07' } })
+    expect(deleted).toEqual({ status: 'fulfilled', value: true })
+    expect(existsSync(join(booksDir, 'bk'))).toBe(false)
+    await addBook(db, { ...base, chapter: '06', title: 'Book', author: 'Author' })
+    expect((await readBook(await loadSource(db, 'bk'))).chapters.map((c) => c.id)).toEqual(['ch06'])
+  })
+
+  it('adds a new book over a folder a failed removal left behind', async () => {
+    const db = openMemoryDb()
+    const folder = await transcriptionFolder()
+    const booksDir = join(await tempDir('corvus-book-'), 'books')
+    await mkdir(join(booksDir, 'bk', 'ch06'), { recursive: true })
+    await writeFile(join(booksDir, 'bk', 'ch06', '09-stale.md'), 'Left behind.\n')
+    const base = { id: 'bk', notebookId: 'default', folder, booksDir }
+    await addBook(db, { ...base, chapter: '06', title: 'Book', author: 'Author' })
+    expect(existsSync(join(booksDir, 'bk', 'ch06', '09-stale.md'))).toBe(false)
+    expect((await readBook(await loadSource(db, 'bk'))).chapters.map((c) => c.id)).toEqual(['ch06'])
+    expect((await readdir(booksDir)).filter((n) => n.startsWith('.'))).toEqual([])
   })
 
   it('allows an empty author', async () => {

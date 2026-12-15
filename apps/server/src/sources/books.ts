@@ -150,9 +150,18 @@ export async function writeBookChapter(
   return root
 }
 
+// Moves the folder aside first, so a removal that fails partway doesn't hold the book's id.
 export async function removeBook(booksDir: string, root: string): Promise<void> {
   assertBookRoot(booksDir, root)
-  await rm(resolve(root), { recursive: true, force: true })
+  const resolved = resolve(root)
+  const removing = join(dirname(resolved), `.removing-${basename(resolved)}-${randomUUID()}`)
+  try {
+    await rename(resolved, removing)
+  } catch (err) {
+    if (err instanceof Error && 'code' in err && err.code === 'ENOENT') return
+    throw err
+  }
+  await rm(removing, { recursive: true, force: true })
 }
 
 function assertBookRoot(booksDir: string, root: string): void {
