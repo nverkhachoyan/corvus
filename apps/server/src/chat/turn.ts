@@ -7,6 +7,7 @@ import { reviewHeader } from '../agent/review.ts'
 import { readingHeader } from '../agent/study.ts'
 import { createToolContext } from '../agent/tools.ts'
 import { getArtifact, setArtifactModel } from '../artifacts/store.ts'
+import { knownTimeZone } from '../learner-time.ts'
 import { createEventStamper, storedEvents } from './events.ts'
 import type { Message } from './threads.ts'
 import { addMessage, getMessages, getThread, updateThread } from './threads.ts'
@@ -70,6 +71,8 @@ export async function runChatTurn(
     effort?: string
     fastMode?: boolean
     viewer?: 'web'
+    /** The learner's IANA time zone; ignored when this runtime doesn't know it. */
+    timeZone?: string
     retry?: boolean
     reading?: ReadingContext
     review?: ReviewContext
@@ -127,9 +130,11 @@ export async function runChatTurn(
   const userMessage = retried ?? addMessage(db, threadId, { role: 'user', content: question })
   await opts?.onUserMessage?.(userMessage)
 
+  const timeZone = knownTimeZone(opts?.timeZone)
   const toolCtx = createToolContext(db, thread.notebookId)
   const digest = await buildDigest(db, thread.notebookId, toolCtx.loadSource, {
     lastSeen: thread.lastSeen,
+    timeZone,
   })
   const system = buildSystemPrompt(digest.text)
   // Transient Reader/Review context goes to the model only; the stored message keeps raw text.
@@ -154,6 +159,7 @@ export async function runChatTurn(
   const modelGuess = modelOption?.resolved ?? selectedModel
   if (modelGuess && modelGuess !== 'default') mcpEnv.CORVUS_MODEL = modelGuess
   if (opts?.viewer === 'web') mcpEnv.CORVUS_VIEWER = 'web'
+  if (timeZone) mcpEnv.CORVUS_TIME_ZONE = timeZone
   mcpEnv.CORVUS_TURN_STARTED_AT = turnStartedAt
 
   async function executeTurn(currentResume: string | undefined): Promise<{

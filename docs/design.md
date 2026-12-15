@@ -191,6 +191,13 @@ interface Source {
   learner reads, and `next` lists the unopened sections still needed today in
   book order. Past the date, everything left is today's. The Reader's chapter
   pages and Daily review show it; the digest has one line per planned book.
+- **The learner's clock for the agent:** web turns send the device's IANA time
+  zone (`TurnRequest.timeZone`); the server keeps it only when its own ICU knows
+  the zone, puts it in the digest ("Today is ...", plan lines) and passes it to
+  `corvus mcp` as `CORVUS_TIME_ZONE`, so `set_reading_plan`, `record_recall`'s
+  "on <date>" and `book_toc`'s recall dates use the learner's day
+  (`apps/server/src/learner-time.ts`). Without a zone (CLI turns, podcasts)
+  they use the machine's clock.
 
 ### Agent edits
 
@@ -588,7 +595,7 @@ The agent can build interactive HTML/JS views inline via
   `About explorer \`<id>\` (<title>):` ahead of the question; the prompt has the
   agent read the explorer first and answer at those settings.
 - **Self-repair loop:** web turns set `CORVUS_VIEWER=web` and
-  `CORVUS_TURN_STARTED_AT` for `corvus mcp` and track `toolCallId -> sha256(html)`.
+  `CORVUS_TURN_STARTED_AT` (and `CORVUS_TIME_ZONE`, above) for `corvus mcp` and track `toolCallId -> sha256(html)`.
   The browser mounts the iframe as soon as `tool_call` arrives and posts
   `{toolCallId, status, errors}` to `POST /api/threads/:id/explorer-reports`
   (accepted only while the turn is active). `render_explorer` polls for up to

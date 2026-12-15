@@ -105,6 +105,8 @@ export type TurnRequest = {
   fastMode?: boolean
   /** Re-answers the thread's last user message; only the newest consecutive answer counts in history. */
   retry?: boolean
+  /** The device's IANA time zone, so the agent's "today" and dates match the learner's. */
+  timeZone?: string
   reading?: ReadingContext
   review?: ReviewContext
 }

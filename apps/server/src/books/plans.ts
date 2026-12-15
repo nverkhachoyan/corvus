@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { BookDto, PlanSectionDto, ReadingPlanDto } from '@corvus/shared/books'
 import { z } from 'zod'
+import { dateIn, type LearnerZone, startOfDateIn } from '../learner-time.ts'
 import { listSources, loadSource } from '../registry.ts'
 import { bookProgress } from './annotations.ts'
 import { readBook } from './meta.ts'
@@ -31,13 +32,10 @@ export function isCalendarDate(date: string): boolean {
   return calendarDay(date) !== null
 }
 
-/** The date of `now` on this machine's clock, for plans the agent reads or sets. */
-export function localPlanDay(now: Date): PlanDay {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return {
-    date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
-    since: new Date(now.getFullYear(), now.getMonth(), now.getDate()),
-  }
+/** The learner's day holding `now`, on their clock (this machine's when the zone is null). */
+export function planDayIn(now: Date, zone: LearnerZone): PlanDay {
+  const date = dateIn(now, zone)
+  return { date, since: startOfDateIn(date, zone) }
 }
 
 /** Why a finish date can't be used from `today`, or null when it can. */

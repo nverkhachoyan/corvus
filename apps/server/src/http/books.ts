@@ -18,9 +18,9 @@ import {
   clearReadingPlan,
   finishByProblem,
   isCalendarDate,
-  localPlanDay,
   notebookPlans,
   type PlanDay,
+  planDayIn,
   setReadingPlan,
 } from '../books/plans.ts'
 import { bookRecalls, notebookDueRecalls } from '../books/recalls.ts'
@@ -61,7 +61,7 @@ const SetPlanSchema = z.object({ finishBy: z.string().min(1).max(20) })
 function requestDay(c: Context): PlanDay | null {
   const date = c.req.query('day')
   const since = c.req.query('since')
-  if (date === undefined && since === undefined) return localPlanDay(new Date())
+  if (date === undefined && since === undefined) return planDayIn(new Date(), null)
   const sinceMs = Date.parse(since ?? '')
   if (!date || !isCalendarDate(date) || Number.isNaN(sinceMs)) return null
   return { date, since: new Date(sinceMs) }

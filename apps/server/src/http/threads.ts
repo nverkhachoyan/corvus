@@ -89,6 +89,7 @@ const TurnRequestSchema = z.object({
   effort: z.string().optional(),
   fastMode: z.boolean().optional(),
   retry: z.boolean().optional(),
+  timeZone: z.string().max(100).optional(),
   reading: z
     .object({
       bookId: z.string().min(1),
@@ -461,6 +462,7 @@ export function threadRoutes(deps: {
           effort: switchingProvider ? (turnReq.effort ?? 'default') : turnReq.effort,
           fastMode: targetFastMode,
           viewer: 'web',
+          timeZone: turnReq.timeZone,
           retry: turnReq.retry,
           reading: turnReq.reading,
           review: turnReq.review,

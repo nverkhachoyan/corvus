@@ -56,6 +56,7 @@ describe('Chat composer commands and mentions', () => {
     await userEvent.type(input, 'indirect blocks{Enter}')
     expect(sentBodies).toHaveLength(1)
     expect(sentBodies[0]?.text).toBe('Make a quiz on indirect blocks.')
+    expect(sentBodies[0]?.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone)
 
     sse.send({
       type: 'user_message',

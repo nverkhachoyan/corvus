@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildDigest } from '../agent/digest.ts'
 import { corvusTools, createToolContext } from '../agent/tools.ts'
 import { createApp } from '../http/app.ts'
@@ -15,8 +15,8 @@ import {
   bookFinishBy,
   daysBetween,
   finishByProblem,
-  localPlanDay,
   type PlanDay,
+  planDayIn,
   planStatus,
   setReadingPlan,
 } from './plans.ts'
@@ -173,7 +173,7 @@ describe('set_reading_plan', () => {
   it('sets and removes a plan, and the digest shows it', async () => {
     const { db } = await setup()
     const ctx = createToolContext(db, 'default')
-    const today = localPlanDay(new Date()).date
+    const today = planDayIn(new Date(), null).date
     const result = await setTool().run(ctx, { source: 'bk', finish_by: today })
     expect(result).toContain(`Set. Reading plan: finish by ${today}, 4 of 4 sections`)
     expect(result).toContain(`next "Disks" (bk:${DISKS})`)
@@ -199,5 +199,45 @@ describe('set_reading_plan', () => {
       now: new Date(2026, 11, 14, 12),
     })
     expect(digest.text).toContain('the date has passed (today is 2026-12-14)')
+  })
+
+  describe("on the learner's clock", () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    // 4 PM on Dec 14 in California, already Dec 15 on a server in UTC or Kiritimati.
+    const LA_AFTERNOON = new Date('2026-12-15T00:00:00.000Z')
+    const run = (timeZone: string, finishBy: string, db: Parameters<typeof createToolContext>[0]) =>
+      setTool().run(createToolContext(db, 'default', { threadId: null, model: null, timeZone }), {
+        source: 'bk',
+        finish_by: finishBy,
+      })
+
+    it('takes a finish date of today in the learner zone', async () => {
+      const { db } = await setup()
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(LA_AFTERNOON)
+      await expect(run('Pacific/Kiritimati', '2026-12-14', db)).rejects.toThrow(
+        'Not set: 2026-12-14 has already passed (today is 2026-12-15).',
+      )
+      expect(await run('America/Los_Angeles', '2026-12-14', db)).toContain(
+        'finish by 2026-12-14, 4 of 4 sections not opened yet, 1 day left',
+      )
+      expect(await run('America/Los_Angeles', '2026-12-15', db)).toContain('2 days left')
+    })
+
+    it("counts the digest's today and plan days in the learner zone", async () => {
+      const { db } = await setup()
+      setReadingPlan(db, { notebookId: 'default', bookId: 'bk', finishBy: '2026-12-15' })
+      const digest = (timeZone: string) =>
+        buildDigest(db, 'default', (id) => loadSource(db, id), { now: LA_AFTERNOON, timeZone })
+      const la = (await digest('America/Los_Angeles')).text
+      expect(la).toContain('Today is Monday 2026-12-14.')
+      expect(la).toContain('2 days left, about 2 a day')
+      const kiritimati = (await digest('Pacific/Kiritimati')).text
+      expect(kiritimati).toContain('Today is Tuesday 2026-12-15.')
+      expect(kiritimati).toContain('1 day left, about 4 a day')
+    })
   })
 })
