@@ -235,6 +235,25 @@ for one to three cards on each section with none, eight sections at a time,
 with those sections attached; they land in the book's own deck. When every
 section has a card the line says so and has no button.
 
+## Key terms
+
+A book keeps a list of key terms, each with a definition of a sentence or two
+and the paragraph that introduces it. Corvus saves them when asked (**Find key
+terms** below, or when the learner asks what a term means and agrees to keep
+it). In the section, whole-chapter and contents pages the first use of each
+saved term (whole words, case and accents aside, plurals included; the longer
+term wins where two overlap) gets a dotted underline. Clicking it shows the
+term and its definition, with **Where it's introduced** when that paragraph is
+elsewhere; Escape or a click outside closes it.
+
+Under the card line, a chapter's contents page says how many key terms the
+chapter has ("3 key terms from this chapter.", "No key terms from this chapter
+yet.") and lists them alphabetically: the term (opens its paragraph), its
+definition, and a remove button. **Find key terms** (**Find more** once some
+exist) asks Corvus for the chapter's terms with its sections attached, those
+with no term yet first, eight at a time, and names the terms already saved.
+**Make cards from these** asks for one card per term in the book's own deck.
+
 ## Tags and notes
 
 Annotated blocks have an amber left margin rule; quoted text is highlighted and

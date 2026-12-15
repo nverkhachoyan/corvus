@@ -9,6 +9,7 @@ import { buildBook } from '../books/build.ts'
 import { setReadingPlan } from '../books/plans.ts'
 import { recordRecall } from '../books/recalls.ts'
 import { fileBlocks } from '../books/split.ts'
+import { saveTerms } from '../books/terms.ts'
 import { recordWarmup } from '../books/warmups.ts'
 import { addMessage, createThread } from '../chat/threads.ts'
 import { insertExplorer } from '../explorers.ts'
@@ -134,6 +135,20 @@ export async function studiedNotebook(db = openMemoryDb()) {
   saveProgress(db, 'default', 'bk', '06', { file: DISKS, scrollY: 10, block: block.id })
   recordRecall(db, { ...section, outcome: 'partial', peeked: false, gaps: '', threadId: null })
   recordWarmup(db, { ...section, questions: ['Why two?'], threadId: null })
+  const [term] = saveTerms(db, {
+    notebookId: 'default',
+    bookId: 'bk',
+    threadId: thread.id,
+    terms: [
+      {
+        term: 'Platter',
+        definition: 'A disk surface.',
+        chapter: '06',
+        file: DISKS,
+        block: block.id,
+      },
+    ],
+  }).saved
   setReadingPlan(db, { notebookId: 'default', bookId: 'bk', finishBy: '2099-01-01' })
   const annotation = await createAnnotation(db, 'default', {
     sourceId: 'bk',
@@ -175,6 +190,7 @@ export async function studiedNotebook(db = openMemoryDb()) {
       review: review.reviewId,
       annotation: annotation.id,
       aside: aside.id,
+      term: term?.id ?? '',
       studyLog: logged.changes[0]?.entry.id ?? '',
       file: DISKS,
     },
@@ -220,6 +236,7 @@ export function routePaths(ids: Ids): Record<string, { path: string; status?: nu
     'GET /api/notebooks/:notebookId/books/:id/pdf': { path: `${bk}/pdf`, status: 404 },
     'GET /api/notebooks/:notebookId/books/:id/progress': { path: `${bk}/progress` },
     'GET /api/notebooks/:notebookId/books/:id/recalls': { path: `${bk}/recalls` },
+    'GET /api/notebooks/:notebookId/books/:id/terms': { path: `${bk}/terms` },
     'GET /api/notebooks/:notebookId/books/:id/warmups': { path: `${bk}/warmups` },
     'GET /api/notebooks/:notebookId/cover': { path: `${nb}/cover`, status: 404 },
     'GET /api/notebooks/:notebookId/explorers': { path: `${nb}/explorers` },
@@ -255,6 +272,9 @@ export function deletePaths(ids: Ids): Record<string, { path: string; status?: n
     'DELETE /api/annotations/:id': { path: `/api/annotations/${ids.annotation}` },
     'DELETE /api/asides/:id': { path: `/api/asides/${ids.aside}` },
     'DELETE /api/study-log/:id': { path: `/api/study-log/${ids.studyLog}` },
+    'DELETE /api/notebooks/:notebookId/books/:id/terms/:termId': {
+      path: `/api/notebooks/default/books/bk/terms/${ids.term}`,
+    },
     'DELETE /api/notebooks/:notebookId/books/:id/plan': {
       path: '/api/notebooks/default/books/bk/plan',
     },

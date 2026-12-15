@@ -46,6 +46,7 @@ import {
 } from './cardCoverage.logic.ts'
 import { PageSheet } from './Flags.tsx'
 import { blockPdfPages, openFlagCounts, pageFlags, reasonSentence } from './flags.logic.ts'
+import { ChapterTerms, TermMarks } from './KeyTerms.tsx'
 import { ReadingModeToggle } from './ReadingModeToggle.tsx'
 import { ReadingPlan } from './ReadingPlan.tsx'
 import { pagesLabel } from './reader.logic.ts'
@@ -153,6 +154,10 @@ export function BookContents({
             />
           )}
 
+          {front !== undefined && (
+            <TermMarks bookId={book.id} bodyRef={bodyRef} pageRef={pageRef} onCite={onCite} />
+          )}
+
           <PageSheet
             bookId={book.id}
             page={pdfPage}
@@ -169,6 +174,8 @@ export function BookContents({
           />
 
           <ChapterCards book={book} chapter={chapter} />
+
+          <ChapterTerms book={book} chapter={chapter} onCite={onCite} />
 
           <ChapterNote book={book} chapter={chapter} flags={flags} />
         </article>

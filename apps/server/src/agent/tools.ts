@@ -32,6 +32,13 @@ import {
 } from '../books/plans.ts'
 import { MAX_GAPS_LENGTH, recordRecall } from '../books/recalls.ts'
 import {
+  MAX_DEFINITION_LENGTH,
+  MAX_TERM_LENGTH,
+  MAX_TERMS_PER_SAVE,
+  saveTerms,
+  type TermInput,
+} from '../books/terms.ts'
+import {
   MAX_WARMUP_QUESTION_LENGTH,
   MAX_WARMUP_QUESTIONS,
   MIN_WARMUP_QUESTIONS,
@@ -1170,6 +1177,92 @@ const recordWarmupTool = defineTool({
   },
 })
 
+function refOrNull(text: string): ReturnType<typeof parseRef> | null {
+  try {
+    return parseRef(text)
+  } catch {
+    return null
+  }
+}
+
+const saveKeyTermsTool = defineTool({
+  name: 'save_key_terms',
+  description:
+    "Save key terms of a book to the learner's glossary: each with a short definition and the " +
+    'paragraph that introduces it. The Reader marks the first use of each term in a section and ' +
+    'shows the definition when it is clicked; the chapter contents page lists them. book is the ' +
+    'book source id. cite is a block ref in that book (book:ch06/01-disks.md#b1a2b3c), checked ' +
+    'like other citations. A term the book already has (case and accents aside) is replaced.',
+  input: {
+    book: z.string().min(1).describe('The book source id.'),
+    terms: z
+      .array(
+        z.object({
+          term: z
+            .string()
+            .trim()
+            .min(1)
+            .max(MAX_TERM_LENGTH)
+            .describe('The term as the book writes it, singular, without an article.'),
+          definition: z
+            .string()
+            .trim()
+            .min(1)
+            .max(MAX_DEFINITION_LENGTH)
+            .describe('One or two plain sentences in your own words, true to the book.'),
+          cite: z.string().min(1).describe('Block ref of the paragraph that introduces it.'),
+        }),
+      )
+      .min(1)
+      .max(MAX_TERMS_PER_SAVE),
+  },
+  readOnly: false,
+  async run(ctx, args) {
+    const record = getSource(ctx.db, args.book)
+    if (record?.kind !== 'book' || record.notebookId !== ctx.notebookId) {
+      throw new Error(`Not saved: there is no book "${args.book}" in this notebook. Call sources.`)
+    }
+    const errors: string[] = []
+    args.terms.forEach((t, i) => {
+      const ref = refOrNull(t.cite.trim())
+      if (ref?.sourceId !== record.id || !ref.block) {
+        errors.push(`term ${i + 1} (${t.term}): cite a paragraph of ${record.id} by block ref`)
+      }
+    })
+    if (errors.length > 0) notSaved(errors)
+    const check = await checkCitations(
+      args.terms.map((t) => t.cite.trim()),
+      ctx.loadSource,
+    )
+    if (check.errors.length > 0) notSaved(check.errors)
+    const book = await readBook(await ctx.loadSource(record.id))
+    const terms: TermInput[] = args.terms.flatMap((t) => {
+      const ref = parseRef(check.normalized.get(t.cite.trim()) ?? t.cite.trim())
+      const chapter = book.chapters.find(
+        (c) => c.front === ref.path || c.sections.some((s) => s.file === ref.path),
+      )
+      if (!chapter || !ref.block) {
+        errors.push(`${t.term}: ${ref.path} is not part of a chapter of "${book.title}"`)
+        return []
+      }
+      return [{ ...t, chapter: chapter.id, file: ref.path, block: ref.block }]
+    })
+    if (errors.length > 0) notSaved(errors)
+    const { saved, updated } = saveTerms(ctx.db, {
+      notebookId: ctx.notebookId,
+      bookId: record.id,
+      threadId: originFor(ctx).threadId,
+      terms,
+    })
+    const added = saved.length - updated
+    return (
+      `Saved ${plural(added, 'new term')}${updated > 0 ? ` and updated ${updated}` : ''} for ` +
+      `"${book.title}": ${saved.map((t) => t.term).join(', ')}. The Reader marks them in the ` +
+      'text and the chapter contents page lists them.'
+    )
+  },
+})
+
 const setReadingPlanTool = defineTool({
   name: 'set_reading_plan',
   description:
@@ -1693,6 +1786,7 @@ export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   pinAsideTool,
   recordRecallTool,
   recordWarmupTool,
+  saveKeyTermsTool,
   setReadingPlanTool,
   bookTocTool,
   listAnnotationsTool,

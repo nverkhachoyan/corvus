@@ -2,6 +2,7 @@ import type { ArtifactDto, PassageCardDto } from '@corvus/shared/artifacts'
 import type {
   AnnotationDto,
   BookDto,
+  BookTermDto,
   DueRecallsResponse,
   ReadingPlanDto,
   ReadingProgressDto,
@@ -108,6 +109,7 @@ function install(
     messagesByThread?: Record<string, MessageDto[]>
     artifacts?: ArtifactDto[]
     passageCards?: PassageCardDto[]
+    terms?: BookTermDto[]
   } = {},
 ): FakeApi {
   const api = createFakeApi({
@@ -133,6 +135,7 @@ function install(
     dueRecalls: options.dueRecalls,
     plans: options.plans,
     passageCards: options.passageCards ? { sp: options.passageCards } : undefined,
+    terms: options.terms ? { sp: options.terms } : undefined,
     onPostTurn: options.onPostTurn,
     files: {
       'sp:ch06/01-disks.md': bookFile('ch06/01-disks.md', DISKS),
@@ -157,6 +160,34 @@ function selectWords(block: Element, words: string): void {
 }
 
 const SECTION = '#/n/default/read/sp/ch06/disks'
+
+function keyTerm(id: string, term: string, file: string, block: string): BookTermDto {
+  return {
+    id,
+    term,
+    definition: `What ${term.toLowerCase()} means.`,
+    chapter: 'ch06',
+    file,
+    block,
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+  }
+}
+
+const TERMS = [
+  keyTerm('t1', 'Platter', 'ch06/01-disks.md', 'bbbbbb'),
+  keyTerm('t2', 'Seek time', 'ch06/01-disks.md', 'bbbbbb'),
+  keyTerm('t3', 'Sector', 'ch06/02-structure.md', 'ffffff'),
+]
+
+function termRanges(): Range[] {
+  const ranges: Range[] = []
+  if ('highlights' in CSS)
+    CSS.highlights.get('corvus-term')?.forEach((r) => {
+      if (r instanceof Range) ranges.push(r)
+    })
+  return ranges
+}
 
 const STRUCTURE_RECALL: SectionRecallDto = {
   chapter: 'ch06',
@@ -707,6 +738,59 @@ describe('The Reader as a study workspace', () => {
     )
     expect(sent).toContain('About `sp:ch06/02-structure.md` (Structure):')
     expect(sent).not.toContain('sp:ch06/01-disks.md')
+  })
+
+  it('lists a chapter key terms on its contents page, removes one and asks for more', async () => {
+    await page.viewport(1440, 900)
+    const sse = createSseStream()
+    api = install({ onPostTurn: () => sseResponse(sse.stream), terms: TERMS })
+    window.location.hash = '#/n/default/read/sp/ch06'
+    const screen = await render(<App />)
+
+    const terms = screen.getByRole('region', { name: 'Key terms' })
+    await expect.element(terms.getByText('3 key terms from this chapter.')).toBeVisible()
+    await expect.element(terms.getByText('What seek time means.')).toBeVisible()
+    await terms.getByRole('button', { name: 'Remove Platter from key terms' }).click()
+    await expect.element(terms.getByText('2 key terms from this chapter.')).toBeVisible()
+    expect(
+      api.calls.some((c) => c.method === 'DELETE' && c.pathname.endsWith('/books/sp/terms/t1')),
+    ).toBe(true)
+
+    await terms.getByRole('button', { name: 'Find more' }).click()
+    const sent = await sentTurnText()
+    expect(sent).toContain(
+      'Find the key terms in Chapter 6: Filesystems.\nAlready saved: Seek time, Sector.',
+    )
+    expect(sent).toContain('About `sp:ch06/01-disks.md` (Disks):')
+  })
+
+  it('marks key terms in a section and shows a definition when one is clicked', async () => {
+    await page.viewport(1440, 900)
+    api = install({ terms: TERMS })
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    await expect.element(screen.getByText('Tracks hold sectors.')).toBeVisible()
+    if (!('highlights' in CSS)) return
+    await expect
+      .poll(() => termRanges().map((r) => r.toString()))
+      .toEqual(['platter', 'seek time', 'sectors'])
+    const sectors = termRanges().find((r) => r.toString() === 'sectors')
+    const rect = sectors?.getBoundingClientRect()
+    const body = document.querySelector('.reader-body')
+    if (!rect || !body) throw new Error('No marked term')
+    body.dispatchEvent(
+      new MouseEvent('click', {
+        bubbles: true,
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2,
+      }),
+    )
+    const pop = screen.getByRole('dialog', { name: 'Sector' })
+    await expect.element(pop.getByText('What sector means.')).toBeVisible()
+    await expect.element(pop.getByRole('button', { name: "Where it's introduced" })).toBeVisible()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await expect.element(pop).not.toBeInTheDocument()
   })
 
   it("offers today's reading from Daily review when nothing is due", async () => {

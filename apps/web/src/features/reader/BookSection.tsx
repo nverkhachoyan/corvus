@@ -54,6 +54,7 @@ import { chapterLabel, chapterName, sectionSlug } from './book.logic.ts'
 import { chapterBlocks } from './chapter.logic.ts'
 import { FixSheet, PageSheet } from './Flags.tsx'
 import { openFlagCounts } from './flags.logic.ts'
+import { TermMarks } from './KeyTerms.tsx'
 import { PassageCards } from './PassageCards.tsx'
 import { cardsByBlock } from './passageCards.logic.ts'
 import { RecallInvite, RecallPanel } from './Recall.tsx'
@@ -473,6 +474,10 @@ export function BookSection({
               }
               onPdf={setPdfPage}
             />
+          )}
+
+          {text !== undefined && (
+            <TermMarks bookId={book.id} bodyRef={bodyRef} pageRef={pageRef} onCite={onCite} />
           )}
 
           <PageSheet

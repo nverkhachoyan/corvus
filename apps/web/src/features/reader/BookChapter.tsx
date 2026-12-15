@@ -48,6 +48,7 @@ import { chapterLabel, sectionSlug } from './book.logic.ts'
 import { adjacentSections, chapterAnnotations, chapterBlocks } from './chapter.logic.ts'
 import { FixSheet, PageSheet } from './Flags.tsx'
 import { openFlagCounts } from './flags.logic.ts'
+import { TermMarks } from './KeyTerms.tsx'
 import { ReadingModeToggle } from './ReadingModeToggle.tsx'
 import { ReadingPlan } from './ReadingPlan.tsx'
 import { ChapterRecallInvite, RecallInvite, RecallPanel } from './Recall.tsx'
@@ -611,6 +612,10 @@ export function BookChapter({
               }
               onPdf={setPdfPage}
             />
+          )}
+
+          {loaded && (
+            <TermMarks bookId={book.id} bodyRef={bodyRef} pageRef={pageRef} onCite={onCite} />
           )}
 
           <PageSheet

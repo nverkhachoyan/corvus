@@ -24,6 +24,7 @@ import type {
   BookDto,
   BookFixDto,
   BookFlagDto,
+  BookTermDto,
   CreateAnnotationRequest,
   CreateAsideRequest,
   CreateAsideResponse,
@@ -525,6 +526,7 @@ export type FakeApiOptions = {
   progress?: Record<string, ReadingProgressDto[]>
   recalls?: Record<string, SectionRecallDto[]>
   warmups?: Record<string, SectionWarmupDto[]>
+  terms?: Record<string, BookTermDto[]>
   passageCards?: Record<string, PassageCardDto[]>
   dueRecalls?: DueRecallsResponse
   plans?: ReadingPlanDto[]
@@ -741,6 +743,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   const books = new Map<string, BookDto>(Object.entries(options.books ?? {}))
   const bookPdfs = new Map<string, Uint8Array>(Object.entries(options.bookPdfs ?? {}))
   const asides = new Map<string, AsideDto[]>(Object.entries(options.asides ?? {}))
+  const terms = new Map<string, BookTermDto[]>(Object.entries(options.terms ?? {}))
   const flags = new Map<string, BookFlagDto[]>(
     Object.entries(options.flags ?? {}).map(([id, list]) => [id, list.map((f) => ({ ...f }))]),
   )
@@ -1335,6 +1338,23 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       return jsonResponse(
         options.passageCards?.[decodeURIComponent(passageCardsMatch[1] ?? '')] ?? [],
       )
+    }
+    const termsMatch = /^\/api\/books\/([^/]+)\/terms(?:\/([^/]+))?$/.exec(pathname)
+    if (termsMatch) {
+      const bookId = decodeURIComponent(termsMatch[1] ?? '')
+      const termId = termsMatch[2] ? decodeURIComponent(termsMatch[2]) : null
+      const list = terms.get(bookId) ?? []
+      if (!termId && method === 'GET') return jsonResponse(list)
+      if (termId && method === 'DELETE') {
+        if (!list.some((t) => t.id === termId)) {
+          return jsonResponse({ error: `Key term not found: ${termId}` }, 404)
+        }
+        terms.set(
+          bookId,
+          list.filter((t) => t.id !== termId),
+        )
+        return jsonResponse({ ok: true })
+      }
     }
     const warmupsMatch = /^\/api\/books\/([^/]+)\/warmups$/.exec(pathname)
     if (warmupsMatch && method === 'GET') {

@@ -61,6 +61,7 @@ const GROWING = [
   'flashcard_reviews',
   'section_recalls',
   'section_warmups',
+  'book_terms',
   'section_opens',
   'reading_progress',
   'podcasts',
