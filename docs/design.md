@@ -1078,6 +1078,11 @@ jobs (PDF agent pass and single-block redo) follow the same order, filtering to
 providers with `complete()`. CLI chats still honor `--provider` and
 `CORVUS_PROVIDER`.
 
+Background work (the notebook overview, podcast scripts and book fixes) resolves
+`resolveBackgroundModel`: the `backgroundModel` setting first (`PUT /api/settings`),
+then the notebook and global defaults as above. Unset, it runs on whatever a new
+chat in that notebook would.
+
 **Build info.** At startup the server reads the version from the root
 `package.json` and the commit it runs (`@corvus/shared/build-info`): from git only
 when the Corvus directory is itself the top of a work tree (never a repository it

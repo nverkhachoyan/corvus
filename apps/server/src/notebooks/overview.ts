@@ -4,7 +4,7 @@ import type { NotebookOverviewDto } from '@corvus/shared/notebooks'
 import type { ProviderDto } from '@corvus/shared/providers'
 import { BOOK_META_FILE, readBook } from '../books/meta.ts'
 import { listSources, loadSource } from '../registry.ts'
-import { resolveNotebookDefault } from '../settings.ts'
+import { resolveBackgroundModel } from '../settings.ts'
 import type { Source } from '../sources/types.ts'
 
 const START_CHARS = 1500
@@ -199,7 +199,7 @@ function pickOverviewWriter(
 ): OverviewWriter | null {
   const available = (id: string) => detected.some((d) => d.id === id && d.available)
   const capable = providers.filter((p) => p.complete && available(p.id))
-  const choice = resolveNotebookDefault(db, notebookId, detected)?.choice
+  const choice = resolveBackgroundModel(db, notebookId, detected)?.choice
   const preferred = capable.find((p) => p.id === choice?.provider)
   if (preferred) {
     const model = choice?.model && choice.model !== 'default' ? choice.model : undefined

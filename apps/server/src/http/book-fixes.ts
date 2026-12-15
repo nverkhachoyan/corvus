@@ -22,7 +22,7 @@ import {
 import { bookBlocks } from '../books/meta.ts'
 import { overrideBlock, splitBookChapter, undoOverride } from '../books/overrides.ts'
 import { getSource, loadSource } from '../registry.ts'
-import { resolveNotebookDefault } from '../settings.ts'
+import { resolveBackgroundModel } from '../settings.ts'
 import { readBody, routeNotebook, unknownNotebook } from './helpers.ts'
 
 const ApplySplitsSchema = z.object({
@@ -198,7 +198,7 @@ export function bookFixRoutes(deps: {
         return c.json({ error: `Provider '${body.data.provider}' can't take page images` }, 400)
       }
     } else {
-      const choice = resolveNotebookDefault(
+      const choice = resolveBackgroundModel(
         deps.db,
         notebook.id,
         await deps.getDetectedProviders(),
@@ -258,7 +258,7 @@ export function bookFixRoutes(deps: {
         )
       }
     } else {
-      const choice = resolveNotebookDefault(
+      const choice = resolveBackgroundModel(
         deps.db,
         notebook.id,
         await deps.getDetectedProviders(),

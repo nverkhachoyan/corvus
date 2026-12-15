@@ -8,9 +8,12 @@ import { describe, expect, it } from 'vitest'
 import { createApp } from './http/app.ts'
 import { createNotebook } from './notebooks/notebooks.ts'
 import {
+  getBackgroundModel,
   getGlobalDefault,
   getNotebookDefault,
+  resolveBackgroundModel,
   resolveNotebookDefault,
+  setBackgroundModel,
   setGlobalDefault,
   setNotebookDefault,
 } from './settings.ts'
@@ -63,6 +66,34 @@ describe('stored defaults', () => {
     expect(getNotebookDefault(db, 'kafka')).toBeNull()
     setGlobalDefault(db, null)
     expect(getGlobalDefault(db)).toBeNull()
+    db.close()
+  })
+
+  it('runs background work on its own model, else the notebook default, else the global one', () => {
+    const db = openMemoryDb()
+    createNotebook(db, { name: 'Kafka', id: 'kafka' })
+    setGlobalDefault(db, choice('gemini'))
+    setNotebookDefault(db, 'kafka', choice('claude-code', 'sonnet'))
+    expect(resolveBackgroundModel(db, 'default', [claude, gemini])).toMatchObject({
+      level: 'global',
+      choice: choice('gemini'),
+    })
+    expect(resolveBackgroundModel(db, 'kafka', [claude, gemini])?.level).toBe('notebook')
+
+    setBackgroundModel(db, choice('claude-code', 'sonnet', 'low'))
+    expect(getBackgroundModel(db)).toEqual(choice('claude-code', 'sonnet', 'low'))
+    expect(resolveBackgroundModel(db, 'default', [claude, gemini])).toMatchObject({
+      level: 'background',
+      choice: choice('claude-code', 'sonnet', 'low'),
+    })
+    expect(resolveNotebookDefault(db, 'default', [claude, gemini])?.level).toBe('global')
+
+    const missing = resolveBackgroundModel(db, 'kafka', [gemini])
+    expect(missing?.level).toBe('global')
+    expect(missing?.skipped.map((s) => s.level)).toEqual(['background', 'notebook'])
+
+    setBackgroundModel(db, null)
+    expect(getBackgroundModel(db)).toBeNull()
     db.close()
   })
 })
@@ -138,6 +169,23 @@ describe('settings over HTTP', () => {
     expect(off.defaultModel).toEqual(choice('two', 'big', 'high'))
     expect((await json<SettingsDto>(put({ showThinking: true }))).showThinking).toBe(true)
     expect((await put({})).status).toBe(400)
+    db.close()
+  })
+
+  it('saves and clears the background model without touching the default model', async () => {
+    const { db, app } = setup()
+    const put = (body: unknown) =>
+      app.request('/api/settings', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    expect((await json<SettingsDto>(app.request('/api/settings'))).backgroundModel).toBeNull()
+    const set = await json<SettingsDto>(put({ backgroundModel: choice('two', 'big', 'high') }))
+    expect(set.backgroundModel).toEqual(choice('two', 'big', 'high'))
+    expect(set.defaultModel).toBeNull()
+    expect((await put({ backgroundModel: { provider: 'two' } })).status).toBe(400)
+    expect((await json<SettingsDto>(put({ backgroundModel: null }))).backgroundModel).toBeNull()
     db.close()
   })
 
