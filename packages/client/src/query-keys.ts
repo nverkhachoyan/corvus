@@ -32,6 +32,8 @@ export const queryKeys = {
   activityLists: ['flashcards', 'due', 'activity'] as const,
   activity: (notebookId: string, day: string) =>
     ['flashcards', 'due', 'activity', notebookId, day] as const,
+  activityDay: (notebookId: string, date: string) =>
+    ['flashcards', 'due', 'activity', notebookId, 'on', date] as const,
   passageCards: (notebookId: string, bookId: string) =>
     ['flashcards', 'due', 'passages', notebookId, bookId] as const,
   explorerLists: ['explorers', 'list'] as const,

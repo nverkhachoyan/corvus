@@ -1,6 +1,10 @@
-import type { ActivityDayDto, StudyActivityDto } from '@corvus/shared/study-activity'
+import type {
+  ActivityDayDetailDto,
+  ActivityDayDto,
+  StudyActivityDto,
+} from '@corvus/shared/study-activity'
 import { afterEach, describe, expect, it } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { App } from '../../app/App.tsx'
 import { localDate } from '../../lib/time.ts'
@@ -62,8 +66,8 @@ describe('Daily review activity', () => {
     await expect.element(screen.getByText('Studied 2 of the last 7 days')).toBeVisible()
     await expect
       .element(
-        screen.getByRole('img', {
-          name: 'Studied on 3 of the last 84 days. 2-day streak, nothing yet today.',
+        screen.getByRole('toolbar', {
+          name: 'Studied on 3 of the last 84 days. 2-day streak, nothing yet today. Choose a day to see what was studied.',
         }),
       )
       .toBeVisible()
@@ -90,6 +94,85 @@ describe('Daily review activity', () => {
     await expect.poll(() => turns.length).toBe(1)
     expect(turns[0]).toContain('How did my studying go over the last 7 days?')
     await expect.element(screen.getByRole('button', { name: 'Asked in chat' })).toBeDisabled()
+  })
+
+  it('opens a day from the grid by click or keyboard and links to what was studied', async () => {
+    await page.viewport(1440, 900)
+    const yesterday = daysBack(1)
+    const detail: ActivityDayDetailDto = {
+      date: yesterday,
+      decks: [{ id: 'deck-1', title: 'Disk terms', cards: 24 }],
+      quizzes: [
+        {
+          id: 'quiz-1',
+          title: 'Files quiz',
+          scores: [
+            { right: 2, questions: 4 },
+            { right: 4, questions: 4 },
+          ],
+        },
+      ],
+      recalls: [
+        {
+          bookId: 'os',
+          bookTitle: 'Operating Systems',
+          chapter: 'ch06',
+          file: 'ch06/01-disks.md',
+          sectionTitle: 'Disks',
+          outcome: 'partial',
+        },
+      ],
+      sections: [
+        {
+          bookId: 'os',
+          bookTitle: 'Operating Systems',
+          chapter: null,
+          file: 'ch06/09-gone.md',
+          sectionTitle: null,
+        },
+      ],
+    }
+    const api = createFakeApi({
+      activity: activityFixture(),
+      activityDays: { [yesterday]: detail },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/n/default/review/due'
+
+    const screen = await render(<App />)
+    const day = screen.getByRole('button', { name: /: 24 cards, 1 quiz$/ })
+    await expect.element(day).toHaveAttribute('tabindex', '0')
+    await day.click()
+    await expect.element(day).toHaveAttribute('aria-pressed', 'true')
+
+    const opened = screen.getByRole('region', { name: /^Studied on / })
+    await expect
+      .element(opened.getByRole('link', { name: 'Disk terms' }))
+      .toHaveAttribute('href', '#/n/default/review/deck-1')
+    await expect.element(opened.getByText('· 24 cards')).toBeVisible()
+    await expect.element(opened.getByText('· 2/4, then 4/4')).toBeVisible()
+    await expect
+      .element(opened.getByRole('link', { name: 'Disks' }))
+      .toHaveAttribute('href', '#/n/default/read/os/ch06/disks')
+    await expect.element(opened.getByText('· recalled in part')).toBeVisible()
+    await expect.element(opened.getByText('A section no longer in the book')).toBeVisible()
+    const dayCalls = api.calls.filter(
+      (c) => c.pathname === `/api/notebooks/default/activity/${yesterday}`,
+    )
+    expect(new URLSearchParams(dayCalls[0]?.search).get('tz')).toBe(
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
+    )
+
+    await userEvent.keyboard('{ArrowUp}')
+    const before = screen.getByRole('button', { name: /: 6 cards, 1 recall check$/ })
+    await expect.element(before).toHaveFocus()
+    await expect.element(before).toHaveAttribute('tabindex', '0')
+    await userEvent.keyboard('{Enter}')
+    await expect.element(screen.getByText('Nothing studied this day.')).toBeVisible()
+
+    await userEvent.keyboard('{Escape}')
+    await expect.element(screen.getByText('Nothing studied this day.')).not.toBeInTheDocument()
+    await expect.element(before).toHaveFocus()
   })
 
   it('stays out of the way before anything was studied', async () => {
