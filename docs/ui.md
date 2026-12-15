@@ -112,6 +112,13 @@ default):
       highlighted, and a collapsed active book shows an accent dot).
     - Tree expansion state persists per browser. Rows are 28px tall (44px on
       touch). Empty state shows `● Add a source`.
+    - **Filter files** box above the list: while it has text, the tree is
+      replaced by the repository, folder and upload files whose ref holds every
+      word (books are left out), grouped under their source with their folder
+      dimmed; `Esc` clears it.
+    - A file opened from anywhere (a ref chip, search, the agent) is revealed:
+      its source and folders expand, and its row is marked. Going back to the
+      tree keeps the last file marked and scrolls it into view.
   - **Open file in rail:** swaps in the [file viewer](ui/file.md) while keeping
     the tree mounted underneath (preserving scroll/expansion). Top bar has
     **← Sources** (`Esc` also closes) and **Expand** (opens the full file
