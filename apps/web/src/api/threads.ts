@@ -45,6 +45,10 @@ function deleteThread(id: string): Promise<void> {
   })
 }
 
+function deviceTimeZone(): string | undefined {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
+}
+
 export async function streamTurn(
   threadId: string,
   body: TurnRequest,
@@ -57,7 +61,7 @@ export async function streamTurn(
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ ...body, timeZone: deviceTimeZone() }),
     signal,
   })
   await readTurnStream(response, onEvent)

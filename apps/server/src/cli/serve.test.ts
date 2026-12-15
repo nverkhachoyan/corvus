@@ -25,6 +25,7 @@ const ENV_KEYS = [
   'CORVUS_MODEL',
   'CORVUS_VIEWER',
   'CORVUS_TURN_STARTED_AT',
+  'CORVUS_TIME_ZONE',
   'CORVUS_MCP_READONLY',
 ] as const
 
@@ -136,6 +137,7 @@ describe('runMcp', () => {
     process.env.CORVUS_MODEL = 'claude-opus'
     process.env.CORVUS_VIEWER = 'web'
     process.env.CORVUS_TURN_STARTED_AT = '2026-12-06T00:00:00Z'
+    process.env.CORVUS_TIME_ZONE = 'America/Los_Angeles'
     process.env.CORVUS_MCP_READONLY = '1'
 
     const { io, out, err } = createIo()
@@ -154,6 +156,7 @@ describe('runMcp', () => {
         model: 'claude-opus',
         viewer: 'web',
         turnStartedAt: '2026-12-06T00:00:00Z',
+        timeZone: 'America/Los_Angeles',
       },
       readOnly: true,
     })

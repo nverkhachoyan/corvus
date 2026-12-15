@@ -123,6 +123,27 @@ describe('chat/turn', () => {
     }
   })
 
+  it("passes the learner's time zone to the digest and the tools", async () => {
+    const db = openMemoryDb()
+    const provider = fakeChatProvider()
+    for (let i = 0; i < 2; i++) {
+      provider.scriptedTurns.push(async function* () {
+        yield { type: 'done', status: 'completed' }
+      })
+    }
+    const thread = createThread(db, { notebookId: 'default' })
+    await runChatTurn(db, provider, thread.id, 'Hi', { timeZone: 'Pacific/Kiritimati' })
+    await runChatTurn(db, provider, thread.id, 'Again', { timeZone: 'Nowhere/Special' })
+
+    expect(provider.calls[0]?.mcpEnv?.CORVUS_TIME_ZONE).toBe('Pacific/Kiritimati')
+    const kiritimatiToday = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Pacific/Kiritimati',
+    }).format(new Date())
+    expect(provider.calls[0]?.system).toContain(kiritimatiToday)
+    expect(provider.calls[1]?.mcpEnv).not.toHaveProperty('CORVUS_TIME_ZONE')
+    db.close()
+  })
+
   it('history excludes the new message', async () => {
     const db = openMemoryDb()
     const provider = fakeChatProvider()

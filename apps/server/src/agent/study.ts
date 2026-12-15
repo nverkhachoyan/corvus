@@ -4,9 +4,10 @@ import type { ReadingContext } from '@corvus/shared/chat'
 import { bookProgress, listAnnotations, listTags } from '../books/annotations.ts'
 import { listAsides } from '../books/asides.ts'
 import { readBook } from '../books/meta.ts'
-import { bookFinishBy, localPlanDay, planLine, planStatus } from '../books/plans.ts'
+import { bookFinishBy, planDayIn, planLine, planStatus } from '../books/plans.ts'
 import { bookRecalls, dueRecalls } from '../books/recalls.ts'
 import { fileBlocks } from '../books/split.ts'
+import { dateIn, type LearnerZone } from '../learner-time.ts'
 import type { Source } from '../sources/types.ts'
 import { chapterStudyLog } from './study-log.ts'
 
@@ -69,6 +70,7 @@ export async function bookDigest(
   notebookId: string,
   source: Source,
   now: Date = new Date(),
+  zone: LearnerZone = null,
 ): Promise<string> {
   try {
     const book = await readBook(source)
@@ -87,7 +89,7 @@ export async function bookDigest(
     if (recall) lines.push(recall)
     const finishBy = bookFinishBy(db, source.id)
     if (finishBy) {
-      const day = localPlanDay(now)
+      const day = planDayIn(now, zone)
       lines.push(planLine(planStatus(db, book, finishBy, day), day.date))
     }
     lines.push("For chapters and sections with their refs, call book_toc; don't read book.yaml.")
@@ -112,6 +114,7 @@ export async function bookToc(
   notebookId: string,
   source: Source,
   chapterId?: string,
+  zone: LearnerZone = null,
 ): Promise<string> {
   const book = await readBook(source)
   const progress = bookProgress(db, source.id)
@@ -158,7 +161,7 @@ export async function bookToc(
     const seen = opened?.lastFile === s.file ? ' · last read' : ''
     const recall = recalls.get(s.file)
     const recalled = recall
-      ? ` · recalled ${recall.recalledAt.slice(0, 10)}: ${recall.outcome}, due again ${recall.dueAt.slice(0, 10)}`
+      ? ` · recalled ${dateIn(new Date(recall.recalledAt), zone)}: ${recall.outcome}, due again ${dateIn(new Date(recall.dueAt), zone)}`
       : ''
     lines.push(
       `${i + 1}. ${source.id}:${s.file} — ${s.title}${pagesNote(s.pages)}` +

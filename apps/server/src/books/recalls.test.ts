@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildDigest } from '../agent/digest.ts'
 import { bookToc } from '../agent/study.ts'
 import { corvusTools, createToolContext } from '../agent/tools.ts'
@@ -231,6 +231,40 @@ describe('record_recall', () => {
     await expect(run('bk:book.yaml')).rejects.toThrow('is not a section of "Book"')
     expect(bookRecalls(db, 'bk')).toEqual([])
   })
+
+  describe("dates on the learner's clock", () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    // 7 PM on Dec 14 in California is 03:00 on Dec 15 in UTC.
+    const LA_EVENING = new Date('2026-12-15T03:00:00.000Z')
+
+    it('names the day the recall comes back in the learner zone', async () => {
+      const { db } = await setup()
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(LA_EVENING)
+      const origin = { threadId: null, model: null, timeZone: 'America/Los_Angeles' }
+      const reply = await recordTool().run(createToolContext(db, 'default', origin), {
+        section: `bk:${DISKS}`,
+        outcome: 'shaky',
+        peeked: false,
+      })
+      expect(reply).toContain('brings it back for recall in 1 day, on 2026-12-15.')
+    })
+
+    it('dates book_toc recalls in the learner zone', async () => {
+      const { db } = await setup()
+      recall(db, 'shaky', LA_EVENING.toISOString())
+      const source = await loadSource(db, 'bk')
+      expect(await bookToc(db, 'default', source, 'ch06', 'America/Los_Angeles')).toContain(
+        'recalled 2026-12-14: shaky, due again 2026-12-15',
+      )
+      expect(await bookToc(db, 'default', source, 'ch06', 'UTC')).toContain(
+        'recalled 2026-12-15: shaky, due again 2026-12-16',
+      )
+    })
+  })
 })
 
 describe('recalls for the agent and the web', () => {
@@ -238,7 +272,7 @@ describe('recalls for the agent and the web', () => {
     const { db } = await setup()
     recall(db, 'shaky', '2026-12-01T10:00:00.000Z')
     const source = await loadSource(db, 'bk')
-    expect(await bookToc(db, 'default', source, 'ch06')).toContain(
+    expect(await bookToc(db, 'default', source, 'ch06', 'UTC')).toContain(
       `bk:${DISKS} — Disks · recalled 2026-12-01: shaky, due again 2026-12-02`,
     )
     const later = await buildDigest(db, 'default', (id) => loadSource(db, id), {

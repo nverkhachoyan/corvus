@@ -24,7 +24,7 @@ import { readBook } from '../books/meta.ts'
 import {
   clearReadingPlan,
   finishByProblem,
-  localPlanDay,
+  planDayIn,
   planLine,
   planStatus,
   setReadingPlan,
@@ -48,6 +48,7 @@ import {
 } from '../explorers.ts'
 import { formatLines } from '../format.ts'
 import { search, shortTermsNotice } from '../index/search.ts'
+import { dateIn, type LearnerZone } from '../learner-time.ts'
 import { createPodcast, DEFAULT_SPEAKERS } from '../podcasts/store.ts'
 import { getSource, listSources, loadSource } from '../registry.ts'
 import { type AppliedEdit, applySourceEdit, type EditChange } from '../source-edits.ts'
@@ -79,6 +80,7 @@ export type ToolContext = {
     // `'web'` causes `render_explorer` to wait for the browser's render report.
     viewer?: 'web' | null
     turnStartedAt?: string | null
+    timeZone?: LearnerZone
   }
   explorerWait?: { timeoutMs: number; intervalMs: number }
   fileReads: FileReads
@@ -1074,7 +1076,7 @@ const recordRecallTool = defineTool({
       `Recorded a ${saved.outcome} recall of "${section.title}" ` +
       `(${record.id}:${section.file}), attempt ${saved.attempts}. ` +
       `The Reader brings it back for recall in ${days === 1 ? '1 day' : `${days} days`}, ` +
-      `on ${saved.dueAt.slice(0, 10)}.`
+      `on ${dateIn(new Date(saved.dueAt), ctx.origin.timeZone ?? null)}.`
     )
   },
 })
@@ -1141,7 +1143,7 @@ const setReadingPlanTool = defineTool({
         ? `Removed the reading plan for "${book.title}".`
         : `"${book.title}" had no reading plan.`
     }
-    const day = localPlanDay(new Date())
+    const day = planDayIn(new Date(), ctx.origin.timeZone ?? null)
     const problem = finishByProblem(args.finish_by, day.date)
     if (problem) throw new Error(`Not set: ${problem}`)
     setReadingPlan(ctx.db, {
@@ -1170,7 +1172,13 @@ const bookTocTool = defineTool({
     if (record?.kind !== 'book' || record.notebookId !== ctx.notebookId) {
       throw new Error(`There is no book "${args.source}" in this notebook. Call sources.`)
     }
-    return bookToc(ctx.db, ctx.notebookId, await ctx.loadSource(args.source), args.chapter)
+    return bookToc(
+      ctx.db,
+      ctx.notebookId,
+      await ctx.loadSource(args.source),
+      args.chapter,
+      ctx.origin.timeZone ?? null,
+    )
   },
 })
 

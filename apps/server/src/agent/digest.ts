@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { bookProgress } from '../books/annotations.ts'
+import { type LearnerZone, weekdayDateIn } from '../learner-time.ts'
 import { listSources } from '../registry.ts'
 import { roleFor } from '../sources/paths.ts'
 import type { Changes, Source } from '../sources/types.ts'
@@ -14,6 +15,8 @@ export type DigestOptions = {
   progressFiles?: number
   progressTailLines?: number
   now?: Date
+  /** The learner's time zone; this machine's when left out. */
+  timeZone?: LearnerZone
 }
 
 export type Digest = {
@@ -47,7 +50,7 @@ export async function buildDigest(
         source.kind === 'file'
           ? `## ${source.id} (uploaded file)\nA copy uploaded by the learner; it doesn't change. Search or read it.`
           : source.kind === 'book'
-            ? await bookDigest(db, notebookId, source, opts.now)
+            ? await bookDigest(db, notebookId, source, opts.now, opts.timeZone ?? null)
             : `## ${source.id} (folder)\nNo history; use search or list to explore it.`,
       )
       continue
@@ -73,18 +76,12 @@ export async function buildDigest(
   const review = reviewDigest(db, notebookId, opts.now)
   if (review) sections.push(review)
 
-  const today = localDate(opts.now ?? new Date())
+  const today = weekdayDateIn(opts.now ?? new Date(), opts.timeZone ?? null)
   const text =
     sections.length === 0
       ? `Today is ${today}. No sources are registered yet.`
       : `# Workspace digest\n\nToday is ${today}.\n\n${sections.join('\n\n')}`
   return { text, heads }
-}
-
-function localDate(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const weekday = date.toLocaleDateString('en-US', { weekday: 'long' })
-  return `${weekday} ${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
 function describeCommits(changes: Changes, since: string | undefined, max: number): string[] {
