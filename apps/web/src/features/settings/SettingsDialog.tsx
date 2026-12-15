@@ -16,6 +16,7 @@ import type { ThemePreference } from '../../lib/theme.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { ChoiceList, ModelFields } from '../chat/ModelFields.tsx'
 import { AboutSection } from './AboutSection.tsx'
+import { SettingsRow, SettingsSection } from './SettingsSection.tsx'
 import { fallbackNote, shownChoice } from './settings.logic.ts'
 
 const THEMES: { value: ThemePreference; label: string }[] = [
@@ -76,51 +77,11 @@ export function SettingsDialog({
           </DialogClose>
         </header>
         <div className="settings-body">
-          <section className="settings-group" aria-labelledby="settings-model">
-            <h2 id="settings-model" className="settings-group-title">
-              Default model
-            </h2>
-            <p className="settings-help">
-              New chats start on this, unless their notebook has its own.
-            </p>
-            {shown ? (
-              <div className="settings-fields">
-                <ModelFields providers={providers} value={shown} onChange={choose} />
-              </div>
-            ) : settings.isPending || providers.length === 0 ? (
-              <StateLine>Checking providers…</StateLine>
-            ) : (
-              <StateLine>No agent CLI installed.</StateLine>
-            )}
-            {note && <p className="settings-help">{note}</p>}
-            {setGlobal.error && <StateLine error>{setGlobal.error.message}</StateLine>}
-          </section>
-          <section className="settings-group" aria-labelledby="settings-answers">
-            <h2 id="settings-answers" className="settings-group-title">
-              Answers
-            </h2>
-            <div className="settings-switch">
-              <div className="settings-switch-text">
-                <Label htmlFor="settings-show-thinking">Show thinking</Label>
-                <span id="settings-show-thinking-note" className="settings-help">
-                  The model's reasoning, in a short block you can expand. Kept either way.
-                </span>
-              </div>
-              <Switch
-                id="settings-show-thinking"
-                aria-describedby="settings-show-thinking-note"
-                checked={settings.data?.showThinking ?? true}
-                disabled={!settings.data}
-                onCheckedChange={(on) => setShowThinking.mutate(on)}
-              />
-            </div>
-            {setShowThinking.error && <StateLine error>{setShowThinking.error.message}</StateLine>}
-          </section>
-          <section className="settings-group" aria-labelledby="settings-theme">
-            <h2 id="settings-theme" className="settings-group-title">
-              Theme
-            </h2>
-            <div className="settings-fields">
+          <SettingsSection id="settings-appearance" title="Appearance">
+            <SettingsRow
+              label={<span className="settings-row-label">Theme</span>}
+              note="Saved in this browser only."
+            >
               <ChoiceList
                 label="Theme"
                 labelHidden
@@ -132,9 +93,56 @@ export function SettingsDialog({
                   if (match) onSetTheme(match.value)
                 }}
               />
-            </div>
-            <p className="settings-help">Just for this browser.</p>
-          </section>
+            </SettingsRow>
+          </SettingsSection>
+          <SettingsSection
+            id="settings-chat"
+            title="Chat"
+            after={
+              setShowThinking.error && <StateLine error>{setShowThinking.error.message}</StateLine>
+            }
+          >
+            <SettingsRow
+              label={
+                <Label htmlFor="settings-show-thinking" className="settings-row-label">
+                  Show thinking
+                </Label>
+              }
+              note="The model's reasoning, in a block you can expand. Kept either way."
+              noteId="settings-show-thinking-note"
+            >
+              <Switch
+                id="settings-show-thinking"
+                aria-describedby="settings-show-thinking-note"
+                checked={settings.data?.showThinking ?? true}
+                disabled={!settings.data}
+                onCheckedChange={(on) => setShowThinking.mutate(on)}
+              />
+            </SettingsRow>
+          </SettingsSection>
+          <SettingsSection
+            id="settings-model"
+            title="Default model"
+            description="New chats start on this, unless their notebook has its own."
+            after={
+              <>
+                {note && <p className="settings-note settings-warning">{note}</p>}
+                {setGlobal.error && <StateLine error>{setGlobal.error.message}</StateLine>}
+              </>
+            }
+          >
+            {shown ? (
+              <ModelFields providers={providers} value={shown} onChange={choose} />
+            ) : (
+              <div className="settings-row">
+                <StateLine>
+                  {settings.isPending || providers.length === 0
+                    ? 'Checking providers…'
+                    : 'No agent CLI installed.'}
+                </StateLine>
+              </div>
+            )}
+          </SettingsSection>
           <AboutSection />
         </div>
       </DialogContent>

@@ -1,4 +1,4 @@
-import type { SectionRecallDto } from '@corvus/shared/books'
+import type { BookTermDto, SectionRecallDto } from '@corvus/shared/books'
 import { describe, expect, it } from 'vitest'
 import {
   chapterRecallPrompt,
@@ -8,6 +8,7 @@ import {
   recallDraftKey,
   recallPrompt,
   recallStatus,
+  recallTerms,
 } from './recall.logic.ts'
 
 function recall(patch: Partial<SectionRecallDto> = {}): SectionRecallDto {
@@ -135,6 +136,57 @@ describe('chapterRecallPrompt', () => {
 
   it('returns null for an empty attempt', () => {
     expect(chapterRecallPrompt('  \n ', false)).toBeNull()
+  })
+})
+
+describe('key terms in recall checks', () => {
+  const term = (name: string, file: string): BookTermDto => ({
+    id: name,
+    term: name,
+    definition: `What ${name} is.`,
+    chapter: 'ch06',
+    file,
+    block: 'b1',
+    createdAt: '2026-12-14T00:00:00.000Z',
+    updatedAt: '2026-12-14T00:00:00.000Z',
+  })
+  const glossary = [
+    term('inode', 'ch06/02-inodes.md'),
+    term('mask', 'ch06/09-statx.md'),
+    term('statx', 'ch06/09-statx.md'),
+  ]
+
+  it('picks the terms the recalled sections introduce', () => {
+    expect(recallTerms(glossary, ['ch06/09-statx.md'])).toEqual(['mask', 'statx'])
+    expect(recallTerms(glossary, ['ch06/02-inodes.md', 'ch06/09-statx.md'])).toEqual([
+      'inode',
+      'mask',
+      'statx',
+    ])
+    expect(recallTerms(glossary, ['ch07/01.md'])).toEqual([])
+    expect(recallTerms(undefined, ['ch06/09-statx.md'])).toEqual([])
+  })
+
+  it('asks which terms were used, muddled or left out, before last time’s gaps', () => {
+    const parts = recallPrompt('statx is newer.', false, 'The mask.', ['mask', 'statx'])?.split(
+      '\n\n',
+    )
+    expect(parts?.slice(-2)).toEqual([
+      'Key terms this section introduces: mask, statx. Say which of them I used correctly, which I muddled, and which I left out.',
+      'Last time I recalled it, I missed: The mask. Say whether I have it now.',
+    ])
+  })
+
+  it('names the chapter’s terms in a chapter recall, at most twelve', () => {
+    const many = Array.from({ length: 14 }, (_, i) => `term${i + 1}`)
+    const prompt = chapterRecallPrompt('Disks spin.', false, [], many) ?? ''
+    expect(prompt.split('\n\n').at(-1)).toBe(
+      `Key terms this chapter introduces: ${many.slice(0, 12).join(', ')}, and 2 more. Say which of them I used correctly, which I muddled, and which I left out.`,
+    )
+  })
+
+  it('adds nothing when the section has no key terms', () => {
+    expect(recallPrompt('x', false, null, [])).not.toContain('Key terms')
   })
 })
 

@@ -2,6 +2,7 @@ import { useBuild } from '../../api/settings.ts'
 import { webBuild } from '../../lib/build.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { commitView, formatCommitDate, staleWebNote } from './about.logic.ts'
+import { SettingsSection } from './SettingsSection.tsx'
 
 export function AboutSection() {
   const build = useBuild()
@@ -10,23 +11,28 @@ export function AboutSection() {
   const stale = staleWebNote(build.data, webBuild)
 
   return (
-    <section className="settings-group" aria-labelledby="settings-about">
-      <h2 id="settings-about" className="settings-group-title">
-        About
-      </h2>
+    <SettingsSection
+      id="settings-about"
+      title="About"
+      after={stale && <p className="settings-note settings-warning">{stale}</p>}
+    >
       {build.error ? (
-        <StateLine error>{build.error.message}</StateLine>
+        <div className="settings-row">
+          <StateLine error>{build.error.message}</StateLine>
+        </div>
       ) : !build.data ? (
-        <StateLine>Checking version…</StateLine>
+        <div className="settings-row">
+          <StateLine>Checking version…</StateLine>
+        </div>
       ) : (
         <dl className="settings-about">
-          <div>
-            <dt>Version</dt>
-            <dd>{build.data.version}</dd>
+          <div className="settings-row">
+            <dt className="settings-row-label">Version</dt>
+            <dd className="settings-row-value">{build.data.version}</dd>
           </div>
-          <div>
-            <dt>Commit</dt>
-            <dd>
+          <div className="settings-row">
+            <dt className="settings-row-label">Commit</dt>
+            <dd className="settings-row-value">
               {commit ? (
                 <>
                   <a
@@ -48,7 +54,6 @@ export function AboutSection() {
           </div>
         </dl>
       )}
-      {stale && <p className="settings-help settings-stale">{stale}</p>}
-    </section>
+    </SettingsSection>
   )
 }
