@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { isShakyTerm } from '@corvus/shared/books'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { corvusTools, createToolContext } from '../agent/tools.ts'
@@ -10,7 +11,7 @@ import { writeBook } from '../sources/books.ts'
 import { openMemoryDb } from '../store/db.ts'
 import { buildBook } from './build.ts'
 import { fileBlocks } from './split.ts'
-import { bookTerms, removeTerm, saveTerms, termKey } from './terms.ts'
+import { bookTerms, recordTermResults, removeTerm, saveTerms, termKey } from './terms.ts'
 
 const CHAPTER = [
   '# Chapter 6: Files',
@@ -183,5 +184,98 @@ describe('save_key_terms', () => {
     expect((await remove(other.id)).status).toBe(404)
     expect((await remove('default')).status).toBe(200)
     expect((await remove('default')).status).toBe(404)
+  })
+})
+
+describe('record_term_results', () => {
+  function resultsTool() {
+    const found = corvusTools.find((t) => t.name === 'record_term_results')
+    if (!found) throw new Error('Missing tool: record_term_results')
+    return found
+  }
+
+  it('keeps the last result per term and counts the slips', async () => {
+    const { db, platter, inode } = await setup()
+    saveTerms(db, {
+      notebookId: 'default',
+      bookId: 'bk',
+      threadId: null,
+      terms: [
+        { term: 'Platter', definition: 'A surface.', ...at(platter) },
+        { term: 'Inode', definition: 'File metadata.', ...at(inode) },
+      ],
+    })
+    expect(bookTerms(db, 'bk').map((t) => t.grasp)).toEqual([null, null])
+    recordTermResults(
+      db,
+      'bk',
+      [
+        { term: 'platter', result: 'missed' },
+        { term: 'INODE', result: 'knew' },
+      ],
+      () => new Date(1000),
+    )
+    const later = recordTermResults(
+      db,
+      'bk',
+      [
+        { term: 'Platter', result: 'muddled' },
+        { term: 'Spindle', result: 'knew' },
+      ],
+      () => new Date(2000),
+    )
+    expect(later.unknown).toEqual(['Spindle'])
+    expect(bookTerms(db, 'bk')).toMatchObject([
+      { term: 'Inode', grasp: { last: 'knew', tested: 1, slipped: 0 } },
+      {
+        term: 'Platter',
+        grasp: { last: 'muddled', tested: 2, slipped: 2, testedAt: new Date(2000).toISOString() },
+      },
+    ])
+    expect(
+      bookTerms(db, 'bk')
+        .filter(isShakyTerm)
+        .map((t) => t.term),
+    ).toEqual(['Platter'])
+    saveTerms(db, {
+      notebookId: 'default',
+      bookId: 'bk',
+      threadId: null,
+      terms: [{ term: 'platter', definition: 'One spinning surface.', ...at(platter) }],
+    })
+    expect(bookTerms(db, 'bk')[1]?.grasp?.last).toBe('muddled')
+  })
+
+  it('records through the tool, and refuses when no term matches', async () => {
+    const { db, platter } = await setup()
+    saveTerms(db, {
+      notebookId: 'default',
+      bookId: 'bk',
+      threadId: null,
+      terms: [{ term: 'Platter', definition: 'A surface.', ...at(platter) }],
+    })
+    const run = (results: { term: string; result: 'knew' | 'muddled' | 'missed' }[]) =>
+      resultsTool().run(createToolContext(db, 'default'), { book: 'bk', results })
+    expect(
+      await run([
+        { term: 'Platter', result: 'missed' },
+        { term: 'Spindle', result: 'knew' },
+      ]),
+    ).toBe(
+      'Recorded 1 term result. Marked shaky in the Terms tab: Platter. Not in the glossary, so not recorded: Spindle.',
+    )
+    expect(await run([{ term: 'platter', result: 'knew' }])).toBe(
+      'Recorded 1 term result. All of them known this time.',
+    )
+    await expect(run([{ term: 'Spindle', result: 'knew' }])).rejects.toThrow(
+      'has no key term named "Spindle"',
+    )
+    const other = createNotebook(db, { name: 'Other' })
+    await expect(
+      resultsTool().run(createToolContext(db, other.id), {
+        book: 'bk',
+        results: [{ term: 'Platter', result: 'knew' }],
+      }),
+    ).rejects.toThrow('there is no book "bk"')
   })
 })

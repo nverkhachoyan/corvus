@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   chapterTerms,
   findTermsPrompt,
+  shakyNote,
   termCardsPrompt,
   termSpans,
   termsSentence,
@@ -17,6 +18,7 @@ const term = (id: string, text: string, extra: Partial<BookTermDto> = {}): BookT
   block: 'b123456',
   createdAt: '2026-12-15T00:00:00.000Z',
   updatedAt: '2026-12-15T00:00:00.000Z',
+  grasp: null,
   ...extra,
 })
 
@@ -112,6 +114,21 @@ describe('key term prompts', () => {
   it('asks for cards with each term, definition and passage', () => {
     expect(termCardsPrompt('bk', [term('i', 'Inode')])).toBe(
       'Make flashcards from these key terms:\n1. Inode: Inode means something. (bk:ch06/01-disks.md#b123456)',
+    )
+  })
+})
+
+describe('shakyNote', () => {
+  const grasp = (last: 'knew' | 'muddled' | 'missed', tested: number, slipped: number) => ({
+    grasp: { last, tested, slipped, testedAt: '2026-12-15T00:00:00.000Z' },
+  })
+
+  it('speaks up only when the term was muddled or missed last time', () => {
+    expect(shakyNote(term('a', 'inode'))).toBeNull()
+    expect(shakyNote(grasp('knew', 3, 1))).toBeNull()
+    expect(shakyNote(grasp('muddled', 1, 1))).toBe('You muddled it when last tested.')
+    expect(shakyNote(grasp('missed', 3, 2))).toBe(
+      'You couldn’t name it when last tested (2 of 3 times).',
     )
   })
 })

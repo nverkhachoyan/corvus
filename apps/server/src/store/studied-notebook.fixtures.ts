@@ -539,6 +539,7 @@ export function writeToolArgs(ids: Ids): Record<string, Record<string, unknown>>
       book: 'bk',
       terms: [{ term: 'Spindle', definition: 'What the platters turn on.', cite: ids.cite }],
     },
+    record_term_results: { book: 'bk', results: [{ term: 'Platter', result: 'muddled' }] },
     set_reading_plan: { source: 'bk', finish_by: daysFromNow(30) },
     log_study: { entries: [{ kind: 'insight', title: 'Two sides a platter', refs: [ids.cite] }] },
     edit_file: { ref: 'notes:notes.md', old: 'one', new: 'uno' },

@@ -132,6 +132,18 @@ export type SectionWarmupDto = {
 }
 
 /** A key term of a book: a short definition and the paragraph (block) that introduces it. */
+export const TERM_RESULTS = ['knew', 'muddled', 'missed'] as const
+export type TermResult = (typeof TERM_RESULTS)[number]
+
+/** How the learner did the last times a key term was tested (a drill or a recall check). */
+type TermGraspDto = {
+  last: TermResult
+  /** Times tested, and how many of those were muddled or missed. */
+  tested: number
+  slipped: number
+  testedAt: string
+}
+
 export type BookTermDto = {
   id: string
   term: string
@@ -141,6 +153,13 @@ export type BookTermDto = {
   block: string
   createdAt: string
   updatedAt: string
+  /** Null for a term never tested. */
+  grasp: TermGraspDto | null
+}
+
+/** A term the learner muddled or missed the last time it was tested. */
+export function isShakyTerm(term: Pick<BookTermDto, 'grasp'>): boolean {
+  return term.grasp !== null && term.grasp.last !== 'knew'
 }
 
 export type SaveProgressRequest = { file: string; scrollY?: number; block?: string | null }

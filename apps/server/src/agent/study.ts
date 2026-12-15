@@ -1,6 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { cardsPerFile, type SectionCards } from '@corvus/shared/artifacts'
-import type { BookChapterDto, BookDto, BookTermDto, ReadingProgressDto } from '@corvus/shared/books'
+import {
+  type BookChapterDto,
+  type BookDto,
+  type BookTermDto,
+  isShakyTerm,
+  type ReadingProgressDto,
+} from '@corvus/shared/books'
 import type { ReadingContext } from '@corvus/shared/chat'
 import { bookPassageCards } from '../artifacts/passage-cards.ts'
 import { listArtifacts } from '../artifacts/store.ts'
@@ -91,10 +97,15 @@ export async function bookDigest(
     if (tags) lines.push(`The learner's tags: ${tags}. list_annotations shows them.`)
     const recall = dueRecallLine(db, source, book, now)
     if (recall) lines.push(recall)
-    const terms = bookTerms(db, source.id).length
-    if (terms > 0) {
+    const terms = bookTerms(db, source.id)
+    if (terms.length > 0) {
+      const shaky = terms.filter(isShakyTerm)
+      const note =
+        shaky.length > 0
+          ? ` Muddled or missed when last tested: ${shaky.map((t) => t.term).join(', ')}.`
+          : ''
       lines.push(
-        `${counted(terms, 'key term')} saved in the learner's glossary; book_toc with a chapter lists that chapter's with definitions.`,
+        `${counted(terms.length, 'key term')} saved in the learner's glossary; book_toc with a chapter lists that chapter's with definitions.${note}`,
       )
     }
     const finishBy = bookFinishBy(db, source.id)
@@ -162,8 +173,12 @@ export async function bookToc(
       const read = opened > 0 ? ` · opened ${opened}/${c.sections.length}` : ''
       const carded = c.sections.filter((s) => cards.has(s.file)).length
       const covered = carded > 0 ? ` · cards on ${carded}/${c.sections.length}` : ''
-      const termed = terms.filter((t) => t.chapter === c.id).length
-      const glossary = termed > 0 ? ` · ${counted(termed, 'key term')}` : ''
+      const termed = terms.filter((t) => t.chapter === c.id)
+      const shaky = termed.filter(isShakyTerm).length
+      const glossary =
+        termed.length > 0
+          ? ` · ${counted(termed.length, 'key term')}${shaky > 0 ? ` (${shaky} shaky)` : ''}`
+          : ''
       lines.push(
         `- ${c.id}: ${c.title}${pagesNote(c.pages)} · ${counted(c.sections.length, 'section')}${read}${covered}${glossary}`,
       )
@@ -229,8 +244,16 @@ function chapterTermLines(
   if (here.length === 0) return ['No key terms saved for this chapter yet.']
   return [
     "Key terms in the learner's glossary for this chapter, in section order (use these words as defined):",
-    ...here.map((t) => `- ${t.term} (${sourceId}:${t.file}#${t.block}): ${t.definition}`),
+    ...here.map(
+      (t) => `- ${t.term} (${sourceId}:${t.file}#${t.block}): ${t.definition}${graspNote(t.grasp)}`,
+    ),
   ]
+}
+
+function graspNote(grasp: BookTermDto['grasp']): string {
+  if (!grasp) return ''
+  const slipped = grasp.slipped > 0 ? `, slipped ${grasp.slipped} of ${grasp.tested}` : ''
+  return ` [${grasp.last} when last tested${slipped}]`
 }
 
 function excerpt(text: string): string {

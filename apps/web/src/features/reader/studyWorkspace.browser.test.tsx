@@ -161,7 +161,13 @@ function selectWords(block: Element, words: string): void {
 
 const SECTION = '#/n/default/read/sp/ch06/disks'
 
-function keyTerm(id: string, term: string, file: string, block: string): BookTermDto {
+function keyTerm(
+  id: string,
+  term: string,
+  file: string,
+  block: string,
+  grasp: BookTermDto['grasp'] = null,
+): BookTermDto {
   return {
     id,
     term,
@@ -171,6 +177,7 @@ function keyTerm(id: string, term: string, file: string, block: string): BookTer
     block,
     createdAt: '2026-12-01T10:00:00.000Z',
     updatedAt: '2026-12-01T10:00:00.000Z',
+    grasp,
   }
 }
 
@@ -828,6 +835,44 @@ describe('The Reader as a study workspace', () => {
     const sent = await sentTurnText()
     expect(sent).toContain('Test me on these key terms.')
     expect(sent).toContain('1. Sector: What sector means. (sp:ch06/02-structure.md#bffffff)')
+    expect(sent).not.toContain('Platter')
+  })
+
+  it('marks shaky key terms, shows only them on request and drills them first', async () => {
+    await page.viewport(1440, 900)
+    const sse = createSseStream()
+    const slipped = (last: 'muddled' | 'missed') => ({
+      last,
+      tested: 2,
+      slipped: 2,
+      testedAt: '2026-12-14T10:00:00.000Z',
+    })
+    api = install({
+      onPostTurn: () => sseResponse(sse.stream),
+      terms: [
+        TERMS[0] ?? keyTerm('t1', 'Platter', 'ch06/01-disks.md', 'bbbbbb'),
+        keyTerm('t2', 'Seek time', 'ch06/01-disks.md', 'bbbbbb', slipped('muddled')),
+        keyTerm('t3', 'Sector', 'ch06/02-structure.md', 'ffffff', slipped('missed')),
+      ],
+    })
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    const panel = screen.getByRole('complementary', { name: 'Study panel' })
+    await panel.getByRole('tab', { name: 'Terms' }).click()
+    await expect.element(panel.getByText('Missed last time')).toBeVisible()
+    await expect.element(panel.getByText('Muddled last time')).toBeVisible()
+    const toggle = panel.getByRole('button', { name: 'Shaky only (2)' })
+    await toggle.click()
+    await expect.element(toggle).toHaveAttribute('aria-pressed', 'true')
+    await expect.element(panel.getByText('2 of 3 key terms')).toBeVisible()
+    await expect.element(panel.getByText('Platter')).not.toBeInTheDocument()
+
+    await panel.getByRole('button', { name: 'Test me on these 2' }).click()
+    const sent = await sentTurnText()
+    expect(sent).toContain(
+      '1. Sector: What sector means. (sp:ch06/02-structure.md#ffffff) [missed last time]\n2. Seek time:',
+    )
     expect(sent).not.toContain('Platter')
   })
 
