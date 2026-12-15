@@ -219,6 +219,64 @@ function parseGitStatus(raw: string): { path: string; status: string }[] {
   return entries
 }
 
+export type GitWorkingState = {
+  head: string | null
+  branch: string | null
+  uncommitted: { path: string; status: string }[]
+}
+
+const V2_FIELDS_BEFORE_PATH: Readonly<Record<string, number>> = { '1': 8, '2': 9, u: 10 }
+
+function afterFields(line: string, count: number): string | null {
+  let at = 0
+  for (let i = 0; i < count; i++) {
+    at = line.indexOf(' ', at) + 1
+    if (at === 0) return null
+  }
+  return line.slice(at)
+}
+
+export function parseGitStatusV2(raw: string): GitWorkingState {
+  const state: GitWorkingState = { head: null, branch: null, uncommitted: [] }
+  const tokens = raw.split('\0')
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    if (token === undefined || token.length === 0) continue
+    const kind = token[0] ?? ''
+    if (kind === '#') {
+      const [, key, value = ''] = token.split(' ')
+      if (key === 'branch.oid' && value !== '(initial)') state.head = value
+      if (key === 'branch.head' && value !== '(detached)') state.branch = value
+      continue
+    }
+    if (kind === '?' || kind === '!') {
+      state.uncommitted.push({ path: token.slice(2), status: `${kind}${kind}` })
+      continue
+    }
+    const fields = V2_FIELDS_BEFORE_PATH[kind]
+    const path = fields === undefined ? null : afterFields(token, fields)
+    if (path === null) continue
+    state.uncommitted.push({ path, status: token.slice(2, 4).replaceAll('.', ' ') })
+    // A rename or copy entry is followed by its original path.
+    if (kind === '2') i += 1
+  }
+  return state
+}
+
+// The notebook status poll's view of a git source: one `git status` instead of opening the
+// source and asking for its changes and branch (five processes, a `git log` among them).
+export async function readGitWorkingState(root: string): Promise<GitWorkingState> {
+  const realRoot = await realpath(root)
+  const [topLevel, statusOut] = await Promise.all([
+    runGit(realRoot, ['rev-parse', '--show-toplevel']),
+    runGit(realRoot, ['status', '--porcelain=v2', '--branch', '-z']),
+  ])
+  if ((await realpath(topLevel.trim())) !== realRoot) {
+    throw new Error(`Not the top level of a git working tree: ${root}`)
+  }
+  return parseGitStatusV2(statusOut)
+}
+
 // Only the index changes, so these stay allowed to untrack a data dir that was committed.
 function onlyTouchesIndex(validated: ValidatedGitCommand): boolean {
   if (validated.command === 'reset') return true

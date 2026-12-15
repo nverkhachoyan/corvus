@@ -8,6 +8,7 @@ import { getNotebook, type Notebook } from '../notebooks/notebooks.ts'
 import { getSource, loadSource, type SourceRecord } from '../registry.ts'
 import { getNotebookDefault } from '../settings.ts'
 import { BOOK_ROLES } from '../sources/books.ts'
+import { readGitWorkingState } from '../sources/git.ts'
 import { readManifest } from '../sources/manifest.ts'
 import type { Source } from '../sources/types.ts'
 import type { Watcher } from '../watch/watcher.ts'
@@ -86,23 +87,12 @@ export async function buildSourceDto(
 
   let gitInfo: SourceDto['git'] = null
   if (record.kind === 'git') {
-    try {
-      const source = await loadSource(db, record.id)
-      const changes = source.changesSince ? await source.changesSince({ limit: 1 }) : null
-      const branch = source.branch ? await source.branch() : null
-      gitInfo = {
-        branch: branch ?? null,
-        head: changes?.head ?? null,
-        uncommitted: changes ? changes.uncommitted.length : 0,
-        changes: changes ? changes.uncommitted.slice(0, SOURCE_CHANGES_LIMIT) : [],
-      }
-    } catch {
-      gitInfo = {
-        branch: null,
-        head: null,
-        uncommitted: 0,
-        changes: [],
-      }
+    const state = await readGitWorkingState(record.rootPath).catch(() => null)
+    gitInfo = {
+      branch: state?.branch ?? null,
+      head: state?.head ?? null,
+      uncommitted: state?.uncommitted.length ?? 0,
+      changes: state?.uncommitted.slice(0, SOURCE_CHANGES_LIMIT) ?? [],
     }
   }
 
