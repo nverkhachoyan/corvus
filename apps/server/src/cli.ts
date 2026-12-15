@@ -47,6 +47,10 @@ const DATABASE_COMMANDS: Record<
     (await import('./cli/chat.ts')).runChat(args, db, io, notebook),
   threads: async (args, { db, io, notebook }) =>
     (await import('./cli/chat.ts')).runThreads(args, db, io, notebook),
+  cards: async (args, { db, io, notebook }) =>
+    (await import('./cli/review.ts')).runCards(args, db, io, notebook),
+  quiz: async (args, { db, io, notebook }) =>
+    (await import('./cli/review.ts')).runQuiz(args, db, io, notebook),
   eval: async (args, { db, io, notebookFlag }) =>
     (await import('./cli/eval.ts')).runEval(args, db, io, notebookFlag),
   mcp: async (args, { db, io, notebook }) =>
