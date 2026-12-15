@@ -1,7 +1,7 @@
 import type { ExplorerDto } from '@corvus/shared/explorers'
 import { KIT_VERSION } from '@corvus/shared/kit'
 import { sleep, waitFor } from '@corvus/testing/web'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, server, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { App } from '../../app/App.tsx'
@@ -89,6 +89,7 @@ describe('A lost WebGL context', () => {
   afterEach(() => {
     restoreApi?.()
     restoreApi = null
+    vi.unstubAllGlobals()
   })
 
   it('pauses the explorer with a note and reloads it, with its state, on a tap', async () => {
@@ -113,7 +114,9 @@ describe('A lost WebGL context', () => {
   it.runIf(server.browser === 'chromium')(
     'pauses the explorer Chromium drops past 16 contexts',
     async () => {
-      await page.viewport(1280, 1200)
+      // Without IntersectionObserver every frame mounts at once, so all 17 hold a context however
+      // tall the cards are (the test once failed when a card grew and the 17th sat out of reach).
+      vi.stubGlobal('IntersectionObserver', undefined)
       restoreApi = install(Array.from({ length: 17 }, () => HOLDS))
       window.location.hash = '#/chat/t1'
       await render(<App />)
