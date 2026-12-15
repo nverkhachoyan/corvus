@@ -129,6 +129,11 @@ interface Source {
   `(chapter, text, occurrence)` (6 hex digits, extended on collision).
   `--replace` aligns old and new blocks via LCS on text hashes so unchanged
   blocks—and single edited blocks between unchanged neighbors—keep their IDs.
+  When sections are added, removed or re-split, section files are renamed, so
+  the same pass (`books/carry.ts`) re-keys each old section's study state
+  (`section_recalls`, `section_warmups`, `section_opens`, `reading_progress`,
+  annotation paths) to the new file holding most of its block IDs, falling back
+  to the same slug; the CLI names sections whose state no file holds any more.
   New books are written in one pass (`addBookChapters`); single-chapter updates
   and block fixes use staged renames (`writeBookChapter`). Only `chNN/*.md`
   files are indexed (all with role `reference`); there is no watcher.
