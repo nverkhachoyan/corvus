@@ -74,6 +74,14 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
   return (await response.json()) as T
 }
 
+export async function requestText(url: string, init?: RequestInit): Promise<string> {
+  const response = await apiFetch(url, init)
+  if (!response.ok) {
+    throw new HttpError(response.status, await readErrorMessage(response))
+  }
+  return response.text()
+}
+
 export async function requestVoid(url: string, init?: RequestInit): Promise<void> {
   const response = await apiFetch(url, init)
   if (!response.ok) {

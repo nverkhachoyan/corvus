@@ -211,6 +211,15 @@ interface Source {
   `#`) and optional Markdown notes attached to a block (and optional `quote`
   substring). Stores the block's text hash for staleness checks. Served via
   `/api/notebooks/:nb/annotations` and `/api/annotations/:id`.
+- **Study notes export:** `GET /api/notebooks/:nb/books/:id/study-notes?tag=&tz=`
+  (and `corvus book notes <id> [--tag <t>]`) writes one book's study material as
+  Markdown (`books/study-notes.ts`), chapter by chapter in book order: the key
+  terms (missed, muddled or checking marks), the learner's notes per section
+  (the marked words, or the paragraph when none were marked, then tags, a line
+  when the passage changed, the note), and the last recall's outcome and gaps.
+  `tag` keeps only notes with that tag and leaves terms and recalls out; notes
+  whose passage left the book come last. Sent as `text/markdown` with a
+  download file name (`studyNotesFileName`).
 - **Study log (`study_log` table):** what the learner struggled with, worked
   out or decided, and where each exercise stands, kept per notebook. See
   [Study log](#study-log).

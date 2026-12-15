@@ -307,3 +307,16 @@ export type ReadingPlanDto = {
 }
 
 export type SetReadingPlanRequest = { finishBy: string }
+
+/** `operating-systems-notes.md` for a book titled "Operating Systems". */
+export function studyNotesFileName(title: string): string {
+  const slug = title
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/, '')
+  return `${slug || 'book'}-notes.md`
+}

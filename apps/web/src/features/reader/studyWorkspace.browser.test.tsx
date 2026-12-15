@@ -11,7 +11,7 @@ import type {
   SectionWarmupDto,
 } from '@corvus/shared/books'
 import type { MessageDto, ThreadDto } from '@corvus/shared/chat'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { App } from '../../app/App.tsx'
@@ -1054,6 +1054,27 @@ describe('The Reader as a study workspace', () => {
     const list = panel.getByRole('list', { name: 'Notes, in book order' })
     await expect.element(list.getByText('“seek time”')).toBeVisible()
     await expect.element(list.getByText('Sectors are')).not.toBeInTheDocument()
+
+    // Export what the filter shows, as a file or onto the clipboard.
+    await expect.element(panel.getByText('Export notes tagged #confused')).toBeVisible()
+    const download = panel.getByRole('link', { name: 'Download .md' })
+    await expect.element(download).toHaveAttribute('download')
+    expect(download.element().getAttribute('href')).toMatch(
+      /\/books\/[^/]+\/study-notes\?tag=confused(&|$)/,
+    )
+    const writes: string[] = []
+    const writeText = vi
+      .spyOn(navigator.clipboard, 'writeText')
+      .mockImplementation(async (text) => {
+        writes.push(text)
+      })
+    await panel.getByRole('button', { name: 'Copy as Markdown' }).click()
+    await expect.element(panel.getByText('Copied as Markdown.')).toBeVisible()
+    writeText.mockRestore()
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).toContain('> seek time')
+    expect(writes[0]).not.toContain('512 bytes')
+
     await list.getByRole('button', { name: /seek time/ }).click()
     expect(window.location.hash).toBe(`${SECTION}/bbbbbbb`)
     await expect.element(platter).toHaveClass('reader-cited')

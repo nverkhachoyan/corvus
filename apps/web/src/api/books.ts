@@ -24,7 +24,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { refreshDelay, useLocalDay } from '../lib/dueRefresh.ts'
 import { planDayQuery } from '../lib/time.ts'
 import { useNotebookId } from '../state/route.ts'
-import { inNotebook, requestJson, requestVoid } from './http.ts'
+import { inNotebook, requestJson, requestText, requestVoid } from './http.ts'
 
 function getBook(notebookId: string, id: string, signal?: AbortSignal): Promise<BookDto> {
   return requestJson<BookDto>(inNotebook(notebookId, `/books/${encodeURIComponent(id)}`), {
@@ -234,6 +234,20 @@ export function bookPageUrl(notebookId: string, bookId: string, page: number): s
 
 export function bookPdfUrl(notebookId: string, bookId: string): string {
   return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/pdf`)
+}
+
+/** The book's study notes as Markdown, notes tagged `tag` only when given. */
+export function studyNotesUrl(notebookId: string, bookId: string, tag: string | null): string {
+  const qs = new URLSearchParams()
+  if (tag) qs.set('tag', tag)
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  if (zone) qs.set('tz', zone)
+  const query = qs.size > 0 ? `?${qs.toString()}` : ''
+  return inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/study-notes${query}`)
+}
+
+export function fetchStudyNotes(url: string): Promise<string> {
+  return requestText(url, { headers: { Accept: 'text/markdown' } })
 }
 
 export function useBook(id: string | null) {

@@ -323,7 +323,10 @@ the companion with five tabs (toggle tooltip: `"Study panel"`):
   stealing focus when the panel opens.
 - **Notes:** lists all annotations for this book in block order with tag filter
   pills (`All 3`, `#confused 1`). Clicking an entry navigates to and highlights
-  the block in the Reader.
+  the block in the Reader. **Copy as Markdown** and **Download .md** above the
+  list export the book's notes, key terms and recall gaps chapter by chapter
+  (only the notes with the picked tag while one is picked); they show with an
+  empty list too when the book has key terms or recalls.
 - **Terms:** the book's [key terms](#key-terms) as a glossary (see below).
 - **Study log:** the notebook's [study log](library.md#study-log).
 - **Library:** embeds the [Library](library.md).

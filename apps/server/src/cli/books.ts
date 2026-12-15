@@ -13,7 +13,9 @@ import {
 import { addAsides, listAsides, parseAsideFile, removeAside } from '../books/asides.ts'
 import { listBookFlags, listEdits, listOverrides } from '../books/flags.ts'
 import { splitBookChapter } from '../books/overrides.ts'
+import { bookStudyNotes } from '../books/study-notes.ts'
 import { dateIn } from '../learner-time.ts'
+import { getSource } from '../registry.ts'
 import { booksDirFor, extractPdf, readIngestJob } from '../sources/books.ts'
 import { type CliIo, errorMessage, type NotebookResolver, resolveDataDir } from './args.ts'
 import { resolveProvider } from './chat.ts'
@@ -23,7 +25,8 @@ const BOOK_USAGE = `Usage: corvus book extract <file.pdf> [--pages <a-b>] [--cha
        corvus book add <id> (<folder> | --job <job>) --chapter <NN> [--title <t>] [--author <a>] [--replace]
        corvus book split <id> --chapter <NN> [--provider <provider>[:<model>]] [--dry-run] [--reset]
        corvus book flags <id> [--chapter <chNN>] [--all]
-       corvus book edits <id> [--chapter <chNN>] [--refused]`
+       corvus book edits <id> [--chapter <chNN>] [--refused]
+       corvus book notes <id> [--tag <tag>]`
 
 const ASIDE_USAGE =
   'Usage: corvus aside add <book> <file.yaml> | aside list <book> [--chapter <chNN>] | aside remove <id>'
@@ -43,6 +46,7 @@ const BOOK_OPTIONS = {
   provider: { type: 'string' },
   'dry-run': { type: 'boolean' },
   reset: { type: 'boolean' },
+  tag: { type: 'string' },
 } as const
 
 type BookValues = ReturnType<
@@ -298,6 +302,30 @@ function runBookEdits(
   return 0
 }
 
+async function runBookNotes(
+  positionals: string[],
+  values: BookValues,
+  db: DatabaseSync,
+  io: CliIo,
+): Promise<number> {
+  const [id] = positionals
+  if (positionals.length !== 1 || !id) {
+    io.err(BOOK_USAGE)
+    return 2
+  }
+  const record = getSource(db, id)
+  if (record?.kind !== 'book') {
+    io.err(`Unknown book: ${id}`)
+    return 1
+  }
+  const markdown = await bookStudyNotes(db, record.notebookId, id, {
+    tag: values.tag,
+    zone: null,
+  })
+  io.out(markdown.trimEnd())
+  return 0
+}
+
 export async function runBook(
   argv: string[],
   db: DatabaseSync,
@@ -319,6 +347,7 @@ export async function runBook(
   if (sub === 'split') return runBookSplit(positionals, values, db, io)
   if (sub === 'flags') return runBookFlags(positionals, values, db, io)
   if (sub === 'edits') return runBookEdits(positionals, values, db, io)
+  if (sub === 'notes') return runBookNotes(positionals, values, db, io)
 
   io.err(BOOK_USAGE)
   return 2
