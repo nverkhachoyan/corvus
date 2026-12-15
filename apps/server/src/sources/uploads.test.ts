@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
@@ -34,10 +34,20 @@ describe('writeUpload and removeUpload', () => {
     expect(source.kind).toBe('file')
     expect(await source.list()).toEqual([{ path: 'notes.md', size: 8 }])
 
-    await expect(writeUpload(uploads, 'notes', 'other.md', 'x')).rejects.toThrow(/already exists/)
-
     await removeUpload(uploads, root)
     expect(existsSync(root)).toBe(false)
+    expect(await readdir(uploads)).toEqual([])
+    await removeUpload(uploads, root)
+  })
+
+  it('replaces a folder an unfinished add or delete left behind', async () => {
+    const uploads = join(await tempDir('corvus-uploads-'), 'uploads')
+    await mkdir(join(uploads, 'notes'), { recursive: true })
+    await writeFile(join(uploads, 'notes', 'old.md'), 'left over')
+
+    const root = await writeUpload(uploads, 'notes', 'new.md', '# New\n')
+    expect(await readdir(root)).toEqual(['new.md'])
+    expect(await readdir(uploads)).toEqual(['notes'])
   })
 
   it('refuses to remove anything not directly under the uploads folder', async () => {

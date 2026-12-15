@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { withBookLock } from './lock.ts'
+import { withSourceLock } from './source-lock.ts'
 
 function gate() {
   const { promise, resolve } = Promise.withResolvers<void>()
   return { promise, open: () => resolve() }
 }
 
-describe('withBookLock', () => {
+describe('withSourceLock', () => {
   it('runs writes to one book one at a time, in the order they came', async () => {
     const order: string[] = []
     const first = gate()
-    const a = withBookLock('bk', async () => {
+    const a = withSourceLock('bk', async () => {
       order.push('a start')
       await first.promise
       order.push('a end')
     })
-    const b = withBookLock('bk', async () => {
+    const b = withSourceLock('bk', async () => {
       order.push('b')
     })
     await Promise.resolve()
@@ -28,24 +28,24 @@ describe('withBookLock', () => {
 
   it("doesn't hold up another book", async () => {
     const first = gate()
-    const a = withBookLock('one', () => first.promise)
-    await expect(withBookLock('two', async () => 'ran')).resolves.toBe('ran')
+    const a = withSourceLock('one', () => first.promise)
+    await expect(withSourceLock('two', async () => 'ran')).resolves.toBe('ran')
     first.open()
     await a
   })
 
   it('lets a write that already holds the lock take it again', async () => {
-    await expect(withBookLock('bk', () => withBookLock('bk', async () => 'nested'))).resolves.toBe(
-      'nested',
-    )
+    await expect(
+      withSourceLock('bk', () => withSourceLock('bk', async () => 'nested')),
+    ).resolves.toBe('nested')
   })
 
   it('lets the next write run after one fails', async () => {
     await expect(
-      withBookLock('bk', async () => {
+      withSourceLock('bk', async () => {
         throw new Error('broke')
       }),
     ).rejects.toThrow('broke')
-    await expect(withBookLock('bk', async () => 'next')).resolves.toBe('next')
+    await expect(withSourceLock('bk', async () => 'next')).resolves.toBe('next')
   })
 })

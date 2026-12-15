@@ -31,6 +31,7 @@ import {
   loadSource,
   removeSource,
 } from '../registry.ts'
+import { withSourceLock } from '../source-lock.ts'
 import { isEnoent } from '../sources/files.ts'
 import { isRefablePath, parseRef, resolveBlock } from '../sources/refs.ts'
 import type { Ref, Source, SourceConfig } from '../sources/types.ts'
@@ -208,35 +209,10 @@ export function sourceRoutes(deps: {
     if (!check.ok) {
       return c.json({ error: check.error }, 400)
     }
-    try {
-      assertNewSourceId(deps.db, reqData.id, notebook.id)
-    } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
-    }
-
-    let rootPath: string
-    try {
-      rootPath = await writeUpload(uploadsDir, reqData.id, check.name, reqData.text)
-    } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
-    }
-
-    try {
-      const source = await addSource(deps.db, {
-        id: reqData.id,
-        notebookId: notebook.id,
-        kind: 'file',
-        rootPath,
-      })
-      await indexSource(deps.db, source)
-    } catch (err) {
-      removeSource(deps.db, reqData.id)
-      await removeUpload(uploadsDir, rootPath).catch(() => {})
-      return c.json(
-        { error: `Adding failed: ${err instanceof Error ? err.message : String(err)}` },
-        500,
-      )
-    }
+    const failure = await withSourceLock(reqData.id, () =>
+      addUpload(deps.db, uploadsDir, notebook.id, reqData.id, check.name, reqData.text),
+    )
+    if (failure) return c.json({ error: failure.error }, failure.status)
 
     const record = getSource(deps.db, reqData.id)
     if (!record) {
@@ -612,4 +588,45 @@ export function sourceRoutes(deps: {
   })
 
   return app
+}
+
+// Removes only what this add made: on a lost race the id may belong to someone else's source.
+async function addUpload(
+  db: DatabaseSync,
+  uploadsDir: string,
+  notebookId: string,
+  id: string,
+  name: string,
+  text: string,
+): Promise<{ error: string; status: 400 | 500 } | null> {
+  try {
+    assertNewSourceId(db, id, notebookId)
+  } catch (err) {
+    return { error: message(err), status: 400 }
+  }
+  let rootPath: string
+  try {
+    rootPath = await writeUpload(uploadsDir, id, name, text)
+  } catch (err) {
+    return { error: message(err), status: 400 }
+  }
+  let source: Source
+  try {
+    source = await addSource(db, { id, notebookId, kind: 'file', rootPath })
+  } catch (err) {
+    await removeUpload(uploadsDir, rootPath).catch(() => {})
+    return { error: message(err), status: 400 }
+  }
+  try {
+    await indexSource(db, source)
+  } catch (err) {
+    removeSource(db, id)
+    await removeUpload(uploadsDir, rootPath).catch(() => {})
+    return { error: `Adding failed: ${message(err)}`, status: 500 }
+  }
+  return null
+}
+
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
 }
