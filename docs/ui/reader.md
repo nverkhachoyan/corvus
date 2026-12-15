@@ -226,6 +226,15 @@ back. A card that isn't due yet shows its answer but can't be rated early. A car
 citing several paragraphs shows under each. Works in the section, whole-chapter
 and contents pages; the list refreshes with every rating, here or in Review.
 
+The section list on a chapter's contents page (and the whole chapter's list)
+adds each section's cards to its line: "2 cards · 1 due", in the accent colour
+when any are due. On the contents page a line under the list says how much of the chapter has cards
+("Flashcards cover 1 of 3 sections.", "No flashcards from this chapter yet.")
+with **Make cards for the other 2** (or **for this chapter**), which asks Corvus
+for one to three cards on each section with none, eight sections at a time,
+with those sections attached; they land in the book's own deck. When every
+section has a card the line says so and has no button.
+
 ## Tags and notes
 
 Annotated blocks have an amber left margin rule; quoted text is highlighted and

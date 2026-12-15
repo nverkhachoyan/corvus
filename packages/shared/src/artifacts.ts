@@ -105,6 +105,24 @@ export type PassageCardDto = {
   lapses: number
 }
 
+export type SectionCards = { cards: number; due: number }
+
+/** Cards per book file, each counted once in a file even when it cites several of its paragraphs. */
+export function cardsPerFile(cards: readonly PassageCardDto[]): Map<string, SectionCards> {
+  const seen = new Set<string>()
+  const out = new Map<string, SectionCards>()
+  for (const card of cards) {
+    const key = `${card.file}\n${card.deckId}\n${card.cardIndex}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    const counts = out.get(card.file) ?? { cards: 0, due: 0 }
+    counts.cards += 1
+    if (card.isDue) counts.due += 1
+    out.set(card.file, counts)
+  }
+  return out
+}
+
 export type FlashcardScheduleDto = {
   artifactId: string
   cardIndex: number
