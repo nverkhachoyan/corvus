@@ -1,20 +1,17 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { randomUUID } from 'node:crypto'
-import { hostname } from 'node:os'
 import type { DatabaseSync } from 'node:sqlite'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { ownerGone, ownerProcess, PROCESS_TOKEN } from './process-owner.ts'
 
 const tails = new Map<string, Promise<void>>()
 const held = new AsyncLocalStorage<ReadonlySet<string>>()
 
-const HOST = hostname()
-const TOKEN = `${HOST}/${process.pid}/${randomUUID()}`
 const HEARTBEAT_MS = 20_000
 export const STALE_LOCK_MS = 120_000
 const FIRST_WAIT_MS = 25
 const LONGEST_WAIT_MS = 500
 
-type LockRow = { token: string; host: string; pid: number; heartbeat_ms: number }
+type LockRow = { token: string; host: string; pid: number; heartbeatMs: number }
 
 // Runs work on one source id one at a time: queued in this process, then held as a row in
 // source_locks so other processes on the same database (serve beside a CLI command) wait too.
@@ -69,6 +66,7 @@ function tryAcquire(db: DatabaseSync, id: string): boolean {
   }
   try {
     const now = Date.now()
+    const owner = ownerProcess()
     const found = db
       .prepare('SELECT token, host, pid, heartbeat_ms FROM source_locks WHERE source_id = ?')
       .get(id)
@@ -80,7 +78,7 @@ function tryAcquire(db: DatabaseSync, id: string): boolean {
       `INSERT INTO source_locks (source_id, token, host, pid, heartbeat_ms) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT (source_id) DO UPDATE SET token = excluded.token, host = excluded.host,
          pid = excluded.pid, heartbeat_ms = excluded.heartbeat_ms`,
-    ).run(id, TOKEN, HOST, process.pid, now)
+    ).run(id, owner.token, owner.host, owner.pid, now)
     db.exec('COMMIT')
     return true
   } catch (err) {
@@ -100,24 +98,13 @@ function toLockRow(row: Record<string, unknown>): LockRow {
   ) {
     throw new Error('Malformed source_locks row')
   }
-  return { token, host, pid, heartbeat_ms }
+  return { token, host, pid, heartbeatMs: heartbeat_ms }
 }
 
 // This process already holds the id in memory, so a row with its own token is one a failed
 // release left behind.
 function isStale(row: LockRow, now: number): boolean {
-  if (row.token === TOKEN) return true
-  if (now - row.heartbeat_ms > STALE_LOCK_MS) return true
-  return row.host === HOST && !isAlive(row.pid)
-}
-
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (err) {
-    return err instanceof Error && 'code' in err && err.code === 'EPERM'
-  }
+  return row.token === PROCESS_TOKEN || ownerGone(row, now, STALE_LOCK_MS)
 }
 
 // A missed heartbeat or release only delays another process until the row goes stale.
@@ -126,14 +113,14 @@ function beat(db: DatabaseSync, id: string): void {
     db.prepare('UPDATE source_locks SET heartbeat_ms = ? WHERE source_id = ? AND token = ?').run(
       Date.now(),
       id,
-      TOKEN,
+      PROCESS_TOKEN,
     )
   } catch {}
 }
 
 function release(db: DatabaseSync, id: string): void {
   try {
-    db.prepare('DELETE FROM source_locks WHERE source_id = ? AND token = ?').run(id, TOKEN)
+    db.prepare('DELETE FROM source_locks WHERE source_id = ? AND token = ?').run(id, PROCESS_TOKEN)
   } catch {}
 }
 

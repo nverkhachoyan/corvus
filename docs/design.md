@@ -608,6 +608,16 @@ to `apps/server`:
   edits stay undoable from the chat; the web app reads the saved `done` to show
   Stopped / Failed and Try again after a reload. A turn that did neither leaves
   the question unanswered.
+- **Turn drafts (`chat/drafts.ts`, table `turn_drafts`):** while a turn runs,
+  what it has streamed (text and the events above) is written at most once a
+  second to a draft owned by the process running it (token, host, pid,
+  heartbeat every 20 s). The saved answer replaces the draft in one
+  transaction. A draft whose process is gone (pid not alive on this host, or no
+  heartbeat for 2 minutes) becomes a stopped answer, `done` interrupted with
+  "Corvus closed before this answer finished.", dated when the draft was last
+  written: `corvus serve` does this on start and every minute, and a new turn
+  does it for its chat first. So a crash, OOM kill or power loss mid-turn keeps
+  the text and tool calls (and their Undo) instead of losing the answer.
 - **Retry and answer versions (`TurnRequest.retry`):** answers the thread's last
   question again instead of storing a new user message: one left without an
   answer, or one already answered (Regenerate). A regenerated answer is stored
