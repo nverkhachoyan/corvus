@@ -869,7 +869,8 @@ backed by three pieces of server state:
   and **review** (a quiz or deck last taken over 3 days ago, else the newest
   never taken, else one whose cited files changed). Each row brings a suggested
   prompt (`Quiz me on §9 …`, `Explain my #confused passages`, `Walk me through
-  my changes in sysprog`, `Review my open misconceptions`); the web app fills the chips up to four with the
+  my changes in sysprog`, `Review my open misconceptions`; a repo whose newest commit is under a
+  day old offers `Quiz me on my commit "…" in sysprog` instead); the web app fills the chips up to four with the
   source-kind prompts from `features/chat/empty.logic.ts`.
 
 ## Data model

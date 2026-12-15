@@ -207,6 +207,30 @@ describe('notebook-home', () => {
     db.close()
   })
 
+  it('offers a quiz on a commit made in the last day, naming it', async () => {
+    const db = openMemoryDb()
+    const repo = await tempDir('corvus-home-quiz-')
+    await git(repo, 'init')
+    await writeFile(join(repo, 'ex.c'), 'int ex;\n')
+    await commitAt(repo, '2026-12-01T12:00:00Z', 'Start exercise 6.1')
+    await writeFile(join(repo, 'ex.c'), 'int ex = 2;\n')
+    await commitAt(
+      repo,
+      '2026-12-03T09:30:00Z',
+      'Finish exercise 6.2: buffered reads with a ring buffer that wraps around twice',
+    )
+    await addSource(db, { notebookId: 'default', id: 'sysprog', kind: 'git', rootPath: repo })
+
+    const home = await notebookHome(db, 'default', NOW)
+    expect(home.suggestions).toEqual([
+      'Quiz me on my commit "Finish exercise 6.2: buffered reads with a ring buffer that…" in sysprog',
+    ])
+
+    const nextDay = await notebookHome(db, 'default', new Date('2026-12-04T12:00:00Z'))
+    expect(nextDay.suggestions).toEqual(['Walk me through my changes in sysprog'])
+    db.close()
+  })
+
   it('picks review rows in priority order: due (> 3d), then new, then stale', async () => {
     const db = openMemoryDb()
     const folder = await tempDir('corvus-home-rev-')
