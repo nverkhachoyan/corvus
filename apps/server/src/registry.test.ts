@@ -1,8 +1,16 @@
-import { writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
-import { addSource, getSource, listSources, loadSource, removeSource } from './registry.ts'
+import { withBookLock } from './books/lock.ts'
+import {
+  addSource,
+  deleteSource,
+  getSource,
+  listSources,
+  loadSource,
+  removeSource,
+} from './registry.ts'
 import { openMemoryDb } from './store/db.ts'
 
 async function tempFolder(): Promise<string> {
@@ -52,5 +60,25 @@ describe('registry', () => {
 
   it('fails loudly on an unknown source', async () => {
     await expect(loadSource(openMemoryDb(), 'nope')).rejects.toThrow(/Unknown source/)
+  })
+
+  it('waits for a running write to a book before deleting it', async () => {
+    const db = openMemoryDb()
+    const booksDir = join(await tempDir('corvus-registry-'), 'books')
+    const root = join(booksDir, 'bk')
+    mkdirSync(root, { recursive: true })
+    writeFileSync(join(root, 'book.yaml'), 'title: B\n')
+    await addSource(db, { id: 'bk', notebookId: 'default', kind: 'book', rootPath: root })
+    const writing = Promise.withResolvers<void>()
+    const write = withBookLock('bk', () => writing.promise)
+    const deleting = deleteSource(db, 'bk', { uploadsDir: '', booksDir })
+    await new Promise((r) => setImmediate(r))
+    expect(getSource(db, 'bk')).not.toBeNull()
+    expect(existsSync(root)).toBe(true)
+    writing.resolve()
+    await write
+    await expect(deleting).resolves.toBe(true)
+    expect(getSource(db, 'bk')).toBeNull()
+    expect(existsSync(root)).toBe(false)
   })
 })
