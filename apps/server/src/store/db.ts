@@ -16,7 +16,12 @@ export function openDb(dataDir: string, onSnapshot?: (path: string) => void): Da
   const db = new DatabaseSync(dbPath)
   // Set first, so a process meeting another one's lock waits instead of failing.
   db.exec('PRAGMA busy_timeout = 5000')
-  db.exec('PRAGMA journal_mode = WAL')
+  try {
+    enableWal(db)
+  } catch (error) {
+    db.close()
+    throw error
+  }
   db.exec('PRAGMA foreign_keys = ON')
   try {
     migrate(db, undefined, {
@@ -30,6 +35,24 @@ export function openDb(dataDir: string, onSnapshot?: (path: string) => void): Da
     throw error
   }
   return db
+}
+
+const WAL_ATTEMPTS = 20
+const pause = new Int32Array(new SharedArrayBuffer(4))
+
+// Switching a new file to WAL can fail at once with "database is locked" while another process
+// switches it too, without waiting out busy_timeout, so it is retried.
+export function enableWal(db: Pick<DatabaseSync, 'exec'>, attempts = WAL_ATTEMPTS): void {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      db.exec('PRAGMA journal_mode = WAL')
+      return
+    } catch (error) {
+      const locked = error instanceof Error && /database is (locked|busy)/i.test(error.message)
+      if (!locked || attempt >= attempts) throw error
+      Atomics.wait(pause, 0, 0, 25 * attempt)
+    }
+  }
 }
 
 export function openMemoryDb(): DatabaseSync {
