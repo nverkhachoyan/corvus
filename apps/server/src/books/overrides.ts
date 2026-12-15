@@ -92,7 +92,7 @@ export function overrideBlock(
   db: DatabaseSync,
   input: Parameters<typeof overrideBlockNow>[1],
 ): ReturnType<typeof overrideBlockNow> {
-  return withSourceLock(input.bookId, () => overrideBlockNow(db, input))
+  return withSourceLock(db, input.bookId, () => overrideBlockNow(db, input))
 }
 
 async function overrideBlockNow(
@@ -194,7 +194,7 @@ export function splitBookChapter(
   db: DatabaseSync,
   input: Parameters<typeof splitBookChapterNow>[1],
 ): ReturnType<typeof splitBookChapterNow> {
-  return withSourceLock(input.bookId, () => splitBookChapterNow(db, input))
+  return withSourceLock(db, input.bookId, () => splitBookChapterNow(db, input))
 }
 
 async function splitBookChapterNow(
@@ -260,7 +260,7 @@ export function undoOverride(
   db: DatabaseSync,
   input: Parameters<typeof undoOverrideNow>[1],
 ): ReturnType<typeof undoOverrideNow> {
-  return withSourceLock(input.bookId, () => undoOverrideNow(db, input))
+  return withSourceLock(db, input.bookId, () => undoOverrideNow(db, input))
 }
 
 async function undoOverrideNow(

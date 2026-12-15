@@ -1,0 +1,96 @@
+import type { BookChapterDto, BookSectionDto, BookTermDto } from '@corvus/shared/books'
+import { foldText, includesFolded } from '../../lib/textMatch.ts'
+import { termRef } from './keyTerms.logic.ts'
+
+/** The most terms one drill asks about, so a long glossary goes in rounds. */
+export const DRILL_SIZE = 20
+
+type GlossaryTerm = BookTermDto & { section: string | null }
+
+export type GlossaryGroup = {
+  chapter: string
+  title: string
+  current: boolean
+  terms: GlossaryTerm[]
+}
+
+/**
+ * The book's key terms that match the filter, grouped by chapter in book order with the chapter
+ * being read first, alphabetical within a chapter. Terms from a chapter the book no longer has
+ * come last under their chapter id.
+ */
+type GlossaryChapter = Pick<BookChapterDto, 'id' | 'title'> & {
+  sections: readonly Pick<BookSectionDto, 'file' | 'title'>[]
+}
+
+export function glossaryGroups(
+  book: { chapters: readonly GlossaryChapter[] },
+  terms: readonly BookTermDto[],
+  filter: string,
+  currentChapter: string | null,
+): GlossaryGroup[] {
+  const needle = filter.trim()
+  const shown = needle
+    ? terms.filter((t) => includesFolded(t.term, needle) || includesFolded(t.definition, needle))
+    : terms
+  const byChapter = new Map<string, BookTermDto[]>()
+  for (const t of shown) byChapter.set(t.chapter, [...(byChapter.get(t.chapter) ?? []), t])
+
+  const groups: GlossaryGroup[] = []
+  for (const chapter of book.chapters) {
+    const inChapter = byChapter.get(chapter.id)
+    if (!inChapter) continue
+    byChapter.delete(chapter.id)
+    const sections = new Map(chapter.sections.map((s) => [s.file, s.title]))
+    groups.push({
+      chapter: chapter.id,
+      title: chapter.title,
+      current: chapter.id === currentChapter,
+      terms: alphabetical(inChapter).map((t) => ({ ...t, section: sections.get(t.file) ?? null })),
+    })
+  }
+  for (const [chapter, inChapter] of byChapter) {
+    groups.push({
+      chapter,
+      title: chapter,
+      current: false,
+      terms: alphabetical(inChapter).map((t) => ({ ...t, section: null })),
+    })
+  }
+  const current = groups.findIndex((g) => g.current)
+  if (current > 0) groups.unshift(...groups.splice(current, 1))
+  return groups
+}
+
+function alphabetical(terms: readonly BookTermDto[]): BookTermDto[] {
+  return [...terms].sort((a, b) => foldText(a.term).localeCompare(foldText(b.term)))
+}
+
+export function glossaryCount(total: number, shown: number, filtered: boolean): string {
+  if (filtered) return `${shown} of ${total} key terms`
+  return total === 1 ? '1 key term in this book' : `${total} key terms in this book`
+}
+
+/**
+ * Asks for a retrieval drill on up to DRILL_SIZE terms: Corvus gives each definition without the
+ * term, the learner names it.
+ */
+export function termDrillPrompt(
+  bookId: string,
+  terms: readonly BookTermDto[],
+): { text: string; count: number } {
+  const round = terms.slice(0, DRILL_SIZE)
+  const left = terms.length - round.length
+  const lines = [
+    'Test me on these key terms.',
+    'Give me one definition at a time in your own words, without the term or an obvious giveaway, in a mixed order. I name the term; tell me whether I got it (a close synonym counts, a neighbouring idea does not), then go on. At the end, list the ones I missed and offer to make flashcards for them.',
+    ...round.map((t, i) => `${i + 1}. ${t.term}: ${t.definition} (${termRef(bookId, t)})`),
+  ]
+  if (left > 0) lines.push(`(${left} more terms after these; I'll ask again.)`)
+  return { text: lines.join('\n'), count: round.length }
+}
+
+export function drillLabel(count: number): string {
+  if (count > DRILL_SIZE) return `Test me on ${DRILL_SIZE} of these`
+  return count === 1 ? 'Test me on this one' : `Test me on these ${count}`
+}

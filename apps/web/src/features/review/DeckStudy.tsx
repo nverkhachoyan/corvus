@@ -28,6 +28,7 @@ import {
 } from './dueQueue.logic.ts'
 import { FsrsCardScreen, FsrsCompleteScreen } from './FsrsReviewScreens.tsx'
 import { deckReviewContext, withTyped } from './reviewContext.logic.ts'
+import { StudyButton } from './StudyButton.tsx'
 import {
   ArtifactDetails,
   BackButton,
@@ -381,42 +382,26 @@ export function DeckStudy({
       foot={
         run ? (
           <>
-            <button
-              type="button"
-              className="study-btn study-btn--secondary"
-              onClick={() => startPractice()}
-            >
+            <StudyButton tone="secondary" onClick={() => startPractice()}>
               Start over
-            </button>
-            <button
-              type="button"
-              className="study-btn study-btn--primary"
-              onClick={() => setView('practice')}
-            >
+            </StudyButton>
+            <StudyButton tone="primary" onClick={() => setView('practice')}>
               Resume
-            </button>
+            </StudyButton>
           </>
         ) : canStartFsrs ? (
           <>
-            <button
-              type="button"
-              className="study-btn study-btn--secondary"
-              onClick={() => startPractice()}
-            >
+            <StudyButton tone="secondary" onClick={() => startPractice()}>
               Practice all
-            </button>
-            <button type="button" className="study-btn study-btn--primary" onClick={startFsrs}>
+            </StudyButton>
+            <StudyButton tone="primary" onClick={startFsrs}>
               Review {dueCount} due
-            </button>
+            </StudyButton>
           </>
         ) : (
-          <button
-            type="button"
-            className="study-btn study-btn--primary"
-            onClick={() => startPractice()}
-          >
+          <StudyButton tone="primary" onClick={() => startPractice()}>
             Practice all
-          </button>
+          </StudyButton>
         )
       }
     >

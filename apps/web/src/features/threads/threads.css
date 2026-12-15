@@ -146,33 +146,6 @@
     }
   }
 
-  .thread-row-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    border: none;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--ink-2);
-    cursor: pointer;
-  }
-
-  @media (hover: hover) {
-    .thread-row-btn:hover {
-      background: var(--surface);
-      color: var(--ink);
-    }
-  }
-
-  @media (hover: hover) {
-    .thread-row-btn--danger:hover {
-      background: var(--danger-soft);
-      color: var(--danger);
-    }
-  }
-
   .thread-edit-form {
     width: 100%;
     padding: 2px 0;

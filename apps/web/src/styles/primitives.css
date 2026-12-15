@@ -45,24 +45,6 @@
     background: var(--danger);
   }
 
-  .link-button {
-    background: none;
-    border: none;
-    padding: 0;
-    font: inherit;
-    color: var(--ink);
-    text-align: left;
-    cursor: pointer;
-  }
-
-  @media (hover: hover) {
-    .link-button:hover {
-      color: var(--primary);
-      text-decoration: underline;
-      text-underline-offset: 2px;
-    }
-  }
-
   /* Ref chips */
   .ref-chip {
     display: inline-flex;

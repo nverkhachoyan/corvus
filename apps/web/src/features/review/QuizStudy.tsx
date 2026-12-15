@@ -34,6 +34,7 @@ import {
 } from './quizRun.logic.ts'
 import { ResultsScreen } from './ResultsScreen.tsx'
 import { quizReviewContext, withTyped } from './reviewContext.logic.ts'
+import { StudyButton } from './StudyButton.tsx'
 import {
   ArtifactDetails,
   BackButton,
@@ -331,31 +332,23 @@ export function QuizStudy({
       foot={
         run ? (
           <>
-            <button
-              type="button"
-              className="study-btn study-btn--secondary"
-              onClick={() => start()}
-            >
+            <StudyButton tone="secondary" onClick={() => start()}>
               Start over
-            </button>
-            <button type="button" className="study-btn study-btn--primary" onClick={resume}>
+            </StudyButton>
+            <StudyButton tone="primary" onClick={resume}>
               Resume
-            </button>
+            </StudyButton>
           </>
         ) : (
           <>
             {canPractice && (
-              <button
-                type="button"
-                className="study-btn study-btn--secondary"
-                onClick={() => start(lastMissed)}
-              >
+              <StudyButton tone="secondary" onClick={() => start(lastMissed)}>
                 Practice {lastMissed.length} missed
-              </button>
+              </StudyButton>
             )}
-            <button type="button" className="study-btn study-btn--primary" onClick={() => start()}>
+            <StudyButton tone="primary" onClick={() => start()}>
               {lastAttempt ? 'Retake quiz' : 'Start quiz'}
-            </button>
+            </StudyButton>
           </>
         )
       }

@@ -6,6 +6,7 @@ import { RadioGroup } from '@/components/ui/radio-group'
 import { isRunComplete, plainSummary, type QuizRun } from '../../lib/study.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { CONFIDENCE_CHOICES, confidenceFeedback } from './confidence.logic.ts'
+import { StudyButton } from './StudyButton.tsx'
 import { Citations, type RefProps, StudyProgress, StudyScreen } from './StudyChrome.tsx'
 import { AnswerBox, TypedAnswerShown } from './TypedAnswer.tsx'
 import { hasTyped, quizComparePrompt } from './typedAnswer.logic.ts'
@@ -92,18 +93,17 @@ export function QuestionScreen({
       foot={
         <>
           {!run.checked && (
-            <button type="button" className="study-btn study-btn--quiet" onClick={onDontKnow}>
+            <StudyButton tone="quiet" onClick={onDontKnow}>
               I don't know
-            </button>
+            </StudyButton>
           )}
           {askConfidence ? (
             <fieldset className="study-confidence" disabled={chosen === null}>
               <legend className="study-confidence-label">How sure?</legend>
               {CONFIDENCE_CHOICES.map((choice) => (
-                <button
+                <StudyButton
+                  tone="secondary"
                   key={choice.level}
-                  type="button"
-                  className="study-btn study-btn--secondary"
                   title={`Check, marked ${choice.label.toLowerCase()} (${choice.key})`}
                   onClick={() => onCheck(choice.level)}
                 >
@@ -111,22 +111,21 @@ export function QuestionScreen({
                   <span className="study-confidence-key" aria-hidden="true">
                     {choice.key}
                   </span>
-                </button>
+                </StudyButton>
               ))}
             </fieldset>
           ) : choicesShown ? (
-            <button
-              type="button"
-              className="study-btn study-btn--primary"
+            <StudyButton
+              tone="primary"
               disabled={!run.checked && chosen === null}
               onClick={run.checked ? onAdvance : () => onCheck()}
             >
               {run.checked ? (last ? 'See results' : 'Continue') : 'Check'}
-            </button>
+            </StudyButton>
           ) : (
-            <button type="button" className="study-btn study-btn--primary" onClick={onShowChoices}>
+            <StudyButton tone="primary" onClick={onShowChoices}>
               Show choices
-            </button>
+            </StudyButton>
           )}
         </>
       }

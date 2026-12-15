@@ -1,4 +1,5 @@
 import { CopyPlus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useAddMissedCards, useMissedCards } from '../../api/artifacts.ts'
 import { navigate } from '../../state/route.ts'
 import { addedNote, missedCardsView } from './missedCards.logic.ts'
@@ -13,13 +14,14 @@ export function MissedCards({ quizId, missed }: { quizId: string; missed: number
     return (
       <p className="study-missed-note">
         {add.data ? addedNote(add.data.added) : 'In'}{' '}
-        <button
+        <Button
           type="button"
-          className="link-button"
+          variant="text-link"
+          size="inline"
           onClick={() => void navigate({ view: 'review', artifactId: view.deckId })}
         >
           {view.deckTitle}
-        </button>
+        </Button>
       </p>
     )
   }

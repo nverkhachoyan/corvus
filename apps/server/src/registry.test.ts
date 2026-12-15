@@ -70,7 +70,7 @@ describe('registry', () => {
     writeFileSync(join(root, 'book.yaml'), 'title: B\n')
     await addSource(db, { id: 'bk', notebookId: 'default', kind: 'book', rootPath: root })
     const writing = Promise.withResolvers<void>()
-    const write = withSourceLock('bk', () => writing.promise)
+    const write = withSourceLock(db, 'bk', () => writing.promise)
     const deleting = deleteSource(db, 'bk', { uploadsDir: '', booksDir })
     await new Promise((r) => setImmediate(r))
     expect(getSource(db, 'bk')).not.toBeNull()

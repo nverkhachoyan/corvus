@@ -29,6 +29,7 @@ import {
 const loadChatView = () => import('../chat/ChatView.tsx')
 const ChatView = lazy(() => loadChatView().then((m) => ({ default: m.ChatView })))
 const NotesPanel = lazy(() => import('./NotesPanel.tsx').then((m) => ({ default: m.NotesPanel })))
+const TermsPanel = lazy(() => import('./TermsPanel.tsx').then((m) => ({ default: m.TermsPanel })))
 const StudyLogPanel = lazy(() =>
   import('../studyLog/StudyLogPanel.tsx').then((m) => ({ default: m.StudyLogPanel })),
 )
@@ -36,12 +37,19 @@ const StudyLogPanel = lazy(() =>
 const TAB_LABELS: Record<CompanionTab, string> = {
   chat: 'Chat',
   notes: 'Notes',
+  terms: 'Terms',
   studyLog: 'Study log',
   library: 'Library',
 }
 
 function isTab(value: unknown): value is CompanionTab {
-  return value === 'chat' || value === 'notes' || value === 'studyLog' || value === 'library'
+  return (
+    value === 'chat' ||
+    value === 'notes' ||
+    value === 'terms' ||
+    value === 'studyLog' ||
+    value === 'library'
+  )
 }
 
 export function CompanionTabs({
@@ -107,6 +115,8 @@ export function CompanionPanel({ place, library }: { place: CompanionPlace; libr
           <ReviewChat />
         ) : tab === 'notes' && place.view === 'book' ? (
           <NotesPanel bookId={place.bookId} />
+        ) : tab === 'terms' && place.view === 'book' ? (
+          <TermsPanel bookId={place.bookId} />
         ) : tab === 'studyLog' ? (
           <StudyLogPanel />
         ) : (
