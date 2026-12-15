@@ -37,6 +37,7 @@ import { explorerContext } from '../chat/context.logic.ts'
 import { RefChip } from '../files/RefChip.tsx'
 import { pinPlaces } from '../reader/pin.logic.ts'
 import { useOpenRef } from '../reader/useOpenRef.ts'
+import { frozenAtLoad } from './frozenExplorers.ts'
 
 const STATE_DEBOUNCE_MS = 500
 const LAZY_MARGIN = '100% 0px'
@@ -64,13 +65,11 @@ function sessionStore(): Storage | null {
 }
 
 // Explorers still marked as mounting at load froze the previous page.
-let frozenAtLoad: Set<string> | null = null
 function frozeLastTime(key: string): boolean {
-  if (frozenAtLoad === null) {
+  return frozenAtLoad(() => {
     const storage = sessionStore()
-    frozenAtLoad = new Set(storage ? readMarkers(storage) : [])
-  }
-  return frozenAtLoad.has(key)
+    return storage ? readMarkers(storage) : []
+  }).has(key)
 }
 
 function currentScheme(): 'light' | 'dark' {

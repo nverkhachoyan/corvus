@@ -5,6 +5,7 @@ import '../styles/primitives.css'
 import '../styles/markdown.css'
 import '../styles/syntax.css'
 import { afterEach, beforeEach } from 'vitest'
+import { resetFrozenAtLoad } from '../features/explorer/frozenExplorers.ts'
 import { resetCompanionStore } from '../state/companion.ts'
 import { resetConfirmStore } from '../state/confirm.ts'
 import { resetDialogsStore } from '../state/dialogs.ts'
@@ -33,6 +34,7 @@ beforeEach(() => {
   resetConfirmStore()
   resetDraftStore()
   resetCompanionStore()
+  resetFrozenAtLoad()
   delete document.documentElement.dataset.theme
 })
 
