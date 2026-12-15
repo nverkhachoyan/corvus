@@ -137,3 +137,63 @@ export function toggleExpanded(expanded: ReadonlySet<string>, key: string): Set<
   }
   return next
 }
+
+/** The tree keys to expand so a file ref's row shows: its source and each folder above it. */
+export function revealKeys(ref: string): string[] {
+  const colon = ref.indexOf(':')
+  if (colon <= 0) return []
+  const sourceId = ref.slice(0, colon)
+  const parts = ref.slice(colon + 1).split('/')
+  const keys = [nodeKey(sourceId, '')]
+  for (let i = 1; i < parts.length; i++) keys.push(nodeKey(sourceId, parts.slice(0, i).join('/')))
+  return keys
+}
+
+/** `expanded` plus `keys`, or null when every key is already open. */
+export function withExpanded(
+  expanded: ReadonlySet<string>,
+  keys: readonly string[],
+): Set<string> | null {
+  return keys.every((key) => expanded.has(key)) ? null : new Set([...expanded, ...keys])
+}
+
+/** The filter word to send the server, which matches one substring; the rest are checked here. */
+export function serverFilterWord(filter: string): string {
+  return filter
+    .toLowerCase()
+    .split(/\s+/)
+    .reduce((longest, word) => (word.length > longest.length ? word : longest), '')
+}
+
+export type FilterMatch = { ref: string; sourceId: string; name: string; dir: string }
+
+/**
+ * Files in repositories, folders and uploads whose ref holds every word of the filter, in the
+ * tree's source order; books are left out, as the tree lists their chapters, not files.
+ */
+export function filterMatches(
+  files: readonly { ref: string; sourceId: string; sourceKind: string; path: string }[],
+  sources: readonly SourceDto[],
+  filter: string,
+): FilterMatch[] {
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return []
+  const order = new Map(sortSources(sources).map((source, i) => [source.id, i]))
+  return files
+    .filter((file) => file.sourceKind !== 'book' && order.has(file.sourceId))
+    .filter((file) => words.every((word) => file.ref.toLowerCase().includes(word)))
+    .sort(
+      (a, b) =>
+        (order.get(a.sourceId) ?? 0) - (order.get(b.sourceId) ?? 0) ||
+        a.path.localeCompare(b.path, undefined, { numeric: true }),
+    )
+    .map((file) => {
+      const slash = file.path.lastIndexOf('/')
+      return {
+        ref: file.ref,
+        sourceId: file.sourceId,
+        name: file.path.slice(slash + 1),
+        dir: slash < 0 ? '' : file.path.slice(0, slash),
+      }
+    })
+}
