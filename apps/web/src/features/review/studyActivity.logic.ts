@@ -1,0 +1,139 @@
+import {
+  ACTIVITY_SUMMARY_DAYS,
+  type ActivityDayDto,
+  type StudyActivityDto,
+  studiedOn,
+} from '@corvus/shared/study-activity'
+
+export type ActivityCell = { date: string; level: 0 | 1 | 2 | 3 | 4; label: string }
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+function dayTotal(day: ActivityDayDto): number {
+  return day.cards + day.quizzes + day.recalls + day.sections
+}
+
+const dayFormat = new Intl.DateTimeFormat('en-US', {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+})
+
+const shortFormat = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+})
+
+const atNoon = (date: string) => new Date(`${date}T12:00:00Z`)
+
+/** Monday 0 … Sunday 6, for a YYYY-MM-DD date. */
+function weekdayIndex(date: string): number {
+  return (atNoon(date).getUTCDay() + 6) % 7
+}
+
+export function dayLabel(day: ActivityDayDto): string {
+  const parts: string[] = []
+  if (day.cards > 0) parts.push(plural(day.cards, 'card'))
+  if (day.quizzes > 0) parts.push(plural(day.quizzes, 'quiz', 'quizzes'))
+  if (day.recalls > 0) parts.push(plural(day.recalls, 'recall check'))
+  if (day.sections > 0) parts.push(`${plural(day.sections, 'section')} read`)
+  return `${dayFormat.format(atNoon(day.date))}: ${parts.length > 0 ? parts.join(', ') : 'nothing studied'}`
+}
+
+/** A day's shade from 1 to 4 relative to the busiest day; 0 for a day with nothing. */
+function levelOf(total: number, busiest: number): ActivityCell['level'] {
+  if (total === 0 || busiest === 0) return 0
+  const level = Math.ceil((total / busiest) * 4)
+  return level >= 4 ? 4 : level <= 1 ? 1 : level === 2 ? 2 : 3
+}
+
+/** The days as calendar weeks, Monday first; null pads the first week before the window and the days after today. */
+export function activityWeeks(days: readonly ActivityDayDto[]): (ActivityCell | null)[][] {
+  const first = days[0]
+  if (!first) return []
+  const busiest = Math.max(0, ...days.map(dayTotal))
+  const cells: (ActivityCell | null)[] = Array.from(
+    { length: weekdayIndex(first.date) },
+    () => null,
+  )
+  for (const day of days) {
+    cells.push({ date: day.date, level: levelOf(dayTotal(day), busiest), label: dayLabel(day) })
+  }
+  while (cells.length % 7 !== 0) cells.push(null)
+  const weeks: (ActivityCell | null)[][] = []
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7))
+  return weeks
+}
+
+export function streakLine(activity: StudyActivityDto): string {
+  const { streak, lastStudied, days } = activity
+  const today = days.at(-1)
+  const studiedToday = today ? studiedOn(today) : false
+  if (streak >= 2) {
+    const capped = streak >= days.length ? `${streak}+` : String(streak)
+    return studiedToday ? `${capped}-day streak` : `${capped}-day streak, nothing yet today`
+  }
+  if (streak === 1) return studiedToday ? 'Studied today' : 'Studied yesterday'
+  return lastStudied
+    ? `Last studied ${shortFormat.format(atNoon(lastStudied))}`
+    : 'Nothing studied yet'
+}
+
+export function recentLine(activity: StudyActivityDto): string {
+  return `Studied ${activity.summary.days} of the last ${ACTIVITY_SUMMARY_DAYS} days`
+}
+
+export function gridSummary(activity: StudyActivityDto): string {
+  const studied = activity.days.filter(studiedOn).length
+  return `Studied on ${studied} of the last ${activity.days.length} days. ${streakLine(activity)}.`
+}
+
+export type ActivityFigure = { key: string; value: string; label: string }
+
+/** The last seven days in numbers, leaving out what wasn't done. */
+export function recentFigures(activity: StudyActivityDto): ActivityFigure[] {
+  const recent = activity.days.slice(-ACTIVITY_SUMMARY_DAYS)
+  const sum = (key: 'cards' | 'recalls' | 'sections') =>
+    recent.reduce((total, day) => total + day[key], 0)
+  const { summary } = activity
+  const figures: ActivityFigure[] = []
+  const cards = sum('cards')
+  if (cards > 0)
+    figures.push({ key: 'cards', value: String(cards), label: cards === 1 ? 'card' : 'cards' })
+  if (summary.reviews > 0) {
+    figures.push({
+      key: 'remembered',
+      value: `${Math.round((summary.remembered / summary.reviews) * 100)}%`,
+      label: 'remembered',
+    })
+  }
+  if (summary.quizQuestions > 0) {
+    figures.push({
+      key: 'quiz',
+      value: `${summary.quizRight}/${summary.quizQuestions}`,
+      label: 'quiz answers right',
+    })
+  }
+  const recalls = sum('recalls')
+  if (recalls > 0) {
+    figures.push({
+      key: 'recalls',
+      value: String(recalls),
+      label: recalls === 1 ? 'recall' : 'recalls',
+    })
+  }
+  const sections = sum('sections')
+  if (sections > 0) {
+    figures.push({
+      key: 'sections',
+      value: String(sections),
+      label: sections === 1 ? 'section read' : 'sections read',
+    })
+  }
+  return figures
+}
+
+export const WEEK_PROMPT =
+  'How did my studying go over the last 7 days? Look at what I studied and how much I remembered, and suggest how to pace the next few days.'

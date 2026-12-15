@@ -349,7 +349,7 @@ describe('the study log in the agent’s context', () => {
     saveProgress(db, 'default', 'bk', 'ch06', { file: 'ch06/01-disks.md' })
 
     const digest = (await buildDigest(db, 'default', ctx.loadSource)).text
-    const section = digest.slice(digest.indexOf('## Study log'))
+    const section = digest.slice(digest.indexOf('## Study log')).split('\n\n## ')[0] ?? ''
     expect(section.split('\n').slice(1)).toEqual([
       'Entries: exercise in_progress 1, insight 1, misconception open 1. Update an entry by its [id] with log_study; list_study_log shows the rest.',
       `- [${track?.id}] misconception · open · bk ch06 — Thinks a track is a sector`,

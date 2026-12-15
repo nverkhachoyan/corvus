@@ -277,6 +277,17 @@ interface Source {
   `nextReadingDay` says when the next one is due. Past the date, everything
   left is today's. The Reader's chapter
   pages and Daily review show it; the digest has one line per planned book.
+- **Study activity (no table of its own):** `GET /api/notebooks/:nb/activity?tz=`
+  (`apps/server/src/study-activity.ts`) counts the notebook's study over the
+  last 84 days on the learner's days (the zone the browser sends when ICU knows
+  it, else the server's): spaced-review ratings (`flashcard_reviews`) and marked
+  cards of deck passes and quiz attempts (`attempts`), recall checks
+  (`section_recalls`) and first section opens (`section_opens`). It returns one
+  entry per day, the streak (days in a row ending today, or yesterday while
+  today is empty), the last day studied, and the last 7 days' retention of
+  learned cards and quiz answers right. Daily review draws it as the Activity
+  grid; the digest's `## Study rhythm` lines give the agent the same last-7-days
+  summary (or when the learner last studied) for pacing.
 - **The learner's clock for the agent:** web turns send the device's IANA time
   zone (`TurnRequest.timeZone`); the server keeps it only when its own ICU knows
   the zone, puts it in the digest ("Today is ...", plan lines) and passes it to

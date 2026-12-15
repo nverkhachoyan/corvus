@@ -23,6 +23,12 @@ describe('queryKeys', () => {
     ])
     expect(queryKeys.terms('nb-1', 'book-1')).toEqual([...queryKeys.termLists, 'nb-1', 'book-1'])
     expect(queryKeys.dueTerms('nb-1')).toEqual([...queryKeys.termLists, 'due', 'nb-1'])
+    expect(queryKeys.activity('nb-1', '2026-12-15')).toEqual([
+      ...queryKeys.activityLists,
+      'nb-1',
+      '2026-12-15',
+    ])
+    expect(queryKeys.activityLists.slice(0, 2)).toEqual([...queryKeys.dueQueues])
     expect(queryKeys.asides('nb-1', 'book-1', 'ch01')).toEqual([
       ...queryKeys.asideLists,
       'nb-1',

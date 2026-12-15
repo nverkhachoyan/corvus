@@ -28,6 +28,10 @@ export const queryKeys = {
     ['flashcards', 'due', notebookId, artifactId ?? 'all'] as const,
   // Under dueQueues so every rating, undo and turn end that refreshes due queues refreshes it too.
   deckProgress: (artifactId: string) => ['flashcards', 'due', 'progress', artifactId] as const,
+  // Under dueQueues for the same reason; the device's day is in it so the window moves at midnight.
+  activityLists: ['flashcards', 'due', 'activity'] as const,
+  activity: (notebookId: string, day: string) =>
+    ['flashcards', 'due', 'activity', notebookId, day] as const,
   passageCards: (notebookId: string, bookId: string) =>
     ['flashcards', 'due', 'passages', notebookId, bookId] as const,
   explorerLists: ['explorers', 'list'] as const,

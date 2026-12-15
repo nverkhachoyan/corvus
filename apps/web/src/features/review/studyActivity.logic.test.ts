@@ -1,0 +1,139 @@
+import type { ActivityDayDto, StudyActivityDto } from '@corvus/shared/study-activity'
+import { describe, expect, it } from 'vitest'
+import {
+  activityWeeks,
+  dayLabel,
+  gridSummary,
+  recentFigures,
+  recentLine,
+  streakLine,
+} from './studyActivity.logic.ts'
+
+const empty = (date: string): ActivityDayDto => ({
+  date,
+  cards: 0,
+  quizzes: 0,
+  recalls: 0,
+  sections: 0,
+})
+
+/** `count` days ending on 2026-12-15 (a Tuesday), oldest first. */
+function window(count: number, fill: Record<string, Partial<ActivityDayDto>> = {}) {
+  const end = Date.parse('2026-12-15T00:00:00Z')
+  return Array.from({ length: count }, (_, i) => {
+    const date = new Date(end - (count - 1 - i) * 86_400_000).toISOString().slice(0, 10)
+    return { ...empty(date), ...fill[date] }
+  })
+}
+
+function activity(over: Partial<StudyActivityDto> = {}): StudyActivityDto {
+  return {
+    days: window(14),
+    streak: 0,
+    lastStudied: null,
+    summary: { days: 0, reviews: 0, remembered: 0, quizQuestions: 0, quizRight: 0 },
+    ...over,
+  }
+}
+
+describe('activityWeeks', () => {
+  it('lays days out in Monday-first weeks, padding before the first day and after today', () => {
+    // 2026-12-03 is a Thursday, 2026-12-15 a Tuesday.
+    const weeks = activityWeeks(window(13))
+    expect(weeks).toHaveLength(3)
+    expect(weeks.every((w) => w.length === 7)).toBe(true)
+    expect(weeks[0]?.slice(0, 3)).toEqual([null, null, null])
+    expect(weeks[0]?.[3]?.date).toBe('2026-12-03')
+    expect(weeks[2]?.[0]?.date).toBe('2026-12-14')
+    expect(weeks[2]?.[1]?.date).toBe('2026-12-15')
+    expect(weeks[2]?.slice(2)).toEqual([null, null, null, null, null])
+  })
+
+  it('shades each day against the busiest one', () => {
+    const weeks = activityWeeks(
+      window(7, {
+        '2026-12-09': { cards: 40 },
+        '2026-12-10': { cards: 9, quizzes: 1 },
+        '2026-12-11': { recalls: 1 },
+        '2026-12-12': { cards: 25 },
+      }),
+    )
+    const levels = Object.fromEntries(weeks.flat().flatMap((c) => (c ? [[c.date, c.level]] : [])))
+    expect(levels).toMatchObject({
+      '2026-12-09': 4,
+      '2026-12-10': 1,
+      '2026-12-11': 1,
+      '2026-12-12': 3,
+      '2026-12-13': 0,
+    })
+  })
+
+  it('is empty without days', () => {
+    expect(activityWeeks([])).toEqual([])
+  })
+})
+
+describe('dayLabel', () => {
+  it('names what was done on the day', () => {
+    expect(dayLabel({ date: '2026-12-14', cards: 1, quizzes: 2, recalls: 1, sections: 3 })).toBe(
+      'Mon, Dec 14: 1 card, 2 quizzes, 1 recall check, 3 sections read',
+    )
+    expect(dayLabel(empty('2026-12-13'))).toBe('Sun, Dec 13: nothing studied')
+  })
+})
+
+describe('streakLine', () => {
+  it('counts a streak, and says when today is still open', () => {
+    const studiedToday = activity({ days: window(14, { '2026-12-15': { cards: 3 } }), streak: 4 })
+    expect(streakLine(studiedToday)).toBe('4-day streak')
+    expect(streakLine(activity({ streak: 3 }))).toBe('3-day streak, nothing yet today')
+  })
+
+  it('reads plainly for one day or none', () => {
+    expect(
+      streakLine(activity({ days: window(14, { '2026-12-15': { cards: 1 } }), streak: 1 })),
+    ).toBe('Studied today')
+    expect(streakLine(activity({ streak: 1 }))).toBe('Studied yesterday')
+    expect(streakLine(activity({ lastStudied: '2026-12-02' }))).toBe('Last studied Dec 2')
+  })
+
+  it('marks a streak as long as the whole window', () => {
+    expect(streakLine(activity({ streak: 14 }))).toBe('14+-day streak, nothing yet today')
+  })
+})
+
+describe('summaries', () => {
+  it('describe the grid and the last seven days', () => {
+    const days = window(14, { '2026-12-02': { cards: 1 }, '2026-12-14': { recalls: 1 } })
+    const a = activity({
+      days,
+      streak: 1,
+      lastStudied: '2026-12-14',
+      summary: { days: 1, reviews: 0, remembered: 0, quizQuestions: 0, quizRight: 0 },
+    })
+    expect(gridSummary(a)).toBe('Studied on 2 of the last 14 days. Studied yesterday.')
+    expect(recentLine(a)).toBe('Studied 1 of the last 7 days')
+  })
+
+  it('give the last seven days in numbers, leaving out what was not done', () => {
+    const days = window(14, {
+      '2026-12-03': { cards: 50 },
+      '2026-12-10': { cards: 20, sections: 1 },
+      '2026-12-14': { cards: 5, recalls: 2 },
+    })
+    const figures = recentFigures(
+      activity({
+        days,
+        summary: { days: 2, reviews: 8, remembered: 7, quizQuestions: 10, quizRight: 8 },
+      }),
+    )
+    expect(figures.map((f) => `${f.value} ${f.label}`)).toEqual([
+      '25 cards',
+      '88% remembered',
+      '8/10 quiz answers right',
+      '2 recalls',
+      '1 section read',
+    ])
+    expect(recentFigures(activity())).toEqual([])
+  })
+})

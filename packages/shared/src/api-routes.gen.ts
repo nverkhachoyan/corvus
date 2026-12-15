@@ -26,6 +26,7 @@ export const API_ROUTES: readonly string[] = [
   'GET /api/ingest/:job/pages/:page',
   'GET /api/list',
   'GET /api/notebooks',
+  'GET /api/notebooks/:notebookId/activity',
   'GET /api/notebooks/:notebookId/annotations',
   'GET /api/notebooks/:notebookId/annotations/tags',
   'GET /api/notebooks/:notebookId/artifacts',

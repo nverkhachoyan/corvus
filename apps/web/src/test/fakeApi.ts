@@ -85,6 +85,7 @@ import type {
   UpdateSourceRequest,
   UploadSourceRequest,
 } from '@corvus/shared/sources'
+import type { StudyActivityDto } from '@corvus/shared/study-activity'
 import type {
   CreateStudyLogRequest,
   StudyLogEntryDto,
@@ -535,6 +536,7 @@ export type FakeApiOptions = {
   passageCards?: Record<string, PassageCardDto[]>
   dueRecalls?: DueRecallsResponse
   dueTerms?: DueTermsResponse
+  activity?: StudyActivityDto
   plans?: ReadingPlanDto[]
   flags?: Record<string, BookFlagDto[]>
   blockAnswers?: Record<string, BlockAnswerDto>
@@ -1294,6 +1296,17 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
 
     if (pathname === '/api/recalls/due' && method === 'GET') {
       return jsonResponse(options.dueRecalls ?? { items: [], nextDueAt: null })
+    }
+
+    if (pathname === '/api/activity' && method === 'GET') {
+      return jsonResponse(
+        options.activity ?? {
+          days: [],
+          streak: 0,
+          lastStudied: null,
+          summary: { days: 0, reviews: 0, remembered: 0, quizQuestions: 0, quizRight: 0 },
+        },
+      )
     }
 
     if (pathname === '/api/terms/due' && method === 'GET') {

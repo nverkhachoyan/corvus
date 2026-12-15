@@ -150,6 +150,7 @@ export function useSubmitAttempt(artifactId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.artifact(artifactId) })
       void queryClient.invalidateQueries({ queryKey: queryKeys.artifactLists })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.activityLists })
     },
   })
 }
