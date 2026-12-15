@@ -14,6 +14,7 @@ import type { ProviderDto } from '@corvus/shared/providers'
 import { z } from 'zod'
 
 const GLOBAL_KEY = 'defaultModel'
+const BACKGROUND_KEY = 'backgroundModel'
 const SHOW_THINKING_KEY = 'showThinking'
 
 export const ModelChoiceSchema = z.object({
@@ -39,14 +40,27 @@ export function getGlobalDefault(db: DatabaseSync): ModelChoice | null {
 }
 
 export function setGlobalDefault(db: DatabaseSync, choice: ModelChoice | null): void {
+  setChoice(db, GLOBAL_KEY, choice)
+}
+
+export function getBackgroundModel(db: DatabaseSync): ModelChoice | null {
+  const row = db.prepare('SELECT value_json FROM settings WHERE key = ?').get(BACKGROUND_KEY)
+  return row ? parseChoice(row.value_json) : null
+}
+
+export function setBackgroundModel(db: DatabaseSync, choice: ModelChoice | null): void {
+  setChoice(db, BACKGROUND_KEY, choice)
+}
+
+function setChoice(db: DatabaseSync, key: string, choice: ModelChoice | null): void {
   if (choice === null) {
-    db.prepare('DELETE FROM settings WHERE key = ?').run(GLOBAL_KEY)
+    db.prepare('DELETE FROM settings WHERE key = ?').run(key)
     return
   }
   db.prepare(
     `INSERT INTO settings (key, value_json) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json`,
-  ).run(GLOBAL_KEY, JSON.stringify(choice))
+  ).run(key, JSON.stringify(choice))
 }
 
 /** Whether answers show the model's reasoning (M25); on unless turned off. */
@@ -96,6 +110,24 @@ export function resolveNotebookDefault(
   const own = getNotebookDefault(db, notebookId)
   const notebook: ModelLevelChoice | null = own ? { level: 'notebook', choice: own } : null
   return resolveModelChoice([notebook, globalLevel(db)], providers)
+}
+
+/** What overviews, podcast scripts and book fixes run on: background → the notebook's chat default. */
+export function resolveBackgroundModel(
+  db: DatabaseSync,
+  notebookId: string,
+  providers: readonly ProviderDto[],
+): ResolvedModel | null {
+  const background = getBackgroundModel(db)
+  const own = getNotebookDefault(db, notebookId)
+  return resolveModelChoice(
+    [
+      background ? { level: 'background', choice: background } : null,
+      own ? { level: 'notebook', choice: own } : null,
+      globalLevel(db),
+    ],
+    providers,
+  )
 }
 
 function globalLevel(db: DatabaseSync): ModelLevelChoice | null {

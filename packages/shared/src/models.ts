@@ -2,7 +2,7 @@ import type { ProviderDto } from './providers.ts'
 
 export type ModelChoice = { provider: string; model: string; effort: string; fastMode: boolean }
 
-type ModelLevel = 'chat' | 'notebook' | 'global' | 'first'
+type ModelLevel = 'chat' | 'background' | 'notebook' | 'global' | 'first'
 
 export type ModelLevelChoice = { level: Exclude<ModelLevel, 'first'>; choice: ModelChoice }
 

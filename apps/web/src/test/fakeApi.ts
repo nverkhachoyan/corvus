@@ -554,6 +554,7 @@ export type FakeApi = {
   overview: NotebookOverviewDto
   home: NotebookHomeDto
   globalDefault: ModelChoice | null
+  backgroundModel: ModelChoice | null
   showThinking: boolean
   sources: SourceDto[]
   providers: ProviderDto[]
@@ -783,6 +784,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     },
     home: options.home ?? { rows: [], suggestions: [] },
     globalDefault: options.globalDefault ?? null,
+    backgroundModel: null,
     showThinking: true,
     sources,
     providers,
@@ -1478,12 +1480,14 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       if (method === 'PUT') {
         const update = body as UpdateSettingsRequest
         if (update.defaultModel !== undefined) state.globalDefault = update.defaultModel
+        if (update.backgroundModel !== undefined) state.backgroundModel = update.backgroundModel
         if (update.showThinking !== undefined) state.showThinking = update.showThinking
       }
       const global = state.globalDefault
       const dto: SettingsDto = {
         showThinking: state.showThinking,
         defaultModel: global,
+        backgroundModel: state.backgroundModel,
         resolved: resolveModelChoice(
           [global ? { level: 'global', choice: global } : null],
           state.providers,

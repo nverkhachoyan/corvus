@@ -16,6 +16,7 @@ import type { ThemePreference } from '../../lib/theme.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { ChoiceList, ModelFields } from '../chat/ModelFields.tsx'
 import { AboutSection } from './AboutSection.tsx'
+import { BackgroundModelSection } from './BackgroundModelSection.tsx'
 import { SettingsRow, SettingsSection } from './SettingsSection.tsx'
 import { fallbackNote, shownChoice } from './settings.logic.ts'
 
@@ -143,6 +144,7 @@ export function SettingsDialog({
               </div>
             )}
           </SettingsSection>
+          <BackgroundModelSection providers={providers} />
           <AboutSection />
         </div>
       </DialogContent>
