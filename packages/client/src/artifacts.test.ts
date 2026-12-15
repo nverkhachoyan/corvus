@@ -42,6 +42,28 @@ describe('savedArtifacts', () => {
     ]
     expect(savedArtifacts(events)).toEqual([{ id: ID, kind: 'flashcards', title: 'Ch. 6 cards' }])
   })
+
+  it('links the book deck that add_flashcards started or added to', () => {
+    const events: ChatEvent[] = [
+      { type: 'tool_call', id: 'a', name: 'mcp__corvus__add_flashcards', input: { book: 'bk' } },
+      {
+        type: 'tool_result',
+        id: 'a',
+        output: `Started the deck "OSTEP: my cards" (id ${ID}) with 1 card. They are new.`,
+        isError: false,
+      },
+      { type: 'tool_call', id: 'b', name: 'add_flashcards', input: { book: 'bk' } },
+      {
+        type: 'tool_result',
+        id: 'b',
+        output: `Added 2 cards to "OSTEP: my cards" (id ${ID}), now 3 cards.`,
+        isError: false,
+      },
+    ]
+    expect(savedArtifacts(events)).toEqual([
+      { id: ID, kind: 'flashcards', title: 'OSTEP: my cards' },
+    ])
+  })
 })
 
 describe('savedPodcasts', () => {

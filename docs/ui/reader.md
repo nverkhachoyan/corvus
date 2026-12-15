@@ -203,6 +203,12 @@ tap, or active text selection:
   annotation removes it.
 - **Explore:** sends an interactive explorer request for the passage/selection
   to the companion chat.
+- **Card:** sends "Make a flashcard from this passage." (or "…from the
+  selected words…") with the passage to the companion chat. The agent writes
+  one card (two or three when the passage holds separate ideas) and adds it with
+  `add_flashcards` to your own deck for the book, "<book>: my cards", made on
+  first use; the answer shows the card and links the deck, and Daily review
+  brings it in as a new card.
 - **Page button** (`p. 249` or `PDF`): opens the original PDF page dialog when a
   PDF page is available (otherwise displays printed page text only).
   A section that opens partway down a page takes that page from the files

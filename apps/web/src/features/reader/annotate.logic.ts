@@ -45,6 +45,12 @@ export function explorePrompt(quote: string | null): string {
     : 'Build an interactive explorer for this passage.'
 }
 
+export function cardPrompt(quote: string | null): string {
+  return quote
+    ? 'Make a flashcard from the selected words in this passage.'
+    : 'Make a flashcard from this passage.'
+}
+
 export function editedAnnotation(
   annotations: readonly AnnotationDto[],
   edit: { block: string; quote: string | null; id: string | null },

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   annotationsByBlock,
   blockBookPages,
+  cardPrompt,
   cleanQuote,
   editedAnnotation,
   explorePrompt,
@@ -63,6 +64,13 @@ describe('cleanQuote', () => {
   it('is null for blank words', () => {
     expect(cleanQuote('  \n ')).toBeNull()
     expect(cleanQuote(undefined)).toBeNull()
+  })
+})
+
+describe('cardPrompt', () => {
+  it('asks for a card on the passage or on the selected words', () => {
+    expect(cardPrompt(null)).toBe('Make a flashcard from this passage.')
+    expect(cardPrompt('inode')).toBe('Make a flashcard from the selected words in this passage.')
   })
 })
 

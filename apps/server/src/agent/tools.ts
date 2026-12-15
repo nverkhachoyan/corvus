@@ -9,6 +9,7 @@ import {
   STUDY_LOG_KINDS,
 } from '@corvus/shared/study-log'
 import { z } from 'zod'
+import { addBookCards } from '../artifacts/book-cards.ts'
 import { checkCitations } from '../artifacts/citations.ts'
 import { reworkFlashcard } from '../artifacts/rework.ts'
 import type { ArtifactOrigin } from '../artifacts/save.ts'
@@ -778,6 +779,60 @@ const reworkFlashcardTool = defineTool({
     return (
       `Reworked card ${args.card} of "${result.title}" (id ${args.deck}). It keeps its ` +
       `schedule and review history.${forgotten}${addedLine}`
+    )
+  },
+})
+
+const MAX_ADDED_CARDS = 5
+
+const addFlashcardsTool = defineTool({
+  name: 'add_flashcards',
+  description:
+    "Add cards to the learner's own deck for a book, the one that gathers cards made while " +
+    'reading it ("<book>: my cards"; Corvus makes it on first use and starts the next one when ' +
+    'it is full). Use it after a "Make a flashcard from this passage." message, or when the ' +
+    'learner asks to keep something from a book as a card. book is the book source id. Each card ' +
+    'cites the passage it comes from in that book (checked like save_flashcards). A card whose ' +
+    'front the deck already asks is skipped. The cards are new to spaced review, so Daily review ' +
+    'brings them in.',
+  input: {
+    book: z.string().min(1).describe('The book source id.'),
+    cards: z
+      .array(flashcardSchema)
+      .min(1)
+      .max(MAX_ADDED_CARDS)
+      .describe('The cards to add, usually one per idea worth remembering.'),
+  },
+  readOnly: false,
+  async run(ctx, args) {
+    const record = getSource(ctx.db, args.book)
+    if (record?.kind !== 'book' || record.notebookId !== ctx.notebookId) {
+      throw new Error(`Not added: there is no book "${args.book}" in this notebook. Call sources.`)
+    }
+    const book = await readBook(await ctx.loadSource(record.id))
+    const result = await addBookCards(
+      ctx.db,
+      ctx.loadSource,
+      { bookId: record.id, bookTitle: book.title, cards: args.cards },
+      originFor(ctx),
+    )
+    if (!result.ok) notSaved(result.errors)
+    const { deck } = result
+    const skipped =
+      result.skipped.length === 0
+        ? ''
+        : ` Skipped ${plural(result.skipped.length, 'card')} the deck already asks: ${result.skipped
+            .map((front) => `"${front}"`)
+            .join(', ')}.`
+    if (result.added === 0) {
+      return `Added 0 cards to "${deck.title}" (id ${deck.id}).${skipped}`
+    }
+    const headline = result.started
+      ? `Started the deck "${deck.title}" (id ${deck.id}) with ${plural(result.added, 'card')}.`
+      : `Added ${plural(result.added, 'card')} to "${deck.title}" (id ${deck.id}), now ${plural(deck.cardCount, 'card')}.`
+    return (
+      `${headline}${skipped} They are new to spaced review, so Daily review brings them in. ` +
+      'The learner sees a link to the deck under your answer.'
     )
   },
 })
@@ -1629,6 +1684,7 @@ export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   saveQuizTool,
   saveFlashcardsTool,
   reworkFlashcardTool,
+  addFlashcardsTool,
   createPodcastTool,
   renderExplorerTool,
   readExplorerTool,

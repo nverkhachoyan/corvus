@@ -121,6 +121,45 @@ describe('describeToolCall', () => {
     })
   })
 
+  it('describes cards added to a book deck', () => {
+    const id = '0f8e2b7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b'
+    const args = { book: 'bk', cards: [] }
+    expect(
+      describeToolCall(
+        'mcp__corvus__add_flashcards',
+        args,
+        `Started the deck "OSTEP: my cards" (id ${id}) with 1 card. They are new.`,
+        false,
+      ),
+    ).toMatchObject({
+      kind: 'cards',
+      verb: 'Added a flashcard',
+      target: { kind: 'text', text: '“OSTEP: my cards”' },
+      detail: null,
+    })
+    expect(
+      describeToolCall(
+        'add_flashcards',
+        args,
+        `Added 3 cards to "OSTEP: my cards" (id ${id}), now 9 cards.`,
+        false,
+      ),
+    ).toMatchObject({ verb: 'Added flashcards', detail: '3 cards' })
+    expect(
+      describeToolCall(
+        'add_flashcards',
+        args,
+        `Added 0 cards to "OSTEP: my cards" (id ${id}). Skipped 1 card.`,
+        false,
+      ),
+    ).toMatchObject({ verb: 'Already had these flashcards', detail: null })
+    expect(describeToolCall('add_flashcards', args, 'Not saved', true)).toMatchObject({
+      verb: 'Tried to add flashcards',
+      target: null,
+      showOutput: true,
+    })
+  })
+
   it('describes a recorded recall with its verdict', () => {
     const args = { section: 'bk:ch06/01-disks.md', outcome: 'partial', peeked: false }
     expect(describeToolCall('mcp__corvus__record_recall', args, 'Recorded', false)).toMatchObject({

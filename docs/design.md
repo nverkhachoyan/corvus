@@ -537,6 +537,7 @@ read-only. The harnesses' own edit and shell tools stay disabled.
 | `git(source, command, args?)`                       | Run allowlisted local git commands (writes need editable source) |
 | `save_quiz`, `save_flashcards`                      | Validate citations and store a quiz or flashcard deck            |
 | `rework_flashcard(deck, card, …, add?)`             | Rewrite one card in place; split-off cards go at the end         |
+| `add_flashcards(book, cards)`                       | Add cards to the learner's own deck for a book                   |
 | `render_explorer`                                   | Validate, store, and await render confirmation for an explorer   |
 | `read_explorer(id, include_html?)`                  | An explorer's caption, cites, pins and the learner's saved state |
 | `pin_aside`                                         | Pin a note (and optional explorer) onto a book block             |
@@ -693,6 +694,16 @@ scope ─▶ gather context ─▶ structured output (zod) ─▶ validate ─�
   deck (a regenerated quiz) is linked without a new card. Deleting the deck
   starts over; deleting the quiz keeps the deck. `GET` on the same path says
   which questions of the quiz's current revision are in the deck.
+- **Cards made while reading (`artifacts/book-cards.ts`):** the agent tool
+  `add_flashcards` (after the Reader's Card action, or when the learner asks to
+  keep something from a book) appends 1 to 5 cards to the learner's own deck for
+  that book in the notebook, "<book title>: my cards". Every card must cite the
+  book, and citations are checked like `save_flashcards`. `book_card_decks`
+  records each such deck with a number; the newest takes new cards (appended
+  with `updateArtifact`, so existing cards keep their schedules) until a batch
+  would pass 40 cards, then the next number starts "<book title>: my cards 2".
+  A card whose front any of the book's decks already asks is skipped. Deleting a
+  deck drops its row; deleting the book drops the rows and keeps the decks.
 
 ## Study log
 
@@ -820,6 +831,8 @@ flashcard_reviews id, artifact_id, card_index, rating, reviewed_at, prior_json
                   restores the newest row of a card)
 quiz_missed_cards quiz_id, quiz_revision, question_index, deck_id, created_at
                   (missed quiz questions turned into cards; one deck per quiz)
+book_card_decks   deck_id, notebook_id, book_id, number, created_at (the
+                  learner's own decks of cards made while reading a book)
 asides            id, notebook_id, book_id, block_id, scope, kind, title, body,
                   cites_json, outside_json, explorer_id, source_thread_id,
                   created_at, created_by

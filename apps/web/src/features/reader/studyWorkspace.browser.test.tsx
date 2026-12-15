@@ -289,6 +289,34 @@ describe('The Reader as a study workspace', () => {
     await expect.element(chips.getByText('“seek time”')).toBeVisible()
   })
 
+  it('asks the chat for a flashcard on selected words', async () => {
+    await page.viewport(1440, 900)
+    const sse = createSseStream()
+    api = install({ onPostTurn: () => sseResponse(sse.stream) })
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    const platter = screen.getByText(/A platter has two surfaces/)
+    await expect.element(platter).toBeVisible()
+    selectWords(platter.element(), 'seek time')
+    await screen
+      .getByRole('toolbar', { name: 'Actions on the selected words' })
+      .getByRole('button', { name: 'Make a flashcard from the selected words' })
+      .click()
+
+    await expect.poll(() => api?.calls.find((c) => c.pathname.endsWith('/turn'))).toBeTruthy()
+    const turn = api.calls.find((c) => c.pathname.endsWith('/turn'))
+    const text =
+      turn?.body && typeof turn.body === 'object' && 'text' in turn.body
+        ? String(turn.body.text)
+        : ''
+    expect(text).toContain('Make a flashcard from the selected words in this passage.')
+    expect(text).toContain('About `sp:ch06/01-disks.md#bbbbbbb`')
+    expect(text).toContain('seek time')
+    sse.send({ type: 'event', event: { type: 'done', status: 'completed' } })
+    sse.close()
+  })
+
   it('hides the section to recall it, keeps the draft, and sends it to the chat to check', async () => {
     await page.viewport(1440, 900)
     const sse = createSseStream()

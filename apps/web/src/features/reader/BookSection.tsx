@@ -43,6 +43,7 @@ import {
 } from './Annotations.tsx'
 import {
   annotationsByBlock,
+  cardPrompt,
   editedAnnotation,
   explorePrompt,
   passageContext,
@@ -458,6 +459,9 @@ export function BookSection({
               onTag={(target) => setEdit({ ...target, id: null })}
               onExplore={(target) =>
                 sendToChat(explorePrompt(target.quote), { send: true, context: [passage(target)] })
+              }
+              onCard={(target) =>
+                sendToChat(cardPrompt(target.quote), { send: true, context: [passage(target)] })
               }
               onPdf={setPdfPage}
             />
