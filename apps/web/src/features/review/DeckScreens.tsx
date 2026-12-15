@@ -14,6 +14,7 @@ import {
 } from './StudyChrome.tsx'
 import { AnswerBox, TypedAnswerShown } from './TypedAnswer.tsx'
 import { comparePrompt } from './typedAnswer.logic.ts'
+import { useSwipeToRate } from './useSwipeToRate.ts'
 
 const NO_SOURCES: readonly string[] = []
 
@@ -51,6 +52,11 @@ export function DeckCardScreen({
   const total = run.order.length
   const ci = run.order[run.pos]
   const card = ci !== undefined ? cards[ci] : undefined
+  const swipe = useSwipeToRate({
+    enabled: card !== undefined && run.revealed,
+    labels: { left: 'Again', right: 'Got it' },
+    onSwipe: (side) => onRate(side === 'left' ? 'again' : 'known'),
+  })
   if (ci === undefined || !card) return null
 
   return (
@@ -101,7 +107,11 @@ export function DeckCardScreen({
       <p className="sr-only" aria-live="polite">
         {run.revealed ? 'Answer shown.' : ''}
       </p>
-      <div key={ci} className={run.revealed ? 'study-card study-card--revealed' : 'study-card'}>
+      <div
+        key={ci}
+        className={run.revealed ? 'study-card study-card--revealed' : 'study-card'}
+        {...swipe}
+      >
         {!run.revealed && (
           <button
             type="button"
