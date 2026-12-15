@@ -8,9 +8,11 @@ import {
   FileText,
   Folder,
   GitBranch,
+  Search,
 } from 'lucide-react'
-import { type CSSProperties, type ReactNode, useMemo, useState } from 'react'
-import { useDirectory } from '../../api/files.ts'
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { Input } from '@/components/ui/input'
+import { useDirectory, useNotebookFileFilter } from '../../api/files.ts'
 import { readStored, writeStored } from '../../lib/storage.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { navigate, useRoute } from '../../state/route.ts'
@@ -22,17 +24,23 @@ import {
   type ChangeMarks,
   changeMarks,
   changeWord,
+  type FilterMatch,
   fileSourceRef,
+  filterMatches,
   nodeKey,
   parseExpanded,
+  revealKeys,
+  serverFilterWord,
   sortSources,
   sourceDetailParts,
   sourceGroup,
   sourceKindLabel,
   toggleExpanded,
+  withExpanded,
 } from './sourceTree.logic.ts'
 
 const SOURCE_TREE_STORAGE_KEY = 'corvus.sourceTree'
+const FILTER_DELAY_MS = 150
 
 type SourceTreeProps = {
   sources: readonly SourceDto[]
@@ -40,6 +48,8 @@ type SourceTreeProps = {
   offline: boolean
   error: string | null
   activeRef: string | null
+  /** False while the tree is kept mounted but hidden; showing it again scrolls to the marked file. */
+  shown: boolean
   onOpenFile: (ref: string) => void
   onManage: () => void
   onAdd: () => void
@@ -51,11 +61,14 @@ export function SourceTree({
   offline,
   error,
   activeRef,
+  shown,
   onOpenFile,
   onManage,
   onAdd,
 }: SourceTreeProps) {
+  const treeRef = useRef<HTMLUListElement>(null)
   const [expanded, setExpanded] = useState(() => parseExpanded(readStored(SOURCE_TREE_STORAGE_KEY)))
+  const [filter, setFilter] = useState('')
   const sorted = useMemo(() => sortSources(sources), [sources])
 
   function toggle(key: string): void {
@@ -65,6 +78,26 @@ export function SourceTree({
       return next
     })
   }
+
+  const revealIn =
+    activeRef === null
+      ? null
+      : (sources.find(
+          (s) => activeRef.startsWith(`${s.id}:`) && (s.kind === 'git' || s.kind === 'folder'),
+        )?.id ?? null)
+  useEffect(() => {
+    if (activeRef === null || revealIn === null) return
+    setExpanded((current) => {
+      const next = withExpanded(current, revealKeys(activeRef))
+      if (next === null) return current
+      writeStored(SOURCE_TREE_STORAGE_KEY, JSON.stringify([...next]))
+      return next
+    })
+  }, [activeRef, revealIn])
+  useEffect(() => {
+    if (shown)
+      treeRef.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  }, [shown])
 
   let body: ReactNode
   if (offline) {
@@ -89,9 +122,18 @@ export function SourceTree({
         <span>Add a source</span>
       </button>
     )
+  } else if (filter.trim() !== '') {
+    body = (
+      <FilterResults
+        filter={filter}
+        sources={sources}
+        activeRef={activeRef}
+        onOpenFile={onOpenFile}
+      />
+    )
   } else {
     body = (
-      <ul className="source-tree">
+      <ul className="source-tree" ref={treeRef}>
         {sorted.map((source, i) => {
           const prev = sorted[i - 1]
           const groupStart = prev !== undefined && sourceGroup(prev) !== sourceGroup(source)
@@ -127,7 +169,108 @@ export function SourceTree({
     )
   }
 
-  return body
+  if (sources.length === 0 || offline) return body
+  return (
+    <>
+      <div className="source-tree-filter">
+        <Search size={13} aria-hidden="true" className="source-tree-filter-icon" />
+        <Input
+          type="search"
+          aria-label="Filter files"
+          placeholder="Filter files"
+          autoComplete="off"
+          spellCheck={false}
+          value={filter}
+          onChange={(event) => setFilter(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && filter !== '') {
+              event.stopPropagation()
+              setFilter('')
+            }
+          }}
+        />
+      </div>
+      {body}
+    </>
+  )
+}
+
+/** Matching files, flat and grouped by source, while the filter box has text. */
+function FilterResults({
+  filter,
+  sources,
+  activeRef,
+  onOpenFile,
+}: {
+  filter: string
+  sources: readonly SourceDto[]
+  activeRef: string | null
+  onOpenFile: (ref: string) => void
+}) {
+  const [word, setWord] = useState(() => serverFilterWord(filter))
+  useEffect(() => {
+    const timer = setTimeout(() => setWord(serverFilterWord(filter)), FILTER_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [filter])
+  const query = useNotebookFileFilter(word)
+  const matches = useMemo(
+    () => filterMatches(query.data ?? [], sources, filter),
+    [query.data, sources, filter],
+  )
+
+  if (query.isError)
+    return (
+      <StateLine className="rail-empty" error>
+        Couldn't list files.
+      </StateLine>
+    )
+  if (query.data === undefined) return <StateLine className="rail-empty">Filtering…</StateLine>
+  if (matches.length === 0) return <StateLine className="rail-empty">No files match.</StateLine>
+
+  return (
+    <ul className="source-tree source-tree-matches" aria-label="Matching files">
+      {matches.map((match, i) => (
+        <FilterMatchRow
+          key={match.ref}
+          match={match}
+          showSource={matches[i - 1]?.sourceId !== match.sourceId}
+          active={match.ref === activeRef}
+          onOpenFile={onOpenFile}
+        />
+      ))}
+    </ul>
+  )
+}
+
+function FilterMatchRow({
+  match,
+  showSource,
+  active,
+  onOpenFile,
+}: {
+  match: FilterMatch
+  showSource: boolean
+  active: boolean
+  onOpenFile: (ref: string) => void
+}) {
+  const Icon = isCodeFile(match.name) ? FileCode2 : FileText
+  return (
+    <li>
+      {showSource && <div className="mono tree-match-source">{match.sourceId}</div>}
+      <button
+        type="button"
+        className="tree-row tree-row--file tree-row--match"
+        data-active={active ? 'true' : undefined}
+        aria-current={active ? 'true' : undefined}
+        title={match.ref}
+        onClick={() => onOpenFile(match.ref)}
+      >
+        <Icon size={13} aria-hidden="true" className="tree-file-icon" />
+        <span className="tree-row-name mono">{match.name}</span>
+        {match.dir && <span className="tree-match-dir mono">{match.dir}</span>}
+      </button>
+    </li>
+  )
 }
 
 /**
@@ -470,13 +613,45 @@ function TreeEntry({
     )
   }
 
+  return (
+    <TreeFile
+      entry={entry}
+      sourceId={sourceId}
+      style={style}
+      marks={marks}
+      activeRef={activeRef}
+      onOpenFile={onOpenFile}
+    />
+  )
+}
+
+function TreeFile({
+  entry,
+  sourceId,
+  style,
+  marks,
+  activeRef,
+  onOpenFile,
+}: {
+  entry: ListEntryDto
+  sourceId: string
+  style: CSSProperties
+  marks: ChangeMarks
+  activeRef: string | null
+  onOpenFile: (ref: string) => void
+}) {
   const ref = `${sourceId}:${entry.path}`
   const active = ref === activeRef
   const letter = marks.file(entry.path)
   const Icon = isCodeFile(entry.path) ? FileCode2 : FileText
+  const rowRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (active) rowRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [active])
   return (
     <li>
       <button
+        ref={rowRef}
         type="button"
         className="tree-row tree-row--file"
         style={style}

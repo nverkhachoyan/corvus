@@ -13,7 +13,7 @@ import {
   Settings2,
   X,
 } from 'lucide-react'
-import { type HTMLAttributes, lazy, Suspense } from 'react'
+import { type HTMLAttributes, lazy, Suspense, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { stripRefRange } from '../api/files.ts'
 import { UNREACHABLE } from '../api/http.ts'
@@ -64,6 +64,8 @@ export function Rail({ railDrawerMode, railState, resizeHandleProps, resizing }:
     : null
   const shownFile = fileViewRef ?? fileRef
   const activeFileRef = shownFile ? stripRefRange(shownFile) : null
+  const [lastFileRef, setLastFileRef] = useState<string | null>(null)
+  if (activeFileRef !== null && activeFileRef !== lastFileRef) setLastFileRef(activeFileRef)
   // A docked rail hidden by the learner still shows a cited file; closing it hides the rail again.
   const treeAvailable = railDrawerMode || !railCollapsed
 
@@ -219,7 +221,8 @@ export function Rail({ railDrawerMode, railState, resizeHandleProps, resizing }:
               loading={statusQuery.isPending}
               offline={statusError === UNREACHABLE}
               error={statusError}
-              activeRef={activeFileRef}
+              activeRef={activeFileRef ?? lastFileRef}
+              shown={fileRef === null}
               onOpenFile={openRef}
               onManage={manageSources}
               onAdd={() => setAddSourceOpen(true)}

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { App } from '../../app/App.tsx'
+import { useLayoutStore } from '../../state/layout.ts'
 import { createFakeApi, makeFile, makeSource } from '../../test/fakeApi.ts'
 
 describe('Source tree in the rail', () => {
@@ -14,6 +15,32 @@ describe('Source tree in the rail', () => {
 
   function install() {
     const api = createFakeApi({
+      notebookFiles: [
+        {
+          ref: 'sysprog:README.md',
+          sourceId: 'sysprog',
+          sourceKind: 'git',
+          path: 'README.md',
+          title: null,
+          detail: null,
+        },
+        {
+          ref: 'sysprog:ch6/load_buf.c',
+          sourceId: 'sysprog',
+          sourceKind: 'git',
+          path: 'ch6/load_buf.c',
+          title: null,
+          detail: null,
+        },
+        {
+          ref: 'notes:buffers.md',
+          sourceId: 'notes',
+          sourceKind: 'folder',
+          path: 'buffers.md',
+          title: null,
+          detail: null,
+        },
+      ],
       sources: [
         makeSource({
           git: {
@@ -113,5 +140,58 @@ describe('Source tree in the rail', () => {
       .click()
     expect(rail?.dataset.rail).toBe('drawer-closed')
     expect(rail?.dataset.mode).toBe('tree')
+  })
+
+  it('filters to matching files, and Escape brings the tree back', async () => {
+    await page.viewport(1440, 900)
+    install()
+    const screen = await render(<App />)
+
+    const box = screen.getByRole('searchbox', { name: 'Filter files' })
+    await box.fill('buf')
+    const matches = screen.getByRole('list', { name: 'Matching files' })
+    await expect.element(matches.getByRole('button', { name: /load_buf\.c/ })).toBeVisible()
+    await expect.element(matches.getByRole('button', { name: /buffers\.md/ })).toBeVisible()
+    expect(matches.getByRole('button', { name: /README/ }).query()).toBeNull()
+
+    await box.fill('buf ch6')
+    await expect
+      .element(matches.getByRole('button', { name: /buffers\.md/ }))
+      .not.toBeInTheDocument()
+    await matches.getByRole('button', { name: /load_buf\.c/ }).click()
+    await expect.element(screen.getByRole('region', { name: 'Open file' })).toBeVisible()
+    await screen.getByRole('button', { name: 'Back to sources' }).click()
+
+    await box.fill('nothing-here')
+    await expect.element(screen.getByText('No files match.')).toBeVisible()
+    await box.click()
+    await userEvent.keyboard('{Escape}')
+    await expect.element(box).toHaveValue('')
+    await expect
+      .element(screen.getByRole('button', { name: /Git repository: sysprog/ }))
+      .toBeVisible()
+  })
+
+  it('reveals a file opened from elsewhere in the tree', async () => {
+    await page.viewport(1440, 900)
+    install()
+    const screen = await render(<App />)
+    await expect
+      .element(screen.getByRole('button', { name: /Git repository: sysprog/ }))
+      .toBeVisible()
+
+    useLayoutStore.getState().openRef('sysprog:ch6/load_buf.c')
+    await expect.element(screen.getByRole('region', { name: 'Open file' })).toBeVisible()
+    await screen.getByRole('button', { name: 'Back to sources' }).click()
+
+    await expect
+      .element(screen.getByRole('button', { name: /Git repository: sysprog/ }))
+      .toHaveAttribute('aria-expanded', 'true')
+    await expect
+      .element(screen.getByRole('button', { name: /^ch6/ }))
+      .toHaveAttribute('aria-expanded', 'true')
+    await expect
+      .element(screen.getByRole('button', { name: /load_buf\.c/ }))
+      .toHaveAttribute('aria-current', 'true')
   })
 })
