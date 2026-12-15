@@ -14,7 +14,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
-import { backupsDirFor, openDb } from './db.ts'
+import { backupsDirFor, enableWal, openDb } from './db.ts'
 import { migrate } from './migrate.ts'
 
 const run = promisify(execFile)
@@ -95,6 +95,40 @@ describe('openDb', () => {
     expect(userVersion(join(dataDir, 'corvus.db'))).toBe(LATEST)
     expect(snapshots(dataDir)).toEqual([])
   }, 60_000)
+
+  it('retries switching to WAL while another process holds the lock, and gives up in the end', () => {
+    const locked = new Error('database is locked')
+    let calls = 0
+    enableWal({
+      exec: () => {
+        calls += 1
+        if (calls < 3) throw locked
+      },
+    })
+    expect(calls).toBe(3)
+
+    calls = 0
+    expect(() =>
+      enableWal(
+        {
+          exec: () => {
+            calls += 1
+            throw locked
+          },
+        },
+        2,
+      ),
+    ).toThrow('database is locked')
+    expect(calls).toBe(2)
+
+    expect(() =>
+      enableWal({
+        exec: () => {
+          throw new Error('disk I/O error')
+        },
+      }),
+    ).toThrow('disk I/O error')
+  })
 
   it('upgrades an older database once when several processes open it at once', async () => {
     const dataDir = olderDataDir()
