@@ -1,8 +1,16 @@
 import type { FsrsRating } from '@corvus/shared/artifacts'
 import { type Dispatch, type SetStateAction, useCallback, useState } from 'react'
 import { useReviewFlashcard, useUndoFlashcardReview } from '../../api/artifacts.ts'
+import { HttpError } from '../../api/http.ts'
 import { queryErrorMessage } from '../../api/status.ts'
-import { applyDueRating, type DueSession, undoDueRating } from './dueQueue.logic.ts'
+import {
+  applyDueRating,
+  type DueSession,
+  dropUndoHistory,
+  isFinalUndoRefusal,
+  UNDO_REFUSED_MESSAGE,
+  undoDueRating,
+} from './dueQueue.logic.ts'
 
 export function useFsrsRatings(
   session: DueSession | null,
@@ -45,6 +53,11 @@ export function useFsrsRatings(
       })
       setSession((s) => (s?.lastRating?.reviewId === last.reviewId ? undoDueRating(s) : s))
     } catch (err) {
+      if (isFinalUndoRefusal(err instanceof HttpError ? err.status : null)) {
+        setSession((s) => (s?.lastRating?.reviewId === last.reviewId ? dropUndoHistory(s) : s))
+        setError(UNDO_REFUSED_MESSAGE)
+        return
+      }
       setError(queryErrorMessage(err, 'Failed to undo rating'))
     }
   }, [session, busy, undoMutation, setSession])

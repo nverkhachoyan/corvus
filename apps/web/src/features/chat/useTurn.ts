@@ -17,6 +17,7 @@ import {
   attachTurn,
   cancelTurn,
   createThread,
+  deleteThread,
   getThread,
   removeThreadMessage,
   seedThreadDetail,
@@ -41,6 +42,14 @@ function abortController(ref: { current: AbortController | null }): void {
   const controller = ref.current
   ref.current = null
   controller?.abort()
+}
+
+// Stop pressed while the new chat was still being created: the question never reached the server.
+class StoppedBeforeSend extends Error {
+  constructor() {
+    super('You stopped it before it was sent.')
+    this.name = 'StoppedBeforeSend'
+  }
 }
 
 export function useTurn(
@@ -160,7 +169,10 @@ export function useTurn(
         }
       } catch (err: unknown) {
         // An HTTP error means the server never started the turn (or was never reached).
-        if (err instanceof HttpError && refused?.(err.message)) {
+        if (
+          (err instanceof HttpError || err instanceof StoppedBeforeSend) &&
+          refused?.(err.message)
+        ) {
           if (isCurrent()) dispatch({ type: 'reset' })
           return
         }
@@ -277,8 +289,12 @@ export function useTurn(
                     fastMode: sendOptions.fastMode,
                   },
             )
+            if (signal.aborted) {
+              // Best effort: an empty chat left behind is harmless, the lost question isn't.
+              await deleteThread(created.id).catch(() => {})
+              throw new StoppedBeforeSend()
+            }
             activeThreadId = created.id
-            if (signal.aborted) return
             turnThreadIdRef.current = created.id
             // Seed the cache entry before navigating so the new thread renders with no loading flash.
             seedThreadDetail(queryClient, { ...created, running: true }, [

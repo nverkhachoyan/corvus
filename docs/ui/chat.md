@@ -228,7 +228,9 @@ reloading loses nothing. When the server refuses a question before storing it
 unreachable), the question and its chips go back in the box of the chat it was
 sent in, ahead of anything typed since, with a dismissible red line above the
 box: "Not sent. <reason> Your question is back in the box below." No Failed
-answer is shown for it. Sending again clears the line.
+answer is shown for it. Sending again clears the line. Stop pressed in a new
+chat before Corvus has created it works the same way ("You stopped it before
+it was sent."), and the empty chat the create left on the server is deleted.
 
 ### Commands and tagging
 

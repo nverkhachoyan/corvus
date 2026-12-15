@@ -39,7 +39,7 @@ function updateThread(id: string, body: UpdateThreadRequest): Promise<ThreadDto>
   })
 }
 
-function deleteThread(id: string): Promise<void> {
+export function deleteThread(id: string): Promise<void> {
   return requestVoid(`/api/threads/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   })
