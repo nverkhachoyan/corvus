@@ -55,6 +55,7 @@ export const API_ROUTES: readonly string[] = [
   'GET /api/notebooks/:notebookId/sources',
   'GET /api/notebooks/:notebookId/status',
   'GET /api/notebooks/:notebookId/study-log',
+  'GET /api/notebooks/:notebookId/terms/due',
   'GET /api/notebooks/:notebookId/threads',
   'GET /api/podcasts/:id',
   'GET /api/podcasts/:id/audio',

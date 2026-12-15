@@ -158,6 +158,18 @@ screen lists them under **Next: sections to recall**. The Library's Daily
 review row counts both (`3 cards · 2 sections due`) and shows in a notebook
 with recalls due but no decks.
 
+[Key terms](reader.md#key-terms) muddled or missed the last time they were
+tested come back on Daily review under **Terms to revisit**: a missed term one
+day after that test, a muddled one three days after. Each row shows only the
+term, its chapter (and book when several books are due) and how it went, not
+the definition, since the drill asks for it. **Test me on these N** sends the
+same drill as the Terms tab to the chat, missed terms first, across books; when
+Corvus records how each went, the terms it now knows drop off and the rest move
+on. With no cards or sections due the screen reads **N terms to revisit** with
+the drill as its main button (Enter), and the done screen lists them under
+**Next: terms to revisit**. The Library's Daily review row counts them
+(`3 cards · 2 terms due`).
+
 Books with a [reading plan](reader.md#reading-plan) and sections left for today
 show under **Reading today** (book, `2 sections today · finish by Wed, Jan 20`
 and the next section); **Read** opens that section. With nothing to review or

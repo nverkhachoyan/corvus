@@ -29,6 +29,7 @@ import type {
   CreateAsideRequest,
   CreateAsideResponse,
   DueRecallsResponse,
+  DueTermsResponse,
   ReadingPlanDto,
   ReadingProgressDto,
   SaveProgressRequest,
@@ -533,6 +534,7 @@ export type FakeApiOptions = {
   terms?: Record<string, BookTermDto[]>
   passageCards?: Record<string, PassageCardDto[]>
   dueRecalls?: DueRecallsResponse
+  dueTerms?: DueTermsResponse
   plans?: ReadingPlanDto[]
   flags?: Record<string, BookFlagDto[]>
   blockAnswers?: Record<string, BlockAnswerDto>
@@ -1292,6 +1294,10 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
 
     if (pathname === '/api/recalls/due' && method === 'GET') {
       return jsonResponse(options.dueRecalls ?? { items: [], nextDueAt: null })
+    }
+
+    if (pathname === '/api/terms/due' && method === 'GET') {
+      return jsonResponse(options.dueTerms ?? { items: [], nextDueAt: null })
     }
 
     if (pathname === '/api/plans' && method === 'GET') {

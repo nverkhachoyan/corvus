@@ -2,6 +2,7 @@ import {
   type BookChapterDto,
   type BookSectionDto,
   type BookTermDto,
+  type DueTermDto,
   isShakyTerm,
 } from '@corvus/shared/books'
 import { foldText, includesFolded } from '../../lib/textMatch.ts'
@@ -88,9 +89,27 @@ export function shakyLabel(term: Pick<BookTermDto, 'grasp'>): string | null {
 const DRILL_RANK = { missed: 0, muddled: 1, untested: 2, knew: 3 } as const
 
 /** Shaky terms first (missed before muddled), then untested ones, then known ones. */
-function drillOrder(terms: readonly BookTermDto[]): BookTermDto[] {
-  const rank = (t: BookTermDto) => DRILL_RANK[t.grasp?.last ?? 'untested']
+function drillOrder<T extends Pick<BookTermDto, 'grasp'>>(terms: readonly T[]): T[] {
+  const rank = (t: T) => DRILL_RANK[t.grasp?.last ?? 'untested']
   return [...terms].sort((a, b) => rank(a) - rank(b))
+}
+
+type DrillTerm = Pick<BookTermDto, 'term' | 'definition' | 'file' | 'block' | 'grasp'> & {
+  bookId: string
+}
+
+function drillPromptText(round: readonly DrillTerm[], left: number): string {
+  const lines = [
+    'Test me on these key terms.',
+    'Give me one definition at a time in your own words, without the term or an obvious giveaway, in a mixed order. I name the term; tell me whether I got it (a close synonym counts, a neighbouring idea does not), then go on. At the end, list the ones I missed and offer to make flashcards for them.',
+    ...round.map((t, i) => {
+      const before = shakyLabel(t)
+      const note = before ? ` [${before.toLowerCase()}]` : ''
+      return `${i + 1}. ${t.term}: ${t.definition} (${termRef(t.bookId, t)})${note}`
+    }),
+  ]
+  if (left > 0) lines.push(`(${left} more terms after these; I'll ask again.)`)
+  return lines.join('\n')
 }
 
 /**
@@ -102,18 +121,19 @@ export function termDrillPrompt(
   terms: readonly BookTermDto[],
 ): { text: string; count: number } {
   const round = drillOrder(terms).slice(0, DRILL_SIZE)
-  const left = terms.length - round.length
-  const lines = [
-    'Test me on these key terms.',
-    'Give me one definition at a time in your own words, without the term or an obvious giveaway, in a mixed order. I name the term; tell me whether I got it (a close synonym counts, a neighbouring idea does not), then go on. At the end, list the ones I missed and offer to make flashcards for them.',
-    ...round.map((t, i) => {
-      const before = shakyLabel(t)
-      const note = before ? ` [${before.toLowerCase()}]` : ''
-      return `${i + 1}. ${t.term}: ${t.definition} (${termRef(bookId, t)})${note}`
-    }),
-  ]
-  if (left > 0) lines.push(`(${left} more terms after these; I'll ask again.)`)
-  return { text: lines.join('\n'), count: round.length }
+  return {
+    text: drillPromptText(
+      round.map((t) => ({ ...t, bookId })),
+      terms.length - round.length,
+    ),
+    count: round.length,
+  }
+}
+
+/** The same drill on Daily review's due terms, which may come from several books. */
+export function dueTermsDrillPrompt(terms: readonly DueTermDto[]): { text: string; count: number } {
+  const round = drillOrder(terms).slice(0, DRILL_SIZE)
+  return { text: drillPromptText(round, terms.length - round.length), count: round.length }
 }
 
 export function drillLabel(count: number): string {

@@ -12,6 +12,7 @@ import type {
   CreateAsideRequest,
   CreateAsideResponse,
   DueRecallsResponse,
+  DueTermsResponse,
   ReadingPlanDto,
   ReadingProgressDto,
   SaveProgressRequest,
@@ -116,6 +117,10 @@ function getBookTerms(
 
 function getDueRecalls(notebookId: string, signal?: AbortSignal): Promise<DueRecallsResponse> {
   return requestJson<DueRecallsResponse>(inNotebook(notebookId, '/recalls/due'), { signal })
+}
+
+function getDueTerms(notebookId: string, signal?: AbortSignal): Promise<DueTermsResponse> {
+  return requestJson<DueTermsResponse>(inNotebook(notebookId, '/terms/due'), { signal })
 }
 
 function saveBookProgress(
@@ -330,6 +335,19 @@ export function useDueRecalls() {
   return useQuery({
     queryKey: queryKeys.dueRecalls(notebookId),
     queryFn: ({ signal }) => getDueRecalls(notebookId, signal),
+    enabled: notebookId !== '',
+    staleTime: 60_000,
+    refetchInterval: (query) => refreshDelay([query.state.data?.nextDueAt]),
+    refetchIntervalInBackground: true,
+  })
+}
+
+/** Shaky key terms due to be tested again across the notebook's books, for Daily review. */
+export function useDueTerms() {
+  const notebookId = useNotebookId()
+  return useQuery({
+    queryKey: queryKeys.dueTerms(notebookId),
+    queryFn: ({ signal }) => getDueTerms(notebookId, signal),
     enabled: notebookId !== '',
     staleTime: 60_000,
     refetchInterval: (query) => refreshDelay([query.state.data?.nextDueAt]),
