@@ -268,6 +268,7 @@ export function QuizStudy({
     const { graded } = view
     return (
       <ResultsScreen
+        quizId={artifactId}
         title={artifact.title}
         graded={graded}
         questions={questions}

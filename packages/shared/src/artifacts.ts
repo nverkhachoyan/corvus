@@ -138,3 +138,13 @@ export type DeckProgressDto = {
   /** Due times of studied cards due within `days` days, overdue included, soonest first. */
   upcoming: { days: number; dueAt: string[] }
 }
+
+/** The deck a quiz's missed questions go to, and which questions of its current revision are in it. */
+export type MissedCardsDto = {
+  deck: { id: string; title: string; cardCount: number } | null
+  questions: number[]
+}
+
+export type AddMissedCardsRequest = { questions: number[] }
+
+export type AddMissedCardsResponse = MissedCardsDto & { added: number }

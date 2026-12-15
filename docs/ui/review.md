@@ -49,6 +49,17 @@ each listed with the wrong pick (or "I didn't know"), the answer and its
 citations, to be tested from a new angle rather than repeated. The button then
 reads **Asked in chat**.
 
+**Add N to flashcards** sits beside it and turns the missed questions into
+cards in one deck per quiz, **Missed: <quiz title>**, so spaced review and
+Daily review bring them back. Each card asks the question (listing the choices
+when the question points at them, such as "Which of the following…" or "…is
+NOT…") and answers with the right choice in bold and the explanation, with the
+question's citations. Questions already in the deck aren't added again, and the
+deck's existing cards keep their schedules. Afterwards the button becomes
+**Added N cards to Missed: <quiz title>**, the title opening the deck; when
+every miss of a later run is already there it reads **In Missed: <quiz
+title>**. Deleting the deck lets the next add start a new one.
+
 ### Answer before choices
 
 With **Answer before choices** on (a switch on the quiz cover, persisted per

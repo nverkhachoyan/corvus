@@ -1,11 +1,14 @@
 import { queryKeys } from '@corvus/client/query-keys'
 import type {
+  AddMissedCardsRequest,
+  AddMissedCardsResponse,
   ArtifactDto,
   ArtifactSummaryDto,
   AttemptDto,
   DeckProgressDto,
   DueQueueDto,
   FsrsRating,
+  MissedCardsDto,
   ReviewFlashcardRequest,
   ReviewFlashcardResponse,
   SubmitAttemptRequest,
@@ -29,6 +32,22 @@ function deleteArtifact(id: string): Promise<void> {
 
 function submitAttempt(id: string, body: SubmitAttemptRequest): Promise<AttemptDto> {
   return requestJson<AttemptDto>(`/api/artifacts/${encodeURIComponent(id)}/attempts`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+function missedCardsPath(quizId: string): string {
+  return `/api/artifacts/${encodeURIComponent(quizId)}/missed-cards`
+}
+
+function getMissedCards(quizId: string, signal?: AbortSignal): Promise<MissedCardsDto> {
+  return requestJson<MissedCardsDto>(missedCardsPath(quizId), { signal })
+}
+
+function addMissedCards(quizId: string, questions: number[]): Promise<AddMissedCardsResponse> {
+  const body: AddMissedCardsRequest = { questions }
+  return requestJson<AddMissedCardsResponse>(missedCardsPath(quizId), {
     method: 'POST',
     body: JSON.stringify(body),
   })
@@ -126,6 +145,29 @@ export function useSubmitAttempt(artifactId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.artifact(artifactId) })
       void queryClient.invalidateQueries({ queryKey: queryKeys.artifactLists })
+    },
+  })
+}
+
+export function useMissedCards(quizId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.missedCards(quizId),
+    queryFn: ({ signal }) => getMissedCards(quizId, signal),
+    enabled,
+  })
+}
+
+export function useAddMissedCards(quizId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (questions: number[]) => addMissedCards(quizId, questions),
+    onSuccess: ({ added: _added, ...missed }) => {
+      queryClient.setQueryData<MissedCardsDto>(queryKeys.missedCards(quizId), missed)
+      if (missed.deck) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.artifact(missed.deck.id) })
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.artifactLists })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dueQueues })
     },
   })
 }

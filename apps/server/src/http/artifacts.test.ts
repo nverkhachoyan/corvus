@@ -1,6 +1,12 @@
 import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ArtifactDto, ArtifactSummaryDto, AttemptDto } from '@corvus/shared/artifacts'
+import type {
+  AddMissedCardsResponse,
+  ArtifactDto,
+  ArtifactSummaryDto,
+  AttemptDto,
+  MissedCardsDto,
+} from '@corvus/shared/artifacts'
 import type { ApiError } from '@corvus/shared/common'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
@@ -68,6 +74,72 @@ describe('HTTP artifacts routes', () => {
     const gone = await app.request(`/api/artifacts/${saved.id}`)
     expect(gone.status).toBe(404)
     expect(((await gone.json()) as ApiError).error).toMatch(/not found/)
+    db.close()
+  })
+
+  it('turns missed quiz questions into flashcards', async () => {
+    const folderDir = await tempDir('corvus-test-missed-')
+    await writeFile(join(folderDir, 'fs.md'), '# Inodes\n\nNames live in directories.\n')
+    const { db, app } = createTestApp({ providers: [fakeChatProvider()] })
+    await addSource(db, { notebookId: 'default', id: 'notes', kind: 'folder', rootPath: folderDir })
+    const saved = await saveGenerated(
+      db,
+      (id) => loadSource(db, id),
+      {
+        kind: 'quiz',
+        title: 'Inodes',
+        scope: { query: 'inodes' },
+        payload: {
+          questions: [
+            {
+              prompt: 'Where do names live?',
+              choices: ['Inode', 'Directory'],
+              answer: 1,
+              explanation: 'Directories.',
+              citations: ['notes:fs.md#L3'],
+            },
+          ],
+        },
+      },
+      { notebookId: 'default', threadId: null, model: 'haiku' },
+    )
+    if (!saved.ok) throw new Error(saved.errors.join('\n'))
+    const url = `/api/artifacts/${saved.id}/missed-cards`
+    const post = (body: unknown) =>
+      app.request(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+
+    expect((await (await app.request(url)).json()) as MissedCardsDto).toEqual({
+      deck: null,
+      questions: [],
+    })
+    const added = await post({ questions: [0] })
+    expect(added.status).toBe(201)
+    const body = (await added.json()) as AddMissedCardsResponse
+    expect(body).toMatchObject({ added: 1, questions: [0], deck: { title: 'Missed: Inodes' } })
+    const again = await post({ questions: [0] })
+    expect(again.status).toBe(200)
+    expect(((await again.json()) as AddMissedCardsResponse).added).toBe(0)
+    expect((await (await app.request(url)).json()) as MissedCardsDto).toEqual({
+      deck: body.deck,
+      questions: [0],
+    })
+
+    const deck = (await (
+      await app.request(`/api/artifacts/${body.deck?.id ?? ''}`)
+    ).json()) as ArtifactDto
+    expect(deck).toMatchObject({ kind: 'flashcards', dueCount: 1 })
+
+    expect((await post({ questions: [1] })).status).toBe(400)
+    expect((await post({ questions: [] })).status).toBe(400)
+    expect((await post({ questions: ['x'] })).status).toBe(400)
+    expect((await app.request(`/api/artifacts/${body.deck?.id ?? ''}/missed-cards`)).status).toBe(
+      400,
+    )
+    expect((await app.request('/api/artifacts/nope/missed-cards')).status).toBe(404)
     db.close()
   })
 

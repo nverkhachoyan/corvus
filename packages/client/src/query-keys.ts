@@ -21,6 +21,8 @@ export const queryKeys = {
   artifactLists: ['artifacts', 'list'] as const,
   artifacts: (notebookId: string) => ['artifacts', 'list', notebookId] as const,
   artifact: (id: string) => ['artifacts', id] as const,
+  // Under artifact(quizId) so a regenerated quiz refreshes which questions are in its deck.
+  missedCards: (quizId: string) => ['artifacts', quizId, 'missed-cards'] as const,
   dueQueues: ['flashcards', 'due'] as const,
   dueQueue: (notebookId: string, artifactId?: string) =>
     ['flashcards', 'due', notebookId, artifactId ?? 'all'] as const,
