@@ -204,6 +204,12 @@ attempt's score in order (`2/4, then 4/4`), its recall checks with the outcome,
 and the sections read for the first time, the decks and quizzes linking to their
 covers and the sections to the Reader (a section the book no longer has keeps
 its line without a link). A day with nothing reads `Nothing studied this day.`
+**Quiz me on this day** under an opened day asks the companion for a quiz on
+it: the day's sections (each once, with its last recall that day, the shakiest
+first, at most 8, attached as section chips; sections the book lost are left
+out), the decks rated and the quizzes taken with their ids and scores. The
+companion aims more questions at shaky recalls and the day's misses, then the
+button reads **Asked in chat**.
 Escape, the close button or clicking the day again closes it and puts focus
 back on the day. Last come the last 7 days in numbers (cards, the share
 of learned cards remembered in spaced review, quiz answers right, recalls,

@@ -187,3 +187,70 @@ export function dayIsEmpty(day: ActivityDayDetailDto): boolean {
 export function dayShowsBooks(day: ActivityDayDetailDto): boolean {
   return new Set([...day.recalls, ...day.sections].map((s) => s.bookId)).size > 1
 }
+
+/** At most this many sections go to a day quiz, the shakiest first. */
+export const DAY_QUIZ_SECTIONS = 8
+
+const QUIZ_FIRST: Record<RecallOutcome | 'read', number> = {
+  shaky: 0,
+  partial: 1,
+  read: 2,
+  solid: 3,
+}
+
+type DaySection = ActivitySectionDto & { outcome: RecallOutcome | null }
+
+/** Each section the book still has, once, with its last recall that day. */
+function daySections(day: ActivityDayDetailDto): DaySection[] {
+  const byKey = new Map<string, DaySection>()
+  for (const s of day.sections) {
+    if (s.chapter) byKey.set(`${s.bookId}:${s.file}`, { ...s, outcome: null })
+  }
+  for (const r of day.recalls) {
+    if (!r.chapter) continue
+    const key = `${r.bookId}:${r.file}`
+    byKey.delete(key)
+    byKey.set(key, { ...r })
+  }
+  const rank = (s: DaySection) => QUIZ_FIRST[s.outcome ?? 'read']
+  return [...byKey.values()].sort((a, b) => rank(a) - rank(b))
+}
+
+export function canQuizDay(day: ActivityDayDetailDto): boolean {
+  return day.decks.length + day.quizzes.length > 0 || daySections(day).length > 0
+}
+
+/**
+ * The chat request for a quiz on one day's study: its sections (the shakiest recalls first), the
+ * decks rated and the quizzes taken with their scores, so the agent can aim at what slipped.
+ */
+export function dayQuizPrompt(day: ActivityDayDetailDto): {
+  text: string
+  sections: ActivitySectionDto[]
+} {
+  const all = daySections(day)
+  const sections = all.slice(0, DAY_QUIZ_SECTIONS)
+  const books = dayShowsBooks(day)
+  const lines = [`Quiz me on what I studied on ${dayHeading(day.date)}.`]
+  if (sections.length > 0) {
+    lines.push('Sections:')
+    sections.forEach((s, i) => {
+      const book = books ? ` (${s.bookTitle})` : ''
+      const how = s.outcome ? RECALL_RESULT[s.outcome] : 'read for the first time'
+      lines.push(`${i + 1}. ${sectionName(s)}${book} · ${how}`)
+    })
+    const left = all.length - sections.length
+    if (left > 0) lines.push(`(${plural(left, 'more section')} that day; leave them for now.)`)
+  }
+  if (day.decks.length > 0) {
+    lines.push(
+      `Flashcards rated: ${day.decks.map((d) => `${d.title} [${d.id}] (${plural(d.cards, 'card')})`).join('; ')}`,
+    )
+  }
+  if (day.quizzes.length > 0) {
+    lines.push(
+      `Quizzes taken: ${day.quizzes.map((q) => `${q.title} [${q.id}] (${quizScores(q.scores)})`).join('; ')}`,
+    )
+  }
+  return { text: lines.join('\n'), sections }
+}

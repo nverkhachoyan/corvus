@@ -132,9 +132,17 @@ describe('Daily review activity', () => {
         },
       ],
     }
+    const turns: string[] = []
     const api = createFakeApi({
       activity: activityFixture(),
       activityDays: { [yesterday]: detail },
+      onPostTurn: (_threadId, body) => {
+        turns.push(body.text)
+        const sse = createSseStream()
+        sse.send({ type: 'event', event: { type: 'done', status: 'completed' } })
+        sse.close()
+        return sseResponse(sse.stream)
+      },
     })
     restoreApi = api.install()
     window.location.hash = '#/n/default/review/due'
@@ -163,6 +171,19 @@ describe('Daily review activity', () => {
       Intl.DateTimeFormat().resolvedOptions().timeZone,
     )
 
+    await opened.getByRole('button', { name: 'Quiz me on this day' }).click()
+    await expect.poll(() => turns.length).toBe(1)
+    const sent = turns[0] ?? ''
+    expect(sent).toMatch(
+      /^About `os:ch06\/01-disks\.md` \(Disks\):\n\nQuiz me on what I studied on /,
+    )
+    expect(sent).toContain('Sections:\n1. Disks · recalled in part\n')
+    expect(sent).toContain('Flashcards rated: Disk terms [deck-1] (24 cards)')
+    expect(sent).toContain('Quizzes taken: Files quiz [quiz-1] (2/4, then 4/4)')
+    expect(sent).not.toContain('09-gone')
+    await expect.element(opened.getByRole('button', { name: 'Asked in chat' })).toBeDisabled()
+
+    day.element().focus()
     await userEvent.keyboard('{ArrowUp}')
     const before = screen.getByRole('button', { name: /: 6 cards, 1 recall check$/ })
     await expect.element(before).toHaveFocus()

@@ -109,6 +109,11 @@
     outline: 2px solid var(--primary);
   }
 
+  .study-activity-detail-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+
   .study-activity-note {
     margin: 0;
     font-size: var(--text-sm);

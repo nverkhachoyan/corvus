@@ -1,6 +1,6 @@
 import './study-activity.css'
 import type { ActivitySectionDto } from '@corvus/shared/study-activity'
-import { MessagesSquare, X } from 'lucide-react'
+import { MessagesSquare, Sparkles, X } from 'lucide-react'
 import { type KeyboardEvent, useRef, useState } from 'react'
 import { useActivityDay, useStudyActivity } from '../../api/activity.ts'
 import { sendToChat } from '../../state/draft.ts'
@@ -9,8 +9,10 @@ import { sectionSlug } from '../reader/book.logic.ts'
 import { StudySectionHead } from './StudyChrome.tsx'
 import {
   activityWeeks,
+  canQuizDay,
   dayHeading,
   dayIsEmpty,
+  dayQuizPrompt,
   dayShowsBooks,
   gridSummary,
   moveDay,
@@ -130,8 +132,25 @@ export function StudyActivity() {
 function ActivityDay({ date, onClose }: { date: string; onClose: () => void }) {
   const notebookId = useNotebookId()
   const { data: day, isError } = useActivityDay(date)
+  const [askedFor, setAskedFor] = useState<string | null>(null)
   const heading = dayHeading(date)
   const showBooks = day ? dayShowsBooks(day) : false
+  const asked = askedFor === date
+
+  const quizDay = () => {
+    if (!day) return
+    const { text, sections } = dayQuizPrompt(day)
+    setAskedFor(date)
+    sendToChat(text, {
+      send: true,
+      context: sections.map((s) => ({
+        ref: `${s.bookId}:${s.file}`,
+        label: sectionName(s),
+        quote: null,
+        kind: 'section' as const,
+      })),
+    })
+  }
 
   const sectionLink = (s: ActivitySectionDto) => {
     const name = sectionName(s)
@@ -237,6 +256,14 @@ function ActivityDay({ date, onClose }: { date: string; onClose: () => void }) {
             </div>
           )}
         </dl>
+      )}
+      {day && canQuizDay(day) && (
+        <div className="study-activity-detail-actions">
+          <button type="button" className="study-drill" disabled={asked} onClick={quizDay}>
+            <Sparkles size={14} aria-hidden="true" />
+            {asked ? 'Asked in chat' : 'Quiz me on this day'}
+          </button>
+        </div>
       )}
     </section>
   )
