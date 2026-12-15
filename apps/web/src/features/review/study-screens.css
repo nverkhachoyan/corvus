@@ -234,6 +234,25 @@
     gap: 8px;
   }
 
+  .study-section-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .study-missed-note,
+  .study-missed-error {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+  }
+
+  .study-missed-error {
+    flex-basis: 100%;
+    color: var(--danger);
+  }
+
   .study-section-title {
     margin: 0;
     font-size: var(--text-lg);
