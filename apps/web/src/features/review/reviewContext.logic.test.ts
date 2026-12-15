@@ -39,6 +39,22 @@ describe('quizReviewContext', () => {
   })
 })
 
+describe('quizReviewContext with Answer first', () => {
+  const open: QuizRun = { ...QUIZ, checked: false }
+
+  it('says the choices are hidden only while the question is unchecked', () => {
+    expect(quizReviewContext('q1', open, true, true)).toEqual({
+      artifactId: 'q1',
+      item: 2,
+      answer: 1,
+      revealed: false,
+      choicesHidden: true,
+    })
+    expect(quizReviewContext('q1', QUIZ, true, true)).not.toHaveProperty('choicesHidden')
+    expect(quizReviewContext('q1', open, true, false)).not.toHaveProperty('choicesHidden')
+  })
+})
+
 describe('deckReviewContext', () => {
   it('names the card on screen and whether it was turned', () => {
     expect(deckReviewContext('d1', DECK, true)).toEqual({

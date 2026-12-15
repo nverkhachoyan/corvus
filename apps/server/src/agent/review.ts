@@ -14,8 +14,20 @@ export function reviewHeader(artifact: ArtifactDto, review: ReviewContext): stri
       return lines.join('\n')
     }
     lines.push(`Question ${item + 1} of ${questions.length}: ${question.prompt}`)
+    const typed = clip(review.typed?.trim() ?? '')
+    if (review.choicesHidden && !review.revealed) {
+      lines.push(
+        typed
+          ? `The learner is answering from memory before seeing the choices. Their answer so far: ${typed}`
+          : 'The learner is answering from memory before seeing the choices.',
+      )
+      lines.push("The choices are hidden. Don't list them or give the answer away unless they ask.")
+      if (question.citations.length > 0) lines.push(`Cites: ${question.citations.join(', ')}`)
+      return lines.join('\n')
+    }
     lines.push('Choices:')
     for (const choice of question.choices) lines.push(`- ${choice}`)
+    if (typed) lines.push(`Before seeing the choices, the learner wrote: ${typed}`)
     const picked = review.answer ?? null
     const pickedText = picked === null ? undefined : question.choices[picked]
     if (review.revealed) {
