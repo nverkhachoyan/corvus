@@ -38,6 +38,9 @@ export type TurnSendOptions = {
   retry?: boolean
 }
 
+// Stop pressed before the server opened the turn waits this long for it to open, then gives up.
+const STOP_WAIT_MS = 10_000
+
 function abortController(ref: { current: AbortController | null }): void {
   const controller = ref.current
   ref.current = null
@@ -69,6 +72,13 @@ export function useTurn(
   // Aborting this controller detaches the SSE stream without cancelling the server turn.
   const streamAbortRef = useRef<AbortController | null>(null)
   const turnThreadIdRef = useRef<string | null>(null)
+  // The stream whose turn the server has registered, so a cancel can reach it.
+  const openedRef = useRef<AbortController | null>(null)
+  const pendingStopRef = useRef<{
+    controller: AbortController
+    threadId: string
+    timer: ReturnType<typeof setTimeout>
+  } | null>(null)
   const onSendStartRef = useRef(options?.onSendStart)
   onSendStartRef.current = options?.onSendStart
   const onThreadCreatedRef = useRef(options?.onThreadCreated)
@@ -125,6 +135,53 @@ export function useTurn(
   useEffect(() => {
     if (liveLogged) refreshStudyLog(queryClient)
   }, [liveLogged, queryClient])
+
+  const clearPendingStop = useCallback((controller: AbortController) => {
+    const pending = pendingStopRef.current
+    if (pending?.controller !== controller) return null
+    clearTimeout(pending.timer)
+    pendingStopRef.current = null
+    return pending
+  }, [])
+
+  // The server answers a cancel for a turn it hasn't registered yet with `cancelled: false`, and
+  // may still start it, so aborting then could leave the turn running or lose the question.
+  const requestStop = useCallback(
+    (controller: AbortController, target: string) => {
+      const wasOpen = openedRef.current === controller
+      cancelTurn(target)
+        .then((result) => {
+          if (result.cancelled || streamAbortRef.current !== controller) return
+          if (wasOpen) {
+            controller.abort()
+          } else if (openedRef.current === controller) {
+            requestStop(controller, target)
+          } else if (pendingStopRef.current?.controller !== controller) {
+            pendingStopRef.current = {
+              controller,
+              threadId: target,
+              timer: setTimeout(() => {
+                if (clearPendingStop(controller)) controller.abort()
+              }, STOP_WAIT_MS),
+            }
+          }
+        })
+        .catch(() => {
+          if (streamAbortRef.current === controller) controller.abort()
+        })
+    },
+    [clearPendingStop],
+  )
+
+  const markOpened = useCallback(
+    (controller: AbortController) => {
+      if (streamAbortRef.current !== controller) return
+      openedRef.current = controller
+      const pending = clearPendingStop(controller)
+      if (pending) requestStop(controller, pending.threadId)
+    },
+    [clearPendingStop, requestStop],
+  )
 
   const consumeTurn = useCallback(
     async (
@@ -185,6 +242,8 @@ export function useTurn(
         }
       } finally {
         const finishedThreadId = turnThreadIdRef.current
+        clearPendingStop(controller)
+        if (openedRef.current === controller) openedRef.current = null
         if (isCurrent()) {
           streamAbortRef.current = null
           if (finishedThreadId) {
@@ -202,7 +261,7 @@ export function useTurn(
         void queryClient.invalidateQueries({ queryKey: queryKeys.planLists })
       }
     },
-    [queryClient],
+    [queryClient, clearPendingStop],
   )
 
   const attach = useCallback(
@@ -211,6 +270,7 @@ export function useTurn(
       const controller = new AbortController()
       streamAbortRef.current = controller
       turnThreadIdRef.current = target
+      openedRef.current = controller
       dispatch({ type: 'start' })
       void consumeTurn(
         controller,
@@ -270,8 +330,11 @@ export function useTurn(
         controller,
         async (onEvent, signal) => {
           const accept = (event: TurnStreamEvent) => {
-            if (event.type === 'user_message') accepted = true
             onEvent(event)
+            if (event.type === 'user_message') {
+              accepted = true
+              markOpened(controller)
+            }
           }
           if (activeThreadId === null) {
             const created = await createThread(
@@ -336,7 +399,7 @@ export function useTurn(
         },
       )
     },
-    [threadId, notebookId, consumeTurn, queryClient],
+    [threadId, notebookId, consumeTurn, markOpened, queryClient],
   )
 
   const stop = useCallback(() => {
@@ -349,12 +412,8 @@ export function useTurn(
       return
     }
     // The server ends the stream with an interrupted `done` once the turn stops.
-    cancelTurn(target)
-      .then((result) => {
-        if (!result.cancelled) controller.abort()
-      })
-      .catch(() => controller.abort())
-  }, [])
+    requestStop(controller, target)
+  }, [requestStop])
 
   const isBusy = useCallback(() => streamAbortRef.current !== null, [])
   const isStreamingFor = useCallback(
