@@ -1,0 +1,234 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Markdown renders the same HTML > book: markers 1`] = `
+"<div class="markdown"><h1 data-line="2" data-block="baaaaaa" data-anchor="chapter-title">Chapter title</h1>
+<p data-line="5" data-block="bbbbbbb">First paragraph with <ref-chip data-ref="notes:a.md" data-active="no"></ref-chip>.</p>
+<ul data-line="8" data-block="bcccccc">
+<li data-line="8">list one</li>
+<li data-line="9">list two</li>
+</ul>
+<p data-line="12" data-block="bdddddd"><img src="/api/books/book1/images/fig1.png" alt="Figure" loading="lazy"/></p>
+<div class="markdown-table-wrap"><table data-line="15" data-block="beeeeee"><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table></div>
+<span class="book-anchor" data-anchor="sec-2"></span>
+<h2 data-line="22" data-block="bffffff" data-anchor="second-section">Second section</h2>
+<p data-line="24">Jump to <a href="#sec-2">the anchor</a> or <a href="#other">elsewhere</a>.</p></div>"
+`;
+
+exports[`Markdown renders the same HTML > book: pageTurn 1`] = `
+"<div class="markdown"><p data-line="2" data-block="b111111" class="book-runs-on">A sentence that runs on</p>
+<span class="book-page book-turn" data-page="12"></span>
+<p data-line="7" data-block="b222222" class="book-continued">across the page turn.</p>
+<aside class="asides">asides for b111111</aside>
+<p data-line="10" data-block="b333333">A complete paragraph.</p>
+<aside class="asides">asides for b333333</aside>
+<span class="book-page" data-page="13"></span>
+<p data-line="15" data-block="b444444">Next one.</p></div>"
+`;
+
+exports[`Markdown renders the same HTML > book: skippedHeading 1`] = `
+"<div class="markdown"><aside class="asides">asides for baaaaaa</aside>
+<p data-line="5" data-block="bbbbbbb">Body.</p>
+<aside class="asides">asides for bbbbbbb</aside></div>"
+`;
+
+exports[`Markdown renders the same HTML > chat without sources 1`] = `
+"<div class="markdown"><p>See notes:a.md#L1-2 and notes:b.md#L4 for details (book1:ch1.md#b1a2b3c).</p>
+<ul>
+<li>In a list notes:c.md</li>
+<li><code>notes:d.md#L3</code> as inline code</li>
+<li><code>run notes:e.md now</code> code with a ref</li>
+</ul><div class="markdown-table-wrap"><table><thead><tr><th>Ref</th><th>Note</th></tr></thead><tbody><tr><td>notes:f.md</td><td><em>notes:g.md</em></td></tr></tbody></table></div><blockquote>
+<p>quoted notes:h.md</p>
+</blockquote><p><strong>notes:i.md</strong> and <del>notes:j.md</del> and <a href="" target="_blank" rel="noreferrer">label</a> and <a href="./l.md">rel</a>.</p><h2 data-anchor="heading-notesmmd">Heading notes:m.md</h2><p>unknown:a.md is not a ref, nor is notes: alone.</p></div>"
+`;
+
+exports[`Markdown renders the same HTML > chat: code 1`] = `
+"<div class="markdown"><div class="code-block"><div class="code-block-head"><span class="code-block-lang">TypeScript</span><button type="button" class="code-block-copy" aria-label="Copy code block"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg><span>Copy</span></button></div><pre class="code-block-pre"><code>const a: number = 1
+console.log(a)</code></pre></div><div class="code-block"><div class="code-block-head"><button type="button" class="code-block-copy" aria-label="Copy code block"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg><span>Copy</span></button></div><pre class="code-block-pre"><code>no language</code></pre></div><div class="code-block"><div class="code-block-head"><span class="code-block-lang">Python</span><button type="button" class="code-block-copy" aria-label="Copy code block"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg><span>Copy</span></button></div><pre class="code-block-pre"><code>print(&quot;tilde&quot;)</code></pre></div><div class="code-block"><div class="code-block-head"><button type="button" class="code-block-copy" aria-label="Copy code block"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg><span>Copy</span></button></div><pre class="code-block-pre"><code> </code></pre></div>
+<div class="code-block"><div class="code-block-head"><button type="button" class="code-block-copy" aria-label="Copy code block"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg><span>Copy</span></button></div><pre class="code-block-pre"><code>indented code
+second line</code></pre></div><p>Inline <code>code with newline</code> here.</p><div class="code-block"><div class="code-block-head"><span class="code-block-lang">JavaScript</span><span class="code-block-lines tabular">6 lines</span><button type="button" class="code-block-copy" aria-label="Copy code block"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg><span>Copy</span></button></div><pre class="code-block-pre"><code>line 1
+line 2
+line 3
+line 4
+line 5
+line 6</code></pre></div></div>"
+`;
+
+exports[`Markdown renders the same HTML > chat: empty 1`] = `"<div class="markdown"></div>"`;
+
+exports[`Markdown renders the same HTML > chat: footnotes 1`] = `
+"<div class="markdown"><p>A claim<sup><a href="#user-content-fn-1" id="user-content-fnref-1" data-footnote-ref="true" aria-describedby="footnote-label">1</a></sup> and another<sup><a href="#user-content-fn-note" id="user-content-fnref-note" data-footnote-ref="true" aria-describedby="footnote-label">2</a></sup> and again<sup><a href="#user-content-fn-1" id="user-content-fnref-1-2" data-footnote-ref="true" aria-describedby="footnote-label">1</a></sup>.
+Missing note[^none].</p>
+<section data-footnotes="true" class="footnotes"><h2 class="sr-only" id="footnote-label" data-anchor="footnotes">Footnotes</h2>
+<ol>
+<li id="user-content-fn-1">
+<p>First note with <em>emphasis</em>. <a href="#user-content-fnref-1" data-footnote-backref="" aria-label="Back to reference 1" class="data-footnote-backref">↩</a> <a href="#user-content-fnref-1-2" data-footnote-backref="" aria-label="Back to reference 1-2" class="data-footnote-backref">↩<sup>2</sup></a></p>
+</li>
+<li id="user-content-fn-note">
+<p>Second note.</p>
+<p>With a second paragraph. <a href="#user-content-fnref-note" data-footnote-backref="" aria-label="Back to reference 2" class="data-footnote-backref">↩</a></p>
+</li>
+</ol>
+</section></div>"
+`;
+
+exports[`Markdown renders the same HTML > chat: html 1`] = `
+"<div class="markdown"><p>Inline &lt;b&gt;bold&lt;/b&gt; and &lt;span class=&quot;x&quot;&gt;span&lt;/span&gt; stay text.</p>
+&lt;div&gt;
+block html
+&lt;/div&gt;
+&lt;!-- a comment --&gt;
+<p>&lt;a id=&quot;anchor&quot;&gt;&lt;/a&gt;</p>
+<p>End &amp; &lt;script&gt;alert(1)&lt;/script&gt;.</p></div>"
+`;
+
+exports[`Markdown renders the same HTML > chat: inline 1`] = `
+"<div class="markdown"><h1 data-anchor="one">One</h1>
+<h2 data-anchor="two">Two</h2>
+<h3 data-anchor="three">Three</h3>
+<h4 data-anchor="four">Four</h4>
+<h5>Five</h5>
+<h6>Six <em>with</em> <code>code</code></h6><p>Plain <em>em</em> <em>em</em> <strong>strong</strong> <strong>strong</strong> <em><strong>both</strong></em> <del>gone</del> <del>one</del> <code>code</code> <code>a \` b</code> end.
+Soft break<br/>
+two spaces above, then<br/>
+a hard break, a backslash<br/>
+break,    and spaces    inside.
+Tabbed line after.</p><p>Entities &amp; © # *escaped* and 😀 ünïcödé.</p></div>"
+`;
+
+exports[`Markdown renders the same HTML > chat: links 1`] = `
+"<div class="markdown"><p>Inline <a href="https://example.com" target="_blank" rel="noreferrer" title="Title">link</a> and <a href="https://example.com/a?b=c#d" target="_blank" rel="noreferrer">bare</a>.
+Autolinks <a href="https://auto.example" target="_blank" rel="noreferrer">https://auto.example</a> <a href="mailto:mail@example.com" target="_blank" rel="noreferrer">mail@example.com</a> <a href="http://www.example.com" target="_blank" rel="noreferrer">www.example.com</a> and <a href="https://gfm.example/path" target="_blank" rel="noreferrer">https://gfm.example/path</a>.
+Bad <a href="" target="_blank" rel="noreferrer">js</a> <a href="" target="_blank" rel="noreferrer">data</a> <a href="" target="_blank" rel="noreferrer">vb</a> ok <a href="mailto:a@b.c" target="_blank" rel="noreferrer">mailto</a>.
+Relative <a href="./docs/a.md">doc</a>, <a href="../b.md" target="_blank" rel="noreferrer">up</a>, <a href="#some-heading">anchor</a>, <a href="?x=1:2" target="_blank" rel="noreferrer">query</a>.
+Images <img title="Pic" src="https://example.com/i.png" alt="alt text" loading="lazy"/> <img src="rel/img.png" alt="" loading="lazy"/> <img alt="bad" loading="lazy"/>.
+Reference <a href="https://ref.example" target="_blank" rel="noreferrer" title="Ref title">full</a> <a href="https://collapsed.example" target="_blank" rel="noreferrer">collapsed</a> <a href="/short" target="_blank" rel="noreferrer">shortcut</a> [missing][nope] <img title="Ref title" src="https://ref.example" alt="img ref" loading="lazy"/> ![missing img][gone].</p>
+<p>Link with <em>emphasis</em> inside: <a href="https://x.example" target="_blank" rel="noreferrer"><strong>bold</strong> <code>code</code></a>.
+Spaces in url <a href="a%20b.md" target="_blank" rel="noreferrer">s</a> and unicode <a href="https://%E4%BE%8B%E3%81%88.jp/%C3%BC" target="_blank" rel="noreferrer">u</a>.</p></div>"
+`;
+
+exports[`Markdown renders the same HTML > chat: lists 1`] = `
+"<div class="markdown"><ul>
+<li>tight one</li>
+<li>tight <strong>two</strong>
+<ul>
+<li>nested a</li>
+<li>nested b</li>
+</ul>
+</li>
+<li>tight three</li>
+</ul><p>Then loose:</p>
+<ol>
+<li>
+<p>first</p>
+</li>
+<li>
+<p>second</p>
+<p>more for second</p>
+</li>
+<li>
+<p>third</p>
+</li>
+</ol><p>Start elsewhere:</p>
+<ol start="3">
+<li>three</li>
+<li>four</li>
+</ol>
+<ul>
+<li>
+<p>item with code:</p>
+<div class="code-block"><div class="code-block-head"><span class="code-block-lang">JavaScript</span><button type="button" class="code-block-copy" aria-label="Copy code block"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg><span>Copy</span></button></div><pre class="code-block-pre"><code>const x = 1</code></pre></div>
+</li>
+<li>
+<p>after</p>
+</li>
+</ul>
+<ul>
+<li></li>
+<li>empty above</li>
+</ul></div>"
+`;
+
+exports[`Markdown renders the same HTML > chat: quotes 1`] = `
+"<div class="markdown"><blockquote>
+<p>Quoted <strong>text</strong></p>
+<ul>
+<li>
+<p>a</p>
+</li>
+<li>
+<p>b</p>
+</li>
+</ul>
+<blockquote>
+<p>nested quote</p>
+</blockquote>
+</blockquote><hr/>
+<hr/><p>After rules.</p></div>"
+`;
+
+exports[`Markdown renders the same HTML > chat: refs 1`] = `
+"<div class="markdown"><p>See <ref-chip data-ref="notes:a.md#L1-2" data-active="yes"></ref-chip> and <ref-chip data-ref="notes:b.md#L4" data-active="no"></ref-chip> for details (<ref-chip data-ref="book1:ch1.md#b1a2b3c" data-active="no"></ref-chip>).</p>
+<ul>
+<li>In a list <ref-chip data-ref="notes:c.md" data-active="no"></ref-chip></li>
+<li><ref-chip data-ref="notes:d.md#L3" data-active="no"></ref-chip> as inline code</li>
+<li><code>run <ref-chip data-ref="notes:e.md" data-active="no"></ref-chip> now</code> code with a ref</li>
+</ul><div class="markdown-table-wrap"><table><thead><tr><th>Ref</th><th>Note</th></tr></thead><tbody><tr><td><ref-chip data-ref="notes:f.md" data-active="no"></ref-chip></td><td><em><ref-chip data-ref="notes:g.md" data-active="no"></ref-chip></em></td></tr></tbody></table></div><blockquote>
+<p>quoted <ref-chip data-ref="notes:h.md" data-active="no"></ref-chip></p>
+</blockquote><p><strong><ref-chip data-ref="notes:i.md" data-active="no"></ref-chip></strong> and <del><ref-chip data-ref="notes:j.md" data-active="no"></ref-chip></del> and <ref-chip data-ref="notes:k.md" data-active="no">label</ref-chip> and <a href="./l.md">rel</a>.</p><h2 data-anchor="heading-notesmmd">Heading notes:m.md</h2><p>unknown:a.md is not a ref, nor is notes: alone.</p></div>"
+`;
+
+exports[`Markdown renders the same HTML > chat: streamed 1`] = `
+"<div class="markdown"><h2 data-anchor="live-heading">Live heading</h2><p>First paragraph of the live answer.</p>
+<ul>
+<li>
+<p>one</p>
+</li>
+<li>
+<p>two</p>
+</li>
+<li>
+<p>three after a blank</p>
+</li>
+</ul><div class="code-block"><div class="code-block-head"><button type="button" class="code-block-copy" aria-label="Copy code block"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg><span>Copy</span></button></div><pre class="code-block-pre"><code>fence with
+
+a blank line</code></pre></div><p>Word 0. Word 1.</p></div>"
+`;
+
+exports[`Markdown renders the same HTML > chat: tables 1`] = `"<div class="markdown"><div class="markdown-table-wrap"><table><thead><tr><th style="text-align:left">Left</th><th style="text-align:center">Center</th><th style="text-align:right">Right</th><th>None</th></tr></thead><tbody><tr><td style="text-align:left">a</td><td style="text-align:center"><strong>b</strong></td><td style="text-align:right"><code>c</code></td><td>d | pipe</td></tr><tr><td style="text-align:left">only one</td><td style="text-align:center"></td><td style="text-align:right"></td><td></td></tr><tr><td style="text-align:left">1</td><td style="text-align:center">2</td><td style="text-align:right">3</td><td>4</td></tr></tbody></table></div><div class="markdown-table-wrap"><table><thead><tr><th>Head</th></tr></thead></table></div></div>"`;
+
+exports[`Markdown renders the same HTML > chat: tasks 1`] = `
+"<div class="markdown"><ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" disabled=""/> todo</li>
+<li class="task-list-item"><input type="checkbox" disabled="" checked=""/> done <em>well</em></li>
+<li class="task-list-item"><input type="checkbox" disabled="" checked=""/> also done</li>
+<li>plain item</li>
+</ul><p>Loose tasks:</p>
+<ul class="contains-task-list">
+<li class="task-list-item">
+<p><input type="checkbox" disabled=""/> one</p>
+</li>
+<li class="task-list-item">
+<p><input type="checkbox" disabled="" checked=""/> two</p>
+</li>
+</ul>
+<ol class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" disabled="" checked=""/> ordered task</li>
+</ol>
+<ul>
+<li>[ ]</li>
+</ul></div>"
+`;
+
+exports[`Markdown renders the same HTML > chat: whitespace 1`] = `"<div class="markdown"></div>"`;
+
+exports[`Markdown renders the same HTML > plain preview 1`] = `
+"<link rel="preload" as="image" href="https://example.com/i.png"/><link rel="preload" as="image" href="rel/img.png"/><link rel="preload" as="image" href="https://ref.example"/><p>Inline <a href="https://example.com" title="Title">link</a> and <a href="https://example.com/a?b=c#d">bare</a>.
+Autolinks <a href="https://auto.example">https://auto.example</a> <a href="mailto:mail@example.com">mail@example.com</a> <a href="http://www.example.com">www.example.com</a> and <a href="https://gfm.example/path">https://gfm.example/path</a>.
+Bad <a href="">js</a> <a href="">data</a> <a href="">vb</a> ok <a href="mailto:a@b.c">mailto</a>.
+Relative <a href="./docs/a.md">doc</a>, <a href="../b.md">up</a>, <a href="#some-heading">anchor</a>, <a href="?x=1:2">query</a>.
+Images <img src="https://example.com/i.png" alt="alt text" title="Pic"/> <img src="rel/img.png" alt=""/> <img alt="bad"/>.
+Reference <a href="https://ref.example" title="Ref title">full</a> <a href="https://collapsed.example">collapsed</a> <a href="/short">shortcut</a> [missing][nope] <img src="https://ref.example" alt="img ref" title="Ref title"/> ![missing img][gone].</p>
+<p>Link with <em>emphasis</em> inside: <a href="https://x.example"><strong>bold</strong> <code>code</code></a>.
+Spaces in url <a href="a%20b.md">s</a> and unicode <a href="https://%E4%BE%8B%E3%81%88.jp/%C3%BC">u</a>.</p>"
+`;

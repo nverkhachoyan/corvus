@@ -1,6 +1,3 @@
-import { gfmFromMarkdown } from 'mdast-util-gfm'
-import { gfm } from 'micromark-extension-gfm'
-
 type MdNode = {
   type: string
   children?: MdNode[]
@@ -48,16 +45,4 @@ export function headingSlug(heading: string): string {
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .replace(/\s/g, '-')
-}
-
-type ParserData = { micromarkExtensions?: unknown[]; fromMarkdownExtensions?: unknown[] }
-
-// remark-gfm also registers the markdown writer (mdast-util-to-markdown, markdown-table),
-// which the browser never runs; this registers GFM for parsing only.
-export function remarkGfmParse(this: { data(): object }): void {
-  const data: ParserData = this.data()
-  data.micromarkExtensions ??= []
-  data.micromarkExtensions.push(gfm())
-  data.fromMarkdownExtensions ??= []
-  data.fromMarkdownExtensions.push(gfmFromMarkdown())
 }

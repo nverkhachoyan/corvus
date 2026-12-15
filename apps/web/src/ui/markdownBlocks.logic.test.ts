@@ -1,13 +1,12 @@
-import { createElement } from 'react'
+import { createElement, Fragment } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import ReactMarkdown from 'react-markdown'
 import { describe, expect, it } from 'vitest'
-import { remarkGfmParse } from './markdown.logic.ts'
 import { markdownBlocks } from './markdownBlocks.logic.ts'
+import { parseMarkdown, renderMarkdown } from './markdownRender.ts'
 
 function render(markdown: string): string {
   return renderToStaticMarkup(
-    createElement(ReactMarkdown, { remarkPlugins: [remarkGfmParse] }, markdown),
+    createElement(Fragment, null, renderMarkdown(parseMarkdown(markdown))),
   )
 }
 
