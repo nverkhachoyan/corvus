@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { RECALL_OUTCOMES } from '@corvus/shared/books'
+import { RECALL_OUTCOMES, TERM_RESULTS } from '@corvus/shared/books'
 import type { ExplorerReport } from '@corvus/shared/explorers'
 import { kitModuleLines, MAX_FRAME_HEIGHT } from '@corvus/shared/kit'
 import { PODCAST_LENGTHS, PODCAST_VOICES } from '@corvus/shared/podcasts'
@@ -34,7 +34,9 @@ import { MAX_GAPS_LENGTH, recordRecall } from '../books/recalls.ts'
 import {
   MAX_DEFINITION_LENGTH,
   MAX_TERM_LENGTH,
+  MAX_TERM_RESULTS,
   MAX_TERMS_PER_SAVE,
+  recordTermResults,
   saveTerms,
   type TermInput,
 } from '../books/terms.ts'
@@ -1263,6 +1265,54 @@ const saveKeyTermsTool = defineTool({
   },
 })
 
+const recordTermResultsTool = defineTool({
+  name: 'record_term_results',
+  description:
+    "Save how the learner did on a book's key terms, so the Terms tab marks the shaky ones and " +
+    'the next drill and recall check ask about them first. Call it once at the end of a key-terms ' +
+    'drill ("Test me on these key terms."), with every term you asked; and after a recall check ' +
+    'that names key terms, with the terms they used (knew or muddled), not the ones they left ' +
+    'out. book is the book source id; term is the term as the glossary writes it. result: knew ' +
+    'when they named or used it correctly, muddled when they half had it or mixed it up with ' +
+    'another, missed when they could not name it.',
+  input: {
+    book: z.string().min(1).describe('The book source id.'),
+    results: z
+      .array(
+        z.object({
+          term: z.string().trim().min(1).max(MAX_TERM_LENGTH).describe('A saved key term.'),
+          result: z.enum(TERM_RESULTS).describe('How the learner did on it.'),
+        }),
+      )
+      .min(1)
+      .max(MAX_TERM_RESULTS),
+  },
+  readOnly: false,
+  async run(ctx, args) {
+    const record = getSource(ctx.db, args.book)
+    if (record?.kind !== 'book' || record.notebookId !== ctx.notebookId) {
+      throw new Error(`Not saved: there is no book "${args.book}" in this notebook. Call sources.`)
+    }
+    const { recorded, unknown } = recordTermResults(ctx.db, record.id, args.results)
+    if (recorded.length === 0) {
+      throw new Error(
+        `Not saved: "${record.id}" has no key term named ${unknown.map((t) => `"${t}"`).join(', ')}. ` +
+          'book_toc with a chapter lists the saved terms; save_key_terms adds one.',
+      )
+    }
+    const shaky = recorded.filter((t) => t.grasp?.last !== 'knew').map((t) => t.term)
+    return [
+      `Recorded ${plural(recorded.length, 'term result')}.`,
+      shaky.length > 0
+        ? `Marked shaky in the Terms tab: ${shaky.join(', ')}.`
+        : 'All of them known this time.',
+      ...(unknown.length > 0
+        ? [`Not in the glossary, so not recorded: ${unknown.join(', ')}.`]
+        : []),
+    ].join(' ')
+  },
+})
+
 const setReadingPlanTool = defineTool({
   name: 'set_reading_plan',
   description:
@@ -1788,6 +1838,7 @@ export const corvusTools: readonly CorvusTool<z.ZodRawShape>[] = [
   recordRecallTool,
   recordWarmupTool,
   saveKeyTermsTool,
+  recordTermResultsTool,
   setReadingPlanTool,
   bookTocTool,
   listAnnotationsTool,

@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import type { BookTermDto } from '@corvus/shared/books'
+import type { BookTermDto, TermResult } from '@corvus/shared/books'
+import { TERM_RESULTS } from '@corvus/shared/books'
 import { z } from 'zod'
 
 export const MAX_TERMS_PER_SAVE = 12
 export const MAX_TERM_LENGTH = 80
 export const MAX_DEFINITION_LENGTH = 400
+export const MAX_TERM_RESULTS = 40
 
 // Only Latin, Greek and Cyrillic accent marks, as in search: other scripts keep their vowel signs.
 const ACCENT_MARKS = /[̀-ͯ]/g
@@ -23,6 +25,10 @@ const rowSchema = z.object({
   block: z.string(),
   created_at: z.string(),
   updated_at: z.string(),
+  grasp: z.enum(TERM_RESULTS).nullable(),
+  tested_count: z.number(),
+  slipped_count: z.number(),
+  tested_at: z.string().nullable(),
 })
 
 const toDto = (row: z.infer<typeof rowSchema>): BookTermDto => ({
@@ -34,9 +40,20 @@ const toDto = (row: z.infer<typeof rowSchema>): BookTermDto => ({
   block: row.block,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
+  grasp:
+    row.grasp && row.tested_at
+      ? {
+          last: row.grasp,
+          tested: row.tested_count,
+          slipped: row.slipped_count,
+          testedAt: row.tested_at,
+        }
+      : null,
 })
 
-const COLUMNS = 'id, term, definition, chapter, file, block, created_at, updated_at'
+const COLUMNS =
+  'id, term, definition, chapter, file, block, created_at, updated_at, grasp, tested_count, ' +
+  'slipped_count, tested_at'
 
 /** A book's key terms in alphabetical order. */
 export function bookTerms(db: DatabaseSync, bookId: string): BookTermDto[] {
@@ -117,4 +134,42 @@ export function removeTerm(db: DatabaseSync, bookId: string, id: string): boolea
   return (
     db.prepare('DELETE FROM book_terms WHERE id = ? AND book_id = ?').run(id, bookId).changes > 0
   )
+}
+
+export type TermResultInput = { term: string; result: TermResult }
+
+/**
+ * Records how the learner did on each named term of a book. A term named twice keeps its last
+ * result; names the book has no term for come back in `unknown`.
+ */
+export function recordTermResults(
+  db: DatabaseSync,
+  bookId: string,
+  results: readonly TermResultInput[],
+  now: () => Date = () => new Date(),
+): { recorded: BookTermDto[]; unknown: string[] } {
+  const byKey = new Map<string, TermResultInput>()
+  for (const r of results) byKey.set(termKey(r.term), r)
+  const update = db.prepare(
+    `UPDATE book_terms SET grasp = ?, tested_count = tested_count + 1,
+       slipped_count = slipped_count + ?, tested_at = ?
+     WHERE book_id = ? AND term_key = ?
+     RETURNING ${COLUMNS}`,
+  )
+  const at = now().toISOString()
+  const recorded: BookTermDto[] = []
+  const unknown: string[] = []
+  db.exec('BEGIN')
+  try {
+    for (const [key, r] of byKey) {
+      const row = update.get(r.result, r.result === 'knew' ? 0 : 1, at, bookId, key)
+      if (row) recorded.push(toDto(rowSchema.parse(row)))
+      else unknown.push(r.term.trim())
+    }
+    db.exec('COMMIT')
+  } catch (err) {
+    db.exec('ROLLBACK')
+    throw err
+  }
+  return { recorded, unknown }
 }

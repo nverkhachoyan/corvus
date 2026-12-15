@@ -149,6 +149,7 @@ describe('key terms in recall checks', () => {
     block: 'b1',
     createdAt: '2026-12-14T00:00:00.000Z',
     updatedAt: '2026-12-14T00:00:00.000Z',
+    grasp: null,
   })
   const glossary = [
     term('inode', 'ch06/02-inodes.md'),
@@ -165,6 +166,19 @@ describe('key terms in recall checks', () => {
     ])
     expect(recallTerms(glossary, ['ch07/01.md'])).toEqual([])
     expect(recallTerms(undefined, ['ch06/09-statx.md'])).toEqual([])
+  })
+
+  it('names the terms muddled or missed last time first', () => {
+    const shaky = {
+      ...term('statx', 'ch06/09-statx.md'),
+      grasp: { last: 'missed' as const, tested: 1, slipped: 1, testedAt: '2026-12-14T00:00:00Z' },
+    }
+    expect(
+      recallTerms(
+        [glossary[0], glossary[1], shaky].flatMap((t) => (t ? [t] : [])),
+        ['ch06/02-inodes.md', 'ch06/09-statx.md'],
+      ),
+    ).toEqual(['statx (missed last time)', 'inode', 'mask'])
   })
 
   it('asks which terms were used, muddled or left out, before last time’s gaps', () => {

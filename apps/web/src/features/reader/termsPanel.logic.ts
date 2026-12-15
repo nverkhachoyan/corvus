@@ -1,4 +1,9 @@
-import type { BookChapterDto, BookSectionDto, BookTermDto } from '@corvus/shared/books'
+import {
+  type BookChapterDto,
+  type BookSectionDto,
+  type BookTermDto,
+  isShakyTerm,
+} from '@corvus/shared/books'
 import { foldText, includesFolded } from '../../lib/textMatch.ts'
 import { termRef } from './keyTerms.logic.ts'
 
@@ -28,11 +33,14 @@ export function glossaryGroups(
   terms: readonly BookTermDto[],
   filter: string,
   currentChapter: string | null,
+  onlyShaky = false,
 ): GlossaryGroup[] {
   const needle = filter.trim()
-  const shown = needle
-    ? terms.filter((t) => includesFolded(t.term, needle) || includesFolded(t.definition, needle))
-    : terms
+  const shown = terms.filter(
+    (t) =>
+      (!onlyShaky || isShakyTerm(t)) &&
+      (!needle || includesFolded(t.term, needle) || includesFolded(t.definition, needle)),
+  )
   const byChapter = new Map<string, BookTermDto[]>()
   for (const t of shown) byChapter.set(t.chapter, [...(byChapter.get(t.chapter) ?? []), t])
 
@@ -71,20 +79,38 @@ export function glossaryCount(total: number, shown: number, filtered: boolean): 
   return total === 1 ? '1 key term in this book' : `${total} key terms in this book`
 }
 
+/** What the learner sees beside a term they muddled or missed when it was last tested. */
+export function shakyLabel(term: Pick<BookTermDto, 'grasp'>): string | null {
+  if (!isShakyTerm(term)) return null
+  return term.grasp?.last === 'missed' ? 'Missed last time' : 'Muddled last time'
+}
+
+const DRILL_RANK = { missed: 0, muddled: 1, untested: 2, knew: 3 } as const
+
+/** Shaky terms first (missed before muddled), then untested ones, then known ones. */
+function drillOrder(terms: readonly BookTermDto[]): BookTermDto[] {
+  const rank = (t: BookTermDto) => DRILL_RANK[t.grasp?.last ?? 'untested']
+  return [...terms].sort((a, b) => rank(a) - rank(b))
+}
+
 /**
- * Asks for a retrieval drill on up to DRILL_SIZE terms: Corvus gives each definition without the
- * term, the learner names it.
+ * Asks for a retrieval drill on up to DRILL_SIZE terms, shakiest first: Corvus gives each
+ * definition without the term, the learner names it.
  */
 export function termDrillPrompt(
   bookId: string,
   terms: readonly BookTermDto[],
 ): { text: string; count: number } {
-  const round = terms.slice(0, DRILL_SIZE)
+  const round = drillOrder(terms).slice(0, DRILL_SIZE)
   const left = terms.length - round.length
   const lines = [
     'Test me on these key terms.',
     'Give me one definition at a time in your own words, without the term or an obvious giveaway, in a mixed order. I name the term; tell me whether I got it (a close synonym counts, a neighbouring idea does not), then go on. At the end, list the ones I missed and offer to make flashcards for them.',
-    ...round.map((t, i) => `${i + 1}. ${t.term}: ${t.definition} (${termRef(bookId, t)})`),
+    ...round.map((t, i) => {
+      const before = shakyLabel(t)
+      const note = before ? ` [${before.toLowerCase()}]` : ''
+      return `${i + 1}. ${t.term}: ${t.definition} (${termRef(bookId, t)})${note}`
+    }),
   ]
   if (left > 0) lines.push(`(${left} more terms after these; I'll ask again.)`)
   return { text: lines.join('\n'), count: round.length }
@@ -93,4 +119,8 @@ export function termDrillPrompt(
 export function drillLabel(count: number): string {
   if (count > DRILL_SIZE) return `Test me on ${DRILL_SIZE} of these`
   return count === 1 ? 'Test me on this one' : `Test me on these ${count}`
+}
+
+export function shakyToggleLabel(count: number): string {
+  return `Shaky only (${count})`
 }

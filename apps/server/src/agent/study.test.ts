@@ -8,7 +8,7 @@ import { createAnnotation, saveProgress } from '../books/annotations.ts'
 import { createAside } from '../books/asides.ts'
 import { buildBook } from '../books/build.ts'
 import { bookBlocks } from '../books/meta.ts'
-import { saveTerms } from '../books/terms.ts'
+import { recordTermResults, saveTerms } from '../books/terms.ts'
 import { createThread, getMessages } from '../chat/threads.ts'
 import { runChatTurn } from '../chat/turn.ts'
 import { addSource, loadSource } from '../registry.ts'
@@ -181,6 +181,23 @@ describe('book_toc', () => {
 
     expect((await buildDigest(db, 'default', ctx.loadSource)).text).toContain(
       "3 key terms saved in the learner's glossary; book_toc with a chapter lists that chapter's with definitions.",
+    )
+
+    recordTermResults(db, 'bk', [
+      { term: 'sector', result: 'missed' },
+      { term: 'platter', result: 'knew' },
+    ])
+    recordTermResults(db, 'bk', [{ term: 'sector', result: 'muddled' }])
+    expect(await tool('book_toc').run(ctx, { source: 'bk' })).toContain(
+      '- ch06: Chapter 6: Files · 2 sections · 3 key terms (1 shaky)',
+    )
+    const tested = await tool('book_toc').run(ctx, { source: 'bk', chapter: 'ch06' })
+    expect(tested.split('\n').slice(-3, -1)).toEqual([
+      `- platter (bk:ch06/01-disks.md#${platter.id}): A spinning disk. [knew when last tested]`,
+      `- sector (bk:ch06/01-disks.md#${tracks.id}): The smallest unit. [muddled when last tested, slipped 2 of 2]`,
+    ])
+    expect((await buildDigest(db, 'default', ctx.loadSource)).text).toContain(
+      'Muddled or missed when last tested: sector.',
     )
   })
 })

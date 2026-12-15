@@ -117,8 +117,8 @@ the main ideas in your own words, and a writing box that takes focus.
   to the companion chat with the section attached: `Recall check.`, whether you
   looked back, your words as a quote, and a request to check them against the
   section. When the section introduces saved [key terms](#key-terms), the check
-  names them (twelve at most) and asks which you used correctly, muddled or left
-  out. The agent answers with what you got right, the important ideas you
+  names them (twelve at most, the ones muddled or missed last time first) and
+  asks which you used correctly, muddled or left out. The agent answers with what you got right, the important ideas you
   left out, and anything wrong, each with block refs, then asks about the
   biggest gap. The panel closes and the text returns.
 - **Close** puts the text back and keeps the draft. Drafts are kept per section
@@ -266,6 +266,17 @@ on 20 of these` past twenty) sends the terms shown to the side chat as a drill:
 Corvus paraphrases one definition at a time, the learner names the term, and at
 the end Corvus lists the misses and offers cards for them. With no terms saved,
 the tab offers **Find key terms in <chapter>** for the chapter being read.
+
+Corvus remembers how each drill and recall check went per term (knew, muddled
+or missed, with `record_term_results`). A term muddled or missed the last time
+it was tested is shaky: its row carries **Muddled last time** or **Missed last
+time**, its popover in the text adds `You muddled it when last tested.` (or
+`You couldn’t name it…`, with `(2 of 3 times)` once it has slipped more than
+once), and **Shaky only (N)** next to the count narrows the tab to those terms
+(`2 of 14 key terms`). A drill asks the missed terms first, then the muddled,
+then untested, then known ones, and marks the shaky ones so Corvus says whether
+they have it now. A recall check names the section's shaky terms first, as
+`seek time (muddled last time)`.
 
 The agent sees the glossary too: `book_toc` counts each chapter's terms and,
 for one chapter, lists them with refs and definitions in section order, and

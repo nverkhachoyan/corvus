@@ -26,6 +26,12 @@
     font-weight: 600;
   }
 
+  .term-pop .term-pop-grasp {
+    margin-top: 4px;
+    color: var(--warning);
+    font-size: var(--text-sm);
+  }
+
   .term-pop-link {
     margin-top: 6px;
     padding: 0;
