@@ -51,7 +51,8 @@ describe('Chat composer drafts', () => {
         'Not sent. Corvus is still answering in this chat, maybe in another tab. Your question is back in the box below.',
       )
     await expect.element(input).toHaveValue('What is a superblock?')
-    await expect.element(screen.getByText('What is a superblock?')).not.toBeInTheDocument()
+    // Only the composer holds it: no phantom question in the chat.
+    expect(screen.getByText('What is a superblock?').elements()).toHaveLength(1)
 
     await input.click()
     await userEvent.keyboard('{Enter}')
