@@ -111,7 +111,7 @@ export function ExplorerDialog({
                 variant="ghost"
                 onClick={() => {
                   onClose()
-                  navigate({ view: 'chat', threadId: summary.threadId })
+                  void navigate({ view: 'chat', threadId: summary.threadId })
                 }}
               >
                 <MessageSquare size={14} aria-hidden="true" />

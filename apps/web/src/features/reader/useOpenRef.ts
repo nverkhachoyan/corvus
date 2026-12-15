@@ -19,7 +19,7 @@ export function useOpenRef(): (ref: string) => void {
     (ref: string) => {
       const book = bookTarget(ref, bookIds)
       if (book) {
-        navigate({ view: 'book', ...book })
+        void navigate({ view: 'book', ...book })
         return
       }
       if (isDirRef(ref)) openFileBrowser(ref)

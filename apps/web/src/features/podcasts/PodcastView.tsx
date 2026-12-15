@@ -127,7 +127,7 @@ export function PodcastView({ podcastId }: { podcastId: string }) {
     if (!ok) return
     if (activePodcastId === podcast.id) stopPlayer()
     await deleteMutation.mutateAsync(podcast.id)
-    navigate({ view: 'chat', threadId: null })
+    void navigate({ view: 'chat', threadId: null })
   }
 
   function handlePlayPause(): void {

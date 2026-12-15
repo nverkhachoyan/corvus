@@ -259,7 +259,7 @@ describe('createCorvusAcpServerRequestHandler', () => {
     for (const method of ['fs/read_text_file', 'fs/write_text_file', 'terminal/create']) {
       let caught: unknown
       try {
-        handler(method, {})
+        void handler(method, {})
       } catch (err) {
         caught = err
       }
@@ -271,7 +271,7 @@ describe('createCorvusAcpServerRequestHandler', () => {
 
     let unsupported: unknown
     try {
-      handler('custom/callback', {})
+      void handler('custom/callback', {})
     } catch (err) {
       unsupported = err
     }

@@ -46,7 +46,7 @@ export function ReviewView({ artifactId }: ReviewViewProps) {
 
   const onOpenThread = useCallback(
     (threadId: string) => {
-      navigate({ view: 'chat', threadId })
+      void navigate({ view: 'chat', threadId })
       closeRail()
     },
     [closeRail],
@@ -66,7 +66,7 @@ export function ReviewView({ artifactId }: ReviewViewProps) {
       if (!confirmed) return
       try {
         await deleteArtifactMutation.mutateAsync(artifact.id)
-        leaveReview()
+        void leaveReview()
       } catch {
         // Refetched via onSettled.
       }

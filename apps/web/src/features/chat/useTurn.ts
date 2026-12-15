@@ -274,7 +274,7 @@ export function useTurn(
             ])
             const onCreated = onThreadCreatedRef.current
             if (onCreated) onCreated(created.id)
-            else navigate({ view: 'chat', threadId: created.id }, { replace: true })
+            else void navigate({ view: 'chat', threadId: created.id }, { replace: true })
           }
           await streamTurn(
             activeThreadId,

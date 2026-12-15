@@ -248,13 +248,20 @@ export function createPodcastRunner(deps: PodcastRunnerDeps): PodcastRunner {
     await running.done.catch(() => {})
   }
 
-  function wake(): void {
-    if (closed || drainPromise) return
-    drainPromise = drain().finally(() => {
+  async function drainAndRewake(): Promise<void> {
+    try {
+      await drain()
+    } finally {
       drainPromise = null
-      if (!closed && listQueuedPodcastIds(deps.db).length > 0) {
-        wake()
-      }
+    }
+    if (!closed && listQueuedPodcastIds(deps.db).length > 0) wake()
+  }
+
+  // Background work: a rejection here would end the whole server process.
+  function wake(): void {
+    if (closed || drainPromise !== null) return
+    drainPromise = drainAndRewake().catch((err: unknown) => {
+      log(`podcasts: queue stopped: ${errorMessage(err)}`)
     })
   }
 
@@ -262,7 +269,7 @@ export function createPodcastRunner(deps: PodcastRunnerDeps): PodcastRunner {
   const pollTimer =
     pollMs > 0
       ? setInterval(() => {
-          if (!closed && !drainPromise && listQueuedPodcastIds(deps.db).length > 0) {
+          if (!closed && drainPromise === null && listQueuedPodcastIds(deps.db).length > 0) {
             wake()
           }
         }, pollMs)
@@ -302,7 +309,7 @@ export function createPodcastRunner(deps: PodcastRunnerDeps): PodcastRunner {
       }
     },
     async idle() {
-      if (drainPromise) await drainPromise.catch(() => {})
+      if (drainPromise !== null) await drainPromise.catch(() => {})
     },
     async close() {
       closed = true

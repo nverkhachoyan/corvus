@@ -217,7 +217,7 @@ function loadCore(): Promise<HLJSApi> {
 
 function loadGrammar(name: string): Promise<LanguageFn> {
   const cached = grammarLoads.get(name)
-  if (cached) return cached
+  if (cached !== undefined) return cached
   const importGrammar = GRAMMARS[name]
   if (!importGrammar) return Promise.reject(new Error(`no grammar for ${name}`))
   const load = importGrammar().then((module) => module.default)

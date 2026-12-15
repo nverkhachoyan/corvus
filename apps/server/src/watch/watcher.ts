@@ -181,17 +181,23 @@ export async function watchSource(
       if (closed) {
         return
       }
-      const rows = db
-        .prepare("SELECT DISTINCT path FROM chunks WHERE source_id = ? AND path LIKE ? ESCAPE '\\'")
-        .all(source.id, `${escapeLike(relDir)}/%`)
-      for (const row of rows) {
-        if (closed) {
-          return
+      try {
+        const rows = db
+          .prepare(
+            "SELECT DISTINCT path FROM chunks WHERE source_id = ? AND path LIKE ? ESCAPE '\\'",
+          )
+          .all(source.id, `${escapeLike(relDir)}/%`)
+        for (const row of rows) {
+          if (closed) {
+            return
+          }
+          const indexedPath = row.path
+          if (typeof indexedPath === 'string') {
+            await runIndexPath(indexedPath)
+          }
         }
-        const indexedPath = row.path
-        if (typeof indexedPath === 'string') {
-          await runIndexPath(indexedPath)
-        }
+      } catch (err) {
+        emit({ type: 'error', path: relDir, error: toError(err) })
       }
     })
   }

@@ -29,7 +29,7 @@ export function useThreadActions() {
       await deleteMutation.mutateAsync(thread.id)
       const current = getRoute()
       if (current.view === 'chat' && current.threadId === thread.id) {
-        navigate({ view: 'chat', threadId: null })
+        void navigate({ view: 'chat', threadId: null })
       }
     } catch {
       // onError already refetches the thread list.

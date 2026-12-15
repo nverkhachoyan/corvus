@@ -58,7 +58,7 @@ export function useShortcuts(): void {
 
       if (event.altKey && !event.metaKey && !event.ctrlKey && key === 'n') {
         event.preventDefault()
-        navigate({ view: 'chat', threadId: null })
+        void navigate({ view: 'chat', threadId: null })
         useLayoutStore.getState().closeRail()
         return
       }

@@ -135,18 +135,18 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
         sources={sources}
         theme={theme}
         onNewChat={() => {
-          navigate({ view: 'chat', threadId: null })
+          void navigate({ view: 'chat', threadId: null })
           useLayoutStore.getState().closeRail()
         }}
         onSelectThread={(threadId) => {
-          navigate({ view: 'chat', threadId })
+          void navigate({ view: 'chat', threadId })
           useLayoutStore.getState().closeRail()
         }}
         onOpenArtifact={(artifactId) => navigate({ view: 'review', artifactId })}
         onSelectRef={selectRef}
         onOpenTool={(kind) => openGenerate(kind)}
         onOpenSources={() => {
-          navigate({ view: 'sources' })
+          void navigate({ view: 'sources' })
           useLayoutStore.getState().closeRail()
         }}
         onTogglePanel={() => {

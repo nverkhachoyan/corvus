@@ -68,7 +68,7 @@ export function Rail({ railDrawerMode, railState, resizeHandleProps, resizing }:
   const treeAvailable = railDrawerMode || !railCollapsed
 
   function manageSources(): void {
-    navigate({ view: 'sources' })
+    void navigate({ view: 'sources' })
     closeRail()
   }
 
