@@ -1,9 +1,11 @@
 import { createFakeProvider } from '@corvus/provider-testing/fake'
 import type { ThreadDetailDto, ThreadDto } from '@corvus/shared/chat'
 import type { ApiError } from '@corvus/shared/common'
+import type { NotebookDto } from '@corvus/shared/notebooks'
 import type { ProviderDto } from '@corvus/shared/providers'
 import { describe, expect, it } from 'vitest'
 import { addMessage, createThread, getMessages, getThread } from '../chat/threads.ts'
+import { createNotebook } from '../notebooks/notebooks.ts'
 import { createTestApp, fakeChatProvider, parseSSEEvents } from './app.fixtures.ts'
 
 describe('HTTP threads and SSE turn routes', () => {
@@ -49,6 +51,47 @@ describe('HTTP threads and SSE turn routes', () => {
     const missingRes = await app.request(`/api/threads/${created.id}`)
     expect(missingRes.status).toBe(404)
 
+    db.close()
+  })
+
+  it('orders chats and notebooks by their latest message, counting only their own', async () => {
+    const { db, app } = createTestApp()
+    createNotebook(db, { name: 'Other', id: 'other' })
+    const chat = (notebookId: string, createdAt: string, messages: string[]) => {
+      const { id } = createThread(db, { notebookId })
+      db.prepare('UPDATE threads SET created_at = ? WHERE id = ?').run(createdAt, id)
+      for (const at of messages) {
+        db.prepare(
+          "INSERT INTO messages (thread_id, role, content, created_at) VALUES (?, 'user', 'hi', ?)",
+        ).run(id, at)
+      }
+      return id
+    }
+    const at = (minute: number) => `2026-12-01T10:${String(minute).padStart(2, '0')}:00.000Z`
+    const early = chat('default', at(1), [at(2), at(5)])
+    const empty = chat('default', at(6), [])
+    const latest = chat('default', at(0), [at(3), at(7)])
+    chat('other', at(1), [at(9)])
+
+    const list = async (query = '') =>
+      (
+        (await (await app.request(`/api/notebooks/default/threads${query}`)).json()) as ThreadDto[]
+      ).map((t) => [t.id, t.updatedAt])
+    expect(await list()).toEqual([
+      [latest, at(7)],
+      [empty, at(6)],
+      [early, at(5)],
+    ])
+    expect(await list('?limit=2')).toEqual([
+      [latest, at(7)],
+      [empty, at(6)],
+    ])
+
+    const notebooks = (await (await app.request('/api/notebooks')).json()) as NotebookDto[]
+    expect(notebooks.map((n) => [n.id, n.updatedAt])).toEqual([
+      ['other', at(9)],
+      ['default', at(7)],
+    ])
     db.close()
   })
 

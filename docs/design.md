@@ -962,7 +962,9 @@ index whose leading columns are its columns (`store/indexes.test.ts` fails other
 the same test fills a notebook with a row in every learner table, runs every API route
 (writes with a body that reaches the handler, a turn through a fake provider) and every
 agent tool against it, and fails when a query does a full scan of a table that grows with
-use (messages, explorers, study_log, …) or a route or tool isn't in the fixture.
+use (messages, explorers, study_log, …), aggregates over a join of two such tables (the
+latest message of every chat is a correlated `MAX` per chat, which reads one index entry,
+not a `GROUP BY` over every message), or a route or tool isn't in the fixture.
 
 ```text
 notebooks         id, name, created_at, default_model_json, cover_file, cover_version
