@@ -16,26 +16,33 @@ const MAX_RECALL_INTERVAL_DAYS = 60
 const INTERVAL_DAYS: Record<RecallOutcome, number> = { shaky: 1, partial: 3, solid: 7 }
 const DAY_MS = 24 * 60 * 60 * 1000
 
-type Attempt = { outcome: RecallOutcome; peeked: boolean }
+type Attempt = { outcome: RecallOutcome; peeked: boolean; at: number }
 
 // A solid recall written while looking back at the text is scheduled like a partial one.
 function counted(attempt: Attempt): RecallOutcome {
   return attempt.outcome === 'solid' && attempt.peeked ? 'partial' : attempt.outcome
 }
 
+// A solid recall after a solid one grows the interval by the time that actually passed, up to
+// double, so recalling again before the section is due doesn't push it further out.
+function grownInterval(interval: number, elapsedDays: number): number {
+  const grown = Math.round(interval + Math.max(0, elapsedDays))
+  return Math.min(MAX_RECALL_INTERVAL_DAYS, 2 * interval, grown)
+}
+
 /** Days until a section should be recalled again, from its attempts oldest first. */
 export function recallIntervalDays(attempts: readonly Attempt[]): number {
-  const last = attempts.at(-1)
-  if (!last) return 0
-  const outcome = counted(last)
-  if (outcome !== 'solid') return INTERVAL_DAYS[outcome]
-  let streak = 0
-  for (let i = attempts.length - 1; i >= 0; i--) {
-    const attempt = attempts[i]
-    if (!attempt || counted(attempt) !== 'solid') break
-    streak++
+  let interval = 0
+  let previous: Attempt | undefined
+  for (const attempt of attempts) {
+    const outcome = counted(attempt)
+    interval =
+      outcome === 'solid' && previous && counted(previous) === 'solid'
+        ? grownInterval(interval, (attempt.at - previous.at) / DAY_MS)
+        : INTERVAL_DAYS[outcome]
+    previous = attempt
   }
-  return Math.min(MAX_RECALL_INTERVAL_DAYS, INTERVAL_DAYS.solid * 2 ** (streak - 1))
+  return interval
 }
 
 const rowSchema = z.object({
@@ -63,7 +70,11 @@ export function bookRecalls(db: DatabaseSync, bookId: string): SectionRecallDto[
     const last = attempts.at(-1)
     if (!last) continue
     const days = recallIntervalDays(
-      attempts.map((a) => ({ outcome: a.outcome, peeked: a.peeked === 1 })),
+      attempts.map((a) => ({
+        outcome: a.outcome,
+        peeked: a.peeked === 1,
+        at: Date.parse(a.recalled_at),
+      })),
     )
     recalls.push({
       chapter: last.chapter,

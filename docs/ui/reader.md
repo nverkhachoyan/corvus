@@ -124,7 +124,10 @@ After checking, the agent records its verdict with `record_recall` (**solid**,
 **partial** or **shaky**, whether you looked back, and the gaps in one line).
 Each section then comes back on a simple schedule: shaky after a day, partial
 after three, solid after seven, doubling with each solid recall in a row up to
-60 days (a solid recall written while looking back counts as partial).
+60 days (a solid recall written while looking back counts as partial). A solid
+recall made before the section was due only adds the time that passed, so
+recalling a section again the same day (or through **Recall the chapter** right
+after its sections) keeps its interval instead of doubling it.
 
 - The chapter contents show a recalled section's last verdict and when it comes
   back (`Recalled in part · again in 3 days`), or **Recall due** once it is due.
