@@ -175,7 +175,7 @@ export function sseResponse(stream: ReadableStream<Uint8Array>): Response {
   })
 }
 
-function jsonResponse(body: unknown, status = 200): Response {
+export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },

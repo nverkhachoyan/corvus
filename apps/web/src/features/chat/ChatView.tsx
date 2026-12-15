@@ -26,14 +26,20 @@ import { useNotebook } from '../../api/notebooks.ts'
 import { useSetNotebookDefault } from '../../api/settings.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { useThreadDetail, useThreads } from '../../api/threads.ts'
+import {
+  restoreUnsentQuestion,
+  updateChatDraft,
+  useChatDraftContext,
+} from '../../state/chatDrafts.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
-import { type ChatContext, useDraftStore } from '../../state/draft.ts'
+import { useDraftStore } from '../../state/draft.ts'
 import { navigate, useNotebookId, useRoute } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { AnswerCard, RetryButton } from './AssistantMessage.tsx'
 import { createRowHandlers, type RowActions } from './answerCard.logic.ts'
 import { ChatEmpty } from './ChatEmpty.tsx'
 import { Composer } from './Composer.tsx'
+import { chatDraftKey } from './chatDrafts.logic.ts'
 import { contextPrompt, mergeContext } from './context.logic.ts'
 import { UserMessage } from './UserMessage.tsx'
 import { useModelSelection } from './useModelSelection.ts'
@@ -114,7 +120,9 @@ export function ChatView({ embedded }: { embedded?: ChatEmbedding }) {
   const [composerDraft, setComposerDraft] = useState<{ id: number; text: string } | null>(null)
   const scrollOnSendRef = useRef<() => void>(() => {})
 
-  const [context, setContext] = useState<ChatContext[]>([])
+  const beside = embedded !== undefined
+  const draftKey = chatDraftKey(notebookId, threadId, beside)
+  const [context, setContext] = useChatDraftContext(draftKey)
   const [picked, setPicked] = useState<Record<string, number>>({})
   // Stored answers are memoized, so they get stable handlers that act on this render's rows.
   const rowActionsRef = useRef<RowActions | null>(null)
@@ -127,6 +135,8 @@ export function ChatView({ embedded }: { embedded?: ChatEmbedding }) {
   const turn = useTurn(threadId, {
     onSendStart: () => scrollOnSendRef.current(),
     onThreadCreated: embedded?.onThreadCreated,
+    onUnsent: (sentIn, text, error) =>
+      restoreUnsentQuestion(chatDraftKey(notebookId, sentIn, beside), text, error),
   })
   // Keep the notebook home header visible on a newly created thread until the user navigates away.
   const [homeThread, setHomeThread] = useState<string | null>(null)
@@ -185,10 +195,10 @@ export function ChatView({ embedded }: { embedded?: ChatEmbedding }) {
   )
   const sendWithContext = useCallback(
     (text: string) => {
-      setContext([])
+      updateChatDraft(draftKey, (draft) => ({ ...draft, context: [], unsent: null }))
       return handleSend(contextPrompt(context, text))
     },
-    [handleSend, context],
+    [handleSend, context, draftKey],
   )
 
   const handleEditPrompt = useCallback((text: string) => {
@@ -206,7 +216,7 @@ export function ChatView({ embedded }: { embedded?: ChatEmbedding }) {
       setContext((prev) => mergeContext(prev, draft.context))
       setComposerDraft({ id: draft.id, text: draft.text })
     }
-  }, [draft, loading, handleSend, consumeDraft, turn.isBusy])
+  }, [draft, loading, handleSend, consumeDraft, turn.isBusy, setContext])
 
   const hasLiveDraft = hasLiveTurnDraft(turn.state)
   // Live and stored cards share one sibling array and key so explorers don't reload when the turn ends.
@@ -369,6 +379,7 @@ export function ChatView({ embedded }: { embedded?: ChatEmbedding }) {
         }
         onSend={(text) => void sendWithContext(text)}
         onStop={turn.stop}
+        draftKey={draftKey}
         draft={composerDraft}
         context={context}
         onAddContext={(item) => setContext((prev) => mergeContext(prev, [item]))}

@@ -37,6 +37,7 @@ import {
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { useTags } from '../../api/annotations.ts'
 import { useNotebookFiles } from '../../api/files.ts'
+import { useChatDraftText, useChatDraftUnsent } from '../../state/chatDrafts.ts'
 import type { ChatContext } from '../../state/draft.ts'
 import { BrandIcon } from '../../ui/BrandIcon.tsx'
 import { Hint } from '../../ui/Hint.tsx'
@@ -47,6 +48,7 @@ import {
   renderComposerMenuIcon,
 } from './ComposerMenu.tsx'
 import { ComposerPlusMenu } from './ComposerPlusMenu.tsx'
+import { unsentNotice } from './chatDrafts.logic.ts'
 import {
   notebookCapabilities,
   type PromptSlashCommand,
@@ -82,6 +84,8 @@ type ComposerProps = {
   onMakeNotebookDefault: (choice: ModelChoice) => void
   onSend: (text: string) => void
   onStop: () => void
+  /** Which chat's typed text this is; each chat (and each new chat) keeps its own. */
+  draftKey: string
   draft?: { id: number; text: string } | null
   context?: readonly ChatContext[]
   onAddContext?: (item: ChatContext) => void
@@ -243,6 +247,7 @@ export function Composer({
   statusError,
   onSend,
   onStop,
+  draftKey,
   draft,
   context = [],
   onAddContext,
@@ -256,9 +261,16 @@ export function Composer({
   notebookDefault,
   onMakeNotebookDefault,
 }: ComposerProps) {
-  const [text, setText] = useState('')
+  const [text, setText] = useChatDraftText(draftKey)
+  const [unsent, dismissUnsent] = useChatDraftUnsent(draftKey)
   const [cursor, setCursor] = useState(0)
   const [activeCommand, setActiveCommand] = useState<PromptSlashCommand | null>(null)
+  const [prevDraftKey, setPrevDraftKey] = useState(draftKey)
+  if (prevDraftKey !== draftKey) {
+    setPrevDraftKey(draftKey)
+    setCursor(text.length)
+    setActiveCommand(null)
+  }
   const [plusMenuOpen, setPlusMenuOpen] = useState(false)
   const [mentionCategory, setMentionCategory] = useState<MentionCategoryTab>('all')
   const [dismissedKey, setDismissedKey] = useState<string | null>(null)
@@ -278,8 +290,10 @@ export function Composer({
     if (window.matchMedia('(pointer: fine)').matches) textareaRef.current?.focus()
   }, [streaming, focusOnMount])
 
+  const appliedDraftRef = useRef<number | null>(null)
   useEffect(() => {
-    if (!draft) return
+    if (!draft || appliedDraftRef.current === draft.id) return
+    appliedDraftRef.current = draft.id
     // A passage handed over without words keeps what was typed.
     setText((current) => draft.text || current)
     setPlusMenuOpen(false)
@@ -292,7 +306,16 @@ export function Composer({
       el.setSelectionRange(el.value.length, el.value.length)
       setCursor(el.value.length)
     })
-  }, [draft])
+  }, [draft, setText])
+
+  // Switching chats, or a refused question coming back, swaps the text without an input event.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the textarea's value changes with these
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 200)}px`
+  }, [draftKey, unsent])
 
   const caps = useMemo(
     () =>
@@ -610,6 +633,20 @@ export function Composer({
             onHoverIndex={setActiveIndex}
             onSelect={handleSelectMenuItem}
           />
+        )}
+
+        {unsent !== null && (
+          <div className="composer-unsent" role="alert">
+            <p>{unsentNotice(unsent)}</p>
+            <button
+              type="button"
+              className="composer-unsent-dismiss"
+              aria-label="Dismiss"
+              onClick={dismissUnsent}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
         )}
 
         <PromptInput
