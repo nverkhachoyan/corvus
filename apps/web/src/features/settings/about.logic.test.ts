@@ -1,4 +1,5 @@
 import type { BuildDto, WebBuild } from '@corvus/shared/build'
+import { withTimeZone } from '@corvus/testing/time'
 import { describe, expect, it } from 'vitest'
 import { commitView, formatCommitDate, staleWebNote } from './about.logic.ts'
 
@@ -46,7 +47,13 @@ describe('commitView', () => {
 
 describe('formatCommitDate', () => {
   it('formats a date and refuses garbage', () => {
-    expect(formatCommitDate('2026-12-14T13:38:02-08:00', 'en-US')).toBe('Dec 14, 2026')
+    const commit = '2026-12-14T13:38:02-08:00'
+    expect(withTimeZone('America/Los_Angeles', () => formatCommitDate(commit, 'en-US'))).toBe(
+      'Dec 14, 2026',
+    )
+    expect(withTimeZone('Asia/Kolkata', () => formatCommitDate(commit, 'en-US'))).toBe(
+      'Dec 15, 2026',
+    )
     expect(formatCommitDate('not a date')).toBeNull()
   })
 })

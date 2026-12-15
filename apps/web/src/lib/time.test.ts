@@ -1,3 +1,4 @@
+import { withTimeZone } from '@corvus/testing/time'
 import { describe, expect, it } from 'vitest'
 import { dayGroup, formatShortAge, localDate, planDayQuery } from './time.ts'
 
@@ -13,6 +14,32 @@ describe('dayGroup', () => {
 
   it('treats unparseable input as older', () => {
     expect(dayGroup('not a date', now)).toBe('Older')
+  })
+
+  it('keeps calendar days across daylight-saving changes', () => {
+    withTimeZone('America/Los_Angeles', () => {
+      // Clocks sprang forward on Mar 8, 2026, so that day was 23 hours long.
+      const afterSpring = new Date(2026, 2, 9, 10, 0)
+      expect(dayGroup(new Date(2026, 2, 8, 0, 30).toISOString(), afterSpring)).toBe('Yesterday')
+      expect(dayGroup(new Date(2026, 2, 7, 23, 30).toISOString(), afterSpring)).toBe(
+        'Previous 7 days',
+      )
+      expect(dayGroup(new Date(2026, 2, 2, 0, 30).toISOString(), afterSpring)).toBe(
+        'Previous 7 days',
+      )
+      expect(dayGroup(new Date(2026, 2, 1, 23, 30).toISOString(), afterSpring)).toBe('Older')
+
+      // Clocks fell back on Nov 1, 2026, so that day was 25 hours long.
+      const afterFall = new Date(2026, 10, 2, 10, 0)
+      expect(dayGroup(new Date(2026, 10, 1, 0, 30).toISOString(), afterFall)).toBe('Yesterday')
+      expect(dayGroup(new Date(2026, 9, 31, 23, 30).toISOString(), afterFall)).toBe(
+        'Previous 7 days',
+      )
+      expect(dayGroup(new Date(2026, 9, 26, 0, 30).toISOString(), afterFall)).toBe(
+        'Previous 7 days',
+      )
+      expect(dayGroup(new Date(2026, 9, 25, 23, 30).toISOString(), afterFall)).toBe('Older')
+    })
   })
 })
 
