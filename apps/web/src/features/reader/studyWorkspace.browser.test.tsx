@@ -819,6 +819,48 @@ describe('The Reader as a study workspace', () => {
     expect(sent).toContain('About `sp:ch06/01-disks.md` (Disks):')
   })
 
+  it('marks shaky key terms on the chapter contents page and drills just that chapter', async () => {
+    await page.viewport(1440, 900)
+    const testedAt = '2026-12-01T10:00:00.000Z'
+    const sse = createSseStream()
+    api = install({
+      onPostTurn: () => sseResponse(sse.stream),
+      terms: [
+        keyTerm('t1', 'Platter', 'ch06/01-disks.md', 'bbbbbb'),
+        keyTerm('t2', 'Seek time', 'ch06/01-disks.md', 'bbbbbb', {
+          last: 'knew',
+          tested: 2,
+          slipped: 1,
+          streak: 1,
+          testedAt,
+        }),
+        keyTerm('t3', 'Sector', 'ch06/02-structure.md', 'ffffff', {
+          last: 'missed',
+          tested: 1,
+          slipped: 1,
+          streak: 0,
+          testedAt,
+        }),
+      ],
+    })
+    window.location.hash = '#/n/default/read/sp/ch06'
+    const screen = await render(<App />)
+
+    const terms = screen.getByRole('region', { name: 'Key terms' })
+    await expect.element(terms.getByText('Missed last time')).toBeVisible()
+    await expect.element(terms.getByText('Checking it stuck')).toBeVisible()
+    await terms.getByRole('button', { name: 'Test me on these 3' }).click()
+    const sent = await sentTurnText()
+    expect(sent).toContain('Test me on these key terms.')
+    expect(sent).toContain(
+      '1. Sector: What sector means. (sp:ch06/02-structure.md#ffffff) [missed last time]',
+    )
+    expect(sent).toContain(
+      '2. Seek time: What seek time means. (sp:ch06/01-disks.md#bbbbbb) [known last time, checking it stuck]',
+    )
+    expect(sent).toContain('3. Platter: What platter means.')
+  })
+
   it('marks key terms in a section and shows a definition when one is clicked', async () => {
     await page.viewport(1440, 900)
     api = install({ terms: TERMS })

@@ -27,17 +27,6 @@ export function buildChoiceOrders(
   )
 }
 
-export function missedQuestionIndices(
-  questions: readonly QuizQuestion[],
-  answers: readonly (number | null)[],
-): number[] {
-  const missed: number[] = []
-  questions.forEach((q, idx) => {
-    if (answers[idx] !== q.answer) missed.push(idx)
-  })
-  return missed
-}
-
 export type QuizRun = {
   order: number[]
   choiceOrders: number[][]

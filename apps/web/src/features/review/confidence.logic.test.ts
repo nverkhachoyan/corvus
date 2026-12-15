@@ -1,6 +1,7 @@
 import type { QuizQuestion } from '@corvus/shared/artifacts'
 import { describe, expect, it } from 'vitest'
 import {
+  attemptToRelearn,
   calibration,
   calibrationNote,
   confidenceFeedback,
@@ -8,6 +9,8 @@ import {
   confidenceTag,
   confidentMisses,
   luckyGuesses,
+  relearnCount,
+  toRelearn,
 } from './confidence.logic.ts'
 
 const question = (answer: number): QuizQuestion => ({
@@ -86,5 +89,44 @@ describe('confidenceFeedback and confidenceTag', () => {
     expect(confidenceTag(true, 'guess')).toBe('Lucky guess')
     expect(confidenceTag(true, 'sure')).toBeNull()
     expect(confidenceTag(false, 'guess')).toBeNull()
+  })
+})
+
+describe('what a retake takes back', () => {
+  it('takes misses and lucky guesses in the order they were asked', () => {
+    expect(toRelearn(QUESTIONS, { ...GRADED, order: [4, 2, 1, 0, 3] })).toEqual({
+      missed: [4, 1],
+      guessed: [2],
+      order: [4, 2, 1],
+    })
+  })
+
+  it('takes lucky guesses back when every answer was right', () => {
+    const relearn = toRelearn(QUESTIONS, {
+      order: [0, 1, 2],
+      answers: [0, 1, 2],
+      confidence: ['guess', 'sure', 'guess'],
+    })
+    expect(relearn).toEqual({ missed: [], guessed: [0, 2], order: [0, 2] })
+    expect(relearnCount(relearn)).toBe('2 lucky guesses')
+  })
+
+  it('reads a saved attempt, with or without ratings', () => {
+    expect(
+      attemptToRelearn(QUESTIONS, { answers: GRADED.answers, confidence: GRADED.confidence }),
+    ).toEqual({ missed: [1, 4], guessed: [2], order: [1, 2, 4] })
+    expect(attemptToRelearn(QUESTIONS, { answers: [0, 1, 2] })).toEqual({
+      missed: [3, 4],
+      guessed: [],
+      order: [3, 4],
+    })
+  })
+
+  it('names what goes back', () => {
+    expect(relearnCount({ missed: [1, 2], guessed: [], order: [1, 2] })).toBe('2 missed')
+    expect(relearnCount({ missed: [], guessed: [3], order: [3] })).toBe('1 lucky guess')
+    expect(relearnCount({ missed: [1, 2], guessed: [3], order: [1, 2, 3] })).toBe(
+      '2 missed, 1 guessed',
+    )
   })
 })

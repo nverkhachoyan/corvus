@@ -250,11 +250,14 @@ elsewhere; Escape or a click outside closes it.
 
 Under the card line, a chapter's contents page says how many key terms the
 chapter has ("3 key terms from this chapter.", "No key terms from this chapter
-yet.") and lists them alphabetically: the term (opens its paragraph), its
-definition, and a remove button. **Find key terms** (**Find more** once some
+yet.") and lists them alphabetically: the term (opens its paragraph) with the
+same **Missed last time**, **Muddled last time** or **Checking it stuck** mark
+as the Terms tab, its definition, and a remove button. **Find key terms** (**Find more** once some
 exist) asks Corvus for the chapter's terms with its sections attached, those
 with no term yet first, eight at a time, and names the terms already saved.
-**Make cards from these** asks for one card per term in the book's own deck.
+**Test me on these N** sends the Terms tab's drill for just this chapter's terms
+(shakiest first, at most 20), and **Make cards from these** asks for one card
+per term in the book's own deck.
 
 The study panel's **Terms** tab is the whole book's glossary: every key term,
 grouped by chapter in book order with the chapter being read first (marked

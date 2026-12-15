@@ -11,7 +11,9 @@ place. Below 820px, Review hides the global top bar.
 
 Shows artifact kind, item count, title, and current standing (latest score,
 cards known such as `Knew 7/15 · 19h ago`, or resume position), with **Start**,
-**Resume**, or **Practice N missed** in the footer. Stale/missing cited files
+**Resume**, or **Practice N missed** in the footer (it takes the latest
+attempt's lucky guesses too, as **Practice 2 missed, 1 guessed**, and the score
+line counts them: `Last score 8/10 · 1 lucky guess · 2h ago`). Stale/missing cited files
 show a notice with **Regenerate**, which regenerates the artifact in place from
 current sources while keeping past attempts and flashcard FSRS scheduling.
 
@@ -42,7 +44,8 @@ citations; **Continue** advances (`Enter` triggers both). **I don't know**
 reveals the answer and counts as missed.
 
 Results display the score (`6/8`), expandable per-question review, and **Retake
-N missed** (an unrecorded practice round). With any misses, **Quiz me on these**
+N missed** (an unrecorded practice round, in the order the questions were
+asked). With any misses, **Quiz me on these**
 beside the review list sends one prompt in the companion chat asking for a new
 quiz (two questions per miss, 3 to 10) on the ideas behind the missed questions:
 each listed with the wrong pick (or "I didn't know"), the answer and its
@@ -95,8 +98,10 @@ no rating.
 The results add how each level turned out (**Sure 4/6 right · Unsure 2/3 right
 · Guess 1/1 right**) with a line counting confident misses and lucky guesses,
 and tag those questions **Sure, but wrong** and **Lucky guess** in the list.
-Lucky guesses count as not known: **Quiz me on these** and **Add N to
-flashcards** take them along with the misses, and the drill prompt says which
+Lucky guesses count as not known: **Retake**, the cover's **Practice**,
+**Quiz me on these** and **Add N to flashcards** take them along with the misses
+(**Retake 2 missed, 1 guessed**, or **Retake 1 lucky guess** when every answer
+was right), and the drill prompt says which
 misses the learner was sure of. The ratings are saved with the attempt, show
 again when a past attempt is opened, go to the companion chat once a question
 is checked, and reach the agent through `list_review_history`.

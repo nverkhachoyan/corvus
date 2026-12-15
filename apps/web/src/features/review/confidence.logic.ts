@@ -30,6 +30,37 @@ export function luckyGuesses(questions: readonly QuizQuestion[], graded: Rated):
   )
 }
 
+export type Relearn = { missed: number[]; guessed: number[]; order: number[] }
+
+/** What goes back into a retake: misses and lucky guesses, in the order they were asked. */
+export function toRelearn(questions: readonly QuizQuestion[], graded: Rated): Relearn {
+  const missed = graded.order.filter((qi) => !isRight(questions, graded, qi))
+  const guessed = luckyGuesses(questions, graded)
+  const back = new Set([...missed, ...guessed])
+  return { missed, guessed, order: graded.order.filter((qi) => back.has(qi)) }
+}
+
+/** The same from a saved attempt, which keeps answers in question order. */
+export function attemptToRelearn(
+  questions: readonly QuizQuestion[],
+  attempt: { answers: readonly (number | null)[]; confidence?: readonly (QuizConfidence | null)[] },
+): Relearn {
+  return toRelearn(questions, {
+    order: questions.map((_, i) => i),
+    answers: questions.map((_, i) => attempt.answers[i] ?? null),
+    confidence: questions.map((_, i) => attempt.confidence?.[i] ?? null),
+  })
+}
+
+/** "2 missed", "1 lucky guess", or "2 missed, 1 guessed". */
+export function relearnCount({ missed, guessed }: Relearn): string {
+  if (guessed.length === 0) return `${missed.length} missed`
+  if (missed.length === 0) {
+    return guessed.length === 1 ? '1 lucky guess' : `${guessed.length} lucky guesses`
+  }
+  return `${missed.length} missed, ${guessed.length} guessed`
+}
+
 export function confidentMisses(questions: readonly QuizQuestion[], graded: Rated): number[] {
   return graded.order.filter(
     (qi) => graded.confidence[qi] === 'sure' && !isRight(questions, graded, qi),
