@@ -12,6 +12,7 @@ import { resetDraftStore } from '../state/draft.ts'
 import { resetLayoutStore } from '../state/layout.ts'
 import { resetReadingStore } from '../state/reading.ts'
 import { resetRouteState } from '../state/route.ts'
+import { guardConsole } from './consoleGuard.ts'
 import { takeFakeApiRouteProblems } from './fakeApi.ts'
 
 // The app fills #root, which base.css sizes to the viewport. Tests render into a plain container,
@@ -33,6 +34,22 @@ beforeEach(() => {
   resetDraftStore()
   resetCompanionStore()
   delete document.documentElement.dataset.theme
+})
+
+let consoleGuard: ReturnType<typeof guardConsole> | null = null
+
+beforeEach(() => {
+  consoleGuard = guardConsole()
+})
+
+afterEach(() => {
+  const messages = consoleGuard?.stop() ?? []
+  consoleGuard = null
+  if (messages.length > 0) {
+    throw new Error(
+      `The test logged errors or warnings; fix them, or mock the console method in a test that expects one:\n${messages.join('\n')}`,
+    )
+  }
 })
 
 afterEach(() => {
