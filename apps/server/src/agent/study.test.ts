@@ -8,6 +8,7 @@ import { createAnnotation, saveProgress } from '../books/annotations.ts'
 import { createAside } from '../books/asides.ts'
 import { buildBook } from '../books/build.ts'
 import { bookBlocks } from '../books/meta.ts'
+import { saveTerms } from '../books/terms.ts'
 import { createThread, getMessages } from '../chat/threads.ts'
 import { runChatTurn } from '../chat/turn.ts'
 import { addSource, loadSource } from '../registry.ts'
@@ -144,6 +145,43 @@ describe('book_toc', () => {
     const chapter = await tool('book_toc').run(ctx, { source: 'bk', chapter: 'ch06' })
     expect(chapter).toContain('No flashcard cites this chapter yet.')
     expect(await tool('book_toc').run(ctx, { source: 'bk' })).not.toContain('cards on')
+  })
+
+  it('lists the chapter’s key terms in section order, and counts them in the outline and digest', async () => {
+    const { db, find, ctx } = await setup()
+    const before = await tool('book_toc').run(ctx, { source: 'bk', chapter: 'ch06' })
+    expect(before.split('\n').at(-1)).toBe('No key terms saved for this chapter yet.')
+    expect((await buildDigest(db, 'default', ctx.loadSource)).text).not.toContain('key term')
+
+    const groups = find('ch06/02-structure.md', 1)
+    const platter = find('ch06/01-disks.md', 1)
+    const tracks = find('ch06/01-disks.md', 2)
+    const at = (file: string, block: string) => ({ chapter: 'ch06', file, block })
+    saveTerms(db, {
+      notebookId: 'default',
+      bookId: 'bk',
+      threadId: null,
+      terms: [
+        { term: 'block group', definition: 'A run of blocks.', ...at(groups.file, groups.id) },
+        { term: 'sector', definition: 'The smallest unit.', ...at(tracks.file, tracks.id) },
+        { term: 'platter', definition: 'A spinning disk.', ...at(platter.file, platter.id) },
+      ],
+    })
+
+    const outline = await tool('book_toc').run(ctx, { source: 'bk' })
+    expect(outline).toContain('- ch06: Chapter 6: Files · 2 sections · 3 key terms')
+
+    const chapter = await tool('book_toc').run(ctx, { source: 'bk', chapter: 'ch06' })
+    expect(chapter.split('\n').slice(-4)).toEqual([
+      "Key terms in the learner's glossary for this chapter, in section order (use these words as defined):",
+      `- platter (bk:ch06/01-disks.md#${platter.id}): A spinning disk.`,
+      `- sector (bk:ch06/01-disks.md#${tracks.id}): The smallest unit.`,
+      `- block group (bk:ch06/02-structure.md#${groups.id}): A run of blocks.`,
+    ])
+
+    expect((await buildDigest(db, 'default', ctx.loadSource)).text).toContain(
+      "3 key terms saved in the learner's glossary; book_toc with a chapter lists that chapter's with definitions.",
+    )
   })
 })
 

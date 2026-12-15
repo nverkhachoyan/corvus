@@ -28,6 +28,7 @@ import {
   useBookFlags,
   useBookProgress,
   useBookRecalls,
+  useBookTerms,
   useBookWarmups,
   usePassageCards,
   useSaveProgress,
@@ -66,6 +67,7 @@ import {
   type RecallStatus,
   recallPrompt,
   recallStatus,
+  recallTerms,
 } from './recall.logic.ts'
 import { SectionMenu } from './SectionMenu.tsx'
 import { READING_LINE, SectionNav } from './SectionNav.tsx'
@@ -131,6 +133,7 @@ export function BookChapter({
     () => new Map(allRecalls.filter((r) => r.chapter === chapter.id).map((r) => [r.file, r])),
     [allRecalls, chapter.id],
   )
+  const terms = useBookTerms(book.id).data
   const allWarmups = useBookWarmups(book.id).data ?? EMPTY_WARMUPS
   const warmups = useMemo(
     () => new Map(allWarmups.filter((w) => w.chapter === chapter.id).map((w) => [w.file, w])),
@@ -425,7 +428,9 @@ export function BookChapter({
         note={last ? lastRecallSentence(last) : null}
         textShown={recalling.textShown}
         peeked={recalling.peeked}
-        buildPrompt={(text, peeked) => recallPrompt(text, peeked, last?.gaps ?? null)}
+        buildPrompt={(text, peeked) =>
+          recallPrompt(text, peeked, last?.gaps ?? null, recallTerms(terms, [section.file]))
+        }
         onToggleText={toggleRecallText}
         onClose={() => setRecall(null)}
         onSend={(prompt) => sendRecall(prompt, [section])}
@@ -528,7 +533,17 @@ export function BookChapter({
               note={chapterRecallSentence(sections.length, [...recalls.values()])}
               textShown={recalling.textShown}
               peeked={recalling.peeked}
-              buildPrompt={(text, peeked) => chapterRecallPrompt(text, peeked, chapterRecallGaps)}
+              buildPrompt={(text, peeked) =>
+                chapterRecallPrompt(
+                  text,
+                  peeked,
+                  chapterRecallGaps,
+                  recallTerms(
+                    terms,
+                    sections.map((s) => s.file),
+                  ),
+                )
+              }
               onToggleText={toggleRecallText}
               onClose={() => setRecall(null)}
               onSend={(prompt) => sendRecall(prompt, sections)}

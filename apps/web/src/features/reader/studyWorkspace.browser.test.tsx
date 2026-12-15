@@ -353,7 +353,7 @@ describe('The Reader as a study workspace', () => {
   it('hides the section to recall it, keeps the draft, and sends it to the chat to check', async () => {
     await page.viewport(1440, 900)
     const sse = createSseStream()
-    api = install({ onPostTurn: () => sseResponse(sse.stream) })
+    api = install({ onPostTurn: () => sseResponse(sse.stream), terms: TERMS })
     window.location.hash = SECTION
     const screen = await render(<App />)
 
@@ -390,6 +390,9 @@ describe('The Reader as a study workspace', () => {
     expect(sent).toContain('Recall check. I hid the text')
     expect(sent).toContain('I looked back at it once while writing.')
     expect(sent).toContain('> A platter has two surfaces.')
+    expect(sent).toContain(
+      'Key terms this section introduces: Platter, Seek time. Say which of them I used correctly',
+    )
     await expect.element(recall).not.toBeInTheDocument()
     await expect.element(tracks).toBeVisible()
     expect(window.localStorage.getItem('corvus:recall:sp:ch06/01-disks.md')).toBeNull()
