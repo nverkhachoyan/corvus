@@ -196,7 +196,16 @@ grid of the last 12 weeks, one square per day on this device's clock (weeks as
 columns, Monday on top), shaded in four steps against the busiest day by cards
 rated (spaced review and deck passes), quizzes taken, recall checks and sections
 read for the first time, with each day's counts in its tooltip and a one-line
-text summary for screen readers; and the last 7 days in numbers (cards, the share
+text summary for screen readers. Each day is a button: the grid is one tab stop
+(the last day studied, or the open one), arrow keys move a day up or down and a
+week left or right, Home and End jump to the ends, and Enter, Space or a click
+opens the day under the grid: its decks with cards rated, its quizzes with each
+attempt's score in order (`2/4, then 4/4`), its recall checks with the outcome,
+and the sections read for the first time, the decks and quizzes linking to their
+covers and the sections to the Reader (a section the book no longer has keeps
+its line without a link). A day with nothing reads `Nothing studied this day.`
+Escape, the close button or clicking the day again closes it and puts focus
+back on the day. Last come the last 7 days in numbers (cards, the share
 of learned cards remembered in spaced review, quiz answers right, recalls,
 sections read), leaving out what wasn't done. **Talk over my week** asks the
 companion how the week went and how to pace the next few days, then reads

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { PassageCardDto } from '@corvus/shared/artifacts'
 import type { BookDto } from '@corvus/shared/books'
 import type { SourceDto } from '@corvus/shared/sources'
-import type { StudyActivityDto } from '@corvus/shared/study-activity'
+import type { ActivityDayDetailDto, StudyActivityDto } from '@corvus/shared/study-activity'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { saveArtifact } from '../artifacts/store.ts'
@@ -227,6 +227,57 @@ describe('GET /api/notebooks/:id/activity', () => {
     expect(local.lastStudied).toBe(at.toLocaleDateString('en-CA'))
 
     expect((await app.request('/api/notebooks/nope/activity')).status).toBe(404)
+    db.close()
+  })
+
+  it("opens one day with the book's section titles, and refuses a date that isn't one", async () => {
+    const dataDir = await tempDir('corvus-activity-day-')
+    const booksDir = join(dataDir, 'books')
+    const text = '# Chapter 6: Files\n\nIntro.\n\n## Disks\n\nPlatters.\n'
+    const built = buildBook({
+      chapter: '06',
+      transcription: { chapterFile: '06-files.md', text, bytes: Buffer.from(text), figures: [] },
+      title: 'A Book',
+      author: 'An Author',
+      origin: { kind: 'transcription', folder: null },
+    })
+    const root = await writeBook(booksDir, 'the-book', built.files)
+    const { db, app } = createTestApp({ booksDir })
+    await addSource(db, { id: 'the-book', notebookId: 'default', kind: 'book', rootPath: root })
+    const at = '2026-12-13T20:00:00.000Z'
+    db.prepare(
+      `INSERT INTO section_recalls (id, notebook_id, book_id, chapter, file, outcome, recalled_at)
+       VALUES ('c1', 'default', 'the-book', '06', 'ch06/01-disks.md', 'partial', ?),
+              ('c2', 'default', 'the-book', '06', 'ch06/09-gone.md', 'shaky', ?)`,
+    ).run(at, at)
+
+    const res = await app.request(
+      '/api/notebooks/default/activity/2026-12-13?tz=America/Los_Angeles',
+    )
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as ActivityDayDetailDto
+    expect(body.recalls).toEqual([
+      {
+        bookId: 'the-book',
+        bookTitle: 'A Book',
+        chapter: 'ch06',
+        file: 'ch06/01-disks.md',
+        sectionTitle: 'Disks',
+        outcome: 'partial',
+      },
+      {
+        bookId: 'the-book',
+        bookTitle: 'A Book',
+        chapter: null,
+        file: 'ch06/09-gone.md',
+        sectionTitle: null,
+        outcome: 'shaky',
+      },
+    ])
+
+    expect((await app.request('/api/notebooks/default/activity/2026-02-30')).status).toBe(400)
+    expect((await app.request('/api/notebooks/default/activity/yesterday')).status).toBe(400)
+    expect((await app.request('/api/notebooks/nope/activity/2026-12-13')).status).toBe(404)
     db.close()
   })
 })

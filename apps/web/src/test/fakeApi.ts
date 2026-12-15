@@ -85,7 +85,7 @@ import type {
   UpdateSourceRequest,
   UploadSourceRequest,
 } from '@corvus/shared/sources'
-import type { StudyActivityDto } from '@corvus/shared/study-activity'
+import type { ActivityDayDetailDto, StudyActivityDto } from '@corvus/shared/study-activity'
 import type {
   CreateStudyLogRequest,
   StudyLogEntryDto,
@@ -537,6 +537,8 @@ export type FakeApiOptions = {
   dueRecalls?: DueRecallsResponse
   dueTerms?: DueTermsResponse
   activity?: StudyActivityDto
+  /** Day detail by date; any other day is empty. */
+  activityDays?: Record<string, ActivityDayDetailDto>
   plans?: ReadingPlanDto[]
   flags?: Record<string, BookFlagDto[]>
   blockAnswers?: Record<string, BlockAnswerDto>
@@ -1310,6 +1312,14 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
           lastStudied: null,
           summary: { days: 0, reviews: 0, remembered: 0, quizQuestions: 0, quizRight: 0 },
         },
+      )
+    }
+
+    const activityDayMatch = /^\/api\/activity\/(\d{4}-\d{2}-\d{2})$/.exec(pathname)
+    if (activityDayMatch?.[1] && method === 'GET') {
+      const date = activityDayMatch[1]
+      return jsonResponse(
+        options.activityDays?.[date] ?? { date, decks: [], quizzes: [], recalls: [], sections: [] },
       )
     }
 

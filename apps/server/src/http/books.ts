@@ -13,7 +13,11 @@ import type {
   SectionWarmupDto,
 } from '@corvus/shared/books'
 import { studyNotesFileName } from '@corvus/shared/books'
-import type { StudyActivityDto } from '@corvus/shared/study-activity'
+import {
+  type ActivityDayDetailDto,
+  isActivityDate,
+  type StudyActivityDto,
+} from '@corvus/shared/study-activity'
 import { type Context, Hono } from 'hono'
 import { z } from 'zod'
 import { bookPassageCards } from '../artifacts/passage-cards.ts'
@@ -43,7 +47,7 @@ import {
   renderBookPage,
   statBookPdf,
 } from '../sources/books.ts'
-import { studyActivity } from '../study-activity.ts'
+import { studyActivity, studyDay } from '../study-activity.ts'
 import { readBody, routeNotebook, unknownNotebook } from './helpers.ts'
 import { parseByteRange } from './range.ts'
 
@@ -173,6 +177,18 @@ export function bookRoutes(deps: { db: DatabaseSync; extractor?: ExtractorComman
     const zone = knownTimeZone(c.req.query('tz'))
     const activity: StudyActivityDto = studyActivity(deps.db, notebook.id, new Date(), zone)
     return c.json(activity)
+  })
+
+  app.get('/api/notebooks/:notebookId/activity/:date', async (c) => {
+    const notebook = routeNotebook(deps.db, c)
+    if (!notebook) return unknownNotebook(c)
+    const date = c.req.param('date')
+    if (!isActivityDate(date)) {
+      return c.json({ error: 'Expected a date like 2026-12-15' }, 400)
+    }
+    const zone = knownTimeZone(c.req.query('tz'))
+    const day: ActivityDayDetailDto = await studyDay(deps.db, notebook.id, date, zone)
+    return c.json(day)
   })
 
   app.get('/api/notebooks/:notebookId/plans', async (c) => {
