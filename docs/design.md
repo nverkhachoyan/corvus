@@ -991,7 +991,12 @@ sharing API DTOs via domain subpaths of `@corvus/shared`
 
 - Server state flows through TanStack Query 5 (`networkMode: 'always'`,
   `retry: false`, `refetchOnWindowFocus: false` except status/threads; polling
-  pauses in hidden tabs).
+  pauses in hidden tabs). Study data that changes with the clock refreshes itself
+  (`lib/dueRefresh.ts`): due queues, due recalls, the artifact list and passage cards
+  refetch just after their earliest next due time (hidden tabs too; at most 6 hours
+  apart, a minute when that time has already passed on this device), and reading
+  plans are keyed on the device's day (`useLocalDay`, which turns at local midnight
+  and checks again when the tab is shown or focused).
 - Streaming turns use a pure reducer (`@corvus/client/turn`) wrapped by
   `useTurn.ts`, updating the thread cache (`staleTime: Infinity`) and detaching
   without aborting the server turn when switching threads.

@@ -45,6 +45,14 @@ describe('queryKeys', () => {
     expect(queryKeys.dueQueue('nb-1', 'art-1')).toEqual([...queryKeys.dueQueues, 'nb-1', 'art-1'])
   })
 
+  it("keys reading plans on the device's day, under the plan lists", () => {
+    expect(queryKeys.plans('nb-1', '2026-12-15')).toEqual([
+      ...queryKeys.planLists,
+      'nb-1',
+      '2026-12-15',
+    ])
+  })
+
   it('builds global, file, book, and ingest keys', () => {
     expect(queryKeys.notebooks).toEqual(['notebooks'])
     expect(queryKeys.settings).toEqual(['settings'])

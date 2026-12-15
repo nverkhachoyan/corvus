@@ -20,6 +20,7 @@ import type {
   SetReadingPlanRequest,
 } from '@corvus/shared/books'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { refreshDelay, useLocalDay } from '../lib/dueRefresh.ts'
 import { planDayQuery } from '../lib/time.ts'
 import { useNotebookId } from '../state/route.ts'
 import { inNotebook, requestJson, requestVoid } from './http.ts'
@@ -278,6 +279,9 @@ export function usePassageCards(bookId: string) {
     queryFn: ({ signal }) => getPassageCards(notebookId, bookId, signal),
     enabled: notebookId !== '',
     staleTime: 60_000,
+    refetchInterval: (query) =>
+      refreshDelay(query.state.data?.filter((c) => !c.isDue).map((c) => c.dueAt) ?? []),
+    refetchIntervalInBackground: true,
   })
 }
 
@@ -328,6 +332,8 @@ export function useDueRecalls() {
     queryFn: ({ signal }) => getDueRecalls(notebookId, signal),
     enabled: notebookId !== '',
     staleTime: 60_000,
+    refetchInterval: (query) => refreshDelay([query.state.data?.nextDueAt]),
+    refetchIntervalInBackground: true,
   })
 }
 
@@ -341,8 +347,9 @@ function getReadingPlans(notebookId: string, signal?: AbortSignal): Promise<Read
 /** The notebook's reading plans as they stand today, on this device's clock. */
 export function useReadingPlans() {
   const notebookId = useNotebookId()
+  const day = useLocalDay()
   return useQuery({
-    queryKey: queryKeys.plans(notebookId),
+    queryKey: queryKeys.plans(notebookId, day),
     queryFn: ({ signal }) => getReadingPlans(notebookId, signal),
     enabled: notebookId !== '',
     staleTime: 60_000,
