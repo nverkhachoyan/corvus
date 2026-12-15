@@ -297,7 +297,7 @@ export function sourceRoutes(deps: {
     if (!check.ok) {
       return c.json({ error: check.error }, 400)
     }
-    const failure = await withSourceLock(reqData.id, () =>
+    const failure = await withSourceLock(deps.db, reqData.id, () =>
       addUpload(deps.db, uploadsDir, notebook.id, reqData.id, check.name, reqData.text),
     )
     if (failure) return c.json({ error: failure.error }, failure.status)

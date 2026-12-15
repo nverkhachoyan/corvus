@@ -37,7 +37,7 @@ export async function addRemoteSource(
   if (!checked.ok) throw new Error(checked.error)
   assertNewSourceId(db, input.id, input.notebookId)
   const now = input.now ?? (() => new Date())
-  return withSourceLock(input.id, async () => {
+  return withSourceLock(db, input.id, async () => {
     const root = await cloneRepo(input.reposDir, input.id, checked.url)
     try {
       return await addSource(db, {
@@ -71,7 +71,7 @@ export async function pullRemoteSource(
   if (record.kind !== 'git' || !remote) {
     throw new Error(`${id} is not a repository Corvus cloned, so there is nothing to pull`)
   }
-  const pulled = await withSourceLock(id, async () => {
+  const pulled = await withSourceLock(db, id, async () => {
     try {
       const result = await pullRepo(record.rootPath, remote.url, opts.signal)
       const pulledAt = now().toISOString()

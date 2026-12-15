@@ -92,7 +92,7 @@ export async function deleteSource(
   if (record.kind === 'folder' || (record.kind === 'git' && !record.config.remote)) {
     return removeSource(db, id)
   }
-  return withSourceLock(id, () => deleteOwnedNow(db, id, dirs))
+  return withSourceLock(db, id, () => deleteOwnedNow(db, id, dirs))
 }
 
 // Waits for a running book write or upload, which would otherwise write into the folder as it goes.

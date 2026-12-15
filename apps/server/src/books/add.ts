@@ -280,7 +280,7 @@ export function addBook(
   db: DatabaseSync,
   input: Parameters<typeof addBookNow>[1],
 ): Promise<AddBookResult> {
-  return withSourceLock(input.id, () => addBookNow(db, input))
+  return withSourceLock(db, input.id, () => addBookNow(db, input))
 }
 
 async function addBookNow(
@@ -463,7 +463,7 @@ export function addBookChapters(
   db: DatabaseSync,
   input: Parameters<typeof addBookChaptersNow>[1],
 ): ReturnType<typeof addBookChaptersNow> {
-  return withSourceLock(input.id, () => addBookChaptersNow(db, input))
+  return withSourceLock(db, input.id, () => addBookChaptersNow(db, input))
 }
 
 async function addBookChaptersNow(

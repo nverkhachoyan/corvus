@@ -273,7 +273,7 @@ export async function addJobBook(
   const target = state.target
   if (target) {
     // Checked under the book's lock, so a book deleted meanwhile isn't added back as a new one.
-    return withSourceLock(target.book, async () => {
+    return withSourceLock(db, target.book, async () => {
       const record = getSource(db, target.book)
       if (record?.kind !== 'book') throw new Error(`Unknown book: ${target.book}`)
       const result = await addBook(db, {
