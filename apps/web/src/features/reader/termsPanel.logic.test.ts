@@ -5,6 +5,8 @@ import {
   drillLabel,
   glossaryCount,
   glossaryGroups,
+  shakyLabel,
+  shakyToggleLabel,
   termDrillPrompt,
 } from './termsPanel.logic.ts'
 
@@ -17,6 +19,7 @@ const term = (id: string, text: string, extra: Partial<BookTermDto> = {}): BookT
   block: `b${id}`,
   createdAt: '2026-12-15T00:00:00.000Z',
   updatedAt: '2026-12-15T00:00:00.000Z',
+  grasp: null,
   ...extra,
 })
 
@@ -116,5 +119,39 @@ describe('drillLabel', () => {
     expect(drillLabel(1)).toBe('Test me on this one')
     expect(drillLabel(5)).toBe('Test me on these 5')
     expect(drillLabel(DRILL_SIZE + 1)).toBe(`Test me on ${DRILL_SIZE} of these`)
+  })
+})
+
+describe('shaky terms', () => {
+  const tested = (last: 'knew' | 'muddled' | 'missed', slipped = 1) => ({
+    grasp: { last, tested: 2, slipped, testedAt: '2026-12-15T00:00:00.000Z' },
+  })
+  const graded = [
+    term('a', 'thread', tested('knew', 0)),
+    term('b', 'mutex'),
+    term('c', 'lock', tested('muddled')),
+    term('d', 'race', tested('missed', 2)),
+  ]
+
+  it('labels only the terms muddled or missed last time', () => {
+    expect(graded.map(shakyLabel)).toEqual([null, null, 'Muddled last time', 'Missed last time'])
+  })
+
+  it('keeps only shaky terms when asked', () => {
+    const groups = glossaryGroups(book, graded, '', 'ch01', true)
+    expect(groups.flatMap((g) => g.terms.map((t) => t.term))).toEqual(['lock', 'race'])
+    expect(glossaryGroups(book, graded, 'LOCK', 'ch01', true)[0]?.terms).toHaveLength(1)
+    expect(glossaryGroups(book, graded, 'thread', 'ch01', true)).toEqual([])
+  })
+
+  it('drills missed, then muddled, then untested, then known terms, marking the shaky ones', () => {
+    const lines = termDrillPrompt('bk', graded).text.split('\n').slice(2)
+    expect(lines).toEqual([
+      '1. race: race means something. (bk:ch01/01-basics.md#bd) [missed last time]',
+      '2. lock: lock means something. (bk:ch01/01-basics.md#bc) [muddled last time]',
+      '3. mutex: mutex means something. (bk:ch01/01-basics.md#bb)',
+      '4. thread: thread means something. (bk:ch01/01-basics.md#ba)',
+    ])
+    expect(shakyToggleLabel(2)).toBe('Shaky only (2)')
   })
 })

@@ -1,4 +1,9 @@
-import type { BookTermDto, RecallOutcome, SectionRecallDto } from '@corvus/shared/books'
+import {
+  type BookTermDto,
+  isShakyTerm,
+  type RecallOutcome,
+  type SectionRecallDto,
+} from '@corvus/shared/books'
 
 const DRAFT_PREFIX = 'corvus:recall:'
 
@@ -20,13 +25,20 @@ function quoteLines(text: string): string {
 
 const MAX_RECALL_TERMS = 12
 
-/** Names of the key terms introduced in the given section files, in the glossary's order. */
+/**
+ * Names of the key terms introduced in the given section files: the ones muddled or missed when
+ * last tested first, marked so, then the rest in the glossary's order.
+ */
 export function recallTerms(
   terms: readonly BookTermDto[] | undefined,
   files: readonly string[],
 ): string[] {
   const wanted = new Set(files)
-  return (terms ?? []).filter((t) => wanted.has(t.file)).map((t) => t.term)
+  const here = (terms ?? []).filter((t) => wanted.has(t.file))
+  return [
+    ...here.filter(isShakyTerm).map((t) => `${t.term} (${t.grasp?.last} last time)`),
+    ...here.filter((t) => !isShakyTerm(t)).map((t) => t.term),
+  ]
 }
 
 function termsAsk(terms: readonly string[], scope: 'section' | 'chapter'): string[] {

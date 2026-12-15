@@ -111,3 +111,12 @@ export function termCardsPrompt(bookId: string, terms: readonly BookTermDto[]): 
     ...terms.map((t, i) => `${i + 1}. ${t.term}: ${t.definition} (${termRef(bookId, t)})`),
   ].join('\n')
 }
+
+/** A line under a term's definition when the learner muddled or missed it last time. */
+export function shakyNote(term: Pick<BookTermDto, 'grasp'>): string | null {
+  const grasp = term.grasp
+  if (!grasp || grasp.last === 'knew') return null
+  const how = grasp.last === 'missed' ? 'couldn’t name it' : 'muddled it'
+  const often = grasp.slipped > 1 ? ` (${grasp.slipped} of ${grasp.tested} times)` : ''
+  return `You ${how} when last tested${often}.`
+}

@@ -1,4 +1,5 @@
 import './terms-panel.css'
+import { isShakyTerm } from '@corvus/shared/books'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,7 +9,14 @@ import { sendToChat } from '../../state/draft.ts'
 import { useRoute } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { findTermsPrompt, termRef } from './keyTerms.logic.ts'
-import { drillLabel, glossaryCount, glossaryGroups, termDrillPrompt } from './termsPanel.logic.ts'
+import {
+  drillLabel,
+  glossaryCount,
+  glossaryGroups,
+  shakyLabel,
+  shakyToggleLabel,
+  termDrillPrompt,
+} from './termsPanel.logic.ts'
 import { useOpenRef } from './useOpenRef.ts'
 
 /** The whole book's key terms beside the Reader, with a filter and a drill on them. */
@@ -18,6 +26,7 @@ export function TermsPanel({ bookId }: { bookId: string }) {
   const route = useRoute()
   const openRef = useOpenRef()
   const [filter, setFilter] = useState('')
+  const [onlyShaky, setOnlyShaky] = useState(false)
 
   const reading =
     route.view === 'book' && route.bookId === bookId
@@ -63,8 +72,10 @@ export function TermsPanel({ bookId }: { bookId: string }) {
     )
   }
 
-  const filtered = filter.trim() !== ''
-  const groups = glossaryGroups(book, all, filter, reading)
+  const shakyCount = all.filter(isShakyTerm).length
+  const shakyOn = onlyShaky && shakyCount > 0
+  const filtered = filter.trim() !== '' || shakyOn
+  const groups = glossaryGroups(book, all, filter, reading, shakyOn)
   const shown = groups.flatMap((g) => g.terms)
   return (
     <div className="terms">
@@ -80,6 +91,17 @@ export function TermsPanel({ bookId }: { bookId: string }) {
           <span className="terms-count" aria-live="polite">
             {glossaryCount(all.length, shown.length, filtered)}
           </span>
+          {shakyCount > 0 && (
+            <Button
+              type="button"
+              variant={shakyOn ? 'secondary' : 'ghost'}
+              size="sm"
+              aria-pressed={shakyOn}
+              onClick={() => setOnlyShaky(!shakyOn)}
+            >
+              {shakyToggleLabel(shakyCount)}
+            </Button>
+          )}
           {shown.length > 0 && (
             <Button
               type="button"
@@ -93,7 +115,11 @@ export function TermsPanel({ bookId }: { bookId: string }) {
         </div>
       </div>
       {groups.length === 0 ? (
-        <p className="terms-none">No key term matches “{filter.trim()}”.</p>
+        <p className="terms-none">
+          {filter.trim()
+            ? `No key term matches “${filter.trim()}”.`
+            : 'No shaky key terms right now.'}
+        </p>
       ) : (
         groups.map((group) => (
           <section key={group.chapter} className="terms-group" aria-label={group.title}>
@@ -102,19 +128,25 @@ export function TermsPanel({ bookId }: { bookId: string }) {
               {group.current && <span className="terms-here">Reading</span>}
             </h3>
             <ul className="terms-list">
-              {group.terms.map((t) => (
-                <li key={t.id}>
-                  <button
-                    type="button"
-                    className="terms-item"
-                    onClick={() => openRef(termRef(book.id, t))}
-                  >
-                    <span className="terms-term">{t.term}</span>
-                    <span className="terms-definition">{t.definition}</span>
-                    {t.section && <span className="terms-section">{t.section}</span>}
-                  </button>
-                </li>
-              ))}
+              {group.terms.map((t) => {
+                const shaky = shakyLabel(t)
+                return (
+                  <li key={t.id}>
+                    <button
+                      type="button"
+                      className="terms-item"
+                      onClick={() => openRef(termRef(book.id, t))}
+                    >
+                      <span className="terms-term">
+                        {t.term}
+                        {shaky && <span className="terms-shaky">{shaky}</span>}
+                      </span>
+                      <span className="terms-definition">{t.definition}</span>
+                      {t.section && <span className="terms-section">{t.section}</span>}
+                    </button>
+                  </li>
+                )
+              })}
             </ul>
           </section>
         ))

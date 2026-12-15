@@ -8,6 +8,7 @@ import { sendToChat } from '../../state/draft.ts'
 import {
   chapterTerms,
   findTermsPrompt,
+  shakyNote,
   termCardsPrompt,
   termRef,
   termSpans,
@@ -133,6 +134,7 @@ export function TermMarks({
   }, [open])
 
   if (!open) return null
+  const grasp = shakyNote(open.term)
   return (
     <div
       className="term-pop"
@@ -142,6 +144,7 @@ export function TermMarks({
     >
       <p className="term-pop-term">{open.term.term}</p>
       <p className="term-pop-definition">{open.term.definition}</p>
+      {grasp && <p className="term-pop-grasp">{grasp}</p>}
       {open.block !== open.term.block && (
         <button
           type="button"
