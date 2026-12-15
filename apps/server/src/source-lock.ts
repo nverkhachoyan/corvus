@@ -24,6 +24,7 @@ export async function withSourceLock<T>(
   db: DatabaseSync,
   id: string,
   fn: () => Promise<T>,
+  signal?: AbortSignal,
 ): Promise<T> {
   const mine = held.getStore()
   if (mine?.has(id)) return fn()
@@ -33,7 +34,7 @@ export async function withSourceLock<T>(
   tails.set(id, tail)
   await before
   try {
-    await acquire(db, id)
+    await acquire(db, id, signal)
     const heartbeat = setInterval(() => beat(db, id), HEARTBEAT_MS)
     heartbeat.unref()
     try {
@@ -48,10 +49,13 @@ export async function withSourceLock<T>(
   }
 }
 
-async function acquire(db: DatabaseSync, id: string): Promise<void> {
+// A signal stops a wait on another process's hold, which can last as long as its write does.
+async function acquire(db: DatabaseSync, id: string, signal?: AbortSignal): Promise<void> {
   let wait = FIRST_WAIT_MS
-  while (!tryAcquire(db, id)) {
-    await sleep(wait)
+  while (true) {
+    signal?.throwIfAborted()
+    if (tryAcquire(db, id)) return
+    await sleep(wait, undefined, { signal })
     wait = Math.min(wait * 2, LONGEST_WAIT_MS)
   }
 }

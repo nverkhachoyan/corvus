@@ -20,6 +20,7 @@ import { MAX_PDF_BYTES } from '@corvus/shared/ingest'
 import { z } from 'zod'
 import { DEFAULT_MAX_FILE_BYTES } from './files.ts'
 import { createFolderSource } from './folder.ts'
+import { bookTempFiles, leftoversIn } from './leftovers.ts'
 import { resolveInside } from './paths.ts'
 import type { Role, Source, SourceConfig } from './types.ts'
 
@@ -27,7 +28,13 @@ export type BookFile = { path: string; data: string | Uint8Array }
 
 export const BOOK_ROLES: { glob: string; role: Role }[] = [{ glob: 'ch*/*.md', role: 'reference' }]
 
-const BOOK_IGNORE: readonly string[] = ['book.yaml', 'original/**', 'flags/**', 'pages/**']
+const BOOK_IGNORE: readonly string[] = [
+  'book.yaml',
+  'original/**',
+  'flags/**',
+  'pages/**',
+  '**/.tmp-*',
+]
 
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
@@ -162,6 +169,40 @@ export async function removeBook(booksDir: string, root: string): Promise<void> 
     throw err
   }
   await rm(removing, { recursive: true, force: true })
+}
+
+const BOOK_LEFTOVERS = ['staging', 'previous', 'removing'] as const
+
+/** Ids of books that an interrupted write or delete left folders or temp files for. */
+export async function bookLeftoverIds(booksDir: string): Promise<string[]> {
+  const dir = resolve(booksDir)
+  const ids = new Set((await leftoversIn(dir, BOOK_LEFTOVERS)).map((l) => l.id))
+  for (const book of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    if (!book.isDirectory() || book.name.startsWith('.') || ids.has(book.name)) continue
+    if ((await bookTempFiles(join(dir, book.name))).length > 0) ids.add(book.name)
+  }
+  return [...ids].sort()
+}
+
+/**
+ * Removes what an interrupted write or delete of book `id` left behind and returns how many
+ * folders and files that was. The caller holds the source lock for `id`, so none is in use.
+ */
+export async function removeBookLeftovers(booksDir: string, id: string): Promise<number> {
+  const dir = resolve(booksDir)
+  const root = join(dir, id)
+  assertBookRoot(booksDir, root)
+  let removed = 0
+  for (const leftover of await leftoversIn(dir, BOOK_LEFTOVERS)) {
+    if (leftover.id !== id) continue
+    await rm(join(dir, leftover.name), { recursive: true, force: true })
+    removed++
+  }
+  for (const path of await bookTempFiles(root)) {
+    await rm(join(root, path), { force: true })
+    removed++
+  }
+  return removed
 }
 
 function assertBookRoot(booksDir: string, root: string): void {

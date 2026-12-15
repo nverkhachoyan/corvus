@@ -174,6 +174,15 @@ interface Source {
   running write, and a write queued behind it finds the book gone. The folder
   is renamed aside before it is removed; a new book whose folder no source
   owns replaces that leftover folder.
+  A crash or kill can cut off any of these writes and deletes, leaving
+  `.staging-<id>-*`, `.previous-<id>-*` or `.removing-<id>-*` beside the books,
+  `.tmp-<uuid>` files inside a book (never listed or indexed), `.removing-*` in
+  `uploads/`, and `.cloning-*` or `.removing-*` in `repos/`. `corvus serve`
+  removes them in the background when it starts (`leftovers.ts`), each id
+  under its source lock, so a write another process has in hand is never
+  touched; each folder's own module (`sources/books.ts`, `uploads.ts`,
+  `remote.ts`) finds and removes its leftovers. Folders no source owns are left
+  alone: after a database restore they may hold books worth keeping.
   Only `chNN/*.md`
   files are indexed (all with role `reference`); there is no watcher.
   `sources/books.ts` is the only writer. `#b<id>` refs resolve to the block's

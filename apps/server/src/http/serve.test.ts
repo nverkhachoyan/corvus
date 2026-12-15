@@ -1,5 +1,9 @@
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
 import { createServer } from 'node:net'
+import { join } from 'node:path'
 import type { StatusDto } from '@corvus/shared/notebooks'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
@@ -43,9 +47,12 @@ describe('listen', () => {
 })
 
 describe('runServe', () => {
-  it('runs runServe on port 0 and cleanly shuts down on abort', async () => {
+  it('runs runServe on port 0, tidies leftovers, and cleanly shuts down on abort', async () => {
     const db = openMemoryDb()
     const dataDir = await tempDir('corvus-serve-datadir-')
+    const leftover = join(dataDir, 'books', `.removing-bk-${randomUUID()}`)
+    await mkdir(join(leftover, 'ch01'), { recursive: true })
+    await writeFile(join(leftover, 'ch01', 'a.md'), '# A\n')
     const abort = new AbortController()
     const logs: string[] = []
 
@@ -70,6 +77,15 @@ describe('runServe', () => {
     }
 
     expect(boundUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+
+    for (let i = 0; i < 50; i++) {
+      if (!existsSync(leftover)) break
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    expect(existsSync(leftover)).toBe(false)
+    expect(logs).toContain(
+      'corvus: removed 1 leftover folder(s) and file(s) from interrupted writes',
+    )
 
     const res = await fetch(`${boundUrl}/api/notebooks/default/status`)
     expect(res.status).toBe(200)
