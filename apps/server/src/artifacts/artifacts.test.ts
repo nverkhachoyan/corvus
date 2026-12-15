@@ -1,6 +1,6 @@
 import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { QuizQuestion } from '@corvus/shared/artifacts'
+import { MAX_TYPED_ANSWER, type QuizQuestion } from '@corvus/shared/artifacts'
 import { tempDir } from '@corvus/testing/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createThread, deleteThread } from '../chat/threads.ts'
@@ -224,6 +224,15 @@ describe('saveGenerated and the artifact store', () => {
       'none',
       'none',
     ])
+
+    const written = addAttempt(db, result.id, [0, null], undefined, ['  forks it \n', '   '])
+    expect(written.typed).toEqual(['forks it', null])
+    expect(getArtifact(db, result.id)?.attempts[0]?.typed).toEqual(['forks it', null])
+    expect(addAttempt(db, result.id, [0, 0], undefined, [' ', null])).not.toHaveProperty('typed')
+    expect(() => addAttempt(db, result.id, [0, 0], undefined, ['one'])).toThrow(/2 written answers/)
+    expect(() =>
+      addAttempt(db, result.id, [0, 0], undefined, ['x'.repeat(MAX_TYPED_ANSWER + 1), null]),
+    ).toThrow(/longer than/)
 
     expect(deleteArtifact(db, result.id)).toBe(true)
     expect(db.prepare('SELECT COUNT(*) AS n FROM attempts').get()).toEqual({ n: 0 })

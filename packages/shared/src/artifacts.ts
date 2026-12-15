@@ -44,6 +44,8 @@ export type AttemptDto = {
   answers: (number | null)[]
   /** How sure the learner said they were of each quiz answer; absent when they didn't rate any. */
   confidence?: (QuizConfidence | null)[]
+  /** What the learner wrote before seeing each question's choices; absent when they wrote nothing. */
+  typed?: (string | null)[]
   score: number
   createdAt: string
   revision?: number
@@ -82,7 +84,11 @@ export type ArtifactDto = Omit<ArtifactSummaryDto, 'kind'> &
 export type SubmitAttemptRequest = {
   answers: (number | null)[]
   confidence?: (QuizConfidence | null)[]
+  typed?: (string | null)[]
 }
+
+/** Longest written answer an attempt keeps, in characters. */
+export const MAX_TYPED_ANSWER = 2000
 
 export const FSRS_RATINGS = ['again', 'hard', 'good', 'easy'] as const
 export type FsrsRating = (typeof FSRS_RATINGS)[number]

@@ -11,6 +11,7 @@ export function ReviewItem({
   question,
   chosen,
   confidence = null,
+  typed = null,
   sourceIds,
   activeRef,
   onSelectRef,
@@ -18,6 +19,8 @@ export function ReviewItem({
   question: QuizQuestion
   chosen: number | null
   confidence?: QuizConfidence | null
+  /** What they wrote before seeing the choices, if anything. */
+  typed?: string | null
 }) {
   const right = chosen === question.answer
   const chosenText = chosen !== null ? question.choices[chosen] : undefined
@@ -56,10 +59,16 @@ export function ReviewItem({
           onSelectRef={onSelectRef}
         />
       )}
+      {typed !== null && (
+        <div className="study-typed study-typed--review">
+          <span className="study-answer-label">You wrote</span>
+          <p className="study-typed-text">{typed}</p>
+        </div>
+      )}
       {!right && (
         <div className="study-answer study-answer--wrong">
           <span className="study-answer-label">
-            {chosenText === undefined ? 'Skipped' : 'Your answer'}
+            {chosenText === undefined ? 'Skipped' : typed !== null ? 'You picked' : 'Your answer'}
           </span>
           {chosenText !== undefined && (
             <Markdown
@@ -73,7 +82,9 @@ export function ReviewItem({
         </div>
       )}
       <div className="study-answer study-answer--right">
-        <span className="study-answer-label">{right ? 'Your answer' : 'Answer'}</span>
+        <span className="study-answer-label">
+          {right ? (typed !== null ? 'You picked' : 'Your answer') : 'Answer'}
+        </span>
         <Markdown
           className="markdown--inline"
           content={answerText}

@@ -11,6 +11,7 @@ const QUIZ: QuizRun = {
   ],
   answers: [null, null, 1],
   confidence: [null, null, null],
+  typed: ['', '', ''],
   pos: 0,
   checked: true,
   practice: false,

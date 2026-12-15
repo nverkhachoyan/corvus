@@ -108,6 +108,8 @@ function quizItems(artifact: ArtifactDto & { kind: 'quiz' }): ReviewItem[] {
     const last = latest(outcomes)
     const lastAttempt = last ? attempts.find((a) => a.createdAt === last.at) : undefined
     const confidence = lastAttempt?.confidence?.[index] ?? null
+    const typed = lastAttempt?.typed?.[index] ?? null
+    const wrote = typed === null ? '' : `wrote "${snippet(typed, 160)}" before the choices; `
     const correct = snippet(question.choices[question.answer] ?? '', 80)
     let latestDetail: string | null = null
     if (last && !last.ok) {
@@ -115,11 +117,11 @@ function quizItems(artifact: ArtifactDto & { kind: 'quiz' }): ReviewItem[] {
       const pickedText = picked === null ? undefined : question.choices[picked]
       latestDetail =
         pickedText === undefined
-          ? `said they didn't know; answer "${correct}"`
-          : `picked "${snippet(pickedText, 80)}"${confidenceTag(confidence, false)}; answer "${correct}"`
+          ? `${wrote}said they didn't know; answer "${correct}"`
+          : `${wrote}picked "${snippet(pickedText, 80)}"${confidenceTag(confidence, false)}; answer "${correct}"`
     }
     const latestGuessed = last?.ok === true && confidence === 'guess'
-    if (latestGuessed) latestDetail = `right, but marked as a guess; answer "${correct}"`
+    if (latestGuessed) latestDetail = `${wrote}right, but marked as a guess; answer "${correct}"`
     return {
       artifactId: artifact.id,
       title: artifact.title,

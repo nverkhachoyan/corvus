@@ -1857,6 +1857,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         id: nextAttemptSeq++,
         answers: req.answers,
         ...(req.confidence ? { confidence: req.confidence } : {}),
+        ...(req.typed ? { typed: req.typed } : {}),
         score,
         createdAt: new Date().toISOString(),
         revision: artifact.revision ?? 1,

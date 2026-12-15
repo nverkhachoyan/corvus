@@ -508,6 +508,17 @@ describe('Study flows', () => {
     await screen.getByRole('button', { name: "I don't know" }).click()
     await expect.element(screen.getByText("Here's the answer")).toBeVisible()
     expect(screen.getByRole('button', { name: 'Compare with Corvus' }).elements()).toHaveLength(0)
+
+    await screen.getByRole('button', { name: 'See results' }).click()
+    await expect
+      .poll(() => api.artifacts[0]?.attempts[0]?.typed)
+      .toEqual(['the page cache 2', null])
+    await screen.getByRole('button', { name: /what does fsync flush/ }).click()
+    await expect.element(screen.getByText('You wrote')).toBeVisible()
+    await expect.element(screen.getByText('the page cache 2')).toBeVisible()
+    await expect.element(screen.getByText('You picked')).toBeVisible()
+    await screen.getByRole('button', { name: /which flag is read-only/ }).click()
+    expect(screen.getByText('You wrote').elements()).toHaveLength(1)
   })
 
   it('rates confidence when checking, then shows calibration, confident misses and lucky guesses', async () => {

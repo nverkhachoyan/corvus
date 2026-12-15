@@ -124,6 +124,24 @@ describe('quiz runs', () => {
     ).toBeNull()
     expect(parseQuizRun({ ...run, confidence: [null] }, SAMPLE_QUESTIONS)).toBeNull()
   })
+
+  it('reads written answers from a saved run, and keeps the run when they are missing or damaged', () => {
+    const run = startQuizRun(SAMPLE_QUESTIONS, { shuffle: false })
+    run.typed[1] = 'a first try'
+    expect(parseQuizRun(JSON.parse(JSON.stringify(run)), SAMPLE_QUESTIONS)?.typed).toEqual([
+      '',
+      'a first try',
+      '',
+    ])
+    const { typed: _, ...older } = run
+    expect(parseQuizRun(older, SAMPLE_QUESTIONS)?.typed).toEqual(['', '', ''])
+    expect(parseQuizRun({ ...run, typed: ['x'] }, SAMPLE_QUESTIONS)?.typed).toEqual(['', '', ''])
+    expect(parseQuizRun({ ...run, typed: [7, 'b', null] }, SAMPLE_QUESTIONS)?.typed).toEqual([
+      '',
+      'b',
+      '',
+    ])
+  })
 })
 
 describe('deck runs', () => {

@@ -75,7 +75,11 @@ the question, the written answer, the pick and the correct answer, asking the
 companion to judge the written answer on its own and say whether it was known
 or only recognized. While the choices are hidden the companion chat gets the
 prompt and the answer so far but not the choices; once they show it gets both.
-Written answers last for the run only.
+Written answers are kept with the run, so a reload resumes with them, and saved
+with the attempt (trimmed, up to 2000 characters each). On results and on a past
+attempt, each question that has one shows **You wrote** above the pick (labelled
+**You picked**) and the right answer, and **Quiz me on these** passes what was
+written for each miss or lucky guess, asking the companion to start from it.
 
 ### Rate confidence
 

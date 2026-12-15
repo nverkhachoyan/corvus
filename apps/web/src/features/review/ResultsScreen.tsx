@@ -136,6 +136,7 @@ export function ResultsScreen({
             graded.answers,
             graded.confidence,
             guessed,
+            graded.typed,
           )}
         >
           <MissedCards quizId={quizId} missed={[...missed, ...guessed]} />
@@ -150,6 +151,7 @@ export function ResultsScreen({
                 question={q}
                 chosen={graded.answers[qi] ?? null}
                 confidence={graded.confidence[qi] ?? null}
+                typed={graded.typed[qi] ?? null}
                 sourceIds={sourceIds}
                 activeRef={activeRef}
                 onSelectRef={onSelectRef}

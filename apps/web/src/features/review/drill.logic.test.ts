@@ -74,6 +74,31 @@ describe('quizDrillPrompt', () => {
     expect(text).toContain('3. Which call duplicates the process? I guessed "exec"')
   })
 
+  it('passes on what the learner wrote before the choices and asks to start from it', () => {
+    const questions = [
+      question('Which call replaces the process image?'),
+      question('Which call waits?'),
+      question('Which call duplicates the process?'),
+    ]
+    const text = quizDrillPrompt(
+      'Process API',
+      questions,
+      [0, 2],
+      [0, 0, null],
+      [],
+      [],
+      ['  it copies\n the process ', null, 'no idea really'],
+    )
+    expect(text).toContain(
+      '1. Which call replaces the process image? I first wrote "it copies the process", then picked "fork"; the answer is "exec".',
+    )
+    expect(text).toContain(
+      `2. Which call duplicates the process? I first wrote "no idea really", then said I didn't know; the answer is "exec".`,
+    )
+    expect(text).toContain('Where I wrote an answer first, start from what I wrote')
+    expect(quizDrillPrompt('Process API', questions, [0], [0, 1, 1])).not.toContain('Where I wrote')
+  })
+
   it('returns null when nothing was missed', () => {
     expect(quizDrillPrompt('Quiz', [question('Q?')], [], [1])).toBeNull()
     expect(quizDrillPrompt('Quiz', [question('Q?')], [5], [1])).toBeNull()

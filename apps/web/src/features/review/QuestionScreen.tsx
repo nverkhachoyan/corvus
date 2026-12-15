@@ -1,5 +1,5 @@
 import { Radio } from '@base-ui/react/radio'
-import type { QuizConfidence, QuizQuestion } from '@corvus/shared/artifacts'
+import { MAX_TYPED_ANSWER, type QuizConfidence, type QuizQuestion } from '@corvus/shared/artifacts'
 import { Check, X } from 'lucide-react'
 import { type RefObject, useId } from 'react'
 import { RadioGroup } from '@/components/ui/radio-group'
@@ -160,6 +160,7 @@ export function QuestionScreen({
             inputRef={setFocusTarget}
             placeholder="Answer from memory, then press Enter to see the choices"
             enterHint="Enter shows the choices."
+            maxLength={MAX_TYPED_ANSWER}
           />
         )}
         {choicesShown && answerFirst && !run.checked && (
