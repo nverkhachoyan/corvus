@@ -24,6 +24,7 @@ import { sectionsToRecallTitle } from './dueRecalls.logic.ts'
 import { FsrsCardScreen, FsrsCompleteScreen } from './FsrsReviewScreens.tsx'
 import { openPlanSection, ReadingTodayList } from './ReadingToday.tsx'
 import { withTyped } from './reviewContext.logic.ts'
+import { StudyButton } from './StudyButton.tsx'
 import {
   BackButton,
   enterIsHandled,
@@ -270,29 +271,21 @@ export function DueQueueStudy() {
       head={<BackButton onBack={leaveReview} />}
       foot={
         dueQueue.dueCount > 0 ? (
-          <button type="button" className="study-btn study-btn--primary" onClick={start}>
+          <StudyButton tone="primary" onClick={start}>
             Start daily review
-          </button>
+          </StudyButton>
         ) : firstRecall ? (
-          <button
-            type="button"
-            className="study-btn study-btn--primary"
-            onClick={() => openDueRecall(firstRecall)}
-          >
+          <StudyButton tone="primary" onClick={() => openDueRecall(firstRecall)}>
             Start recalling
-          </button>
+          </StudyButton>
         ) : firstReading ? (
-          <button
-            type="button"
-            className="study-btn study-btn--primary"
-            onClick={() => openPlanSection(firstReading)}
-          >
+          <StudyButton tone="primary" onClick={() => openPlanSection(firstReading)}>
             Start reading
-          </button>
+          </StudyButton>
         ) : (
-          <button type="button" className="study-btn study-btn--secondary" onClick={leaveReview}>
+          <StudyButton tone="secondary" onClick={leaveReview}>
             Back
-          </button>
+          </StudyButton>
         )
       }
     >

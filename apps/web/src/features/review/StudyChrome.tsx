@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button'
 import './study-chrome.css'
 import { pathWithFolder } from '@corvus/client/refs'
 import type { ArtifactDto, ProvenanceDto } from '@corvus/shared/artifacts'
@@ -173,9 +174,15 @@ export function StaleNotice({
       <p className="study-notice-text">
         {count === 1 ? 'A cited file has' : `${count} cited files have`} changed since this {noun}{' '}
         was made.{' '}
-        <button type="button" className="link-button" onClick={onRegenerate}>
+        <Button
+          type="button"
+          variant="text-link"
+          size="inline"
+          className="font-semibold text-[var(--warning)] underline hover:text-[var(--warning)]"
+          onClick={onRegenerate}
+        >
           Regenerate
-        </button>
+        </Button>
       </p>
     </div>
   )
@@ -290,13 +297,15 @@ export function ArtifactDetails({
               {threadId && (
                 <>
                   {' · '}
-                  <button
+                  <Button
                     type="button"
-                    className="link-button"
+                    variant="text-link"
+                    size="inline"
+                    className="text-primary"
                     onClick={() => onOpenThread(threadId)}
                   >
                     Open chat
-                  </button>
+                  </Button>
                 </>
               )}
             </dd>
@@ -309,9 +318,15 @@ export function ArtifactDetails({
           )}
           {children}
         </dl>
-        <button type="button" className="link-button study-delete" onClick={onDelete}>
+        <Button
+          type="button"
+          variant="text-link"
+          size="inline"
+          className="study-delete flex text-[var(--danger)] hover:text-[var(--danger)]"
+          onClick={onDelete}
+        >
           Delete {artifact.kind === 'quiz' ? 'quiz' : 'deck'}
-        </button>
+        </Button>
       </CollapsibleContent>
     </Collapsible>
   )

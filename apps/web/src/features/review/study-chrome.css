@@ -156,57 +156,19 @@
   }
 
   .study-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
     height: 50px;
     padding: 0 20px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-lg);
-    font-size: var(--text-lg);
-    font-weight: 600;
-    white-space: nowrap;
-    cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
-    transition:
-      background-color 120ms ease,
-      border-color 120ms ease,
-      color 120ms ease,
-      transform 80ms ease;
   }
 
-  .study-btn:disabled {
-    cursor: not-allowed;
-  }
-
-  .study-btn:active:not(:disabled) {
-    transform: scale(0.98);
-  }
-
-  .study-btn--primary {
-    flex: 1;
-    background: var(--primary-fill);
-    color: var(--on-primary);
-  }
-
-  .study-btn--primary:disabled {
-    background: var(--surface-3);
-    color: var(--ink-3);
-  }
-
+  .study-btn--primary,
   .study-btn--secondary {
     flex: 1;
-    border-color: var(--line-strong);
-    background: var(--surface);
-    color: var(--ink);
   }
 
   .study-btn--quiet {
     padding: 0 14px;
-    background: none;
-    color: var(--ink-2);
   }
 
   .study-rate-icon--again {
@@ -276,13 +238,6 @@
 
   .study-notice-text {
     margin: 0;
-  }
-
-  .study-notice .link-button {
-    color: var(--warning);
-    font-weight: 600;
-    text-decoration: underline;
-    text-underline-offset: 2px;
   }
 
   .study-options {
@@ -361,10 +316,6 @@
     overflow-wrap: anywhere;
   }
 
-  .study-fact .link-button {
-    color: var(--primary);
-  }
-
   .study-fact-list {
     display: flex;
     flex-wrap: wrap;
@@ -415,10 +366,8 @@
   }
 
   .study-delete {
-    display: block;
     min-height: 36px;
     margin: 4px 0 10px;
-    color: var(--danger);
   }
 
   @media (min-width: 821px) {

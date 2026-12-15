@@ -316,12 +316,6 @@
     color: var(--danger);
   }
 
-  .study-score-error .link-button {
-    color: var(--danger);
-    font-weight: 600;
-    text-decoration: underline;
-  }
-
   .study-review {
     display: flex;
     flex-direction: column;
@@ -804,29 +798,15 @@
 
   .study-fsrs-btn {
     flex-direction: column;
-    gap: 2px;
     height: auto;
     min-height: 52px;
     min-width: 0;
     padding: 8px 6px;
-    font-size: var(--text-base);
   }
 
   @media (pointer: coarse) {
     .study-fsrs-btn {
       min-height: 54px;
-    }
-  }
-
-  @media (hover: hover) {
-    .study-fsrs-btn--again:hover:not(:disabled) {
-      border-color: var(--danger);
-      background: var(--danger-soft);
-    }
-
-    .study-fsrs-btn--good:hover:not(:disabled) {
-      border-color: var(--success);
-      background: var(--success-soft);
     }
   }
 
@@ -914,19 +894,6 @@
   @media (hover: hover) {
     .study-back:hover,
     .study-close:hover {
-      background: var(--surface-3);
-      color: var(--ink);
-    }
-
-    .study-btn--primary:hover:not(:disabled) {
-      background: var(--primary-fill-hover);
-    }
-
-    .study-btn--secondary:hover {
-      background: var(--surface-2);
-    }
-
-    .study-btn--quiet:hover {
       background: var(--surface-3);
       color: var(--ink);
     }

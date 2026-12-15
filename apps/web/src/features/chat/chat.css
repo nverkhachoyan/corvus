@@ -285,44 +285,6 @@
     }
   }
 
-  .msg-action-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    height: 22px;
-    min-width: 22px;
-    padding: 0 5px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-    cursor: pointer;
-    transition:
-      background-color 120ms ease,
-      border-color 120ms ease,
-      color 120ms ease;
-  }
-
-  .msg-action-btn:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-
-  @media (hover: hover) {
-    .msg-action-btn:hover:not(:disabled) {
-      background: var(--surface-2);
-      border-color: var(--line);
-      color: var(--ink);
-    }
-  }
-
-  .msg-action-btn--labeled {
-    padding: 0 7px;
-    font-size: var(--text-sm);
-  }
-
   /* Tool calls */
   .tool-calls {
     margin-bottom: 8px;
@@ -742,11 +704,6 @@
   @media (pointer: coarse) {
     .tool-calls-toggle {
       min-height: 40px;
-    }
-
-    .msg-action-btn {
-      min-width: 40px;
-      height: 40px;
     }
   }
 }
