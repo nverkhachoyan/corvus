@@ -131,7 +131,10 @@ except the web browser projects, and `pnpm knip`; parallel `browser` jobs run th
 a browser project `browser-<engine>`. The Chromium 1/2 and Firefox jobs also run `apps/web/scripts/e2e-smoke.ts`,
 which seeds a notebook, a folder source and a book in a fresh data dir with the CLI, starts the real
 `corvus serve` on the build, and opens the home page, the Library, the Reader, the sources page and
-a search; it fails on a page error, a console error or warning, or a failed request to the server,
+a search, then asks a question in the chat. A fake `claude` CLI first on `PATH`
+(`apps/web/scripts/e2e-fake-claude.ts`) answers it: it calls the real `search` tool through the
+`corvus mcp` its `--mcp-config` names and streams Claude Code's stream-json, so the provider spawn,
+MCP, SSE and stored answer run for real with no model. It fails on a page error, a console error or warning, or a failed request to the server,
 and the job uploads a screenshot and the server log. Add a step there when a change could break
 the app against the real server in a way the fake API hides. The browser jobs run with `TZ=Pacific/Kiritimati`
 (UTC+14), and `zones` jobs rerun every node test suite under `Pacific/Kiritimati` and
