@@ -109,6 +109,20 @@ export function undoDueRating(session: DueSession): DueSession {
   return session.lastRating?.before ?? session
 }
 
+// The server refused an undo, so no earlier step can be undone either: each would bring back a
+// session that still has the refused rating's card in it.
+export function dropUndoHistory(session: DueSession): DueSession {
+  return session.lastRating ? { ...session, lastRating: null } : session
+}
+
+/** A refused undo (409 rated or changed since, 404 deck gone) can never succeed later. */
+export function isFinalUndoRefusal(status: number | null): boolean {
+  return status === 409 || status === 404
+}
+
+export const UNDO_REFUSED_MESSAGE =
+  "That rating can't be undone anymore: the card was rated or changed somewhere else since."
+
 export function isDueSessionDone(session: DueSession): boolean {
   return session.queue.length === 0
 }

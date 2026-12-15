@@ -127,6 +127,9 @@ rates each revealed card **Again** / **Hard** / **Good** / **Easy** (`1`–`4`),
 each showing its next interval. After a rating, **Undo** (`Z`) above the next
 card, or on the done screen, restores the card's previous schedule and brings it
 back with its answer showing; repeated undos walk back through the session.
+When the server refuses an undo (the card was rated or reworked elsewhere since,
+or the deck is gone), the session forgets its undo steps, Undo and `Z` go away,
+and a line says the rating can't be undone anymore.
 A card forgotten three or more times (its FSRS lapses) carries a red
 **Forgotten N×** mark beside its state badge; once it is turned, **Rework with
 Corvus** under its back asks the companion chat to help rewrite it (the same

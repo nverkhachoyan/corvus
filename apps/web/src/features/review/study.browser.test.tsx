@@ -861,6 +861,44 @@ describe('Study flows', () => {
     await expect.element(ratings.nth(3)).toHaveTextContent('1')
   })
 
+  it('drops Undo when the server refuses it because the card was rated elsewhere', async () => {
+    await page.viewport(1440, 900)
+    const deck = makeFlashcardsArtifact({ id: 'd1', title: 'Syscalls deck' })
+    const api = createFakeApi({ artifacts: [deck] })
+    restoreApi = api.install()
+    window.location.hash = '#/review/d1'
+
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'Review 2 due' }).click()
+    await expect.element(screen.getByText(/What does/)).toBeVisible()
+    await userEvent.keyboard(' ')
+    await userEvent.keyboard('1')
+    await expect
+      .element(screen.getByRole('button', { name: 'Undo Again on the last card' }))
+      .toBeVisible()
+
+    // Another tab rates the same card, so its Again is no longer the newest rating.
+    await fetch('/api/artifacts/d1/cards/0/review', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rating: 'good' }),
+    })
+    await userEvent.keyboard('z')
+
+    await expect.element(screen.getByText(/That rating can't be undone anymore/)).toBeVisible()
+    await expect
+      .element(screen.getByRole('button', { name: 'Undo Again on the last card' }))
+      .not.toBeInTheDocument()
+    await expect.element(screen.getByText(/O_CLOEXEC/)).toBeVisible()
+    await userEvent.keyboard('z')
+    expect(
+      api.calls.filter(
+        (c) =>
+          c.method === 'DELETE' && /^\/api\/artifacts\/d1\/cards\/\d+\/reviews\//.test(c.pathname),
+      ),
+    ).toHaveLength(1)
+  })
+
   it('opens the companion full screen over Review from its own header on a phone', async () => {
     await page.viewport(390, 844)
     const quiz = makeQuizArtifact({ id: 'q1', title: 'Phone quiz' })

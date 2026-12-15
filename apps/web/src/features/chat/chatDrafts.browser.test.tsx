@@ -93,6 +93,39 @@ describe('Chat composer drafts', () => {
     await expect.element(input).toHaveValue('Start with page tables')
   })
 
+  it('gives a new chat’s question back and deletes the empty chat when Stop beats the create', async () => {
+    await page.viewport(1440, 900)
+    let releaseCreate = () => {}
+    const createHeld = new Promise<void>((resolve) => {
+      releaseCreate = resolve
+    })
+    const api = createFakeApi({ onCreateThread: () => createHeld })
+    restoreApi = api.install()
+
+    const screen = await render(<App />)
+    const input = screen.getByRole('textbox', { name: COMPOSER })
+    await input.fill('Why do page tables have levels?')
+    await screen.getByRole('button', { name: 'Send message' }).click()
+    await expect.element(input).toHaveValue('')
+
+    await screen.getByRole('button', { name: 'Stop response' }).click()
+    releaseCreate()
+
+    await expect
+      .element(screen.getByRole('alert'))
+      .toHaveTextContent(
+        'Not sent. You stopped it before it was sent. Your question is back in the box below.',
+      )
+    await expect.element(input).toHaveValue('Why do page tables have levels?')
+    expect(screen.getByText('Why do page tables have levels?').elements()).toHaveLength(1)
+    await expect.element(screen.getByText(/Stopped/)).not.toBeInTheDocument()
+    expect(api.threads).toHaveLength(0)
+    expect(
+      api.calls.some((c) => c.method === 'DELETE' && c.pathname === '/api/threads/thread-1'),
+    ).toBe(true)
+    expect(api.calls.some((c) => c.method === 'POST' && c.pathname.endsWith('/turn'))).toBe(false)
+  })
+
   it('keeps what is typed in each chat apart, and across a reload', async () => {
     await page.viewport(1440, 900)
     const api = createFakeApi({

@@ -2,10 +2,12 @@ import type { DueFlashcardDto, ReviewFlashcardResponse } from '@corvus/shared/ar
 import { describe, expect, it } from 'vitest'
 import {
   applyDueRating,
+  dropUndoHistory,
   formatFsrsInterval,
   formatNextDue,
   isChronicLapse,
   isDueSessionDone,
+  isFinalUndoRefusal,
   revealDueCard,
   startDueSession,
   undoDueRating,
@@ -192,5 +194,31 @@ describe('dueQueue.logic', () => {
   it('treats three or more lapses as a card that keeps slipping', () => {
     expect(isChronicLapse(2)).toBe(false)
     expect(isChronicLapse(3)).toBe(true)
+  })
+})
+
+describe('dropUndoHistory', () => {
+  it('keeps the queue and progress but forgets every undo step', () => {
+    const c0 = makeDueCard(0)
+    const c1 = makeDueCard(1)
+    const start = revealDueCard(startDueSession([c0, c1]))
+    expect(dropUndoHistory(start)).toBe(start)
+    const afterGood = applyDueRating(start, 'good', {
+      reviewId: 'r1',
+      schedule: { ...c0.schedule, state: 'learning', reps: 1 },
+      previews: c0.previews,
+    })
+    const dropped = dropUndoHistory(afterGood)
+    expect(dropped.lastRating).toBeNull()
+    expect(dropped.queue).toBe(afterGood.queue)
+    expect(dropped.completedCount).toBe(1)
+    expect(undoDueRating(dropped)).toBe(dropped)
+  })
+
+  it('treats only 409 and 404 as refusals that can never succeed', () => {
+    expect(isFinalUndoRefusal(409)).toBe(true)
+    expect(isFinalUndoRefusal(404)).toBe(true)
+    expect(isFinalUndoRefusal(500)).toBe(false)
+    expect(isFinalUndoRefusal(null)).toBe(false)
   })
 })

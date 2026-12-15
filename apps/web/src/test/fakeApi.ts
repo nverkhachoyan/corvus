@@ -554,6 +554,8 @@ export type FakeApiOptions = {
   ) => Response | Promise<Response>
   onAttachTurn?: (threadId: string, signal?: AbortSignal) => Response | Promise<Response>
   onCancelTurn?: (threadId: string) => { cancelled: boolean } | Promise<{ cancelled: boolean }>
+  /** Runs before `POST /api/threads` creates the chat, so a test can hold the create. */
+  onCreateThread?: () => void | Promise<void>
 }
 
 export type FakeApi = {
@@ -584,6 +586,7 @@ export type FakeApi = {
   onPostTurn?: FakeApiOptions['onPostTurn']
   onAttachTurn?: FakeApiOptions['onAttachTurn']
   onCancelTurn?: FakeApiOptions['onCancelTurn']
+  onCreateThread?: FakeApiOptions['onCreateThread']
   install: () => () => void
   restore: () => void
 }
@@ -814,6 +817,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     onPostTurn: options.onPostTurn,
     onAttachTurn: options.onAttachTurn,
     onCancelTurn: options.onCancelTurn,
+    onCreateThread: options.onCreateThread,
     install() {
       if (originalFetch !== null) return api.restore
       originalFetch = globalThis.fetch.bind(globalThis)
@@ -1704,6 +1708,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     }
 
     if (method === 'POST' && pathname === '/api/threads') {
+      await state.onCreateThread?.()
       const req = (body ?? {}) as CreateThreadRequest
       const id = `thread-${nextThreadSeq++}`
       const now = new Date().toISOString()
