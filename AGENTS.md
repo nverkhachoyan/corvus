@@ -25,7 +25,8 @@ Repo conventions and technical invariants for coding agents and contributors.
   new foreign key (`store/indexes.test.ts` checks). That test also runs every
   route and every agent tool against a seeded notebook
   (`store/studied-notebook.fixtures.ts`: `routePaths`, `writePaths`, `deletePaths`,
-  `toolArgs`, `writeToolArgs`) and fails on a full scan of a growing table, so a
+  `toolArgs`, `writeToolArgs`) and fails on a full scan of a growing table or an
+  aggregate over a join of two (use a correlated subquery per parent row), so a
   new route or tool needs a line there, and a new table that grows with use joins
   its `GROWING` list.
 - **No shell strings for subprocesses.** Run `git` and the Python extractor via

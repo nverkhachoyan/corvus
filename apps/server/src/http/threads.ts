@@ -179,11 +179,12 @@ export function threadRoutes(deps: {
         t.effort,
         t.fast_mode,
         t.created_at,
-        COALESCE(MAX(m.created_at), t.created_at) AS updated_at
+        COALESCE(
+          (SELECT MAX(m.created_at) FROM messages m WHERE m.thread_id = t.id),
+          t.created_at
+        ) AS updated_at
       FROM threads t
-      LEFT JOIN messages m ON m.thread_id = t.id
       WHERE t.notebook_id = ?
-      GROUP BY t.id
       ORDER BY updated_at DESC
       ${limit !== undefined ? 'LIMIT ?' : ''}
     `

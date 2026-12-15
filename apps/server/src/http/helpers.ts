@@ -48,8 +48,8 @@ export function buildNotebookDto(db: DatabaseSync, notebook: Notebook): Notebook
   const latest = db
     .prepare(
       `SELECT MAX(at) AS at FROM (
-         SELECT MAX(m.created_at) AS at FROM messages m
-           JOIN threads t ON t.id = m.thread_id WHERE t.notebook_id = ?1
+         SELECT MAX((SELECT MAX(m.created_at) FROM messages m WHERE m.thread_id = t.id)) AS at
+           FROM threads t WHERE t.notebook_id = ?1
          UNION ALL SELECT MAX(created_at) FROM threads WHERE notebook_id = ?1
          UNION ALL SELECT MAX(created_at) FROM artifacts WHERE notebook_id = ?1
        )`,

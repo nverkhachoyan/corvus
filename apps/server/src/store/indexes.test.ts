@@ -103,16 +103,51 @@ function tableAliases(sql: string): Map<string, string> {
   return aliases
 }
 
-function fullScans(db: DatabaseSync, sql: string): string[] {
-  const aliases = tableAliases(sql)
-  const scans: string[] = []
-  for (const row of db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all()) {
-    const detail = String(row.detail)
-    const name = /^SCAN (\w+)/.exec(detail)?.[1]
-    const table = name ? (aliases.get(name) ?? name) : undefined
-    if (table && GROWING.includes(table)) scans.push(detail)
+type PlanRow = { id: number; parent: number; detail: string }
+
+function queryPlan(db: DatabaseSync, sql: string): PlanRow[] {
+  return db
+    .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+    .all()
+    .map((row) => ({ id: Number(row.id), parent: Number(row.parent), detail: String(row.detail) }))
+}
+
+function growingTable(detail: string, aliases: Map<string, string>, verb: string): string | null {
+  const name = new RegExp(`^${verb} (\\w+)`).exec(detail)?.[1]
+  const table = name ? (aliases.get(name) ?? name) : undefined
+  return table && GROWING.includes(table) ? table : null
+}
+
+function fullScans(plan: readonly PlanRow[], aliases: Map<string, string>): string[] {
+  return plan.filter((row) => growingTable(row.detail, aliases, 'SCAN')).map((row) => row.detail)
+}
+
+const AGGREGATE = /\b(?:COUNT|MAX|MIN|SUM|AVG|TOTAL|GROUP_CONCAT)\s*\(|\bGROUP\s+BY\b/i
+
+// An aggregate over a join of two growing tables (every message of every chat) reads the
+// whole history on each call; a correlated subquery per parent row reads only its index range.
+function historyAggregates(
+  plan: readonly PlanRow[],
+  aliases: Map<string, string>,
+  sql: string,
+): string[] {
+  if (!AGGREGATE.test(sql)) return []
+  const byId = new Map(plan.map((row) => [row.id, row]))
+  const correlated = (row: PlanRow): boolean => {
+    for (let at = byId.get(row.parent); at; at = byId.get(at.parent)) {
+      if (at.detail.startsWith('CORRELATED')) return true
+    }
+    return false
   }
-  return scans
+  const joins = new Map<number, string[]>()
+  for (const row of plan) {
+    const table = growingTable(row.detail, aliases, '(?:SCAN|SEARCH)')
+    if (!table || correlated(row)) continue
+    joins.set(row.parent, [...(joins.get(row.parent) ?? []), table])
+  }
+  return [...joins.values()]
+    .filter((tables) => new Set(tables).size > 1)
+    .map((tables) => `aggregate over a join of ${tables.join(' and ')}`)
 }
 
 function recordStatements(db: DatabaseSync): () => string[] {
@@ -129,9 +164,13 @@ function recordStatements(db: DatabaseSync): () => string[] {
 }
 
 function scanReport(db: DatabaseSync, statements: readonly string[]): string[] {
-  return statements.flatMap((sql) =>
-    fullScans(db, sql).map((scan) => `${scan}\n  in: ${sql.replace(/\s+/g, ' ').trim()}`),
-  )
+  return statements.flatMap((sql) => {
+    const plan = queryPlan(db, sql)
+    const aliases = tableAliases(sql)
+    return [...fullScans(plan, aliases), ...historyAggregates(plan, aliases, sql)].map(
+      (problem) => `${problem}\n  in: ${sql.replace(/\s+/g, ' ').trim()}`,
+    )
+  })
 }
 
 describe('indexes', () => {
@@ -141,7 +180,30 @@ describe('indexes', () => {
     db.close()
   })
 
-  it('keep filling a notebook and every route off full scans of growing tables', async () => {
+  it('flag an aggregate over a join of growing tables, but not one per parent row', () => {
+    const db = openMemoryDb()
+    const report = (sql: string) => scanReport(db, [sql]).map((line) => line.split('\n')[0])
+    expect(
+      report(`SELECT t.id, MAX(m.created_at) FROM threads t LEFT JOIN messages m
+              ON m.thread_id = t.id WHERE t.notebook_id = 'nb' GROUP BY t.id`),
+    ).toEqual(['aggregate over a join of threads and messages'])
+    expect(
+      report(`SELECT MAX(m.created_at) FROM messages m JOIN threads t ON t.id = m.thread_id
+              WHERE t.notebook_id = 'nb'`),
+    ).toEqual(['aggregate over a join of threads and messages'])
+    expect(
+      report(`SELECT t.id, (SELECT MAX(m.created_at) FROM messages m WHERE m.thread_id = t.id)
+              FROM threads t WHERE t.notebook_id = 'nb'`),
+    ).toEqual([])
+    expect(report(`SELECT COUNT(*) FROM threads WHERE notebook_id = 'nb'`)).toEqual([])
+    expect(
+      report(`SELECT m.content FROM messages m JOIN threads t ON t.id = m.thread_id
+              WHERE t.notebook_id = 'nb'`),
+    ).toEqual([])
+    db.close()
+  })
+
+  it('keep filling a notebook and every route off full scans and whole-history aggregates of growing tables', async () => {
     const db = openMemoryDb()
     const stopRecording = recordStatements(db)
     const { app, ids } = await studiedNotebook(db)
@@ -178,7 +240,7 @@ describe('indexes', () => {
     db.close()
   })
 
-  it('keep the agent digest and every agent tool off full scans of growing tables', async () => {
+  it('keep the agent digest and every agent tool off full scans and whole-history aggregates of growing tables', async () => {
     const { db, ids } = await studiedNotebook()
     const ctx = createToolContext(db, 'default', { threadId: ids.thread, model: null })
     const readArgs = toolArgs(ids)
