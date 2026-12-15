@@ -2,7 +2,7 @@ import { queryKeys } from '@corvus/client/query-keys'
 import { refBase } from '@corvus/client/refs'
 import type { NotebookFileDto } from '@corvus/shared/notebooks'
 import type { FileDto, ListDto } from '@corvus/shared/sources'
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import { useNotebookId } from '../state/route.ts'
 import { inNotebook, requestJson } from './http.ts'
@@ -19,8 +19,13 @@ function listDirectory(ref: string, signal?: AbortSignal): Promise<ListDto> {
   return requestJson<ListDto>(`/api/list?${params.toString()}`, { signal })
 }
 
-function listNotebookFiles(notebookId: string, signal?: AbortSignal): Promise<NotebookFileDto[]> {
-  return requestJson<NotebookFileDto[]>(inNotebook(notebookId, '/files'), { signal })
+function listNotebookFiles(
+  notebookId: string,
+  signal?: AbortSignal,
+  q?: string,
+): Promise<NotebookFileDto[]> {
+  const query = q ? `?${new URLSearchParams({ q, limit: '2000' }).toString()}` : ''
+  return requestJson<NotebookFileDto[]>(inNotebook(notebookId, `/files${query}`), { signal })
 }
 
 export function stripRefRange(ref: string): string {
@@ -110,5 +115,17 @@ export function useNotebookFiles(enabled: boolean) {
     queryFn: ({ signal }) => listNotebookFiles(notebookId, signal),
     enabled: enabled && notebookId !== '',
     staleTime: 30_000,
+  })
+}
+
+/** The notebook's files whose ref, title or detail holds `word`; idle while it's empty. */
+export function useNotebookFileFilter(word: string) {
+  const notebookId = useNotebookId()
+  return useQuery({
+    queryKey: [...queryKeys.notebookFiles(notebookId), word],
+    queryFn: ({ signal }) => listNotebookFiles(notebookId, signal, word),
+    enabled: word !== '' && notebookId !== '',
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
   })
 }
