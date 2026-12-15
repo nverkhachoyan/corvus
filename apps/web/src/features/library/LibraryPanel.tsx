@@ -31,6 +31,7 @@ type LibraryPanelProps = {
   onOpenDueQueue?: () => void
   /** Book sections due for recall, shown with due cards on the Daily review row. */
   dueRecallCount?: number
+  dueTermCount?: number
   /** Sections reading plans still have for today; Daily review lists them. */
   readingTodayCount?: number
   onDelete: (artifact: ArtifactSummaryDto) => void
@@ -226,6 +227,7 @@ export function LibraryPanel({
   onOpen,
   onOpenDueQueue,
   dueRecallCount = 0,
+  dueTermCount = 0,
   readingTodayCount = 0,
   onDelete,
   onOpenTool,
@@ -277,24 +279,25 @@ export function LibraryPanel({
         )}
       </div>
       <div className="library-panel-scroll">
-        {(decks.length > 0 || dueRecallCount > 0 || readingTodayCount > 0) && onOpenDueQueue && (
-          <button
-            type="button"
-            className={activeDueQueue ? 'lib-due lib-due--active' : 'lib-due'}
-            aria-current={activeDueQueue ? 'page' : undefined}
-            onClick={onOpenDueQueue}
-          >
-            <span className="lib-row-icon" data-kind="flashcards" aria-hidden="true">
-              <CalendarClock size={15} />
-            </span>
-            <span className="lib-due-text">
-              <span className="lib-row-title">Daily review</span>
-              <span className="lib-row-meta tabular">
-                {dailyReviewMeta(totalDue, dueRecallCount, readingTodayCount)}
+        {(decks.length > 0 || dueRecallCount > 0 || dueTermCount > 0 || readingTodayCount > 0) &&
+          onOpenDueQueue && (
+            <button
+              type="button"
+              className={activeDueQueue ? 'lib-due lib-due--active' : 'lib-due'}
+              aria-current={activeDueQueue ? 'page' : undefined}
+              onClick={onOpenDueQueue}
+            >
+              <span className="lib-row-icon" data-kind="flashcards" aria-hidden="true">
+                <CalendarClock size={15} />
               </span>
-            </span>
-          </button>
-        )}
+              <span className="lib-due-text">
+                <span className="lib-row-title">Daily review</span>
+                <span className="lib-row-meta tabular">
+                  {dailyReviewMeta(totalDue, dueRecallCount, readingTodayCount, dueTermCount)}
+                </span>
+              </span>
+            </button>
+          )}
         {error && artifacts.length === 0 ? (
           <StateLine className="library-state" error onRetry={onRetry}>
             {error}

@@ -4,6 +4,7 @@ import type {
   BookDto,
   BookTermDto,
   DueRecallsResponse,
+  DueTermsResponse,
   ReadingPlanDto,
   ReadingProgressDto,
   SectionRecallDto,
@@ -103,6 +104,7 @@ function install(
     recalls?: SectionRecallDto[]
     warmups?: SectionWarmupDto[]
     dueRecalls?: DueRecallsResponse
+    dueTerms?: DueTermsResponse
     plans?: ReadingPlanDto[]
     onPostTurn?: () => Response
     threads?: ThreadDto[]
@@ -133,6 +135,7 @@ function install(
     recalls: options.recalls ? { sp: options.recalls } : undefined,
     warmups: options.warmups ? { sp: options.warmups } : undefined,
     dueRecalls: options.dueRecalls,
+    dueTerms: options.dueTerms,
     plans: options.plans,
     passageCards: options.passageCards ? { sp: options.passageCards } : undefined,
     terms: options.terms ? { sp: options.terms } : undefined,
@@ -687,6 +690,48 @@ describe('The Reader as a study workspace', () => {
     await expect.element(panel.getByRole('textbox', { name: 'What you remember' })).toBeVisible()
     expect(window.location.hash).toBe(SECTION)
     await expect.element(screen.getByText(/A platter has two surfaces/)).not.toBeVisible()
+  })
+
+  it('lists shaky key terms due again in Daily review and drills them in the chat', async () => {
+    await page.viewport(1440, 900)
+    const testedAt = '2026-12-01T10:00:00.000Z'
+    const due = (id: string, term: string, last: 'muddled' | 'missed') => ({
+      id,
+      term,
+      definition: `${term} means something.`,
+      chapter: 'ch06',
+      file: 'ch06/01-disks.md',
+      block: `b${id}`,
+      createdAt: testedAt,
+      updatedAt: testedAt,
+      grasp: { last, tested: 1, slipped: 1, testedAt },
+      bookId: 'sp',
+      bookTitle: BOOK.title,
+      chapterTitle: 'Chapter 6: Filesystems',
+      dueAt: testedAt,
+    })
+    api = install({
+      dueTerms: {
+        items: [due('a', 'Platter', 'missed'), due('b', 'Inode', 'muddled')],
+        nextDueAt: null,
+      },
+    })
+    window.location.hash = '#/n/default/review/due'
+    const screen = await render(<App />)
+
+    await expect.element(screen.getByRole('heading', { name: '2 terms to revisit' })).toBeVisible()
+    await expect
+      .element(screen.getByText('Chapter 6: Filesystems · missed last time'))
+      .toBeVisible()
+    await expect.element(screen.getByText('Platter means something.')).not.toBeInTheDocument()
+    await screen.getByRole('button', { name: 'Test me on these 2' }).click()
+
+    const sent = await sentTurnText()
+    expect(sent).toContain('Test me on these key terms.')
+    expect(sent).toContain(
+      '1. Platter: Platter means something. (sp:ch06/01-disks.md#ba) [missed last time]',
+    )
+    await expect.element(screen.getByRole('button', { name: 'Asked in chat' })).toBeDisabled()
   })
 
   it('sets a finish date on the contents page and lists the sections for today', async () => {

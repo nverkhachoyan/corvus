@@ -276,7 +276,8 @@ once), and **Shaky only (N)** next to the count narrows the tab to those terms
 (`2 of 14 key terms`). A drill asks the missed terms first, then the muddled,
 then untested, then known ones, and marks the shaky ones so Corvus says whether
 they have it now. A recall check names the section's shaky terms first, as
-`seek time (muddled last time)`.
+`seek time (muddled last time)`. Shaky terms also come back on
+[Daily review](review.md) a day (missed) or three days (muddled) after that test.
 
 The agent sees the glossary too: `book_toc` counts each chapter's terms and,
 for one chapter, lists them with refs and definitions in section order, and

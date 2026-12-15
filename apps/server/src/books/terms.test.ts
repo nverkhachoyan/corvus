@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { isShakyTerm } from '@corvus/shared/books'
+import { isShakyTerm, termDueAt } from '@corvus/shared/books'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { corvusTools, createToolContext } from '../agent/tools.ts'
@@ -11,7 +11,14 @@ import { writeBook } from '../sources/books.ts'
 import { openMemoryDb } from '../store/db.ts'
 import { buildBook } from './build.ts'
 import { fileBlocks } from './split.ts'
-import { bookTerms, recordTermResults, removeTerm, saveTerms, termKey } from './terms.ts'
+import {
+  bookTerms,
+  notebookDueTerms,
+  recordTermResults,
+  removeTerm,
+  saveTerms,
+  termKey,
+} from './terms.ts'
 
 const CHAPTER = [
   '# Chapter 6: Files',
@@ -262,7 +269,7 @@ describe('record_term_results', () => {
         { term: 'Spindle', result: 'knew' },
       ]),
     ).toBe(
-      'Recorded 1 term result. Marked shaky in the Terms tab: Platter. Not in the glossary, so not recorded: Spindle.',
+      'Recorded 1 term result. Marked shaky in the Terms tab: Platter. They come back in Daily review (missed ones after 1 day, muddled ones after 3 days). Not in the glossary, so not recorded: Spindle.',
     )
     expect(await run([{ term: 'platter', result: 'knew' }])).toBe(
       'Recorded 1 term result. All of them known this time.',
@@ -277,5 +284,109 @@ describe('record_term_results', () => {
         results: [{ term: 'Platter', result: 'knew' }],
       }),
     ).rejects.toThrow('there is no book "bk"')
+  })
+})
+
+describe('due key terms', () => {
+  const DAY = 24 * 60 * 60 * 1000
+
+  it('brings a missed term back after a day and a muddled one after three', () => {
+    const testedAt = '2026-12-01T10:00:00.000Z'
+    const grasp = (last: 'knew' | 'muddled' | 'missed') => ({
+      grasp: { last, tested: 1, slipped: last === 'knew' ? 0 : 1, testedAt },
+    })
+    expect(termDueAt(grasp('missed'))).toBe('2026-12-02T10:00:00.000Z')
+    expect(termDueAt(grasp('muddled'))).toBe('2026-12-04T10:00:00.000Z')
+    expect(termDueAt(grasp('knew'))).toBeNull()
+    expect(termDueAt({ grasp: null })).toBeNull()
+  })
+
+  it('lists due shaky terms across the notebook with titles, and when the next one is due', async () => {
+    const { db, platter, inode } = await setup()
+    saveTerms(db, {
+      notebookId: 'default',
+      bookId: 'bk',
+      threadId: null,
+      terms: [
+        { term: 'Platter', definition: 'A surface.', ...at(platter) },
+        { term: 'Inode', definition: 'File metadata.', ...at(inode) },
+        { term: 'Sector', definition: 'A slice of a track.', ...at(platter) },
+        {
+          term: 'Spindle',
+          definition: 'The axle.',
+          chapter: 'ch06',
+          file: 'ch06/09-gone.md',
+          block: 'b1',
+        },
+      ],
+    })
+    const start = Date.parse('2026-12-01T10:00:00.000Z')
+    recordTermResults(
+      db,
+      'bk',
+      [
+        { term: 'Platter', result: 'missed' },
+        { term: 'Inode', result: 'muddled' },
+        { term: 'Sector', result: 'knew' },
+        { term: 'Spindle', result: 'missed' },
+      ],
+      () => new Date(start),
+    )
+    const due = await notebookDueTerms(db, 'default', new Date(start + 2 * DAY))
+    expect(due).toMatchObject({
+      items: [
+        {
+          term: 'Platter',
+          definition: 'A surface.',
+          file: DISKS,
+          block: platter,
+          bookId: 'bk',
+          bookTitle: 'Book',
+          chapterTitle: 'Chapter 6: Files',
+          dueAt: new Date(start + DAY).toISOString(),
+          grasp: { last: 'missed' },
+        },
+      ],
+      nextDueAt: new Date(start + 3 * DAY).toISOString(),
+    })
+    expect(due.items).toHaveLength(1)
+    const later = await notebookDueTerms(db, 'default', new Date(start + 3 * DAY))
+    expect(later.items.map((t) => t.term)).toEqual(['Platter', 'Inode'])
+    expect(later.nextDueAt).toBeNull()
+
+    recordTermResults(
+      db,
+      'bk',
+      [{ term: 'Platter', result: 'knew' }],
+      () => new Date(start + 3 * DAY),
+    )
+    expect(
+      (await notebookDueTerms(db, 'default', new Date(start + 3 * DAY))).items.map((t) => t.term),
+    ).toEqual(['Inode'])
+    const other = createNotebook(db, { name: 'Other' })
+    expect(await notebookDueTerms(db, other.id, new Date(start + 9 * DAY))).toEqual({
+      items: [],
+      nextDueAt: null,
+    })
+  })
+
+  it('serves the notebook due terms', async () => {
+    const { db, platter } = await setup()
+    saveTerms(db, {
+      notebookId: 'default',
+      bookId: 'bk',
+      threadId: null,
+      terms: [{ term: 'Platter', definition: 'A surface.', ...at(platter) }],
+    })
+    recordTermResults(db, 'bk', [{ term: 'Platter', result: 'missed' }], () => new Date(1000))
+    const app = createApp({ db, providers: [], watchers: new Map(), startWatcher: async () => {} })
+    const res = await app.request('http://127.0.0.1:4321/api/notebooks/default/terms/due')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({
+      items: [{ term: 'Platter', bookId: 'bk', chapterTitle: 'Chapter 6: Files' }],
+      nextDueAt: null,
+    })
+    const missing = await app.request('http://127.0.0.1:4321/api/notebooks/nope/terms/due')
+    expect(missing.status).toBe(404)
   })
 })

@@ -6,6 +6,7 @@ import type {
   BookTermDto,
   CreateAsideResponse,
   DueRecallsResponse,
+  DueTermsResponse,
   ReadingPlanDto,
   ReadingProgressDto,
   SectionRecallDto,
@@ -27,7 +28,7 @@ import {
   setReadingPlan,
 } from '../books/plans.ts'
 import { bookRecalls, notebookDueRecalls } from '../books/recalls.ts'
-import { bookTerms, removeTerm } from '../books/terms.ts'
+import { bookTerms, notebookDueTerms, removeTerm } from '../books/terms.ts'
 import { bookWarmups } from '../books/warmups.ts'
 import { getSource, loadSource } from '../registry.ts'
 import {
@@ -151,6 +152,13 @@ export function bookRoutes(deps: { db: DatabaseSync; extractor?: ExtractorComman
     const notebook = routeNotebook(deps.db, c)
     if (!notebook) return unknownNotebook(c)
     const due: DueRecallsResponse = await notebookDueRecalls(deps.db, notebook.id, new Date())
+    return c.json(due)
+  })
+
+  app.get('/api/notebooks/:notebookId/terms/due', async (c) => {
+    const notebook = routeNotebook(deps.db, c)
+    if (!notebook) return unknownNotebook(c)
+    const due: DueTermsResponse = await notebookDueTerms(deps.db, notebook.id, new Date())
     return c.json(due)
   })
 

@@ -1,10 +1,10 @@
 import { useOpenRef } from '../reader/useOpenRef.ts'
 import './study-screens.css'
 import type { FsrsRating } from '@corvus/shared/artifacts'
-import type { DueRecallDto } from '@corvus/shared/books'
+import type { DueRecallDto, DueTermDto } from '@corvus/shared/books'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useDueQueue } from '../../api/artifacts.ts'
-import { useDueRecalls, useReadingPlans } from '../../api/books.ts'
+import { useDueRecalls, useDueTerms, useReadingPlans } from '../../api/books.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { readTypeAnswersPref, writeTypeAnswersPref } from '../../lib/study.ts'
 import { usePublishReview } from '../../state/companion.ts'
@@ -12,7 +12,9 @@ import { useLayoutStore } from '../../state/layout.ts'
 import { leaveReview } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { plansToReadToday } from '../reader/readingPlan.logic.ts'
+import { drillLabel } from '../reader/termsPanel.logic.ts'
 import { DueRecallList, openDueRecall } from './DueRecalls.tsx'
+import { DueTermList, drillDueTerms } from './DueTerms.tsx'
 import {
   type DueSession,
   formatNextDue,
@@ -20,7 +22,7 @@ import {
   revealDueCard,
   startDueSession,
 } from './dueQueue.logic.ts'
-import { sectionsToRecallTitle } from './dueRecalls.logic.ts'
+import { sectionsToRecallTitle, termsToRevisitTitle } from './dueRecalls.logic.ts'
 import { FsrsCardScreen, FsrsCompleteScreen } from './FsrsReviewScreens.tsx'
 import { openPlanSection, ReadingTodayList } from './ReadingToday.tsx'
 import { withTyped } from './reviewContext.logic.ts'
@@ -51,6 +53,7 @@ function describeQueueBreakdown(
 }
 
 const NO_RECALLS: readonly DueRecallDto[] = []
+const NO_TERMS: readonly DueTermDto[] = []
 
 /** Daily spaced-repetition queue across all flashcard decks in the current notebook. */
 export function DueQueueStudy() {
@@ -58,6 +61,16 @@ export function DueQueueStudy() {
   const dueQuery = useDueQueue()
   const recallsQuery = useDueRecalls()
   const recalls = recallsQuery.data?.items ?? NO_RECALLS
+  const terms = useDueTerms().data?.items ?? NO_TERMS
+  const termIds = terms.map((t) => t.id).join(' ')
+  const [askedFor, setAskedFor] = useState<string | null>(null)
+  // A new set of due terms (the drill recorded, or more fell due) can be drilled again.
+  const termsAsked = askedFor === termIds
+  const drillTerms = useCallback(() => {
+    if (terms.length === 0) return
+    setAskedFor(terms.map((t) => t.id).join(' '))
+    drillDueTerms(terms)
+  }, [terms])
   const plansData = useReadingPlans().data
   const reading = useMemo(() => plansToReadToday(plansData ?? []), [plansData])
   const readingList = reading.length > 0 ? <ReadingTodayList plans={reading} /> : null
@@ -150,6 +163,9 @@ export function DueQueueStudy() {
         } else if (firstRecall) {
           event.preventDefault()
           openDueRecall(firstRecall)
+        } else if (terms.length > 0 && !termsAsked) {
+          event.preventDefault()
+          drillTerms()
         }
         return
       }
@@ -179,7 +195,19 @@ export function DueQueueStudy() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [session, dueQueue, recalls, start, reveal, rate, undo, ratingBusy])
+  }, [
+    session,
+    dueQueue,
+    recalls,
+    terms,
+    termsAsked,
+    drillTerms,
+    start,
+    reveal,
+    rate,
+    undo,
+    ratingBusy,
+  ])
 
   const error = dueQuery.error
     ? queryErrorMessage(dueQuery.error, 'Failed to load due queue')
@@ -224,6 +252,14 @@ export function DueQueueStudy() {
               {recalls.length > 0 && (
                 <DueRecallList items={recalls} title="Next: sections to recall" />
               )}
+              {terms.length > 0 && (
+                <DueTermList
+                  items={terms}
+                  title="Next: terms to revisit"
+                  asked={termsAsked}
+                  onDrill={drillTerms}
+                />
+              )}
               {readingList}
             </>
           }
@@ -263,6 +299,16 @@ export function DueQueueStudy() {
         title={dueQueue.dueCount > 0 ? 'Sections to recall' : 'Write each from memory'}
       />
     ) : null
+  const termsLead = dueQueue.dueCount > 0 || recalls.length > 0
+  const termList =
+    terms.length > 0 ? (
+      <DueTermList
+        items={terms}
+        title={termsLead ? 'Terms to revisit' : 'Name each from its meaning'}
+        asked={termsAsked}
+        {...(termsLead ? { onDrill: drillTerms } : {})}
+      />
+    ) : null
 
   return (
     <StudyScreen
@@ -277,6 +323,10 @@ export function DueQueueStudy() {
         ) : firstRecall ? (
           <StudyButton tone="primary" onClick={() => openDueRecall(firstRecall)}>
             Start recalling
+          </StudyButton>
+        ) : terms.length > 0 ? (
+          <StudyButton tone="primary" disabled={termsAsked} onClick={drillTerms}>
+            {termsAsked ? 'Asked in chat' : drillLabel(terms.length)}
           </StudyButton>
         ) : firstReading ? (
           <StudyButton tone="primary" onClick={() => openPlanSection(firstReading)}>
@@ -300,9 +350,11 @@ export function DueQueueStudy() {
             ? `${dueQueue.dueCount} ${dueQueue.dueCount === 1 ? 'card' : 'cards'} due`
             : recalls.length > 0
               ? sectionsToRecallTitle(recalls.length)
-              : reading.length > 0
-                ? 'Nothing to review'
-                : 'All caught up'
+              : terms.length > 0
+                ? termsToRevisitTitle(terms.length)
+                : reading.length > 0
+                  ? 'Nothing to review'
+                  : 'All caught up'
         }
         meta={
           dueQueue.dueCount > 0
@@ -311,7 +363,7 @@ export function DueQueueStudy() {
                 dueQueue.learningCount,
                 dueQueue.reviewCount,
               )
-            : recalls.length > 0
+            : recalls.length > 0 || terms.length > 0
               ? dueQueue.totalCards === 0
                 ? null
                 : nextLabel
@@ -338,6 +390,7 @@ export function DueQueueStudy() {
           </div>
         )}
         {recallList}
+        {termList}
         {readingList}
       </StudyIntro>
     </StudyScreen>

@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import type { BookTermDto, TermResult } from '@corvus/shared/books'
-import { TERM_RESULTS } from '@corvus/shared/books'
+import type { BookTermDto, DueTermDto, DueTermsResponse, TermResult } from '@corvus/shared/books'
+import { TERM_RESULTS, termDueAt } from '@corvus/shared/books'
 import { z } from 'zod'
+import { listSources, loadSource } from '../registry.ts'
+import { readBook } from './meta.ts'
 
 export const MAX_TERMS_PER_SAVE = 12
 export const MAX_TERM_LENGTH = 80
@@ -172,4 +174,51 @@ export function recordTermResults(
     throw err
   }
   return { recorded, unknown }
+}
+
+/**
+ * The shaky key terms due to be tested again across a notebook's books, for Daily review. Terms
+ * whose section the book no longer has (it was re-added) and books that can't be read are left out.
+ */
+export async function notebookDueTerms(
+  db: DatabaseSync,
+  notebookId: string,
+  now: Date,
+): Promise<DueTermsResponse> {
+  const items: DueTermDto[] = []
+  let nextDueAt: string | null = null
+  for (const record of listSources(db, notebookId)) {
+    if (record.kind !== 'book') continue
+    const shaky = bookTerms(db, record.id).flatMap((term) => {
+      const dueAt = termDueAt(term)
+      return dueAt ? [{ term, dueAt }] : []
+    })
+    if (shaky.length === 0) continue
+    let book: Awaited<ReturnType<typeof readBook>>
+    try {
+      book = await readBook(await loadSource(db, record.id))
+    } catch {
+      continue
+    }
+    const chapters = new Map(
+      book.chapters.flatMap((chapter) => chapter.sections.map((s) => [s.file, chapter])),
+    )
+    for (const { term, dueAt } of shaky) {
+      const chapter = chapters.get(term.file)
+      if (!chapter) continue
+      if (Date.parse(dueAt) > now.getTime()) {
+        if (!nextDueAt || dueAt < nextDueAt) nextDueAt = dueAt
+        continue
+      }
+      items.push({
+        ...term,
+        bookId: record.id,
+        bookTitle: book.title,
+        chapterTitle: chapter.title,
+        dueAt,
+      })
+    }
+  }
+  items.sort((a, b) => a.dueAt.localeCompare(b.dueAt) || a.term.localeCompare(b.term))
+  return { items, nextDueAt }
 }
