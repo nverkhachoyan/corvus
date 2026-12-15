@@ -10,6 +10,15 @@ export const SMOKE_EDIT = {
 }
 export const SMOKE_EDIT_ANSWER =
   'I added a line on why leaves look green to your photosynthesis note.'
+export const SMOKE_CREATE_REQUEST = 'Start a new note on herons for me.'
+export const SMOKE_CREATE = {
+  ref: 'notes:notes/herons.md',
+  content: '# Herons\n\nA heron waits in the shallows until the fish forgets it is there.\n',
+}
+export const SMOKE_CREATE_ANSWER = 'I started a note on herons for you.'
+export const SMOKE_STOP_REQUEST = 'Walk me through how a heron hunts, step by step.'
+export const SMOKE_STOP_PARTIAL = 'First the heron wades out and stands very still'
+export const HANG_PID_FILE = 'hanging-turn.pid'
 
 type McpLaunch = { command: string; args: string[]; env: Record<string, string> }
 
@@ -64,9 +73,15 @@ export type ToolCall = { name: string; input: Record<string, unknown> }
 
 export const SEARCH_CALL: ToolCall = { name: 'search', input: { query: SMOKE_QUERY } }
 export const EDIT_CALL: ToolCall = { name: 'edit_file', input: SMOKE_EDIT }
+export const CREATE_CALL: ToolCall = { name: 'write_file', input: SMOKE_CREATE }
 
-export function callFor(prompt: string): ToolCall {
-  return prompt.includes(SMOKE_EDIT_REQUEST) ? EDIT_CALL : SEARCH_CALL
+// A hanging turn streams the start of its answer and then waits to be stopped.
+export type TurnPlan = { call: ToolCall; hang: boolean }
+
+export function planFor(prompt: string): TurnPlan {
+  if (prompt.includes(SMOKE_EDIT_REQUEST)) return { call: EDIT_CALL, hang: false }
+  if (prompt.includes(SMOKE_CREATE_REQUEST)) return { call: CREATE_CALL, hang: false }
+  return { call: SEARCH_CALL, hang: prompt.includes(SMOKE_STOP_REQUEST) }
 }
 
 export function firstRef(searchOutput: string): string | null {
@@ -171,26 +186,31 @@ export function searchFailure(outcome: ToolOutcome): string | null {
   return null
 }
 
-export function editFailure(outcome: ToolOutcome): string | null {
-  if (outcome.isError) return `The fake Claude CLI's edit_file call failed: ${outcome.output}`
-  if (!/^edit e[0-9a-f]+: edited /m.test(outcome.output)) {
-    return `The fake Claude CLI's edit_file call reported no edit: ${outcome.output}`
+const EDIT_ACTIONS: Record<string, string> = { edit_file: 'edited', write_file: 'created' }
+
+export function editFailure(call: ToolCall, outcome: ToolOutcome): string | null {
+  if (outcome.isError) return `The fake Claude CLI's ${call.name} call failed: ${outcome.output}`
+  const action = EDIT_ACTIONS[call.name] ?? 'edited'
+  if (!new RegExp(`^edit e[0-9a-f]+: ${action} `, 'm').test(outcome.output)) {
+    return `The fake Claude CLI's ${call.name} call reported nothing ${action}: ${outcome.output}`
   }
   return null
 }
 
 export function turnAnswer(
-  call: ToolCall,
+  plan: TurnPlan,
   outcome: ToolOutcome,
 ): { answer: string } | { failure: string } {
-  if (call.name === EDIT_CALL.name) {
-    const failure = editFailure(outcome)
-    return failure === null ? { answer: SMOKE_EDIT_ANSWER } : { failure }
+  const { call } = plan
+  if (call.name === EDIT_CALL.name || call.name === CREATE_CALL.name) {
+    const failure = editFailure(call, outcome)
+    if (failure !== null) return { failure }
+    return { answer: call.name === EDIT_CALL.name ? SMOKE_EDIT_ANSWER : SMOKE_CREATE_ANSWER }
   }
   const failure = searchFailure(outcome)
   const ref = firstRef(outcome.output)
   if (failure !== null || ref === null) return { failure: failure ?? 'no ref' }
-  return { answer: answerFor(ref) }
+  return { answer: plan.hang ? SMOKE_STOP_PARTIAL : answerFor(ref) }
 }
 
 export function completeLines(text: string): unknown[] {

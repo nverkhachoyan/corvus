@@ -1,21 +1,26 @@
 // A stand-in for the `claude` CLI that the e2e smoke test puts first on PATH. It answers
 // `--version`; for a chat turn it launches the MCP server from its --mcp-config, calls the real
-// `search` tool (or `edit_file` when asked to edit the note) and prints Claude Code stream-json
-// citing what it found or saying what it changed; a background completion (the notebook
-// overview) gets a fixed reply. The model probe gets no answer, so the
-// server keeps its built-in model list. No model and no network.
+// `search` tool (or `edit_file` / `write_file` when asked to edit or start a note) and prints
+// Claude Code stream-json citing what it found or saying what it changed. Asked to walk through
+// a heron's hunt, it streams the start of an answer, writes its pid to E2E_FAKE_CLAUDE_DIR and
+// hangs until it is stopped. A background completion (the notebook overview) gets a fixed reply.
+// The model probe gets no answer, so the server keeps its built-in model list. No model and no
+// network.
 
 import { spawn } from 'node:child_process'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import {
   answerChunks,
-  callFor,
   completeLines,
   type FakeClaudeMode,
   failureLine,
   fakeClaudeMode,
   finishLines,
+  HANG_PID_FILE,
   isRecord,
+  planFor,
   SMOKE_OVERVIEW,
   type ToolCall,
   type ToolOutcome,
@@ -25,6 +30,8 @@ import {
 } from './e2e-fake-claude.logic.ts'
 
 const MCP_TIMEOUT_MS = 20_000
+// A Stop that never reaches the CLI must not leave it running for the rest of the CI job.
+const HANG_LIMIT_MS = 120_000
 
 type TurnMode = Extract<FakeClaudeMode, { kind: 'turn' }>
 
@@ -97,12 +104,20 @@ async function callTool(mode: TurnMode, call: ToolCall): Promise<ToolOutcome> {
   }
 }
 
+async function hang(sessionId: string): Promise<void> {
+  const dir = process.env.E2E_FAKE_CLAUDE_DIR
+  if (dir) await writeFile(join(dir, HANG_PID_FILE), String(process.pid))
+  await new Promise((resolve) => setTimeout(resolve, HANG_LIMIT_MS))
+  print(failureLine(sessionId, `The fake Claude CLI was not stopped within ${HANG_LIMIT_MS} ms`))
+  process.exitCode = 1
+}
+
 async function turn(mode: TurnMode): Promise<void> {
   const started = Date.now()
-  const call = callFor(await readStdin())
-  const outcome = await callTool(mode, call)
-  for (const line of toolLines(mode.sessionId, call, outcome)) print(line)
-  const result = turnAnswer(call, outcome)
+  const plan = planFor(await readStdin())
+  const outcome = await callTool(mode, plan.call)
+  for (const line of toolLines(mode.sessionId, plan.call, outcome)) print(line)
+  const result = turnAnswer(plan, outcome)
   if ('failure' in result) {
     print(failureLine(mode.sessionId, result.failure))
     return
@@ -111,6 +126,10 @@ async function turn(mode: TurnMode): Promise<void> {
   for (const chunk of answerChunks(answer)) {
     print(textDeltaLine(mode.sessionId, chunk))
     await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  if (plan.hang) {
+    await hang(mode.sessionId)
+    return
   }
   for (const line of finishLines(mode.sessionId, answer, Date.now() - started)) print(line)
 }

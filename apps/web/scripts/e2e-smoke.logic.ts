@@ -30,3 +30,29 @@ export function problemFromRequestFailure(
   const problem = problemFromResponse(base, url, 0)
   return problem && errorText ? { ...problem, detail: `${problem.detail}: ${errorText}` } : problem
 }
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+// What the server holds for a chat whose last answer was stopped: no running turn, and that
+// answer stored with its partial text and an interrupted end. Null when all of that holds.
+export function stoppedAnswerProblem(detail: unknown, partial: string): string | null {
+  if (!isRecord(detail) || !isRecord(detail.thread) || !Array.isArray(detail.messages)) {
+    return `The chat came back in an unexpected shape: ${JSON.stringify(detail)}`
+  }
+  if (detail.thread.running !== false) return 'The server still lists a running turn'
+  const last: unknown = detail.messages.at(-1)
+  if (!isRecord(last) || last.role !== 'assistant') {
+    return 'The stopped answer was not stored as the chat’s last message'
+  }
+  if (typeof last.content !== 'string' || !last.content.includes(partial)) {
+    return `The stored answer lost its partial text: ${JSON.stringify(last.content)}`
+  }
+  const events = Array.isArray(last.events) ? last.events : []
+  const done: unknown = events.findLast((e: unknown) => isRecord(e) && e.type === 'done')
+  if (!isRecord(done) || done.status !== 'interrupted') {
+    return `The stored answer did not end as stopped: ${JSON.stringify(done ?? null)}`
+  }
+  return null
+}
