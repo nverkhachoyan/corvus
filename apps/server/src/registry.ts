@@ -7,6 +7,7 @@ import { createFolderSource } from './sources/folder.ts'
 import { createGitSource } from './sources/git.ts'
 import { applyManifest, readManifest } from './sources/manifest.ts'
 import { enclosingDataDir } from './sources/paths.ts'
+import { removeClone } from './sources/remote.ts'
 import type { Role, Source, SourceConfig } from './sources/types.ts'
 import { createFileSource, removeUpload } from './sources/uploads.ts'
 
@@ -38,9 +39,6 @@ export async function addSource(
     config?: SourceConfig
   },
 ): Promise<Source> {
-  if (!ID_PATTERN.test(input.id)) {
-    throw new Error(`Source id must match ${ID_PATTERN}: ${input.id}`)
-  }
   assertNewSourceId(db, input.id, input.notebookId)
   const config = input.config ?? {}
   let isDir = false
@@ -52,7 +50,7 @@ export async function addSource(
   if (!isDir) {
     throw new Error(`Not a directory: ${input.rootPath}`)
   }
-  if (input.kind === 'git' || input.kind === 'folder') {
+  if ((input.kind === 'git' || input.kind === 'folder') && config.remote === undefined) {
     const dataDir = enclosingDataDir(input.rootPath)
     if (dataDir !== null) {
       throw new Error(
@@ -72,6 +70,7 @@ export async function addSource(
  * is taken, naming the notebook that has it if it's another one.
  */
 export function assertNewSourceId(db: DatabaseSync, id: string, notebookId: string): void {
+  if (!ID_PATTERN.test(id)) throw new Error(`Source id must match ${ID_PATTERN}: ${id}`)
   const existing = getSource(db, id)
   if (!existing) return
   if (existing.notebookId === notebookId) throw new Error(`Source already exists: ${id}`)
@@ -82,7 +81,7 @@ export function removeSource(db: DatabaseSync, id: string): boolean {
   return db.prepare('DELETE FROM sources WHERE id = ?').run(id).changes > 0
 }
 
-/** Unregisters a source; Corvus's own copy (an upload or a book) goes with it. */
+/** Unregisters a source; Corvus's own copy (an upload, a book or a clone) goes with it. */
 export async function deleteSource(
   db: DatabaseSync,
   id: string,
@@ -90,7 +89,9 @@ export async function deleteSource(
 ): Promise<boolean> {
   const record = getSource(db, id)
   if (!record) return false
-  if (record.kind === 'folder' || record.kind === 'git') return removeSource(db, id)
+  if (record.kind === 'folder' || (record.kind === 'git' && !record.config.remote)) {
+    return removeSource(db, id)
+  }
   return withSourceLock(id, () => deleteOwnedNow(db, id, dirs))
 }
 
@@ -101,6 +102,7 @@ async function deleteOwnedNow(db: DatabaseSync, id: string, dirs: OwnedDirs): Pr
   removeSource(db, id)
   if (record.kind === 'book') await removeBook(dirs.booksDir, record.rootPath)
   if (record.kind === 'file') await removeUpload(dirs.uploadsDir, record.rootPath)
+  if (record.kind === 'git' && record.config.remote) await removeClone(record.rootPath)
   return true
 }
 
@@ -206,6 +208,7 @@ function parseConfig(json: string): SourceConfig {
     if (typeof value.readOnly !== 'boolean') throw new Error('readOnly must be a boolean')
     if (value.readOnly) config.readOnly = true
   }
+  if ('remote' in value) config.remote = parseRemote(value.remote)
   return config
 }
 
@@ -216,11 +219,39 @@ export function setSourceReadOnly(db: DatabaseSync, id: string, readOnly: boolea
   if (record.kind !== 'git' && record.kind !== 'folder') {
     throw new Error(`Only git and folder sources can be edited: ${id} is a ${record.kind} source`)
   }
+  if (!readOnly && record.config.remote) {
+    throw new Error(
+      `Corvus pulls ${id} from ${record.config.remote.url}, so the agent can't edit it`,
+    )
+  }
   const config: SourceConfig = { ...record.config }
   if (readOnly) config.readOnly = true
   else delete config.readOnly
   db.prepare('UPDATE sources SET config_json = ? WHERE id = ?').run(JSON.stringify(config), id)
   return { ...record, config }
+}
+
+/** Records how a cloned source's last pull went. */
+export function setSourceRemote(
+  db: DatabaseSync,
+  id: string,
+  remote: NonNullable<SourceConfig['remote']>,
+): void {
+  const record = getSource(db, id)
+  if (!record) return
+  const config: SourceConfig = { ...record.config, remote }
+  db.prepare('UPDATE sources SET config_json = ? WHERE id = ?').run(JSON.stringify(config), id)
+}
+
+function parseRemote(value: unknown): NonNullable<SourceConfig['remote']> {
+  if (typeof value !== 'object' || value === null || !('url' in value)) {
+    throw new Error('remote needs a url')
+  }
+  if (typeof value.url !== 'string') throw new Error('remote.url must be a string')
+  const remote: NonNullable<SourceConfig['remote']> = { url: value.url }
+  if ('pulledAt' in value && typeof value.pulledAt === 'string') remote.pulledAt = value.pulledAt
+  if ('error' in value && typeof value.error === 'string') remote.error = value.error
+  return remote
 }
 
 function stringArray(value: unknown, name: string): string[] {

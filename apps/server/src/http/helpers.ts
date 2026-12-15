@@ -155,6 +155,13 @@ export async function buildSourceDto(
     manifest,
     watching: watchers.has(record.id),
     editable: (record.kind === 'git' || record.kind === 'folder') && !record.config.readOnly,
+    remote: record.config.remote
+      ? {
+          url: record.config.remote.url,
+          pulledAt: record.config.remote.pulledAt ?? null,
+          error: record.config.remote.error ?? null,
+        }
+      : null,
   }
 }
 

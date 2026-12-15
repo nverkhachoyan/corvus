@@ -11,9 +11,11 @@ Repo conventions and technical invariants for coding agents and contributors.
   `apps/server/src/sources/git.ts` + `git-commands.ts` (write git commands
   require an editable git source; remote/network commands and destructive flags
   are blocked). Corvus's own copies under the data directory are written only
-  by `apps/server/src/sources/uploads.ts` (uploaded files) and
+  by `apps/server/src/sources/uploads.ts` (uploaded files),
   `apps/server/src/sources/books.ts` (extracted books, and PDF ingest jobs and
-  website transcriptions under `<data dir>/ingest/`).
+  website transcriptions under `<data dir>/ingest/`) and
+  `apps/server/src/sources/remote.ts` (clones of public https repositories,
+  which the server pulls; the agent's `git` tool stays local-only).
 - **Use refs outside `sources/`.** Outside `apps/server/src/sources/`, address
   content by ref (`source:path#Lx-y` or `source:path#b<id>`), never by absolute
   filesystem path.

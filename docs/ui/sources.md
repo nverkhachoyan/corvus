@@ -12,7 +12,10 @@ indexed time, watcher status, **Agent edits** (a switch, on by default, for
 git and folder sources: whether the agent may edit their files), and icon
 actions (**Browse**, **Re-index**, **Remove** with tooltips). Uploaded files
 show kind `uploaded`, `"Copy of <name>"` as path, and `—` for watcher and
-agent edits; books show `—` for agent edits too.
+agent edits; books show `—` for agent edits too. A cloned repository shows
+`"Clone of <address>"` as path (its tooltip says when it was last pulled), `—`
+for agent edits, a red **pull failed** badge with the reason as tooltip when the
+last pull failed, and a **Pull** action that pulls now and reports what came in.
 
 Below 820px, each source renders as a card with labeled 40px action buttons,
 omitting irrelevant fields; the top bar serves as the page heading.
@@ -37,5 +40,8 @@ narrower than 620px, as in the rail dialog).
   **Import** fetches and converts on the server while a status line says so;
   the dialog closes on success. When pages or images were skipped, the form
   stays open listing them (up to 8) with a **Done** button.
-- **Folder or repo:** root path and auto-slugged source ID; kind, ignore globs,
-  and role globs sit under **More options**.
+- **Folder or repo:** path or repository address and auto-slugged source ID;
+  kind, ignore globs, and role globs sit under **More options**. An address
+  (`https://…`) is cloned instead: the help line says Corvus clones it, keeps it
+  read-only and pulls it every hour, the kind selector hides, and the button
+  reads **Clone & index**.

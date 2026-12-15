@@ -1,7 +1,9 @@
 import { queryKeys } from '@corvus/client/query-keys'
 import type {
   AddSourceRequest,
+  CloneSourceRequest,
   IndexResultDto,
+  PullResultDto,
   SourceDto,
   UpdateSourceRequest,
   UploadSourceRequest,
@@ -16,6 +18,19 @@ function addSource(notebookId: string, body: AddSourceRequest): Promise<SourceDt
   return requestJson<SourceDto>(inNotebook(notebookId, '/sources'), {
     method: 'POST',
     body: JSON.stringify(body),
+  })
+}
+
+function cloneSource(notebookId: string, body: CloneSourceRequest): Promise<SourceDto> {
+  return requestJson<SourceDto>(inNotebook(notebookId, '/sources/clone'), {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+function pullSource(id: string): Promise<PullResultDto> {
+  return requestJson<PullResultDto>(`/api/sources/${encodeURIComponent(id)}/pull`, {
+    method: 'POST',
   })
 }
 
@@ -68,6 +83,27 @@ export function useAddSource() {
   return useMutation({
     mutationFn: (body: AddSourceRequest) => addSource(notebookId, body),
     onSuccess: () => {
+      invalidateSourceViews(queryClient)
+    },
+  })
+}
+
+export function useCloneSource() {
+  const queryClient = useQueryClient()
+  const notebookId = useNotebookId()
+  return useMutation({
+    mutationFn: (body: CloneSourceRequest) => cloneSource(notebookId, body),
+    onSuccess: () => {
+      invalidateSourceViews(queryClient)
+    },
+  })
+}
+
+export function usePullSource() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => pullSource(id),
+    onSettled: () => {
       invalidateSourceViews(queryClient)
     },
   })

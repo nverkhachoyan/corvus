@@ -6,10 +6,12 @@ import type { Role } from '@corvus/shared/common'
 import type { NotebookFileDto } from '@corvus/shared/notebooks'
 import type {
   AddSourceRequest,
+  CloneSourceRequest,
   FileDto,
   IndexResultDto,
   ListDto,
   ListEntryDto,
+  PullResultDto,
   SearchHitDto,
   UploadSourceRequest,
   WebsiteSourceRequest,
@@ -31,6 +33,7 @@ import {
   loadSource,
   removeSource,
 } from '../registry.ts'
+import { addRemoteSource, pullRemoteSource } from '../remotes.ts'
 import { withSourceLock } from '../source-lock.ts'
 import { isEnoent } from '../sources/files.ts'
 import { isRefablePath, parseRef, resolveBlock } from '../sources/refs.ts'
@@ -80,6 +83,20 @@ const AddSourceSchema = z.object({
     .optional(),
 })
 
+const CloneSourceSchema = z.object({
+  id: z.string().regex(SOURCE_ID_RE, 'Invalid source id'),
+  url: z.string().min(1, 'A repository address is required').max(2000),
+  ignore: z.array(z.string()).optional(),
+  roles: z
+    .array(
+      z.object({
+        glob: z.string().min(1),
+        role: z.enum(['reference', 'work', 'progress']),
+      }),
+    )
+    .optional(),
+})
+
 const UploadSourceSchema = z.object({
   id: z.string().regex(SOURCE_ID_RE, 'Invalid source id'),
   name: z.string().min(1, 'File name is required'),
@@ -98,6 +115,7 @@ export function sourceRoutes(deps: {
   startWatcher: (id: string) => Promise<void>
   uploadsDir?: string
   booksDir?: string
+  reposDir?: string
   ingestDataDir?: string
 }): Hono {
   const app = new Hono()
@@ -185,6 +203,76 @@ export function sourceRoutes(deps: {
 
     const sourceDto = await buildSourceDto(deps.db, deps.watchers, record)
     return c.json(sourceDto, 201)
+  })
+
+  app.post('/api/notebooks/:notebookId/sources/clone', async (c) => {
+    const notebook = routeNotebook(deps.db, c)
+    if (!notebook) return unknownNotebook(c)
+    if (!deps.reposDir) {
+      return c.json({ error: 'Cloning repositories is not set up on this server' }, 503)
+    }
+    const parsed = CloneSourceSchema.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request body' }, 400)
+    }
+    const reqData: CloneSourceRequest = parsed.data
+    const config: SourceConfig = {}
+    if (reqData.ignore && reqData.ignore.length > 0) config.ignore = reqData.ignore
+    if (reqData.roles && reqData.roles.length > 0) config.roles = reqData.roles
+    let source: Source
+    try {
+      source = await addRemoteSource(deps.db, {
+        id: reqData.id,
+        notebookId: notebook.id,
+        url: reqData.url,
+        reposDir: deps.reposDir,
+        config,
+      })
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+    try {
+      await indexSource(deps.db, source)
+    } catch (err) {
+      await deleteSource(deps.db, source.id, {
+        uploadsDir: deps.uploadsDir ?? '',
+        booksDir: deps.booksDir ?? '',
+      }).catch(() => false)
+      return c.json(
+        { error: `Indexing failed: ${err instanceof Error ? err.message : String(err)}` },
+        500,
+      )
+    }
+    try {
+      await deps.startWatcher(source.id)
+    } catch {
+      // Watcher failure is non-fatal; the source is already registered and indexed.
+    }
+    const record = getSource(deps.db, source.id)
+    if (!record) return c.json({ error: 'Source registered but not found' }, 500)
+    return c.json(await buildSourceDto(deps.db, deps.watchers, record), 201)
+  })
+
+  app.post('/api/sources/:id/pull', async (c) => {
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (!record) return c.json({ error: `Unknown source: ${id}` }, 404)
+    if (!record.config.remote) {
+      return c.json(
+        { error: `${id} is not a repository Corvus cloned, so there is nothing to pull` },
+        400,
+      )
+    }
+    try {
+      const result = await pullRemoteSource(deps.db, id)
+      const body: PullResultDto = result
+      return c.json(body)
+    } catch (err) {
+      if (err instanceof SourceRemovedError || !getSource(deps.db, id)) {
+        return c.json({ error: `Source ${id} was removed` }, 409)
+      }
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 502)
+    }
   })
 
   app.post('/api/notebooks/:notebookId/sources/upload', async (c) => {
