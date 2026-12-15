@@ -163,11 +163,22 @@ async function runBookAdd(
       (result.agentEdits > 0
         ? `, ${result.agentEdits} agent edit${result.agentEdits === 1 ? '' : 's'} replayed`
         : '')
+    const { moved, dropped } = result.carried
+    const carried =
+      moved > 0
+        ? `, study history moved with ${moved} renamed section${moved === 1 ? '' : 's'}`
+        : ''
     io.out(
       `${result.replaced ? 'Replaced' : 'Added'} ${result.chapter} in book ${result.id}: ` +
-        `${result.sections} sections, ${result.blocks} blocks${kept}, ` +
+        `${result.sections} sections, ${result.blocks} blocks${kept}${carried}, ` +
         `${result.figures} figures${flags}${fixes}, ${result.index.chunks} chunks indexed (${result.root})`,
     )
+    if (dropped.length > 0) {
+      io.out(
+        `No section holds the text of ${dropped.map((t) => `"${t}"`).join(', ')} any more, ` +
+          'so its recalls, warm-ups and reading progress no longer show',
+      )
+    }
   } catch (err) {
     io.err(errorMessage(err))
     return 1
