@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reviewFlashcard } from '../artifacts/fsrs.ts'
 import { addAttempt, saveArtifact, updateArtifact } from '../artifacts/store.ts'
 import { createNotebook } from '../notebooks/notebooks.ts'
@@ -60,13 +60,13 @@ describe('reviewHistory', () => {
   })
 
   it('says when there is nothing to review or nothing answered yet', () => {
-    expect(reviewHistoryText(reviewHistory(db, 'default'), 10)).toBe(
+    expect(reviewHistoryText(reviewHistory(db, 'default'), 10, null)).toBe(
       'No quizzes or flashcard decks here yet.',
     )
     expect(reviewDigest(db, 'default')).toBeNull()
 
     makeQuiz(db, ['Q one'])
-    const text = reviewHistoryText(reviewHistory(db, 'default'), 10)
+    const text = reviewHistoryText(reviewHistory(db, 'default'), 10, null)
     expect(text).toContain('Review history: 1 quiz (0 recorded attempts).')
     expect(text).toContain('Nothing has been answered or reviewed yet.')
     expect(reviewDigest(db, 'default')).toContain('Nothing answered or reviewed yet.')
@@ -83,7 +83,7 @@ describe('reviewHistory', () => {
       [0, 2, 3, true],
       [1, 1, 3, true],
     ])
-    const text = reviewHistoryText(history, 10)
+    const text = reviewHistoryText(history, 10, null)
     expect(text).toContain('2 items missed at least once, shakiest first.')
     expect(text).toContain(`- Quiz "Processes" [${id}] Q1: "Which call copies the parent?"`)
     expect(text).toContain('missed in 2 of 3 attempts; last tried ')
@@ -98,7 +98,7 @@ describe('reviewHistory', () => {
     addAttempt(db, id, [1, 1])
     addAttempt(db, id, [0, 1])
 
-    const text = reviewHistoryText(reviewHistory(db, 'default'), 10)
+    const text = reviewHistoryText(reviewHistory(db, 'default'), 10, null)
     const missing = text.indexOf('Missed on the latest try:')
     const recovered = text.indexOf('Missed before, right on the latest try:')
     expect(missing).toBeGreaterThan(-1)
@@ -116,7 +116,7 @@ describe('reviewHistory', () => {
       [0, true, false],
       [1, false, true],
     ])
-    const text = reviewHistoryText(history, 10)
+    const text = reviewHistoryText(history, 10, null)
     expect(text).toContain(
       'Confidence the learner gave quiz answers: sure 2 (1 right), a guess 1 (1 right); 1 confident miss.',
     )
@@ -144,7 +144,7 @@ describe('reviewHistory', () => {
       ['  it copies\nthe parent ', 'no idea', 'fork'],
     )
 
-    const text = reviewHistoryText(reviewHistory(db, 'default'), 10)
+    const text = reviewHistoryText(reviewHistory(db, 'default'), 10, null)
     expect(text).toContain(
       'latest: wrote "it copies the parent" before the choices; picked "vfork"; answer "fork"',
     )
@@ -192,7 +192,7 @@ describe('reviewHistory', () => {
     const [card] = history.items
     expect(card).toMatchObject({ index: 0, misses: 2, lapses: 1, tries: 3, dueNow: true })
 
-    const text = reviewHistoryText(history, 10)
+    const text = reviewHistoryText(history, 10, null)
     expect(text).toContain(`- Deck "File I/O" [${id}] card 1: "What does O_APPEND guarantee?"`)
     expect(text).toContain('missed 2 times over 3 reviews, forgotten 1 time in spaced review')
     expect(text).toContain('study log: [0badcafe]')
@@ -212,13 +212,13 @@ describe('reviewHistory', () => {
     const history = reviewHistory(db, 'default', { now: new Date('2026-12-01T10:00:30.000Z') })
     expect(history.items).toHaveLength(1)
     expect(history.items[0]).toMatchObject({ misses: 1, lapses: 0, latestMissed: true })
-    expect(reviewHistoryText(history, 10)).toContain('latest: rated "again" in spaced review')
+    expect(reviewHistoryText(history, 10, null)).toContain('latest: rated "again" in spaced review')
   })
 
   it('caps the list and summarises it for the digest', () => {
     const id = makeQuiz(db, ['A', 'B', 'C'])
     addAttempt(db, id, [1, 1, 1])
-    const text = reviewHistoryText(reviewHistory(db, 'default'), 2)
+    const text = reviewHistoryText(reviewHistory(db, 'default'), 2, null)
     expect(text).toContain('3 items missed at least once, 2 shown, shakiest first.')
     expect(reviewDigest(db, 'default')).toBe(
       '## Review\n1 quiz (1 recorded attempt).\n3 items missed on the latest try, 3 missed at least once; list_review_history shows them.',
@@ -236,7 +236,7 @@ describe('reviewHistory', () => {
     for (let i = 0; i < 11; i++) reviewFlashcard(db, id, i, i < 3 ? 'again' : 'good', back)
     const now = new Date('2026-12-28T12:00:00.000Z')
 
-    const text = reviewHistoryText(reviewHistory(db, 'default', { now }), 10)
+    const text = reviewHistoryText(reviewHistory(db, 'default', { now }), 10, null)
     expect(text).toContain('Flashcard decks in spaced review:')
     expect(text).toContain(
       `- Deck "File I/O" [${id}]: 1 new, 3 learning, 0 young, 8 mature (interval 21+ days); ` +
@@ -263,6 +263,27 @@ describe('list_review_history tool', () => {
 
     expect(await tool.run(ctx, { artifact: mine })).toContain('"Mine"')
     await expect(tool.run(ctx, { artifact: other })).rejects.toThrow(/no quiz or deck/)
+    db.close()
+  })
+
+  it("dates the last try on the learner's clock, not UTC", async () => {
+    const db = openMemoryDb()
+    const id = makeQuiz(db, ['Which call copies the parent?'])
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      // 8 PM on Monday in Los Angeles, already Tuesday in UTC and Tokyo.
+      vi.setSystemTime(new Date('2026-12-15T04:00:00Z'))
+      addAttempt(db, id, [1])
+    } finally {
+      vi.useRealTimers()
+    }
+    const tool = corvusTools.find((t) => t.name === 'list_review_history')
+    if (!tool) throw new Error('list_review_history is not registered')
+    const inZone = (timeZone: string) =>
+      tool.run(createToolContext(db, 'default', { threadId: null, model: null, timeZone }), {})
+
+    expect(await inZone('America/Los_Angeles')).toContain('last tried 2026-12-14')
+    expect(await inZone('Asia/Tokyo')).toContain('last tried 2026-12-15')
     db.close()
   })
 })

@@ -7,6 +7,7 @@ import {
   DATA_DIR_MARKER,
   hasSkippedSegment,
   isDatabaseFileName,
+  isEditTempName,
   isIncluded,
   isInDataDir,
   isSkippedDirName,
@@ -97,7 +98,7 @@ export function createFolderSource(
             continue
           }
 
-          if (!dirent.isFile() || isDatabaseFileName(dirent.name)) {
+          if (!dirent.isFile() || isDatabaseFileName(dirent.name) || isEditTempName(dirent.name)) {
             continue
           }
           if (!isIncluded(config, relPath)) {

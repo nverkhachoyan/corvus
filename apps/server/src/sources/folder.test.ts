@@ -101,6 +101,28 @@ describe('createFolderSource', () => {
     expect(await source.read('notes.md')).toBe('notes\n')
   })
 
+  it("leaves out a crashed edit's .corvus-*.tmp file: not listed, read, edited or deleted", async () => {
+    const root = await tempDir('corvus-folder-edit-temp-')
+    await mkdir(join(root, 'ch05'), { recursive: true })
+    await writeFile(join(root, 'ch05', 'notes.md'), 'notes\n')
+    await writeFile(join(root, 'ch05', '.corvus-0123456789ab.tmp'), 'half-written notes\n')
+    await writeFile(join(root, '.corvus-notes.tmp'), 'not one of ours\n')
+
+    const source = createFolderSource('f', root, {}, { writable: true })
+    expect((await source.list()).map((e) => e.path)).toEqual(['.corvus-notes.tmp', 'ch05/notes.md'])
+    const temp = 'ch05/.corvus-0123456789ab.tmp'
+    await expect(source.read(temp)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(source.writeFile?.(temp, 'x\n', 'half-written notes\n')).rejects.toThrow(
+      /not editable/,
+    )
+    await expect(source.deleteFile?.(temp, 'half-written notes\n')).rejects.toThrow(/not editable/)
+
+    expect(await source.writeFile?.('ch05/notes.md', 'notes, edited\n', 'notes\n')).toMatch(
+      /^sha256:/,
+    )
+    expect((await source.list()).map((e) => e.path)).toEqual(['.corvus-notes.tmp', 'ch05/notes.md'])
+  })
+
   it('neither reads nor writes through a .git look-alike such as .GIT on a case-insensitive disk', async () => {
     const root = await tempDir('corvus-folder-dotgit-')
     await mkdir(join(root, '.GIT'), { recursive: true })

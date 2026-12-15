@@ -14,6 +14,7 @@ import {
   getNotebookDeckDueSummaries,
 } from '../artifacts/fsrs.ts'
 import { getArtifact, listArtifacts } from '../artifacts/store.ts'
+import { dateIn, type LearnerZone } from '../learner-time.ts'
 import { CONFIDENCE_LABEL } from './review.ts'
 
 const SNIPPET = 120
@@ -284,10 +285,10 @@ function triesNote(item: ReviewItem): string {
   return `missed ${counted(item.misses, 'time')} over ${counted(item.tries, 'review')}${lapses}`
 }
 
-function itemLines(item: ReviewItem): string[] {
+function itemLines(item: ReviewItem, zone: LearnerZone): string[] {
   const label = item.kind === 'quiz' ? `Q${item.index + 1}` : `card ${item.index + 1}`
   const noun = item.kind === 'quiz' ? 'Quiz' : 'Deck'
-  const when = item.lastAt ? `; last tried ${item.lastAt.slice(0, 10)}` : ''
+  const when = item.lastAt ? `; last tried ${dateIn(new Date(item.lastAt), zone)}` : ''
   const due = item.dueNow === true ? '; due now' : ''
   const lines = [
     `- ${noun} "${item.title}" [${item.artifactId}] ${label}: "${snippet(item.prompt)}"`,
@@ -345,7 +346,11 @@ function calibrationLine(calibration: Calibration): string | null {
   return `Confidence the learner gave quiz answers: ${parts.join(', ')}${misses}.`
 }
 
-export function reviewHistoryText(history: ReviewHistory, limit: number): string {
+export function reviewHistoryText(
+  history: ReviewHistory,
+  limit: number,
+  zone: LearnerZone,
+): string {
   if (history.quizzes + history.decks === 0) {
     return 'No quizzes or flashcard decks here yet.'
   }
@@ -373,15 +378,15 @@ export function reviewHistoryText(history: ReviewHistory, limit: number): string
   )
   if (stillMissing.length > 0) {
     lines.push('', 'Missed on the latest try:')
-    for (const item of stillMissing) lines.push(...itemLines(item))
+    for (const item of stillMissing) lines.push(...itemLines(item, zone))
   }
   if (guessed.length > 0) {
     lines.push('', 'Right on the latest try, but marked as a guess (not known yet):')
-    for (const item of guessed) lines.push(...itemLines(item))
+    for (const item of guessed) lines.push(...itemLines(item, zone))
   }
   if (recovered.length > 0) {
     lines.push('', 'Missed before, right on the latest try:')
-    for (const item of recovered) lines.push(...itemLines(item))
+    for (const item of recovered) lines.push(...itemLines(item, zone))
   }
   lines.push(
     ...deckProgressLines(history),
