@@ -185,6 +185,21 @@ done screen lists them too. The Library's Daily review row adds today's reading
 (`3 cards due · 2 to read`, or `2 sections to read` alone) and shows when a plan
 has sections left today even with no decks or recalls.
 
+Once anything has been studied in the notebook, Daily review's start and done
+screens end with **Activity**: a line with the current streak (`3-day streak`,
+`3-day streak, nothing yet today` while today is still empty, `Studied today`,
+or `Last studied Dec 2` after a break) and `Studied 5 of the last 7 days`; a
+grid of the last 12 weeks, one square per day on this device's clock (weeks as
+columns, Monday on top), shaded in four steps against the busiest day by cards
+rated (spaced review and deck passes), quizzes taken, recall checks and sections
+read for the first time, with each day's counts in its tooltip and a one-line
+text summary for screen readers; and the last 7 days in numbers (cards, the share
+of learned cards remembered in spaced review, quiz answers right, recalls,
+sections read), leaving out what wasn't done. **Talk over my week** asks the
+companion how the week went and how to pace the next few days, then reads
+**Asked in chat**. It refreshes after each rating, undo, saved quiz or pass and
+chat turn. Deleting a deck or quiz takes its history with it.
+
 These counts keep up with the clock in a tab left open: a card or section recall
 that falls due shows on Daily review, the deck cover and the Library row within
 seconds, and after midnight **Reading today** moves to the new day's target.

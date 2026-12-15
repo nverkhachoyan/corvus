@@ -26,6 +26,7 @@ import { sectionsToRecallTitle, termsToRevisitTitle } from './dueRecalls.logic.t
 import { FsrsCardScreen, FsrsCompleteScreen } from './FsrsReviewScreens.tsx'
 import { openPlanSection, ReadingTodayList } from './ReadingToday.tsx'
 import { withTyped } from './reviewContext.logic.ts'
+import { StudyActivity } from './StudyActivity.tsx'
 import { StudyButton } from './StudyButton.tsx'
 import {
   BackButton,
@@ -261,6 +262,7 @@ export function DueQueueStudy() {
                 />
               )}
               {readingList}
+              <StudyActivity />
             </>
           }
         />
@@ -392,6 +394,7 @@ export function DueQueueStudy() {
         {recallList}
         {termList}
         {readingList}
+        <StudyActivity />
       </StudyIntro>
     </StudyScreen>
   )

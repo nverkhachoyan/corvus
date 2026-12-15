@@ -12,7 +12,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 const priorStateSchema = z.object({ state: z.number() })
 
-function wasInReview(priorJson: unknown): boolean {
+export function wasInReview(priorJson: unknown): boolean {
   if (typeof priorJson !== 'string') return false
   let parsed: unknown
   try {

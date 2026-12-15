@@ -25,6 +25,7 @@
     "./providers": "./src/providers.ts",
     "./settings": "./src/settings.ts",
     "./sources": "./src/sources.ts",
+    "./study-activity": "./src/study-activity.ts",
     "./study-log": "./src/study-log.ts"
   },
   "devDependencies": {

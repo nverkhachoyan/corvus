@@ -4,6 +4,7 @@ import { type LearnerZone, weekdayDateIn } from '../learner-time.ts'
 import { listSources } from '../registry.ts'
 import { roleFor } from '../sources/paths.ts'
 import type { Changes, Source } from '../sources/types.ts'
+import { studyRhythmDigest } from '../study-activity.ts'
 import { reviewDigest } from './review-history.ts'
 import { bookDigest } from './study.ts'
 import { studyLogDigest } from './study-log.ts'
@@ -75,6 +76,8 @@ export async function buildDigest(
   if (studyLog) sections.push(studyLog)
   const review = reviewDigest(db, notebookId, opts.now)
   if (review) sections.push(review)
+  const rhythm = studyRhythmDigest(db, notebookId, opts.now ?? new Date(), opts.timeZone ?? null)
+  if (rhythm) sections.push(rhythm)
 
   const today = weekdayDateIn(opts.now ?? new Date(), opts.timeZone ?? null)
   const text =

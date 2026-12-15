@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { PassageCardDto } from '@corvus/shared/artifacts'
 import type { BookDto } from '@corvus/shared/books'
 import type { SourceDto } from '@corvus/shared/sources'
+import type { StudyActivityDto } from '@corvus/shared/study-activity'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
 import { saveArtifact } from '../artifacts/store.ts'
@@ -189,6 +190,43 @@ describe('HTTP books routes', () => {
 
     expect((await app.request('/api/notebooks/default/books/no-pdf/pdf')).status).toBe(404)
     expect((await app.request('/api/notebooks/default/books/missing/pdf')).status).toBe(404)
+    db.close()
+  })
+})
+
+describe('GET /api/notebooks/:id/activity', () => {
+  it('buckets study on the zone the browser sends, and on this machine without one', async () => {
+    const { db, app } = createTestApp()
+    const deck = saveArtifact(db, {
+      kind: 'flashcards',
+      title: 'Deck',
+      scope: { query: 'x' },
+      model: 'm',
+      notebookId: 'default',
+      threadId: null,
+      provenance: [],
+      payload: { cards: [{ front: 'F', back: 'B', citations: ['s:f.md#L1-2'] }] },
+    })
+    const at = new Date(Date.now() - 60_000)
+    db.prepare(
+      `INSERT INTO flashcard_reviews (id, artifact_id, card_index, rating, reviewed_at)
+       VALUES ('r1', ?, 0, 'good', ?)`,
+    ).run(deck, at.toISOString())
+
+    const res = await app.request('/api/notebooks/default/activity?tz=Asia/Tokyo')
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as StudyActivityDto
+    const tokyoDay = at.toLocaleDateString('en-CA', { timeZone: 'Asia/Tokyo' })
+    expect(body.days.find((d) => d.cards > 0)?.date).toBe(tokyoDay)
+    expect(body.lastStudied).toBe(tokyoDay)
+    expect(body.streak).toBe(1)
+
+    const local = (await (
+      await app.request('/api/notebooks/default/activity?tz=Not/AZone')
+    ).json()) as StudyActivityDto
+    expect(local.lastStudied).toBe(at.toLocaleDateString('en-CA'))
+
+    expect((await app.request('/api/notebooks/nope/activity')).status).toBe(404)
     db.close()
   })
 })
