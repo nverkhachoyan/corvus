@@ -1,0 +1,147 @@
+@layer features {
+  /* Flashcards that cite a paragraph: one quiet row under it, opened to test yourself in place. */
+  .passage-cards {
+    margin: -0.4em 0 1em;
+    font-size: var(--text-md);
+  }
+
+  .passage-cards-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 2px 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink-3);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .passage-cards-row {
+      min-height: 40px;
+    }
+  }
+
+  @media (hover: hover) {
+    .passage-cards-row:hover {
+      color: var(--ink);
+    }
+  }
+
+  .passage-cards-chevron {
+    transition: transform 120ms ease;
+  }
+
+  .passage-cards-row[aria-expanded="true"] .passage-cards-chevron {
+    transform: rotate(90deg);
+  }
+
+  .passage-card-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .passage-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+
+  .passage-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    width: 100%;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+
+  .passage-card-deck {
+    flex: 1 1 12ch;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .passage-card-status[data-due="true"] {
+    color: var(--primary);
+    font-weight: 600;
+  }
+
+  .passage-card-front,
+  .passage-card-back {
+    width: 100%;
+    color: var(--ink);
+  }
+
+  .passage-card-front {
+    font-weight: 500;
+  }
+
+  .passage-card-back {
+    padding-top: 6px;
+    border-top: 1px dashed var(--line);
+  }
+
+  .passage-card-rates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .passage-card-btn {
+    min-height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .passage-card-btn {
+      min-height: 40px;
+    }
+  }
+
+  @media (hover: hover) {
+    .passage-card-btn:hover:not(:disabled) {
+      border-color: var(--primary-line);
+      color: var(--ink);
+    }
+  }
+
+  .passage-card-btn[data-rating="again"] {
+    color: var(--danger);
+  }
+
+  .passage-card-next {
+    margin: 0;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+
+  .passage-card-error {
+    margin: 0;
+    color: var(--danger);
+    font-size: var(--text-sm);
+  }
+}

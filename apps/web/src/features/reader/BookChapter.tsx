@@ -1,3 +1,4 @@
+import type { PassageCardDto } from '@corvus/shared/artifacts'
 import type {
   AnnotationDto,
   AsideDto,
@@ -28,6 +29,7 @@ import {
   useBookProgress,
   useBookRecalls,
   useBookWarmups,
+  usePassageCards,
   useSaveProgress,
 } from '../../api/books.ts'
 import { useFiles } from '../../api/files.ts'
@@ -81,6 +83,7 @@ const EMPTY_FIXES: readonly BookFixDto[] = []
 const EMPTY_MARKS: readonly AnnotationDto[] = []
 const EMPTY_RECALLS: readonly SectionRecallDto[] = []
 const EMPTY_WARMUPS: readonly SectionWarmupDto[] = []
+const EMPTY_CARDS: readonly PassageCardDto[] = []
 
 /** An open Recall: one section's (file), or the whole chapter's (file null). */
 type Recall = { chapter: string; file: string | null; textShown: boolean; peeked: boolean }
@@ -155,7 +158,8 @@ export function BookChapter({
     [texts],
   )
 
-  const { study, edit } = useStudyRows(book.id, marks, pageFiles)
+  const passageCards = usePassageCards(book.id).data ?? EMPTY_CARDS
+  const { study, edit } = useStudyRows(book.id, marks, pageFiles, passageCards, onCite)
 
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const pageRef = useRef<HTMLElement | null>(null)

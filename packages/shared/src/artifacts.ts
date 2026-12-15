@@ -89,6 +89,22 @@ export type FsrsRating = (typeof FSRS_RATINGS)[number]
 
 export type FsrsCardState = 'new' | 'learning' | 'review' | 'relearning'
 
+/** A flashcard that cites a passage of a book, placed under the paragraph it cites. */
+export type PassageCardDto = {
+  file: string
+  block: string
+  deckId: string
+  deckTitle: string
+  cardIndex: number
+  front: string
+  back: string
+  state: FsrsCardState
+  /** Null for a card never studied. */
+  dueAt: string | null
+  isDue: boolean
+  lapses: number
+}
+
 export type FlashcardScheduleDto = {
   artifactId: string
   cardIndex: number
