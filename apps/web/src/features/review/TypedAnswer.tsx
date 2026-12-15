@@ -20,11 +20,15 @@ export function AnswerBox({
   onChange,
   onSubmit,
   inputRef,
+  placeholder = 'Type it from memory, then press Enter',
+  enterHint = 'Enter shows the answer.',
 }: {
   value: string
   onChange: (text: string) => void
   onSubmit: () => void
   inputRef?: (el: HTMLElement | null) => void
+  placeholder?: string
+  enterHint?: string
 }) {
   const id = useId()
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -43,7 +47,7 @@ export function AnswerBox({
         className="study-typed-input"
         rows={3}
         value={value}
-        placeholder="Type it from memory, then press Enter"
+        placeholder={placeholder}
         autoComplete="off"
         spellCheck={false}
         aria-describedby={`${id}-hint`}
@@ -51,7 +55,7 @@ export function AnswerBox({
         onKeyDown={onKeyDown}
       />
       <p id={`${id}-hint`} className="sr-only">
-        Enter shows the answer. Shift and Enter starts a new line.
+        {enterHint} Shift and Enter starts a new line.
       </p>
     </div>
   )
@@ -60,9 +64,11 @@ export function AnswerBox({
 export function TypedAnswerShown({
   value,
   comparePrompt,
+  emptyLabel = 'No answer typed',
 }: {
   value: string
   comparePrompt: string
+  emptyLabel?: string
 }) {
   const typed = hasTyped(value)
   return (
@@ -71,7 +77,7 @@ export function TypedAnswerShown({
       {typed ? (
         <p className="study-typed-text">{value.trim()}</p>
       ) : (
-        <p className="study-typed-empty">No answer typed</p>
+        <p className="study-typed-empty">{emptyLabel}</p>
       )}
       {typed && (
         <AskButton

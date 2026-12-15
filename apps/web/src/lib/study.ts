@@ -132,6 +132,7 @@ export function againCards(run: DeckRun): number[] {
 const RUN_KEY_PREFIX = 'corvus.study.run.'
 const SHUFFLE_KEY_PREFIX = 'corvus.study.shuffle.'
 const TYPE_ANSWERS_KEY = 'corvus.study.typeAnswers'
+const ANSWER_FIRST_KEY = 'corvus.study.answerFirst'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -224,6 +225,14 @@ export function readTypeAnswersPref(): boolean {
 
 export function writeTypeAnswersPref(on: boolean): void {
   writeStored(TYPE_ANSWERS_KEY, on ? 'true' : 'false')
+}
+
+export function readAnswerFirstPref(): boolean {
+  return readStored(ANSWER_FIRST_KEY) === 'true'
+}
+
+export function writeAnswerFirstPref(on: boolean): void {
+  writeStored(ANSWER_FIRST_KEY, on ? 'true' : 'false')
 }
 
 export function plainSummary(markdown: string): string {

@@ -25,8 +25,9 @@ cards count toward today). With ten or more such reviews under 80%, a note says
 spaced review aims for about 90% and points to the Slipped list's quiz and
 rework. It refreshes after every rating and undo.
 
-Below the header sit **Shuffle** and, on decks, **Type answers** toggles
-(persisted per browser; see [Typing answers](#typing-answers)) and a
+Below the header sit **Shuffle** and, on decks, **Type answers** (on quizzes,
+**Answer before choices**) toggles (persisted per browser; see
+[Typing answers](#typing-answers) and [Answer before choices](#answer-before-choices)) and a
 collapsible **Details** section showing scope, cited files with versions
 (`changed` / `missing` status), age (and last updated time after regeneration),
 model label, chat link, past attempts/passes (current-version quiz attempts
@@ -47,6 +48,23 @@ quiz (two questions per miss, 3 to 10) on the ideas behind the missed questions:
 each listed with the wrong pick (or "I didn't know"), the answer and its
 citations, to be tested from a new angle rather than repeated. The button then
 reads **Asked in chat**.
+
+### Answer before choices
+
+With **Answer before choices** on (a switch on the quiz cover, persisted per
+browser, off by default), each question first shows only its prompt and a
+**Your answer** box that takes focus, so the learner has to recall the answer
+instead of recognizing it. The choices stay hidden, and choice shortcuts do
+nothing, until **Show choices** (or `Enter`); **I don't know** still works.
+The written answer (or **No answer written**) then sits above the choices and
+picking and **Check** work as usual. A resumed question that already has a
+pick shows its choices. After **Check** the feedback repeats the written answer,
+and **Compare with Corvus** (when something was written) sends one prompt with
+the question, the written answer, the pick and the correct answer, asking the
+companion to judge the written answer on its own and say whether it was known
+or only recognized. While the choices are hidden the companion chat gets the
+prompt and the answer so far but not the choices; once they show it gets both.
+Written answers last for the run only.
 
 ## Flashcards
 

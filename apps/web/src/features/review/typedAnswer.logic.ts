@@ -1,4 +1,4 @@
-import type { Flashcard } from '@corvus/shared/artifacts'
+import type { Flashcard, QuizQuestion } from '@corvus/shared/artifacts'
 
 const MAX_SIDE = 600
 const MAX_TYPED = 1500
@@ -41,6 +41,38 @@ export function comparePrompt({
     '',
     'Say briefly what I got right and what I missed or got wrong; a different wording of the same idea counts as right. ' +
       `Then say which rating fits (${rateWith}).`,
+  ].join('\n')
+}
+
+export function quizComparePrompt({
+  quizTitle,
+  quizId,
+  questionIndex,
+  question,
+  typed,
+  picked,
+}: {
+  quizTitle: string
+  quizId: string
+  questionIndex: number
+  question: QuizQuestion
+  typed: string
+  picked: number | null
+}): string {
+  const pickedText = picked === null ? undefined : question.choices[picked]
+  return [
+    'Check the answer I wrote from memory before I saw the choices.',
+    '',
+    `Quiz "${clipped(quizTitle, 200)}" (id \`${quizId}\`), question ${questionIndex + 1}`,
+    `Question: ${indented(clipped(question.prompt, MAX_SIDE))}`,
+    `My answer: ${indented(clipped(typed, MAX_TYPED))}`,
+    pickedText === undefined
+      ? "Then I picked: nothing (I said I didn't know)"
+      : `Then I picked: ${indented(clipped(pickedText, MAX_SIDE))}`,
+    `Correct answer: ${indented(clipped(question.choices[question.answer] ?? '', MAX_SIDE))}`,
+    '',
+    'Judge my written answer on its own, not my pick; a different wording of the same idea counts as right. ' +
+      'Say briefly what it got right and what it missed or got wrong, and whether I knew this or only recognized it among the choices.',
   ].join('\n')
 }
 

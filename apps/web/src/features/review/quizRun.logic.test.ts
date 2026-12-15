@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   answersToSubmitOnAdvance,
   choiceKeyIndex,
+  choicesVisible,
   createInitialQuizSession,
   type QuizSessionAction,
   type QuizSessionState,
@@ -144,6 +145,23 @@ describe('quizSessionReducer', () => {
     const resumed = quizSessionReducer(viewingAttempt, { type: 'resume' })
     expect(resumed.view).toEqual({ name: 'run' })
     expect(resumed.run?.answers).toEqual([1, null])
+  })
+})
+
+describe('choicesVisible', () => {
+  const run = dispatchAll([{ type: 'start', questions: QUESTIONS, shuffle: false }]).run
+  if (!run) throw new Error('no run')
+
+  it('always shows the choices with Answer first off', () => {
+    expect(choicesVisible(false, run, new Set())).toBe(true)
+  })
+
+  it('hides them with Answer first on until shown, picked from, or checked', () => {
+    expect(choicesVisible(true, run, new Set())).toBe(false)
+    expect(choicesVisible(true, run, new Set([1]))).toBe(false)
+    expect(choicesVisible(true, run, new Set([0]))).toBe(true)
+    expect(choicesVisible(true, { ...run, answers: [2, null] }, new Set())).toBe(true)
+    expect(choicesVisible(true, { ...run, checked: true }, new Set())).toBe(true)
   })
 })
 

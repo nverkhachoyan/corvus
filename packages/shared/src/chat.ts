@@ -91,8 +91,10 @@ export type ReviewContext = {
   item?: number | null
   answer?: number | null
   revealed?: boolean
-  /** What the learner typed on a flashcard before turning it. */
+  /** What the learner typed: on a flashcard before turning it, on a quiz question before the choices. */
   typed?: string
+  /** A quiz question whose choices stay hidden until the learner has answered from memory. */
+  choicesHidden?: boolean
 }
 
 export type TurnRequest = {

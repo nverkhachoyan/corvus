@@ -96,6 +96,34 @@ describe('reviewHeader', () => {
     )
   })
 
+  it('leaves the choices out while the learner answers a quiz question from memory', () => {
+    const { quiz } = setup()
+    const quizId = quiz.id
+    const hidden = reviewHeader(quiz, {
+      artifactId: quizId,
+      item: 0,
+      answer: null,
+      revealed: false,
+      choicesHidden: true,
+      typed: ' the motor ',
+    })
+    expect(hidden).toContain('Their answer so far: the motor')
+    expect(hidden).toContain('The choices are hidden.')
+    expect(hidden).not.toContain('The actuator arm')
+    expect(hidden).toContain('Cites: bk:ch06/01-disks.md#b111111')
+
+    const checked = reviewHeader(quiz, {
+      artifactId: quizId,
+      item: 0,
+      answer: 1,
+      revealed: true,
+      typed: 'the motor',
+    })
+    expect(checked).toContain('- The actuator arm')
+    expect(checked).toContain('Before seeing the choices, the learner wrote: the motor')
+    expect(checked).toContain("The learner's answer: The actuator arm (correct)")
+  })
+
   it("passes on the learner's typed answer, clipped, before and after turning", () => {
     const { deck } = setup()
     const before = reviewHeader(deck, {
