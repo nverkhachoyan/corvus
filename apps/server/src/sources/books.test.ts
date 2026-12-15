@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -97,6 +98,16 @@ describe('createBookSource', () => {
     ])
     expect(roleFor(source.config, 'ch06/01-disks.md')).toBe('reference')
     expect(await source.read('book.yaml')).toBe('title: x\n')
+  })
+
+  it('leaves out a temp file a chapter write cut off by a crash left in the book', async () => {
+    const root = await writeBook(join(await tempDir('corvus-books-'), 'books'), 'b', FILES)
+    await writeFile(join(root, 'ch06', `.tmp-${randomUUID()}`), '## Disks, half written\n')
+    const source = createBookSource('b', root)
+    expect((await source.list()).map((e) => e.path)).toEqual([
+      'ch06/00-front.md',
+      'ch06/01-disks.md',
+    ])
   })
 })
 

@@ -4,6 +4,7 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { DEFAULT_MAX_FILE_BYTES } from './files.ts'
 import { createFolderSource } from './folder.ts'
+import { leftoversIn } from './leftovers.ts'
 import type { Source, SourceConfig } from './types.ts'
 
 const UPLOAD_EXTENSIONS: readonly string[] = ['.md', '.markdown', '.mdx']
@@ -66,6 +67,25 @@ export async function removeUpload(uploadsDir: string, root: string): Promise<vo
     throw err
   }
   await rm(removing, { recursive: true, force: true })
+}
+
+/** Ids of uploads whose delete was cut off after the folder was renamed aside. */
+export async function uploadLeftoverIds(uploadsDir: string): Promise<string[]> {
+  const ids = (await leftoversIn(resolve(uploadsDir), ['removing'])).map((l) => l.id)
+  return [...new Set(ids)].sort()
+}
+
+/** Removes what a cut-off delete of upload `id` left; the caller holds the source lock for `id`. */
+export async function removeUploadLeftovers(uploadsDir: string, id: string): Promise<number> {
+  const dir = resolve(uploadsDir)
+  assertUploadRoot(uploadsDir, join(dir, id))
+  let removed = 0
+  for (const leftover of await leftoversIn(dir, ['removing'])) {
+    if (leftover.id !== id) continue
+    await rm(join(dir, leftover.name), { recursive: true, force: true })
+    removed++
+  }
+  return removed
 }
 
 function assertUploadRoot(uploadsDir: string, root: string): void {

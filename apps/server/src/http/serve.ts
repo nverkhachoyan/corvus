@@ -7,6 +7,7 @@ import { serve } from '@hono/node-server'
 import { readServerBuild } from '../build.ts'
 import { type Config, loadConfig } from '../config.ts'
 import { createIngestRunner, STALE_JOB_MS } from '../ingest/pdf.ts'
+import { startLeftoverTidy } from '../leftovers.ts'
 import { notebooksDirFor } from '../notebooks/cover.ts'
 import { createPodcastRunner } from '../podcasts/runner.ts'
 import { createPodcastCapabilityChecker } from '../podcasts/store.ts'
@@ -172,6 +173,15 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
   }
 
   const pulls = startRemotePulls(db, { log: opts.log })
+  const tidy = startLeftoverTidy(
+    db,
+    {
+      booksDir: booksDirFor(opts.dataDir),
+      uploadsDir: uploadsDirFor(opts.dataDir),
+      reposDir: reposDirFor(opts.dataDir),
+    },
+    { log: opts.log },
+  )
 
   await new Promise<void>((resolve) => {
     if (opts.signal?.aborted) {
@@ -191,6 +201,7 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
   await turns.cancelAll()
   await podcastRunner.close()
   await pulls.close()
+  await tidy.close()
   const extracting = ingest.running()
   if (extracting) await ingest.cancel(extracting)
   await Promise.all([...watchers.values()].map((w) => w.close()))

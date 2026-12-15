@@ -5,6 +5,7 @@ import { devNull } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { REPO_ENV_VARS } from './git.ts'
+import { leftoversIn } from './leftovers.ts'
 import { isDataDirSync } from './paths.ts'
 
 const execFileAsync = promisify(execFile)
@@ -149,6 +150,27 @@ export async function removeClone(root: string): Promise<void> {
     throw err
   }
   await rm(removing, { recursive: true, force: true })
+}
+
+const CLONE_LEFTOVERS = ['cloning', 'removing'] as const
+
+/** Ids of cloned sources that a cut-off clone or delete left folders for. */
+export async function cloneLeftoverIds(reposDir: string): Promise<string[]> {
+  const ids = (await leftoversIn(resolve(reposDir), CLONE_LEFTOVERS)).map((l) => l.id)
+  return [...new Set(ids)].sort()
+}
+
+/** Removes what a cut-off clone or delete of `id` left; the caller holds the source lock for `id`. */
+export async function removeCloneLeftovers(reposDir: string, id: string): Promise<number> {
+  const dir = resolve(reposDir)
+  assertCloneRoot(join(dir, id))
+  let removed = 0
+  for (const leftover of await leftoversIn(dir, CLONE_LEFTOVERS)) {
+    if (leftover.id !== id) continue
+    await rm(join(dir, leftover.name), { recursive: true, force: true })
+    removed++
+  }
+  return removed
 }
 
 function assertCloneRoot(root: string): void {
