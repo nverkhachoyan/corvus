@@ -229,6 +229,16 @@ export function bookRoutes(deps: { db: DatabaseSync; extractor?: ExtractorComman
         400,
       )
     }
+    let book: BookDto
+    try {
+      book = await readBook(await loadSource(deps.db, id))
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
+    }
+    const known = book.chapters
+      .find((ch) => ch.id === chapter)
+      ?.sections.some((s) => s.file === parsed.data.file)
+    if (!known) return c.json({ error: `Unknown section: ${parsed.data.file}` }, 404)
     const saved: ReadingProgressDto = saveProgress(deps.db, notebook.id, id, chapter, parsed.data)
     return c.json(saved)
   })

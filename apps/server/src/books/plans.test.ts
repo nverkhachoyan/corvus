@@ -17,6 +17,7 @@ import {
   finishByProblem,
   type PlanDay,
   planDayIn,
+  planLine,
   planStatus,
   setReadingPlan,
 } from './plans.ts'
@@ -123,6 +124,73 @@ describe('planStatus', () => {
       openedToday: 2,
       next: [],
     })
+  })
+
+  it('spaces the sections out when there are more days than sections', async () => {
+    const { db, book } = await setup()
+    // 4 sections over 30 days: one every 7 days, from today.
+    expect(planStatus(db, book, '2027-01-12', DEC_14)).toMatchObject({
+      daysLeft: 30,
+      everyDays: 7,
+      todayTarget: 1,
+      nextReadingDay: null,
+      next: [{ file: DISKS }],
+    })
+    open(db, DISKS, '2026-12-14T09:00:00Z')
+    expect(planStatus(db, book, '2027-01-12', DEC_14)).toMatchObject({
+      todayTarget: 1,
+      openedToday: 1,
+      next: [],
+      nextReadingDay: '2026-12-21',
+    })
+
+    const day = (date: string): PlanDay => ({ date, since: new Date(`${date}T08:00:00Z`) })
+    expect(planStatus(db, book, '2027-01-12', day('2026-12-15'))).toMatchObject({
+      everyDays: 9,
+      todayTarget: 0,
+      next: [],
+      nextReadingDay: '2026-12-21',
+    })
+    expect(planLine(planStatus(db, book, '2027-01-12', day('2026-12-15')), '2026-12-15')).toBe(
+      'Reading plan: finish by 2027-01-12, 3 of 4 sections not opened yet, 29 days left, about 1 section every 9 days (nothing due today; the next section is due 2026-12-21).',
+    )
+    expect(planStatus(db, book, '2027-01-12', day('2026-12-21'))).toMatchObject({
+      todayTarget: 1,
+      next: [{ file: STRUCTURE }],
+    })
+  })
+
+  it('walks a spread-out plan to the finish date when the learner keeps up', async () => {
+    const { db, book } = await setup()
+    const readDays: string[] = []
+    for (let i = 0; i < 30; i++) {
+      const date = new Date(Date.UTC(2026, 11, 14 + i)).toISOString().slice(0, 10)
+      const day: PlanDay = { date, since: new Date(`${date}T08:00:00Z`) }
+      const plan = planStatus(db, book, '2027-01-12', day)
+      if (plan.next[0]) {
+        readDays.push(date)
+        open(db, plan.next[0].file, `${date}T18:00:00Z`)
+      }
+    }
+    expect(readDays).toEqual(['2026-12-14', '2026-12-21', '2026-12-29', '2027-01-06'])
+  })
+
+  it('keeps the last section due every day once its spacing is up', async () => {
+    const { db, book } = await setup()
+    open(db, DISKS, '2026-12-13T20:00:00Z')
+    open(db, STRUCTURE, '2026-12-13T21:00:00Z')
+    open(db, 'ch06/03-inodes.md', '2026-12-13T22:00:00Z')
+    // Three opened yesterday, so the last one waits out its spacing, then stays due until read.
+    expect(planStatus(db, book, '2027-06-01', DEC_14)).toMatchObject({
+      sectionsLeft: 1,
+      daysLeft: 170,
+      todayTarget: 0,
+      nextReadingDay: '2027-03-09',
+    })
+    const due = (date: string): PlanDay => ({ date, since: new Date(`${date}T08:00:00Z`) })
+    expect(planStatus(db, book, '2027-06-01', due('2027-03-08'))).toMatchObject({ todayTarget: 0 })
+    expect(planStatus(db, book, '2027-06-01', due('2027-03-09'))).toMatchObject({ todayTarget: 1 })
+    expect(planStatus(db, book, '2027-06-01', due('2027-04-20'))).toMatchObject({ todayTarget: 1 })
   })
 
   it('puts everything left on today once the date has passed', async () => {
