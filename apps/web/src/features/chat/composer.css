@@ -29,6 +29,35 @@
       box-shadow 120ms ease;
   }
 
+  /* A question the server refused, put back in the box. */
+  .composer-unsent {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 8px 8px 12px;
+    border: 1px solid var(--danger-line);
+    border-radius: var(--radius-md);
+    background: var(--danger-soft);
+    color: var(--danger);
+    font-size: var(--text-sm);
+  }
+
+  .composer-unsent p {
+    flex: 1;
+    margin: 0;
+  }
+
+  .composer-unsent-dismiss {
+    display: inline-flex;
+    flex-shrink: 0;
+    padding: 2px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+
   /* Passages from the Reader that go with the next question (M16). */
   .composer-context {
     display: flex;

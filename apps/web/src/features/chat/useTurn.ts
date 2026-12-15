@@ -18,6 +18,7 @@ import {
   cancelTurn,
   createThread,
   getThread,
+  removeThreadMessage,
   seedThreadDetail,
   setThreadRunning,
   streamTurn,
@@ -47,6 +48,8 @@ export function useTurn(
   options?: {
     onSendStart?: () => void
     onThreadCreated?: (threadId: string) => void
+    /** The server refused a question before storing it, so the caller can put it back. */
+    onUnsent?: (threadId: string | null, text: string, error: string) => void
   },
 ) {
   const queryClient = useQueryClient()
@@ -61,6 +64,8 @@ export function useTurn(
   onSendStartRef.current = options?.onSendStart
   const onThreadCreatedRef = useRef(options?.onThreadCreated)
   onThreadCreatedRef.current = options?.onThreadCreated
+  const onUnsentRef = useRef(options?.onUnsent)
+  onUnsentRef.current = options?.onUnsent
 
   const detach = useCallback(() => {
     const prevTurnThreadId = turnThreadIdRef.current
@@ -117,6 +122,7 @@ export function useTurn(
       controller: AbortController,
       read: (onEvent: (event: TurnStreamEvent) => void, signal: AbortSignal) => Promise<void>,
       optimisticId: number | null,
+      refused?: (error: string) => boolean,
     ) => {
       const isCurrent = () => streamAbortRef.current === controller
 
@@ -153,6 +159,11 @@ export function useTurn(
           dispatch({ type: 'stream_end' })
         }
       } catch (err: unknown) {
+        // An HTTP error means the server never started the turn (or was never reached).
+        if (err instanceof HttpError && refused?.(err.message)) {
+          if (isCurrent()) dispatch({ type: 'reset' })
+          return
+        }
         if (!isCurrent()) return
         if (err instanceof DOMException && err.name === 'AbortError') {
           dispatch({ type: 'abort' })
@@ -242,9 +253,14 @@ export function useTurn(
       dispatch({ type: 'start' })
       onSendStartRef.current?.()
 
+      let accepted = false
       await consumeTurn(
         controller,
         async (onEvent, signal) => {
+          const accept = (event: TurnStreamEvent) => {
+            if (event.type === 'user_message') accepted = true
+            onEvent(event)
+          }
           if (activeThreadId === null) {
             const created = await createThread(
               notebookId,
@@ -289,11 +305,19 @@ export function useTurn(
               ...(sendOptions.reading ? { reading: sendOptions.reading } : {}),
               ...(sendOptions.review ? { review: sendOptions.review } : {}),
             },
-            onEvent,
+            accept,
             signal,
           )
         },
         retry ? null : optimisticId,
+        (error) => {
+          if (retry || accepted) return false
+          if (activeThreadId !== null)
+            removeThreadMessage(queryClient, activeThreadId, optimisticId)
+          setPendingMessages((prev) => prev.filter((m) => m.id !== optimisticId))
+          onUnsentRef.current?.(activeThreadId, text, error)
+          return true
+        },
       )
     },
     [threadId, notebookId, consumeTurn, queryClient],
