@@ -113,6 +113,7 @@ pnpm knip                               # Unused files, exports and dependencies
 pnpm dev                                # Local API (:4321) + Vite (:5173)
 cd tools/pdf-extract && uv run pytest   # PDF extractor tests (no model download)
 pnpm audit                              # Published advisories against the npm lockfile
+pnpm build && pnpm --filter @corvus/web e2e  # Built app against a real server (needs a Playwright browser)
 ```
 
 `pnpm build` fails when the first page load (the entry, its preloaded chunks and
@@ -127,7 +128,12 @@ pushes to `main`, CI's `check` job lints the workflow files (actionlint, with sh
 scripts; pinned and checksummed in `ci.yml`), then runs `pnpm build`, Biome, typecheck, every test
 except the web browser projects, and `pnpm knip`; parallel `browser` jobs run those projects under
 `xvfb-run` (Chromium in two `--shard`s, every other `browser*` project with Firefox), so name
-a browser project `browser-<engine>`. The browser jobs run with `TZ=Pacific/Kiritimati`
+a browser project `browser-<engine>`. The Chromium 1/2 and Firefox jobs also run `apps/web/scripts/e2e-smoke.ts`,
+which seeds a notebook, a folder source and a book in a fresh data dir with the CLI, starts the real
+`corvus serve` on the build, and opens the home page, the Library, the Reader, the sources page and
+a search; it fails on a page error, a console error or warning, or a failed request to the server,
+and the job uploads a screenshot and the server log. Add a step there when a change could break
+the app against the real server in a way the fake API hides. The browser jobs run with `TZ=Pacific/Kiritimati`
 (UTC+14), and `zones` jobs rerun every node test suite under `Pacific/Kiritimati` and
 `Pacific/Pago_Pago` (UTC-11). `flake-hunt.yml` reruns all of `ci.yml` weekly (and on demand) in
 four orders shuffled with `--sequence.shuffle`; each job name starts with its seed, and
