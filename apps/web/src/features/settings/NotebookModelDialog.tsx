@@ -60,37 +60,43 @@ export function NotebookModelDialog({
           </DialogClose>
         </header>
         <div className="settings-body">
-          <DialogDescription className="settings-help">
-            New chats in {notebook.name} start on this.
-          </DialogDescription>
-          {shown && globalChoice ? (
-            <div className="settings-fields">
-              <ChoiceList
-                label="Default model"
-                labelHidden
-                layout="rows"
-                value={own ? 'own' : 'global'}
-                choices={[
-                  {
-                    value: 'global',
-                    label: `Use global default (${choiceLabel(globalChoice, providers)})`,
-                  },
-                  { value: 'own', label: 'Choose for this notebook' },
-                ]}
-                onChange={(next) => save(next === 'own' ? shown : null)}
-              />
-              {own && <ModelFields providers={providers} value={shown} onChange={save} />}
+          <div className="settings-section">
+            <DialogDescription className="settings-note">
+              New chats in {notebook.name} start on this.
+            </DialogDescription>
+            <div className="settings-card">
+              {shown && globalChoice ? (
+                <>
+                  <ChoiceList
+                    label="Default model"
+                    labelHidden
+                    layout="rows"
+                    value={own ? 'own' : 'global'}
+                    choices={[
+                      {
+                        value: 'global',
+                        label: `Use global default (${choiceLabel(globalChoice, providers)})`,
+                      },
+                      { value: 'own', label: 'Choose for this notebook' },
+                    ]}
+                    onChange={(next) => save(next === 'own' ? shown : null)}
+                  />
+                  {own && <ModelFields providers={providers} value={shown} onChange={save} />}
+                </>
+              ) : (
+                <div className="settings-row">
+                  <StateLine>Checking providers…</StateLine>
+                </div>
+              )}
             </div>
-          ) : (
-            <StateLine>Checking providers…</StateLine>
-          )}
-          {ownMissing && own && (
-            <p className="settings-help">
-              {providers.find((p) => p.id === own.provider)?.label ?? own.provider} isn't installed
-              · using {shown ? choiceLabel(shown, providers) : 'the global default'}
-            </p>
-          )}
-          {setDefault.error && <StateLine error>{setDefault.error.message}</StateLine>}
+            {ownMissing && own && (
+              <p className="settings-note settings-warning">
+                {providers.find((p) => p.id === own.provider)?.label ?? own.provider} isn't
+                installed · using {shown ? choiceLabel(shown, providers) : 'the global default'}
+              </p>
+            )}
+            {setDefault.error && <StateLine error>{setDefault.error.message}</StateLine>}
+          </div>
         </div>
       </DialogContent>
     </Dialog>

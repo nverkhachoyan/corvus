@@ -164,12 +164,18 @@ default):
 - [Sources page](ui/sources.md) — source management table and add panel
 - [Book from a PDF](ui/pdf.md) — PDF upload, chapter review, extraction progress
 - **Settings dialog** (bottom sheet below 820px, opened from the gear button):
+  titled sections, each a bordered card of rows (label and one-line note on the
+  left, control or value on the right; the control wraps under the label on
+  narrow screens), in this order:
+  - **Appearance:** **Theme**, System, Light, or Dark (stored per browser).
+  - **Chat:** **Show thinking** switch (on by default, synced via server
+    settings).
   - **Default model:** Provider, Model, Effort, and Fast mode fields saved
     immediately; applies globally unless overridden per notebook. Shows a
-    fallback notice when the configured CLI is missing.
-  - **Answers:** **Show thinking** switch (on by default, synced via server
-    settings).
-  - **Theme:** System, Light, or Dark (stored per browser).
+    fallback notice under the card when the configured CLI is missing.
+  - **About:** version and the commit the server runs, with a note when this
+    page was built from another commit.
+  - A notebook's **Default model…** dialog uses the same card.
 
 ## Out of scope for the UI
 
