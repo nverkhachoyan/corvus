@@ -26,11 +26,12 @@ export type DayGroup = 'Today' | 'Yesterday' | 'Previous 7 days' | 'Older'
 export function dayGroup(iso: string, now: Date = new Date()): DayGroup {
   const parsed = Date.parse(iso)
   if (Number.isNaN(parsed)) return 'Older'
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  const dayMs = 86_400_000
-  if (parsed >= startOfToday) return 'Today'
-  if (parsed >= startOfToday - dayMs) return 'Yesterday'
-  if (parsed >= startOfToday - 7 * dayMs) return 'Previous 7 days'
+  // Calendar arithmetic, not 24-hour steps: days around a daylight-saving change are 23 or 25 hours.
+  const startOfDay = (daysAgo: number) =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo).getTime()
+  if (parsed >= startOfDay(0)) return 'Today'
+  if (parsed >= startOfDay(1)) return 'Yesterday'
+  if (parsed >= startOfDay(7)) return 'Previous 7 days'
   return 'Older'
 }
 

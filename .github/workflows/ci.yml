@@ -66,6 +66,40 @@ jobs:
 
       - run: pnpm knip
 
+  # The check job runs in UTC, where a test that hard-codes a calendar date always passes.
+  zones:
+    name: node tests (${{ matrix.tz }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        tz: [Pacific/Kiritimati, Pacific/Pago_Pago]
+    env:
+      TZ: ${{ matrix.tz }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Confirm the time zone
+        run: node -e 'const z = Intl.DateTimeFormat().resolvedOptions().timeZone; console.log(z); if (z !== process.env.TZ) process.exit(1)'
+
+      - run: pnpm -r --filter '!@corvus/web' test
+
+      - name: Web unit tests
+        working-directory: apps/web
+        run: |
+          node scripts/build-kit.mjs
+          pnpm exec vitest run --project '!browser*'
+
   browser:
     name: browser (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -84,6 +118,9 @@ jobs:
           - name: firefox
             browser: firefox
             projects: --project 'browser*' --project '!browser'
+    # Browsers take the zone from TZ; one far from UTC shows dates that a UTC run would hide.
+    env:
+      TZ: Pacific/Kiritimati
     steps:
       - uses: actions/checkout@v7
 

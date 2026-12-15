@@ -46,6 +46,9 @@ Repo conventions and technical invariants for coding agents and contributors.
   no `{ types, import }` wrappers).
 - **No re-export barrels.** Import directly from defining modules or domain
   subpaths; do not keep compatibility shims or re-export-only `index.ts` files.
+- **Tests hold in every time zone.** A test that asserts a calendar day or clock time pins
+  its zone with `withTimeZone` from `@corvus/testing/time` (synchronous callbacks only) instead
+  of relying on the machine's.
 - **Per-package `typecheck` and `vitest`.** Every workspace package defines
   `"typecheck": "tsc -p . --noEmit"` so root `pnpm -r typecheck` covers it
   automatically, and packages with tests declare `vitest` in their own
@@ -109,7 +112,9 @@ pushes to `main`, CI's `check` job lints the workflow files (actionlint, with sh
 scripts; pinned and checksummed in `ci.yml`), then runs `pnpm build`, Biome, typecheck, every test
 except the web browser projects, and `pnpm knip`; parallel `browser` jobs run those projects under
 `xvfb-run` (Chromium in two `--shard`s, every other `browser*` project with Firefox), so name
-a browser project `browser-<engine>`. CI also runs `pytest` when
+a browser project `browser-<engine>`. The browser jobs run with `TZ=Pacific/Kiritimati`
+(UTC+14), and `zones` jobs rerun every node test suite under `Pacific/Kiritimati` and
+`Pacific/Pago_Pago` (UTC-11). CI also runs `pytest` when
 `tools/pdf-extract/` or `apps/server/src/books/split.ts` changes. With a build in
 `apps/web/dist`, the server tests also check that `corvus serve` serves it.
 

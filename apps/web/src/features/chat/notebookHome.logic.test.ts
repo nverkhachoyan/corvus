@@ -1,12 +1,19 @@
 import type { PickUpRowDto } from '@corvus/shared/notebooks'
+import { withTimeZone } from '@corvus/testing/time'
 import { describe, expect, it } from 'vitest'
 import { homeMeta, homePrompts, overviewSegments, rowRoute } from './notebookHome.logic.ts'
 
 describe('notebook home logic', () => {
   it('describes the notebook in one line', () => {
-    expect(homeMeta(3, '2026-11-20T12:00:00.000Z')).toBe('3 sources · Created Nov 20, 2026')
-    expect(homeMeta(1, '2026-11-20T12:00:00.000Z')).toBe('1 source · Created Nov 20, 2026')
-    expect(homeMeta(0, '2026-11-20T12:00:00.000Z')).toBe('Created Nov 20, 2026')
+    const created = '2026-11-20T12:00:00.000Z'
+    withTimeZone('UTC', () => {
+      expect(homeMeta(3, created)).toBe('3 sources · Created Nov 20, 2026')
+      expect(homeMeta(1, created)).toBe('1 source · Created Nov 20, 2026')
+      expect(homeMeta(0, created)).toBe('Created Nov 20, 2026')
+    })
+    expect(withTimeZone('Pacific/Kiritimati', () => homeMeta(0, created))).toBe(
+      'Created Nov 21, 2026',
+    )
     expect(homeMeta(2, 'not a date')).toBe('2 sources')
   })
 
