@@ -13,6 +13,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const WEEK_MS = 7 * DAY_MS
 const REVIEW_AFTER_MS = 3 * DAY_MS
 const COMMIT_SCAN = 50
+const COMMIT_SUBJECT_CHARS = 60
 // Priority order for breaking ties.
 const PICK_UP_TAGS: readonly string[] = ['confused', 'question', 'revisit']
 
@@ -144,6 +145,10 @@ function studyLogRow(db: DatabaseSync, notebookId: string): Picked<'studyLog'> |
   }
 }
 
+function clip(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`
+}
+
 async function repoRows(
   db: DatabaseSync,
   notebookId: string,
@@ -164,6 +169,7 @@ async function repoRows(
         recent.length > 0 ? `${plural(recent.length, 'commit')} this week` : null,
       ].filter((p): p is string => p !== null)
       const latest = recent[0]
+      const justCommitted = latest !== undefined && nowMs - Date.parse(latest.date) < DAY_MS
       out.push({
         at: uncommitted > 0 ? nowMs : latest ? Date.parse(latest.date) : 0,
         row: {
@@ -174,7 +180,9 @@ async function repoRows(
           uncommitted,
           commitsThisWeek: recent.length,
         },
-        suggestion: `Walk me through my changes in ${record.id}`,
+        suggestion: justCommitted
+          ? `Quiz me on my commit "${clip(latest.subject, COMMIT_SUBJECT_CHARS)}" in ${record.id}`
+          : `Walk me through my changes in ${record.id}`,
       })
     } catch {}
   }

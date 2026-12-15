@@ -194,7 +194,7 @@ describe('notebook home', () => {
     expect(home.suggestions).toEqual([
       'Quiz me on §2 The statx() System Call',
       'Explain my #confused passages',
-      'Walk me through my changes in sysprog',
+      'Quiz me on my commit "First" in sysprog',
     ])
   })
 
