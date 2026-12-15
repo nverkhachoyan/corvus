@@ -65,7 +65,9 @@ Repo conventions and technical invariants for coding agents and contributors.
 - Extract non-trivial component logic into `*.logic.ts` modules with co-located
   unit tests.
 - Tests talk to the fake server in `src/test/fakeApi.ts`. A request it doesn't
-  handle, or that no real server route matches, fails the test. The route list
+  handle, or that no real server route matches, fails the test. So does a
+  `console.error` or `console.warn` during a browser test (React warnings
+  included); a test that expects one mocks that console method itself. The route list
   (`@corvus/shared/api-routes`) is generated: after adding, renaming or removing
   a server route, run
   `pnpm --filter @corvus/server exec vitest run src/http/routes.test.ts -u`.
@@ -103,8 +105,9 @@ has a tighter one); load heavy libraries and panels that open on request on dema
 `import()` or `React.lazy`, as pdf.js, the side panel's tabs and the file panel are) rather than
 raising it. `BUNDLE_REPORT=1 pnpm build` (or part of a route, like `BUNDLE_REPORT=read`) lists
 each file a load fetches, biggest first. On PRs and
-pushes to `main`, CI's `check` job runs `pnpm build`, Biome, typecheck, every test except the
-web browser projects, and `pnpm knip`; parallel `browser` jobs run those projects under
+pushes to `main`, CI's `check` job lints the workflow files (actionlint, with shellcheck on `run:`
+scripts; pinned and checksummed in `ci.yml`), then runs `pnpm build`, Biome, typecheck, every test
+except the web browser projects, and `pnpm knip`; parallel `browser` jobs run those projects under
 `xvfb-run` (Chromium in two `--shard`s, every other `browser*` project with Firefox), so name
 a browser project `browser-<engine>`. CI also runs `pytest` when
 `tools/pdf-extract/` or `apps/server/src/books/split.ts` changes. With a build in
