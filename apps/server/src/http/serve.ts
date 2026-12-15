@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { describeBuild } from '@corvus/shared/build'
 import { serve } from '@hono/node-server'
 import { readServerBuild } from '../build.ts'
+import { startDraftRecovery } from '../chat/drafts.ts'
 import { type Config, loadConfig } from '../config.ts'
 import { createIngestRunner, STALE_JOB_MS } from '../ingest/pdf.ts'
 import { startLeftoverTidy } from '../leftovers.ts'
@@ -104,6 +105,7 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
   if (settled.removed.length > 0) {
     opts.log(`ingest: removed ${settled.removed.length} stale job(s)`)
   }
+  const drafts = startDraftRecovery(db, { log: opts.log })
   const ingest = createIngestRunner({ db, dataDir: opts.dataDir, providers })
   const cfg = opts.config ?? loadConfig()
   const notebooksDir = notebooksDirFor(opts.dataDir)
@@ -199,6 +201,7 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
 
   // Stop running turns and background jobs so their CLI/ffmpeg processes don't outlive the server.
   await turns.cancelAll()
+  drafts.close()
   await podcastRunner.close()
   await pulls.close()
   await tidy.close()

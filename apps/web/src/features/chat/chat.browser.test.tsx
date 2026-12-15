@@ -295,6 +295,38 @@ describe('Chat streaming', () => {
     sse.close()
   })
 
+  it('says why an answer cut off when Corvus closed stopped', async () => {
+    const api = createFakeApi({
+      threads: [makeThread({ id: 't1', title: 'Cut off' })],
+      messagesByThread: {
+        t1: [
+          makeMessage({ id: 1, role: 'user', content: 'What is an inode?' }),
+          makeMessage({
+            id: 2,
+            role: 'assistant',
+            content: 'An inode is',
+            events: [
+              {
+                type: 'done',
+                status: 'interrupted',
+                error: 'Corvus closed before this answer finished.',
+              },
+            ],
+          }),
+        ],
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/chat/t1'
+
+    const screen = await render(<App />)
+    await expect
+      .element(
+        screen.getByText('Stopped: Corvus closed before this answer finished.', { exact: true }),
+      )
+      .toBeVisible()
+  })
+
   it('creates a thread from New chat and updates the URL without a loading flash', async () => {
     await page.viewport(1440, 900)
     const sse = createSseStream()

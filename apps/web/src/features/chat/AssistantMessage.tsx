@@ -174,7 +174,7 @@ export const AnswerCard = memo(function AnswerCard({
                   <ToolStepName events={events} id={failedStep} />
                 </>
               )}
-              {terminal.status === 'failed' && terminal.error ? `: ${terminal.error}` : ''}
+              {terminal.error ? `: ${terminal.error}` : ''}
             </span>
             {onRetry && <RetryButton onRetry={onRetry} />}
           </div>

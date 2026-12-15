@@ -8,6 +8,7 @@ import { readingHeader } from '../agent/study.ts'
 import { createToolContext } from '../agent/tools.ts'
 import { getArtifact, setArtifactModel } from '../artifacts/store.ts'
 import { knownTimeZone } from '../learner-time.ts'
+import { recoverTurnDrafts, startTurnDraft, type TurnDraft } from './drafts.ts'
 import { createEventStamper, storedEvents } from './events.ts'
 import type { Message } from './threads.ts'
 import { addMessage, getMessages, getThread, updateThread } from './threads.ts'
@@ -90,6 +91,8 @@ export async function runChatTurn(
   if (!thread) {
     throw new Error(`Thread not found: ${threadId}`)
   }
+  // An answer cut off by a crash goes back in before this question.
+  recoverTurnDrafts(db, { threadId })
 
   if (thread.provider === null) {
     updateThread(db, threadId, { provider: provider.id })
@@ -162,7 +165,10 @@ export async function runChatTurn(
   if (timeZone) mcpEnv.CORVUS_TIME_ZONE = timeZone
   mcpEnv.CORVUS_TURN_STARTED_AT = turnStartedAt
 
-  async function executeTurn(currentResume: string | undefined): Promise<{
+  async function executeTurn(
+    currentResume: string | undefined,
+    draft: TurnDraft,
+  ): Promise<{
     text: string
     events: ChatEvent[]
     status: 'completed' | 'interrupted' | 'failed'
@@ -219,6 +225,7 @@ export async function runChatTurn(
             status = event.status
             error = event.error
           }
+          draft.update(text, events, reportedModel)
         }
       }
     } catch (err) {
@@ -260,69 +267,76 @@ export async function runChatTurn(
     }
   }
 
-  let result = await executeTurn(resumeId)
+  async function finishTurn(draft: TurnDraft) {
+    let result = await executeTurn(resumeId, draft)
 
-  // Retry once via history replay if the resumed provider session expired.
-  if (result.sessionNotFound && resumeId) {
-    updateThread(db, threadId, { providerSession: null })
-    result = await executeTurn(undefined)
-  }
+    // Retry once via history replay if the resumed provider session expired.
+    if (result.sessionNotFound && resumeId) {
+      updateThread(db, threadId, { providerSession: null })
+      result = await executeTurn(undefined, draft)
+    }
 
-  if (result.reportedModel) {
-    setArtifactModel(db, threadId, turnStartedAt, result.reportedModel)
-  }
+    if (result.reportedModel) {
+      setArtifactModel(db, threadId, turnStartedAt, result.reportedModel)
+    }
 
-  const artifactTitle = autoTitled ? savedArtifactTitle(result.events) : null
-  if (artifactTitle) updateThread(db, threadId, { title: titleFromText(artifactTitle) })
+    const artifactTitle = autoTitled ? savedArtifactTitle(result.events) : null
+    if (artifactTitle) updateThread(db, threadId, { title: titleFromText(artifactTitle) })
 
-  const toolEvents = storedEvents(result.events)
-  const outcome = {
-    text: result.text,
-    events: result.events,
-    status: result.status,
-    error: result.error,
-    model: result.reportedModel,
-    effort: selectedEffort,
-    fastMode: selectedFastMode,
-  }
-  // The chat was deleted while the turn ran: there is nothing left to save it to.
-  if (!getThread(db, threadId)) return outcome
-
-  if (result.status === 'completed') {
-    const assistantMessage = addMessage(db, threadId, {
-      role: 'assistant',
-      content: result.text,
-      events: toolEvents.length > 0 ? toolEvents : null,
-      model: result.reportedModel ?? null,
-      effort: selectedEffort ?? null,
-      fastMode: selectedFastMode,
-    })
-    await opts?.onAssistantMessage?.(assistantMessage)
-    updateThread(db, threadId, { lastSeen: digest.heads })
-    return {
+    const toolEvents = storedEvents(result.events)
+    const outcome = {
       text: result.text,
       events: result.events,
-      status: 'completed',
+      status: result.status,
+      error: result.error,
       model: result.reportedModel,
       effort: selectedEffort,
       fastMode: selectedFastMode,
     }
+    // The chat was deleted while the turn ran: there is nothing left to save it to.
+    if (!getThread(db, threadId)) return outcome
+
+    const answer = () =>
+      addMessage(db, threadId, {
+        role: 'assistant',
+        content: result.text,
+        events: toolEvents.length > 0 ? toolEvents : null,
+        model: result.reportedModel ?? null,
+        effort: selectedEffort ?? null,
+        fastMode: selectedFastMode,
+      })
+
+    if (result.status === 'completed') {
+      const assistantMessage = draft.settle(answer)
+      if (assistantMessage) await opts?.onAssistantMessage?.(assistantMessage)
+      updateThread(db, threadId, { lastSeen: digest.heads })
+      return {
+        text: result.text,
+        events: result.events,
+        status: 'completed' as const,
+        model: result.reportedModel,
+        effort: selectedEffort,
+        fastMode: selectedFastMode,
+      }
+    }
+
+    // Keep a stopped or failed turn that wrote text or ran tools (its edits stay undoable from the chat), without advancing `lastSeen`.
+    const kept = result.text.length > 0 || toolEvents.some((event) => event.type === 'tool_call')
+    const assistantMessage = draft.settle(() => (kept ? answer() : null))
+    if (assistantMessage) await opts?.onAssistantMessage?.(assistantMessage)
+
+    return outcome
   }
 
-  // Keep a stopped or failed turn that wrote text or ran tools (its edits stay undoable from the chat), without advancing `lastSeen`.
-  if (result.text.length > 0 || toolEvents.some((event) => event.type === 'tool_call')) {
-    const assistantMessage = addMessage(db, threadId, {
-      role: 'assistant',
-      content: result.text,
-      events: toolEvents.length > 0 ? toolEvents : null,
-      model: result.reportedModel ?? null,
-      effort: selectedEffort ?? null,
-      fastMode: selectedFastMode,
-    })
-    await opts?.onAssistantMessage?.(assistantMessage)
+  const draft = startTurnDraft(db, threadId, {
+    effort: selectedEffort,
+    fastMode: selectedFastMode,
+  })
+  try {
+    return await finishTurn(draft)
+  } finally {
+    draft.close()
   }
-
-  return outcome
 }
 
 function reviewHeaderFor(

@@ -98,7 +98,7 @@ function isChatEvent(value: unknown): value is ChatEvent {
   }
 }
 
-function parseEvents(json: string): ChatEvent[] {
+export function parseEvents(json: string): ChatEvent[] {
   let value: unknown
   try {
     value = JSON.parse(json)
@@ -284,12 +284,13 @@ export function addMessage(
     model?: string | null
     effort?: string | null
     fastMode?: boolean
+    createdAt?: string
   },
 ): Message {
   if (input.role !== 'user' && input.role !== 'assistant') {
     throw new Error(`Invalid message role: ${input.role}`)
   }
-  const createdAt = new Date().toISOString()
+  const createdAt = input.createdAt ?? new Date().toISOString()
   const eventsJson =
     input.events !== undefined && input.events !== null ? JSON.stringify(input.events) : null
   const model = input.model ?? null
