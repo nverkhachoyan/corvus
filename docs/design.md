@@ -683,7 +683,9 @@ scope ─▶ gather context ─▶ structured output (zod) ─▶ validate ─�
   latest try come first, then by miss count and rate. Quiz questions right on
   their latest try but marked as a guess are listed after them, and a line sums
   up how sure, unsure and guessed answers turned out (`attempts.confidence_json`),
-  counting confident misses. The prompt has the agent
+  counting confident misses. A miss or lucky guess also shows what the learner
+  wrote before the choices (`attempts.typed_json`), which the prompt has the agent
+  work from. The prompt has the agent
   use it for "what am I weak at" requests and to aim new quizzes at missed ideas.
 - **Deck progress (`artifacts/deck-stats.ts`, `GET /api/artifacts/:id/progress`):**
   cards by stage (new; learning and relearning; young, a review interval under
@@ -856,7 +858,9 @@ artifacts         id, notebook_id, kind, title, scope_json, payload_json, model,
                   created_at, updated_at, revision, thread_id
 provenance        artifact_id, source_id, path, version
 attempts          id, artifact_id, answers_json, confidence_json (quiz only,
-                  null when nothing was rated), score, created_at, artifact_revision
+                  null when nothing was rated), typed_json (quiz only, written
+                  answers trimmed to 2000 characters, null when nothing was
+                  written), score, created_at, artifact_revision
 flashcard_schedule
                   artifact_id, card_index, state (0–3), due_at, stability,
                   difficulty, scheduled_days, learning_steps, reps, lapses,

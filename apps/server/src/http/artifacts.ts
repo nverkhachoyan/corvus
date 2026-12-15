@@ -26,6 +26,7 @@ import { resolveLiveVersions, routeNotebook, unknownNotebook } from './helpers.t
 const SubmitAttemptSchema = z.object({
   answers: z.array(z.number().int().min(0).nullable()),
   confidence: z.array(z.enum(QUIZ_CONFIDENCE).nullable()).optional(),
+  typed: z.array(z.string().nullable()).optional(),
 })
 
 const AddMissedCardsSchema = z.object({
@@ -196,7 +197,13 @@ export function artifactRoutes(deps: { db: DatabaseSync }): Hono {
     }
     let attempt: AttemptDto
     try {
-      attempt = addAttempt(deps.db, id, parsed.data.answers, parsed.data.confidence)
+      attempt = addAttempt(
+        deps.db,
+        id,
+        parsed.data.answers,
+        parsed.data.confidence,
+        parsed.data.typed,
+      )
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
     }

@@ -134,6 +134,26 @@ describe('reviewHistory', () => {
     expect(digest).toContain('1 confident miss')
   })
 
+  it('shows what the learner wrote before the choices on a miss or a lucky guess', () => {
+    const id = makeQuiz(db, ['Wrote then missed', 'Wrote then guessed', 'Wrote and knew'])
+    addAttempt(
+      db,
+      id,
+      [1, 0, 0],
+      [null, 'guess', null],
+      ['  it copies\nthe parent ', 'no idea', 'fork'],
+    )
+
+    const text = reviewHistoryText(reviewHistory(db, 'default'), 10)
+    expect(text).toContain(
+      'latest: wrote "it copies the parent" before the choices; picked "vfork"; answer "fork"',
+    )
+    expect(text).toContain(
+      'latest: wrote "no idea" before the choices; right, but marked as a guess; answer "fork"',
+    )
+    expect(text).not.toContain('"Wrote and knew"')
+  })
+
   it('drops a lucky guess once a later attempt is right without guessing', () => {
     const id = makeQuiz(db, ['Guessed first'])
     addAttempt(db, id, [0], ['guess'])

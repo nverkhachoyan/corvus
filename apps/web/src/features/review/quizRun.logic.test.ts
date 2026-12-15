@@ -1,4 +1,4 @@
-import type { AttemptDto, QuizQuestion } from '@corvus/shared/artifacts'
+import { type AttemptDto, MAX_TYPED_ANSWER, type QuizQuestion } from '@corvus/shared/artifacts'
 import { describe, expect, it } from 'vitest'
 import {
   choiceKeyIndex,
@@ -64,6 +64,7 @@ describe('quizSessionReducer', () => {
         order: [0, 1],
         answers: [1, 0],
         confidence: [null, null],
+        typed: [null, null],
         practice: false,
         attempt: null,
       },
@@ -114,10 +115,60 @@ describe('quizSessionReducer', () => {
         order: [1],
         answers: [null, 0],
         confidence: [null, null],
+        typed: [null, null],
         practice: true,
         attempt: null,
       },
     })
+  })
+
+  it('keeps what was written per question, submits it trimmed, and freezes it once checked', () => {
+    const typedFirst = dispatchAll([
+      { type: 'start', questions: QUESTIONS, shuffle: false },
+      { type: 'type', text: '  it duplicates the process  ' },
+      { type: 'select', choice: 1 },
+      { type: 'check' },
+    ])
+    expect(typedFirst.run?.typed).toEqual(['  it duplicates the process  ', ''])
+    expect(quizSessionReducer(typedFirst, { type: 'type', text: 'changed' })).toBe(typedFirst)
+
+    const second = dispatchAll(
+      [{ type: 'advance' }, { type: 'type', text: '   ' }, { type: 'dont_know' }],
+      typedFirst,
+    )
+    expect(submissionOnAdvance(second.run)).toEqual({
+      answers: [1, null],
+      typed: ['it duplicates the process', null],
+    })
+    const done = quizSessionReducer(second, { type: 'advance' })
+    expect(done.view.name === 'results' && done.view.graded.typed).toEqual([
+      'it duplicates the process',
+      null,
+    ])
+  })
+
+  it('caps a written answer at the length an attempt keeps', () => {
+    const state = dispatchAll([
+      { type: 'start', questions: QUESTIONS, shuffle: false },
+      { type: 'type', text: 'x'.repeat(MAX_TYPED_ANSWER + 50) },
+    ])
+    expect(state.run?.typed[0]).toHaveLength(MAX_TYPED_ANSWER)
+  })
+
+  it('shows what a past attempt wrote', () => {
+    const attempt: AttemptDto = {
+      id: 3,
+      answers: [0, null],
+      typed: ['a guess', null],
+      score: 0,
+      createdAt: '2026-12-14T10:00:00Z',
+    }
+    const shown = quizSessionReducer(createInitialQuizSession(null), {
+      type: 'show_attempt',
+      questionCount: 2,
+      attempt,
+    })
+    expect(shown.view.name === 'results' && shown.view.graded.typed).toEqual(['a guess', null])
   })
 
   it('preserves an in-progress run across close, viewing a past attempt, and resume', () => {

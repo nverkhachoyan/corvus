@@ -22,6 +22,7 @@ export function AnswerBox({
   inputRef,
   placeholder = 'Type it from memory, then press Enter',
   enterHint = 'Enter shows the answer.',
+  maxLength,
 }: {
   value: string
   onChange: (text: string) => void
@@ -29,6 +30,7 @@ export function AnswerBox({
   inputRef?: (el: HTMLElement | null) => void
   placeholder?: string
   enterHint?: string
+  maxLength?: number
 }) {
   const id = useId()
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -49,6 +51,7 @@ export function AnswerBox({
         value={value}
         placeholder={placeholder}
         autoComplete="off"
+        maxLength={maxLength}
         spellCheck={false}
         aria-describedby={`${id}-hint`}
         onChange={(event) => onChange(event.target.value)}

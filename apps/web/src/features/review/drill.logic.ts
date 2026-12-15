@@ -49,23 +49,26 @@ export function quizDrillPrompt(
   answers: readonly (number | null)[],
   confidence: readonly (QuizConfidence | null)[] = [],
   guessed: readonly number[] = [],
+  typed: readonly (string | null)[] = [],
 ): string | null {
   const line = (qi: number) => {
     const q = questions[qi]
     if (!q) return []
     const pickedIndex = answers[qi]
     const right = oneLine(q.choices[q.answer] ?? '')
+    const text = typed[qi]
+    const wrote = text ? ` I first wrote "${oneLine(text)}", then` : ''
     if (guessed.includes(qi)) {
       return [
-        `${oneLine(q.prompt)} I guessed "${right}" and got it right by luck${citesNote(q.citations)}.`,
+        `${oneLine(q.prompt)}${wrote} I guessed "${right}" and got it right by luck${citesNote(q.citations)}.`,
       ]
     }
     const sure = confidence[qi] === 'sure' ? ' and was sure of it' : ''
     const picked =
       pickedIndex === null || pickedIndex === undefined
-        ? "I didn't know"
-        : `I picked "${oneLine(q.choices[pickedIndex] ?? '')}"${sure}`
-    return [`${oneLine(q.prompt)} ${picked}; the answer is "${right}"${citesNote(q.citations)}.`]
+        ? `${wrote ? `${wrote} said` : ''} I didn't know`
+        : `${wrote || ' I'} picked "${oneLine(q.choices[pickedIndex] ?? '')}"${sure}`
+    return [`${oneLine(q.prompt)}${picked}; the answer is "${right}"${citesNote(q.citations)}.`]
   }
   const lines = [...missed, ...guessed.filter((qi) => !missed.includes(qi))].flatMap(line)
   if (lines.length === 0) return null
@@ -74,11 +77,14 @@ export function quizDrillPrompt(
   const sureNote = missed.some((qi) => confidence[qi] === 'sure')
     ? ' Where I was sure of a wrong pick, find the belief behind it first.'
     : ''
+  const wroteNote = [...missed, ...guessed].some((qi) => typed[qi])
+    ? ' Where I wrote an answer first, start from what I wrote: say what it gets right and where it goes wrong.'
+    : ''
   return `${request(
     what,
     quoted(title),
     lines.length,
-    `Come at each idea from a new angle instead of repeating the question, and aim the wrong choices at the mistake I made.${sureNote}`,
+    `Come at each idea from a new angle instead of repeating the question, and aim the wrong choices at the mistake I made.${sureNote}${wroteNote}`,
   )}\n\n${listItems(lines)}`
 }
 

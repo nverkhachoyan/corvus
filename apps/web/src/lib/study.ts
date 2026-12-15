@@ -43,6 +43,8 @@ export type QuizRun = {
   choiceOrders: number[][]
   answers: (number | null)[]
   confidence: (QuizConfidence | null)[]
+  /** What was written before the choices, per question; '' when nothing was. */
+  typed: string[]
   pos: number
   checked: boolean
   practice: boolean
@@ -58,6 +60,7 @@ export function startQuizRun(
     choiceOrders: buildChoiceOrders(questions, options.shuffle, options.rng),
     answers: questions.map(() => null),
     confidence: questions.map(() => null),
+    typed: questions.map(() => ''),
     pos: 0,
     checked: false,
     practice: options.subset !== undefined,
@@ -155,7 +158,7 @@ function isIndexList(value: unknown, length: number): value is number[] {
 
 export function parseQuizRun(value: unknown, questions: readonly QuizQuestion[]): QuizRun | null {
   if (!isRecord(value)) return null
-  const { order, choiceOrders, answers, confidence, pos, checked, practice } = value
+  const { order, choiceOrders, answers, confidence, typed, pos, checked, practice } = value
   if (!isIndexList(order, questions.length) || order.length === 0) return null
   if (!isIndexIn(pos, order.length)) return null
   if (typeof checked !== 'boolean' || typeof practice !== 'boolean') return null
@@ -181,10 +184,19 @@ export function parseQuizRun(value: unknown, questions: readonly QuizQuestion[])
     choiceOrders: orders,
     answers: picks,
     confidence: sureness,
+    typed: parseTyped(typed, questions.length),
     pos,
     checked,
     practice,
   }
+}
+
+// Written answers are a convenience: a run saved without them, or with a damaged list, keeps going.
+function parseTyped(value: unknown, count: number): string[] {
+  if (Array.isArray(value) && value.length === count) {
+    return value.map((item) => (typeof item === 'string' ? item : ''))
+  }
+  return Array.from({ length: count }, () => '')
 }
 
 function isConfidence(value: unknown): value is QuizConfidence {

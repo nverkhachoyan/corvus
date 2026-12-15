@@ -1,8 +1,9 @@
-import type {
-  AttemptDto,
-  QuizConfidence,
-  QuizQuestion,
-  SubmitAttemptRequest,
+import {
+  type AttemptDto,
+  MAX_TYPED_ANSWER,
+  type QuizConfidence,
+  type QuizQuestion,
+  type SubmitAttemptRequest,
 } from '@corvus/shared/artifacts'
 import { isRunComplete, type QuizRun, startQuizRun } from '../../lib/study.ts'
 
@@ -10,6 +11,7 @@ export type Graded = {
   order: number[]
   answers: (number | null)[]
   confidence: (QuizConfidence | null)[]
+  typed: (string | null)[]
   practice: boolean
   attempt: AttemptDto | null
 }
@@ -35,6 +37,7 @@ export type QuizSessionAction =
     }
   | { readonly type: 'resume' }
   | { readonly type: 'select'; readonly choice: number }
+  | { readonly type: 'type'; readonly text: string }
   | { readonly type: 'check'; readonly confidence?: QuizConfidence }
   | { readonly type: 'dont_know' }
   | { readonly type: 'advance' }
@@ -107,6 +110,14 @@ export function quizSessionReducer(
       return { ...state, run: withAnswer(run, action.choice) }
     }
 
+    case 'type': {
+      const { run } = state
+      if (!run || run.checked) return state
+      const qi = run.order[run.pos]
+      const text = action.text.slice(0, MAX_TYPED_ANSWER)
+      return { ...state, run: { ...run, typed: run.typed.map((t, i) => (i === qi ? text : t)) } }
+    }
+
     case 'check': {
       const { run } = state
       if (!run || run.checked) return state
@@ -137,6 +148,7 @@ export function quizSessionReducer(
               order: run.order,
               answers: run.answers,
               confidence: run.confidence,
+              typed: writtenAnswers(run.typed),
               practice: run.practice,
               attempt: null,
             },
@@ -159,6 +171,7 @@ export function quizSessionReducer(
             answers: action.attempt.answers,
             confidence:
               action.attempt.confidence ?? Array.from({ length: action.questionCount }, () => null),
+            typed: action.attempt.typed ?? Array.from({ length: action.questionCount }, () => null),
             practice: false,
             attempt: action.attempt,
           },
@@ -170,9 +183,19 @@ export function quizSessionReducer(
   }
 }
 
+function writtenAnswers(typed: readonly string[]): (string | null)[] {
+  return typed.map((text) => {
+    const trimmed = text.trim()
+    return trimmed === '' ? null : trimmed
+  })
+}
+
 export function submissionOnAdvance(run: QuizRun | null): SubmitAttemptRequest | null {
   if (!run?.checked || !isRunComplete(run) || run.practice) return null
-  return run.confidence.some((c) => c !== null)
-    ? { answers: run.answers, confidence: run.confidence }
-    : { answers: run.answers }
+  const typed = writtenAnswers(run.typed)
+  return {
+    answers: run.answers,
+    ...(run.confidence.some((c) => c !== null) ? { confidence: run.confidence } : {}),
+    ...(typed.some((t) => t !== null) ? { typed } : {}),
+  }
 }

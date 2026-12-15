@@ -32,3 +32,4 @@ f3690bfceac7b910681ffac86c6b7f5b4e05cb46ce987f42067cf9ff04a830ee  0031-reading-p
 71b6dcf7c6e205fa029ba2e993e4e19d360961cdbc4848129fa5a6690fa37679  0032-quiz-missed-cards.sql
 282c26bf9c879bbda01c8a79efd4ab11d24b272105cdb2550d666f4ce5ced2b6  0033-book-card-decks.sql
 8852b14b91763e8e0deb4c15b64dcb2ebf7e94fa710472adb739efaaa046bed4  0034-quiz-confidence.sql
+acf0a42d6768d6b572865d820e911f213454fdba1b7d68044f8bbfdc65f58c0c  0035-quiz-typed-answers.sql

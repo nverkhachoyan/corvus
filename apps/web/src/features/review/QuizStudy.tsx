@@ -46,7 +46,6 @@ import {
   StudyScreen,
   useScreenFocus,
 } from './StudyChrome.tsx'
-import { useTypedAnswers } from './TypedAnswer.tsx'
 
 type QuizStudyProps = RefProps & {
   artifact: ArtifactDto
@@ -85,14 +84,12 @@ export function QuizStudy({
   const [shuffle, setShuffle] = useState(() => readShufflePref('quiz'))
   const [answerFirst, setAnswerFirst] = useState(readAnswerFirstPref)
   const [rateConfidence, setRateConfidence] = useState(readRateConfidencePref)
-  const typedAnswers = useTypedAnswers()
   const [shown, setShown] = useState<ReadonlySet<number>>(() => new Set())
   const [save, setSave] = useState<SaveState>({ status: 'idle' })
 
   const running = view.name === 'run' && run !== null
   const currentQuestion = running ? run.order[run.pos] : undefined
-  const typed =
-    currentQuestion === undefined ? '' : (typedAnswers.typed[String(currentQuestion)] ?? '')
+  const typed = currentQuestion === undefined ? '' : (run?.typed[currentQuestion] ?? '')
   const choicesShown = !running || choicesVisible(answerFirst, run, shown)
   // Showing the choices counts as a new screen, so focus moves from the answer box to the question.
   const screenKey =
@@ -119,25 +116,17 @@ export function QuizStudy({
   /** Bumped per run, so a save that settles late can't report into a newer run. */
   const runSeqRef = useRef(0)
 
-  const resetTyped = typedAnswers.reset
   const start = useCallback(
     (subset?: number[]) => {
       runSeqRef.current += 1
       dispatch({ type: 'start', questions, shuffle, ...(subset ? { subset } : {}) })
       setSave({ status: 'idle' })
-      resetTyped()
       setShown(new Set())
     },
-    [questions, shuffle, resetTyped],
+    [questions, shuffle],
   )
 
-  const setTypedAnswer = typedAnswers.set
-  const typeAnswer = useCallback(
-    (text: string) => {
-      if (currentQuestion !== undefined) setTypedAnswer(String(currentQuestion), text)
-    },
-    [currentQuestion, setTypedAnswer],
-  )
+  const typeAnswer = useCallback((text: string) => dispatch({ type: 'type', text }), [])
   const showChoices = useCallback(() => {
     if (currentQuestion === undefined) return
     setShown((prev) => new Set(prev).add(currentQuestion))

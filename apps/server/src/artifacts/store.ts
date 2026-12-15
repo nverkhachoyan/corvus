@@ -11,7 +11,7 @@ import type {
   ProvenanceDto,
   QuizConfidence,
 } from '@corvus/shared/artifacts'
-import { QUIZ_CONFIDENCE } from '@corvus/shared/artifacts'
+import { MAX_TYPED_ANSWER, QUIZ_CONFIDENCE } from '@corvus/shared/artifacts'
 import { z } from 'zod'
 import { remapDeckSchedule, restartCardLapses } from './fsrs.ts'
 import { flashcardsPayloadSchema, quizPayloadSchema, scopeSchema } from './schemas.ts'
@@ -29,6 +29,7 @@ export type NewArtifact = ArtifactContent & {
 
 const answersSchema = z.array(z.number().int().min(0).nullable())
 const confidenceSchema = z.array(z.enum(QUIZ_CONFIDENCE).nullable())
+const typedSchema = z.array(z.string().nullable())
 
 function str(row: Record<string, unknown>, key: string): string {
   const value = row[key]
@@ -288,11 +289,17 @@ function attemptConfidence(row: Record<string, unknown>): Pick<AttemptDto, 'conf
   return json === null ? {} : { confidence: confidenceSchema.parse(JSON.parse(json)) }
 }
 
+function attemptTyped(row: Record<string, unknown>): Pick<AttemptDto, 'typed'> {
+  const json = strOrNull(row, 'typed_json')
+  return json === null ? {} : { typed: typedSchema.parse(JSON.parse(json)) }
+}
+
 function toAttempt(row: Record<string, unknown>): AttemptDto {
   return {
     id: num(row, 'id'),
     answers: answersSchema.parse(JSON.parse(str(row, 'answers_json'))),
     ...attemptConfidence(row),
+    ...attemptTyped(row),
     score: numOrNull(row, 'score') ?? 0,
     createdAt: str(row, 'created_at'),
     revision: num(row, 'artifact_revision'),
@@ -304,6 +311,7 @@ export function addAttempt(
   artifactId: string,
   answers: (number | null)[],
   confidence?: (QuizConfidence | null)[],
+  typed?: (string | null)[],
 ): AttemptDto {
   const artifact = getArtifact(db, artifactId)
   if (!artifact) throw new Error(`Artifact not found: ${artifactId}`)
@@ -324,6 +332,7 @@ export function addAttempt(
       }
     })
   }
+  const written = writtenAnswers(artifact.kind, answers.length, typed)
   let correct = 0
   answers.forEach((answer, i) => {
     if (answer === null) return
@@ -343,12 +352,13 @@ export function addAttempt(
   const revision = artifact.revision ?? 1
   const result = db
     .prepare(
-      'INSERT INTO attempts (artifact_id, answers_json, confidence_json, score, created_at, artifact_revision) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO attempts (artifact_id, answers_json, confidence_json, typed_json, score, created_at, artifact_revision) VALUES (?, ?, ?, ?, ?, ?, ?)',
     )
     .run(
       artifactId,
       JSON.stringify(answers),
       rated ? JSON.stringify(rated) : null,
+      written ? JSON.stringify(written) : null,
       score,
       createdAt,
       revision,
@@ -357,10 +367,34 @@ export function addAttempt(
     id: Number(result.lastInsertRowid),
     answers,
     ...(rated ? { confidence: rated } : {}),
+    ...(written ? { typed: written } : {}),
     score,
     createdAt,
     revision,
   }
+}
+
+function writtenAnswers(
+  kind: ArtifactKind,
+  count: number,
+  typed: (string | null)[] | undefined,
+): (string | null)[] | undefined {
+  if (!typed) return undefined
+  const kept = typed.map((text) => {
+    const trimmed = text?.trim() ?? ''
+    return trimmed === '' ? null : trimmed
+  })
+  if (!kept.some((text) => text !== null)) return undefined
+  if (kind !== 'quiz') throw new Error('Only quiz answers can be written')
+  if (kept.length !== count) {
+    throw new Error(`Expected ${count} written answers, got ${kept.length}`)
+  }
+  kept.forEach((text, i) => {
+    if (text !== null && text.length > MAX_TYPED_ANSWER) {
+      throw new Error(`Written answer ${i + 1} is longer than ${MAX_TYPED_ANSWER} characters`)
+    }
+  })
+  return kept
 }
 
 // Backfills actual turn model because MCP tool calls only see the requested model.
