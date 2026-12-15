@@ -131,6 +131,18 @@ export type SectionWarmupDto = {
   createdAt: string
 }
 
+/** A key term of a book: a short definition and the paragraph (block) that introduces it. */
+export type BookTermDto = {
+  id: string
+  term: string
+  definition: string
+  chapter: string
+  file: string
+  block: string
+  createdAt: string
+  updatedAt: string
+}
+
 export type SaveProgressRequest = { file: string; scrollY?: number; block?: string | null }
 
 export type BookFlagDto = {

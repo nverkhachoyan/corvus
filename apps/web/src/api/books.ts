@@ -8,6 +8,7 @@ import type {
   BookDto,
   BookFixDto,
   BookFlagDto,
+  BookTermDto,
   CreateAsideRequest,
   CreateAsideResponse,
   DueRecallsResponse,
@@ -97,6 +98,17 @@ function getBookWarmups(
 ): Promise<SectionWarmupDto[]> {
   return requestJson<SectionWarmupDto[]>(
     inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/warmups`),
+    { signal },
+  )
+}
+
+function getBookTerms(
+  notebookId: string,
+  bookId: string,
+  signal?: AbortSignal,
+): Promise<BookTermDto[]> {
+  return requestJson<BookTermDto[]>(
+    inNotebook(notebookId, `/books/${encodeURIComponent(bookId)}/terms`),
     { signal },
   )
 }
@@ -277,6 +289,34 @@ export function useBookWarmups(bookId: string) {
     queryFn: ({ signal }) => getBookWarmups(notebookId, bookId, signal),
     enabled: notebookId !== '',
     staleTime: 60_000,
+  })
+}
+
+/** A book's key terms, alphabetical, each placed at the paragraph that introduces it. */
+export function useBookTerms(bookId: string) {
+  const notebookId = useNotebookId()
+  return useQuery({
+    queryKey: queryKeys.terms(notebookId, bookId),
+    queryFn: ({ signal }) => getBookTerms(notebookId, bookId, signal),
+    enabled: notebookId !== '',
+    staleTime: 60_000,
+  })
+}
+
+export function useDeleteTerm(bookId: string) {
+  const notebookId = useNotebookId()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (termId: string) =>
+      requestVoid(
+        inNotebook(
+          notebookId,
+          `/books/${encodeURIComponent(bookId)}/terms/${encodeURIComponent(termId)}`,
+        ),
+        { method: 'DELETE' },
+      ),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.terms(notebookId, bookId) }),
   })
 }
 

@@ -3,6 +3,7 @@ import type { PassageCardDto } from '@corvus/shared/artifacts'
 import type {
   AsideDto,
   BookDto,
+  BookTermDto,
   CreateAsideResponse,
   DueRecallsResponse,
   ReadingPlanDto,
@@ -26,6 +27,7 @@ import {
   setReadingPlan,
 } from '../books/plans.ts'
 import { bookRecalls, notebookDueRecalls } from '../books/recalls.ts'
+import { bookTerms, removeTerm } from '../books/terms.ts'
 import { bookWarmups } from '../books/warmups.ts'
 import { getSource, loadSource } from '../registry.ts'
 import {
@@ -233,6 +235,32 @@ export function bookRoutes(deps: { db: DatabaseSync; extractor?: ExtractorComman
     }
     const warmups: SectionWarmupDto[] = bookWarmups(deps.db, id)
     return c.json(warmups)
+  })
+
+  app.get('/api/notebooks/:notebookId/books/:id/terms', (c) => {
+    const notebook = routeNotebook(deps.db, c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    const terms: BookTermDto[] = bookTerms(deps.db, id)
+    return c.json(terms)
+  })
+
+  app.delete('/api/notebooks/:notebookId/books/:id/terms/:termId', (c) => {
+    const notebook = routeNotebook(deps.db, c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    if (!removeTerm(deps.db, id, c.req.param('termId'))) {
+      return c.json({ error: `Key term not found: ${c.req.param('termId')}` }, 404)
+    }
+    return c.json({ ok: true })
   })
 
   app.put('/api/notebooks/:notebookId/books/:id/progress/:chapter', async (c) => {

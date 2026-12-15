@@ -1,0 +1,129 @@
+@layer features {
+  /* Key terms: the first use of each in a section, and their definitions on the contents page. */
+  ::highlight(corvus-term) {
+    text-decoration: underline dotted 1.5px var(--primary);
+    text-underline-offset: 4px;
+  }
+
+  .term-pop {
+    position: absolute;
+    z-index: 20;
+    width: min(320px, 100%);
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 0.12);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+
+  .term-pop p {
+    margin: 0;
+  }
+
+  .term-pop-term {
+    font-weight: 600;
+  }
+
+  .term-pop-link {
+    margin-top: 6px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--primary);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .term-pop-link {
+      min-height: 40px;
+    }
+  }
+
+  .reader-terms {
+    margin: 20px 0 0;
+    color: var(--ink-2);
+    font-size: 14px;
+  }
+
+  .reader-terms-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+  }
+
+  .reader-terms-head > svg {
+    flex: none;
+    color: var(--ink-3);
+  }
+
+  .reader-terms-text {
+    flex: 1 1 auto;
+  }
+
+  .reader-terms-list {
+    margin: 10px 0 0;
+  }
+
+  .reader-term {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 8px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .reader-term dt button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    .reader-term dt button:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .reader-term dd {
+    grid-column: 1;
+    margin: 2px 0 0;
+    line-height: 1.5;
+  }
+
+  .reader-term-remove {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    align-self: start;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-3);
+    cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .reader-term-remove {
+      width: 40px;
+      height: 40px;
+    }
+  }
+
+  @media (hover: hover) {
+    .reader-term-remove:hover {
+      color: var(--ink);
+    }
+  }
+}

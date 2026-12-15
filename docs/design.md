@@ -204,6 +204,16 @@ interface Source {
   /api/notebooks/:nb/books/:id/warmups` returns each section's newest set; the
   Reader shows them above the text and sends them back with `Warm-up review.`
   after it. Rows go with the book, not the chat.
+- **Key terms (`book_terms` table):** a book's glossary, one row per term per
+  book (`term_key` folds case, accents and spacing), with a short definition
+  and the chapter, file and block that introduce it. The agent saves 1–12 at a
+  time with `save_key_terms`, citing each by a block ref in that book (checked
+  like other citations); saving a term again replaces its definition and place.
+  `GET /api/notebooks/:nb/books/:id/terms` lists them alphabetically and
+  `DELETE .../terms/:termId` removes one. The Reader matches terms against the
+  rendered text, not by file, so a re-split chapter keeps its marks; the
+  stored file isn't carried to new section files, but its block ref follows the
+  block (`resolveBlock`). Rows go with the book, not the chat.
 - **Reading plans (`reading_plans`, `section_opens` tables):** a book's
   finish-by date (`PUT`/`DELETE /api/notebooks/:nb/books/:id/plan`, or the
   agent's `set_reading_plan`). `saveProgress` stamps the first time each section
@@ -898,6 +908,9 @@ section_recalls   id, notebook_id, book_id, chapter, file, outcome
                   (solid | partial | shaky), peeked, gaps, thread_id, recalled_at
 section_warmups   id, notebook_id, book_id, chapter, file, questions (JSON),
                   thread_id, created_at
+book_terms        id, notebook_id, book_id, term, term_key, definition, chapter,
+                  file, block, thread_id, created_at, updated_at;
+                  UNIQUE (book_id, term_key)
 reading_plans     book_id (PK), notebook_id, finish_by (YYYY-MM-DD),
                   created_at, updated_at
 section_opens     book_id, file, notebook_id, opened_at; PK (book_id, file)
