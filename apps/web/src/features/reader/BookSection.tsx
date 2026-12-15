@@ -24,6 +24,7 @@ import {
   useBookFlags,
   useBookProgress,
   useBookRecalls,
+  useBookTerms,
   useBookWarmups,
   usePassageCards,
   useSaveProgress,
@@ -59,7 +60,7 @@ import { PassageCards } from './PassageCards.tsx'
 import { cardsByBlock } from './passageCards.logic.ts'
 import { RecallInvite, RecallPanel } from './Recall.tsx'
 import { anchorLine, pagesLabel, sectionHeadings, topBlockId } from './reader.logic.ts'
-import { lastRecallSentence, recallPrompt, recallStatus } from './recall.logic.ts'
+import { lastRecallSentence, recallPrompt, recallStatus, recallTerms } from './recall.logic.ts'
 import { SectionMenu } from './SectionMenu.tsx'
 import { SectionNav } from './SectionNav.tsx'
 import { type StudyRows, takePendingAnchor, useBookMarkdown } from './useBookMarkdown.ts'
@@ -105,6 +106,7 @@ export function BookSection({
   const [showNotes, setShowNotes] = useState(false)
   const [pdfPage, setPdfPage] = useState<number | null>(null)
   const lastRecall = useBookRecalls(book.id).data?.find((r) => r.file === file)
+  const terms = useBookTerms(book.id).data
   const [recall, setRecall] = useState<Recall | null>(null)
   const recalling = recall?.file === file ? recall : null
   const recallingRef = useRef(false)
@@ -413,7 +415,9 @@ export function BookSection({
               recallRef={ref}
               title={section.title}
               note={lastRecall ? lastRecallSentence(lastRecall) : null}
-              buildPrompt={(text, peeked) => recallPrompt(text, peeked, lastRecall?.gaps ?? null)}
+              buildPrompt={(text, peeked) =>
+                recallPrompt(text, peeked, lastRecall?.gaps ?? null, recallTerms(terms, [file]))
+              }
               textShown={recalling.textShown}
               peeked={recalling.peeked}
               onToggleText={() =>

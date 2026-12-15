@@ -213,7 +213,9 @@ interface Source {
   `DELETE .../terms/:termId` removes one. The Reader matches terms against the
   rendered text, not by file, so a re-split chapter keeps its marks; the
   stored file isn't carried to new section files, but its block ref follows the
-  block (`resolveBlock`). Rows go with the book, not the chat.
+  block (`resolveBlock`). Rows go with the book, not the chat. `book_toc` and
+  the book digest read them (`agent/study.ts`), and the Reader puts a section's
+  or chapter's terms (by stored file) in its recall-check message.
 - **Reading plans (`reading_plans`, `section_opens` tables):** a book's
   finish-by date (`PUT`/`DELETE /api/notebooks/:nb/books/:id/plan`, or the
   agent's `set_reading_plan`). `saveProgress` stamps the first time each section
