@@ -1,0 +1,28 @@
+name: flake hunt
+
+# PR runs keep one test order, so a test that passes only after another one, or only on an idle
+# machine, slips through, and a rare browser crash (#88) lands on someone's unrelated PR. This
+# runs all of ci.yml in four shuffled orders; report-failures.yml files an issue when it fails.
+on:
+  schedule:
+    - cron: "41 11 * * 3"
+  workflow_dispatch:
+
+concurrency:
+  group: flake-hunt
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  hunt:
+    # Job names start with the seed, which reproduces the order: see AGENTS.md.
+    name: seed ${{ github.run_number }}${{ matrix.slot }}
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [1, 2, 3, 4]
+    uses: ./.github/workflows/ci.yml
+    with:
+      shuffle-seed: ${{ fromJSON(format('{0}{1}', github.run_number, matrix.slot)) }}

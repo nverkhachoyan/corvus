@@ -1,0 +1,47 @@
+name: report failures
+
+# Scheduled runs fail with nobody watching, and the failure email is easy to miss, so a failed
+# scheduled (or hand-started) run on main opens an issue, or comments on the one still open.
+on:
+  workflow_run:
+    workflows: [audit, flake hunt]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event.workflow_run.event)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          failed=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "failure") | "- [\(.name)](\(.html_url))"')
+          body="The $WORKFLOW run on main at ${HEAD_SHA:0:7} failed: $RUN_URL"$'\n\n'"Failed jobs:"$'\n'"${failed:-- (none listed; open the run)}"
+          if [ "$WORKFLOW" = "flake hunt" ]; then
+            body+=$'\n\n'"Each job name starts with its seed. To rerun a suite in that job's order, run \`pnpm exec vitest run --sequence.shuffle --sequence.seed=<seed>\` in its package, with the job's \`--project\` and \`--shard\` options for browser jobs. A job that fails with every seed is a plain failure, not a flake."
+          fi
+          title="Scheduled $WORKFLOW run failed"
+          number=$(gh api "repos/$GH_REPO/issues?state=open&labels=bug&per_page=100" \
+            | jq --arg title "$title" 'map(select(.title == $title and (.pull_request | not))) | .[0].number // empty')
+          if [ -n "$number" ]; then
+            gh api "repos/$GH_REPO/issues/$number/comments" -f body="$body" --jq .html_url
+          else
+            gh api "repos/$GH_REPO/issues" -f title="$title" -f body="$body" -f 'labels[]=bug' --jq .html_url
+          fi
