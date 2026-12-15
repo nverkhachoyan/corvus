@@ -149,12 +149,12 @@ describe('Daily review activity', () => {
     await expect
       .element(opened.getByRole('link', { name: 'Disk terms' }))
       .toHaveAttribute('href', '#/n/default/review/deck-1')
-    await expect.element(opened.getByText('· 24 cards')).toBeVisible()
-    await expect.element(opened.getByText('· 2/4, then 4/4')).toBeVisible()
+    await expect.element(opened.getByText('Disk terms · 24 cards')).toBeVisible()
+    await expect.element(opened.getByText('Files quiz · 2/4, then 4/4')).toBeVisible()
     await expect
       .element(opened.getByRole('link', { name: 'Disks' }))
       .toHaveAttribute('href', '#/n/default/read/os/ch06/disks')
-    await expect.element(opened.getByText('· recalled in part')).toBeVisible()
+    await expect.element(opened.getByText('Disks · recalled in part')).toBeVisible()
     await expect.element(opened.getByText('A section no longer in the book')).toBeVisible()
     const dayCalls = api.calls.filter(
       (c) => c.pathname === `/api/notebooks/default/activity/${yesterday}`,
