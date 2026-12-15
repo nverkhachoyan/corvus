@@ -613,6 +613,8 @@ describe('Flags of a book from a PDF', () => {
       .click()
     await expect.element(sheet).not.toBeInTheDocument()
     expect(api.calls.some((c) => c.pathname.endsWith('/blocks/bdddddd/fix'))).toBe(false)
+    await expect.element(screen.getByRole('alertdialog')).not.toBeInTheDocument()
+    await screen.getByRole('button', { name: 'More section actions' }).hover()
 
     // Unchanged, it closes at once.
     await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
@@ -806,6 +808,9 @@ describe('Flags of a book from a PDF', () => {
       .getByRole('alertdialog', { name: 'Discard your fix?' })
       .getByRole('button', { name: 'Discard' })
       .click()
+    await expect.element(screen.getByRole('alertdialog')).not.toBeInTheDocument()
+    // Off the paragraphs, so their hover toolbar doesn't cover the next row.
+    await screen.getByRole('button', { name: 'More section actions' }).hover()
 
     // A refused answer leaves the block as it is and says why.
     await screen.getByRole('button', { name: 'Check against page 2 of the PDF' }).click()
