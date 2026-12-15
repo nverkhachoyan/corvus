@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button'
 import './threads.css'
 import type { ThreadDto } from '@corvus/shared/chat'
 import { Pencil, Search, Trash2, X } from 'lucide-react'
@@ -187,24 +188,26 @@ export function ThreadList({
                         </button>
                         <div className="thread-row-actions">
                           <Hint label="Rename" side="top">
-                            <button
+                            <Button
                               type="button"
-                              className="thread-row-btn"
+                              variant="ghost"
+                              size="icon-xs"
                               aria-label={`Rename ${title}`}
                               onClick={() => startRename(thread)}
                             >
-                              <Pencil size={12} aria-hidden="true" />
-                            </button>
+                              <Pencil aria-hidden="true" />
+                            </Button>
                           </Hint>
                           <Hint label="Delete" side="top">
-                            <button
+                            <Button
                               type="button"
-                              className="thread-row-btn thread-row-btn--danger"
+                              variant="ghost-destructive"
+                              size="icon-xs"
                               aria-label={`Delete ${title}`}
                               onClick={() => onDeleteThread(thread)}
                             >
-                              <Trash2 size={12} aria-hidden="true" />
-                            </button>
+                              <Trash2 aria-hidden="true" />
+                            </Button>
                           </Hint>
                         </div>
                       </li>

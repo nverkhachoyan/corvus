@@ -209,9 +209,9 @@ export function FileHeader({
             {hasSelection ? ' selected' : ' cited'}
           </span>
           {hasSelection && hasCitedRange && (
-            <button type="button" className="link-button" onClick={onBackToCited}>
+            <Button type="button" variant="text-link" size="inline" onClick={onBackToCited}>
               Back to cited lines
-            </button>
+            </Button>
           )}
           {hasSelection && (
             <Button

@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button'
 import './aside.css'
 import type { AsideDto } from '@corvus/shared/books'
 import { ChevronRight, MessageSquare, Trash2 } from 'lucide-react'
@@ -88,25 +89,29 @@ function Aside({
           )}
           <div className="aside-foot">
             {aside.sourceThreadId && (
-              <button
+              <Button
                 type="button"
-                className="aside-foot-btn"
+                variant="plain"
+                size="inline"
+                className="aside-foot-btn text-sm"
                 onClick={() => navigate({ view: 'chat', threadId: aside.sourceThreadId })}
               >
-                <MessageSquare size={13} aria-hidden="true" />
+                <MessageSquare aria-hidden="true" />
                 <span>Open the chat</span>
-              </button>
+              </Button>
             )}
-            <button
+            <Button
               type="button"
-              className="aside-foot-btn aside-foot-btn--danger"
+              variant="plain-destructive"
+              size="inline"
+              className="aside-foot-btn text-sm"
               aria-label={`Remove ${aside.title}`}
               disabled={deleteAside.isPending}
               onClick={() => void remove()}
             >
-              <Trash2 size={13} aria-hidden="true" />
+              <Trash2 aria-hidden="true" />
               <span>Remove</span>
-            </button>
+            </Button>
             {deleteAside.error && (
               <span className="aside-foot-error" role="alert">
                 {queryErrorMessage(deleteAside.error, 'Couldn’t remove it')}

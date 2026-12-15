@@ -11,6 +11,7 @@ import {
   isChronicLapse,
   STATE_LABELS,
 } from './dueQueue.logic.ts'
+import { StudyButton } from './StudyButton.tsx'
 import {
   Citations,
   type RefProps,
@@ -38,6 +39,13 @@ const RATING_LABELS: Record<FsrsRating, string> = {
   hard: 'Hard',
   good: 'Good',
   easy: 'Easy',
+}
+
+const RATING_HOVER: Record<FsrsRating, string> = {
+  again: 'hover:border-[var(--danger)] hover:bg-[var(--danger-soft)]',
+  hard: '',
+  good: 'hover:border-[var(--success)] hover:bg-[var(--success-soft)]',
+  easy: '',
 }
 
 const RATING_BUTTONS: readonly { rating: FsrsRating; label: string; keyHint: string }[] = [
@@ -140,10 +148,10 @@ export function FsrsCardScreen({
               const preview = item.previews[rating]
               const interval = formatFsrsInterval(preview.intervalMs)
               return (
-                <button
+                <StudyButton
+                  tone="secondary"
+                  className={`study-fsrs-btn study-fsrs-btn--${rating} gap-0.5 text-base ${RATING_HOVER[rating]}`}
                   key={rating}
-                  type="button"
-                  className={`study-btn study-btn--secondary study-fsrs-btn study-fsrs-btn--${rating}`}
                   disabled={submitting}
                   onClick={() => onRate(rating)}
                 >
@@ -154,14 +162,14 @@ export function FsrsCardScreen({
                     {label}
                   </span>
                   <span className="study-fsrs-interval tabular">{interval}</span>
-                </button>
+                </StudyButton>
               )
             })}
           </fieldset>
         ) : (
-          <button type="button" className="study-btn study-btn--primary" onClick={onReveal}>
+          <StudyButton tone="primary" onClick={onReveal}>
             Show answer
-          </button>
+          </StudyButton>
         )
       }
     >
@@ -344,9 +352,9 @@ export function FsrsCompleteScreen({
         />
       }
       foot={
-        <button type="button" className="study-btn study-btn--primary" onClick={onDone}>
+        <StudyButton tone="primary" onClick={onDone}>
           Done
-        </button>
+        </StudyButton>
       }
     >
       {undoError && (

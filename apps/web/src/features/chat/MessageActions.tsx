@@ -67,7 +67,6 @@ function CopyActionButton({ text, label = 'Copy message' }: { text: string; labe
     <MessageAction
       tooltip={copied ? 'Copied' : label}
       label={copied ? 'Copied' : label}
-      className="msg-action-btn"
       onClick={() => void handleClick()}
     >
       {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
@@ -90,7 +89,6 @@ export function UserMessageActions({
       <MessageAction
         tooltip="Edit in composer"
         label="Edit prompt in composer"
-        className="msg-action-btn"
         disabled={streaming}
         onClick={onEdit}
       >
@@ -131,7 +129,7 @@ export function AssistantMessageActions({
             tooltip="Quiz on cited refs"
             label="Quiz on cited refs"
             size="xs"
-            className="msg-action-btn msg-action-btn--labeled"
+            className="pointer-coarse:h-10"
             onClick={() => onQuizCited(citedRefs.slice(0, 6).join(', '))}
           >
             <ListChecks size={12} aria-hidden="true" />
@@ -143,7 +141,7 @@ export function AssistantMessageActions({
             tooltip="Pin to the book passage it cites"
             label="Pin answer to book"
             size="xs"
-            className="msg-action-btn msg-action-btn--labeled"
+            className="pointer-coarse:h-10"
             onClick={onPin}
           >
             <Pin size={12} aria-hidden="true" />
@@ -154,7 +152,6 @@ export function AssistantMessageActions({
           <MessageAction
             tooltip="Regenerate response"
             label="Regenerate response"
-            className="msg-action-btn"
             disabled={streaming}
             onClick={() => onRegenerate(prevUserPrompt)}
           >

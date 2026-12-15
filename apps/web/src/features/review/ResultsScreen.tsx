@@ -1,5 +1,6 @@
 import type { QuizQuestion, SubmitAttemptRequest } from '@corvus/shared/artifacts'
 import type { RefObject } from 'react'
+import { Button } from '@/components/ui/button'
 import { scoreAnswers } from '../../lib/study.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
 import { calibration, calibrationNote, confidentMisses, luckyGuesses } from './confidence.logic.ts'
@@ -7,6 +8,7 @@ import { quizDrillPrompt } from './drill.logic.ts'
 import { MissedCards } from './MissedCards.tsx'
 import type { Graded, SaveState } from './quizRun.logic.ts'
 import { ReviewItem } from './ReviewItem.tsx'
+import { StudyButton } from './StudyButton.tsx'
 import {
   BackButton,
   type RefProps,
@@ -71,21 +73,17 @@ export function ResultsScreen({
       foot={
         missed.length > 0 ? (
           <>
-            <button type="button" className="study-btn study-btn--secondary" onClick={onDone}>
+            <StudyButton tone="secondary" onClick={onDone}>
               Done
-            </button>
-            <button
-              type="button"
-              className="study-btn study-btn--primary"
-              onClick={() => onRetake(missed)}
-            >
+            </StudyButton>
+            <StudyButton tone="primary" onClick={() => onRetake(missed)}>
               Retake {missed.length} missed
-            </button>
+            </StudyButton>
           </>
         ) : (
-          <button type="button" className="study-btn study-btn--primary" onClick={onDone}>
+          <StudyButton tone="primary" onClick={onDone}>
             Done
-          </button>
+          </StudyButton>
         )
       }
     >
@@ -99,13 +97,15 @@ export function ResultsScreen({
         {save.status === 'error' && (
           <p className="study-score-error" role="alert">
             Couldn't save this attempt ({save.message}).{' '}
-            <button
+            <Button
               type="button"
-              className="link-button"
+              variant="text-link"
+              size="inline"
+              className="font-semibold text-[var(--danger)] underline hover:text-[var(--danger)]"
               onClick={() => onRetrySave(save.submission)}
             >
               Try again
-            </button>
+            </Button>
           </p>
         )}
         {rows.length > 0 && (
