@@ -18,6 +18,13 @@
     cursor: pointer;
   }
 
+  /* Five study tabs fit a narrow panel only with less padding. */
+  @container (max-width: 400px) {
+    .companion-tab {
+      padding: 0 6px;
+    }
+  }
+
   @media (hover: hover) {
     .companion-tab:hover {
       color: var(--ink);
@@ -37,6 +44,13 @@
     height: 2px;
     border-radius: 2px;
     background: var(--primary);
+  }
+
+  @container (max-width: 400px) {
+    .companion-tab[aria-selected="true"]::after {
+      right: 4px;
+      left: 4px;
+    }
   }
 
   .companion {

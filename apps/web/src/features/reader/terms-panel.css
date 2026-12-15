@@ -1,0 +1,118 @@
+@layer features {
+  /* The study panel's Terms tab: the whole book's key terms. */
+  .terms {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 10px 10px 16px;
+  }
+
+  .terms-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 16px;
+    color: var(--ink-2);
+    font-size: var(--text-md);
+  }
+
+  .terms-empty p {
+    margin: 0;
+  }
+
+  .terms-head {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0 0 12px;
+  }
+
+  .terms-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+  }
+
+  .terms-count {
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
+
+  .terms-none {
+    margin: 12px 2px;
+    color: var(--ink-2);
+    font-size: var(--text-md);
+  }
+
+  .terms-group + .terms-group {
+    margin-top: 14px;
+  }
+
+  .terms-chapter {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0 0 4px;
+    padding: 0 2px;
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .terms-here {
+    padding: 0 6px;
+    border-radius: var(--radius-pill);
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-weight: 500;
+  }
+
+  .terms-list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .terms-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    .terms-item:hover {
+      background: var(--surface-2);
+    }
+  }
+
+  .terms-term {
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+
+  .terms-definition {
+    color: var(--ink-2);
+    font-size: var(--text-md);
+    line-height: 1.5;
+  }
+
+  .terms-section {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+}

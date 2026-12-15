@@ -23,7 +23,7 @@ export function readingContext(
   return { bookId: place.bookId, chapter: chapter.id, section: file, block }
 }
 
-export type CompanionTab = 'chat' | 'notes' | 'studyLog' | 'library'
+export type CompanionTab = 'chat' | 'notes' | 'terms' | 'studyLog' | 'library'
 
 export type CompanionView = 'book' | 'review' | 'chat'
 
@@ -67,7 +67,7 @@ export function enterCompanion(
 }
 
 export function companionTabs(view: CompanionView): readonly CompanionTab[] {
-  if (view === 'book') return ['chat', 'notes', 'studyLog', 'library']
+  if (view === 'book') return ['chat', 'notes', 'terms', 'studyLog', 'library']
   if (view === 'review') return ['chat', 'studyLog', 'library']
   return ['library', 'studyLog']
 }
