@@ -10,12 +10,17 @@ export const EMPTY_LINE_SELECTION: LineSelectionState = {
   anchor: null,
 }
 
+/** How a line number was picked: a plain click, a Shift+click, or a tap on a touch screen. */
+export type LinePick = 'click' | 'extend' | 'tap'
+
 export function selectLine(
   state: LineSelectionState,
   lineNumber: number,
-  shiftKey: boolean,
+  pick: LinePick,
 ): LineSelectionState {
-  if (shiftKey && state.anchor !== null) {
+  const single = state.range !== null && state.range.start === state.range.end
+  const extend = pick === 'extend' || (pick === 'tap' && single && state.anchor !== lineNumber)
+  if (extend && state.anchor !== null) {
     return {
       anchor: state.anchor,
       range: {
@@ -24,7 +29,7 @@ export function selectLine(
       },
     }
   }
-  if (state.range && state.range.start === lineNumber && state.range.end === lineNumber) {
+  if (single && state.range?.start === lineNumber) {
     return EMPTY_LINE_SELECTION
   }
   return {

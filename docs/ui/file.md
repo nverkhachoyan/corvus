@@ -17,7 +17,9 @@ dialog and the Reader's citation sheet.
   selection. Expanding to the file browser preserves selection.
 - **Body:** read-only, line-numbered, syntax-highlighted mono text with cited
   lines tinted and scrolled into view. Clicking a line number selects it;
-  Shift+clicking selects a range targeted by Ask, Quiz, Cards, and Copy.
+  Shift+clicking selects a range targeted by Ask, Quiz, Cards, and Copy. On a
+  touch screen, tapping a second line number extends the picked line to a
+  range, and tapping the picked line again clears it.
 - **Wrap:** soft-wraps long lines under the text column. Defaults to on and
   persists once toggled.
 

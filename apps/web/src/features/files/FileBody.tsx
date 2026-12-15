@@ -1,11 +1,12 @@
 import type { LineRange } from '@corvus/client/refs'
 import type { FileDto } from '@corvus/shared/sources'
-import { type MouseEvent, type RefObject, useCallback, useMemo } from 'react'
+import { type MouseEvent, type RefObject, useCallback, useMemo, useRef } from 'react'
 import { mdxToMarkdown } from '../../lib/mdx.ts'
 import { useHighlightedLines } from '../../lib/useHighlighter.ts'
 import { HighlightedHtml } from '../../ui/HighlightedCode.tsx'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
+import type { LinePick } from './lineSelection.logic.ts'
 
 function resolveRelativeLink(sourceId: string, filePath: string, href: string): string | null {
   if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('#') || href.startsWith('/')) {
@@ -59,9 +60,10 @@ export function FileBody({
   activeRef: string | null
   firstHighlightedRef: RefObject<HTMLDivElement | null>
   onSelectRef: (ref: string) => void
-  onLineClick: (lineNumber: number, shiftKey: boolean) => void
+  onLineClick: (lineNumber: number, pick: LinePick) => void
 }) {
   const highlightedLines = useHighlightedLines(file.text, language)
+  const touchPick = useRef(false)
   const previewText = useMemo(() => {
     if (!showPreview) return ''
     return file.path.toLowerCase().endsWith('.mdx') ? mdxToMarkdown(file.text) : file.text
@@ -129,8 +131,15 @@ export function FileBody({
                 title="Click to select line · Shift+click for range"
                 aria-label={`Select line ${lineNum}`}
                 aria-pressed={isSelected}
+                onPointerDown={(event) => {
+                  touchPick.current = event.pointerType === 'touch'
+                }}
                 onMouseDown={handleLineMouseDown}
-                onClick={(event) => onLineClick(lineNum, event.shiftKey)}
+                onClick={(event) => {
+                  const touch = touchPick.current
+                  touchPick.current = false
+                  onLineClick(lineNum, event.shiftKey ? 'extend' : touch ? 'tap' : 'click')
+                }}
               >
                 {lineNum}
               </button>

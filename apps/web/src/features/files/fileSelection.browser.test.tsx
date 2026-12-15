@@ -65,4 +65,47 @@ describe('File view line selection', () => {
     await expect.element(screen.getByText('3 lines cited')).toBeVisible()
     await expect.element(line2).toHaveAttribute('aria-pressed', 'false')
   })
+
+  it('picks a range on a touch screen by tapping two line numbers', async () => {
+    await page.viewport(1440, 900)
+    const api = createFakeApi({
+      threads: [makeThread({ id: 't1', title: 'Code chat' })],
+      messagesByThread: {
+        t1: [
+          makeMessage({
+            id: 1,
+            threadId: 't1',
+            role: 'assistant',
+            content: 'Look at `sysprog:src/io.c#L3-5`.',
+          }),
+        ],
+      },
+      files: { 'sysprog:src/io.c': makeFile() },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/chat/t1'
+
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'Open sysprog:src/io.c#L3-5' }).click()
+    await expect.element(screen.getByText('3 lines cited')).toBeVisible()
+
+    const tap = (line: number) => {
+      const button = screen.getByRole('button', { name: `Select line ${line}` }).element()
+      button.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', isPrimary: true }),
+      )
+      if (button instanceof HTMLElement) button.click()
+    }
+
+    tap(5)
+    await expect.element(screen.getByText('1 line selected')).toBeVisible()
+    tap(2)
+    await expect.element(screen.getByText('L2–5')).toBeVisible()
+    await expect.element(screen.getByText('4 lines selected')).toBeVisible()
+
+    tap(4)
+    await expect.element(screen.getByText('1 line selected')).toBeVisible()
+    tap(4)
+    await expect.element(screen.getByText('3 lines cited')).toBeVisible()
+  })
 })
