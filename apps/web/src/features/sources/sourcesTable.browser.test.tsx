@@ -126,7 +126,9 @@ describe('Sources page table', () => {
     window.location.hash = '#/n/default/sources'
     const screen = await render(<App />)
 
-    await expect.element(screen.getByText('https://github.com/someone/ostep.git')).toBeVisible()
+    await expect
+      .element(screen.getByRole('cell', { name: 'Clone of https://github.com/someone/ostep.git' }))
+      .toBeVisible()
     await expect.element(screen.getByText('pull failed')).toBeVisible()
     expect(
       screen.getByRole('switch', { name: 'Let the agent edit files in ostep' }).query(),
