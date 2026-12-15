@@ -1,13 +1,13 @@
 import type { AttemptDto, QuizQuestion } from '@corvus/shared/artifacts'
 import { describe, expect, it } from 'vitest'
 import {
-  answersToSubmitOnAdvance,
   choiceKeyIndex,
   choicesVisible,
   createInitialQuizSession,
   type QuizSessionAction,
   type QuizSessionState,
   quizSessionReducer,
+  submissionOnAdvance,
 } from './quizRun.logic.ts'
 
 const QUESTIONS: QuizQuestion[] = [
@@ -46,7 +46,7 @@ describe('quizSessionReducer', () => {
     expect(mid.run?.pos).toBe(0)
     expect(mid.run?.checked).toBe(true)
     expect(mid.run?.answers).toEqual([1, null])
-    expect(answersToSubmitOnAdvance(mid.run)).toBeNull()
+    expect(submissionOnAdvance(mid.run)).toBeNull()
 
     const q2Checked = dispatchAll(
       [{ type: 'advance' }, { type: 'select', choice: 0 }, { type: 'check' }],
@@ -54,7 +54,7 @@ describe('quizSessionReducer', () => {
     )
     expect(q2Checked.run?.pos).toBe(1)
     expect(q2Checked.run?.checked).toBe(true)
-    expect(answersToSubmitOnAdvance(q2Checked.run)).toEqual([1, 0])
+    expect(submissionOnAdvance(q2Checked.run)).toEqual({ answers: [1, 0] })
 
     const done = quizSessionReducer(q2Checked, { type: 'advance' })
     expect(done.run).toBeNull()
@@ -63,6 +63,7 @@ describe('quizSessionReducer', () => {
       graded: {
         order: [0, 1],
         answers: [1, 0],
+        confidence: [null, null],
         practice: false,
         attempt: null,
       },
@@ -104,7 +105,7 @@ describe('quizSessionReducer', () => {
     ])
 
     expect(checked.run?.practice).toBe(true)
-    expect(answersToSubmitOnAdvance(checked.run)).toBeNull()
+    expect(submissionOnAdvance(checked.run)).toBeNull()
 
     const done = quizSessionReducer(checked, { type: 'advance' })
     expect(done.view).toEqual({
@@ -112,6 +113,7 @@ describe('quizSessionReducer', () => {
       graded: {
         order: [1],
         answers: [null, 0],
+        confidence: [null, null],
         practice: true,
         attempt: null,
       },
@@ -145,6 +147,59 @@ describe('quizSessionReducer', () => {
     const resumed = quizSessionReducer(viewingAttempt, { type: 'resume' })
     expect(resumed.view).toEqual({ name: 'run' })
     expect(resumed.run?.answers).toEqual([1, null])
+  })
+})
+
+describe('confidence', () => {
+  it('records the confidence a question was checked with and submits it', () => {
+    const done = dispatchAll([
+      { type: 'start', questions: QUESTIONS, shuffle: false },
+      { type: 'select', choice: 0 },
+      { type: 'check', confidence: 'sure' },
+      { type: 'advance' },
+      { type: 'select', choice: 0 },
+      { type: 'check', confidence: 'guess' },
+    ])
+    expect(done.run?.confidence).toEqual(['sure', 'guess'])
+    expect(submissionOnAdvance(done.run)).toEqual({
+      answers: [0, 0],
+      confidence: ['sure', 'guess'],
+    })
+    const results = quizSessionReducer(done, { type: 'advance' })
+    expect(results.view.name === 'results' && results.view.graded.confidence).toEqual([
+      'sure',
+      'guess',
+    ])
+  })
+
+  it("clears it when the learner says they don't know", () => {
+    const state = dispatchAll([
+      { type: 'start', questions: QUESTIONS, shuffle: false },
+      { type: 'select', choice: 0 },
+      { type: 'dont_know' },
+    ])
+    expect(state.run?.confidence).toEqual([null, null])
+  })
+
+  it('shows a past attempt with its confidence, or none for older attempts', () => {
+    const rated: AttemptDto = {
+      id: 3,
+      score: 0.5,
+      answers: [0, 0],
+      confidence: ['sure', null],
+      createdAt: '2026-12-14T10:00:00.000Z',
+    }
+    const show = (attempt: AttemptDto) =>
+      quizSessionReducer(createInitialQuizSession(null), {
+        type: 'show_attempt',
+        questionCount: 2,
+        attempt,
+      }).view
+    const withRating = show(rated)
+    expect(withRating.name === 'results' && withRating.graded.confidence).toEqual(['sure', null])
+    const { confidence: _, ...older } = rated
+    const without = show(older)
+    expect(without.name === 'results' && without.graded.confidence).toEqual([null, null])
   })
 })
 

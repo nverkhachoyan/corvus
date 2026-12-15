@@ -10,7 +10,9 @@ export function quizReviewContext(
   const item = running && run ? run.order[run.pos] : undefined
   if (!run || item === undefined) return { artifactId }
   const context = { artifactId, item, answer: run.answers[item] ?? null, revealed: run.checked }
-  return choicesHidden && !run.checked ? { ...context, choicesHidden: true } : context
+  if (choicesHidden && !run.checked) return { ...context, choicesHidden: true }
+  const confidence = run.checked ? run.confidence[item] : null
+  return confidence ? { ...context, confidence } : context
 }
 
 export function deckReviewContext(

@@ -1,10 +1,11 @@
 import { Radio } from '@base-ui/react/radio'
-import type { QuizQuestion } from '@corvus/shared/artifacts'
+import type { QuizConfidence, QuizQuestion } from '@corvus/shared/artifacts'
 import { Check, X } from 'lucide-react'
 import { type RefObject, useId } from 'react'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { isRunComplete, plainSummary, type QuizRun } from '../../lib/study.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
+import { CONFIDENCE_CHOICES, confidenceFeedback } from './confidence.logic.ts'
 import { Citations, type RefProps, StudyProgress, StudyScreen } from './StudyChrome.tsx'
 import { AnswerBox, TypedAnswerShown } from './TypedAnswer.tsx'
 import { hasTyped, quizComparePrompt } from './typedAnswer.logic.ts'
@@ -18,6 +19,7 @@ export function QuestionScreen({
   feedbackRef,
   setFocusTarget,
   answerFirst,
+  rateConfidence,
   choicesShown,
   typed,
   onType,
@@ -39,6 +41,7 @@ export function QuestionScreen({
   feedbackRef: RefObject<HTMLDivElement | null>
   setFocusTarget: (el: HTMLElement | null) => void
   answerFirst: boolean
+  rateConfidence: boolean
   choicesShown: boolean
   typed: string
   onType: (text: string) => void
@@ -46,7 +49,7 @@ export function QuestionScreen({
   quizTitle: string
   quizId: string
   onSelect: (choice: number) => void
-  onCheck: () => void
+  onCheck: (confidence?: QuizConfidence) => void
   onDontKnow: () => void
   onAdvance: () => void
   onClose: () => void
@@ -66,6 +69,12 @@ export function QuestionScreen({
         : 'wrong'
   const answerText = q.choices[q.answer] ?? ''
   const last = isRunComplete(run)
+  const confidence = run.confidence[qi] ?? null
+  const sureness =
+    verdict === 'right' || verdict === 'wrong'
+      ? confidenceFeedback(verdict === 'right', confidence)
+      : null
+  const askConfidence = rateConfidence && choicesShown && !run.checked
 
   return (
     <StudyScreen
@@ -87,12 +96,30 @@ export function QuestionScreen({
               I don't know
             </button>
           )}
-          {choicesShown ? (
+          {askConfidence ? (
+            <fieldset className="study-confidence" disabled={chosen === null}>
+              <legend className="study-confidence-label">How sure?</legend>
+              {CONFIDENCE_CHOICES.map((choice) => (
+                <button
+                  key={choice.level}
+                  type="button"
+                  className="study-btn study-btn--secondary"
+                  title={`Check, marked ${choice.label.toLowerCase()} (${choice.key})`}
+                  onClick={() => onCheck(choice.level)}
+                >
+                  {choice.label}
+                  <span className="study-confidence-key" aria-hidden="true">
+                    {choice.key}
+                  </span>
+                </button>
+              ))}
+            </fieldset>
+          ) : choicesShown ? (
             <button
               type="button"
               className="study-btn study-btn--primary"
               disabled={!run.checked && chosen === null}
-              onClick={run.checked ? onAdvance : onCheck}
+              onClick={run.checked ? onAdvance : () => onCheck()}
             >
               {run.checked ? (last ? 'See results' : 'Continue') : 'Check'}
             </button>
@@ -210,6 +237,9 @@ export function QuestionScreen({
                     : "Here's the answer"}
               </span>
             </p>
+            {sureness && (
+              <p className={`study-sureness study-sureness--${sureness.tone}`}>{sureness.text}</p>
+            )}
             <div className="study-explanation">
               <Markdown
                 content={q.explanation}

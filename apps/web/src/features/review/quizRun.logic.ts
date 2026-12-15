@@ -1,9 +1,15 @@
-import type { AttemptDto, QuizQuestion } from '@corvus/shared/artifacts'
+import type {
+  AttemptDto,
+  QuizConfidence,
+  QuizQuestion,
+  SubmitAttemptRequest,
+} from '@corvus/shared/artifacts'
 import { isRunComplete, type QuizRun, startQuizRun } from '../../lib/study.ts'
 
 export type Graded = {
   order: number[]
   answers: (number | null)[]
+  confidence: (QuizConfidence | null)[]
   practice: boolean
   attempt: AttemptDto | null
 }
@@ -12,7 +18,7 @@ type QuizView = { name: 'intro' } | { name: 'run' } | { name: 'results'; graded:
 
 export type SaveState =
   | { status: 'idle' | 'saving' | 'saved' }
-  | { status: 'error'; message: string; answers: (number | null)[] }
+  | { status: 'error'; message: string; submission: SubmitAttemptRequest }
 
 export type QuizSessionState = {
   readonly run: QuizRun | null
@@ -29,7 +35,7 @@ export type QuizSessionAction =
     }
   | { readonly type: 'resume' }
   | { readonly type: 'select'; readonly choice: number }
-  | { readonly type: 'check' }
+  | { readonly type: 'check'; readonly confidence?: QuizConfidence }
   | { readonly type: 'dont_know' }
   | { readonly type: 'advance' }
   | {
@@ -46,9 +52,17 @@ export function choiceKeyIndex(key: string): number | null {
   return null
 }
 
-function withAnswer(run: QuizRun, choice: number | null): QuizRun {
+function withAnswer(
+  run: QuizRun,
+  choice: number | null,
+  confidence: QuizConfidence | null = null,
+): QuizRun {
   const qi = run.order[run.pos]
-  return { ...run, answers: run.answers.map((a, i) => (i === qi ? choice : a)) }
+  return {
+    ...run,
+    answers: run.answers.map((a, i) => (i === qi ? choice : a)),
+    confidence: run.confidence.map((c, i) => (i === qi ? confidence : c)),
+  }
 }
 
 /** With Answer first on, a question's choices stay hidden until shown, picked from, or checked. */
@@ -97,8 +111,12 @@ export function quizSessionReducer(
       const { run } = state
       if (!run || run.checked) return state
       const qi = run.order[run.pos]
-      if (qi === undefined || run.answers[qi] === null) return state
-      return { ...state, run: { ...run, checked: true } }
+      const choice = qi === undefined ? null : (run.answers[qi] ?? null)
+      if (choice === null) return state
+      return {
+        ...state,
+        run: { ...withAnswer(run, choice, action.confidence ?? null), checked: true },
+      }
     }
 
     case 'dont_know': {
@@ -118,6 +136,7 @@ export function quizSessionReducer(
             graded: {
               order: run.order,
               answers: run.answers,
+              confidence: run.confidence,
               practice: run.practice,
               attempt: null,
             },
@@ -138,6 +157,8 @@ export function quizSessionReducer(
           graded: {
             order: Array.from({ length: action.questionCount }, (_, i) => i),
             answers: action.attempt.answers,
+            confidence:
+              action.attempt.confidence ?? Array.from({ length: action.questionCount }, () => null),
             practice: false,
             attempt: action.attempt,
           },
@@ -149,7 +170,9 @@ export function quizSessionReducer(
   }
 }
 
-export function answersToSubmitOnAdvance(run: QuizRun | null): (number | null)[] | null {
+export function submissionOnAdvance(run: QuizRun | null): SubmitAttemptRequest | null {
   if (!run?.checked || !isRunComplete(run) || run.practice) return null
-  return run.answers
+  return run.confidence.some((c) => c !== null)
+    ? { answers: run.answers, confidence: run.confidence }
+    : { answers: run.answers }
 }

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { pickProvider } from '@corvus/provider-core/registry'
 import type { ChatProvider } from '@corvus/provider-core/types'
+import { QUIZ_CONFIDENCE } from '@corvus/shared/artifacts'
 import type {
   ChatEvent,
   CreateThreadRequest,
@@ -106,6 +107,7 @@ const TurnRequestSchema = z.object({
       revealed: z.boolean().optional(),
       typed: z.string().max(20_000).optional(),
       choicesHidden: z.boolean().optional(),
+      confidence: z.enum(QUIZ_CONFIDENCE).optional(),
     })
     .optional(),
 })

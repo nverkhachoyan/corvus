@@ -510,6 +510,81 @@ describe('Study flows', () => {
     expect(screen.getByRole('button', { name: 'Compare with Corvus' }).elements()).toHaveLength(0)
   })
 
+  it('rates confidence when checking, then shows calibration, confident misses and lucky guesses', async () => {
+    await page.viewport(1440, 900)
+    const quiz = makeQuizArtifact({
+      id: 'q9',
+      title: 'Sureness quiz',
+      payload: {
+        questions: [
+          {
+            prompt: 'Which call flushes to disk?',
+            choices: ['fflush', 'fsync'],
+            answer: 1,
+            explanation: 'fsync reaches the device.',
+            citations: [],
+          },
+          {
+            prompt: 'Which flag is read-only?',
+            choices: ['O_RDONLY', 'O_WRONLY'],
+            answer: 0,
+            explanation: 'O_RDONLY opens for reading.',
+            citations: [],
+          },
+          {
+            prompt: 'What does read(2) return at EOF?',
+            choices: ['0', '-1'],
+            answer: 0,
+            explanation: 'Zero bytes means end of file.',
+            citations: [],
+          },
+        ],
+      },
+    })
+    const api = createFakeApi({ artifacts: [quiz] })
+    restoreApi = api.install()
+    window.location.hash = '#/review/q9'
+
+    const screen = await render(<App />)
+    await screen.getByRole('switch', { name: 'Rate confidence' }).click()
+    expect(localStorage.getItem('corvus.study.rateConfidence')).toBe('true')
+    await screen.getByRole('button', { name: 'Start quiz' }).click()
+
+    await expect.element(screen.getByRole('button', { name: 'Sure', exact: true })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Check', exact: true }).elements()).toHaveLength(0)
+    await userEvent.keyboard('1')
+    await userEvent.keyboard('j')
+    await expect.element(screen.getByText('Not quite')).toBeVisible()
+    await expect.element(screen.getByText(/You were sure of this one/)).toBeVisible()
+    await userEvent.keyboard('{Enter}')
+
+    await screen.getByRole('radio', { name: 'O_RDONLY' }).click()
+    await screen.getByRole('button', { name: 'Guess' }).click()
+    await expect.element(screen.getByText(/Right, but a guess/)).toBeVisible()
+    await screen.getByRole('button', { name: 'Continue' }).click()
+
+    await userEvent.keyboard('1')
+    await userEvent.keyboard('{Enter}')
+    await expect.element(screen.getByRole('button', { name: 'Unsure' })).toBeEnabled()
+    await userEvent.keyboard('k')
+    await expect.element(screen.getByText('Right, though you were unsure.')).toBeVisible()
+    await screen.getByRole('button', { name: 'See results' }).click()
+
+    const list = screen.getByRole('list', { name: 'Right by confidence' })
+    await expect.element(list).toHaveTextContent('Sure 0/1 right')
+    await expect.element(list).toHaveTextContent('Unsure 1/1 right')
+    await expect.element(list).toHaveTextContent('Guess 1/1 right')
+    await expect.element(screen.getByText(/1 answer you were sure of was wrong/)).toBeVisible()
+    await expect.element(screen.getByText('Sure, but wrong')).toBeVisible()
+    await expect.element(screen.getByText('Lucky guess')).toBeVisible()
+    await expect
+      .poll(() => api.artifacts[0]?.attempts[0]?.confidence)
+      .toEqual(['sure', 'guess', 'unsure'])
+
+    await screen.getByRole('button', { name: 'Add 2 to flashcards' }).click()
+    await expect.element(screen.getByText(/Added 2 cards to/)).toBeVisible()
+  })
+
   it('types an answer before turning a card, shows it beside the back and asks Corvus to compare', async () => {
     await page.viewport(1440, 900)
     const deck = makeFlashcardsArtifact({ id: 'd1', title: 'Syscalls deck' })

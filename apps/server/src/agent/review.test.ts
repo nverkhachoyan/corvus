@@ -73,6 +73,37 @@ describe('reviewHeader', () => {
     )
   })
 
+  it('says how sure the learner was and flags a confident miss or a lucky guess', () => {
+    const { quiz } = setup()
+    const wrong = reviewHeader(quiz, {
+      artifactId: quiz.id,
+      item: 0,
+      answer: 2,
+      revealed: true,
+      confidence: 'sure',
+    })
+    expect(wrong).toContain("The learner's answer: The platter (incorrect, marked sure)")
+    expect(wrong).toContain('A confident miss')
+    const lucky = reviewHeader(quiz, {
+      artifactId: quiz.id,
+      item: 0,
+      answer: 1,
+      revealed: true,
+      confidence: 'guess',
+    })
+    expect(lucky).toContain("The learner's answer: The actuator arm (correct, marked a guess)")
+    expect(lucky).toContain('A lucky guess')
+    const unsure = reviewHeader(quiz, {
+      artifactId: quiz.id,
+      item: 0,
+      answer: 1,
+      revealed: true,
+      confidence: 'unsure',
+    })
+    expect(unsure).toContain('(correct, marked unsure)')
+    expect(unsure).not.toContain('A lucky guess')
+  })
+
   it('keeps the answer out until the question is checked', () => {
     const { quiz } = setup()
     const header = reviewHeader(quiz, { artifactId: quiz.id, item: 0, answer: 0, revealed: false })

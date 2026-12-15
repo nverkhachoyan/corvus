@@ -320,10 +320,12 @@ export function ArtifactDetails({
 export function ReviewRow({
   mark,
   summary,
+  badge,
   children,
 }: {
   mark?: ReactNode
   summary: string
+  badge?: ReactNode
   children: ReactNode
 }) {
   return (
@@ -332,6 +334,7 @@ export function ReviewRow({
         <CollapsibleTrigger className="study-review-head">
           {mark}
           <span className="study-review-summary">{summary}</span>
+          {badge}
           <ChevronDown size={16} aria-hidden="true" className="study-review-chevron" />
         </CollapsibleTrigger>
         <CollapsibleContent className="study-review-body">{children}</CollapsibleContent>
