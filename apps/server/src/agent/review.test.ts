@@ -95,6 +95,31 @@ describe('reviewHeader', () => {
       'Back (turned): Moving the head to a track',
     )
   })
+
+  it("passes on the learner's typed answer, clipped, before and after turning", () => {
+    const { deck } = setup()
+    const before = reviewHeader(deck, {
+      artifactId: deck.id,
+      item: 0,
+      revealed: false,
+      typed: '  moving the arm  ',
+    })
+    expect(before).toContain("The learner's answer so far (typed, not checked yet): moving the arm")
+    expect(before).not.toContain('Moving the head')
+    const after = reviewHeader(deck, {
+      artifactId: deck.id,
+      item: 0,
+      revealed: true,
+      typed: 'x'.repeat(2500),
+    })
+    expect(after).toContain(
+      `The learner typed this answer before turning it: ${'x'.repeat(2000)}… (cut)`,
+    )
+    expect(after).not.toContain('x'.repeat(2001))
+    expect(
+      reviewHeader(deck, { artifactId: deck.id, item: 0, revealed: true, typed: ' ' }),
+    ).not.toContain('typed')
+  })
 })
 
 describe('a turn from the companion beside Review', () => {

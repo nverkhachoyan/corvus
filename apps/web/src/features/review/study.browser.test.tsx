@@ -1,3 +1,4 @@
+import type { TurnRequest } from '@corvus/shared/chat'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
@@ -381,6 +382,101 @@ describe('Study flows', () => {
     expect(turns[0]).toContain('Quiz me on the flashcards I just missed in "Syscalls deck"')
     expect(turns[0]).toContain('[forgotten 4 times before]')
     expect(turns[0]).not.toContain('O_CLOEXEC')
+  })
+
+  it('types an answer before turning a card, shows it beside the back and asks Corvus to compare', async () => {
+    await page.viewport(1440, 900)
+    const deck = makeFlashcardsArtifact({ id: 'd1', title: 'Syscalls deck' })
+    const turns: TurnRequest[] = []
+    const api = createFakeApi({
+      artifacts: [deck],
+      flashcardSchedules: [
+        {
+          artifactId: 'd1',
+          cardIndex: 0,
+          state: 'review',
+          dueAt: '2026-01-01T00:00:00.000Z',
+          stability: 2,
+          difficulty: 7,
+          scheduledDays: 2,
+          learningSteps: 0,
+          reps: 9,
+          lapses: 3,
+          lastReviewAt: '2025-12-30T00:00:00.000Z',
+          isDue: true,
+        },
+      ],
+      onPostTurn: (_threadId, body) => {
+        turns.push(body)
+        const sse = createSseStream()
+        sse.send({ type: 'event', event: { type: 'done', status: 'completed' } })
+        sse.close()
+        return sseResponse(sse.stream)
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/n/default/review/due'
+
+    const screen = await render(<App />)
+    await screen.getByRole('switch', { name: 'Type answers' }).click()
+    expect(localStorage.getItem('corvus.study.typeAnswers')).toBe('true')
+    await screen.getByRole('button', { name: 'Start daily review' }).click()
+
+    const box = screen.getByRole('textbox', { name: 'Your answer' })
+    await expect.element(box).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Rework with Corvus' }).elements()).toHaveLength(0)
+    await userEvent.keyboard('signal 1 z')
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}interrupted')
+    await expect.element(box).toHaveValue('signal 1 z\ninterrupted')
+    await userEvent.keyboard('{Enter}')
+
+    await expect
+      .element(screen.getByText('A blocking syscall was interrupted by a signal handler.'))
+      .toBeVisible()
+    await expect.element(screen.getByText(/signal 1 z\s+interrupted/)).toBeVisible()
+    await screen.getByRole('button', { name: 'Compare with Corvus' }).click()
+    await expect.poll(() => turns.length).toBe(1)
+    expect(turns[0]?.text).toContain('My answer: signal 1 z\n  interrupted')
+    expect(turns[0]?.text).toContain('(Again, Hard, Good or Easy)')
+    expect(turns[0]?.review).toMatchObject({ artifactId: 'd1', item: 0, revealed: true })
+    expect(turns[0]?.review?.typed).toBe('signal 1 z\ninterrupted')
+    await expect.element(screen.getByRole('button', { name: 'Asked in chat' })).toBeDisabled()
+
+    await screen.getByRole('button', { name: 'Rework with Corvus' }).click()
+    await expect.poll(() => turns.length).toBe(2)
+    expect(turns[1]?.text).toContain(
+      'Rework this flashcard. I keep forgetting it (forgotten 3 times).',
+    )
+
+    await screen.getByRole('button', { name: /Good/ }).click()
+    await expect.element(screen.getByText(/O_CLOEXEC/)).toBeVisible()
+    await expect.element(screen.getByRole('textbox', { name: 'Your answer' })).toHaveValue('')
+    await screen.getByRole('button', { name: 'Show answer' }).click()
+    await expect.element(screen.getByText('No answer typed')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Compare with Corvus' }).elements()).toHaveLength(0)
+  })
+
+  it('types answers in a practice pass when the deck cover switch is on', async () => {
+    await page.viewport(1440, 900)
+    localStorage.setItem('corvus.study.typeAnswers', 'true')
+    const deck = makeFlashcardsArtifact({ id: 'd1', title: 'Syscalls deck' })
+    const api = createFakeApi({ artifacts: [deck] })
+    restoreApi = api.install()
+    window.location.hash = '#/review/d1'
+
+    const screen = await render(<App />)
+    await expect.element(screen.getByRole('switch', { name: 'Type answers' })).toBeChecked()
+    await screen.getByRole('button', { name: 'Practice all' }).click()
+    await expect.element(screen.getByRole('textbox', { name: 'Your answer' })).toHaveFocus()
+    await userEvent.keyboard('a signal arrived 2')
+    await userEvent.keyboard('{Enter}')
+    await expect
+      .element(screen.getByText('A blocking syscall was interrupted by a signal handler.'))
+      .toBeVisible()
+    await expect.element(screen.getByText('a signal arrived 2')).toBeVisible()
+    await userEvent.keyboard('2')
+    await expect.element(screen.getByText(/O_CLOEXEC/)).toBeVisible()
+    await expect.element(screen.getByRole('textbox', { name: 'Your answer' })).toHaveValue('')
   })
 
   it('shows how a deck is doing on its cover and refreshes after a review', async () => {

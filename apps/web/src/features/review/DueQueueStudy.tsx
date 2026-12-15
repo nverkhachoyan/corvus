@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useDueQueue } from '../../api/artifacts.ts'
 import { useDueRecalls, useReadingPlans } from '../../api/books.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
+import { readTypeAnswersPref, writeTypeAnswersPref } from '../../lib/study.ts'
 import { usePublishReview } from '../../state/companion.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { leaveReview } from '../../state/route.ts'
@@ -22,14 +23,17 @@ import {
 import { sectionsToRecallTitle } from './dueRecalls.logic.ts'
 import { FsrsCardScreen, FsrsCompleteScreen } from './FsrsReviewScreens.tsx'
 import { openPlanSection, ReadingTodayList } from './ReadingToday.tsx'
+import { withTyped } from './reviewContext.logic.ts'
 import {
   BackButton,
   enterIsHandled,
   isStudyKey,
+  OptionSwitch,
   StudyIntro,
   StudyScreen,
   useScreenFocus,
 } from './StudyChrome.tsx'
+import { useTypedAnswers } from './TypedAnswer.tsx'
 import { useFsrsRatings } from './useFsrsRatings.ts'
 
 function describeQueueBreakdown(
@@ -64,6 +68,8 @@ export function DueQueueStudy() {
   const sourceIds = useMemo(() => sources.map((s) => s.id), [sources])
 
   const [session, setSession] = useState<DueSession | null>(null)
+  const [typing, setTyping] = useState(readTypeAnswersPref)
+  const typedAnswers = useTypedAnswers()
   const {
     rate,
     undo,
@@ -81,25 +87,42 @@ export function DueQueueStudy() {
         : 'intro'
     : 'intro'
 
+  const typedKey = currentItem
+    ? `${currentItem.artifactId}:${currentItem.cardIndex}:${currentItem.schedule.reps}`
+    : null
+  const typed = (typedKey && typedAnswers.typed[typedKey]) || ''
+  const setTypedAnswer = typedAnswers.set
+  const onType = useCallback(
+    (text: string) => {
+      if (typedKey) setTypedAnswer(typedKey, text)
+    },
+    [typedKey, setTypedAnswer],
+  )
+
   const { bodyRef, setFocusTarget } = useScreenFocus(screenKey)
 
   usePublishReview(
     currentItem && session
-      ? {
-          artifactId: currentItem.artifactId,
-          item: currentItem.cardIndex,
-          revealed: session.revealed,
-        }
+      ? withTyped(
+          {
+            artifactId: currentItem.artifactId,
+            item: currentItem.cardIndex,
+            revealed: session.revealed,
+          },
+          typing ? typed : '',
+        )
       : null,
   )
 
   const dueQueue = dueQuery.data ?? null
 
+  const resetTyped = typedAnswers.reset
   const start = useCallback(() => {
     if (!dueQueue || dueQueue.items.length === 0) return
     setRateError(null)
+    resetTyped()
     setSession(startDueSession(dueQueue.items))
-  }, [dueQueue, setRateError])
+  }, [dueQueue, setRateError, resetTyped])
 
   const leave = useCallback(() => {
     setSession(null)
@@ -218,6 +241,9 @@ export function DueQueueStudy() {
         onRate={(r) => void rate(r)}
         onUndo={() => void undo()}
         onLeave={leave}
+        typing={typing}
+        typed={typed}
+        onType={onType}
         sourceIds={sourceIds}
         activeRef={activeRef}
         onSelectRef={onSelectRef}
@@ -306,6 +332,18 @@ export function DueQueueStudy() {
         }
         titleRef={setFocusTarget}
       >
+        {dueQueue.dueCount > 0 && (
+          <div className="study-options">
+            <OptionSwitch
+              label="Type answers"
+              checked={typing}
+              onChange={(next) => {
+                setTyping(next)
+                writeTypeAnswersPref(next)
+              }}
+            />
+          </div>
+        )}
         {recallList}
         {readingList}
       </StudyIntro>

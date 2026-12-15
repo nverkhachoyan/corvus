@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DeckRun, QuizRun } from '../../lib/study.ts'
-import { deckReviewContext, quizReviewContext } from './reviewContext.logic.ts'
+import { deckReviewContext, quizReviewContext, withTyped } from './reviewContext.logic.ts'
 
 const QUIZ: QuizRun = {
   order: [2, 0, 1],
@@ -51,5 +51,18 @@ describe('deckReviewContext', () => {
   it('is just the deck on its cover or at the end of a pass', () => {
     expect(deckReviewContext('d1', DECK, false)).toEqual({ artifactId: 'd1' })
     expect(deckReviewContext('d1', { ...DECK, done: true }, true)).toEqual({ artifactId: 'd1' })
+  })
+})
+
+describe('withTyped', () => {
+  it('adds a typed answer only to an open card and only when something was typed', () => {
+    expect(withTyped({ artifactId: 'd1', item: 0, revealed: false }, 'arm')).toEqual({
+      artifactId: 'd1',
+      item: 0,
+      revealed: false,
+      typed: 'arm',
+    })
+    expect(withTyped({ artifactId: 'd1', item: 0 }, '  ')).toEqual({ artifactId: 'd1', item: 0 })
+    expect(withTyped({ artifactId: 'd1' }, 'arm')).toEqual({ artifactId: 'd1' })
   })
 })

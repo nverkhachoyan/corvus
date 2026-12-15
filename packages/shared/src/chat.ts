@@ -91,6 +91,8 @@ export type ReviewContext = {
   item?: number | null
   answer?: number | null
   revealed?: boolean
+  /** What the learner typed on a flashcard before turning it. */
+  typed?: string
 }
 
 export type TurnRequest = {

@@ -12,12 +12,19 @@ import {
   StudyScreen,
   StudySectionHead,
 } from './StudyChrome.tsx'
+import { AnswerBox, TypedAnswerShown } from './TypedAnswer.tsx'
+import { comparePrompt } from './typedAnswer.logic.ts'
 
 const NO_SOURCES: readonly string[] = []
 
 export function DeckCardScreen({
+  deckId,
+  deckTitle,
   run,
   cards,
+  typing,
+  typed,
+  onType,
   bodyRef,
   setFocusTarget,
   onReveal,
@@ -27,8 +34,14 @@ export function DeckCardScreen({
   activeRef,
   onSelectRef,
 }: RefProps & {
+  deckId: string
+  deckTitle: string
   run: DeckRun
   cards: Flashcard[]
+  /** The learner types each answer before turning the card. */
+  typing: boolean
+  typed: string
+  onType: (text: string) => void
   bodyRef: RefObject<HTMLDivElement | null>
   setFocusTarget: (el: HTMLElement | null) => void
   onReveal: () => void
@@ -102,7 +115,7 @@ export function DeckCardScreen({
         <div
           className="study-card-front"
           tabIndex={-1}
-          ref={run.revealed ? undefined : setFocusTarget}
+          ref={run.revealed || typing ? undefined : setFocusTarget}
         >
           <Markdown
             content={card.front}
@@ -111,6 +124,27 @@ export function DeckCardScreen({
             onSelectRef={onSelectRef}
           />
         </div>
+        {typing && !run.revealed && (
+          <AnswerBox
+            value={typed}
+            onChange={onType}
+            onSubmit={onReveal}
+            inputRef={setFocusTarget}
+          />
+        )}
+        {typing && run.revealed && (
+          <TypedAnswerShown
+            value={typed}
+            comparePrompt={comparePrompt({
+              deckTitle,
+              deckId,
+              cardIndex: ci,
+              card,
+              typed,
+              ratings: 'pass',
+            })}
+          />
+        )}
         {run.revealed && (
           <div className="study-card-back" tabIndex={-1} ref={setFocusTarget}>
             <Markdown
