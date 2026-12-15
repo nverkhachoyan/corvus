@@ -114,7 +114,10 @@ interface Source {
 - **Folder:** local directory read from disk.
 - **File:** uploaded Markdown file copied to `data/uploads/<id>/<name>`. Read
   as a single-file folder source with no file watcher. `sources/uploads.ts` is
-  the only writer.
+  the only writer. An upload and a delete run under the source's lock
+  (`source-lock.ts`); an upload that fails removes only the folder and row it
+  made, a folder no source owns is left over and replaced, and a delete renames
+  the folder aside before removing it.
 - **Book:** structured Markdown book stored at `data/books/<id>/`:
   - `book.yaml` — title, author, origin, and per-chapter section metadata
     (printed pages, heading block IDs, anchors).
@@ -144,7 +147,7 @@ interface Source {
   and block fixes use staged renames (`writeBookChapter`, `book.yaml` renamed
   last). Every write to one book (adding chapters, block fixes and their undo,
   section splits) reads `book.yaml` and the chapter text and writes them back,
-  so `books/lock.ts` runs them one at a time per book within the process; two
+  so `source-lock.ts` runs them one at a time per book within the process; two
   processes writing one book (the CLI beside `corvus serve`) can still race.
   Deleting a book (or its notebook) takes the same lock, so it waits for a
   running write, and a write queued behind it finds the book gone. The folder

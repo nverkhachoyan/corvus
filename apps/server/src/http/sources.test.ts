@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ApiError } from '@corvus/shared/common'
 import type {
@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest'
 import { buildBook } from '../books/build.ts'
 import { indexSource } from '../index/indexer.ts'
 import { createIngestRunner } from '../ingest/pdf.ts'
-import { addSource } from '../registry.ts'
+import { addSource, getSource } from '../registry.ts'
 import { writeBook } from '../sources/books.ts'
 import { openMemoryDb } from '../store/db.ts'
 import type { Watcher } from '../watch/watcher.ts'
@@ -99,6 +99,54 @@ describe('HTTP sources, files, list, and search routes', () => {
     const del = await app.request('/api/sources/ch6-notes', { method: 'DELETE' })
     expect(del.status).toBe(200)
     expect(existsSync(join(uploadsDir, 'ch6-notes'))).toBe(false)
+    db.close()
+  })
+
+  it('keeps the source that wins when an upload of the same id loses the race', async () => {
+    for (const wait of [0, 1, 2]) {
+      const uploadsDir = join(await tempDir('corvus-upload-race-'), 'uploads')
+      const folder = await tempDir('corvus-upload-race-src-')
+      await writeFile(join(folder, 'a.md'), '# A\n')
+      const { db, app } = createTestApp({ startWatcher: async () => {}, uploadsDir })
+      const post = (path: string, body: unknown) =>
+        app.request(path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+
+      const [upload, added] = await Promise.all([
+        post('/api/notebooks/default/sources/upload', { id: 'x', name: 'n.md', text: '# n' }),
+        new Promise((done) => setTimeout(done, wait)).then(() =>
+          post('/api/notebooks/default/sources', { id: 'x', path: folder }),
+        ),
+      ])
+
+      const statuses = [upload.status, added.status].sort()
+      expect(statuses).toEqual([201, 400])
+      const record = getSource(db, 'x')
+      expect(record?.kind).toBe(added.status === 201 ? 'folder' : 'file')
+      expect(existsSync(join(uploadsDir, 'x'))).toBe(record?.kind === 'file')
+      db.close()
+    }
+  })
+
+  it('adds one of two uploads of the same id and replaces a folder left behind', async () => {
+    const uploadsDir = join(await tempDir('corvus-upload-twice-'), 'uploads')
+    await mkdir(join(uploadsDir, 'x'), { recursive: true })
+    await writeFile(join(uploadsDir, 'x', 'stale.md'), '# Stale\n')
+    const { db, app } = createTestApp({ startWatcher: async () => {}, uploadsDir })
+    const upload = (name: string) =>
+      app.request('/api/notebooks/default/sources/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: 'x', name, text: `# ${name}` }),
+      })
+
+    const [first, second] = await Promise.all([upload('one.md'), upload('two.md')])
+    expect([first.status, second.status]).toEqual([201, 400])
+    expect(await readdir(join(uploadsDir, 'x'))).toEqual(['one.md'])
+    expect(((await second.json()) as ApiError).error).toBe('Source already exists: x')
     db.close()
   })
 

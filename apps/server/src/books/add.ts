@@ -4,6 +4,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { stringify as stringifyYaml } from 'yaml'
 import { type IndexStats, indexPath, indexSource } from '../index/indexer.ts'
 import { addSource, getSource, loadSource } from '../registry.ts'
+import { withSourceLock } from '../source-lock.ts'
 import {
   type BookFile,
   type IngestPdf,
@@ -23,7 +24,6 @@ import {
   replaceChapterFlags,
   saveEdits,
 } from './flags.ts'
-import { withBookLock } from './lock.ts'
 import { BOOK_META_FILE, type BookMeta, parseBookMeta } from './meta.ts'
 import { applyOverrides, keepHyphenFlags, shiftFlags, splicePages } from './patch.ts'
 import {
@@ -280,7 +280,7 @@ export function addBook(
   db: DatabaseSync,
   input: Parameters<typeof addBookNow>[1],
 ): Promise<AddBookResult> {
-  return withBookLock(input.id, () => addBookNow(db, input))
+  return withSourceLock(input.id, () => addBookNow(db, input))
 }
 
 async function addBookNow(
@@ -463,7 +463,7 @@ export function addBookChapters(
   db: DatabaseSync,
   input: Parameters<typeof addBookChaptersNow>[1],
 ): ReturnType<typeof addBookChaptersNow> {
-  return withBookLock(input.id, () => addBookChaptersNow(db, input))
+  return withSourceLock(input.id, () => addBookChaptersNow(db, input))
 }
 
 async function addBookChaptersNow(
