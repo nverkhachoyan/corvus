@@ -231,8 +231,17 @@ describe('annotation and progress routes', () => {
         )
       ).status,
     ).toBe(400)
+    const missing = await app.request(
+      `${base}/notebooks/default/books/bk/progress/ch06`,
+      json('PUT', { file: 'ch06/99-nowhere.md' }),
+    )
+    expect(missing.status).toBe(404)
+    expect(await missing.json()).toEqual({ error: 'Unknown section: ch06/99-nowhere.md' })
     const got = await app.request(`${base}/notebooks/default/books/bk/progress`)
-    expect(await got.json()).toHaveLength(1)
+    expect(await got.json()).toMatchObject([{ opened: ['ch06/01-disks.md'] }])
+    expect(db.prepare('SELECT file FROM section_opens').all()).toEqual([
+      { file: 'ch06/01-disks.md' },
+    ])
   })
 })
 

@@ -99,10 +99,15 @@ export function planStatus(
   const unread = sections.filter((s) => !opened.has(s.file))
   const openedToday = sections.filter((s) => opened.has(s.file) && openedSince.has(s.file)).length
   const daysLeft = Math.max(0, daysBetween(day.date, finishBy) + 1)
+  const work = unread.length + openedToday
+  const spread = work > 0 && work < daysLeft
+  const gap = spread ? daysSinceLastOpen(db, book.id, day) : null
   const todayTarget =
     daysLeft === 0
-      ? unread.length + openedToday
-      : Math.ceil((unread.length + openedToday) / daysLeft)
+      ? work
+      : spread
+        ? Number(gap === null || gap >= Math.floor(daysLeft / work))
+        : Math.ceil(work / daysLeft)
   const stillToday = Math.min(unread.length, Math.max(0, todayTarget - openedToday))
   return {
     bookId: book.id,
@@ -113,8 +118,52 @@ export function planStatus(
     daysLeft,
     todayTarget,
     openedToday,
+    everyDays: spread ? Math.floor(daysLeft / work) : 1,
+    nextReadingDay:
+      stillToday > 0 || unread.length === 0 || daysLeft <= 1
+        ? null
+        : addDays(
+            day.date,
+            daysUntilNextReading(
+              daysLeft,
+              openedToday > 0 ? unread.length : work,
+              openedToday > 0 ? 0 : gap,
+            ),
+          ),
     next: unread.slice(0, Math.min(stillToday, MAX_NEXT)),
   }
+}
+
+/**
+ * Days before `day` since a section of the book was first opened, or null when none was. The
+ * open is dated with the offset `day` began at, so it can be a day off only when it fell within
+ * an hour of midnight and daylight saving changed in between.
+ */
+function daysSinceLastOpen(db: DatabaseSync, bookId: string, day: PlanDay): number | null {
+  const row = db
+    .prepare('SELECT MAX(opened_at) AS last FROM section_opens WHERE book_id = ? AND opened_at < ?')
+    .get(bookId, day.since.toISOString())
+  const last = row?.last
+  if (typeof last !== 'string') return null
+  const offset = day.since.getTime() - Date.parse(`${day.date}T00:00:00Z`)
+  const date = new Date(Date.parse(last) - offset).toISOString().slice(0, 10)
+  return Math.max(1, daysBetween(date, day.date))
+}
+
+/**
+ * The first day after today on which a spread-out plan asks for a section again: `work` sections
+ * over `daysLeft` days (today included) are one every floor(days / sections) days, counted from
+ * the last day a section was opened (`gap` days before today; null when none was).
+ */
+function daysUntilNextReading(daysLeft: number, work: number, gap: number | null): number {
+  for (let k = 1; k < daysLeft; k++) {
+    if (gap === null || gap + k >= Math.floor((daysLeft - k) / work)) return k
+  }
+  return daysLeft - 1
+}
+
+function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
 }
 
 /** Every reading plan in a notebook, as it stands on `day`; books that no longer open are left out. */
@@ -154,9 +203,15 @@ export function planLine(plan: ReadingPlanDto, today: string): string {
     return `${head}; the date has passed (today is ${today}). Ask whether to set a new date.`
   }
   const days = `${plan.daysLeft} ${plan.daysLeft === 1 ? 'day' : 'days'} left`
+  const pace =
+    plan.everyDays > 1
+      ? `about 1 section every ${plan.everyDays} days`
+      : `about ${plan.todayTarget} a day`
   const next = plan.next[0]
   const todayNote = next
     ? `today: ${plan.next.length} more, next "${next.title}" (${plan.bookId}:${next.file})`
-    : `today's ${plan.todayTarget} done`
-  return `${head}, ${days}, about ${plan.todayTarget} a day (${todayNote}).`
+    : plan.todayTarget === 0
+      ? `nothing due today; the next section is due ${plan.nextReadingDay}`
+      : `today's ${plan.todayTarget} done`
+  return `${head}, ${days}, ${pace} (${todayNote}).`
 }

@@ -1314,6 +1314,8 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         daysLeft: 1,
         todayTarget: sections.length,
         openedToday: 0,
+        everyDays: 1,
+        nextReadingDay: null,
         next: sections.slice(0, 5),
         ...plans.get(bookId),
         finishBy,
