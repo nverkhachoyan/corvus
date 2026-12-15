@@ -120,6 +120,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     out: (line: string) => console.log(line),
     err: (line: string) => console.error(line),
     signal: stop.signal,
+    crashes: process,
   }
   const argv = process.argv.slice(2)
   const withoutDatabase = await runCliWithoutDatabase(argv, io)

@@ -66,6 +66,12 @@ There is no background job queue or separate worker process.
 Dependencies flow one way: `sources/` and `store/` do not depend on `agent/`,
 and `http/`, `cli/`, and `cli.ts` sit at the top.
 
+`corvus serve` guards against crashes (`cli/crash-guard.ts`): a rejected promise
+nobody awaited is logged as a bug and the server keeps running; an uncaught
+exception is logged, runs the normal shutdown (cancel turns, podcasts and PDF
+extraction so their child processes stop, close watchers) and exits 1, forced
+after 10 seconds. Other commands, `corvus mcp` included, keep Node's default.
+
 ## Sources and refs
 
 Code outside `sources/` addresses content by **ref**, never by absolute path:

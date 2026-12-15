@@ -34,8 +34,8 @@ Repo conventions and technical invariants for coding agents and contributors.
   properties) and include `.ts` extensions on relative imports.
 - **No floating promises.** Biome's `noFloatingPromises` and `noMisusedPromises` are on: await
   or return a promise, or mark a deliberate fire-and-forget with `void`. `void` silences the lint,
-  not a rejection: in server and provider code an unhandled rejection ends the process, so
-  detached background work catches and logs its own errors.
+  not a rejection: it ends `corvus mcp` and short CLI commands, and `corvus serve` only logs it
+  as a bug, so detached background work catches and logs its own errors.
 - **Keep dependencies scoped.** Add a package to the narrowest workspace that
   needs it. Versions several workspaces share live in `pnpm-workspace.yaml`'s
   `catalog` and are referenced as `catalog:`.

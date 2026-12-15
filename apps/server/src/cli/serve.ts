@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util'
 import { loadConfig, parsePort } from '../config.ts'
 import { runServe } from '../http/serve.ts'
 import { type CliIo, errorMessage } from './args.ts'
+import { guardCrashes } from './crash-guard.ts'
 
 function isLoopback(host: string): boolean {
   return host === 'localhost' || host === '::1' || host === '127.0.0.1' || host.startsWith('127.')
@@ -62,6 +63,20 @@ export async function runServeCommand(
   }
 
   const dataDir = io.dataDir ?? config.dataDir
+  const stop = new AbortController()
+  const onAbort = () => stop.abort()
+  if (io.signal?.aborted) stop.abort()
+  io.signal?.addEventListener('abort', onAbort, { once: true })
+  let crashed = false
+  const unguard = io.crashes
+    ? guardCrashes(io.crashes, {
+        log: io.err,
+        stop: () => {
+          crashed = true
+          stop.abort()
+        },
+      })
+    : undefined
   try {
     await runServe(db, {
       dataDir,
@@ -69,12 +84,15 @@ export async function runServeCommand(
       port,
       web: parsed.values.web !== false,
       config,
-      signal: io.signal,
+      signal: stop.signal,
       log: io.out,
     })
-    return 0
+    return crashed ? 1 : 0
   } catch (err) {
     io.err(errorMessage(err))
     return 1
+  } finally {
+    unguard?.()
+    io.signal?.removeEventListener('abort', onAbort)
   }
 }
