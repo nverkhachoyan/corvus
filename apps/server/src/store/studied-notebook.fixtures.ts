@@ -271,6 +271,7 @@ export function routePaths(ids: Ids): Record<string, { path: string; status?: nu
     'GET /api/notebooks/:notebookId/books/:id/progress': { path: `${bk}/progress` },
     'GET /api/notebooks/:notebookId/books/:id/recalls': { path: `${bk}/recalls` },
     'GET /api/notebooks/:notebookId/books/:id/terms': { path: `${bk}/terms` },
+    'GET /api/notebooks/:notebookId/books/:id/study-notes': { path: `${bk}/study-notes` },
     'GET /api/notebooks/:notebookId/books/:id/warmups': { path: `${bk}/warmups` },
     'GET /api/notebooks/:notebookId/cover': { path: `${nb}/cover`, status: 404 },
     'GET /api/notebooks/:notebookId/explorers': { path: `${nb}/explorers` },

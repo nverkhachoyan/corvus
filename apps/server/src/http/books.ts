@@ -12,6 +12,7 @@ import type {
   SectionRecallDto,
   SectionWarmupDto,
 } from '@corvus/shared/books'
+import { studyNotesFileName } from '@corvus/shared/books'
 import type { StudyActivityDto } from '@corvus/shared/study-activity'
 import { type Context, Hono } from 'hono'
 import { z } from 'zod'
@@ -29,6 +30,7 @@ import {
   setReadingPlan,
 } from '../books/plans.ts'
 import { bookRecalls, notebookDueRecalls } from '../books/recalls.ts'
+import { bookStudyNotes } from '../books/study-notes.ts'
 import { bookTerms, notebookDueTerms, removeTerm } from '../books/terms.ts'
 import { bookWarmups } from '../books/warmups.ts'
 import { knownTimeZone } from '../learner-time.ts'
@@ -266,6 +268,30 @@ export function bookRoutes(deps: { db: DatabaseSync; extractor?: ExtractorComman
     }
     const terms: BookTermDto[] = bookTerms(deps.db, id)
     return c.json(terms)
+  })
+
+  app.get('/api/notebooks/:notebookId/books/:id/study-notes', async (c) => {
+    const notebook = routeNotebook(deps.db, c)
+    if (!notebook) return unknownNotebook(c)
+    const id = c.req.param('id')
+    const record = getSource(deps.db, id)
+    if (record?.kind !== 'book' || record.notebookId !== notebook.id) {
+      return c.json({ error: `Unknown book: ${id}` }, 404)
+    }
+    try {
+      const book = await readBook(await loadSource(deps.db, id))
+      const markdown = await bookStudyNotes(deps.db, notebook.id, id, {
+        tag: c.req.query('tag'),
+        zone: knownTimeZone(c.req.query('tz')),
+      })
+      return c.body(markdown, 200, {
+        'Content-Type': 'text/markdown; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${studyNotesFileName(book.title)}"`,
+        'Cache-Control': 'no-store',
+      })
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
+    }
   })
 
   app.delete('/api/notebooks/:notebookId/books/:id/terms/:termId', (c) => {

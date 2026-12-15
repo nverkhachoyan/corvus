@@ -1,8 +1,18 @@
 import './annotation.css'
+import { studyNotesFileName } from '@corvus/shared/books'
+import { useState } from 'react'
 import { useAnnotations } from '../../api/annotations.ts'
-import { useBook } from '../../api/books.ts'
+import {
+  fetchStudyNotes,
+  studyNotesUrl,
+  useBook,
+  useBookRecalls,
+  useBookTerms,
+} from '../../api/books.ts'
 import { queryErrorMessage } from '../../api/status.ts'
+import { copyToClipboard } from '../../lib/clipboard.ts'
 import { useCompanionStore } from '../../state/companion.ts'
+import { useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { placeLabel, tagCounts } from './notes.logic.ts'
@@ -13,6 +23,8 @@ export function NotesPanel({ bookId }: { bookId: string }) {
   const setTag = useCompanionStore((s) => s.setNotesTag)
   const query = useAnnotations({ source: bookId })
   const book = useBook(bookId).data
+  const termCount = useBookTerms(bookId).data?.length ?? 0
+  const recallCount = useBookRecalls(bookId).data?.length ?? 0
   const openRef = useOpenRef()
   const all = query.data ?? []
   const tags = tagCounts(all)
@@ -29,15 +41,23 @@ export function NotesPanel({ bookId }: { bookId: string }) {
   }
   if (query.isPending) return <StateLine className="notes-state">Loading notes…</StateLine>
   if (all.length === 0) {
-    return (
+    const hint = (
       <StateLine className="notes-state">
         Tag a paragraph or add a note to it, and it shows up here.
       </StateLine>
+    )
+    if (termCount === 0 && recallCount === 0) return hint
+    return (
+      <div className="notes">
+        {hint}
+        <NotesExport bookId={bookId} title={book?.title} tag={null} />
+      </div>
     )
   }
 
   return (
     <div className="notes">
+      <NotesExport bookId={bookId} title={book?.title} tag={tag} />
       <fieldset className="notes-tags">
         <legend className="sr-only">Filter by tag</legend>
         <button
@@ -93,6 +113,59 @@ export function NotesPanel({ bookId }: { bookId: string }) {
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+type ExportState = { busy: boolean; message: string | null }
+
+/** Copy or download the book's notes, key terms and recall gaps as Markdown. */
+function NotesExport({
+  bookId,
+  title,
+  tag,
+}: {
+  bookId: string
+  title: string | undefined
+  tag: string | null
+}) {
+  const notebookId = useNotebookId()
+  const [state, setState] = useState<ExportState>({ busy: false, message: null })
+  const url = studyNotesUrl(notebookId, bookId, tag)
+
+  const copy = async () => {
+    setState({ busy: true, message: null })
+    try {
+      const copied = await copyToClipboard(await fetchStudyNotes(url))
+      setState({
+        busy: false,
+        message: copied ? 'Copied as Markdown.' : 'Couldn’t copy. Download the file instead.',
+      })
+    } catch (err) {
+      const reason = queryErrorMessage(err, 'Something went wrong.')
+      setState({ busy: false, message: `Couldn’t export your notes. ${reason}` })
+    }
+  }
+
+  return (
+    <div className="notes-export">
+      <span className="notes-export-label">
+        {tag ? `Export notes tagged #${tag}` : 'Export notes, key terms and recalls'}
+      </span>
+      <button
+        type="button"
+        className="notes-export-action"
+        disabled={state.busy}
+        onClick={() => void copy()}
+      >
+        Copy as Markdown
+      </button>
+      <a className="notes-export-action" href={url} download={studyNotesFileName(title ?? bookId)}>
+        Download .md
+      </a>
+      <span className="notes-export-status" role="status">
+        {state.message}
+      </span>
     </div>
   )
 }

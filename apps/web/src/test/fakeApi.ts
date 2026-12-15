@@ -1368,6 +1368,19 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         options.passageCards?.[decodeURIComponent(passageCardsMatch[1] ?? '')] ?? [],
       )
     }
+    const studyNotesMatch = /^\/api\/books\/([^/]+)\/study-notes$/.exec(pathname)
+    if (studyNotesMatch && method === 'GET') {
+      const bookId = decodeURIComponent(studyNotesMatch[1] ?? '')
+      const tag = searchParams.get('tag')
+      const notes = state.annotations.filter(
+        (a) => a.sourceId === bookId && (!tag || a.tags.includes(tag)),
+      )
+      const lines = [`# ${options.books?.[bookId]?.title ?? bookId}`]
+      for (const a of notes) lines.push(`> ${a.quote ?? a.block}`, a.note)
+      return new Response(`${lines.join('\n\n')}\n`, {
+        headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
+      })
+    }
     const termsMatch = /^\/api\/books\/([^/]+)\/terms(?:\/([^/]+))?$/.exec(pathname)
     if (termsMatch) {
       const bookId = decodeURIComponent(termsMatch[1] ?? '')
