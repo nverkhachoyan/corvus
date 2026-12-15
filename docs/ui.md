@@ -117,8 +117,8 @@ default):
       word (books are left out), grouped under their source with their folder
       dimmed; `Esc` clears it.
     - A file opened from anywhere (a ref chip, search, the agent) is revealed:
-      its source and folders expand and its row is marked and scrolled into
-      view.
+      its source and folders expand, and its row is marked. Going back to the
+      tree keeps the last file marked and scrolls it into view.
   - **Open file in rail:** swaps in the [file viewer](ui/file.md) while keeping
     the tree mounted underneath (preserving scroll/expansion). Top bar has
     **← Sources** (`Esc` also closes) and **Expand** (opens the full file

@@ -48,6 +48,8 @@ type SourceTreeProps = {
   offline: boolean
   error: string | null
   activeRef: string | null
+  /** False while the tree is kept mounted but hidden; showing it again scrolls to the marked file. */
+  shown: boolean
   onOpenFile: (ref: string) => void
   onManage: () => void
   onAdd: () => void
@@ -59,10 +61,12 @@ export function SourceTree({
   offline,
   error,
   activeRef,
+  shown,
   onOpenFile,
   onManage,
   onAdd,
 }: SourceTreeProps) {
+  const treeRef = useRef<HTMLUListElement>(null)
   const [expanded, setExpanded] = useState(() => parseExpanded(readStored(SOURCE_TREE_STORAGE_KEY)))
   const [filter, setFilter] = useState('')
   const sorted = useMemo(() => sortSources(sources), [sources])
@@ -90,6 +94,10 @@ export function SourceTree({
       return next
     })
   }, [activeRef, revealIn])
+  useEffect(() => {
+    if (shown)
+      treeRef.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  }, [shown])
 
   let body: ReactNode
   if (offline) {
@@ -125,7 +133,7 @@ export function SourceTree({
     )
   } else {
     body = (
-      <ul className="source-tree">
+      <ul className="source-tree" ref={treeRef}>
         {sorted.map((source, i) => {
           const prev = sorted[i - 1]
           const groupStart = prev !== undefined && sourceGroup(prev) !== sourceGroup(source)
