@@ -121,7 +121,11 @@ except the web browser projects, and `pnpm knip`; parallel `browser` jobs run th
 `xvfb-run` (Chromium in two `--shard`s, every other `browser*` project with Firefox), so name
 a browser project `browser-<engine>`. The browser jobs run with `TZ=Pacific/Kiritimati`
 (UTC+14), and `zones` jobs rerun every node test suite under `Pacific/Kiritimati` and
-`Pacific/Pago_Pago` (UTC-11). CI also runs `pytest` when
+`Pacific/Pago_Pago` (UTC-11). `flake-hunt.yml` reruns all of `ci.yml` weekly (and on demand) in
+four orders shuffled with `--sequence.shuffle`; each job name starts with its seed, and
+`pnpm exec vitest run --sequence.shuffle --sequence.seed=<seed>` (with the job's `--project` and
+`--shard`) replays that order. `report-failures.yml` opens or updates an issue when a scheduled or
+hand-started hunt or audit fails on `main`. CI also runs `pytest` when
 `tools/pdf-extract/` or `apps/server/src/books/split.ts` changes. With a build in
 `apps/web/dist`, the server tests also check that `corvus serve` serves it.
 
