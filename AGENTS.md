@@ -20,7 +20,11 @@ Repo conventions and technical invariants for coding agents and contributors.
 - **Migrations are append-only.** Never edit or remove a file in
   `apps/server/src/store/migrations/`; add the next numbered file and its line
   (`sha256sum` format) to `apps/server/src/store/migrations.sha256`. Index every
-  new foreign key (`store/indexes.test.ts` checks).
+  new foreign key (`store/indexes.test.ts` checks). That test also runs every GET
+  and DELETE route and every read-only agent tool against a seeded notebook
+  (`store/studied-notebook.fixtures.ts`) and fails on a full scan of a growing
+  table, so a new route or tool needs a line there, and a new table that grows
+  with use joins its `GROWING` list.
 - **No shell strings for subprocesses.** Run `git` and the Python extractor via
   `execFile` with argument arrays.
 - **Python stays in `tools/pdf-extract/`.** It is an isolated `uv` project; the
