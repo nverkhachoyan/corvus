@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { parseLines, parseRoleGlobs, suggestSourceId } from './addSourceForm.logic.ts'
+import {
+  isRepoAddress,
+  parseLines,
+  parseRoleGlobs,
+  suggestSourceId,
+} from './addSourceForm.logic.ts'
 
 describe('suggestSourceId', () => {
   it('takes the last path segment', () => {
@@ -43,5 +48,18 @@ describe('parseRoleGlobs', () => {
     expect(parseRoleGlobs('book/**').ok).toBe(false)
     expect(parseRoleGlobs('=work').ok).toBe(false)
     expect(parseRoleGlobs('a/**=notes').ok).toBe(false)
+  })
+})
+
+describe('isRepoAddress', () => {
+  it('tells a repository address from a path on the server', () => {
+    expect(isRepoAddress(' https://github.com/someone/ostep.git')).toBe(true)
+    expect(isRepoAddress('http://example.com/repo')).toBe(true)
+    expect(isRepoAddress('~/projects/https://odd')).toBe(false)
+    expect(isRepoAddress('/srv/notes')).toBe(false)
+  })
+
+  it('suggests the repository name as the id', () => {
+    expect(suggestSourceId('https://github.com/someone/Ostep-Notes.git')).toBe('ostep-notes')
   })
 })

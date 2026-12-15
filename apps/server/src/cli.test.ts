@@ -129,6 +129,34 @@ describe('cli', () => {
     expect(getSource(db, 'fsrc')).toBeNull()
   })
 
+  it('refuses to clone anything but a public https address, and pulls only clones', async () => {
+    const db = openMemoryDb()
+    const notHttps = createIo()
+    expect(
+      await runCli(
+        ['source', 'add', 'ostep', 'http://github.com/someone/ostep.git'],
+        db,
+        notHttps.io,
+      ),
+    ).toBe(1)
+    expect(notHttps.err).toEqual(['Only https repository addresses can be cloned'])
+    const folderKind = createIo()
+    expect(
+      await runCli(
+        ['source', 'add', 'ostep', 'https://github.com/someone/ostep.git', '--kind', 'folder'],
+        db,
+        folderKind.io,
+      ),
+    ).toBe(2)
+    expect(getSource(db, 'ostep')).toBeNull()
+
+    const folderDir = await tempDir('corvus-cli-folder-')
+    await runCli(['source', 'add', 'fsrc', folderDir], db, createIo().io)
+    const pull = createIo()
+    expect(await runCli(['source', 'pull', 'fsrc'], db, pull.io)).toBe(1)
+    expect(pull.err[0]).toMatch(/nothing to pull/)
+  })
+
   it('parses --role rules and rejects invalid roles with exit 2', async () => {
     const db = openMemoryDb()
     const folderDir = await tempDir('corvus-cli-roles-')

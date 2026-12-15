@@ -1,5 +1,5 @@
 import './add-source-form.css'
-import type { AddSourceRequest } from '@corvus/shared/sources'
+import type { AddSourceRequest, CloneSourceRequest } from '@corvus/shared/sources'
 import { ChevronRight } from 'lucide-react'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -14,9 +14,14 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { useAddSource } from '../../api/sources.ts'
+import { useAddSource, useCloneSource } from '../../api/sources.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
-import { parseLines, parseRoleGlobs, suggestSourceId } from './addSourceForm.logic.ts'
+import {
+  isRepoAddress,
+  parseLines,
+  parseRoleGlobs,
+  suggestSourceId,
+} from './addSourceForm.logic.ts'
 
 const KIND_OPTIONS = [
   { value: '', label: 'Auto-detect' },
@@ -45,7 +50,9 @@ export function AddSourceForm({ onAdded, onCancel, className, head }: AddSourceF
   const pathInputRef = useRef<HTMLInputElement | null>(null)
 
   const addMutation = useAddSource()
-  const submitting = addMutation.isPending
+  const cloneMutation = useCloneSource()
+  const submitting = addMutation.isPending || cloneMutation.isPending
+  const cloning = isRepoAddress(path)
   const suggestedId = suggestSourceId(path)
   const id = idDraft ?? suggestedId
 
@@ -61,7 +68,7 @@ export function AddSourceForm({ onAdded, onCancel, className, head }: AddSourceF
     const trimmedId = id.trim()
     const trimmedPath = path.trim()
     if (!trimmedPath) {
-      setFormError('Root path is required.')
+      setFormError('A path or repository address is required.')
       setErrorField('path')
       return
     }
@@ -80,12 +87,19 @@ export function AddSourceForm({ onAdded, onCancel, className, head }: AddSourceF
     }
 
     const ignore = parseLines(ignoreText)
-    const payload: AddSourceRequest = { id: trimmedId, path: trimmedPath }
-    if (kind !== '') payload.kind = kind
-    if (ignore.length > 0) payload.ignore = ignore
-    if (parsedRoles.roles.length > 0) payload.roles = parsedRoles.roles
-
     try {
+      if (cloning) {
+        const clone: CloneSourceRequest = { id: trimmedId, url: trimmedPath }
+        if (ignore.length > 0) clone.ignore = ignore
+        if (parsedRoles.roles.length > 0) clone.roles = parsedRoles.roles
+        const created = await cloneMutation.mutateAsync(clone)
+        onAdded(created.id)
+        return
+      }
+      const payload: AddSourceRequest = { id: trimmedId, path: trimmedPath }
+      if (kind !== '') payload.kind = kind
+      if (ignore.length > 0) payload.ignore = ignore
+      if (parsedRoles.roles.length > 0) payload.roles = parsedRoles.roles
       const created = await addMutation.mutateAsync(payload)
       onAdded(created.id)
     } catch (err: unknown) {
@@ -110,7 +124,7 @@ export function AddSourceForm({ onAdded, onCancel, className, head }: AddSourceF
         <div className="source-form-main">
           <div className="form-field source-form-path">
             <Label htmlFor="source-path" className="form-label">
-              Root path
+              Path or repository address
             </Label>
             <Input
               ref={pathInputRef}
@@ -134,7 +148,9 @@ export function AddSourceForm({ onAdded, onCancel, className, head }: AddSourceF
               required
             />
             <span id="source-path-help" className="form-help">
-              A git repository or folder on the server. Corvus only reads it.
+              {cloning
+                ? 'A public https git repository. Corvus clones it, keeps it read-only and pulls it every hour.'
+                : 'A git repository or folder on the server, or the https address of a public git repository.'}
             </span>
           </div>
 
@@ -177,38 +193,40 @@ export function AddSourceForm({ onAdded, onCancel, className, head }: AddSourceF
           <CollapsibleTrigger className="source-form-more-toggle">
             <ChevronRight size={13} aria-hidden="true" className="source-form-more-chevron" />
             <span>More options</span>
-            {!moreOpen && (kind !== '' || ignoreText.trim() || rolesText.trim()) && (
+            {!moreOpen && ((!cloning && kind !== '') || ignoreText.trim() || rolesText.trim()) && (
               <span className="source-form-more-set">set</span>
             )}
           </CollapsibleTrigger>
           <CollapsibleContent className="source-form-more-panel">
-            <div className="form-field source-form-kind">
-              <span id="source-kind-label" className="form-label">
-                Kind
-              </span>
-              <Select
-                value={kind}
-                items={KIND_OPTIONS}
-                onValueChange={(next) => {
-                  if (next === '' || next === 'git' || next === 'folder') setKind(next)
-                }}
-              >
-                <SelectTrigger
-                  id="source-kind"
-                  aria-labelledby="source-kind-label"
-                  className="w-full"
+            {!cloning && (
+              <div className="form-field source-form-kind">
+                <span id="source-kind-label" className="form-label">
+                  Kind
+                </span>
+                <Select
+                  value={kind}
+                  items={KIND_OPTIONS}
+                  onValueChange={(next) => {
+                    if (next === '' || next === 'git' || next === 'folder') setKind(next)
+                  }}
                 >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent side="bottom" align="start" sideOffset={4}>
-                  {KIND_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+                  <SelectTrigger
+                    id="source-kind"
+                    aria-labelledby="source-kind-label"
+                    className="w-full"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent side="bottom" align="start" sideOffset={4}>
+                    {KIND_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             <div className="form-field">
               <Label htmlFor="source-ignore" className="form-label">
@@ -259,7 +277,13 @@ export function AddSourceForm({ onAdded, onCancel, className, head }: AddSourceF
           Cancel
         </Button>
         <Button type="submit" disabled={submitting}>
-          {submitting ? 'Adding…' : 'Add & index'}
+          {submitting
+            ? cloning
+              ? 'Cloning…'
+              : 'Adding…'
+            : cloning
+              ? 'Clone & index'
+              : 'Add & index'}
         </Button>
       </div>
     </form>

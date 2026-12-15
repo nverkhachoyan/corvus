@@ -43,6 +43,7 @@ export async function studiedNotebook(db = openMemoryDb()) {
     startWatcher: async () => {},
     booksDir: join(dataDir, 'books'),
     uploadsDir: join(dataDir, 'uploads'),
+    reposDir: join(dataDir, 'repos'),
     notebooksDir: join(dataDir, 'notebooks'),
     ingest: {
       dataDir: ingestDir,
@@ -475,6 +476,13 @@ export function writePaths(ids: Ids): Record<string, WriteRequest> {
     'PATCH /api/sources/:id': { path: '/api/sources/notes', json: { editable: true } },
     'POST /api/source-edits/:id/undo': { path: `/api/source-edits/${ids.edit}/undo`, json: {} },
     'POST /api/sources/:id/index': { path: '/api/sources/notes/index', json: {} },
+    // Only a repository Corvus cloned can be pulled, and clones refuse non-https addresses first.
+    'POST /api/sources/:id/pull': { path: '/api/sources/notes/pull', json: {}, status: 400 },
+    'POST /api/notebooks/:notebookId/sources/clone': {
+      path: `${nb}/sources/clone`,
+      json: { id: 'remote', url: 'http://127.0.0.1/repo.git' },
+      status: 400,
+    },
     'POST /api/notebooks/:notebookId/sources': {
       path: `${nb}/sources`,
       json: { id: 'papers', path: ids.folder },

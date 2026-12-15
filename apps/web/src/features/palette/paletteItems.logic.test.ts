@@ -64,6 +64,7 @@ const SOURCE: SourceDto = {
   manifest: null,
   watching: true,
   editable: true,
+  remote: null,
 }
 
 describe('matchesPaletteQuery', () => {

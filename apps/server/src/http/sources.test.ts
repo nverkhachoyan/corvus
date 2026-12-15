@@ -6,6 +6,7 @@ import type {
   FileDto,
   IndexResultDto,
   ListDto,
+  PullResultDto,
   SearchHitDto,
   SourceDto,
 } from '@corvus/shared/sources'
@@ -16,6 +17,7 @@ import { indexSource } from '../index/indexer.ts'
 import { createIngestRunner } from '../ingest/pdf.ts'
 import { addSource, getSource } from '../registry.ts'
 import { writeBook } from '../sources/books.ts'
+import { cloneRepo } from '../sources/remote.ts'
 import { openMemoryDb } from '../store/db.ts'
 import type { Watcher } from '../watch/watcher.ts'
 import { createTestApp } from './app.fixtures.ts'
@@ -46,6 +48,70 @@ describe('HTTP sources, files, list, and search routes', () => {
     expect(await notWeb.json()).toEqual({ error: 'Only http and https websites can be imported' })
     expect((await post(app, { id: 'Bad Id', url: 'https://beej.us/' })).status).toBe(400)
     expect((await post(app, { id: 'bgc' })).status).toBe(400)
+    db.close()
+  })
+
+  it('clones only public https repositories and pulls only clones', async () => {
+    const db = openMemoryDb()
+    const dataDir = await tempDir('corvus-repos-')
+    await writeFile(join(dataDir, 'corvus.db'), '', 'utf8')
+    const base = { db, providers: [], watchers: new Map(), startWatcher: async () => {} }
+    const send = (app: ReturnType<typeof createApp>, path: string, body: unknown = {}) =>
+      app.request(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    const clone = { id: 'ostep', url: 'https://github.com/someone/ostep.git' }
+    expect(
+      (await send(createApp(base), '/api/notebooks/default/sources/clone', clone)).status,
+    ).toBe(503)
+
+    const app = createApp({ ...base, reposDir: join(dataDir, 'repos') })
+    const notHttps = await send(app, '/api/notebooks/default/sources/clone', {
+      id: 'ostep',
+      url: 'http://github.com/someone/ostep.git',
+    })
+    expect(notHttps.status).toBe(400)
+    expect(await notHttps.json()).toEqual({
+      error: 'Only https repository addresses can be cloned',
+    })
+    expect((await send(app, '/api/notebooks/default/sources/clone', { id: 'ostep' })).status).toBe(
+      400,
+    )
+    expect((await send(app, '/api/sources/ostep/pull')).status).toBe(404)
+
+    const origin = await tempDir('corvus-upstream-')
+    await git(origin, 'init', '-q', '-b', 'main')
+    await writeFile(join(origin, 'notes.md'), '# Notes\n\nInodes.\n', 'utf8')
+    await commitAll(origin, 'First')
+    const root = await cloneRepo(join(dataDir, 'repos'), 'ostep', origin)
+    await addSource(db, {
+      id: 'ostep',
+      notebookId: 'default',
+      kind: 'git',
+      rootPath: root,
+      config: { readOnly: true, remote: { url: origin, pulledAt: '2026-12-15T09:00:00.000Z' } },
+    })
+    await writeFile(join(origin, 'ch2.md'), '# Chapter 2\n\nPipes.\n', 'utf8')
+    const head = await commitAll(origin, 'Second')
+    const pulled = await send(app, '/api/sources/ostep/pull')
+    expect(pulled.status).toBe(200)
+    const body = (await pulled.json()) as PullResultDto
+    expect(body).toMatchObject({ changed: true, head, index: { added: 2 } })
+
+    const sources = (await (
+      await app.request('/api/notebooks/default/sources')
+    ).json()) as SourceDto[]
+    expect(sources[0]).toMatchObject({
+      id: 'ostep',
+      editable: false,
+      remote: { url: origin, pulledAt: body.pulledAt, error: null },
+    })
+
+    const dir = await tempDir('corvus-notes-')
+    await addSource(db, { id: 'notes', notebookId: 'default', kind: 'folder', rootPath: dir })
+    expect((await send(app, '/api/sources/notes/pull')).status).toBe(400)
     db.close()
   })
 

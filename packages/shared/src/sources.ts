@@ -27,6 +27,8 @@ export type SourceDto = {
   } | null
   watching: boolean
   editable: boolean
+  /** A repository Corvus cloned from a public https address and pulls every hour. */
+  remote: { url: string; pulledAt: string | null; error: string | null } | null
 }
 
 export type UpdateSourceRequest = { editable: boolean }
@@ -50,6 +52,20 @@ export type AddSourceRequest = {
   kind?: 'git' | 'folder'
   ignore?: string[]
   roles?: { glob: string; role: Role }[]
+}
+
+export type CloneSourceRequest = {
+  id: string
+  url: string
+  ignore?: string[]
+  roles?: { glob: string; role: Role }[]
+}
+
+export type PullResultDto = {
+  changed: boolean
+  head: string | null
+  pulledAt: string
+  index: Omit<IndexResultDto, 'durationMs'> | null
 }
 
 export type UploadSourceRequest = {
