@@ -1,6 +1,5 @@
 import { splitAnswer } from '@corvus/client/explorer-frame'
 import type { MessageDto } from '@corvus/shared/chat'
-import ReactMarkdown from 'react-markdown'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
@@ -12,11 +11,12 @@ import {
   makeThread,
   sseResponse,
 } from '../../test/fakeApi.ts'
+import { parseMarkdown } from '../../ui/markdownRender.ts'
 
 // Every rendered answer card passes its text through splitAnswer, so its calls count renders.
 vi.mock('@corvus/client/explorer-frame', { spy: true })
 // Each call parses the markdown it is given.
-vi.mock('react-markdown', { spy: true })
+vi.mock('../../ui/markdownRender.ts', { spy: true })
 
 function storedChat(pairs: number): MessageDto[] {
   const messages: MessageDto[] = []
@@ -116,7 +116,7 @@ describe('Chat rendering while streaming', () => {
     sse.send({ type: 'event', event: { type: 'text', text: `${opening}Word 0.` } })
     await expect.element(screen.getByText('Word 0.')).toBeVisible()
 
-    const parse = vi.mocked(ReactMarkdown)
+    const parse = vi.mocked(parseMarkdown)
     parse.mockClear()
     let last = 'Word 0.'
     for (let i = 1; i <= 10; i++) {
@@ -125,7 +125,7 @@ describe('Chat rendering while streaming', () => {
       await expect.element(screen.getByText(last)).toBeVisible()
     }
 
-    const parsed = parse.mock.calls.map(([props]) => String(props.children ?? ''))
+    const parsed = parse.mock.calls.map(([text]) => text)
     expect(parsed.length).toBeGreaterThan(0)
     expect(parsed.every((text) => text.startsWith('Word 0.'))).toBe(true)
     await expect.element(screen.getByRole('heading', { name: 'Live heading' })).toBeVisible()

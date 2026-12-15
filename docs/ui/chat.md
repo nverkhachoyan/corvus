@@ -37,7 +37,10 @@ syntax-highlighted code blocks with optional language label and Copy button).
   open block, so the result matches one parse), and each block is memoized, so
   a delta re-parses only the last block and a long answer streams as cheaply
   as a short one. Text with link or footnote definitions, and Reader pages,
-  parse in one piece.
+  parse in one piece. Blocks parse with `mdast-util-from-markdown` and GFM and
+  render straight to React (`ui/markdownRender.ts`, the same elements
+  react-markdown gave, pinned by `markdown.golden.test.ts`); a block's tree is
+  kept while only the active ref or handlers change.
 - **Tool calls:** each tool call renders as a single readable row with an icon
   and elapsed duration when over 0.5s (e.g., `Searched “statx birth time” · 5
   hits`, `Read The statx() System Call · p. 279`). Expanding shows the result

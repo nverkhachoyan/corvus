@@ -2,8 +2,8 @@ import { isParsedRef, splitRefs } from '@corvus/client/refs'
 import { Check, Copy } from 'lucide-react'
 import {
   Children,
-  type ComponentPropsWithoutRef,
   createContext,
+  createElement,
   Fragment,
   isValidElement,
   memo,
@@ -15,20 +15,23 @@ import {
   useRef,
   useState,
 } from 'react'
-import ReactMarkdown, {
-  type Components,
-  defaultUrlTransform,
-  type Options,
-  type UrlTransform,
-} from 'react-markdown'
 import { RefChip } from '../features/files/RefChip.tsx'
 import { remarkBook } from '../features/reader/book.logic.ts'
 import { copyToClipboard } from '../lib/clipboard.ts'
 import { languageLabel } from '../lib/highlight.ts'
 import { useHighlightedCode } from '../lib/useHighlighter.ts'
 import { HighlightedHtml } from './HighlightedCode.tsx'
-import { headingSlug, remarkGfmParse, remarkLineAnchors } from './markdown.logic.ts'
+import { headingSlug, remarkLineAnchors } from './markdown.logic.ts'
 import { markdownBlocks } from './markdownBlocks.logic.ts'
+import {
+  defaultUrlTransform,
+  type MarkdownComponents,
+  type MarkdownElementProps,
+  type MarkdownTransform,
+  parseMarkdown,
+  renderMarkdown,
+  type UrlTransform,
+} from './markdownRender.ts'
 
 const InsidePreContext = createContext(false)
 
@@ -204,7 +207,7 @@ function CodeBlockAwareCode({
   activeRef,
   onSelectRef,
   ...rest
-}: ComponentPropsWithoutRef<'code'> & {
+}: MarkdownElementProps & {
   sourceIds: readonly string[]
   activeRef: string | null
   onSelectRef: (ref: string) => void
@@ -242,24 +245,21 @@ function CodeBlockAwareCode({
   )
 }
 
-const PLAIN_PLUGINS = [remarkGfmParse]
+const PLAIN_TRANSFORMS: readonly MarkdownTransform[] = []
 
 const MarkdownBlock = memo(function MarkdownBlock({
   text,
-  plugins,
+  transforms,
   components,
   urlTransform,
 }: {
   text: string
-  plugins: Options['remarkPlugins']
-  components: Components
+  transforms: readonly MarkdownTransform[]
+  components: MarkdownComponents
   urlTransform: UrlTransform
 }) {
-  return (
-    <ReactMarkdown remarkPlugins={plugins} components={components} urlTransform={urlTransform}>
-      {text}
-    </ReactMarkdown>
-  )
+  const tree = useMemo(() => parseMarkdown(text, transforms), [text, transforms])
+  return renderMarkdown(tree, components, urlTransform)
 })
 
 // Memoized, and parsed block by block outside the Reader: a streamed delta re-parses only the
@@ -276,49 +276,28 @@ export const Markdown = memo(function Markdown({
   const skipBlock = book?.skipBlock ?? null
   const asideBlocks = book?.asideBlocks
   const isBook = book !== undefined
-  const plugins = useMemo(
+  const transforms = useMemo(
     () =>
-      isBook
-        ? [remarkGfmParse, remarkLineAnchors, () => remarkBook({ skipBlock, asideBlocks })]
-        : PLAIN_PLUGINS,
+      isBook ? [remarkLineAnchors(), remarkBook({ skipBlock, asideBlocks })] : PLAIN_TRANSFORMS,
     [isBook, skipBlock, asideBlocks],
   )
-  const components = useMemo<Components>(() => {
+  const components = useMemo<MarkdownComponents>(() => {
     const wrap =
-      <Tag extends 'p' | 'li' | 'td' | 'th' | 'blockquote' | 'em' | 'strong' | 'del'>(tag: Tag) =>
-      // react-markdown passes its syntax node too; it isn't a DOM attribute.
-      ({ children, node: _node, ...rest }: ComponentPropsWithoutRef<Tag> & { node?: unknown }) => {
-        const Element = tag as 'p'
-        return (
-          <Element {...(rest as ComponentPropsWithoutRef<'p'>)}>
-            {transformChildren(children, sourceIds, activeRef, onSelectRef)}
-          </Element>
-        )
-      }
+      (tag: 'p' | 'li' | 'td' | 'th' | 'blockquote' | 'em' | 'strong' | 'del') =>
+      ({ children, ...rest }: MarkdownElementProps) =>
+        createElement(tag, rest, transformChildren(children, sourceIds, activeRef, onSelectRef))
+    const heading =
+      (tag: 'h1' | 'h2' | 'h3' | 'h4') =>
+      ({ children, ...rest }: MarkdownElementProps) =>
+        createElement(tag, { ...rest, 'data-anchor': anchorFor(children) }, children)
 
     return {
-      h1: ({ children, node: _node, ...rest }) => (
-        <h1 {...rest} data-anchor={anchorFor(children)}>
-          {children}
-        </h1>
-      ),
-      h2: ({ children, node: _node, ...rest }) => (
-        <h2 {...rest} data-anchor={anchorFor(children)}>
-          {children}
-        </h2>
-      ),
-      h3: ({ children, node: _node, ...rest }) => (
-        <h3 {...rest} data-anchor={anchorFor(children)}>
-          {children}
-        </h3>
-      ),
-      h4: ({ children, node: _node, ...rest }) => (
-        <h4 {...rest} data-anchor={anchorFor(children)}>
-          {children}
-        </h4>
-      ),
-      div({ node, children, ...rest }) {
-        const asides = node?.properties?.dataAsides
+      h1: heading('h1'),
+      h2: heading('h2'),
+      h3: heading('h3'),
+      h4: heading('h4'),
+      div({ children, ...rest }) {
+        const asides = rest['data-asides']
         if (typeof asides === 'string' && book) return book.renderAsides(asides)
         return <div {...rest}>{children}</div>
       },
@@ -329,7 +308,7 @@ export const Markdown = memo(function Markdown({
           </InsidePreContext.Provider>
         )
       },
-      code({ node: _node, ...props }) {
+      code(props) {
         return (
           <CodeBlockAwareCode
             {...props}
@@ -347,13 +326,13 @@ export const Markdown = memo(function Markdown({
       em: wrap('em'),
       strong: wrap('strong'),
       del: wrap('del'),
-      img({ src, alt, node: _node, ...rest }) {
+      img({ src, alt, ...rest }) {
         const resolved = typeof src === 'string' && book ? book.resolveImage(src) : null
         return (
           <img
             {...rest}
             src={resolved ?? (typeof src === 'string' ? src : undefined)}
-            alt={alt ?? ''}
+            alt={typeof alt === 'string' ? alt : ''}
             loading="lazy"
           />
         )
@@ -365,7 +344,8 @@ export const Markdown = memo(function Markdown({
           </div>
         )
       },
-      a({ href, children, node: _node, ...rest }) {
+      a({ href: rawHref, children, ...rest }) {
+        const href = typeof rawHref === 'string' ? rawHref : undefined
         const citedRef = href ? hrefRef(href, sourceIds) : null
         if (citedRef) {
           return (
@@ -430,7 +410,7 @@ export const Markdown = memo(function Markdown({
           // biome-ignore lint/suspicious/noArrayIndexKey: a block keeps its place as text streams in
           key={index}
           text={block}
-          plugins={plugins}
+          transforms={transforms}
           components={components}
           urlTransform={urlTransform}
         />
