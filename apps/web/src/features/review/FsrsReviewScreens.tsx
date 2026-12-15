@@ -21,6 +21,7 @@ import {
 } from './StudyChrome.tsx'
 import { AnswerBox, AskButton, TypedAnswerShown } from './TypedAnswer.tsx'
 import { comparePrompt } from './typedAnswer.logic.ts'
+import { useSwipeToRate } from './useSwipeToRate.ts'
 
 const NO_SOURCES: readonly string[] = []
 
@@ -110,6 +111,11 @@ export function FsrsCardScreen({
   onLeave: () => void
 }) {
   const item = session.queue[0]
+  const swipe = useSwipeToRate({
+    enabled: item !== undefined && session.revealed && !submitting,
+    labels: { left: RATING_LABELS.again, right: RATING_LABELS.good },
+    onSwipe: (side) => onRate(side === 'left' ? 'again' : 'good'),
+  })
   if (!item) return null
 
   const currentNumber = Math.min(session.totalInitial, session.completedCount + 1)
@@ -171,6 +177,7 @@ export function FsrsCardScreen({
       <div
         key={`${item.artifactId}:${item.cardIndex}:${item.schedule.reps}`}
         className={session.revealed ? 'study-card study-card--revealed' : 'study-card'}
+        {...swipe}
       >
         {!session.revealed && (
           <button
