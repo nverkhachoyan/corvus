@@ -252,7 +252,7 @@ describe('Study flows', () => {
     await screen.getByRole('button', { name: 'See results' }).click()
 
     await screen.getByRole('button', { name: 'Add 2 to flashcards' }).click()
-    await expect.element(screen.getByText('Added 2 cards to')).toBeVisible()
+    await expect.element(screen.getByText(/Added 2 cards to/)).toBeVisible()
     const deck = api.artifacts.find((a) => a.id === 'missed-q3')
     expect(deck?.kind === 'flashcards' && deck.payload.cards.map((c) => c.front)).toEqual([
       'Which flag is read-only?',
