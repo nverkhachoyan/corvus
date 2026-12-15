@@ -6,12 +6,14 @@
 # check rolls back to the previous commit (restoring the database if a migration ran) and the
 # bad commit is remembered so it is not retried until main moves again. A commit whose CI
 # failed or was cancelled is re-checked each run, so a re-run that passes still deploys it.
+# A deploy or rollback cut short (reboot, kill) is finished by the next run.
 #
 # Environment (all optional):
 #   CORVUS_REPO      checkout to deploy           (default: the repo this script lives in)
 #   CORVUS_DATA_DIR  data directory               (default: ~/.local/share/corvus)
 #   CORVUS_PORT      port corvus.service binds    (default: 4321)
 #   CORVUS_BRANCH    branch to follow             (default: main)
+#   CORVUS_HEALTH_WAIT  seconds to wait for the restarted service to answer (default: 30)
 #   GH_TOKEN         GitHub token, only to lift the anonymous API rate limit
 #   FORCE=1          deploy even if origin/main is already deployed or CI hasn't passed
 set -euo pipefail
@@ -21,9 +23,13 @@ repo=${CORVUS_REPO:-$(cd "$script_dir/../.." && pwd)}
 data_dir=${CORVUS_DATA_DIR:-$HOME/.local/share/corvus}
 port=${CORVUS_PORT:-4321}
 branch=${CORVUS_BRANCH:-main}
+health_wait=${CORVUS_HEALTH_WAIT:-30}
 service=corvus.service
 state_dir=$data_dir/deploy
 backups_dir=$data_dir/backups
+# Written before the fast-forward and removed once the deploy or its rollback has run, so a run
+# that finds it knows the last one was cut short.
+deploying_file=$state_dir/deploying
 keep_backups=5
 
 log() { printf '%s\n' "$*"; }
@@ -42,14 +48,33 @@ cd "$repo"
 git fetch --quiet origin "$branch"
 current=$(git rev-parse HEAD)
 target=$(git rev-parse "origin/$branch")
+
+resuming=
+version_before=
+backup=
+if [[ -f $deploying_file ]]; then
+  while IFS='=' read -r key value; do
+    case $key in
+      previous) current=$value ;;
+      target) target=$value ;;
+      version_before) version_before=$value ;;
+      backup) backup=$value ;;
+    esac
+  done <"$deploying_file"
+  [[ $current =~ ^[0-9a-f]{40}$ && $target =~ ^[0-9a-f]{40}$ && $version_before =~ ^[0-9]+$ ]] ||
+    die "can't read $deploying_file; check the checkout and the service, then remove it"
+  resuming=1
+fi
 short=${target:0:7}
 
-if [[ $current == "$target" && ${FORCE:-} != 1 ]]; then exit 0; fi
-if [[ -f $state_dir/failed && $(<"$state_dir/failed") == "$target" && ${FORCE:-} != 1 ]]; then
-  exit 0 # this commit failed to deploy; wait for main to move
+if [[ -z $resuming ]]; then
+  if [[ $current == "$target" && ${FORCE:-} != 1 ]]; then exit 0; fi
+  if [[ -f $state_dir/failed && $(<"$state_dir/failed") == "$target" && ${FORCE:-} != 1 ]]; then
+    exit 0 # this commit failed to deploy; wait for main to move
+  fi
 fi
 [[ -z $(git status --porcelain --untracked-files=no) ]] || die "checkout has local changes"
-git merge-base --is-ancestor "$current" "$target" || die "$short is not a fast-forward of HEAD"
+git merge-base --is-ancestor "$current" "$target" || die "$short is not a fast-forward of ${current:0:7}"
 
 # --- CI gate --------------------------------------------------------------------------------
 gh_repo=$(git remote get-url origin | sed -E 's#^(https://github.com/|git@github.com:)##; s#\.git$##')
@@ -77,7 +102,7 @@ ci_status() {
 
 # A red or cancelled commit is re-checked every run (a re-run may pass), but logged only once.
 ci_failed_file=$state_dir/ci-failed
-if [[ ${FORCE:-} != 1 ]]; then
+if [[ -z $resuming && ${FORCE:-} != 1 ]]; then
   status=$(ci_status "$target") || { log "could not read CI status for $short; retrying later"; exit 0; }
   case $status in
     pending) log "CI still running on $short; waiting"; exit 0 ;;
@@ -129,36 +154,61 @@ build() {
 }
 
 healthy() {
-  for _ in $(seq 1 30); do
+  for _ in $(seq 1 "$health_wait"); do
     curl -fsS --max-time 2 "http://127.0.0.1:$port/api/settings" >/dev/null 2>&1 && return 0
     sleep 1
   done
   return 1
 }
 
-log "deploying $short: $(git log -1 --format=%s "$target")"
-version_before=$(user_version)
-backup=$(backup_db)
-[[ -n $backup ]] && log "backed up database to $backup"
+# Puts the pre-deploy copy back with the rolled-back checkout's own CLI, which checks the copy
+# and keeps the database it replaces in backups/. Older code refuses a newer schema, so if this
+# fails the service stays down instead of running on the wrong data.
+restore_db() {
+  log "schema changed during the failed deploy; restoring $backup"
+  CORVUS_DATA_DIR=$data_dir node apps/server/src/cli.ts db restore "$backup" --yes && return 0
+  log "could not restore $backup; the database was left as the failed deploy left it"
+  return 1
+}
+
+roll_back() {
+  log "deploy of $short failed; rolling back to ${current:0:7}"
+  echo "$target" >"$state_dir/failed"
+  systemctl --user stop "$service" || true
+  git reset --hard --quiet "$current"
+  local ok=1
+  if ! build; then
+    ok=
+  elif [[ -n $backup && $(user_version) != "$version_before" ]] && ! restore_db; then
+    ok=
+  fi
+  [[ -n $ok ]] && systemctl --user start "$service" && healthy || ok=
+  rm -f "$deploying_file"
+  [[ -n $ok ]] || die "rollback to ${current:0:7} is unhealthy too"
+  die "rolled back to ${current:0:7}; see journalctl --user -u $service"
+}
+
+if [[ -n $resuming ]]; then
+  if [[ -f $state_dir/failed && $(<"$state_dir/failed") == "$target" ]]; then
+    log "finishing the rollback of $short that was cut short"
+    roll_back
+  fi
+  log "finishing the deploy of $short that was cut short"
+else
+  log "deploying $short: $(git log -1 --format=%s "$target")"
+  version_before=$(user_version)
+  backup=$(backup_db)
+  [[ -n $backup ]] && log "backed up database to $backup"
+  printf 'previous=%s\ntarget=%s\nversion_before=%s\nbackup=%s\n' \
+    "$current" "$target" "$version_before" "$backup" >"$deploying_file.tmp"
+  mv -f "$deploying_file.tmp" "$deploying_file"
+fi
 
 if git merge --ff-only --quiet "$target" && build && systemctl --user restart "$service" && healthy; then
   rm -f "$state_dir/failed"
   echo "$target" >"$state_dir/deployed"
+  rm -f "$deploying_file"
   log "deployed $short (schema v$version_before -> v$(user_version))"
   exit 0
 fi
-
-# --- Roll back ------------------------------------------------------------------------------
-log "deploy of $short failed; rolling back to ${current:0:7}"
-echo "$target" >"$state_dir/failed"
-systemctl --user stop "$service" || true
-git reset --hard --quiet "$current"
-if [[ -n $backup && $(user_version) != "$version_before" ]]; then
-  log "schema changed during the failed deploy; restoring $backup"
-  rm -f "$db-wal" "$db-shm"
-  cp -- "$backup" "$db"
-fi
-if ! { build && systemctl --user start "$service" && healthy; }; then
-  die "rollback to ${current:0:7} is unhealthy too"
-fi
-die "rolled back to ${current:0:7}; see journalctl --user -u $service"
+roll_back

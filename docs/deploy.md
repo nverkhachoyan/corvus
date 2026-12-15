@@ -28,13 +28,20 @@ every two minutes:
    If a check failed, was cancelled, or timed out, skip the commit for now (noted
    once in `deploy/ci-failed`) but re-check it every run, so re-running CI on the
    same commit deploys it once it passes.
-3. Back up `corvus.db` with `VACUUM INTO`.
+3. Back up `corvus.db` with `VACUUM INTO`, and note the deploy (previous commit,
+   schema version, backup) in `deploy/deploying`.
 4. Fast-forward, `pnpm install --frozen-lockfile`, `pnpm build`, `uv sync`.
 5. Restart `corvus.service`, which applies pending migrations on startup.
-6. Poll `GET /api/settings` for 30 s. If it never answers, reset to the previous
-   commit, restore the backup if the schema version changed, rebuild, and restart.
-   The commit is recorded in `deploy/failed` and not retried until `main` moves
-   (or `FORCE=1`).
+6. Poll `GET /api/settings` for 30 s (`CORVUS_HEALTH_WAIT`). If it never answers,
+   stop the service, reset to the previous commit and rebuild; if the schema
+   version changed, put the backup back with `corvus db restore`, which keeps the
+   database the failed version used in `backups/` (`…-before-restore.db`); then
+   start the service again. The commit is recorded in `deploy/failed` and not
+   retried until `main` moves (or `FORCE=1`). If the restore fails, the service
+   stays down (older code refuses a newer schema) and the log names the copy.
+7. Remove `deploy/deploying`. A run that finds it (the host rebooted or the run
+   was killed mid-deploy) finishes that deploy, or its rollback, with the noted
+   commit and backup before looking at `main` again.
 
 ## Pushing safely
 
