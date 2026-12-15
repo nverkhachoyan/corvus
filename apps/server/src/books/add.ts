@@ -13,6 +13,7 @@ import {
 } from '../sources/books.ts'
 import type { Source } from '../sources/types.ts'
 import { type BuiltBook, buildBook } from './build.ts'
+import { type CarriedState, type ChapterPart, carrySectionState } from './carry.ts'
 import {
   type BookEditInput,
   blockOfFlag,
@@ -51,6 +52,7 @@ type AddBookResult = {
   agentEdits: number
   kept: number
   oldBlocks: number
+  carried: CarriedState
   index: IndexStats
 }
 
@@ -63,6 +65,15 @@ function chapterFiles(chapter: BookMeta['chapters'][number]): (path: string) => 
 }
 
 const READING_COPY = /^ch\d+\/.+\.md$/
+
+function chapterPart(
+  file: string,
+  slug: string,
+  title: string,
+  blocks: readonly { id: string }[],
+): ChapterPart {
+  return { file, slug, title, ids: blocks.map((b) => b.id) }
+}
 
 async function carriedAgentFigures(
   root: string,
@@ -295,6 +306,7 @@ export async function addBook(
   let oldMeta: BookMeta | null = null
   let previous: Map<string, { id: string; hash: string }[]> | undefined
   let oldChapter: BookMeta['chapters'][number] | undefined
+  const oldParts: ChapterPart[] = []
   if (existing) {
     const source = await loadSource(db, input.id)
     oldMeta = parseBookMeta(await source.read(BOOK_META_FILE))
@@ -309,10 +321,15 @@ export async function addBook(
         fileBlocks(await source.read(file))
           .filter((b) => b.id !== drop)
           .map((b) => (b.id === rehash?.id ? { ...b, hash: rehash.hash } : b))
-      previous.set('front', await blocksOf(oldChapter.front))
+      const front = await blocksOf(oldChapter.front)
+      previous.set('front', front)
+      oldParts.push(chapterPart(oldChapter.front, 'front', '', front))
       const oldSlugs = uniqueSectionSlugs(oldChapter.sections.map((s) => s.slug))
       for (const [i, section] of oldChapter.sections.entries()) {
-        previous.set(oldSlugs[i] ?? section.slug, await blocksOf(section.file))
+        const slug = oldSlugs[i] ?? section.slug
+        const blocks = await blocksOf(section.file)
+        previous.set(slug, blocks)
+        oldParts.push(chapterPart(section.file, slug, section.title, blocks))
       }
     }
   }
@@ -353,9 +370,21 @@ export async function addBook(
 
   let root: string
   let changedPaths: string[] = []
+  let newParts: ChapterPart[] = []
   if (oldMeta && existing) {
     const builtChapter = built.meta.chapters[0]
     if (!builtChapter) throw new Error(`No chapter built for ${chapterId}`)
+    newParts = [
+      chapterPart(builtChapter.front, 'front', '', built.split.front.blocks),
+      ...builtChapter.sections.map((section, i) =>
+        chapterPart(
+          section.file,
+          section.slug,
+          section.title,
+          built.split.sections[i]?.blocks ?? [],
+        ),
+      ),
+    ]
     const meta: BookMeta = {
       ...built.meta,
       chapters: [...oldMeta.chapters.filter((c) => c.id !== chapterId), builtChapter].sort((a, b) =>
@@ -385,6 +414,9 @@ export async function addBook(
         kind: 'book',
         rootPath: root,
       })
+  const carried = oldChapter
+    ? carrySectionState(db, input.id, oldParts, newParts)
+    : { moved: 0, dropped: [] }
   // A chapter written from its own text (a fix) keeps its flags; an extraction brings new ones.
   const flags = transcription.flags
     ? replaceChapterFlags(db, input.id, chapterId, flagRows(plan))
@@ -411,6 +443,7 @@ export async function addBook(
     agentEdits: plan.agentApplied,
     kept: built.kept,
     oldBlocks: previous ? [...previous.values()].reduce((n, l) => n + l.length, 0) : 0,
+    carried,
     index,
   }
 }
