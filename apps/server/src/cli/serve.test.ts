@@ -14,7 +14,8 @@ vi.mock('../mcp/server.ts', () => ({
   runMcpStdio: (...args: unknown[]) => mockRunMcpStdio(...args),
 }))
 
-import { runMcp, runServeCommand } from './serve.ts'
+import { runMcp } from './mcp.ts'
+import { runServeCommand } from './serve.ts'
 
 const ENV_KEYS = [
   'CORVUS_PORT',
