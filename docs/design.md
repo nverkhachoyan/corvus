@@ -552,7 +552,7 @@ read-only. The harnesses' own edit and shell tools stay disabled.
 | `render_explorer`                                   | Validate, store, and await render confirmation for an explorer   |
 | `read_explorer(id, include_html?)`                  | An explorer's caption, cites, pins and the learner's saved state |
 | `pin_aside`                                         | Pin a note (and optional explorer) onto a book block             |
-| `book_toc(source, chapter?)`                        | Book chapter list or section outline with refs and annotations   |
+| `book_toc(source, chapter?)`                        | Chapter list, or a chapter's sections with refs, marks and cards |
 | `list_annotations(source?, tag?, chapter?, limit?)` | User tags and notes with block refs                              |
 | `list_study_log(filters?)`                          | Study log entries filtered by place, kind, status or re-check    |
 | `log_study(entries)`                                | Create or update 1–10 study log entries in one transaction       |
@@ -705,6 +705,11 @@ scope ─▶ gather context ─▶ structured output (zod) ─▶ validate ─�
   back and schedule (new cards have no due time). The Reader folds them under
   their paragraphs; the query key sits under the due queues, so ratings, undo
   and turn ends refresh it.
+  `cardsPerFile` (`@corvus/shared/artifacts`) counts each card once per section
+  file for the contents page's per-section counts and coverage line, and for
+  `book_toc` ("2 cards (1 due)" per section, "cards on 1/2" per chapter, and a
+  line naming whether the chapter's sections all, partly or never have cards),
+  so the agent can aim `add_flashcards` at sections with none.
 - **Missed questions to cards (`artifacts/missed-cards.ts`):** quiz results'
   "Add N to flashcards" (`POST /api/artifacts/:id/missed-cards`) turns each
   missed question into a card (front: the question, plus its choices when it

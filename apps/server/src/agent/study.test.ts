@@ -2,6 +2,8 @@ import { join } from 'node:path'
 import { createFakeProvider } from '@corvus/provider-testing/fake'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
+import { reviewFlashcard } from '../artifacts/fsrs.ts'
+import { saveArtifact } from '../artifacts/store.ts'
 import { createAnnotation, saveProgress } from '../books/annotations.ts'
 import { createAside } from '../books/asides.ts'
 import { buildBook } from '../books/build.ts'
@@ -100,6 +102,48 @@ describe('book_toc', () => {
     await expect(tool('book_toc').run(ctx, { source: 'nope' })).rejects.toThrow(
       'There is no book "nope" in this notebook.',
     )
+  })
+
+  it('counts the flashcards that cite each section and says which sections have none', async () => {
+    const { db, find, ctx } = await setup()
+    const platter = find('ch06/01-disks.md', 1)
+    const tracks = find('ch06/01-disks.md', 2)
+    const deckId = saveArtifact(db, {
+      kind: 'flashcards',
+      title: 'Disks',
+      scope: { query: 'disks' },
+      model: 'test-model',
+      notebookId: 'default',
+      threadId: null,
+      provenance: [],
+      payload: {
+        cards: [
+          {
+            front: 'Surfaces?',
+            back: 'Two',
+            citations: [`bk:ch06/01-disks.md#${platter.id}`, `bk:ch06/01-disks.md#${tracks.id}`],
+          },
+          { front: 'Sector size?', back: '512', citations: [`bk:ch06/01-disks.md#${tracks.id}`] },
+          { front: 'Elsewhere?', back: 'No', citations: ['other:notes.md#L1'] },
+        ],
+      },
+    })
+    reviewFlashcard(db, deckId, 1, 'good', new Date('2026-01-01T00:00:00Z'))
+
+    const outline = await tool('book_toc').run(ctx, { source: 'bk' })
+    expect(outline).toContain('- ch06: Chapter 6: Files · 2 sections · cards on 1/2')
+
+    const chapter = await tool('book_toc').run(ctx, { source: 'bk', chapter: 'ch06' })
+    expect(chapter).toContain('1. bk:ch06/01-disks.md — Disks · 2 cards (1 due)')
+    expect(chapter).toMatch(/2\. bk:ch06\/02-structure\.md — Structure\n/)
+    expect(chapter).toContain('Flashcards cite 1 of 2 sections; the others have none.')
+  })
+
+  it('says when no flashcard cites the chapter', async () => {
+    const { ctx } = await setup()
+    const chapter = await tool('book_toc').run(ctx, { source: 'bk', chapter: 'ch06' })
+    expect(chapter).toContain('No flashcard cites this chapter yet.')
+    expect(await tool('book_toc').run(ctx, { source: 'bk' })).not.toContain('cards on')
   })
 })
 

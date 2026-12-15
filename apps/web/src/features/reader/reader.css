@@ -549,7 +549,8 @@
     font-size: 14px;
   }
 
-  .reader-toc-recall[data-due] {
+  .reader-toc-recall[data-due],
+  .reader-toc-cards[data-due] {
     color: var(--primary);
     font-weight: 500;
   }
@@ -557,6 +558,25 @@
   .reader-toc-read {
     align-self: center;
     color: var(--success);
+  }
+
+  .reader-card-coverage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    margin: 20px 0 0;
+    color: var(--ink-2);
+    font-size: 14px;
+  }
+
+  .reader-card-coverage > svg {
+    flex: none;
+    color: var(--ink-3);
+  }
+
+  .reader-card-coverage-text {
+    flex: 1 1 auto;
   }
 
   .reader-note {

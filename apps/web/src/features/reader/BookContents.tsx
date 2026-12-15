@@ -1,4 +1,4 @@
-import type { PassageCardDto } from '@corvus/shared/artifacts'
+import { cardsPerFile, type PassageCardDto, type SectionCards } from '@corvus/shared/artifacts'
 import type {
   AnnotationDto,
   BookChapterDto,
@@ -7,9 +7,9 @@ import type {
   BookFlagDto,
 } from '@corvus/shared/books'
 import { cn } from 'cn'
-import { Check } from 'lucide-react'
+import { Check, Layers } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import { buttonVariants } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { useAnnotations } from '../../api/annotations.ts'
 import {
   bookFigureUrl,
@@ -37,6 +37,13 @@ import {
 } from './annotate.logic.ts'
 import { BlockActions, type BlockTarget } from './BlockActions.tsx'
 import { chapterLabel, frontCopy, markedBlocks, sectionSlug } from './book.logic.ts'
+import {
+  cardCoverage,
+  coverageAction,
+  coveragePrompt,
+  coverageSentence,
+  sectionCardsLabel,
+} from './cardCoverage.logic.ts'
 import { PageSheet } from './Flags.tsx'
 import { blockPdfPages, openFlagCounts, pageFlags, reasonSentence } from './flags.logic.ts'
 import { ReadingModeToggle } from './ReadingModeToggle.tsx'
@@ -161,6 +168,8 @@ export function BookContents({
             sectionHref={sectionHref}
           />
 
+          <ChapterCards book={book} chapter={chapter} />
+
           <ChapterNote book={book} chapter={chapter} flags={flags} />
         </article>
       </div>
@@ -258,6 +267,8 @@ export function ChapterToc({
     () => new Map((recallList ?? []).map((r) => [r.file, recallStatus(r)])),
     [recallList],
   )
+  const passageCards = usePassageCards(book.id).data
+  const cards = useMemo(() => cardsPerFile(passageCards ?? EMPTY_CARDS), [passageCards])
   return (
     <ol className="reader-toc">
       {chapter.sections.map((section, i) => (
@@ -282,6 +293,7 @@ export function ChapterToc({
                 pages={section.pages ? pagesLabel(section.pages) : null}
                 toCheck={flagCounts.get(section.file) ?? 0}
                 recall={recalls.get(section.file) ?? null}
+                cards={cards.get(section.file)}
               />
             </span>
             {opened.has(section.file) && (
@@ -301,13 +313,16 @@ function TocMeta({
   pages,
   toCheck,
   recall,
+  cards,
 }: {
   pages: string | null
   toCheck: number
   recall: RecallStatus | null
+  cards: SectionCards | undefined
 }) {
   const parts = [pages, toCheck ? `${toCheck} to check` : null].filter(Boolean).join(' · ')
-  if (!parts && !recall) return null
+  const cardsLabel = sectionCardsLabel(cards)
+  if (!parts && !recall && !cardsLabel) return null
   return (
     <span className="reader-toc-meta">
       {parts}
@@ -317,7 +332,49 @@ function TocMeta({
           {recall.label}
         </span>
       )}
+      {(parts || recall) && cardsLabel ? ' · ' : ''}
+      {cardsLabel && (
+        <span className="reader-toc-cards" data-due={cards?.due ? 'true' : undefined}>
+          {cardsLabel}
+        </span>
+      )}
     </span>
+  )
+}
+
+function ChapterCards({ book, chapter }: { book: BookDto; chapter: BookChapterDto }) {
+  const passageCards = usePassageCards(book.id).data
+  const coverage = useMemo(
+    () =>
+      passageCards === undefined
+        ? null
+        : cardCoverage(chapter.sections, cardsPerFile(passageCards)),
+    [passageCards, chapter.sections],
+  )
+  if (!coverage || coverage.total === 0) return null
+  const action = coverageAction(coverage)
+  const ask = () => {
+    const { text, sections } = coveragePrompt(chapter.title, coverage.uncovered)
+    sendToChat(text, {
+      send: true,
+      context: sections.map((s) => ({
+        ref: `${book.id}:${s.file}`,
+        label: s.title,
+        quote: null,
+        kind: 'section' as const,
+      })),
+    })
+  }
+  return (
+    <div className="reader-card-coverage">
+      <Layers size={15} aria-hidden="true" />
+      <span className="reader-card-coverage-text">{coverageSentence(coverage)}</span>
+      {action && (
+        <Button type="button" variant="outline" size="sm" onClick={ask}>
+          {action}
+        </Button>
+      )}
+    </div>
   )
 }
 

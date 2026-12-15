@@ -1,4 +1,4 @@
-import type { ArtifactDto } from '@corvus/shared/artifacts'
+import type { ArtifactDto, PassageCardDto } from '@corvus/shared/artifacts'
 import type {
   AnnotationDto,
   BookDto,
@@ -107,6 +107,7 @@ function install(
     threads?: ThreadDto[]
     messagesByThread?: Record<string, MessageDto[]>
     artifacts?: ArtifactDto[]
+    passageCards?: PassageCardDto[]
   } = {},
 ): FakeApi {
   const api = createFakeApi({
@@ -131,6 +132,7 @@ function install(
     warmups: options.warmups ? { sp: options.warmups } : undefined,
     dueRecalls: options.dueRecalls,
     plans: options.plans,
+    passageCards: options.passageCards ? { sp: options.passageCards } : undefined,
     onPostTurn: options.onPostTurn,
     files: {
       'sp:ch06/01-disks.md': bookFile('ch06/01-disks.md', DISKS),
@@ -670,6 +672,41 @@ describe('The Reader as a study workspace', () => {
     const put = api.calls.find((c) => c.method === 'PUT' && c.pathname.endsWith('/books/sp/plan'))
     expect(put?.body).toEqual({ finishBy })
     expect(put?.search).toContain('day=')
+  })
+
+  it('shows flashcards per section on the contents page and asks for cards on the rest', async () => {
+    await page.viewport(1440, 900)
+    const card = (overrides: Partial<PassageCardDto>): PassageCardDto => ({
+      file: 'ch06/01-disks.md',
+      block: 'dddddd',
+      deckId: 'd1',
+      deckTitle: 'Disks deck',
+      cardIndex: 0,
+      front: 'What do tracks hold?',
+      back: 'Sectors.',
+      state: 'review',
+      dueAt: '2026-01-01T00:00:00Z',
+      isDue: true,
+      lapses: 0,
+      ...overrides,
+    })
+    const sse = createSseStream()
+    api = install({
+      onPostTurn: () => sseResponse(sse.stream),
+      passageCards: [card({}), card({ block: 'bbbbbb' }), card({ cardIndex: 1, isDue: false })],
+    })
+    window.location.hash = '#/n/default/read/sp/ch06'
+    const screen = await render(<App />)
+
+    await expect.element(screen.getByText('2 cards · 1 due', { exact: true })).toBeVisible()
+    await expect.element(screen.getByText('Flashcards cover 1 of 2 sections.')).toBeVisible()
+    await screen.getByRole('button', { name: 'Make cards for the other section' }).click()
+    const sent = await sentTurnText()
+    expect(sent).toContain(
+      'Make flashcards for the sections of Chapter 6: Filesystems that have none yet:\n1. Structure',
+    )
+    expect(sent).toContain('About `sp:ch06/02-structure.md` (Structure):')
+    expect(sent).not.toContain('sp:ch06/01-disks.md')
   })
 
   it("offers today's reading from Daily review when nothing is due", async () => {
