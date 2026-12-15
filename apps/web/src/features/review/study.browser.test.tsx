@@ -384,6 +384,84 @@ describe('Study flows', () => {
     expect(turns[0]).not.toContain('O_CLOEXEC')
   })
 
+  it('answers a quiz question from memory before showing the choices', async () => {
+    await page.viewport(1440, 900)
+    const quiz = makeQuizArtifact({
+      id: 'q1',
+      title: 'Systems quiz',
+      payload: {
+        questions: [
+          {
+            prompt: 'Question one: what does fsync flush?',
+            choices: ['Stdio buffer', 'Page cache to disk', 'CPU cache'],
+            answer: 1,
+            explanation: 'fsync flushes kernel buffers.',
+            citations: [],
+          },
+          {
+            prompt: 'Question two: which flag is read-only?',
+            choices: ['O_RDONLY', 'O_WRONLY', 'O_RDWR'],
+            answer: 0,
+            explanation: 'O_RDONLY opens for reading.',
+            citations: [],
+          },
+        ],
+      },
+    })
+    const turns: TurnRequest[] = []
+    const api = createFakeApi({
+      artifacts: [quiz],
+      onPostTurn: (_threadId, body) => {
+        turns.push(body)
+        const sse = createSseStream()
+        sse.send({ type: 'event', event: { type: 'done', status: 'completed' } })
+        sse.close()
+        return sseResponse(sse.stream)
+      },
+    })
+    restoreApi = api.install()
+    window.location.hash = '#/review/q1'
+
+    const screen = await render(<App />)
+    await screen.getByRole('switch', { name: 'Answer before choices' }).click()
+    expect(localStorage.getItem('corvus.study.answerFirst')).toBe('true')
+    await screen.getByRole('button', { name: 'Start quiz' }).click()
+
+    const box = screen.getByRole('textbox', { name: 'Your answer' })
+    await expect.element(box).toHaveFocus()
+    expect(screen.getByRole('radio').elements()).toHaveLength(0)
+    await userEvent.keyboard('the page cache 2')
+    await expect.element(box).toHaveValue('the page cache 2')
+    await userEvent.keyboard('{Enter}')
+
+    await expect.element(screen.getByRole('radio', { name: 'Page cache to disk' })).toBeVisible()
+    await expect.element(screen.getByText('the page cache 2')).toBeVisible()
+    await userEvent.keyboard('2')
+    await userEvent.keyboard('{Enter}')
+    await expect.element(screen.getByText('Correct', { exact: true })).toBeVisible()
+    await screen.getByRole('button', { name: 'Compare with Corvus' }).click()
+    await expect.poll(() => turns.length).toBe(1)
+    expect(turns[0]?.text).toContain('Check the answer I wrote from memory')
+    expect(turns[0]?.text).toContain('My answer: the page cache 2')
+    expect(turns[0]?.text).toContain('Then I picked: Page cache to disk')
+    expect(turns[0]?.text).toContain('Correct answer: Page cache to disk')
+    expect(turns[0]?.review).toMatchObject({ artifactId: 'q1', item: 0, revealed: true })
+    expect(turns[0]?.review?.typed).toBe('the page cache 2')
+    expect(turns[0]?.review?.choicesHidden).toBeUndefined()
+    await screen.getByRole('button', { name: 'Continue' }).click()
+
+    await expect.element(screen.getByRole('textbox', { name: 'Your answer' })).toHaveValue('')
+    await screen.getByText('Question two: which flag is read-only?').click()
+    await userEvent.keyboard('1')
+    expect(screen.getByRole('radio').elements()).toHaveLength(0)
+    await screen.getByRole('button', { name: 'Show choices' }).click()
+    await expect.element(screen.getByText('No answer written')).toBeVisible()
+    await expect.element(screen.getByRole('radio', { name: 'O_RDONLY' })).toBeVisible()
+    await screen.getByRole('button', { name: "I don't know" }).click()
+    await expect.element(screen.getByText("Here's the answer")).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Compare with Corvus' }).elements()).toHaveLength(0)
+  })
+
   it('types an answer before turning a card, shows it beside the back and asks Corvus to compare', async () => {
     await page.viewport(1440, 900)
     const deck = makeFlashcardsArtifact({ id: 'd1', title: 'Syscalls deck' })

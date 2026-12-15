@@ -51,6 +51,18 @@ function withAnswer(run: QuizRun, choice: number | null): QuizRun {
   return { ...run, answers: run.answers.map((a, i) => (i === qi ? choice : a)) }
 }
 
+/** With Answer first on, a question's choices stay hidden until shown, picked from, or checked. */
+export function choicesVisible(
+  answerFirst: boolean,
+  run: QuizRun,
+  shown: ReadonlySet<number>,
+): boolean {
+  if (!answerFirst || run.checked) return true
+  const qi = run.order[run.pos]
+  if (qi === undefined) return true
+  return shown.has(qi) || run.answers[qi] !== null
+}
+
 export function createInitialQuizSession(savedRun: QuizRun | null): QuizSessionState {
   return { run: savedRun, view: { name: 'intro' } }
 }

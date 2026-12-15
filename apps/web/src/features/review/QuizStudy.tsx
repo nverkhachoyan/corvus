@@ -7,8 +7,10 @@ import {
   loadRun,
   missedQuestionIndices,
   parseQuizRun,
+  readAnswerFirstPref,
   readShufflePref,
   saveRun,
+  writeAnswerFirstPref,
   writeShufflePref,
 } from '../../lib/study.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
@@ -17,12 +19,13 @@ import { QuestionScreen } from './QuestionScreen.tsx'
 import {
   answersToSubmitOnAdvance,
   choiceKeyIndex,
+  choicesVisible,
   createInitialQuizSession,
   quizSessionReducer,
   type SaveState,
 } from './quizRun.logic.ts'
 import { ResultsScreen } from './ResultsScreen.tsx'
-import { quizReviewContext } from './reviewContext.logic.ts'
+import { quizReviewContext, withTyped } from './reviewContext.logic.ts'
 import {
   ArtifactDetails,
   BackButton,
@@ -35,6 +38,7 @@ import {
   StudyScreen,
   useScreenFocus,
 } from './StudyChrome.tsx'
+import { useTypedAnswers } from './TypedAnswer.tsx'
 
 type QuizStudyProps = RefProps & {
   artifact: ArtifactDto
@@ -71,16 +75,30 @@ export function QuizStudy({
   )
   const { run, view } = session
   const [shuffle, setShuffle] = useState(() => readShufflePref('quiz'))
+  const [answerFirst, setAnswerFirst] = useState(readAnswerFirstPref)
+  const typedAnswers = useTypedAnswers()
+  const [shown, setShown] = useState<ReadonlySet<number>>(() => new Set())
   const [save, setSave] = useState<SaveState>({ status: 'idle' })
 
+  const running = view.name === 'run' && run !== null
+  const currentQuestion = running ? run.order[run.pos] : undefined
+  const typed =
+    currentQuestion === undefined ? '' : (typedAnswers.typed[String(currentQuestion)] ?? '')
+  const choicesShown = !running || choicesVisible(answerFirst, run, shown)
+  // Showing the choices counts as a new screen, so focus moves from the answer box to the question.
   const screenKey =
     view.name === 'run' && run
-      ? `question:${run.order[run.pos]}`
+      ? `question:${run.order[run.pos]}:${choicesShown ? 'choices' : 'answer'}`
       : view.name === 'results'
         ? `results:${view.graded.attempt?.id ?? 'run'}`
         : 'intro'
   const { bodyRef, setFocusTarget } = useScreenFocus(screenKey)
-  usePublishReview(quizReviewContext(artifactId, run, view.name === 'run'))
+  usePublishReview(
+    withTyped(
+      quizReviewContext(artifactId, run, view.name === 'run', !choicesShown),
+      answerFirst ? typed : '',
+    ),
+  )
   const feedbackRef = useRef<HTMLDivElement | null>(null)
 
   // Keep the run on disk so a reload, or a phone dropping the tab, resumes it.
@@ -92,14 +110,29 @@ export function QuizStudy({
   /** Bumped per run, so a save that settles late can't report into a newer run. */
   const runSeqRef = useRef(0)
 
+  const resetTyped = typedAnswers.reset
   const start = useCallback(
     (subset?: number[]) => {
       runSeqRef.current += 1
       dispatch({ type: 'start', questions, shuffle, ...(subset ? { subset } : {}) })
       setSave({ status: 'idle' })
+      resetTyped()
+      setShown(new Set())
     },
-    [questions, shuffle],
+    [questions, shuffle, resetTyped],
   )
+
+  const setTypedAnswer = typedAnswers.set
+  const typeAnswer = useCallback(
+    (text: string) => {
+      if (currentQuestion !== undefined) setTypedAnswer(String(currentQuestion), text)
+    },
+    [currentQuestion, setTypedAnswer],
+  )
+  const showChoices = useCallback(() => {
+    if (currentQuestion === undefined) return
+    setShown((prev) => new Set(prev).add(currentQuestion))
+  }, [currentQuestion])
 
   const submit = useCallback(
     async (answers: (number | null)[]) => {
@@ -161,6 +194,13 @@ export function QuizStudy({
       if (event.defaultPrevented && !onChoice) return
 
       if (view.name === 'run' && run) {
+        if (!choicesShown) {
+          if (event.key === 'Enter' && !enterIsHandled(event.target)) {
+            event.preventDefault()
+            showChoices()
+          }
+          return
+        }
         if (!run.checked) {
           const qi = run.order[run.pos]
           const order = qi !== undefined ? run.choiceOrders[qi] : undefined
@@ -185,7 +225,7 @@ export function QuizStudy({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [view.name, run, select, check, advance, resume, start])
+  }, [view.name, run, choicesShown, showChoices, select, check, advance, resume, start])
 
   const currentRevision = artifact.revision ?? 1
   const lastAttempt = attempts[0] ?? null
@@ -207,6 +247,13 @@ export function QuizStudy({
         bodyRef={bodyRef}
         feedbackRef={feedbackRef}
         setFocusTarget={setFocusTarget}
+        answerFirst={answerFirst}
+        choicesShown={choicesShown}
+        typed={typed}
+        onType={typeAnswer}
+        onShowChoices={showChoices}
+        quizTitle={artifact.title}
+        quizId={artifactId}
         onSelect={select}
         onCheck={check}
         onDontKnow={dontKnow}
@@ -303,6 +350,14 @@ export function QuizStudy({
             onChange={(next) => {
               setShuffle(next)
               writeShufflePref('quiz', next)
+            }}
+          />
+          <OptionSwitch
+            label="Answer before choices"
+            checked={answerFirst}
+            onChange={(next) => {
+              setAnswerFirst(next)
+              writeAnswerFirstPref(next)
             }}
           />
         </div>

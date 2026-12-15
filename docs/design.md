@@ -554,10 +554,12 @@ sessions see live workspace state.
   the user message). The header ends with up to 5 study log entries for that
   chapter.
 - **Review context (`agent/review.ts`):** turns from the Review companion include
-  `{artifactId, item?, answer?, revealed?, typed?}`, prepended as a
+  `{artifactId, item?, answer?, revealed?, typed?, choicesHidden?}`, prepended as a
   `[Currently in Review…]` header containing only what is visible on screen
-  (hiding answers/backs until checked or revealed); `typed` is a flashcard
-  answer the learner typed before turning, clipped to 2000 characters.
+  (hiding answers/backs until checked or revealed); `typed` is what the learner
+  wrote before turning a flashcard or before a quiz question's choices showed,
+  clipped to 2000 characters, and `choicesHidden` (quiz Answer before choices)
+  leaves the choices out of the header too.
 - **Continuity:** Corvus owns threads and messages in SQLite; a provider's
   session ID is stored on the thread only as a resume hint.
 

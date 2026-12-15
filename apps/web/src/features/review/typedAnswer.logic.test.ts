@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { comparePrompt, hasTyped } from './typedAnswer.logic.ts'
+import { comparePrompt, hasTyped, quizComparePrompt } from './typedAnswer.logic.ts'
 
 const card = { front: 'Seek time', back: 'Time to move the head to a track', citations: [] }
 
@@ -39,5 +39,44 @@ describe('hasTyped', () => {
   it('ignores whitespace', () => {
     expect(hasTyped(' \n ')).toBe(false)
     expect(hasTyped(' a ')).toBe(true)
+  })
+})
+
+describe('quizComparePrompt', () => {
+  const question = {
+    prompt: 'What does fsync flush?',
+    choices: ['Stdio buffer', 'Page cache to disk'],
+    answer: 1,
+    explanation: 'Kernel buffers.',
+    citations: [],
+  }
+
+  it('asks to judge the written answer on its own, with the pick and the right answer', () => {
+    const prompt = quizComparePrompt({
+      quizTitle: 'Systems',
+      quizId: 'q1',
+      questionIndex: 0,
+      question,
+      typed: ' dirty pages\nto the disk ',
+      picked: 0,
+    })
+    expect(prompt).toContain('Quiz "Systems" (id `q1`), question 1')
+    expect(prompt).toContain('Question: What does fsync flush?')
+    expect(prompt).toContain('My answer: dirty pages\n  to the disk')
+    expect(prompt).toContain('Then I picked: Stdio buffer')
+    expect(prompt).toContain('Correct answer: Page cache to disk')
+    expect(prompt).toContain('Judge my written answer on its own, not my pick')
+  })
+
+  it("says so when the learner didn't know", () => {
+    const prompt = quizComparePrompt({
+      quizTitle: 'Systems',
+      quizId: 'q1',
+      questionIndex: 0,
+      question,
+      typed: 'no idea, maybe the cache',
+      picked: null,
+    })
+    expect(prompt).toContain("Then I picked: nothing (I said I didn't know)")
   })
 })
