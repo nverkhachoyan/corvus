@@ -9,8 +9,18 @@ import {
   useDeleteAnnotation,
   useUpdateAnnotation,
 } from '../../api/annotations.ts'
+import { confirm } from '../../state/confirm.ts'
+import { dropNoteDraft, keepNoteDraft, useNoteDraftsStore } from '../../state/noteDrafts.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
-import { PRESET_TAGS, quoteSpan, saveStep, typedTag } from './annotate.logic.ts'
+import {
+  type NoteDraft,
+  noteDraftChanged,
+  noteDraftKey,
+  PRESET_TAGS,
+  quoteSpan,
+  saveStep,
+  typedTag,
+} from './annotate.logic.ts'
 
 export type AnnotationEdit = { block: string; quote: string | null; id: string | null }
 
@@ -101,21 +111,45 @@ export function AnnotationList({
   )
 }
 
+export function UnsavedNote({
+  draft,
+  onResume,
+}: {
+  draft: NoteDraft
+  onResume: (edit: AnnotationEdit) => void
+}) {
+  return (
+    <button
+      type="button"
+      className="annotation-unsaved"
+      onClick={() => onResume({ block: draft.block, quote: draft.quote, id: draft.id })}
+    >
+      <span className="annotation-chip">Unsaved note</span>
+      <span>Resume</span>
+    </button>
+  )
+}
+
 export function AnnotationEditor({
   bookId,
+  file,
   edit,
   existing,
   onClose,
 }: {
   bookId: string
+  file: string
   edit: AnnotationEdit
   existing: AnnotationDto | null
   onClose: () => void
 }) {
-  const [tags, setTags] = useState<string[]>(existing?.tags ?? [])
-  const [typed, setTyped] = useState('')
-  const [note, setNote] = useState(existing?.note ?? '')
+  const draftKey = noteDraftKey(bookId, edit, existing)
+  const [kept] = useState(() => useNoteDraftsStore.getState().drafts[draftKey] ?? null)
+  const [tags, setTags] = useState<string[]>(() => [...(kept?.tags ?? existing?.tags ?? [])])
+  const [typed, setTyped] = useState(kept?.typed ?? '')
+  const [note, setNote] = useState(kept?.note ?? existing?.note ?? '')
   const [error, setError] = useState<string | null>(null)
+  const noteRef = useRef<HTMLTextAreaElement | null>(null)
   const create = useCreateAnnotation()
   const update = useUpdateAnnotation()
   const remove = useDeleteAnnotation()
@@ -131,6 +165,42 @@ export function AnnotationEditor({
   useEffect(() => {
     firstRef.current?.focus({ preventScroll: true })
   }, [])
+
+  // Kept outside the editor, so closing it by accident, opening another paragraph or leaving the
+  // section doesn't lose what was typed.
+  useEffect(() => {
+    if (noteDraftChanged(existing, { tags, typed, note })) {
+      keepNoteDraft(draftKey, {
+        bookId,
+        file,
+        block: edit.block,
+        quote,
+        id: existing?.id ?? null,
+        tags,
+        typed,
+        note,
+      })
+    } else {
+      dropNoteDraft(draftKey)
+    }
+  }, [draftKey, existing, bookId, file, edit.block, quote, tags, typed, note])
+
+  async function close(): Promise<void> {
+    if (noteDraftChanged(existing, { tags, typed, note })) {
+      const discard = await confirm({
+        title: 'Discard your changes?',
+        description: 'The tags and note you changed on this paragraph aren’t saved.',
+        confirmLabel: 'Discard',
+        destructive: true,
+      })
+      if (!discard) {
+        noteRef.current?.focus({ preventScroll: true })
+        return
+      }
+    }
+    dropNoteDraft(draftKey)
+    onClose()
+  }
 
   function toggle(tag: string): void {
     setTags((current) =>
@@ -157,6 +227,7 @@ export function AnnotationEditor({
       } else if (step.kind === 'delete') {
         await remove.mutateAsync(step.id)
       }
+      dropNoteDraft(draftKey)
       onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Couldn’t save your note')
@@ -168,6 +239,7 @@ export function AnnotationEditor({
     setError(null)
     try {
       await remove.mutateAsync(existing.id)
+      dropNoteDraft(draftKey)
       onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Couldn’t remove your note')
@@ -185,7 +257,7 @@ export function AnnotationEditor({
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation()
-          onClose()
+          void close()
         }
       }}
     >
@@ -223,6 +295,7 @@ export function AnnotationEditor({
         Note
       </label>
       <Textarea
+        ref={noteRef}
         id={noteId}
         className="annotation-note-input"
         placeholder="A note, if you like (Markdown)"
@@ -248,7 +321,7 @@ export function AnnotationEditor({
             Remove
           </Button>
         )}
-        <Button type="button" variant="ghost" onClick={onClose}>
+        <Button type="button" variant="ghost" onClick={() => void close()}>
           Cancel
         </Button>
         <Button type="submit" disabled={busy}>

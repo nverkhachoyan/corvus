@@ -1,7 +1,7 @@
 import './flags.css'
 import type { BookFixDto, BookFlagDto } from '@corvus/shared/books'
 import { Flag, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, type RefObject, Suspense, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -15,6 +15,7 @@ import {
   useUndoFix,
 } from '../../api/books.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
+import { confirm } from '../../state/confirm.ts'
 import { useFixStore } from '../../state/flags.ts'
 import { useNotebookId } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
@@ -218,11 +219,33 @@ export function FixSheet({
 }) {
   const block = useFixStore((s) => s.block)
   const close = useFixStore((s) => s.close)
+  const changedRef = useRef(false)
+  const askingRef = useRef(false)
+
+  // Escape, a press outside or the close button would otherwise drop a typed fix.
+  async function closeUnlessKept(): Promise<void> {
+    if (askingRef.current) return
+    if (changedRef.current) {
+      askingRef.current = true
+      const discard = await confirm({
+        title: 'Discard your fix?',
+        description: 'The changes you typed to this block aren’t saved.',
+        confirmLabel: 'Discard',
+        destructive: true,
+      }).finally(() => {
+        askingRef.current = false
+      })
+      if (!discard) return
+    }
+    changedRef.current = false
+    close()
+  }
+
   return (
     <Dialog
       open={block !== null}
       onOpenChange={(open) => {
-        if (!open) close()
+        if (!open) void closeUnlessKept()
       }}
     >
       <DialogContent showCloseButton={false} className="fix-sheet gap-0 p-0">
@@ -237,7 +260,11 @@ export function FixSheet({
             above={fileText === undefined ? null : blockAbove(fileText, block)}
             flags={flags.filter((f) => f.block === block && f.status === 'open')}
             fromPdf={fromPdf}
-            onDone={close}
+            changedRef={changedRef}
+            onDone={() => {
+              changedRef.current = false
+              close()
+            }}
           />
         )}
       </DialogContent>
@@ -253,6 +280,7 @@ function FixBody({
   above,
   flags,
   fromPdf,
+  changedRef,
   onDone,
 }: {
   bookId: string
@@ -262,6 +290,7 @@ function FixBody({
   above: { id: string; text: string } | null
   flags: readonly BookFlagDto[]
   fromPdf: boolean
+  changedRef: RefObject<boolean>
   onDone: () => void
 }) {
   const notebookId = useNotebookId()
@@ -284,6 +313,10 @@ function FixBody({
   const changed = before !== null && draft.trim() !== '' && (joined || draft !== before)
   const agentEdit = flags.find((f) => f.agentEdit)?.agentEdit ?? null
   const isZoomed = viewMode === 'pdf' ? pdfZoom > MIN_ZOOM : zoom
+
+  useEffect(() => {
+    changedRef.current = changed
+  }, [changed, changedRef])
 
   async function askAgent(): Promise<void> {
     setNote(null)

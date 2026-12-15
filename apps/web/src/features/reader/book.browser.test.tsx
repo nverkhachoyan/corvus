@@ -1,7 +1,7 @@
 import type { PassageCardDto } from '@corvus/shared/artifacts'
 import type { AsideDto, BookDto, BookFlagDto } from '@corvus/shared/books'
 import { afterEach, describe, expect, it } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { App } from '../../app/App.tsx'
 import { useFixStore } from '../../state/flags.ts'
@@ -582,6 +582,44 @@ describe('Flags of a book from a PDF', () => {
     await expect.element(screen.getByRole('heading', { name: 'Pages to check' })).toBeVisible()
     await expect.element(screen.getByRole('link', { name: 'Page 9 of the PDF' })).toBeVisible()
     await expect.element(screen.getByText(/3 places still need checking/)).toBeVisible()
+  })
+
+  it('asks before closing the fix view over a typed fix', async () => {
+    await page.viewport(390, 844)
+    const { api, restore } = installFlags()
+    restoreApi = restore
+    window.location.hash = '#/n/default/read/sysprog-book/ch06/disks'
+    const screen = await render(<App />)
+
+    await screen.getByRole('button', { name: 'More section actions' }).click()
+    await screen.getByRole('menuitem', { name: 'Show 2 extraction notes' }).click()
+    await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
+    const sheet = screen.getByRole('dialog', { name: 'Page 3 of the PDF' })
+    const text = sheet.getByRole('textbox', { name: 'The block’s Markdown' })
+    await text.fill('Tracks hold many sectors.')
+
+    // Escape asks; keeping it leaves the fix as typed.
+    await userEvent.keyboard('{Escape}')
+    const ask = screen.getByRole('alertdialog', { name: 'Discard your fix?' })
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    await expect.element(ask).not.toBeInTheDocument()
+    await expect.element(text).toHaveValue('Tracks hold many sectors.')
+
+    // The close button asks too; discarding closes it unsaved.
+    await sheet.getByRole('button', { name: 'Close' }).click()
+    await screen
+      .getByRole('alertdialog', { name: 'Discard your fix?' })
+      .getByRole('button', { name: 'Discard' })
+      .click()
+    await expect.element(sheet).not.toBeInTheDocument()
+    expect(api.calls.some((c) => c.pathname.endsWith('/blocks/bdddddd/fix'))).toBe(false)
+
+    // Unchanged, it closes at once.
+    await screen.getByRole('button', { name: 'Check against page 3 of the PDF' }).click()
+    await expect.element(text).toHaveValue('Tracks hold sectors.')
+    await sheet.getByRole('button', { name: 'Close' }).click()
+    await expect.element(sheet).not.toBeInTheDocument()
+    await expect.element(screen.getByRole('alertdialog')).not.toBeInTheDocument()
   })
 
   it('marks a flagged block, shows its page and saves a fix or accepts it', async () => {

@@ -12,7 +12,7 @@ import type {
 } from '@corvus/shared/books'
 import type { MessageDto, ThreadDto } from '@corvus/shared/chat'
 import { afterEach, describe, expect, it } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { App } from '../../app/App.tsx'
 import { localDate } from '../../lib/time.ts'
@@ -1064,6 +1064,60 @@ describe('The Reader as a study workspace', () => {
     await editor.getByRole('button', { name: '#confused' }).click()
     await editor.getByRole('button', { name: 'Save' }).click()
     await expect.poll(() => api?.annotations.length).toBe(1)
+  })
+
+  it('keeps a typed note when its editor closes, and asks before throwing it away', async () => {
+    await page.viewport(1440, 900)
+    api = install()
+    window.location.hash = SECTION
+    const screen = await render(<App />)
+
+    await screen.getByText('Tracks hold sectors.').hover()
+    await screen
+      .getByRole('toolbar', { name: 'Paragraph actions' })
+      .getByRole('button', { name: 'Tag' })
+      .click()
+    let editor = screen.getByRole('form', { name: 'Tag or note this paragraph' })
+    const note = editor.getByRole('textbox', { name: 'Note' })
+    await note.fill('Half a thought')
+
+    // Escape asks first; keeping it leaves the editor open with the note.
+    await userEvent.keyboard('{Escape}')
+    const ask = screen.getByRole('alertdialog', { name: 'Discard your changes?' })
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    await expect.element(ask).not.toBeInTheDocument()
+    await expect.element(note).toHaveValue('Half a thought')
+
+    // Opening another paragraph's editor keeps the first note, offered back under its paragraph.
+    await screen.getByText(/A platter has two surfaces/).hover()
+    await screen
+      .getByRole('toolbar', { name: 'Paragraph actions' })
+      .getByRole('button', { name: 'Tag' })
+      .click()
+    const resume = screen.getByRole('button', { name: 'Unsaved note Resume' })
+    await expect.element(resume).toBeVisible()
+    await editor.getByRole('button', { name: 'Cancel' }).click()
+
+    // A reload in the same tab keeps it too.
+    await screen.rerender(<App key="reloaded" />)
+    await screen.getByRole('button', { name: 'Unsaved note Resume' }).click()
+    editor = screen.getByRole('form', { name: 'Tag or note this paragraph' })
+    await expect
+      .element(editor.getByRole('textbox', { name: 'Note' }))
+      .toHaveValue('Half a thought')
+    expect(api.annotations).toEqual([])
+
+    // Discarding drops it for good.
+    await editor.getByRole('button', { name: 'Cancel' }).click()
+    await screen
+      .getByRole('alertdialog', { name: 'Discard your changes?' })
+      .getByRole('button', { name: 'Discard' })
+      .click()
+    await expect.element(editor).not.toBeInTheDocument()
+    await expect
+      .element(screen.getByRole('button', { name: 'Unsaved note Resume' }))
+      .not.toBeInTheDocument()
+    expect(sessionStorage.getItem('corvus-note-drafts')).toBeNull()
   })
 
   it('resumes a section where it was left, from the server, and saves the new place', async () => {
