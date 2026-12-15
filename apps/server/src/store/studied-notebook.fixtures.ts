@@ -527,6 +527,10 @@ export function writeToolArgs(ids: Ids): Record<string, Record<string, unknown>>
     pin_aside: { book: 'bk', block: ids.block, title: 'Both sides', body: 'Each platter has two.' },
     record_recall: { section, outcome: 'solid', peeked: false },
     record_warmup: { section, questions: ['What spins?'] },
+    save_key_terms: {
+      book: 'bk',
+      terms: [{ term: 'Spindle', definition: 'What the platters turn on.', cite: ids.cite }],
+    },
     set_reading_plan: { source: 'bk', finish_by: daysFromNow(30) },
     log_study: { entries: [{ kind: 'insight', title: 'Two sides a platter', refs: [ids.cite] }] },
     edit_file: { ref: 'notes:notes.md', old: 'one', new: 'uno' },
