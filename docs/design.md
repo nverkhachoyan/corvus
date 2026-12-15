@@ -135,7 +135,12 @@ interface Source {
   annotation paths) to the new file holding most of its block IDs, falling back
   to the same slug; the CLI names sections whose state no file holds any more.
   New books are written in one pass (`addBookChapters`); single-chapter updates
-  and block fixes use staged renames (`writeBookChapter`). Only `chNN/*.md`
+  and block fixes use staged renames (`writeBookChapter`, `book.yaml` renamed
+  last). Every write to one book (adding chapters, block fixes and their undo,
+  section splits) reads `book.yaml` and the chapter text and writes them back,
+  so `books/lock.ts` runs them one at a time per book within the process; two
+  processes writing one book (the CLI beside `corvus serve`) can still race.
+  Only `chNN/*.md`
   files are indexed (all with role `reference`); there is no watcher.
   `sources/books.ts` is the only writer. `#b<id>` refs resolve to the block's
   current line range. Refs stored elsewhere (quiz and card citations, explorer

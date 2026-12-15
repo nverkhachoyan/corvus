@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
@@ -11,6 +11,7 @@ import {
   removeBook,
   removeIngestJob,
   writeBook,
+  writeBookChapter,
 } from './books.ts'
 import { roleFor } from './paths.ts'
 
@@ -63,6 +64,23 @@ describe('writeBook and removeBook', () => {
     await expect(removeBook(booksDir, join(booksDir, '..'))).rejects.toThrow(/Not a book folder/)
     await removeBook(booksDir, root)
     expect(existsSync(root)).toBe(false)
+  })
+})
+
+describe('writeBookChapter', () => {
+  it('leaves book.yaml as it was when a file of the chapter fails to go in', async () => {
+    const booksDir = join(await tempDir('corvus-books-'), 'books')
+    const root = await writeBook(booksDir, 'bk', FILES)
+    await mkdir(join(root, 'ch06', '02-dirs.md', 'in-the-way'), { recursive: true })
+    await expect(
+      writeBookChapter(booksDir, 'bk', [
+        { path: 'book.yaml', data: 'title: y\n' },
+        { path: 'ch06/02-dirs.md', data: '## Dirs\n' },
+      ]),
+    ).rejects.toThrow()
+    expect(await readFile(join(root, 'book.yaml'), 'utf8')).toBe('title: x\n')
+    const left = [...(await readdir(root)), ...(await readdir(join(root, 'ch06')))]
+    expect(left.filter((name) => name.startsWith('.tmp-'))).toEqual([])
   })
 })
 

@@ -23,6 +23,7 @@ import {
   replaceChapterFlags,
   saveEdits,
 } from './flags.ts'
+import { withBookLock } from './lock.ts'
 import { BOOK_META_FILE, type BookMeta, parseBookMeta } from './meta.ts'
 import { applyOverrides, keepHyphenFlags, shiftFlags, splicePages } from './patch.ts'
 import {
@@ -272,7 +273,14 @@ function flagRows(plan: ChapterPlan) {
   }))
 }
 
-export async function addBook(
+export function addBook(
+  db: DatabaseSync,
+  input: Parameters<typeof addBookNow>[1],
+): Promise<AddBookResult> {
+  return withBookLock(input.id, () => addBookNow(db, input))
+}
+
+async function addBookNow(
   db: DatabaseSync,
   input: {
     id: string
@@ -448,7 +456,14 @@ export async function addBook(
   }
 }
 
-export async function addBookChapters(
+export function addBookChapters(
+  db: DatabaseSync,
+  input: Parameters<typeof addBookChaptersNow>[1],
+): ReturnType<typeof addBookChaptersNow> {
+  return withBookLock(input.id, () => addBookChaptersNow(db, input))
+}
+
+async function addBookChaptersNow(
   db: DatabaseSync,
   input: {
     id: string

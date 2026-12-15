@@ -121,8 +121,13 @@ export async function writeBookChapter(
     if (!writing.has(path)) dropping.push(path)
   }
   const staged: { tmp: string; target: string }[] = []
+  // book.yaml goes in last, so a write that stops partway never lists files that aren't there.
+  const ordered = [
+    ...files.filter((file) => file.path !== 'book.yaml'),
+    ...files.filter((file) => file.path === 'book.yaml'),
+  ]
   try {
-    for (const file of files) {
+    for (const file of ordered) {
       const target = join(root, ...file.path.split('/'))
       await mkdir(dirname(target), { recursive: true })
       const tmp = join(dirname(target), `.tmp-${randomUUID()}`)
