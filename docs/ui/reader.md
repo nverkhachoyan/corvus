@@ -116,7 +116,9 @@ the main ideas in your own words, and a writing box that takes focus.
 - **Check with Corvus** (or ⌘/Ctrl+Enter; disabled while empty) sends the attempt
   to the companion chat with the section attached: `Recall check.`, whether you
   looked back, your words as a quote, and a request to check them against the
-  section. The agent answers with what you got right, the important ideas you
+  section. When the section introduces saved [key terms](#key-terms), the check
+  names them (twelve at most) and asks which you used correctly, muddled or left
+  out. The agent answers with what you got right, the important ideas you
   left out, and anything wrong, each with block refs, then asks about the
   biggest gap. The panel closes and the text returns.
 - **Close** puts the text back and keeps the draft. Drafts are kept per section
@@ -152,8 +154,8 @@ opens the panel under its title; everything else works as above.
 last section) hides the whole chapter and asks you to write down everything you
 remember of it, in any order. The panel says how many of the chapter's sections
 you've recalled before and how many are due. **Check with Corvus** sends
-`Chapter recall check.` with every section attached and the gaps saved from
-earlier recalls of them. The agent answers section by section, then records a
+`Chapter recall check.` with every section attached, the gaps saved from
+earlier recalls of them, and the chapter's key terms. The agent answers section by section, then records a
 recall for each section with ideas worth recalling (a section you left out
 counts as shaky), so one sitting schedules the whole chapter. Drafts are kept
 per chapter, and reading progress isn't saved while the chapter is hidden.
@@ -253,6 +255,12 @@ definition, and a remove button. **Find key terms** (**Find more** once some
 exist) asks Corvus for the chapter's terms with its sections attached, those
 with no term yet first, eight at a time, and names the terms already saved.
 **Make cards from these** asks for one card per term in the book's own deck.
+
+The agent sees the glossary too: `book_toc` counts each chapter's terms and,
+for one chapter, lists them with refs and definitions in section order, and
+the notebook digest says how many a book has. It uses the saved terms when it
+explains, quizzes or makes cards on that chapter, and recall checks name the
+terms the hidden text introduces (see [Recall](#recall)).
 
 ## Tags and notes
 

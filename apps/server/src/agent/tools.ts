@@ -1308,10 +1308,11 @@ const bookTocTool = defineTool({
   description:
     "A book's outline, so you never need to read book.yaml or a chapter's front matter. Without " +
     'chapter: its title, author, where the learner last read, and every chapter with printed ' +
-    'pages, section count, how many sections the learner has opened and how many have ' +
-    "flashcards. With chapter (an id like ch06): that chapter's sections, each with its exact ref " +
-    "to read or cite, printed pages, how many of the learner's marks and asides are on it, and " +
-    'how many flashcards (and how many due) cite it.',
+    'pages, section count, how many sections the learner has opened, how many have flashcards ' +
+    "and how many key terms it has. With chapter (an id like ch06): that chapter's sections, each " +
+    "with its exact ref to read or cite, printed pages, how many of the learner's marks and asides " +
+    'are on it, and how many flashcards (and how many due) cite it; then the key terms saved for ' +
+    'the chapter, each with its ref and definition.',
   input: {
     source: z.string().min(1).describe('The book source id.'),
     chapter: z.string().min(1).optional().describe('A chapter id from the outline, e.g. ch06.'),

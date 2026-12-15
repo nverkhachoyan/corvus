@@ -1,4 +1,4 @@
-import type { RecallOutcome, SectionRecallDto } from '@corvus/shared/books'
+import type { BookTermDto, RecallOutcome, SectionRecallDto } from '@corvus/shared/books'
 
 const DRAFT_PREFIX = 'corvus:recall:'
 
@@ -18,11 +18,32 @@ function quoteLines(text: string): string {
     .join('\n')
 }
 
+const MAX_RECALL_TERMS = 12
+
+/** Names of the key terms introduced in the given section files, in the glossary's order. */
+export function recallTerms(
+  terms: readonly BookTermDto[] | undefined,
+  files: readonly string[],
+): string[] {
+  const wanted = new Set(files)
+  return (terms ?? []).filter((t) => wanted.has(t.file)).map((t) => t.term)
+}
+
+function termsAsk(terms: readonly string[], scope: 'section' | 'chapter'): string[] {
+  if (terms.length === 0) return []
+  const shown = terms.slice(0, MAX_RECALL_TERMS)
+  const more = terms.length > shown.length ? `, and ${terms.length - shown.length} more` : ''
+  return [
+    `Key terms this ${scope} introduces: ${shown.join(', ')}${more}. Say which of them I used correctly, which I muddled, and which I left out.`,
+  ]
+}
+
 /** The chat message for a recall check; the section itself travels as a context chip. */
 export function recallPrompt(
   text: string,
   peeked: boolean,
   lastGaps: string | null = null,
+  terms: readonly string[] = [],
 ): string | null {
   if (!hasRecall(text)) return null
   const how = peeked
@@ -33,6 +54,7 @@ export function recallPrompt(
     `Recall check. ${how}`,
     quoteLines(text),
     'Read the section, then check my recall against it: what I got right, the important ideas I left out (most important first), and anything I got wrong or muddled. Cite the paragraphs.',
+    ...termsAsk(terms, 'section'),
     ...(gaps ? [`Last time I recalled it, I missed: ${gaps} Say whether I have it now.`] : []),
   ].join('\n\n')
 }
@@ -44,6 +66,7 @@ export function chapterRecallPrompt(
   text: string,
   peeked: boolean,
   lastGaps: readonly SectionGaps[] = [],
+  terms: readonly string[] = [],
 ): string | null {
   if (!hasRecall(text)) return null
   const how = peeked
@@ -54,6 +77,7 @@ export function chapterRecallPrompt(
     `Chapter recall check. ${how}`,
     quoteLines(text),
     'Read the attached sections, then check my recall section by section: what I got right, the important ideas I left out (most important first), and anything I got wrong or muddled. Cite the paragraphs.',
+    ...termsAsk(terms, 'chapter'),
     ...(gaps.length > 0
       ? [
           [

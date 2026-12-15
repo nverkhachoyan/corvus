@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { cardsPerFile, type SectionCards } from '@corvus/shared/artifacts'
-import type { BookChapterDto, BookDto, ReadingProgressDto } from '@corvus/shared/books'
+import type { BookChapterDto, BookDto, BookTermDto, ReadingProgressDto } from '@corvus/shared/books'
 import type { ReadingContext } from '@corvus/shared/chat'
 import { bookPassageCards } from '../artifacts/passage-cards.ts'
 import { listArtifacts } from '../artifacts/store.ts'
@@ -10,6 +10,7 @@ import { bookBlocks, readBook } from '../books/meta.ts'
 import { bookFinishBy, planDayIn, planLine, planStatus } from '../books/plans.ts'
 import { bookRecalls, dueRecalls } from '../books/recalls.ts'
 import { fileBlocks } from '../books/split.ts'
+import { bookTerms } from '../books/terms.ts'
 import { dateIn, type LearnerZone } from '../learner-time.ts'
 import type { Source } from '../sources/types.ts'
 import { chapterStudyLog } from './study-log.ts'
@@ -90,6 +91,12 @@ export async function bookDigest(
     if (tags) lines.push(`The learner's tags: ${tags}. list_annotations shows them.`)
     const recall = dueRecallLine(db, source, book, now)
     if (recall) lines.push(recall)
+    const terms = bookTerms(db, source.id).length
+    if (terms > 0) {
+      lines.push(
+        `${counted(terms, 'key term')} saved in the learner's glossary; book_toc with a chapter lists that chapter's with definitions.`,
+      )
+    }
     const finishBy = bookFinishBy(db, source.id)
     if (finishBy) {
       const day = planDayIn(now, zone)
@@ -140,6 +147,7 @@ export async function bookToc(
   const book = await readBook(source)
   const progress = bookProgress(db, source.id)
   const cards = await bookCards(db, notebookId, source)
+  const terms = bookTerms(db, source.id)
   if (!chapterId) {
     const last = lastRead(book, progress)
     const lines = [
@@ -154,8 +162,10 @@ export async function bookToc(
       const read = opened > 0 ? ` · opened ${opened}/${c.sections.length}` : ''
       const carded = c.sections.filter((s) => cards.has(s.file)).length
       const covered = carded > 0 ? ` · cards on ${carded}/${c.sections.length}` : ''
+      const termed = terms.filter((t) => t.chapter === c.id).length
+      const glossary = termed > 0 ? ` · ${counted(termed, 'key term')}` : ''
       lines.push(
-        `- ${c.id}: ${c.title}${pagesNote(c.pages)} · ${counted(c.sections.length, 'section')}${read}${covered}`,
+        `- ${c.id}: ${c.title}${pagesNote(c.pages)} · ${counted(c.sections.length, 'section')}${read}${covered}${glossary}`,
       )
     }
     lines.push('', 'Call book_toc with a chapter id for its sections and their refs.')
@@ -201,8 +211,26 @@ export async function bookToc(
       : carded === chapter.sections.length
         ? 'Flashcards cite every section.'
         : `Flashcards cite ${carded} of ${counted(chapter.sections.length, 'section')}; the others have none.`,
+    '',
+    ...chapterTermLines(source.id, chapter, terms),
   )
   return lines.join('\n')
+}
+
+function chapterTermLines(
+  sourceId: string,
+  chapter: BookChapterDto,
+  terms: readonly BookTermDto[],
+): string[] {
+  const order = new Map(chapter.sections.map((s, i) => [s.file, i]))
+  const here = terms
+    .filter((t) => t.chapter === chapter.id)
+    .sort((a, b) => (order.get(a.file) ?? -1) - (order.get(b.file) ?? -1))
+  if (here.length === 0) return ['No key terms saved for this chapter yet.']
+  return [
+    "Key terms in the learner's glossary for this chapter, in section order (use these words as defined):",
+    ...here.map((t) => `- ${t.term} (${sourceId}:${t.file}#${t.block}): ${t.definition}`),
+  ]
 }
 
 function excerpt(text: string): string {
