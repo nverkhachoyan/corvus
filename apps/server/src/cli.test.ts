@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readlinkSync } from 'node:fs'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -46,6 +46,14 @@ afterEach(() => {
     else process.env[key] = value
   }
 })
+
+function linksTo(link: string, target: string): boolean {
+  try {
+    return resolve(link, '..', readlinkSync(link)) === target
+  } catch {
+    return false
+  }
+}
 
 function createIo(): { io: CliIo; out: string[]; err: string[] } {
   const out: string[] = []
@@ -683,10 +691,11 @@ describe('providers and eval', () => {
     let seenBooks: string[] = []
     const provider = fakeCliProvider()
     provider.scriptedTurns.push(async function* () {
+      // Only this run's copy links to this test's books; other runs' corvus-eval-* dirs don't count.
       const copies = (await readdir(tmpdir())).filter((d) => d.startsWith('corvus-eval-'))
-      seenBooks = copies.flatMap((d) =>
-        existsSync(join(tmpdir(), d, 'books')) ? [join(tmpdir(), d)] : [],
-      )
+      seenBooks = copies
+        .map((d) => join(tmpdir(), d))
+        .filter((d) => linksTo(join(d, 'books'), join(dataDir, 'books')))
       yield { type: 'text', text: 'Pipes return what is there.' }
       yield { type: 'done', status: 'completed' }
     })

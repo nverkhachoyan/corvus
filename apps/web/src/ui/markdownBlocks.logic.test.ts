@@ -96,10 +96,23 @@ describe('markdownBlocks', () => {
     expect(markdownBlocks(ANSWER).length).toBeGreaterThanOrEqual(10)
   })
 
-  it('renders the same as one parse at every point while an answer streams in', () => {
+  // A few thousand whole parses: about 2 s alone, three times that on a busy machine.
+  it('renders the same as one parse at every point while an answer streams in', {
+    timeout: 30_000,
+  }, () => {
+    // Finished blocks repeat from one prefix to the next, as they do while a real answer streams.
+    const rendered = new Map<string, string>()
+    const renderBlock = (block: string): string => {
+      let html = rendered.get(block)
+      if (html === undefined) {
+        html = render(block)
+        rendered.set(block, html)
+      }
+      return html
+    }
     for (let end = 1; end <= ANSWER.length; end++) {
       const text = ANSWER.slice(0, end)
-      const split = markdownBlocks(text).map(render).join('')
+      const split = markdownBlocks(text).map(renderBlock).join('')
       expect(normalize(split), JSON.stringify(text.slice(-40))).toBe(normalize(render(text)))
     }
   })

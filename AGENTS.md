@@ -53,6 +53,9 @@ Repo conventions and technical invariants for coding agents and contributors.
 - **Tests hold in every time zone.** A test that asserts a calendar day or clock time pins
   its zone with `withTimeZone` from `@corvus/testing/time` (synchronous callbacks only) instead
   of relying on the machine's.
+- **Tests hold under load and in any order.** A test doesn't depend on rendered sizes, on running
+  before another test, or on other processes' files in the shared temp dir; a deliberately
+  exhaustive test sets its own timeout.
 - **Per-package `typecheck` and `vitest`.** Every workspace package defines
   `"typecheck": "tsc -p . --noEmit"` so root `pnpm -r typecheck` covers it
   automatically, and packages with tests declare `vitest` in their own

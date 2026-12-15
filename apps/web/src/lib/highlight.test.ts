@@ -1,5 +1,5 @@
 import eager from 'highlight.js'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   highlightCode,
   highlightCodeLines,
@@ -32,8 +32,16 @@ const SAMPLES: Record<string, string> = {
   yaml: 'name: corvus\nversion: 1.0\nlist:\n  - a\n  - b',
 }
 
+// Loaded grammars stay in the module, so a test that needs none loaded yet takes a fresh copy
+// rather than relying on running before the others.
+async function freshHighlighter(): Promise<typeof import('./highlight.ts')> {
+  vi.resetModules()
+  return import('./highlight.ts')
+}
+
 describe('on-demand highlighting', () => {
   it('returns escaped text until the grammar is loaded, then highlights', async () => {
+    const { highlightCode, highlighterReady, loadHighlighter } = await freshHighlighter()
     const code = 'fn x() -> u8 { 1 }'
     expect(highlighterReady('rs')).toBe(false)
     expect(highlightCode(code, 'rs')).toBe('fn x() -&gt; u8 { 1 }')
@@ -51,6 +59,7 @@ describe('on-demand highlighting', () => {
   })
 
   it('matches the eager highlighter for every grammar, embedded languages included', async () => {
+    const { highlightCode, loadHighlighter } = await freshHighlighter()
     for (const [language, code] of Object.entries(SAMPLES)) {
       await loadHighlighter(language)
       const expected = eager.highlight(code, { language, ignoreIllegals: true }).value
