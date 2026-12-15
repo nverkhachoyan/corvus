@@ -45,6 +45,40 @@ describe('Default models and Settings (M19)', () => {
     expect(document.documentElement.dataset.theme).toBe('dark')
   })
 
+  it('groups Settings into titled sections, each setting with its note', async () => {
+    window.location.hash = '#/'
+    const api = createFakeApi({ providers: [makeProvider(), GROK], build: makeBuild() })
+    restoreApi = api.install()
+    const screen = await render(<App />)
+    await screen.getByRole('button', { name: 'Settings' }).click()
+    const dialog = screen.getByRole('dialog', { name: 'Settings' })
+    await expect.element(dialog.getByRole('link', { name: 'bd49541' })).toBeVisible()
+
+    const titles = dialog
+      .getByRole('region')
+      .elements()
+      .map((region) => {
+        const id = region.getAttribute('aria-labelledby')
+        return id ? document.getElementById(id)?.textContent : null
+      })
+    expect(titles).toEqual(['Appearance', 'Chat', 'Default model', 'About'])
+
+    const appearance = dialog.getByRole('region', { name: 'Appearance' })
+    await expect.element(appearance.getByRole('radio', { name: 'System' })).toBeChecked()
+    await expect.element(appearance.getByText('Saved in this browser only.')).toBeVisible()
+    await expect
+      .element(dialog.getByRole('region', { name: 'Chat' }).getByRole('switch'))
+      .toHaveAccessibleDescription(
+        "The model's reasoning, in a block you can expand. Kept either way.",
+      )
+    const model = dialog.getByRole('region', { name: 'Default model' })
+    await expect.element(model.getByRole('radiogroup', { name: 'Provider' })).toBeVisible()
+    await expect.element(model.getByRole('radiogroup', { name: 'Model' })).toBeVisible()
+    await expect
+      .element(dialog.getByRole('region', { name: 'About' }).getByText('0.1.0'))
+      .toBeVisible()
+  })
+
   it('notes a saved default that is not installed', async () => {
     window.location.hash = '#/'
     const api = createFakeApi({
