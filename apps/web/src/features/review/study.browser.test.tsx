@@ -571,9 +571,10 @@ describe('Study flows', () => {
     await screen.getByRole('button', { name: 'See results' }).click()
 
     const list = screen.getByRole('list', { name: 'Right by confidence' })
-    await expect.element(list).toHaveTextContent('Sure 0/1 right')
-    await expect.element(list).toHaveTextContent('Unsure 1/1 right')
-    await expect.element(list).toHaveTextContent('Guess 1/1 right')
+    const rows = list.getByRole('listitem')
+    await expect.element(rows.nth(0)).toHaveTextContent('Sure 0/1 right')
+    await expect.element(rows.nth(1)).toHaveTextContent('Unsure 1/1 right')
+    await expect.element(rows.nth(2)).toHaveTextContent('Guess 1/1 right')
     await expect.element(screen.getByText(/1 answer you were sure of was wrong/)).toBeVisible()
     await expect.element(screen.getByText('Sure, but wrong')).toBeVisible()
     await expect.element(screen.getByText('Lucky guess')).toBeVisible()
