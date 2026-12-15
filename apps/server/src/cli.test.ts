@@ -13,6 +13,7 @@ import { CORVUS_ROOT } from './build.ts'
 import { createThread, listThreads } from './chat/threads.ts'
 import { type CliIo, resolveNotebook, takeNotebookFlag } from './cli/args.ts'
 import { runCli } from './cli.ts'
+import { dateIn } from './learner-time.ts'
 import { createNotebook, deleteNotebook } from './notebooks/notebooks.ts'
 import { getSource } from './registry.ts'
 import { openMemoryDb } from './store/db.ts'
@@ -848,7 +849,7 @@ console.log(JSON.stringify({ chapters: [{ number: '06', title: 'Files', file: 'c
       expect.stringMatching(/^f[0-9a-f]{12} {2}ch06 p1 {2}b[0-9a-f]{6,} {2}hyphen: unsure hyphen$/),
     ])
     expect((await run('book', 'edits', 'pdfbook', '--refused')).out).toEqual([
-      'ch06 p1  refused  claude-code sonnet  2026-12-01: characters added: x',
+      `ch06 p1  refused  claude-code sonnet  ${dateIn(new Date('2026-12-01T10:00:00.000Z'), null)}: characters added: x`,
     ])
     expect((await run('book', 'edits', 'pdfbook', '--chapter', 'ch07')).out).toEqual([
       'No agent edits',
