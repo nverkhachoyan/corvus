@@ -34,9 +34,16 @@ export function useSwipeToRate({
   onSwipe: (side: SwipeSide) => void
 }): SwipeProps {
   const [track, setTrack] = useState<SwipeTrack>(IDLE)
+  // The handlers read the gesture from a ref: pointer events can outrun React's renders.
+  const live = useRef<SwipeTrack>(IDLE)
   const width = useRef(0)
   const swiped = useRef(false)
   if (!enabled) return { 'data-swipe': undefined }
+
+  function update(next: SwipeTrack): void {
+    live.current = next
+    setTrack(next)
+  }
 
   const side = swipeSide(track, width.current)
   const offset = swipeOffset(track)
@@ -45,25 +52,28 @@ export function useSwipeToRate({
       if (event.pointerType === 'mouse' || !event.isPrimary) return
       width.current = event.currentTarget.getBoundingClientRect().width
       swiped.current = false
-      setTrack(startSwipe(event.clientX, event.clientY))
+      update(startSwipe(event.clientX, event.clientY))
     },
     onPointerMove(event) {
-      if (track.phase === 'idle' || track.phase === 'scrolling') return
-      const next = moveSwipe(track, event.clientX, event.clientY)
-      if (next.phase === 'dragging' && track.phase === 'pending') {
+      const current = live.current
+      if (current.phase === 'idle' || current.phase === 'scrolling') return
+      const next = moveSwipe(current, event.clientX, event.clientY)
+      if (next.phase === 'dragging' && current.phase === 'pending') {
         event.currentTarget.setPointerCapture(event.pointerId)
       }
-      setTrack(next)
+      update(next)
     },
     onPointerUp(event) {
-      const end = moveSwipe(track, event.clientX, event.clientY)
+      const current = live.current
+      if (current.phase === 'idle') return
+      const end = moveSwipe(current, event.clientX, event.clientY)
       const chosen = swipeSide(end, width.current)
       swiped.current = end.phase === 'dragging'
-      setTrack(IDLE)
+      update(IDLE)
       if (chosen) onSwipe(chosen)
     },
     onPointerCancel() {
-      setTrack(IDLE)
+      update(IDLE)
     },
     onClickCapture(event) {
       if (!swiped.current) return
