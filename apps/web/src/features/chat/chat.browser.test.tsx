@@ -329,7 +329,11 @@ describe('Chat streaming', () => {
     await expect.poll(() => cancels).toBe(1)
 
     refuseTurn()
-    await expect.element(screen.getByRole('alert')).toHaveTextContent('Not sent.')
+    await expect
+      .element(screen.getByRole('alert'))
+      .toHaveTextContent(
+        'Not sent. Corvus is still answering in this chat, maybe in another tab. Your question is back in the box below.',
+      )
     await expect.element(input).toHaveValue('Explain page faults')
     expect(cancels).toBe(1)
   })
