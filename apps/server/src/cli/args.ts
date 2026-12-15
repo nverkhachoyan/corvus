@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { ChatProvider } from '@corvus/provider-core/types'
 import { loadConfig } from '../config.ts'
 import { getNotebook, listNotebooks } from '../notebooks/notebooks.ts'
+import type { CrashHost } from './crash-guard.ts'
 
 export type CliIo = {
   out: (line: string) => void
@@ -10,6 +11,8 @@ export type CliIo = {
   signal?: AbortSignal
   dataDir?: string
   providers?: ChatProvider[]
+  // Set only by the real CLI process, so `serve` can guard against crashes.
+  crashes?: CrashHost
 }
 
 export type NotebookResolver = (...preferred: (string | undefined)[]) => string | null

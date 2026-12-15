@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createNotebook } from '../notebooks/notebooks.ts'
 import { openMemoryDb } from '../store/db.ts'
@@ -116,6 +117,47 @@ describe('runServeCommand', () => {
     const { io, err } = createIo()
     expect(await runServeCommand([], db, { ...io, dataDir: '/tmp/d' })).toBe(1)
     expect(err).toEqual(['Port 4321 is already in use'])
+  })
+
+  it('stops runServe when the CLI signal aborts', async () => {
+    mockRunServe.mockImplementationOnce(async (_db, opts) => {
+      const { signal } = opts as { signal: AbortSignal }
+      await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }))
+    })
+    const stop = new AbortController()
+    const { io } = createIo()
+    const serving = runServeCommand([], openMemoryDb(), {
+      ...io,
+      dataDir: '/tmp/d',
+      signal: stop.signal,
+    })
+    stop.abort()
+    expect(await serving).toBe(0)
+  })
+
+  it('keeps serving after a stray rejection and exits 1 through shutdown on a crash', async () => {
+    const events = new EventEmitter()
+    const crashes = Object.assign(events, { exit: vi.fn<(code: number) => void>() })
+    let stopped = false
+    mockRunServe.mockImplementationOnce(async (_db, opts) => {
+      const { signal } = opts as { signal: AbortSignal }
+      crashes.emit('unhandledRejection', new Error('detached job failed'))
+      expect(signal.aborted).toBe(false)
+      crashes.emit('uncaughtException', new Error('handler blew up'))
+      expect(signal.aborted).toBe(true)
+      stopped = true
+    })
+    const { io, err } = createIo()
+
+    expect(await runServeCommand([], openMemoryDb(), { ...io, dataDir: '/tmp/d', crashes })).toBe(1)
+
+    expect(stopped).toBe(true)
+    expect(err.map((line) => line.split('\n')[0])).toEqual([
+      'corvus: a background task failed (a bug; the server keeps running): Error: detached job failed',
+      'corvus: unexpected error, stopping the server: Error: handler blew up',
+    ])
+    expect(events.listenerCount('unhandledRejection')).toBe(0)
+    expect(events.listenerCount('uncaughtException')).toBe(0)
   })
 })
 
