@@ -14,6 +14,7 @@ import {
   termSpans,
   termsSentence,
 } from './keyTerms.logic.ts'
+import { confirmingLabel, drillLabel, shakyLabel, termDrillPrompt } from './termsPanel.logic.ts'
 
 const HIGHLIGHT = 'corvus-term'
 const SKIP = 'h1, h2, h3, h4, h5, h6, pre, a, button'
@@ -201,6 +202,16 @@ export function ChapterTerms({
             type="button"
             variant="outline"
             size="sm"
+            onClick={() => sendToChat(termDrillPrompt(book.id, terms).text, { send: true })}
+          >
+            {drillLabel(terms.length)}
+          </Button>
+        )}
+        {terms.length > 0 && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
             onClick={() => sendToChat(termCardsPrompt(book.id, terms), { send: true })}
           >
             Make cards from these
@@ -209,25 +220,35 @@ export function ChapterTerms({
       </div>
       {terms.length > 0 && (
         <dl className="reader-terms-list">
-          {terms.map((t) => (
-            <div key={t.id} className="reader-term">
-              <dt>
-                <button type="button" onClick={() => onCite(termRef(book.id, t))}>
-                  {t.term}
+          {terms.map((t) => {
+            const shaky = shakyLabel(t)
+            const checking = confirmingLabel(t)
+            return (
+              <div key={t.id} className="reader-term">
+                <dt>
+                  <button type="button" onClick={() => onCite(termRef(book.id, t))}>
+                    {t.term}
+                  </button>
+                  {shaky && <span className="reader-term-grasp">{shaky}</span>}
+                  {checking && (
+                    <span className="reader-term-grasp reader-term-grasp--checking">
+                      {checking}
+                    </span>
+                  )}
+                </dt>
+                <dd>{t.definition}</dd>
+                <button
+                  type="button"
+                  className="reader-term-remove"
+                  aria-label={`Remove ${t.term} from key terms`}
+                  disabled={remove.isPending}
+                  onClick={() => remove.mutate(t.id)}
+                >
+                  <X size={14} aria-hidden="true" />
                 </button>
-              </dt>
-              <dd>{t.definition}</dd>
-              <button
-                type="button"
-                className="reader-term-remove"
-                aria-label={`Remove ${t.term} from key terms`}
-                disabled={remove.isPending}
-                onClick={() => remove.mutate(t.id)}
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
-            </div>
-          ))}
+              </div>
+            )
+          })}
         </dl>
       )}
     </section>

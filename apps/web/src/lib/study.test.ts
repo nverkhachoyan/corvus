@@ -4,7 +4,6 @@ import {
   againCards,
   buildChoiceOrders,
   isRunComplete,
-  missedQuestionIndices,
   parseDeckRun,
   parseQuizRun,
   plainSummary,
@@ -57,11 +56,6 @@ describe('study helpers', () => {
     expect(shuffled[0]).toHaveLength(4)
     expect([...(shuffled[0] ?? [])].sort((a, b) => a - b)).toEqual([0, 1, 2, 3])
     expect(shuffled[0]).not.toEqual([0, 1, 2, 3])
-  })
-
-  it('finds wrong and skipped question indices', () => {
-    expect(missedQuestionIndices(SAMPLE_QUESTIONS, [1, 0, null])).toEqual([1, 2])
-    expect(missedQuestionIndices(SAMPLE_QUESTIONS, [1, 2, 0])).toEqual([])
   })
 })
 

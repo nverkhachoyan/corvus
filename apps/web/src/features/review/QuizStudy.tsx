@@ -10,7 +10,6 @@ import { useSubmitAttempt } from '../../api/artifacts.ts'
 import {
   clearRun,
   loadRun,
-  missedQuestionIndices,
   parseQuizRun,
   readAnswerFirstPref,
   readRateConfidencePref,
@@ -22,7 +21,7 @@ import {
 } from '../../lib/study.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
 import { usePublishReview } from '../../state/companion.ts'
-import { confidenceKey } from './confidence.logic.ts'
+import { attemptToRelearn, confidenceKey, relearnCount } from './confidence.logic.ts'
 import { QuestionScreen } from './QuestionScreen.tsx'
 import {
   choiceKeyIndex,
@@ -255,11 +254,8 @@ export function QuizStudy({
   const currentRevision = artifact.revision ?? 1
   const lastAttempt = attempts[0] ?? null
   const lastAttemptCurrent = lastAttempt !== null && (lastAttempt.revision ?? 1) === currentRevision
-  const lastMissed = useMemo(
-    () =>
-      lastAttempt && lastAttemptCurrent
-        ? missedQuestionIndices(questions, lastAttempt.answers)
-        : [],
+  const lastRelearn = useMemo(
+    () => (lastAttempt && lastAttemptCurrent ? attemptToRelearn(questions, lastAttempt) : null),
     [lastAttempt, lastAttemptCurrent, questions],
   )
   const refProps = { sourceIds, activeRef, onSelectRef }
@@ -302,7 +298,7 @@ export function QuizStudy({
         bodyRef={bodyRef}
         setFocusTarget={setFocusTarget}
         onRetrySave={(submission) => void submit(submission)}
-        onRetake={(missed) => start(missed)}
+        onRetake={(again) => start(again)}
         onDone={close}
         {...refProps}
       />
@@ -310,17 +306,24 @@ export function QuizStudy({
   }
 
   const staleFiles = artifact.staleFiles ?? artifact.provenance.filter((p) => p.stale).length
-  const lastCorrect = questions.length - lastMissed.length
-  const canPractice =
-    lastAttemptCurrent && lastMissed.length > 0 && lastMissed.length < questions.length
+  const lastCorrect = questions.length - (lastRelearn?.missed.length ?? 0)
+  const practiceOrder = lastRelearn?.order ?? []
+  const canPractice = practiceOrder.length > 0 && practiceOrder.length < questions.length
+  const lastGuessed = lastRelearn?.guessed.length ?? 0
+  const guessNote =
+    lastGuessed === 0
+      ? ''
+      : lastGuessed === 1
+        ? ' · 1 lucky guess'
+        : ` · ${lastGuessed} lucky guesses`
   const lastAttemptTotal = lastAttempt?.answers.length || questions.length
   const meta = run
     ? run.practice
-      ? `Practicing missed questions: ${run.pos + 1} of ${run.order.length}`
+      ? `Practice round: question ${run.pos + 1} of ${run.order.length}`
       : `You stopped at question ${run.pos + 1} of ${run.order.length}`
     : lastAttempt
       ? lastAttemptCurrent
-        ? `Last score ${lastCorrect}/${questions.length} · ${formatRelativeTime(lastAttempt.createdAt)}`
+        ? `Last score ${lastCorrect}/${questions.length}${guessNote} · ${formatRelativeTime(lastAttempt.createdAt)}`
         : `Last score ${formatScore(lastAttempt.score, lastAttemptTotal)} · ${formatRelativeTime(lastAttempt.createdAt)}`
       : null
 
@@ -341,9 +344,9 @@ export function QuizStudy({
           </>
         ) : (
           <>
-            {canPractice && (
-              <StudyButton tone="secondary" onClick={() => start(lastMissed)}>
-                Practice {lastMissed.length} missed
+            {canPractice && lastRelearn && (
+              <StudyButton tone="secondary" onClick={() => start(practiceOrder)}>
+                Practice {relearnCount(lastRelearn)}
               </StudyButton>
             )}
             <StudyButton tone="primary" onClick={() => start()}>

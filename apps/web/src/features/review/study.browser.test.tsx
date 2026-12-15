@@ -646,6 +646,25 @@ describe('Study flows', () => {
 
     await screen.getByRole('button', { name: 'Add 2 to flashcards' }).click()
     await expect.element(screen.getByText(/Added 2 cards to/)).toBeVisible()
+
+    await screen.getByRole('button', { name: 'Retake 1 missed, 1 guessed' }).click()
+    await expect.element(screen.getByText('Which call flushes to disk?')).toBeVisible()
+    await userEvent.keyboard('2')
+    await userEvent.keyboard('j')
+    await expect.element(screen.getByText('Correct', { exact: true })).toBeVisible()
+    await userEvent.keyboard('{Enter}')
+    await expect.element(screen.getByText('Which flag is read-only?')).toBeVisible()
+    await userEvent.keyboard('1')
+    await userEvent.keyboard('j')
+    await userEvent.keyboard('{Enter}')
+    await expect.element(screen.getByText('All correct')).toBeVisible()
+    await expect.element(screen.getByText('Practice round, not saved')).toBeVisible()
+    expect(screen.getByRole('button', { name: /^Retake/ }).elements()).toHaveLength(0)
+
+    await screen.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect.element(screen.getByText(/^Last score 2\/3 · 1 lucky guess · /)).toBeVisible()
+    await screen.getByRole('button', { name: 'Practice 1 missed, 1 guessed' }).click()
+    await expect.element(screen.getByText('Which call flushes to disk?')).toBeVisible()
   })
 
   it('types an answer before turning a card, shows it beside the back and asks Corvus to compare', async () => {

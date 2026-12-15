@@ -3,7 +3,13 @@ import type { RefObject } from 'react'
 import { Button } from '@/components/ui/button'
 import { scoreAnswers } from '../../lib/study.ts'
 import { formatRelativeTime } from '../../lib/time.ts'
-import { calibration, calibrationNote, confidentMisses, luckyGuesses } from './confidence.logic.ts'
+import {
+  calibration,
+  calibrationNote,
+  confidentMisses,
+  relearnCount,
+  toRelearn,
+} from './confidence.logic.ts'
 import { quizDrillPrompt } from './drill.logic.ts'
 import { MissedCards } from './MissedCards.tsx'
 import type { Graded, SaveState } from './quizRun.logic.ts'
@@ -40,11 +46,12 @@ export function ResultsScreen({
   bodyRef: RefObject<HTMLDivElement | null>
   setFocusTarget: (el: HTMLElement | null) => void
   onRetrySave: (submission: SubmitAttemptRequest) => void
-  onRetake: (missed: number[]) => void
+  onRetake: (questions: number[]) => void
   onDone: () => void
 }) {
   const { correct, total, missed } = scoreAnswers(questions, graded.order, graded.answers)
-  const guessed = luckyGuesses(questions, graded)
+  const relearn = toRelearn(questions, graded)
+  const { guessed } = relearn
   const rows = calibration(questions, graded)
   const calibrationText = calibrationNote(confidentMisses(questions, graded).length, guessed.length)
   const note = graded.attempt
@@ -71,13 +78,13 @@ export function ResultsScreen({
         )
       }
       foot={
-        missed.length > 0 ? (
+        relearn.order.length > 0 ? (
           <>
             <StudyButton tone="secondary" onClick={onDone}>
               Done
             </StudyButton>
-            <StudyButton tone="primary" onClick={() => onRetake(missed)}>
-              Retake {missed.length} missed
+            <StudyButton tone="primary" onClick={() => onRetake(relearn.order)}>
+              Retake {relearnCount(relearn)}
             </StudyButton>
           </>
         ) : (

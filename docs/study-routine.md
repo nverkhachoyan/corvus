@@ -109,7 +109,7 @@ out counts as shaky), so one sitting covers the whole chapter.
   realistic, **Change** it rather than skipping days.
 
 Quizzes fit anywhere. After a quiz, **Retake N missed** is a quick practice
-round, and **Quiz me on these** asks for a fresh quiz on the ideas behind the
+round (with **Rate confidence** on, it takes lucky guesses back too), and **Quiz me on these** asks for a fresh quiz on the ideas behind the
 misses (two questions per miss).
 
 ## How the schedules work
