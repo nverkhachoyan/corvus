@@ -110,9 +110,44 @@ export function blockRange(text: string, block: string): LineRange | null {
   return end > at + 1 || (lines[at + 1] ?? '').trim() !== '' ? { start: at + 2, end } : null
 }
 
+const BOOK_READING_COPY = /^(ch\d+)\/[^/]+\.md$/
+
+function isMissing(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && 'code' in err && err.code === 'ENOENT'
+}
+
+// A book's block ids outlive its section files: re-adding or re-splitting a chapter renames and
+// regroups sections, so a block ref is followed to the reading copy that holds the block now.
+async function movedBlock(source: Source, ref: Ref & { block: string }): Promise<Ref | null> {
+  if (source.kind !== 'book') return null
+  const chapter = BOOK_READING_COPY.exec(ref.path)?.[1]
+  const files = (await source.list())
+    .map((entry) => entry.path)
+    .filter((path) => path !== ref.path && BOOK_READING_COPY.test(path))
+  const near = (path: string) => (chapter && path.startsWith(`${chapter}/`) ? 0 : 1)
+  files.sort((a, b) => near(a) - near(b) || a.localeCompare(b))
+  for (const path of files) {
+    const range = blockRange(await source.read(path), ref.block)
+    if (range) return { ...ref, path, range }
+  }
+  return null
+}
+
 export async function resolveBlock(source: Source, ref: Ref): Promise<Ref> {
-  if (!ref.block) return ref
-  const range = blockRange(await source.read(ref.path), ref.block)
-  if (!range) throw new Error(`${ref.path} has no block ${ref.block}`)
-  return { ...ref, range }
+  const { block } = ref
+  if (!block) return ref
+  let text: string
+  try {
+    text = await source.read(ref.path)
+  } catch (err) {
+    if (!isMissing(err)) throw err
+    const moved = await movedBlock(source, { ...ref, block })
+    if (moved) return moved
+    throw err
+  }
+  const range = blockRange(text, block)
+  if (range) return { ...ref, range }
+  const moved = await movedBlock(source, { ...ref, block })
+  if (moved) return moved
+  throw new Error(`${ref.path} has no block ${block}`)
 }

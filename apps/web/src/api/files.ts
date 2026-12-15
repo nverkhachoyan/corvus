@@ -36,6 +36,16 @@ export function parseRefLineRange(ref: string): { start: number; end: number } |
   return { start, end }
 }
 
+/** Reads a block ref as the server resolves it, following a block its section no longer holds. */
+export function useBlockFile(ref: string | null) {
+  return useQuery({
+    queryKey: queryKeys.file(ref ?? ''),
+    queryFn: ({ signal }) => getFile(ref ?? '', signal),
+    enabled: ref !== null,
+    staleTime: FILE_STALE_MS,
+  })
+}
+
 // Keyed by base ref (without line range) so hover, panel, and browser share cache entries.
 export function useFile(ref: string | null) {
   const baseRef = ref !== null ? stripRefRange(ref) : null
