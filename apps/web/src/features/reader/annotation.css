@@ -84,6 +84,37 @@
     font-size: 15px;
   }
 
+  .annotation-unsaved {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: -0.4em 0 1em;
+    padding: 2px 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--text-md);
+    cursor: pointer;
+  }
+
+  .annotation-unsaved .annotation-chip {
+    border-style: dashed;
+  }
+
+  @media (pointer: coarse) {
+    .annotation-unsaved {
+      min-height: 40px;
+    }
+  }
+
+  @media (hover: hover) {
+    .annotation-unsaved:hover {
+      color: var(--ink);
+      text-decoration: underline;
+    }
+  }
+
   .annotation-editor {
     display: flex;
     flex-direction: column;

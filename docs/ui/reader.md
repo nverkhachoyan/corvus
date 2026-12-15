@@ -66,7 +66,9 @@ bottom (stacked on phones).
     **Keep them apart** undoes it before saving. With the notes shown, a
     block you fixed has a quiet `You fixed this block. Undo fix` row; undoing
     puts the extracted text back and reopens its flags. A section with fixes
-    but no open notes offers **Show N fixes** instead.
+    but no open notes offers **Show N fixes** instead. Closing the fix view
+    (Escape, a click outside, ✕) over a typed fix asks **Discard your fix?**
+    first.
   - **Whole chapter on one page:** switches to the [whole chapter](#whole-chapter),
     opening at the paragraph that was at the top.
   - **Warm-up questions:** asks for a [warm-up](#warm-up) on any section.
@@ -202,7 +204,11 @@ tap, or active text selection:
 - **Tag / Highlight & tag:** opens an inline annotation editor below the block
   with quick pills (`#key`, `#confused`, `#revisit`, `#question`), custom tag
   input, Markdown note field, and Save/Cancel/Remove controls. Saving an empty
-  annotation removes it.
+  annotation removes it. Cancel or Escape with unsaved changes asks
+  **Discard your changes?** first. Changes left any other way (opening another
+  paragraph's editor, leaving the section, reloading the tab) are kept for the
+  tab's life: the paragraph shows an **Unsaved note · Resume** row that reopens
+  the editor as it was.
 - **Explore:** sends an interactive explorer request for the passage/selection
   to the companion chat.
 - **Card:** sends "Make a flashcard from this passage." (or "…from the

@@ -118,3 +118,96 @@ export function quoteSpan(
   if (!start || !last) return null
   return { start, end: { piece: last.piece, offset: last.offset + 1 } }
 }
+
+export type NoteDraft = {
+  bookId: string
+  file: string
+  block: string
+  quote: string | null
+  id: string | null
+  tags: readonly string[]
+  typed: string
+  note: string
+}
+
+export type NoteDraftPlace = Pick<NoteDraft, 'bookId' | 'file' | 'block' | 'quote' | 'id'>
+
+export function noteDraftPlace(draft: NoteDraft): NoteDraftPlace {
+  return {
+    bookId: draft.bookId,
+    file: draft.file,
+    block: draft.block,
+    quote: draft.quote,
+    id: draft.id,
+  }
+}
+
+export function noteDraftKey(
+  bookId: string,
+  edit: { block: string; quote: string | null },
+  existing: AnnotationDto | null,
+): string {
+  return existing ? `mark:${existing.id}` : `new:${bookId}|${edit.block}|${edit.quote ?? ''}`
+}
+
+/** Whether the editor holds anything the saved mark (or no mark) doesn't. */
+export function noteDraftChanged(
+  existing: AnnotationDto | null,
+  draft: { tags: readonly string[]; typed: string; note: string },
+): boolean {
+  if (draft.typed.trim() !== '') return true
+  const savedTags = existing?.tags ?? []
+  const sameTags =
+    savedTags.length === draft.tags.length && draft.tags.every((t) => savedTags.includes(t))
+  return !sameTags || draft.note !== (existing?.note ?? '')
+}
+
+/** Drafts for this section's paragraphs, one per paragraph, the one being edited left out. */
+export function sectionNoteDrafts(
+  drafts: Readonly<Record<string, NoteDraftPlace>>,
+  bookId: string,
+  file: string,
+  editingKey: string | null,
+): Map<string, NoteDraftPlace> {
+  const map = new Map<string, NoteDraftPlace>()
+  for (const [key, draft] of Object.entries(drafts)) {
+    if (key === editingKey || draft.bookId !== bookId || draft.file !== file) continue
+    if (!map.has(draft.block)) map.set(draft.block, draft)
+  }
+  return map
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+const orNull = (value: unknown): string | null | undefined =>
+  value === null || typeof value === 'string' ? value : undefined
+
+function parseNoteDraft(value: unknown): NoteDraft | null {
+  if (!isRecord(value)) return null
+  const { bookId, file, block, quote, id, tags, typed, note } = value
+  const q = orNull(quote)
+  const i = orNull(id)
+  if (typeof bookId !== 'string' || typeof file !== 'string' || typeof block !== 'string') {
+    return null
+  }
+  if (q === undefined || i === undefined || typeof typed !== 'string' || typeof note !== 'string') {
+    return null
+  }
+  if (!Array.isArray(tags)) return null
+  const strings = tags.filter((t): t is string => typeof t === 'string')
+  if (strings.length !== tags.length) return null
+  return { bookId, file, block, quote: q, id: i, tags: strings, typed, note }
+}
+
+/** Reads stored drafts, dropping any that don't have the expected shape. */
+export function parseNoteDrafts(value: unknown): Record<string, NoteDraft> {
+  if (!isRecord(value)) return {}
+  const drafts: Record<string, NoteDraft> = {}
+  for (const [key, raw] of Object.entries(value)) {
+    const draft = parseNoteDraft(raw)
+    if (draft) drafts[key] = draft
+  }
+  return drafts
+}

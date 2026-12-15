@@ -11,6 +11,7 @@ import { resetConfirmStore } from '../state/confirm.ts'
 import { resetDialogsStore } from '../state/dialogs.ts'
 import { resetDraftStore } from '../state/draft.ts'
 import { resetLayoutStore } from '../state/layout.ts'
+import { resetNoteDraftsStore } from '../state/noteDrafts.ts'
 import { resetReadingStore } from '../state/reading.ts'
 import { resetRouteState } from '../state/route.ts'
 import { guardConsole } from './consoleGuard.ts'
@@ -33,6 +34,7 @@ beforeEach(() => {
   resetDialogsStore()
   resetConfirmStore()
   resetDraftStore()
+  resetNoteDraftsStore()
   resetCompanionStore()
   resetFrozenAtLoad()
   delete document.documentElement.dataset.theme
@@ -69,5 +71,6 @@ afterEach(() => {
   resetDialogsStore()
   resetConfirmStore()
   resetDraftStore()
+  resetNoteDraftsStore()
   resetCompanionStore()
 })

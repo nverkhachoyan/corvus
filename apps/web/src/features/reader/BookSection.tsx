@@ -1,3 +1,4 @@
+import type { PassageCardDto } from '@corvus/shared/artifacts'
 import type {
   AnnotationDto,
   BookChapterDto,
@@ -6,16 +7,7 @@ import type {
   BookFlagDto,
 } from '@corvus/shared/books'
 import { ArrowLeft, ArrowRight, Brain, Layers, ListChecks, MessageSquare } from 'lucide-react'
-import {
-  createElement,
-  Fragment,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { useAnnotations } from '../../api/annotations.ts'
 import {
@@ -33,21 +25,18 @@ import { useFile, useFiles } from '../../api/files.ts'
 import { queryErrorMessage } from '../../api/status.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { sendToChat } from '../../state/draft.ts'
+import { useNoteDraftPlaces } from '../../state/noteDrafts.ts'
 import { switchReadingMode, takePendingPlace, takeRecallRequest } from '../../state/reading.ts'
 import { type BookAt, formatRoute, useNotebookId } from '../../state/route.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
-import {
-  type AnnotationEdit,
-  AnnotationEditor,
-  AnnotationList,
-  useAnnotationMarks,
-} from './Annotations.tsx'
+import { type AnnotationEdit, useAnnotationMarks } from './Annotations.tsx'
 import {
   annotationsByBlock,
   cardPrompt,
   editedAnnotation,
   explorePrompt,
+  noteDraftKey,
   passageContext,
 } from './annotate.logic.ts'
 import { BlockActions, type BlockTarget } from './BlockActions.tsx'
@@ -56,14 +45,13 @@ import { chapterBlocks } from './chapter.logic.ts'
 import { FixSheet, PageSheet } from './Flags.tsx'
 import { openFlagCounts } from './flags.logic.ts'
 import { TermMarks } from './KeyTerms.tsx'
-import { PassageCards } from './PassageCards.tsx'
-import { cardsByBlock } from './passageCards.logic.ts'
 import { RecallInvite, RecallPanel } from './Recall.tsx'
 import { anchorLine, pagesLabel, sectionHeadings, topBlockId } from './reader.logic.ts'
 import { lastRecallSentence, recallPrompt, recallStatus, recallTerms } from './recall.logic.ts'
 import { SectionMenu } from './SectionMenu.tsx'
 import { SectionNav } from './SectionNav.tsx'
 import { type StudyRows, takePendingAnchor, useBookMarkdown } from './useBookMarkdown.ts'
+import { fileStudyRows } from './useStudyRows.ts'
 import { useFirstLook, WarmupCheck, WarmupInvite, WarmupQuestions } from './Warmup.tsx'
 import { offerWarmup, WARMUP_PROMPT, warmupReviewPrompt } from './warmup.logic.ts'
 
@@ -71,6 +59,7 @@ const SCROLL_SAVE_MS = 250
 const EMPTY_FLAGS: readonly BookFlagDto[] = []
 const EMPTY_FIXES: readonly BookFixDto[] = []
 const EMPTY_MARKS: readonly AnnotationDto[] = []
+const EMPTY_CARDS: readonly PassageCardDto[] = []
 
 type Recall = { file: string; textShown: boolean; peeked: boolean }
 
@@ -121,38 +110,30 @@ export function BookSection({
   const marks = useAnnotations({ source: book.id, chapter: chapter.id }).data ?? EMPTY_MARKS
   const byBlock = useMemo(() => annotationsByBlock(marks, file), [marks, file])
   const passageCards = usePassageCards(book.id).data
-  const cardBlocks = useMemo(() => cardsByBlock(passageCards ?? [], file), [passageCards, file])
   const [editing, setEditing] = useState<{ file: string; edit: AnnotationEdit } | null>(null)
   const edit = editing?.file === file ? editing.edit : null
   const setEdit = useCallback(
     (next: AnnotationEdit | null) => setEditing(next ? { file, edit: next } : null),
     [file],
   )
+  const drafts = useNoteDraftPlaces(
+    book.id,
+    edit ? noteDraftKey(book.id, edit, editedAnnotation(marks, edit)) : null,
+  )
   const study = useMemo<StudyRows>(
-    () => ({
-      blocks: new Set([...byBlock.keys(), ...cardBlocks.keys(), ...(edit ? [edit.block] : [])]),
-      render: (block) =>
-        createElement(
-          Fragment,
-          null,
-          cardBlocks.has(block)
-            ? createElement(PassageCards, { cards: cardBlocks.get(block) ?? [], onCite })
-            : null,
-          byBlock.has(block)
-            ? createElement(AnnotationList, { marks: byBlock.get(block) ?? [], onEdit: setEdit })
-            : null,
-          edit?.block === block
-            ? createElement(AnnotationEditor, {
-                key: `${edit.id ?? ''}|${edit.quote ?? ''}`,
-                bookId: book.id,
-                edit,
-                existing: editedAnnotation(marks, edit),
-                onClose: () => setEdit(null),
-              })
-            : null,
-        ),
-    }),
-    [byBlock, cardBlocks, onCite, edit, setEdit, marks, book.id],
+    () =>
+      fileStudyRows({
+        bookId: book.id,
+        file,
+        marks,
+        cards: passageCards ?? EMPTY_CARDS,
+        drafts,
+        edit,
+        onEdit: setEdit,
+        onClose: () => setEdit(null),
+        onCite,
+      }),
+    [book.id, file, marks, passageCards, drafts, edit, setEdit, onCite],
   )
   const markdown = useBookMarkdown(
     book,

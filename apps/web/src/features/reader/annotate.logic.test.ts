@@ -7,9 +7,14 @@ import {
   cleanQuote,
   editedAnnotation,
   explorePrompt,
+  type NoteDraft,
+  noteDraftChanged,
+  noteDraftKey,
+  parseNoteDrafts,
   passageContext,
   quoteSpan,
   saveStep,
+  sectionNoteDrafts,
   typedTag,
 } from './annotate.logic.ts'
 
@@ -134,5 +139,82 @@ describe('quoteSpan', () => {
   it('is null when the words aren’t there', () => {
     expect(quoteSpan(['The seek time'], 'rotation')).toBeNull()
     expect(quoteSpan(['x'], '  ')).toBeNull()
+  })
+})
+
+const draft = (over: Partial<NoteDraft> = {}): NoteDraft => ({
+  bookId: 'sp',
+  file: 'ch06/01-disks.md',
+  block: 'b111111',
+  quote: null,
+  id: null,
+  tags: ['key'],
+  typed: '',
+  note: 'Half a thought',
+  ...over,
+})
+
+describe('noteDraftKey', () => {
+  it('names a saved mark by its id and a new one by its paragraph and words', () => {
+    expect(noteDraftKey('sp', { block: 'b111111', quote: null }, mark({ id: 'a9' }))).toBe(
+      'mark:a9',
+    )
+    expect(noteDraftKey('sp', { block: 'b111111', quote: 'seek time' }, null)).toBe(
+      'new:sp|b111111|seek time',
+    )
+    expect(noteDraftKey('sp', { block: 'b111111', quote: null }, null)).toBe('new:sp|b111111|')
+  })
+})
+
+describe('noteDraftChanged', () => {
+  it('is false for an untouched new editor and for one matching the saved mark', () => {
+    expect(noteDraftChanged(null, { tags: [], typed: '', note: '' })).toBe(false)
+    const saved = mark({ tags: ['key', 'revisit'], note: 'Seek **time**' })
+    expect(
+      noteDraftChanged(saved, { tags: ['revisit', 'key'], typed: ' ', note: 'Seek **time**' }),
+    ).toBe(false)
+  })
+
+  it('is true for a typed note, a picked tag, a half-typed tag or an edited note', () => {
+    expect(noteDraftChanged(null, { tags: [], typed: '', note: 'x' })).toBe(true)
+    expect(noteDraftChanged(null, { tags: ['key'], typed: '', note: '' })).toBe(true)
+    expect(noteDraftChanged(null, { tags: [], typed: 'disk', note: '' })).toBe(true)
+    const saved = mark({ tags: ['key'], note: 'old' })
+    expect(noteDraftChanged(saved, { tags: ['key'], typed: '', note: 'new' })).toBe(true)
+    expect(noteDraftChanged(saved, { tags: [], typed: '', note: 'old' })).toBe(true)
+    expect(noteDraftChanged(saved, { tags: ['key', 'question'], typed: '', note: 'old' })).toBe(
+      true,
+    )
+  })
+})
+
+describe('sectionNoteDrafts', () => {
+  it("keeps this file's drafts by paragraph and leaves out the one being edited", () => {
+    const drafts = {
+      'new:sp|b111111|': draft(),
+      'mark:a2': draft({ block: 'b222222', id: 'a2' }),
+      'new:sp|b333333|': draft({ block: 'b333333', file: 'ch06/02-structure.md' }),
+      'new:other|b111111|': draft({ bookId: 'other' }),
+    }
+    const shown = sectionNoteDrafts(drafts, 'sp', 'ch06/01-disks.md', 'mark:a2')
+    expect([...shown.keys()]).toEqual(['b111111'])
+    expect(sectionNoteDrafts(drafts, 'sp', 'ch06/01-disks.md', null).size).toBe(2)
+  })
+})
+
+describe('parseNoteDrafts', () => {
+  it('reads drafts back and drops damaged ones', () => {
+    const good = draft({ quote: 'seek time', id: 'a1' })
+    expect(
+      parseNoteDrafts({
+        a: good,
+        b: { ...good, tags: ['key', 3] },
+        c: { ...good, quote: 4 },
+        d: 'nope',
+        e: { ...good, note: undefined },
+      }),
+    ).toEqual({ a: good })
+    expect(parseNoteDrafts(null)).toEqual({})
+    expect(parseNoteDrafts([good])).toEqual({})
   })
 })
