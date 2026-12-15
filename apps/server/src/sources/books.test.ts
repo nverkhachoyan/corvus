@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
@@ -10,7 +10,9 @@ import {
   extractPdf,
   readIngestJob,
   removeBook,
+  removeBookLeftovers,
   removeIngestJob,
+  restoreReplacedBook,
   writeBook,
   writeBookChapter,
 } from './books.ts'
@@ -67,6 +69,36 @@ describe('writeBook and removeBook', () => {
     expect(existsSync(root)).toBe(false)
     expect((await readdir(booksDir)).filter((n) => n.startsWith('.'))).toEqual([])
     await expect(removeBook(booksDir, root)).resolves.toBeUndefined()
+  })
+})
+
+describe('restoreReplacedBook', () => {
+  it('puts back the copy moved aside last when the book folder is missing', async () => {
+    const booksDir = join(await tempDir('corvus-books-'), 'books')
+    const older = await writeBook(booksDir, 'older', [{ path: 'book.yaml', data: 'title: 1\n' }])
+    const newer = await writeBook(booksDir, 'newer', [{ path: 'book.yaml', data: 'title: 2\n' }])
+    const first = `.previous-b-${randomUUID()}`
+    const second = `.previous-b-${randomUUID()}`
+    await rename(older, join(booksDir, first))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await rename(newer, join(booksDir, second))
+
+    expect(await restoreReplacedBook(booksDir, 'b')).toBe(second)
+    expect(await readFile(join(booksDir, 'b', 'book.yaml'), 'utf8')).toBe('title: 2\n')
+    expect(await removeBookLeftovers(booksDir, 'b')).toBe(1)
+    expect(await readdir(booksDir)).toEqual(['b'])
+  })
+
+  it('leaves the aside copy for the tidy when the book is in place, and needs one to act', async () => {
+    const booksDir = join(await tempDir('corvus-books-'), 'books')
+    await writeBook(booksDir, 'b', FILES)
+    await mkdir(join(booksDir, `.previous-b-${randomUUID()}`))
+    await mkdir(join(booksDir, `.previous-bb-${randomUUID()}`))
+    expect(await restoreReplacedBook(booksDir, 'b')).toBeNull()
+    expect(await restoreReplacedBook(booksDir, 'gone')).toBeNull()
+    expect(await restoreReplacedBook(join(booksDir, 'none'), 'b')).toBeNull()
+    await expect(restoreReplacedBook(booksDir, '../b')).rejects.toThrow(/Not a book folder/)
+    expect(await readFile(join(booksDir, 'b', 'book.yaml'), 'utf8')).toBe('title: x\n')
   })
 })
 
