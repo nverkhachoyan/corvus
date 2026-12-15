@@ -50,6 +50,7 @@ describe('Study screens left open', () => {
     await expect
       .element(screen.getByRole('heading', { name: '1 card due' }), { timeout: 8_000 })
       .toBeVisible()
+    await screen.getByRole('tab', { name: /Library/ }).click()
     await expect
       .element(screen.getByRole('button', { name: /Daily review/ }).getByText('1 card due'))
       .toBeVisible()
@@ -62,7 +63,7 @@ describe('Study screens left open', () => {
     window.location.hash = '#/n/default/review/due'
     const planDays = () =>
       api.calls
-        .filter((c) => c.method === 'GET' && c.pathname === '/api/plans')
+        .filter((c) => c.method === 'GET' && c.pathname === '/api/notebooks/default/plans')
         .map((c) => new URLSearchParams(c.search).get('day'))
 
     const screen = await render(<App />)
