@@ -91,22 +91,47 @@ function recordTool() {
 }
 
 describe('recallIntervalDays', () => {
+  type Outcome = 'solid' | 'partial' | 'shaky'
+  const T0 = Date.parse('2026-12-01T10:00:00.000Z')
+  // Each attempt is [outcome, days after the first]; a peeked solid is 'peeked'.
+  function days(...attempts: [Outcome | 'peeked', number][]): number {
+    return recallIntervalDays(
+      attempts.map(([outcome, day]) => ({
+        outcome: outcome === 'peeked' ? 'solid' : outcome,
+        peeked: outcome === 'peeked',
+        at: T0 + day * DAY,
+      })),
+    )
+  }
+
   it('brings shaky back tomorrow, partial in three days and doubles solid streaks', () => {
-    const solid = { outcome: 'solid' as const, peeked: false }
     expect(recallIntervalDays([])).toBe(0)
-    expect(recallIntervalDays([{ outcome: 'shaky', peeked: false }])).toBe(1)
-    expect(recallIntervalDays([{ outcome: 'partial', peeked: false }])).toBe(3)
-    expect(recallIntervalDays([solid])).toBe(7)
-    expect(recallIntervalDays([solid, solid])).toBe(14)
-    expect(recallIntervalDays([solid, solid, solid])).toBe(28)
-    expect(recallIntervalDays(Array.from({ length: 8 }, () => solid))).toBe(60)
-    expect(recallIntervalDays([solid, { outcome: 'shaky', peeked: false }, solid])).toBe(7)
+    expect(days(['shaky', 0])).toBe(1)
+    expect(days(['partial', 0])).toBe(3)
+    expect(days(['solid', 0])).toBe(7)
+    expect(days(['solid', 0], ['solid', 7])).toBe(14)
+    expect(days(['solid', 0], ['solid', 7], ['solid', 21])).toBe(28)
+    const onTime = [0, 7, 21, 49, 105, 165, 225, 285].map((d): [Outcome, number] => ['solid', d])
+    expect(days(...onTime)).toBe(60)
+    expect(days(['solid', 0], ['shaky', 7], ['solid', 8])).toBe(7)
   })
 
   it('schedules a solid recall written while looking back like a partial one', () => {
-    const solid = { outcome: 'solid' as const, peeked: false }
-    expect(recallIntervalDays([{ outcome: 'solid', peeked: true }])).toBe(3)
-    expect(recallIntervalDays([solid, { outcome: 'solid', peeked: true }, solid])).toBe(7)
+    expect(days(['peeked', 0])).toBe(3)
+    expect(days(['solid', 0], ['peeked', 7], ['solid', 10])).toBe(7)
+  })
+
+  it('does not grow the interval for a solid recall made before the section was due', () => {
+    expect(days(['solid', 0], ['solid', 0.01])).toBe(7)
+    expect(days(['solid', 0], ['solid', 0.01], ['solid', 0.02], ['solid', 0.03])).toBe(7)
+    expect(days(['solid', 0], ['solid', 3])).toBe(10)
+    expect(days(['solid', 0], ['solid', 0.01], ['solid', 7])).toBe(14)
+    expect(days(['solid', 0], ['solid', 30])).toBe(14)
+  })
+
+  it('still drops the interval for a weaker recall made early', () => {
+    expect(days(['solid', 0], ['solid', 7], ['partial', 8])).toBe(3)
+    expect(days(['solid', 0], ['shaky', 0.01])).toBe(1)
   })
 })
 
@@ -157,6 +182,21 @@ describe('section recalls store', () => {
 })
 
 describe('record_recall', () => {
+  it('keeps a seven-day interval when a section is recalled well again the same day', async () => {
+    const { db } = await setup()
+    const ctx = createToolContext(db, 'default')
+    const replies: string[] = []
+    for (let i = 0; i < 4; i++) {
+      replies.push(
+        await recordTool().run(ctx, { section: `bk:${DISKS}`, outcome: 'solid', peeked: false }),
+      )
+    }
+    for (const reply of replies) expect(reply).toContain('brings it back for recall in 7 days, on')
+    const [saved] = bookRecalls(db, 'bk')
+    expect(saved?.attempts).toBe(4)
+    expect(Date.parse(saved?.dueAt ?? '') - Date.parse(saved?.recalledAt ?? '')).toBe(7 * DAY)
+  })
+
   it('records a verdict on a section from a block ref inside it', async () => {
     const { db } = await setup()
     const ctx = createToolContext(db, 'default')
@@ -167,7 +207,7 @@ describe('record_recall', () => {
       gaps: ' Left out that a platter has two surfaces. ',
     })
     expect(result).toMatch(
-      /^Recorded a partial recall of "Disks" \(bk:ch06\/01-disks\.md\), attempt 1\. The Reader brings it back for recall on \d{4}-\d{2}-\d{2}\.$/,
+      /^Recorded a partial recall of "Disks" \(bk:ch06\/01-disks\.md\), attempt 1\. The Reader brings it back for recall in 3 days, on \d{4}-\d{2}-\d{2}\.$/,
     )
     expect(bookRecalls(db, 'bk')).toMatchObject([
       { chapter: 'ch06', peeked: true, gaps: 'Left out that a platter has two surfaces.' },
