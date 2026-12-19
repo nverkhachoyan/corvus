@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input'
 import { useDirectory, useNotebookFileFilter } from '../../api/files.ts'
 import { readStored, writeStored } from '../../lib/storage.ts'
 import { useLayoutStore } from '../../state/layout.ts'
-import { navigate, useRoute } from '../../state/route.ts'
+import { navigate, useNotebookId, useRoute } from '../../state/route.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { isCodeFile } from '../files/DirListing.tsx'
@@ -42,6 +42,10 @@ import {
 const SOURCE_TREE_STORAGE_KEY = 'corvus.sourceTree'
 const FILTER_DELAY_MS = 150
 
+function treeStorageKey(notebookId: string): string {
+  return `${SOURCE_TREE_STORAGE_KEY}.${notebookId}`
+}
+
 type SourceTreeProps = {
   sources: readonly SourceDto[]
   loading: boolean
@@ -66,15 +70,25 @@ export function SourceTree({
   onManage,
   onAdd,
 }: SourceTreeProps) {
+  const notebookId = useNotebookId()
+  const storageKey = treeStorageKey(notebookId)
   const treeRef = useRef<HTMLUListElement>(null)
-  const [expanded, setExpanded] = useState(() => parseExpanded(readStored(SOURCE_TREE_STORAGE_KEY)))
+  const [expanded, setExpanded] = useState(() =>
+    parseExpanded(readStored(storageKey) ?? readStored(SOURCE_TREE_STORAGE_KEY)),
+  )
+  const [prevStorageKey, setPrevStorageKey] = useState(storageKey)
+  if (prevStorageKey !== storageKey) {
+    setPrevStorageKey(storageKey)
+    setExpanded(parseExpanded(readStored(storageKey)))
+  }
   const [filter, setFilter] = useState('')
   const sorted = useMemo(() => sortSources(sources), [sources])
+  const hasFilterableFiles = useMemo(() => sources.some((s) => s.kind !== 'book'), [sources])
 
   function toggle(key: string): void {
     setExpanded((current) => {
       const next = toggleExpanded(current, key)
-      writeStored(SOURCE_TREE_STORAGE_KEY, JSON.stringify([...next]))
+      writeStored(storageKey, JSON.stringify([...next]))
       return next
     })
   }
@@ -90,10 +104,10 @@ export function SourceTree({
     setExpanded((current) => {
       const next = withExpanded(current, revealKeys(activeRef))
       if (next === null) return current
-      writeStored(SOURCE_TREE_STORAGE_KEY, JSON.stringify([...next]))
+      writeStored(storageKey, JSON.stringify([...next]))
       return next
     })
-  }, [activeRef, revealIn])
+  }, [activeRef, revealIn, storageKey])
   useEffect(() => {
     if (shown)
       treeRef.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
@@ -169,7 +183,7 @@ export function SourceTree({
     )
   }
 
-  if (sources.length === 0 || offline) return body
+  if (sources.length === 0 || offline || !hasFilterableFiles) return body
   return (
     <>
       <div className="source-tree-filter">
@@ -220,7 +234,7 @@ function FilterResults({
 
   if (query.isError)
     return (
-      <StateLine className="rail-empty" error>
+      <StateLine className="rail-empty" error onRetry={() => void query.refetch()}>
         Couldn't list files.
       </StateLine>
     )
@@ -308,6 +322,9 @@ function BookSourceNode({
         </span>
         <span className="sr-only">{sourceKindLabel(source)}: </span>
         <span className="source-row-id source-row-title">{source.book?.title ?? source.id}</span>
+        {!open && readingChapter !== null && (
+          <span className="book-active-dot" aria-hidden="true" />
+        )}
       </button>
       {open && (
         <ul className="tree-list">
@@ -428,10 +445,11 @@ function SourceNode({
   const version = `${source.files}|${(changes ?? []).map((c) => `${c.status}${c.path}`).join(',')}`
   const uncommitted = source.git?.uncommitted ?? 0
   const KindIcon = source.kind === 'git' ? GitBranch : Folder
+  const placeLabel = source.remote ? `Clone of ${source.remote.url}` : source.rootPath
   // A live watcher is the normal state and goes unmarked; only a failed one shows.
   const hint = source.watching
-    ? source.rootPath
-    : `${source.rootPath} · Not watching for changes: re-index to pick up edits`
+    ? placeLabel
+    : `${placeLabel} · Not watching for changes: re-index to pick up edits`
 
   return (
     <li
@@ -519,7 +537,9 @@ function DirChildren({
   if (query.isError) {
     return (
       <div className="tree-state" style={style}>
-        <StateLine error>Couldn't list this folder.</StateLine>
+        <StateLine error onRetry={() => void query.refetch()}>
+          Couldn't list this folder.
+        </StateLine>
       </div>
     )
   }

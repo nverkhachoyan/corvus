@@ -37,11 +37,14 @@ export function WebsiteSourceForm({ onAdded, onCancel, className, head }: Websit
   const id = idDraft ?? suggestedId
 
   useEffect(() => {
-    urlInputRef.current?.focus()
+    if (!window.matchMedia('(pointer: coarse)').matches) {
+      urlInputRef.current?.focus()
+    }
   }, [])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
+    const form = event.currentTarget
     if (added) {
       onAdded([added.id])
       return
@@ -51,11 +54,13 @@ export function WebsiteSourceForm({ onAdded, onCancel, className, head }: Websit
     if (!isWebsiteUrl(url)) {
       setFormError('Enter a web address starting with http:// or https://.')
       setErrorField('url')
+      urlInputRef.current?.focus()
       return
     }
     if (!id.trim()) {
       setFormError('Source ID is required.')
       setErrorField('id')
+      form.querySelector<HTMLElement>('#website-id')?.focus()
       return
     }
     try {

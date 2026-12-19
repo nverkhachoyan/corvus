@@ -1,9 +1,10 @@
 import './sources.css'
 import type { IndexResultDto, PullResultDto, SourceDto } from '@corvus/shared/sources'
-import { ArrowDownToLine, FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowDownToLine, FolderOpen, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 import {
   usePullSource,
@@ -12,7 +13,7 @@ import {
   useUpdateSource,
 } from '../../api/sources.ts'
 import { queryErrorMessage, useStatus } from '../../api/status.ts'
-import { formatRelativeTime } from '../../lib/time.ts'
+import { formatDateTime, formatRelativeTime } from '../../lib/time.ts'
 import { confirm } from '../../state/confirm.ts'
 import { useDialogsStore } from '../../state/dialogs.ts'
 import { Hint } from '../../ui/Hint.tsx'
@@ -156,7 +157,8 @@ export function SourcesView() {
             <StateLine className="table-empty">Loading sources…</StateLine>
           ) : sources.length === 0 ? (
             <StateLine className="table-empty">
-              No sources yet. Add a repository or folder with <strong>Add source</strong>.
+              No sources yet. Add files, a PDF book, a folder or a repository with{' '}
+              <strong>Add source</strong>.
             </StateLine>
           ) : (
             <div className="table-scroll">
@@ -198,9 +200,7 @@ export function SourcesView() {
                             </Badge>
                             {source.manifest && <ManifestBadge manifest={source.manifest} />}
                             {source.remote?.error && (
-                              <Badge variant="destructive" title={source.remote.error}>
-                                pull failed
-                              </Badge>
+                              <ErrorBadge label="pull failed" detail={source.remote.error} />
                             )}
                           </span>
                         </td>
@@ -257,7 +257,7 @@ export function SourcesView() {
                         </td>
                         <td
                           className="tabular cell-time"
-                          title={source.lastIndexedAt ?? 'Never indexed'}
+                          title={formatDateTime(source.lastIndexedAt) ?? 'Never indexed'}
                         >
                           <span className="cell-label">Indexed </span>
                           {formatRelativeTime(source.lastIndexedAt)}
@@ -288,7 +288,10 @@ export function SourcesView() {
                                 }
                                 aria-hidden="true"
                               />
-                              <span>{source.watching ? 'Live' : 'Off'}</span>
+                              <span>
+                                <span className="cell-label">Watcher </span>
+                                {source.watching ? 'Live' : 'Off'}
+                              </span>
                             </span>
                           )}
                         </td>
@@ -358,7 +361,11 @@ export function SourcesView() {
                                   aria-label={`Pull ${source.id} now`}
                                   onClick={() => handlePull(source.id)}
                                 >
-                                  <ArrowDownToLine size={13} aria-hidden="true" />
+                                  {busyAction === 'pull' ? (
+                                    <Loader2 size={13} aria-hidden="true" className="spin" />
+                                  ) : (
+                                    <ArrowDownToLine size={13} aria-hidden="true" />
+                                  )}
                                   <span className="row-action-label">
                                     {busyAction === 'pull' ? 'Pulling…' : 'Pull'}
                                   </span>
@@ -397,7 +404,11 @@ export function SourcesView() {
                                 onClick={() => void handleRemove(source.id, source.kind)}
                                 aria-label={`Remove ${source.id}`}
                               >
-                                <Trash2 size={13} aria-hidden="true" />
+                                {busyAction === 'remove' ? (
+                                  <Loader2 size={13} aria-hidden="true" className="spin" />
+                                ) : (
+                                  <Trash2 size={13} aria-hidden="true" />
+                                )}
                                 <span className="row-action-label">
                                   {busyAction === 'remove' ? 'Removing…' : 'Remove'}
                                 </span>
@@ -418,13 +429,41 @@ export function SourcesView() {
   )
 }
 
+function ErrorBadge({
+  label,
+  detail,
+  mono = false,
+}: {
+  label: string
+  detail: string
+  mono?: boolean
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            className="border-0 bg-transparent p-0 cursor-pointer"
+            title={detail}
+          />
+        }
+      >
+        <Badge variant="destructive" className={mono ? 'font-mono' : undefined}>
+          {label}
+        </Badge>
+      </PopoverTrigger>
+      <PopoverContent side="bottom" align="start" className="max-w-xs p-3 text-sm">
+        <PopoverTitle className="sr-only">{label} details</PopoverTitle>
+        <p className="m-0 break-words text-[var(--ink)]">{detail}</p>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 function ManifestBadge({ manifest }: { manifest: NonNullable<SourceDto['manifest']> }) {
   if (manifest.error) {
-    return (
-      <Badge variant="destructive" className="font-mono" title={manifest.error}>
-        {manifest.path} ignored
-      </Badge>
-    )
+    return <ErrorBadge label={`${manifest.path} ignored`} detail={manifest.error} mono />
   }
   const rules = manifest.ignore.length + manifest.roles.length
   return (

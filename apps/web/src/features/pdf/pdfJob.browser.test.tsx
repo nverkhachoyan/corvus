@@ -228,6 +228,7 @@ describe('A book from a PDF', () => {
     await screen.getByRole('button', { name: 'Book from a PDF' }).click()
     await expect.element(screen.getByText(/Ready to add ·/)).toBeVisible()
     await screen.getByRole('button', { name: 'Delete a.pdf' }).click()
+    await screen.getByRole('button', { name: 'Delete', exact: true }).click()
     await expect.element(screen.getByText('a.pdf')).not.toBeInTheDocument()
     expect(api.ingestJobs.map((j) => j.id)).toEqual(['b-2'])
     await screen.getByRole('button', { name: /b\.pdf Chapters to review/ }).click()

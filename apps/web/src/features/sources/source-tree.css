@@ -291,6 +291,15 @@
     font-weight: 500;
   }
 
+  .book-active-dot {
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    margin-right: 3px;
+    border-radius: var(--radius-pill);
+    background: var(--primary);
+  }
+
   /* The filter box above the tree; while it has text, matches replace the tree. */
   .source-tree-filter {
     position: relative;
@@ -314,7 +323,7 @@
 
   @media (pointer: coarse) {
     .source-tree-filter input {
-      height: 36px;
+      height: 40px;
       font-size: var(--text-md);
     }
   }

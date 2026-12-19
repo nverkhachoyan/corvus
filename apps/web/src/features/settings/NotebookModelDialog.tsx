@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useProviders, useSetNotebookDefault, useSettings } from '../../api/settings.ts'
+import { queryErrorMessage } from '../../api/status.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { ChoiceList, ModelFields } from '../chat/ModelFields.tsx'
 import { shownChoice } from './settings.logic.ts'
@@ -23,17 +24,22 @@ export function NotebookModelDialog({
   notebook: NotebookDto
   onClose: () => void
 }) {
-  const providers = useProviders().data ?? []
-  const global = useSettings().data?.resolved ?? null
+  const providersQuery = useProviders()
+  const settingsQuery = useSettings()
+  const providers = providersQuery.data ?? []
+  const global = settingsQuery.data?.resolved ?? null
   const setDefault = useSetNotebookDefault()
   const [own, setOwn] = useState<ModelChoice | null>(notebook.defaultModel)
   const globalChoice = global?.choice ?? null
   const shown = shownChoice(own, globalChoice, providers)
   const ownMissing = own !== null && !providers.some((p) => p.id === own.provider && p.available)
+  const loadError = settingsQuery.error ?? providersQuery.error
+  const loading = settingsQuery.isPending || providersQuery.isPending
 
   function save(next: ModelChoice | null): void {
+    const previous = own
     setOwn(next)
-    setDefault.mutate({ id: notebook.id, defaultModel: next })
+    setDefault.mutate({ id: notebook.id, defaultModel: next }, { onError: () => setOwn(previous) })
   }
 
   return (
@@ -83,9 +89,23 @@ export function NotebookModelDialog({
                   />
                   {own && <ModelFields providers={providers} value={shown} onChange={save} />}
                 </>
+              ) : loadError ? (
+                <div className="settings-row">
+                  <StateLine
+                    error
+                    onRetry={() => {
+                      void settingsQuery.refetch()
+                      void providersQuery.refetch()
+                    }}
+                  >
+                    {queryErrorMessage(loadError, "Couldn't load providers.")}
+                  </StateLine>
+                </div>
               ) : (
                 <div className="settings-row">
-                  <StateLine>Checking providers…</StateLine>
+                  <StateLine>
+                    {loading ? 'Checking providers…' : 'No agent CLI installed.'}
+                  </StateLine>
                 </div>
               )}
             </div>
