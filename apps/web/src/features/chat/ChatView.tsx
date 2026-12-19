@@ -40,7 +40,7 @@ import { createRowHandlers, type RowActions } from './answerCard.logic.ts'
 import { ChatEmpty } from './ChatEmpty.tsx'
 import { Composer } from './Composer.tsx'
 import { chatDraftKey } from './chatDrafts.logic.ts'
-import { contextPrompt, mergeContext } from './context.logic.ts'
+import { contextPrompt, mergeContext, splitContextPrompt } from './context.logic.ts'
 import { UserMessage } from './UserMessage.tsx'
 import { useModelSelection } from './useModelSelection.ts'
 import { useTurn } from './useTurn.ts'
@@ -201,9 +201,16 @@ export function ChatView({ embedded }: { embedded?: ChatEmbedding }) {
     [handleSend, context, draftKey],
   )
 
-  const handleEditPrompt = useCallback((text: string) => {
-    setComposerDraft({ id: Date.now(), text })
-  }, [])
+  const handleEditPrompt = useCallback(
+    (raw: string) => {
+      const parsed = splitContextPrompt(raw)
+      if (parsed.context.length > 0) {
+        setContext((prev) => mergeContext(prev, parsed.context))
+      }
+      setComposerDraft({ id: Date.now(), text: parsed.text })
+    },
+    [setContext],
+  )
 
   const consumedDraftIdRef = useRef<number | null>(null)
   useEffect(() => {
@@ -376,6 +383,12 @@ export function ChatView({ embedded }: { embedded?: ChatEmbedding }) {
         notebookDefault={notebook?.defaultModel ?? null}
         onMakeNotebookDefault={(choice) =>
           setNotebookDefault.mutate({ id: notebookId, defaultModel: choice })
+        }
+        savingNotebookDefault={setNotebookDefault.isPending}
+        notebookDefaultError={
+          setNotebookDefault.error
+            ? queryErrorMessage(setNotebookDefault.error, "Couldn't save notebook default.")
+            : null
         }
         onSend={(text) => void sendWithContext(text)}
         onStop={turn.stop}

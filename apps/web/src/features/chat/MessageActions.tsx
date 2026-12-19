@@ -67,6 +67,7 @@ function CopyActionButton({ text, label = 'Copy message' }: { text: string; labe
     <MessageAction
       tooltip={copied ? 'Copied' : label}
       label={copied ? 'Copied' : label}
+      className="pointer-coarse:size-10"
       onClick={() => void handleClick()}
     >
       {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
@@ -89,6 +90,7 @@ export function UserMessageActions({
       <MessageAction
         tooltip="Edit in composer"
         label="Edit prompt in composer"
+        className="pointer-coarse:size-10"
         disabled={streaming}
         onClick={onEdit}
       >
@@ -152,6 +154,7 @@ export function AssistantMessageActions({
           <MessageAction
             tooltip="Regenerate response"
             label="Regenerate response"
+            className="pointer-coarse:size-10"
             disabled={streaming}
             onClick={() => onRegenerate(prevUserPrompt)}
           >
