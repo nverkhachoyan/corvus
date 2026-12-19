@@ -80,6 +80,8 @@ export function BookSection({
   const section = chapter.sections[index]
   const prev = index > 0 ? chapter.sections[index - 1] : undefined
   const next = chapter.sections[index + 1]
+  const chapterIndex = book.chapters.findIndex((c) => c.id === chapter.id)
+  const nextChapter = chapterIndex >= 0 ? book.chapters[chapterIndex + 1] : undefined
   const file = section?.file ?? ''
   const ref = `${book.id}:${file}`
   const fileQuery = useFile(section ? ref : null)
@@ -428,7 +430,7 @@ export function BookSection({
           >
             {fileQuery.isPending && <StateLine className="reader-state">Loading…</StateLine>}
             {fileQuery.error && (
-              <StateLine className="reader-state" error>
+              <StateLine className="reader-state" error onRetry={() => void fileQuery.refetch()}>
                 {queryErrorMessage(fileQuery.error, 'Could not load this section')}
               </StateLine>
             )}
@@ -506,7 +508,7 @@ export function BookSection({
                 <span className="reader-pager-title">{chapterLabel(chapter.title).title}</span>
               </a>
             )}
-            {next && (
+            {next ? (
               <a
                 className="reader-pager-link reader-pager-link--next"
                 href={sectionHref(next.file)}
@@ -516,6 +518,29 @@ export function BookSection({
                 </span>
                 <span className="reader-pager-title">{next.title}</span>
               </a>
+            ) : (
+              nextChapter && (
+                <a
+                  className="reader-pager-link reader-pager-link--next"
+                  href={formatRoute(
+                    {
+                      view: 'book',
+                      bookId: book.id,
+                      chapter: nextChapter.id,
+                      section: null,
+                      at: null,
+                    },
+                    notebookId,
+                  )}
+                >
+                  <span className="reader-pager-dir">
+                    Next chapter <ArrowRight size={14} aria-hidden="true" />
+                  </span>
+                  <span className="reader-pager-title">
+                    {chapterLabel(nextChapter.title).title}
+                  </span>
+                </a>
+              )
             )}
           </nav>
         </article>
@@ -549,6 +574,23 @@ export function BookSection({
             className={buttonVariants({ variant: 'ghost', size: 'icon' })}
             href={sectionHref(next.file)}
             aria-label={`Next: ${next.title}`}
+          >
+            <ArrowRight size={18} aria-hidden="true" />
+          </a>
+        ) : nextChapter ? (
+          <a
+            className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+            href={formatRoute(
+              {
+                view: 'book',
+                bookId: book.id,
+                chapter: nextChapter.id,
+                section: null,
+                at: null,
+              },
+              notebookId,
+            )}
+            aria-label={`Next chapter: ${chapterLabel(nextChapter.title).title}`}
           >
             <ArrowRight size={18} aria-hidden="true" />
           </a>

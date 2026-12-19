@@ -5,6 +5,7 @@ import { type KeyboardEvent, useRef, useState } from 'react'
 import { useActivityDay, useStudyActivity } from '../../api/activity.ts'
 import { sendToChat } from '../../state/draft.ts'
 import { formatRoute, useNotebookId } from '../../state/route.ts'
+import { StateLine } from '../../ui/StateLine.tsx'
 import { sectionSlug } from '../reader/book.logic.ts'
 import { StudySectionHead } from './StudyChrome.tsx'
 import {
@@ -89,6 +90,15 @@ export function StudyActivity() {
         aria-label={`${gridSummary(activity)} Choose a day to see what was studied.`}
         onKeyDown={onGridKey}
       >
+        <div className="study-activity-weekdays" aria-hidden="true">
+          <span>M</span>
+          <span />
+          <span>W</span>
+          <span />
+          <span>F</span>
+          <span />
+          <span />
+        </div>
         {weeks.map((week) => (
           <div key={week.find((c) => c)?.date} className="study-activity-week">
             {week.map((cell, i) =>
@@ -114,6 +124,13 @@ export function StudyActivity() {
           </div>
         ))}
       </div>
+      <div className="study-activity-legend" aria-hidden="true">
+        <span>Less</span>
+        {[0, 1, 2, 3, 4].map((level) => (
+          <span key={level} className="study-activity-day" data-level={level} />
+        ))}
+        <span>More</span>
+      </div>
       {open && <ActivityDay date={open} onClose={close} />}
       {figures.length > 0 && (
         <dl className="study-activity-figures">
@@ -131,7 +148,8 @@ export function StudyActivity() {
 
 function ActivityDay({ date, onClose }: { date: string; onClose: () => void }) {
   const notebookId = useNotebookId()
-  const { data: day, isError } = useActivityDay(date)
+  const dayQuery = useActivityDay(date)
+  const { data: day, isError } = dayQuery
   const [askedFor, setAskedFor] = useState<string | null>(null)
   const heading = dayHeading(date)
   const showBooks = day ? dayShowsBooks(day) : false
@@ -202,7 +220,9 @@ function ActivityDay({ date, onClose }: { date: string; onClose: () => void }) {
         </button>
       </div>
       {isError ? (
-        <p className="study-activity-note">This day couldn't be loaded.</p>
+        <StateLine error onRetry={() => void dayQuery.refetch()}>
+          This day couldn't be loaded.
+        </StateLine>
       ) : !day ? (
         <p className="study-activity-note">Loading…</p>
       ) : dayIsEmpty(day) ? (

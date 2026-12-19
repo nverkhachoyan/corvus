@@ -63,7 +63,13 @@ export function BlockActions({
     }
     const onClick = (event: MouseEvent) => {
       if (selecting() || !(event.target instanceof Element)) return
-      if (event.target.closest('a, button, input, textarea, .aside-list, .annotations')) return
+      if (
+        event.target.closest(
+          'a, button, input, textarea, .aside-list, .annotations, .passage-cards, .term-pop, .flag-row, .fixed-row',
+        )
+      ) {
+        return
+      }
       show(blockOf(body, event.target), null)
     }
     const onLeave = (event: PointerEvent) => {
@@ -71,7 +77,10 @@ export function BlockActions({
     }
     const onSelection = () => {
       const selection = selecting()
-      if (!selection) return
+      if (!selection) {
+        setTarget((current) => (current?.quote ? null : current))
+        return
+      }
       const block = blockOf(body, selection.anchorNode)
       if (block && block === blockOf(body, selection.focusNode)) {
         show(block, cleanQuote(selection.toString()))

@@ -9,8 +9,11 @@ import {
   useDeleteAnnotation,
   useUpdateAnnotation,
 } from '../../api/annotations.ts'
+import { useStatus } from '../../api/status.ts'
+import { modKey } from '../../lib/platform.ts'
 import { confirm } from '../../state/confirm.ts'
 import { dropNoteDraft, keepNoteDraft, useNoteDraftsStore } from '../../state/noteDrafts.ts'
+import { Hint } from '../../ui/Hint.tsx'
 import { Markdown } from '../../ui/Markdown.tsx'
 import {
   type NoteDraftPlace,
@@ -21,6 +24,7 @@ import {
   saveStep,
   typedTag,
 } from './annotate.logic.ts'
+import { useOpenRef } from './useOpenRef.ts'
 
 export type AnnotationEdit = { block: string; quote: string | null; id: string | null }
 
@@ -77,6 +81,8 @@ export function AnnotationList({
   marks: readonly AnnotationDto[]
   onEdit: (edit: AnnotationEdit) => void
 }) {
+  const sourceIds = useStatus().data?.sources.map((s) => s.id) ?? []
+  const openRef = useOpenRef()
   return (
     <ul className="annotations" aria-label="Your notes on this paragraph">
       {marks.map((mark) => (
@@ -100,9 +106,9 @@ export function AnnotationList({
             <Markdown
               className="annotation-note"
               content={mark.note}
-              sourceIds={[]}
+              sourceIds={sourceIds}
               activeRef={null}
-              onSelectRef={() => {}}
+              onSelectRef={openRef}
             />
           )}
         </li>
@@ -237,6 +243,15 @@ export function AnnotationEditor({
 
   async function removeMark(): Promise<void> {
     if (!existing) return
+    if (existing.note.trim().length > 0) {
+      const ok = await confirm({
+        title: 'Remove this note?',
+        description: 'This permanently deletes your note and tags on this paragraph.',
+        confirmLabel: 'Remove',
+        destructive: true,
+      })
+      if (!ok) return
+    }
     setError(null)
     try {
       await remove.mutateAsync(existing.id)
@@ -304,6 +319,12 @@ export function AnnotationEditor({
         maxLength={4000}
         value={note}
         onChange={(event) => setNote(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault()
+            void save()
+          }
+        }}
       />
       {error && (
         <p className="annotation-error" role="alert">
@@ -314,7 +335,7 @@ export function AnnotationEditor({
         {existing && (
           <Button
             type="button"
-            variant="ghost"
+            variant="ghost-destructive"
             className="annotation-remove"
             disabled={busy}
             onClick={() => void removeMark()}
@@ -325,9 +346,11 @@ export function AnnotationEditor({
         <Button type="button" variant="ghost" onClick={() => void close()}>
           Cancel
         </Button>
-        <Button type="submit" disabled={busy}>
-          Save
-        </Button>
+        <Hint label={`Save (${modKey('↵')})`} side="top" align="end">
+          <Button type="submit" disabled={busy}>
+            Save
+          </Button>
+        </Hint>
       </div>
     </form>
   )

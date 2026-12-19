@@ -806,6 +806,7 @@ describe('The Reader as a study workspace', () => {
     await expect.element(terms.getByText('3 key terms from this chapter.')).toBeVisible()
     await expect.element(terms.getByText('What seek time means.')).toBeVisible()
     await terms.getByRole('button', { name: 'Remove Platter from key terms' }).click()
+    await screen.getByRole('button', { name: 'Remove', exact: true }).click()
     await expect.element(terms.getByText('2 key terms from this chapter.')).toBeVisible()
     expect(
       api.calls.some((c) => c.method === 'DELETE' && c.pathname.endsWith('/books/sp/terms/t1')),

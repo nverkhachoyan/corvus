@@ -182,7 +182,7 @@ export function QuestionScreen({
               if (typeof next === 'number') onSelect(next)
             }}
           >
-            {order.map((ci) => {
+            {order.map((ci, orderIdx) => {
               const choice = q.choices[ci]
               if (choice === undefined) return null
               const state = !run.checked
@@ -198,12 +198,14 @@ export function QuestionScreen({
                   value={ci}
                   className={state ? `study-choice study-choice--${state}` : 'study-choice'}
                 >
-                  <span className="study-choice-key" aria-hidden="true">
+                  <span className="study-choice-key tabular" aria-hidden="true">
                     {state === 'right' ? (
                       <Check size={13} strokeWidth={3} />
                     ) : state === 'wrong' ? (
                       <X size={13} strokeWidth={3} />
-                    ) : null}
+                    ) : (
+                      orderIdx + 1
+                    )}
                   </span>
                   <Markdown
                     className="markdown--inline study-choice-text"

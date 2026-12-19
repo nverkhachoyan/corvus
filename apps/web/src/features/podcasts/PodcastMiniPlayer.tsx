@@ -1,6 +1,6 @@
 import './podcast.css'
 import { Headphones, Pause, Play, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { usePodcastPlayerStore } from '../../state/podcastPlayer.ts'
 import { navigate, useRoute } from '../../state/route.ts'
@@ -27,6 +27,12 @@ export function PodcastMiniPlayer() {
   const setTime = usePodcastPlayerStore((s) => s.setTime)
   const togglePlay = usePodcastPlayerStore((s) => s.togglePlay)
   const stop = usePodcastPlayerStore((s) => s.stop)
+  const [audioError, setAudioError] = useState(false)
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: clear audio error when track changes
+  useEffect(() => {
+    setAudioError(false)
+  }, [audioUrl])
 
   useEffect(() => {
     const audio = audioRef.current
@@ -67,16 +73,31 @@ export function PodcastMiniPlayer() {
         preload="metadata"
         onLoadedMetadata={(e) => setTime(e.currentTarget.currentTime, e.currentTarget.duration)}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime, e.currentTarget.duration)}
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          setAudioError(false)
+          setPlaying(true)
+        }}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
+        onError={() => {
+          setPlaying(false)
+          setAudioError(true)
+        }}
       />
       {!onPodcastPage && (
         <aside className="podcast-mini" aria-label="Audio overview player">
+          {duration > 0 && (
+            <div
+              className="podcast-mini-progress"
+              style={{ width: `${Math.min(100, (currentTime / duration) * 100)}%` }}
+              aria-hidden="true"
+            />
+          )}
           <Button
             type="button"
             variant="ghost"
             size="icon-sm"
+            className="pointer-coarse:size-10"
             aria-label={playing ? 'Pause audio' : 'Play audio'}
             onClick={togglePlay}
           >
@@ -95,7 +116,9 @@ export function PodcastMiniPlayer() {
             }}
           >
             <Headphones size={15} aria-hidden="true" />
-            <span className="podcast-mini-title">{title}</span>
+            <span className="podcast-mini-title">
+              {audioError ? `${title} · playback error` : title}
+            </span>
           </button>
           <span className="podcast-mini-time tabular">
             {formatDuration(currentTime)}
@@ -105,6 +128,7 @@ export function PodcastMiniPlayer() {
             type="button"
             variant="ghost"
             size="icon-sm"
+            className="pointer-coarse:size-10"
             aria-label="Close mini-player"
             onClick={stop}
           >

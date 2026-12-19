@@ -94,7 +94,9 @@ describe('Podcast flows', () => {
     await userEvent.click(page.getByRole('button', { name: /^Inodes & Extents/ }))
     await expect.element(page.getByRole('heading', { name: 'Inodes & Extents' })).toBeVisible()
     await expect.element(page.getByRole('button', { name: 'Play audio' })).toBeVisible()
-    await expect.element(page.getByRole('button', { name: 'notes:ch06.md#L1-4' })).toBeVisible()
+    await expect
+      .element(page.getByRole('button', { name: 'Open notes:ch06.md#L1-4' }))
+      .toBeVisible()
   })
 
   it('shows unavailable notice in the Audio dialog when capability is disabled', async () => {
