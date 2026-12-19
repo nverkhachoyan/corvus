@@ -1,3 +1,13 @@
+export function formatDateTime(iso: string | null): string | undefined {
+  if (!iso) return undefined
+  const parsed = Date.parse(iso)
+  if (Number.isNaN(parsed)) return iso
+  return new Date(parsed).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
+}
+
 export function formatRelativeTime(iso: string | null, nowMs: number = Date.now()): string {
   if (!iso) return 'Never'
   const parsed = Date.parse(iso)

@@ -3,10 +3,12 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Toggle } from '@/components/ui/toggle'
 import { useBook } from '../api/books.ts'
+import { usePodcasts } from '../api/podcasts.ts'
 import { useThreadDetail, useThreads } from '../api/threads.ts'
 import { ThreadMenu } from '../features/threads/ThreadMenu.tsx'
 import { ThreadSwitcher } from '../features/threads/ThreadSwitcher.tsx'
 import { useThreadActions } from '../features/threads/useThreadActions.ts'
+import { isImeComposing, modKey } from '../lib/platform.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { registerLayoutFocusTarget, useLayoutStore } from '../state/layout.ts'
 import { formatRoute, hasSidePanel, navigate, useNotebookId, useRoute } from '../state/route.ts'
@@ -20,6 +22,11 @@ type TopBarProps = {
 export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
   const route = useRoute()
   const bookTitle = useBook(route.view === 'book' ? route.bookId : null).data?.title
+  const podcastsQuery = usePodcasts()
+  const podcastTitle =
+    route.view === 'podcast'
+      ? podcastsQuery.data?.find((p) => p.id === route.podcastId)?.title
+      : undefined
   const notebookId = useNotebookId()
   const routeKey = formatRoute(route, notebookId)
   const activeThreadId = route.view === 'chat' ? route.threadId : null
@@ -54,7 +61,7 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
   const chatTitle = activeThreadId ? (activeThreadDetailTitle ?? activeThreadListTitle ?? '') : null
 
   const panelAvailable = hasSidePanel(route)
-  const companion = route.view === 'book' || route.view === 'review'
+  const companion = route.view === 'book' || route.view === 'review' || route.view === 'due'
   const panelVisible = panelAvailable && panelOpen
 
   function startTopBarRename(): void {
@@ -112,6 +119,12 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
             <span className="breadcrumb-root breadcrumb-book">{bookTitle ?? 'Book'}</span>
           ) : route.view === 'review' ? (
             <span className="breadcrumb-root">Library</span>
+          ) : route.view === 'due' ? (
+            <span className="breadcrumb-root">Daily review</span>
+          ) : route.view === 'podcast' ? (
+            <span className="breadcrumb-root breadcrumb-book">
+              {podcastTitle ?? 'Audio overview'}
+            </span>
           ) : route.view === 'pdf' ? (
             <span className="breadcrumb-root">Book from a PDF</span>
           ) : renaming ? (
@@ -126,7 +139,7 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
               onChange={(e) => setRenameValue(e.target.value)}
               onBlur={() => void commitTopBarRename()}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') e.currentTarget.blur()
+                if (e.key === 'Enter' && !isImeComposing(e)) e.currentTarget.blur()
                 if (e.key === 'Escape') {
                   e.preventDefault()
                   setRenaming(false)
@@ -162,7 +175,7 @@ export function TopBar({ railDrawerMode, unseenArtifacts }: TopBarProps) {
             <SquarePen size={16} aria-hidden="true" />
           </Button>
         </Hint>
-        <Hint label="Search chats, library and code (⌘K)" side="bottom" align="end">
+        <Hint label={`Search chats, library and code (${modKey('K')})`} side="bottom" align="end">
           <Button
             type="button"
             variant="ghost"

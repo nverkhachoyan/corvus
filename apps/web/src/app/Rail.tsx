@@ -25,6 +25,7 @@ import { sendToChat } from '../state/draft.ts'
 import { registerLayoutFocusTarget, useLayoutStore } from '../state/layout.ts'
 import { navigate, useNotebookId } from '../state/route.ts'
 import { Hint } from '../ui/Hint.tsx'
+import { StateLine } from '../ui/StateLine.tsx'
 
 export type RailState = 'open' | 'collapsed' | 'drawer-open' | 'drawer-closed'
 
@@ -171,7 +172,7 @@ export function Rail({ railDrawerMode, railState, resizeHandleProps, resizing }:
               </Button>
             </Hint>
           </div>
-          <Suspense fallback={null}>
+          <Suspense fallback={<StateLine className="rail-empty">Loading file…</StateLine>}>
             <FilePanel
               refString={fileRef}
               onGenerate={(kind, ref) => openGenerate(kind, ref)}
@@ -229,34 +230,34 @@ export function Rail({ railDrawerMode, railState, resizeHandleProps, resizing }:
             />
           </div>
         </section>
+      </div>
 
-        <div className="rail-footer">
-          <div className="rail-footer-row">
-            <Hint label="Settings" side="top" align="start">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="rail-settings-btn"
-                aria-label="Settings"
-                onClick={() => setSettingsOpen(true)}
-              >
-                <Settings size={15} aria-hidden="true" />
-              </Button>
-            </Hint>
-            <Hint label="Keyboard shortcuts (?)" side="top" align="end">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="rail-shortcuts-btn"
-                aria-label="Keyboard shortcuts"
-                onClick={() => setShortcutsOpen(true)}
-              >
-                <Keyboard size={14} aria-hidden="true" />
-              </Button>
-            </Hint>
-          </div>
+      <div className="rail-footer">
+        <div className="rail-footer-row">
+          <Hint label="Settings" side="top" align="start">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="rail-settings-btn"
+              aria-label="Settings"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings size={15} aria-hidden="true" />
+            </Button>
+          </Hint>
+          <Hint label="Keyboard shortcuts (?)" side="top" align="end">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="rail-shortcuts-btn"
+              aria-label="Keyboard shortcuts"
+              onClick={() => setShortcutsOpen(true)}
+            >
+              <Keyboard size={14} aria-hidden="true" />
+            </Button>
+          </Hint>
         </div>
       </div>
       <Hint label="Drag to resize · Double-click to reset" side="right">

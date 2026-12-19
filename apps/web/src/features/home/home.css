@@ -17,6 +17,12 @@
     background: var(--surface-2);
   }
 
+  @media (pointer: coarse) {
+    .home-bar {
+      height: 52px;
+    }
+  }
+
   .home-main {
     max-width: 680px;
     margin: 0 auto;
@@ -75,6 +81,13 @@
     align-items: center;
     gap: 4px;
     padding-right: 8px;
+    transition: background-color 120ms ease;
+  }
+
+  @media (hover: hover) {
+    .home-row:hover {
+      background: var(--surface-2);
+    }
   }
 
   .home-row + .home-row {

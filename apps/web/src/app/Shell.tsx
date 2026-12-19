@@ -77,11 +77,17 @@ export function Shell() {
     ? queryErrorMessage(deleteArtifactMutation.error, 'Failed to delete')
     : deleteExplorerMutation.error
       ? queryErrorMessage(deleteExplorerMutation.error, 'Failed to delete')
-      : artifactsQuery.error
-        ? queryErrorMessage(artifactsQuery.error, 'Failed to load the library')
-        : null
+      : deletePodcastMutation.error
+        ? queryErrorMessage(deletePodcastMutation.error, 'Failed to delete')
+        : artifactsQuery.error
+          ? queryErrorMessage(artifactsQuery.error, 'Failed to load the library')
+          : explorersQuery.error
+            ? queryErrorMessage(explorersQuery.error, 'Failed to load explorers')
+            : podcastsQuery.error
+              ? queryErrorMessage(podcastsQuery.error, 'Failed to load audio overviews')
+              : null
   const [unseenArtifacts, setUnseenArtifacts] = useState(false)
-  const knownArtifactIdsRef = useRef<ReadonlySet<string> | null>(null)
+  const knownLibraryIdsRef = useRef<ReadonlySet<string> | null>(null)
 
   const railDrawerMode = useMediaQuery(RAIL_DRAWER_QUERY)
   const drawerMode = useMediaQuery(PANEL_DRAWER_QUERY)
@@ -126,14 +132,18 @@ export function Shell() {
   }, [routeKey, onRouteChange])
 
   useEffect(() => {
-    const next = artifactsQuery.data
-    if (!next) return
-    const known = knownArtifactIdsRef.current
-    if (known && !libraryVisibleRef.current && next.some((a) => !known.has(a.id))) {
+    if (!artifactsQuery.data && !explorersQuery.data && !podcastsQuery.data) return
+    const nextIds = new Set<string>([
+      ...(artifactsQuery.data ?? []).map((a) => `a:${a.id}`),
+      ...(explorersQuery.data ?? []).map((e) => `e:${e.id}`),
+      ...(podcastsQuery.data ?? []).map((p) => `p:${p.id}`),
+    ])
+    const known = knownLibraryIdsRef.current
+    if (known && !libraryVisibleRef.current && [...nextIds].some((id) => !known.has(id))) {
       setUnseenArtifacts(true)
     }
-    knownArtifactIdsRef.current = new Set(next.map((a) => a.id))
-  }, [artifactsQuery.data])
+    knownLibraryIdsRef.current = nextIds
+  }, [artifactsQuery.data, explorersQuery.data, podcastsQuery.data])
 
   useEffect(() => {
     if (libraryVisible) setUnseenArtifacts(false)
@@ -277,6 +287,7 @@ export function Shell() {
       : 'open'
 
   const isReviewView = route.view === 'review' || route.view === 'due'
+  const isStudyView = route.view === 'book' || isReviewView
 
   const library = (
     <LibraryPanel
@@ -341,8 +352,8 @@ export function Shell() {
       <div className="app-content">
         <TopBar railDrawerMode={railDrawerMode} unseenArtifacts={unseenArtifacts} />
 
-        <div className="workspace">
-          <main className="main-pane">
+        <div className="workspace" inert={railDrawerMode && railOpen}>
+          <main className="main-pane" inert={panelVisible && drawerMode}>
             <Outlet />
           </main>
 
@@ -359,7 +370,7 @@ export function Shell() {
               resizeHandleProps={drawerMode ? undefined : panelResize.handleProps}
               resizing={panelResize.dragging}
               onHide={() => showPanel(false, true)}
-              study={route.view === 'book' || isReviewView}
+              study={isStudyView}
               tabs={
                 <CompanionTabs
                   view={route.view === 'book' ? 'book' : isReviewView ? 'review' : 'chat'}
@@ -397,7 +408,7 @@ export function Shell() {
           />
         </Suspense>
       )}
-      <DialogHost theme={theme} onSetTheme={setTheme} />
+      <DialogHost theme={theme} onSetTheme={setTheme} onOpenExplorer={setOpenExplorerId} />
     </div>
   )
 }
