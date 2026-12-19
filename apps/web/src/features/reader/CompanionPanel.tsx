@@ -15,6 +15,7 @@ import { useThreads } from '../../api/threads.ts'
 import { useCompanionStore, useCompanionThread } from '../../state/companion.ts'
 import { navigate, useRoute } from '../../state/route.ts'
 import { Hint } from '../../ui/Hint.tsx'
+import { StateLine } from '../../ui/StateLine.tsx'
 import type { ChatEmbedding } from '../chat/ChatView.tsx'
 import {
   type CompanionTab,
@@ -108,7 +109,7 @@ export function CompanionPanel({ place, library }: { place: CompanionPlace; libr
       role="tabpanel"
       aria-labelledby={`companion-tab-${tab}`}
     >
-      <Suspense fallback={null}>
+      <Suspense fallback={<StateLine className="notes-state">Loading…</StateLine>}>
         {tab === 'chat' && place.view === 'book' ? (
           <BookChat bookId={place.bookId} />
         ) : tab === 'chat' && place.view === 'review' ? (
@@ -150,9 +151,14 @@ function CompanionChat({
 }: Pick<ChatEmbedding, 'beside' | 'reading' | 'review'>) {
   const threadId = useCompanionThread()
   const pickThread = useCompanionStore((s) => s.pickThread)
-  const threads = useThreads().data ?? []
+  const threadsQuery = useThreads()
+  const threads = threadsQuery.data ?? []
+  const hasCurrent = threadId !== null && threads.some((t) => t.id === threadId)
   const threadItems = [
     { value: '', label: 'New chat' },
+    ...(threadId && !hasCurrent
+      ? [{ value: threadId, label: threadsQuery.isPending ? 'Loading chat…' : 'Current chat' }]
+      : []),
     ...threads.map((t) => ({ value: t.id, label: t.title?.trim() || 'Untitled' })),
   ]
   return (
@@ -199,7 +205,7 @@ function CompanionChat({
           </Hint>
         )}
       </div>
-      <Suspense fallback={null}>
+      <Suspense fallback={<StateLine className="notes-state">Loading chat…</StateLine>}>
         <ChatView
           embedded={{
             beside,

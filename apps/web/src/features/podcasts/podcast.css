@@ -204,9 +204,52 @@
     }
   }
 
+  .podcast-chapter-chip[data-active="true"] {
+    border-color: var(--primary-line);
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-weight: 500;
+  }
+
   .podcast-chapter-time {
     color: var(--ink-3);
     font-size: var(--text-xs);
+  }
+
+  .podcast-stale-note {
+    padding: 10px 12px;
+    border: 1px solid var(--warning-line);
+    border-radius: var(--radius-md);
+    background: var(--warning-soft);
+    color: var(--warning);
+    font-size: var(--text-sm);
+  }
+
+  .podcast-transcript-chapter {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 2px 2px;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+
+  .podcast-transcript-jump {
+    border: 0;
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--primary);
+    font-size: var(--text-xs);
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    .podcast-transcript-jump:hover {
+      background: var(--primary-soft);
+    }
   }
 
   .podcast-transcript {
@@ -312,6 +355,7 @@
 
   /* Persistent mini-player anchored at the bottom of the workspace when browsing elsewhere. */
   .podcast-mini {
+    position: relative;
     flex-shrink: 0;
     display: flex;
     align-items: center;
@@ -320,6 +364,15 @@
     border-top: 1px solid var(--line);
     background: var(--surface-2);
     min-width: 0;
+  }
+
+  .podcast-mini-progress {
+    position: absolute;
+    top: -1px;
+    left: 0;
+    height: 2px;
+    background: var(--primary-fill);
+    pointer-events: none;
   }
 
   @media (pointer: coarse) {

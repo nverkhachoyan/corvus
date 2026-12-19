@@ -1,4 +1,5 @@
 import type { SourceDto } from '@corvus/shared/sources'
+import { foldText } from '../../lib/textMatch.ts'
 import { formatBytes } from './uploadSources.logic.ts'
 
 export type ChangeLetter = 'M' | 'A' | 'D' | 'R' | 'U'
@@ -176,12 +177,15 @@ export function filterMatches(
   sources: readonly SourceDto[],
   filter: string,
 ): FilterMatch[] {
-  const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
+  const words = foldText(filter).split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
   const order = new Map(sortSources(sources).map((source, i) => [source.id, i]))
   return files
     .filter((file) => file.sourceKind !== 'book' && order.has(file.sourceId))
-    .filter((file) => words.every((word) => file.ref.toLowerCase().includes(word)))
+    .filter((file) => {
+      const hay = foldText(file.ref)
+      return words.every((word) => hay.includes(word))
+    })
     .sort(
       (a, b) =>
         (order.get(a.sourceId) ?? 0) - (order.get(b.sourceId) ?? 0) ||

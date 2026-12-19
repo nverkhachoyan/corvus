@@ -1,6 +1,6 @@
 import { isDirRef, refPath } from '@corvus/client/refs'
 import type { ArtifactKind } from '@corvus/shared/artifacts'
-import { ArrowLeft, FileText, PanelRightOpen, X } from 'lucide-react'
+import { ArrowLeft, FileText, PanelLeftOpen, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -43,6 +43,9 @@ export function FileBrowserDialog({
   const startsOnFile = !isDirRef(initialRef)
   const [dirRef, setDirRef] = useState(() => (startsOnFile ? parentDirRef(initialRef) : initialRef))
   const [fileRef, setFileRef] = useState<string | null>(startsOnFile ? initialRef : null)
+  const [effectiveFileRef, setEffectiveFileRef] = useState<string | null>(
+    startsOnFile ? initialRef : null,
+  )
   // On a phone only one pane fits; this says which one shows.
   const [pane, setPane] = useState<'list' | 'file'>(startsOnFile ? 'file' : 'list')
 
@@ -52,6 +55,12 @@ export function FileBrowserDialog({
       setPane('list')
     } else {
       setFileRef(ref)
+      setEffectiveFileRef(ref)
+      setDirRef((currentDir) => {
+        const currentSource = currentDir.slice(0, currentDir.indexOf(':'))
+        const nextSource = ref.slice(0, ref.indexOf(':'))
+        return nextSource && nextSource !== currentSource ? parentDirRef(ref) : currentDir
+      })
       setPane('file')
     }
   }, [])
@@ -91,9 +100,9 @@ export function FileBrowserDialog({
                   size="icon-sm"
                   className="browse-dialog-dock"
                   aria-label="Show in sidebar"
-                  onClick={() => onDock(fileRef)}
+                  onClick={() => onDock(effectiveFileRef ?? fileRef)}
                 >
-                  <PanelRightOpen size={16} aria-hidden="true" />
+                  <PanelLeftOpen size={16} aria-hidden="true" />
                 </Button>
               </Hint>
             )}
@@ -120,6 +129,7 @@ export function FileBrowserDialog({
                 onGenerate={onGenerate}
                 onAskRef={onAskRef}
                 onSelectRef={selectRef}
+                onEffectiveRefChange={setEffectiveFileRef}
               />
             ) : (
               <div className="browse-dialog-empty">

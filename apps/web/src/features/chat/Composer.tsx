@@ -37,6 +37,7 @@ import {
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { useTags } from '../../api/annotations.ts'
 import { useNotebookFiles } from '../../api/files.ts'
+import { isImeComposing } from '../../lib/platform.ts'
 import { useChatDraftText, useChatDraftUnsent } from '../../state/chatDrafts.ts'
 import type { ChatContext } from '../../state/draft.ts'
 import { BrandIcon } from '../../ui/BrandIcon.tsx'
@@ -82,6 +83,8 @@ type ComposerProps = {
   onChoose: (next: ModelChoice) => void
   notebookDefault: ModelChoice | null
   onMakeNotebookDefault: (choice: ModelChoice) => void
+  savingNotebookDefault?: boolean
+  notebookDefaultError?: string | null
   onSend: (text: string) => void
   onStop: () => void
   /** Which chat's typed text this is; each chat (and each new chat) keeps its own. */
@@ -105,6 +108,8 @@ function ModelPicker({
   onChoose,
   notebookDefault,
   onMakeNotebookDefault,
+  savingNotebookDefault = false,
+  notebookDefaultError = null,
 }: {
   providers: readonly ProviderDto[]
   choice: ModelChoice
@@ -114,6 +119,8 @@ function ModelPicker({
   onChoose: (next: ModelChoice) => void
   notebookDefault: ModelChoice | null
   onMakeNotebookDefault: (choice: ModelChoice) => void
+  savingNotebookDefault?: boolean
+  notebookDefaultError?: string | null
 }) {
   const provider = providers.find((p) => p.id === choice.provider)
   if (!provider) return null
@@ -153,11 +160,20 @@ function ModelPicker({
         <button
           type="button"
           className="mp-action"
-          disabled={isNotebookDefault}
+          disabled={isNotebookDefault || savingNotebookDefault}
           onClick={() => onMakeNotebookDefault(choice)}
         >
-          {isNotebookDefault ? 'This is the notebook default' : 'Make this the notebook default'}
+          {savingNotebookDefault
+            ? 'Saving default…'
+            : isNotebookDefault
+              ? 'This is the notebook default'
+              : 'Make this the notebook default'}
         </button>
+        {notebookDefaultError && (
+          <p className="mp-error" role="alert">
+            {notebookDefaultError}
+          </p>
+        )}
       </PopoverContent>
     </Popover>
   )
@@ -260,6 +276,8 @@ export function Composer({
   onChoose,
   notebookDefault,
   onMakeNotebookDefault,
+  savingNotebookDefault = false,
+  notebookDefaultError = null,
 }: ComposerProps) {
   const [text, setText] = useChatDraftText(draftKey)
   const [unsent, dismissUnsent] = useChatDraftUnsent(draftKey)
@@ -280,6 +298,7 @@ export function Composer({
   const regionRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const menuId = useId()
+  const inputId = useId()
 
   // Focus on mount/turn-end only on fine-pointer devices so touch keyboards stay closed.
   const wasStreamingRef = useRef(false)
@@ -588,9 +607,25 @@ export function Composer({
         return
       }
       if (
+        menuKind === 'mention' &&
+        menuQuery === '' &&
+        availableMentionCategories.length > 1 &&
+        (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+      ) {
+        event.preventDefault()
+        const idx = availableMentionCategories.findIndex((t) => t.id === mentionCategory)
+        const step = event.key === 'ArrowRight' ? 1 : -1
+        const next =
+          availableMentionCategories[
+            (idx + step + availableMentionCategories.length) % availableMentionCategories.length
+          ]
+        if (next) setMentionCategory(next.id)
+        return
+      }
+      if (
         (event.key === 'Enter' || event.key === 'Tab') &&
         !event.shiftKey &&
-        !event.nativeEvent.isComposing
+        !isImeComposing(event)
       ) {
         const chosen = menuItems[clampedIndex]
         if (chosen) {
@@ -606,9 +641,14 @@ export function Composer({
       }
     }
 
-    if (event.key === 'Backspace' && text.length === 0 && activeCommand !== null) {
-      event.preventDefault()
-      setActiveCommand(null)
+    if (event.key === 'Backspace' && text.length === 0) {
+      if (activeCommand !== null) {
+        event.preventDefault()
+        setActiveCommand(null)
+      } else if (context.length > 0 && onRemoveContext) {
+        event.preventDefault()
+        onRemoveContext(context.length - 1)
+      }
     }
   }
 
@@ -722,20 +762,20 @@ export function Composer({
               </ul>
             </PromptInputHeader>
           )}
-          <label className="sr-only" htmlFor="chat-composer-input">
+          <label className="sr-only" htmlFor={inputId}>
             Ask Corvus about your study sources
           </label>
           <PromptInputTextarea
-            id="chat-composer-input"
+            id={inputId}
             ref={textareaRef}
             className="composer-textarea"
             placeholder={effectivePlaceholder}
             value={text}
-            disabled={streaming}
-            aria-expanded={menuOpen}
+            role={menuOpen ? 'combobox' : undefined}
+            aria-expanded={menuOpen ? true : undefined}
             aria-controls={menuOpen ? menuId : undefined}
             aria-activedescendant={activeOptionDomId}
-            aria-autocomplete="list"
+            aria-autocomplete={menuOpen ? 'list' : undefined}
             onChange={(event) =>
               handleInputChange(
                 event.target.value,
@@ -780,6 +820,8 @@ export function Composer({
                   onChoose={onChoose}
                   notebookDefault={notebookDefault}
                   onMakeNotebookDefault={onMakeNotebookDefault}
+                  savingNotebookDefault={savingNotebookDefault}
+                  notebookDefaultError={notebookDefaultError}
                 />
               ) : (
                 <span

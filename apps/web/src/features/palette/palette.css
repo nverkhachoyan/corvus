@@ -80,6 +80,34 @@
     flex-shrink: 0;
   }
 
+  .palette-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-3);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  @media (hover: hover) {
+    .palette-clear:hover {
+      background: var(--surface-3);
+      color: var(--ink);
+    }
+  }
+
+  @media (pointer: coarse) {
+    .palette-clear {
+      width: 40px;
+      height: 40px;
+    }
+  }
+
   .palette-body {
     flex: 1;
     min-height: 0;

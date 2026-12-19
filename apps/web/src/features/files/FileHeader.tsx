@@ -64,78 +64,79 @@ export function FileHeader({
 }) {
   const shownLineCount = shownRange ? lineRangeCount(shownRange) : 0
   const shownRangeLabel = shownRange ? formatLineRangeLabel(shownRange) : null
+  const activeRange = !showPreview && shownRange !== null
+  const askLabel = activeRange ? 'Ask about these lines in chat' : 'Ask about this file in chat'
+  const quizLabel = activeRange ? 'Make a quiz on these lines' : 'Make a quiz on this file'
+  const cardsLabel = activeRange ? 'Make flashcards on these lines' : 'Make flashcards on this file'
 
   return (
     <header className="file-panel-header">
       <div className="file-panel-crumb-row">
-        {/* Drawn in reverse with row-reverse, so a long path loses its leading folders, not the file name. */}
         <nav
           className="file-breadcrumb mono"
           aria-label="File path"
           title={breadcrumbs.map((b) => b.label).join(' / ')}
         >
-          {breadcrumbs
-            .map((item, idx) => (
-              <span
-                key={item.ref}
-                className={
-                  item.isLeaf
-                    ? 'file-breadcrumb-part file-breadcrumb-part--leaf'
-                    : 'file-breadcrumb-part'
-                }
-              >
-                {idx > 0 && (
-                  <span className="file-breadcrumb-sep" aria-hidden="true">
-                    /
-                  </span>
-                )}
-                {item.isLeaf ? (
-                  <span className="file-breadcrumb-leaf">{item.label}</span>
-                ) : (
-                  <button
-                    type="button"
-                    className="file-breadcrumb-btn"
-                    onClick={() => onSelectRef(item.ref)}
-                    title={`Browse ${item.ref}`}
-                  >
-                    {item.label}
-                  </button>
-                )}
-              </span>
-            ))
-            .reverse()}
+          {breadcrumbs.map((item, idx) => (
+            <span
+              key={item.ref}
+              className={
+                item.isLeaf
+                  ? 'file-breadcrumb-part file-breadcrumb-part--leaf'
+                  : 'file-breadcrumb-part'
+              }
+            >
+              {idx > 0 && (
+                <span className="file-breadcrumb-sep" aria-hidden="true">
+                  /
+                </span>
+              )}
+              {item.isLeaf ? (
+                <span className="file-breadcrumb-leaf">{item.label}</span>
+              ) : (
+                <button
+                  type="button"
+                  className="file-breadcrumb-btn"
+                  onClick={() => onSelectRef(item.ref)}
+                  title={`Browse ${item.ref}`}
+                >
+                  {item.label}
+                </button>
+              )}
+            </span>
+          ))}
         </nav>
 
         {!isDir && (
           <div className="file-panel-actions">
-            <Hint label="Ask about these lines in chat" side="bottom">
+            <Hint label={askLabel} side="bottom">
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Ask about these lines in chat"
+                aria-label={askLabel}
                 onClick={() => onAskRef(effectiveRef)}
               >
                 <MessageSquarePlus size={15} aria-hidden="true" />
               </Button>
             </Hint>
-            <Hint label="Make a quiz on these lines" side="bottom">
+            <Hint label={quizLabel} side="bottom">
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Make a quiz on these lines"
+                aria-label={quizLabel}
                 onClick={() => onGenerate('quiz', effectiveRef)}
               >
                 <ListChecks size={15} aria-hidden="true" />
               </Button>
             </Hint>
-            <Hint label="Make flashcards on these lines" side="bottom">
+            <Hint label={cardsLabel} side="bottom">
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Make flashcards on these lines"
+                aria-label={cardsLabel}
                 onClick={() => onGenerate('flashcards', effectiveRef)}
               >
                 <Layers size={15} aria-hidden="true" />
@@ -201,7 +202,7 @@ export function FileHeader({
         )}
       </div>
 
-      {!isDir && hasFile && shownRange && (
+      {!isDir && hasFile && shownRange && !showPreview && (
         <div className="file-panel-range">
           <span className="mono tabular">{shownRangeLabel}</span>
           <span className="file-panel-range-count tabular">

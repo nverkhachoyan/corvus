@@ -49,6 +49,13 @@ export function DirListing({
           aria-label="Filter files in this folder"
           value={filter}
           onChange={(e) => onFilterChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && filter) {
+              e.preventDefault()
+              e.stopPropagation()
+              onFilterChange('')
+            }
+          }}
         />
       </div>
       {filteredEntries.length === 0 ? (

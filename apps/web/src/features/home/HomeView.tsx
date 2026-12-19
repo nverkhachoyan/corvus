@@ -2,7 +2,7 @@ import './home.css'
 import type { NotebookDto } from '@corvus/shared/notebooks'
 import { Link } from '@tanstack/react-router'
 import { Bird, Plus, Settings } from 'lucide-react'
-import { type FormEvent, lazy, Suspense, useState } from 'react'
+import { type FormEvent, lazy, Suspense, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -12,7 +12,9 @@ import {
   useRenameNotebook,
 } from '../../api/notebooks.ts'
 import { queryErrorMessage } from '../../api/status.ts'
+import { isImeComposing } from '../../lib/platform.ts'
 import { useTheme } from '../../lib/theme.ts'
+import { formatDateTime } from '../../lib/time.ts'
 import { confirm } from '../../state/confirm.ts'
 import { openNotebook } from '../../state/route.ts'
 import { Hint } from '../../ui/Hint.tsx'
@@ -44,6 +46,18 @@ export function HomeView() {
   const [notice, setNotice] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [modelFor, setModelFor] = useState<NotebookDto | null>(null)
+  const newButtonRef = useRef<HTMLButtonElement | null>(null)
+  const rowLinkRefs = useRef(new Map<string, HTMLAnchorElement>())
+
+  function closeCreate(): void {
+    setCreating(false)
+    setNewName('')
+    queueMicrotask(() => newButtonRef.current?.focus())
+  }
+
+  function restoreRowFocus(notebookId: string): void {
+    queueMicrotask(() => rowLinkRefs.current.get(notebookId)?.focus())
+  }
 
   async function handleCreate(e: FormEvent): Promise<void> {
     e.preventDefault()
@@ -65,8 +79,9 @@ export function HomeView() {
     setRenameValue(notebook.name)
   }
 
-  function commitRename(notebook: NotebookDto): void {
+  function commitRename(notebook: NotebookDto, restoreFocus = false): void {
     setRenamingId(null)
+    if (restoreFocus) restoreRowFocus(notebook.id)
     const name = renameValue.trim()
     if (!name || name === notebook.name) return
     renameMutation.mutate(
@@ -139,6 +154,7 @@ export function HomeView() {
           <h1 className="home-title">Notebooks</h1>
           {!creating && (
             <Button
+              ref={newButtonRef}
               type="button"
               className="home-new"
               onClick={() => {
@@ -167,19 +183,12 @@ export function HomeView() {
               onKeyDown={(e) => {
                 if (e.key === 'Escape') {
                   e.preventDefault()
-                  setCreating(false)
+                  closeCreate()
                 }
               }}
             />
             <div className="home-create-actions">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setCreating(false)
-                  setNewName('')
-                }}
-              >
+              <Button type="button" variant="ghost" onClick={closeCreate}>
                 Cancel
               </Button>
               <Button type="submit" disabled={!newName.trim() || createMutation.isPending}>
@@ -190,6 +199,11 @@ export function HomeView() {
         )}
 
         {notice && <StateLine error>{notice}</StateLine>}
+        {error && notebooks.length > 0 && (
+          <StateLine error onRetry={() => void notebooksQuery.refetch()}>
+            {error}
+          </StateLine>
+        )}
 
         {error && notebooks.length === 0 ? (
           <StateLine error onRetry={() => void notebooksQuery.refetch()}>
@@ -198,7 +212,9 @@ export function HomeView() {
         ) : notebooksQuery.isPending ? (
           <StateLine>Loading notebooks…</StateLine>
         ) : notebooks.length === 0 ? (
-          <StateLine>No notebooks yet. Create one to add sources and start a chat.</StateLine>
+          creating ? null : (
+            <StateLine>No notebooks yet. Create one to add sources and start a chat.</StateLine>
+          )
         ) : (
           <ul className="card home-list" aria-label="Notebooks">
             {notebooks.map((notebook) => (
@@ -214,15 +230,23 @@ export function HomeView() {
                     onChange={(e) => setRenameValue(e.target.value)}
                     onBlur={() => commitRename(notebook)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') e.currentTarget.blur()
+                      if (e.key === 'Enter' && !isImeComposing(e)) {
+                        e.preventDefault()
+                        commitRename(notebook, true)
+                      }
                       if (e.key === 'Escape') {
                         e.preventDefault()
                         setRenamingId(null)
+                        restoreRowFocus(notebook.id)
                       }
                     }}
                   />
                 ) : (
                   <Link
+                    ref={(el) => {
+                      if (el) rowLinkRefs.current.set(notebook.id, el)
+                      else rowLinkRefs.current.delete(notebook.id)
+                    }}
                     className="home-link"
                     to="/n/$notebookId/chat/{-$threadId}"
                     params={{ notebookId: notebook.id }}
@@ -234,7 +258,7 @@ export function HomeView() {
                       <span className="home-name">{notebook.name}</span>
                       <span className="home-meta">
                         <span>{notebookContents(notebook)}</span>
-                        <span className="home-meta-time" title={notebook.updatedAt}>
+                        <span className="home-meta-time" title={formatDateTime(notebook.updatedAt)}>
                           {notebookActivity(notebook)}
                         </span>
                       </span>

@@ -100,7 +100,10 @@ describe('statuses and filters', () => {
     ])
     expect(filterEntries(entries, { ...NO_FILTER, status: 'open' })).toHaveLength(1)
     expect(filterEntries(entries, { ...NO_FILTER, q: 'PIPES short' })).toHaveLength(1)
+    expect(filterEntries(entries, { ...NO_FILTER, q: 'bk' })).toHaveLength(2)
     expect(filterEntries(entries, { ...NO_FILTER, q: 'pipes tee' })).toHaveLength(0)
+    const accented = [entry({ id: 'e3', title: 'Résumé of signals' })]
+    expect(filterEntries(accented, { ...NO_FILTER, q: 'resume' })).toHaveLength(1)
   })
 
   it('places an entry by source, chapter and exercise', () => {

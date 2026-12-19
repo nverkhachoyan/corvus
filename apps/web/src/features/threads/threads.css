@@ -126,24 +126,26 @@
     padding-left: 16px;
     opacity: 0;
     pointer-events: none;
-    background: linear-gradient(90deg, transparent, var(--surface-3) 36%);
+    background: linear-gradient(90deg, transparent, var(--surface) 36%);
     border-radius: var(--radius-sm);
-  }
-
-  .thread-row--active .thread-row-actions {
-    background: linear-gradient(90deg, transparent, var(--primary-soft) 36%);
-  }
-
-  .thread-row:focus-within .thread-row-actions {
-    opacity: 1;
-    pointer-events: auto;
   }
 
   @media (hover: hover) {
     .thread-row:hover .thread-row-actions {
       opacity: 1;
       pointer-events: auto;
+      background: linear-gradient(90deg, transparent, var(--surface-3) 36%);
     }
+  }
+
+  .thread-row--active .thread-row-actions,
+  .thread-row--active:hover .thread-row-actions {
+    background: linear-gradient(90deg, transparent, var(--primary-soft) 36%);
+  }
+
+  .thread-row:focus-within .thread-row-actions {
+    opacity: 1;
+    pointer-events: auto;
   }
 
   .thread-edit-form {
@@ -206,7 +208,14 @@
 
     .thread-filter-input {
       height: 40px;
+      padding-right: 40px;
       font-size: var(--text-xl);
+    }
+
+    .thread-filter-clear {
+      right: 2px;
+      width: 36px;
+      height: 36px;
     }
   }
 }

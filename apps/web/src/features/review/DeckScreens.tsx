@@ -79,6 +79,9 @@ export function DeckCardScreen({
             <StudyButton tone="secondary" onClick={() => onRate('again')}>
               <RotateCcw size={16} aria-hidden="true" className="study-rate-icon--again" />
               <span>Again</span>
+              <span className="study-confidence-key" aria-hidden="true">
+                1
+              </span>
             </StudyButton>
             <StudyButton tone="secondary" onClick={() => onRate('known')}>
               <Check
@@ -88,6 +91,9 @@ export function DeckCardScreen({
                 className="study-rate-icon--known"
               />
               <span>Got it</span>
+              <span className="study-confidence-key" aria-hidden="true">
+                2
+              </span>
             </StudyButton>
           </>
         ) : (

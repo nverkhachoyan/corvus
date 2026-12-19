@@ -118,7 +118,7 @@
 
   @media (pointer: coarse) {
     .study-log-status {
-      min-height: 36px;
+      min-height: 40px;
       padding: 0 12px;
     }
   }
@@ -184,8 +184,8 @@
 
   @media (pointer: coarse) {
     .study-log-ref {
-      min-height: 32px;
-      padding: 4px 8px;
+      min-height: 40px;
+      padding: 6px 10px;
     }
   }
 
@@ -198,12 +198,24 @@
   @media (hover: hover) {
     .study-log-actions {
       opacity: 0;
+      pointer-events: none;
     }
 
     .study-log-item:hover .study-log-actions,
     .study-log-item:focus-within .study-log-actions {
       opacity: 1;
+      pointer-events: auto;
     }
+  }
+
+  .study-log-clear-link {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--primary);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
 
   .study-log-editor {

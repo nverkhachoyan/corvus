@@ -35,7 +35,7 @@ export function ThreadSwitcher({ activeThreadId, title }: ThreadSwitcherProps) {
   const [open, setOpen] = useState(false)
   const sheet = useMediaQuery(RAIL_DRAWER_QUERY)
   const threadsQuery = useThreads()
-  const { renameThread, deleteThread } = useThreadActions()
+  const { renameThread, deleteThread, actionError, clearActionError } = useThreadActions()
 
   const threads = threadsQuery.data ?? []
   const error = threadsQuery.error
@@ -99,6 +99,11 @@ export function ThreadSwitcher({ activeThreadId, title }: ThreadSwitcherProps) {
           activeThreadId={activeThreadId}
           loading={threadsQuery.isPending}
           error={error}
+          actionError={actionError}
+          onRetry={() => {
+            clearActionError()
+            void threadsQuery.refetch()
+          }}
           onSelectThread={(id) => go(id)}
           onRenameThread={renameThread}
           onDeleteThread={(thread) => {

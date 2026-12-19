@@ -26,9 +26,11 @@ import {
 import { queryErrorMessage } from '../../api/status.ts'
 import { formatShortAge } from '../../lib/time.ts'
 import { confirm } from '../../state/confirm.ts'
+import { useLayoutStore } from '../../state/layout.ts'
 import { usePodcastPlayerStore } from '../../state/podcastPlayer.ts'
-import { navigate, useNotebookId } from '../../state/route.ts'
+import { leaveReview, navigate, useNotebookId } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
+import { RefChip } from '../files/RefChip.tsx'
 import { useOpenRef } from '../reader/useOpenRef.ts'
 import {
   formatDuration,
@@ -49,7 +51,10 @@ export function PodcastView({ podcastId }: { podcastId: string }) {
   const retryMutation = useRetryPodcast(podcastId)
   const deleteMutation = useDeletePodcast()
   const openRef = useOpenRef()
+  const activeRef = useLayoutStore((s) => s.fileRef)
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [scrubTime, setScrubTime] = useState<number | null>(null)
 
   const activePodcastId = usePodcastPlayerStore((s) => s.podcastId)
   const playing = usePodcastPlayerStore((s) => s.playing)
@@ -81,7 +86,9 @@ export function PodcastView({ podcastId }: { podcastId: string }) {
     }
   }, [podcast, activePodcastId, loadEpisode])
 
-  const goBack = () => navigate({ view: 'chat', threadId: null })
+  const goBack = () => {
+    void leaveReview()
+  }
 
   if (podcastQuery.error) {
     return (
@@ -113,8 +120,21 @@ export function PodcastView({ podcastId }: { podcastId: string }) {
   const isLoadedHere = activePodcastId === podcast.id
   const effectiveDuration =
     (isLoadedHere && playerDuration > 0 ? playerDuration : podcast.durationSec) ?? 0
-  const effectiveTime = isLoadedHere ? Math.min(currentTime, effectiveDuration || currentTime) : 0
+  const effectiveTime =
+    scrubTime !== null
+      ? scrubTime
+      : isLoadedHere
+        ? Math.min(currentTime, effectiveDuration || currentTime)
+        : 0
   const isPlayingHere = isLoadedHere && playing
+
+  const chapters = podcast.script?.chapters ?? []
+  let activeChapterIdx = -1
+  for (let i = 0; i < chapters.length; i++) {
+    const start = chapters[i]?.startSec
+    if (start !== undefined && effectiveTime >= start - 0.5) activeChapterIdx = i
+  }
+  const chapterByTurn = new Map(chapters.map((c) => [c.turnIndex, c]))
 
   async function handleDelete(): Promise<void> {
     if (!podcast) return
@@ -125,9 +145,32 @@ export function PodcastView({ podcastId }: { podcastId: string }) {
       destructive: true,
     })
     if (!ok) return
-    if (activePodcastId === podcast.id) stopPlayer()
-    await deleteMutation.mutateAsync(podcast.id)
-    void navigate({ view: 'chat', threadId: null })
+    setActionError(null)
+    try {
+      if (activePodcastId === podcast.id) stopPlayer()
+      await deleteMutation.mutateAsync(podcast.id)
+      void leaveReview()
+    } catch (err) {
+      setActionError(queryErrorMessage(err, "Couldn't delete this audio overview."))
+    }
+  }
+
+  async function handleRetry(regenerateScript = false): Promise<void> {
+    setActionError(null)
+    try {
+      await retryMutation.mutateAsync(regenerateScript ? { regenerateScript: true } : {})
+    } catch (err) {
+      setActionError(queryErrorMessage(err, "Couldn't restart generation."))
+    }
+  }
+
+  async function handleCancel(): Promise<void> {
+    setActionError(null)
+    try {
+      await cancelMutation.mutateAsync()
+    } catch (err) {
+      setActionError(queryErrorMessage(err, "Couldn't cancel generation."))
+    }
   }
 
   function handlePlayPause(): void {
@@ -197,7 +240,7 @@ export function PodcastView({ podcastId }: { podcastId: string }) {
                   variant="outline"
                   size="sm"
                   disabled={retryMutation.isPending}
-                  onClick={() => void retryMutation.mutateAsync({})}
+                  onClick={() => void handleRetry(false)}
                 >
                   <RotateCcw size={14} aria-hidden="true" />
                   <span>Retry</span>
@@ -208,7 +251,7 @@ export function PodcastView({ podcastId }: { podcastId: string }) {
                     variant="ghost"
                     size="sm"
                     disabled={retryMutation.isPending}
-                    onClick={() => void retryMutation.mutateAsync({ regenerateScript: true })}
+                    onClick={() => void handleRetry(true)}
                   >
                     <span>Regenerate script</span>
                   </Button>
@@ -241,6 +284,8 @@ export function PodcastView({ podcastId }: { podcastId: string }) {
           {podcast.script?.summary && <p className="podcast-summary">{podcast.script.summary}</p>}
         </div>
 
+        {actionError && <StateLine error>{actionError}</StateLine>}
+
         {running && (
           <div className="podcast-card" role="status" aria-live="polite">
             <div className="podcast-progress-head">
@@ -253,7 +298,7 @@ export function PodcastView({ podcastId }: { podcastId: string }) {
                 variant="outline"
                 size="sm"
                 disabled={cancelMutation.isPending}
-                onClick={() => void cancelMutation.mutateAsync()}
+                onClick={() => void handleCancel()}
               >
                 Cancel
               </Button>
@@ -342,20 +387,34 @@ export function PodcastView({ podcastId }: { podcastId: string }) {
                 step={0.5}
                 value={effectiveTime}
                 aria-valuetext={`${formatDuration(effectiveTime)} of ${formatDuration(effectiveDuration)}`}
-                onChange={(e) => handleSeek(Number(e.target.value))}
+                onInput={(e) => setScrubTime(Number(e.currentTarget.value))}
+                onChange={(e) => {
+                  const next = Number(e.target.value)
+                  setScrubTime(null)
+                  handleSeek(next)
+                }}
+                onPointerUp={(e) => {
+                  if (scrubTime !== null) {
+                    const next = Number(e.currentTarget.value)
+                    setScrubTime(null)
+                    handleSeek(next)
+                  }
+                }}
               />
               <span className="podcast-time podcast-time--end tabular">
                 {formatDuration(effectiveDuration)}
               </span>
             </div>
 
-            {podcast.script && podcast.script.chapters.length > 0 && (
+            {chapters.length > 0 && (
               <nav className="podcast-chapters" aria-label="Chapters">
-                {podcast.script.chapters.map((chapter) => (
+                {chapters.map((chapter, idx) => (
                   <button
                     key={`${chapter.turnIndex}-${chapter.title}`}
                     type="button"
                     className="podcast-chapter-chip"
+                    data-active={idx === activeChapterIdx ? 'true' : undefined}
+                    aria-current={idx === activeChapterIdx ? 'true' : undefined}
                     disabled={chapter.startSec === undefined}
                     onClick={() => {
                       if (chapter.startSec !== undefined) handleSeek(chapter.startSec)
@@ -375,7 +434,7 @@ export function PodcastView({ podcastId }: { podcastId: string }) {
         )}
 
         {staleCount > 0 && (
-          <div className="gen-dialog-note">
+          <div className="podcast-stale-note">
             <strong>Sources changed:</strong> {staleCount} cited file
             {staleCount === 1 ? '' : 's'} changed since this episode was generated.
           </div>
@@ -419,16 +478,22 @@ export function PodcastView({ podcastId }: { podcastId: string }) {
                 </div>
               )}
               {podcast.provenance.length > 0 && (
-                <ul className="m-0 list-disc pl-5">
-                  {podcast.provenance.map((p) => (
-                    <li key={`${p.sourceId}:${p.path}`}>
-                      <span className="mono">
-                        {p.sourceId}:{p.path}
-                      </span>
-                      {p.missing ? ' (missing)' : p.stale ? ' (changed)' : ''}
-                    </li>
-                  ))}
-                </ul>
+                <div className="podcast-cites">
+                  {podcast.provenance.map((p) => {
+                    const ref = `${p.sourceId}:${p.path}`
+                    return (
+                      <RefChip
+                        key={ref}
+                        refString={ref}
+                        active={activeRef === ref}
+                        className={
+                          p.missing ? 'ref-chip--missing' : p.stale ? 'ref-chip--stale' : undefined
+                        }
+                        onSelect={openRef}
+                      />
+                    )
+                  })}
+                </div>
               )}
             </div>
           </CollapsibleContent>
@@ -440,45 +505,62 @@ export function PodcastView({ podcastId }: { podcastId: string }) {
             <ol className="podcast-transcript-list">
               {(() => {
                 const seen = new Map<string, number>()
-                return podcast.script.turns.map((turn) => {
+                return podcast.script.turns.map((turn, turnIdx) => {
                   const base = `${turn.speaker}:${turn.text.slice(0, 40)}`
                   const count = (seen.get(base) ?? 0) + 1
                   seen.set(base, count)
+                  const chapter = chapterByTurn.get(turnIdx)
                   return (
-                    <li key={`${base}:${count}`} className="podcast-turn">
-                      <div className="podcast-turn-head">
-                        <span className="podcast-speaker" data-speaker={turn.speaker}>
-                          {speakerLabel(podcast, turn.speaker)}
-                        </span>
-                      </div>
-                      <p className="podcast-turn-text">
-                        {transcriptSpans(turn.text).map((span, i) => (
-                          // biome-ignore lint/suspicious/noArrayIndexKey: a turn's spans never change
-                          <Fragment key={i}>
-                            {i > 0 && ' '}
-                            {span.quiet ? (
-                              <span className="podcast-aside">{span.text}</span>
-                            ) : (
-                              span.text
-                            )}
-                          </Fragment>
-                        ))}
-                      </p>
-                      {turn.citations && turn.citations.length > 0 && (
-                        <div className="podcast-cites">
-                          {turn.citations.map((ref) => (
+                    <Fragment key={`${base}:${count}`}>
+                      {chapter && (
+                        <li className="podcast-transcript-chapter">
+                          <span>{chapter.title}</span>
+                          {chapter.startSec !== undefined && (
                             <button
-                              key={ref}
                               type="button"
-                              className="podcast-cite-chip"
-                              onClick={() => openRef(ref)}
+                              className="podcast-transcript-jump tabular"
+                              onClick={() => {
+                                if (chapter.startSec !== undefined) handleSeek(chapter.startSec)
+                              }}
                             >
-                              {ref}
+                              {formatDuration(chapter.startSec)}
                             </button>
-                          ))}
-                        </div>
+                          )}
+                        </li>
                       )}
-                    </li>
+                      <li className="podcast-turn">
+                        <div className="podcast-turn-head">
+                          <span className="podcast-speaker" data-speaker={turn.speaker}>
+                            {speakerLabel(podcast, turn.speaker)}
+                          </span>
+                        </div>
+                        <p className="podcast-turn-text">
+                          {transcriptSpans(turn.text).map((span, i) => (
+                            // biome-ignore lint/suspicious/noArrayIndexKey: a turn's spans never change
+                            <Fragment key={i}>
+                              {i > 0 && ' '}
+                              {span.quiet ? (
+                                <span className="podcast-aside">{span.text}</span>
+                              ) : (
+                                span.text
+                              )}
+                            </Fragment>
+                          ))}
+                        </p>
+                        {turn.citations && turn.citations.length > 0 && (
+                          <div className="podcast-cites">
+                            {turn.citations.map((ref) => (
+                              <RefChip
+                                key={ref}
+                                refString={ref}
+                                active={activeRef === ref}
+                                onSelect={openRef}
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </li>
+                    </Fragment>
                   )
                 })
               })()}

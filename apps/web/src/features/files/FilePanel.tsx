@@ -234,7 +234,11 @@ export function FilePanel({
         {loading && <StateLine className="panel-state">Loading…</StateLine>}
 
         {!loading && error && (
-          <StateLine className="panel-state" error>
+          <StateLine
+            className="panel-state"
+            error
+            onRetry={() => void (location.isDir ? dirQuery.refetch() : fileQuery.refetch())}
+          >
             {error === UNREACHABLE
               ? error
               : `Couldn't open this ${location.isDir ? 'folder' : 'file'}: ${error}`}

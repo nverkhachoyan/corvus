@@ -1,13 +1,24 @@
 import { choiceLabel } from '@corvus/shared/models'
 import type { ProviderDto } from '@corvus/shared/providers'
 import { useSetBackgroundModel, useSettings } from '../../api/settings.ts'
+import { queryErrorMessage } from '../../api/status.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { ChoiceList, ModelFields } from '../chat/ModelFields.tsx'
 import { SettingsSection } from './SettingsSection.tsx'
 import { shownChoice } from './settings.logic.ts'
 
 /** The model for overviews, podcast scripts and book fixes; unset, they use the chat default. */
-export function BackgroundModelSection({ providers }: { providers: readonly ProviderDto[] }) {
+export function BackgroundModelSection({
+  providers,
+  providersPending = false,
+  providersError = null,
+  onRetryProviders,
+}: {
+  providers: readonly ProviderDto[]
+  providersPending?: boolean
+  providersError?: unknown
+  onRetryProviders?: () => void
+}) {
   const settings = useSettings()
   const setBackground = useSetBackgroundModel()
   const saved = settings.data?.backgroundModel ?? null
@@ -15,6 +26,7 @@ export function BackgroundModelSection({ providers }: { providers: readonly Prov
   const shown = shownChoice(saved, chatChoice, providers)
   const savedMissing =
     saved !== null && !providers.some((p) => p.id === saved.provider && p.available)
+  const loadError = settings.error ?? providersError
 
   return (
     <SettingsSection
@@ -54,10 +66,22 @@ export function BackgroundModelSection({ providers }: { providers: readonly Prov
             />
           )}
         </>
+      ) : loadError ? (
+        <div className="settings-row">
+          <StateLine
+            error
+            onRetry={() => {
+              void settings.refetch()
+              onRetryProviders?.()
+            }}
+          >
+            {queryErrorMessage(loadError, "Couldn't load providers.")}
+          </StateLine>
+        </div>
       ) : (
         <div className="settings-row">
           <StateLine>
-            {settings.isPending || providers.length === 0
+            {settings.isPending || providersPending
               ? 'Checking providers…'
               : 'No agent CLI installed.'}
           </StateLine>

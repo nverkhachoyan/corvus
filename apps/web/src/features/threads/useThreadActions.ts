@@ -1,4 +1,5 @@
 import type { ThreadDto } from '@corvus/shared/chat'
+import { queryErrorMessage } from '../../api/status.ts'
 import { useDeleteThread, useRenameThread } from '../../api/threads.ts'
 import { confirm } from '../../state/confirm.ts'
 import { getRoute, navigate } from '../../state/route.ts'
@@ -12,7 +13,7 @@ export function useThreadActions() {
     try {
       await renameMutation.mutateAsync({ id: threadId, title })
     } catch {
-      // onError already refetches the thread list.
+      // Surfaced via actionError; onError also refetches the thread list.
     }
   }
 
@@ -32,9 +33,20 @@ export function useThreadActions() {
         void navigate({ view: 'chat', threadId: null })
       }
     } catch {
-      // onError already refetches the thread list.
+      // Surfaced via actionError; onError also refetches the thread list.
     }
   }
 
-  return { renameThread, deleteThread }
+  const actionError = renameMutation.error
+    ? queryErrorMessage(renameMutation.error, "Couldn't rename the chat.")
+    : deleteMutation.error
+      ? queryErrorMessage(deleteMutation.error, "Couldn't delete the chat.")
+      : null
+
+  function clearActionError(): void {
+    renameMutation.reset()
+    deleteMutation.reset()
+  }
+
+  return { renameThread, deleteThread, actionError, clearActionError }
 }

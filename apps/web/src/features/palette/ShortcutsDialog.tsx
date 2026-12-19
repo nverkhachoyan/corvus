@@ -4,55 +4,63 @@ import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
+import { modKeyParts } from '../../lib/platform.ts'
 
 type ShortcutsDialogProps = {
   open: boolean
   onClose: () => void
 }
 
-const SECTIONS: {
+function buildSections(): {
   title: string
-  items: { keys: string[]; label: string }[]
-}[] = [
-  {
-    title: 'Workbench',
-    items: [
-      { keys: ['⌘', 'K'], label: 'Command palette & code search' },
-      { keys: ['⌘', 'B'], label: 'Toggle sidebar' },
-      { keys: ['⌘', '\\'], label: 'Toggle Library' },
-      { keys: ['Alt', 'N'], label: 'New chat' },
-      { keys: ['Esc'], label: 'Close open file or drawer' },
-      { keys: ['?'], label: 'Show keyboard shortcuts' },
-    ],
-  },
-  {
-    title: 'File viewer',
-    items: [
-      { keys: ['Click #'], label: 'Select single line' },
-      { keys: ['Shift', 'Click #'], label: 'Select line range for Ask / Quiz' },
-      { keys: ['Crumb'], label: 'Browse parent folder' },
-    ],
-  },
-  {
-    title: 'Quiz',
-    items: [
-      { keys: ['1–6', 'A–F'], label: 'Choose an answer' },
-      { keys: ['Enter'], label: 'Check, then continue' },
-    ],
-  },
-  {
-    title: 'Flashcards',
-    items: [
-      { keys: ['Space'], label: 'Show answer' },
-      { keys: ['1', '2'], label: 'Again / Got it' },
-      { keys: ['1–4'], label: 'Again / Hard / Good / Easy (spaced review)' },
-      { keys: ['Z'], label: 'Undo the last rating (spaced review)' },
-      { keys: ['←', '→'], label: 'Previous / next card' },
-    ],
-  },
-]
+  items: { keys: readonly string[]; label: string }[]
+}[] {
+  return [
+    {
+      title: 'Workbench',
+      items: [
+        { keys: modKeyParts('K'), label: 'Command palette & code search' },
+        { keys: modKeyParts('B'), label: 'Toggle sidebar' },
+        { keys: modKeyParts('\\'), label: 'Toggle Library / study panel' },
+        { keys: ['Alt', 'N'], label: 'New chat' },
+        { keys: ['Esc'], label: 'Close open file or drawer' },
+        { keys: ['?'], label: 'Show keyboard shortcuts' },
+      ],
+    },
+    {
+      title: 'Chat & forms',
+      items: [
+        { keys: ['Enter'], label: 'Send message' },
+        { keys: ['Shift', 'Enter'], label: 'New line' },
+        { keys: ['/'], label: 'Slash commands' },
+        { keys: ['@'], label: 'Attach file, book, source or tag' },
+        { keys: modKeyParts('↵'), label: 'Submit dialog or save note' },
+      ],
+    },
+    {
+      title: 'File viewer',
+      items: [
+        { keys: ['Click #'], label: 'Select single line' },
+        { keys: ['Shift', 'Click #'], label: 'Select line range for Ask / Quiz' },
+        { keys: ['Crumb'], label: 'Browse parent folder' },
+      ],
+    },
+    {
+      title: 'Quiz & flashcards',
+      items: [
+        { keys: ['1–6', 'A–F'], label: 'Choose a quiz answer' },
+        { keys: ['Enter'], label: 'Check, then continue' },
+        { keys: ['Space'], label: 'Show flashcard answer' },
+        { keys: ['1–4'], label: 'Rate card (1–2 in practice)' },
+        { keys: ['Z'], label: 'Undo last spaced-review rating' },
+        { keys: ['←', '→'], label: 'Previous / next card' },
+      ],
+    },
+  ]
+}
 
 export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
+  const sections = buildSections()
   return (
     <Dialog
       open={open}
@@ -60,7 +68,7 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
         if (!next) onClose()
       }}
     >
-      <DialogContent showCloseButton={false} className="shortcuts-dialog gap-0 p-0">
+      <DialogContent sheet showCloseButton={false} className="shortcuts-dialog gap-0 p-0">
         <header className="gen-dialog-head">
           <DialogTitle className="gen-dialog-title">Keyboard shortcuts</DialogTitle>
           <DialogClose
@@ -77,7 +85,7 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
           </DialogClose>
         </header>
         <div className="shortcuts-grid">
-          {SECTIONS.map((section) => (
+          {sections.map((section) => (
             <section key={section.title} className="shortcuts-section">
               <h2 className="section-label">{section.title}</h2>
               <ul className="shortcuts-list">

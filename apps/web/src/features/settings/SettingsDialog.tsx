@@ -12,6 +12,7 @@ import {
   useSetShowThinking,
   useSettings,
 } from '../../api/settings.ts'
+import { queryErrorMessage } from '../../api/status.ts'
 import type { ThemePreference } from '../../lib/theme.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { ChoiceList, ModelFields } from '../chat/ModelFields.tsx'
@@ -36,10 +37,13 @@ export function SettingsDialog({
   onClose: () => void
 }) {
   const settings = useSettings()
-  const providers = useProviders().data ?? []
+  const providersQuery = useProviders()
+  const providers = providersQuery.data ?? []
   const setGlobal = useSetGlobalDefault()
   const setShowThinking = useSetShowThinking()
   const [picked, setPicked] = useState<ModelChoice | null>(null)
+  const loadError = settings.error ?? providersQuery.error
+  const loadingModels = settings.isPending || providersQuery.isPending
   const shown =
     picked ??
     shownChoice(
@@ -82,6 +86,7 @@ export function SettingsDialog({
             <SettingsRow
               label={<span className="settings-row-label">Theme</span>}
               note="Saved in this browser only."
+              noteId="settings-theme-note"
             >
               <ChoiceList
                 label="Theme"
@@ -100,7 +105,16 @@ export function SettingsDialog({
             id="settings-chat"
             title="Chat"
             after={
-              setShowThinking.error && <StateLine error>{setShowThinking.error.message}</StateLine>
+              <>
+                {settings.error && (
+                  <StateLine error onRetry={() => void settings.refetch()}>
+                    {queryErrorMessage(settings.error, "Couldn't load settings.")}
+                  </StateLine>
+                )}
+                {setShowThinking.error && (
+                  <StateLine error>{setShowThinking.error.message}</StateLine>
+                )}
+              </>
             }
           >
             <SettingsRow
@@ -134,17 +148,32 @@ export function SettingsDialog({
           >
             {shown ? (
               <ModelFields providers={providers} value={shown} onChange={choose} />
+            ) : loadError ? (
+              <div className="settings-row">
+                <StateLine
+                  error
+                  onRetry={() => {
+                    void settings.refetch()
+                    void providersQuery.refetch()
+                  }}
+                >
+                  {queryErrorMessage(loadError, "Couldn't load providers.")}
+                </StateLine>
+              </div>
             ) : (
               <div className="settings-row">
                 <StateLine>
-                  {settings.isPending || providers.length === 0
-                    ? 'Checking providers…'
-                    : 'No agent CLI installed.'}
+                  {loadingModels ? 'Checking providers…' : 'No agent CLI installed.'}
                 </StateLine>
               </div>
             )}
           </SettingsSection>
-          <BackgroundModelSection providers={providers} />
+          <BackgroundModelSection
+            providers={providers}
+            providersPending={providersQuery.isPending}
+            providersError={providersQuery.error}
+            onRetryProviders={() => void providersQuery.refetch()}
+          />
           <AboutSection />
         </div>
       </DialogContent>

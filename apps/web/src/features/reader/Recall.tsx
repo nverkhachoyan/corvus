@@ -3,7 +3,9 @@ import { Brain, Eye, EyeOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { modKey } from '../../lib/platform.ts'
 import { readStored, removeStored, writeStored } from '../../lib/storage.ts'
+import { Hint } from '../../ui/Hint.tsx'
 import { hasRecall, type RecallStatus, recallDraftKey } from './recall.logic.ts'
 
 type RecallScope = 'section' | 'chapter'
@@ -60,7 +62,17 @@ export function RecallPanel({
   }
 
   return (
-    <section className="recall" aria-label={`Recall ${title}`}>
+    <section
+      className="recall"
+      aria-label={`Recall ${title}`}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          onClose()
+        }
+      }}
+    >
       <div className="recall-head">
         <h2 className="recall-title">
           <Brain size={16} aria-hidden="true" /> What do you remember?
@@ -97,9 +109,11 @@ export function RecallPanel({
         <Button type="button" variant="ghost" onClick={onClose}>
           Close
         </Button>
-        <Button type="button" disabled={!hasRecall(text)} onClick={send}>
-          Check with Corvus
-        </Button>
+        <Hint label={`Check with Corvus (${modKey('↵')})`} side="top" align="end">
+          <Button type="button" disabled={!hasRecall(text)} onClick={send}>
+            Check with Corvus
+          </Button>
+        </Hint>
       </div>
     </section>
   )

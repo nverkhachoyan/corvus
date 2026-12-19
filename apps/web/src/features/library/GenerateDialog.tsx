@@ -13,15 +13,26 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { modKey } from '../../lib/platform.ts'
 import { ChoiceGroup } from '../../ui/ChoiceGroup.tsx'
 import { Hint } from '../../ui/Hint.tsx'
 
 export type GenerateTool = { kind: ArtifactKind; topic: string; replaces?: RegenerateTarget }
 
+type SourceOption = { id: string; label: string }
+
 type GenerateDialogProps = {
   tool: GenerateTool
   sourceIds: readonly string[]
+  sourceOptions?: readonly SourceOption[]
   onGenerate: (message: string) => void
   onClose: () => void
 }
@@ -37,7 +48,13 @@ const EXAMPLE: Record<ArtifactKind, string> = {
 }
 
 /** The modal behind a Library tool tile: a few choices, then one chat message. */
-export function GenerateDialog({ tool, sourceIds, onGenerate, onClose }: GenerateDialogProps) {
+export function GenerateDialog({
+  tool,
+  sourceIds,
+  sourceOptions,
+  onGenerate,
+  onClose,
+}: GenerateDialogProps) {
   const topicRef = useRef<HTMLTextAreaElement | null>(null)
   const popupRef = useRef<HTMLDivElement | null>(null)
   const [topic, setTopic] = useState(tool.topic)
@@ -54,6 +71,12 @@ export function GenerateDialog({ tool, sourceIds, onGenerate, onClose }: Generat
 
   const { kind, replaces } = tool
   const counts = SIZE_COUNTS[kind]
+  const resolvedSources: readonly SourceOption[] =
+    sourceOptions ?? sourceIds.map((id) => ({ id, label: id }))
+  const sourceItems = [
+    { value: '', label: 'All sources' },
+    ...resolvedSources.map((s) => ({ value: s.id, label: s.label })),
+  ]
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault()
@@ -139,18 +162,38 @@ export function GenerateDialog({ tool, sourceIds, onGenerate, onClose }: Generat
               />
             </div>
 
-            {sourceIds.length > 1 && (
-              <ChoiceGroup
-                name="gen-source"
-                legend="Sources"
-                value={sourceId}
-                onChange={setSourceId}
-                options={[
-                  { value: '', label: 'All sources' },
-                  ...sourceIds.map((id) => ({ value: id, label: id })),
-                ]}
-              />
-            )}
+            {resolvedSources.length > 1 &&
+              (resolvedSources.length <= 5 ? (
+                <ChoiceGroup
+                  name="gen-source"
+                  legend="Sources"
+                  value={sourceId}
+                  onChange={setSourceId}
+                  options={sourceItems}
+                />
+              ) : (
+                <div className="gen-dialog-topic">
+                  <Label htmlFor="gen-source-select" className="form-label">
+                    Sources
+                  </Label>
+                  <Select
+                    items={sourceItems}
+                    value={sourceId}
+                    onValueChange={(value) => setSourceId(value ?? '')}
+                  >
+                    <SelectTrigger id="gen-source-select">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent alignItemWithTrigger={false} align="start">
+                      {sourceItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ))}
 
             <div className="gen-dialog-topic">
               <Label htmlFor="gen-topic" className="form-label">
@@ -177,7 +220,7 @@ export function GenerateDialog({ tool, sourceIds, onGenerate, onClose }: Generat
           <footer className="gen-dialog-foot">
             <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
             <Hint
-              label={`${replaces ? 'Regenerate' : 'Generate'} (Ctrl+Enter)`}
+              label={`${replaces ? 'Regenerate' : 'Generate'} (${modKey('↵')})`}
               side="top"
               align="end"
             >

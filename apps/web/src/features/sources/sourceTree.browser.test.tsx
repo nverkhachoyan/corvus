@@ -103,8 +103,8 @@ describe('Source tree in the rail', () => {
     await screen.getByRole('button', { name: 'Back to sources' }).click()
     await expect.element(file).toBeVisible()
 
-    // Expanded folders are remembered per browser.
-    expect(JSON.parse(localStorage.getItem('corvus.sourceTree') ?? '[]')).toEqual([
+    // Expanded folders are remembered per notebook in this browser.
+    expect(JSON.parse(localStorage.getItem('corvus.sourceTree.default') ?? '[]')).toEqual([
       'sysprog:',
       'sysprog:ch6',
     ])

@@ -661,6 +661,14 @@
     outline: none;
   }
 
+  /* Keep interactive citations, links and lapse hints clickable above .study-card-reveal. */
+  .study-card-front a,
+  .study-card-front button,
+  .study-card-lapse {
+    position: relative;
+    z-index: 2;
+  }
+
   .study-card--revealed .study-card-front {
     margin: 0;
     font-size: var(--text-xl);

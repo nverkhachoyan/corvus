@@ -9,7 +9,7 @@ import {
   useBookRecalls,
   useBookTerms,
 } from '../../api/books.ts'
-import { queryErrorMessage } from '../../api/status.ts'
+import { queryErrorMessage, useStatus } from '../../api/status.ts'
 import { copyToClipboard } from '../../lib/clipboard.ts'
 import { useCompanionStore } from '../../state/companion.ts'
 import { useNotebookId } from '../../state/route.ts'
@@ -25,6 +25,7 @@ export function NotesPanel({ bookId }: { bookId: string }) {
   const book = useBook(bookId).data
   const termCount = useBookTerms(bookId).data?.length ?? 0
   const recallCount = useBookRecalls(bookId).data?.length ?? 0
+  const sourceIds = useStatus().data?.sources.map((s) => s.id) ?? []
   const openRef = useOpenRef()
   const all = query.data ?? []
   const tags = tagCounts(all)
@@ -105,9 +106,9 @@ export function NotesPanel({ bookId }: { bookId: string }) {
               <Markdown
                 className="notes-note"
                 content={a.note}
-                sourceIds={[]}
+                sourceIds={sourceIds}
                 activeRef={null}
-                onSelectRef={() => {}}
+                onSelectRef={openRef}
               />
             )}
           </li>

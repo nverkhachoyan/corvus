@@ -65,6 +65,8 @@ export function ExplorerDialog({
             <SavedExplorer
               explorerId={explorerId}
               pinnable
+              hideTitle
+              hidePins
               sourceIds={sourceIds}
               onSelectRef={goTo}
               onAsk={onClose}
@@ -104,31 +106,26 @@ export function ExplorerDialog({
             )}
           </div>
 
-          <footer className="gen-dialog-foot explorer-dialog-foot">
-            {summary?.threadId && (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  onClose()
-                  void navigate({ view: 'chat', threadId: summary.threadId })
-                }}
-              >
-                <MessageSquare size={14} aria-hidden="true" />
-                <span>Open the chat</span>
-              </Button>
-            )}
-            {summary && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="hover:bg-destructive/10 hover:text-destructive"
-                onClick={() => onDelete(summary)}
-              >
+          {summary && (
+            <footer className="gen-dialog-foot explorer-dialog-foot">
+              {summary.threadId && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    onClose()
+                    void navigate({ view: 'chat', threadId: summary.threadId })
+                  }}
+                >
+                  <MessageSquare size={14} aria-hidden="true" />
+                  <span>Open the chat</span>
+                </Button>
+              )}
+              <Button type="button" variant="ghost-destructive" onClick={() => onDelete(summary)}>
                 Delete
               </Button>
-            )}
-          </footer>
+            </footer>
+          )}
         </div>
       </DialogContent>
     </Dialog>

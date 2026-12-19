@@ -2,9 +2,11 @@ import '../sources/upload-sources-form.css'
 import './upload-pdf-form.css'
 import { MAX_PDF_BYTES } from '@corvus/shared/ingest'
 import { BookOpen, FileUp, Trash2, X } from 'lucide-react'
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type DragEvent, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useDeleteJob, useIngestJobs, useUploadPdf } from '../../api/ingest.ts'
+import { queryErrorMessage } from '../../api/status.ts'
+import { confirm } from '../../state/confirm.ts'
 import { navigate } from '../../state/route.ts'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { formatBytes } from '../sources/uploadSources.logic.ts'
@@ -26,6 +28,7 @@ function pdfRejectReason(name: string, size: number): string | null {
 
 export function UploadPdfForm({ onDone, onCancel, className, head }: UploadPdfFormProps) {
   const [file, setFile] = useState<File | null>(null)
+  const [dragging, setDragging] = useState(false)
   const [sent, setSent] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -37,8 +40,32 @@ export function UploadPdfForm({ onDone, onCancel, className, head }: UploadPdfFo
   const uploading = upload.isPending
 
   useEffect(() => {
-    pickRef.current?.focus()
+    if (!window.matchMedia('(pointer: coarse)').matches) {
+      pickRef.current?.focus()
+    }
   }, [])
+
+  function onDrop(event: DragEvent<HTMLButtonElement>): void {
+    event.preventDefault()
+    setDragging(false)
+    if (uploading) return
+    const dropped = event.dataTransfer.files?.[0] ?? null
+    if (dropped) {
+      setFile(dropped)
+      setError(null)
+    }
+  }
+
+  async function handleRemoveJob(jobId: string, label: string): Promise<void> {
+    const ok = await confirm({
+      title: `Delete "${label}"?`,
+      description: 'This stops and removes the uploaded PDF job.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    })
+    if (!ok) return
+    remove.mutate(jobId)
+  }
 
   function open(jobId: string): void {
     onDone()
@@ -123,13 +150,20 @@ export function UploadPdfForm({ onDone, onCancel, className, head }: UploadPdfFo
             ref={pickRef}
             type="button"
             className="upload-drop"
+            data-dragging={dragging ? 'true' : undefined}
             onClick={() => inputRef.current?.click()}
+            onDragOver={(event) => {
+              event.preventDefault()
+              setDragging(true)
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={onDrop}
           >
             <span className="upload-drop-icon" aria-hidden="true">
               <FileUp size={18} />
             </span>
             <span className="upload-drop-text">
-              <span className="upload-drop-title">Choose a PDF</span>
+              <span className="upload-drop-title">Choose or drop a PDF</span>
               <span className="upload-drop-help">
                 It becomes a book in the Reader. You check its chapters first.
               </span>
@@ -137,33 +171,41 @@ export function UploadPdfForm({ onDone, onCancel, className, head }: UploadPdfFo
           </button>
         )}
         {error && <StateLine error>{error}</StateLine>}
+        {remove.error && (
+          <StateLine error>
+            {queryErrorMessage(remove.error, "Couldn't delete that PDF job.")}
+          </StateLine>
+        )}
 
         {jobs.length > 0 && (
           <div className="pdf-waiting">
             <h3 className="pdf-waiting-title">Waiting to be added</h3>
             <ul className="pdf-waiting-list">
-              {jobs.map((job) => (
-                <li key={job.id} className="pdf-waiting-row">
-                  <button type="button" className="pdf-waiting-open" onClick={() => open(job.id)}>
-                    <span className="pdf-waiting-name">
-                      {job.target ? `${job.target.book}, chapter ${job.target.chapter}` : job.file}
-                    </span>
-                    <span className="pdf-waiting-meta">
-                      {statusLabel(job)} · {ageLabel(job.updatedAt, now)}
-                    </span>
-                  </button>
-                  <Button
-                    type="button"
-                    variant="ghost-destructive"
-                    size="icon-sm"
-                    aria-label={`Delete ${job.file}`}
-                    disabled={remove.isPending}
-                    onClick={() => remove.mutate(job.id)}
-                  >
-                    <Trash2 size={14} aria-hidden="true" />
-                  </Button>
-                </li>
-              ))}
+              {jobs.map((job) => {
+                const label = job.target
+                  ? `${job.target.book}, chapter ${job.target.chapter}`
+                  : job.file
+                return (
+                  <li key={job.id} className="pdf-waiting-row">
+                    <button type="button" className="pdf-waiting-open" onClick={() => open(job.id)}>
+                      <span className="pdf-waiting-name">{label}</span>
+                      <span className="pdf-waiting-meta">
+                        {statusLabel(job)} · {ageLabel(job.updatedAt, now)}
+                      </span>
+                    </button>
+                    <Button
+                      type="button"
+                      variant="ghost-destructive"
+                      size="icon-sm"
+                      aria-label={`Delete ${job.file}`}
+                      disabled={remove.isPending}
+                      onClick={() => void handleRemoveJob(job.id, label)}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                    </Button>
+                  </li>
+                )
+              })}
             </ul>
             <p className="pdf-waiting-help">Corvus deletes these after a week untouched.</p>
           </div>

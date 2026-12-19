@@ -43,7 +43,9 @@ export function UploadSourcesForm({ onAdded, onCancel, className, head }: Upload
   const idFor = new Map(accepted.map((p, i) => [p.key, ids[i] ?? '']))
 
   useEffect(() => {
-    dropRef.current?.focus()
+    if (!window.matchMedia('(pointer: coarse)').matches) {
+      dropRef.current?.focus()
+    }
   }, [])
 
   function addFiles(list: FileList | null): void {

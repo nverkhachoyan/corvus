@@ -90,10 +90,11 @@
       inset: 0;
       translate: none;
       width: 100%;
-      height: 100%;
+      height: 100dvh;
       border: none;
       border-radius: 0;
       padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
     }
 
     .browse-dialog-head {
@@ -158,18 +159,26 @@
     font-size: var(--text-sm);
     color: var(--ink-2);
     display: flex;
-    flex-direction: row-reverse;
-    /* Folders that don't fit wrap onto a second, hidden line, so they drop whole, never mid-word. */
-    flex-wrap: wrap;
-    align-content: flex-start;
-    justify-content: flex-start;
+    flex-wrap: nowrap;
     align-items: center;
     column-gap: 4px;
-    height: 20px;
+    min-height: 20px;
     line-height: 20px;
     min-width: 0;
-    overflow: hidden;
+    overflow-x: auto;
+    scrollbar-width: none;
     white-space: nowrap;
+  }
+
+  .file-breadcrumb::-webkit-scrollbar {
+    display: none;
+  }
+
+  .file-breadcrumb-part {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
   }
 
   .file-breadcrumb-btn {
@@ -240,6 +249,13 @@
   .dir-browser-input:focus {
     background: var(--surface);
     border-color: var(--primary-line);
+  }
+
+  @media (pointer: coarse) {
+    .dir-browser-input {
+      min-height: 40px;
+      font-size: var(--text-base);
+    }
   }
 
   .dir-list {

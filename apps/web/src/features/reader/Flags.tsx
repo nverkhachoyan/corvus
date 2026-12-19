@@ -100,14 +100,41 @@ function PageSheetBody({
   onClose: () => void
 }) {
   const notebookId = useNotebookId()
+  const [currentPage, setCurrentPage] = useState(page)
   const [mode, setMode] = useState<PageViewMode>('image')
   const [pdfZoom, setPdfZoom] = useState(MIN_ZOOM)
+  const [imgError, setImgError] = useState(false)
+  const [imgAttempt, setImgAttempt] = useState(0)
   const zoomed = pdfZoom > MIN_ZOOM
+
+  function stepPage(delta: number): void {
+    setCurrentPage((p) => Math.max(1, p + delta))
+    setImgError(false)
+  }
 
   return (
     <>
       <div className="fix-sheet-head">
-        <DialogTitle className="fix-sheet-title">PDF page {page}</DialogTitle>
+        <DialogTitle className="fix-sheet-title">PDF page {currentPage}</DialogTitle>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={currentPage <= 1}
+          aria-label="Previous PDF page"
+          onClick={() => stepPage(-1)}
+        >
+          Prev
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label="Next PDF page"
+          onClick={() => stepPage(1)}
+        >
+          Next
+        </Button>
         {fromPdf && <PageViewToggle mode={mode} onChange={setMode} />}
         {mode === 'pdf' && (
           <Button
@@ -140,7 +167,7 @@ function PageSheetBody({
         >
           <PdfPagesView
             url={bookPdfUrl(notebookId, bookId)}
-            pages={[page]}
+            pages={[currentPage]}
             zoom={pdfZoom}
             onZoomChange={setPdfZoom}
             maxBaseWidth={720}
@@ -148,10 +175,25 @@ function PageSheetBody({
         </Suspense>
       ) : (
         <div className="page-sheet-body">
+          {imgError && (
+            <StateLine
+              className="pdf-page-status"
+              error
+              onRetry={() => {
+                setImgError(false)
+                setImgAttempt((n) => n + 1)
+              }}
+            >
+              Couldn’t load PDF page {currentPage}.
+            </StateLine>
+          )}
           <img
+            key={`${currentPage}-${imgAttempt}`}
             className="page-sheet-img"
-            src={bookPageUrl(notebookId, bookId, page)}
-            alt={`PDF page ${page}`}
+            src={bookPageUrl(notebookId, bookId, currentPage)}
+            alt={`PDF page ${currentPage}`}
+            onLoad={() => setImgError(false)}
+            onError={() => setImgError(true)}
           />
         </div>
       )}

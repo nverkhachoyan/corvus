@@ -158,6 +158,7 @@ export function DueQueueStudy() {
       if (!session) {
         if (event.key !== 'Enter' || !ownKey || !dueQueue) return
         const firstRecall = recalls[0]
+        const firstReading = reading[0]
         if (dueQueue.items.length > 0) {
           event.preventDefault()
           start()
@@ -167,6 +168,9 @@ export function DueQueueStudy() {
         } else if (terms.length > 0 && !termsAsked) {
           event.preventDefault()
           drillTerms()
+        } else if (firstReading) {
+          event.preventDefault()
+          openPlanSection(firstReading)
         }
         return
       }
@@ -200,6 +204,7 @@ export function DueQueueStudy() {
     session,
     dueQueue,
     recalls,
+    reading,
     terms,
     termsAsked,
     drillTerms,

@@ -57,11 +57,14 @@ export function AddSourceForm({ onAdded, onCancel, className, head }: AddSourceF
   const id = idDraft ?? suggestedId
 
   useEffect(() => {
-    pathInputRef.current?.focus()
+    if (!window.matchMedia('(pointer: coarse)').matches) {
+      pathInputRef.current?.focus()
+    }
   }, [])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
+    const form = event.currentTarget
     setFormError(null)
     setErrorField(null)
 
@@ -70,11 +73,13 @@ export function AddSourceForm({ onAdded, onCancel, className, head }: AddSourceF
     if (!trimmedPath) {
       setFormError('A path or repository address is required.')
       setErrorField('path')
+      pathInputRef.current?.focus()
       return
     }
     if (!trimmedId) {
       setFormError('Source ID is required.')
       setErrorField('id')
+      form.querySelector<HTMLElement>('#source-id')?.focus()
       return
     }
 
@@ -83,6 +88,7 @@ export function AddSourceForm({ onAdded, onCancel, className, head }: AddSourceF
       setFormError(parsedRoles.error)
       setErrorField('roles')
       setMoreOpen(true)
+      queueMicrotask(() => form.querySelector<HTMLElement>('#source-roles')?.focus())
       return
     }
 
@@ -182,7 +188,9 @@ export function AddSourceForm({ onAdded, onCancel, className, head }: AddSourceF
             />
             <span id="source-id-help" className="form-help">
               {idDraft === null && suggestedId
-                ? 'From the folder name. Cited as '
+                ? cloning
+                  ? 'From the repository name. Cited as '
+                  : 'From the folder name. Cited as '
                 : 'Lowercase letters, digits, hyphens. Cited as '}
               <code className="mono">{id || 'id'}:path</code>
             </span>

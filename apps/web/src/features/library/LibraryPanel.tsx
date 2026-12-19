@@ -9,10 +9,14 @@ import {
   ListChecks,
   Loader2,
   Plus,
+  Search,
   SlidersHorizontal,
   Trash2,
+  X,
 } from 'lucide-react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { includesFolded } from '../../lib/textMatch.ts'
 import { formatShortAge } from '../../lib/time.ts'
 import { Hint } from '../../ui/Hint.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
@@ -241,9 +245,26 @@ export function LibraryPanel({
   onDeletePodcast,
   onOpenAudio,
 }: LibraryPanelProps) {
-  const sorted = [...artifacts].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+  const [filter, setFilter] = useState('')
+  const totalCount = artifacts.length + explorers.length + podcasts.length
+  const needle = filter.trim()
+  const filteredArtifacts = [...artifacts]
+    .filter(
+      (a) => !needle || includesFolded(`${a.title} ${describeScope(a.scope)} ${a.kind}`, needle),
+    )
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+  const filteredPodcasts = podcasts.filter(
+    (p) => !needle || includesFolded(`${p.title} ${describeScope(p.scope)} audio podcast`, needle),
+  )
+  const filteredExplorers = explorers.filter(
+    (e) => !needle || includesFolded(`${e.title} explorer`, needle),
+  )
+  const filteredCount =
+    filteredArtifacts.length + filteredPodcasts.length + filteredExplorers.length
   const decks = artifacts.filter((a) => a.kind === 'flashcards')
   const totalDue = decks.reduce((sum, d) => sum + (d.dueCount ?? 0), 0)
+  const hasOtherSections =
+    (filteredPodcasts.length > 0 && Boolean(onOpenPodcast)) || filteredExplorers.length > 0
 
   return (
     <div className="library-panel">
@@ -298,70 +319,129 @@ export function LibraryPanel({
               </span>
             </button>
           )}
-        {error && artifacts.length === 0 ? (
+        {error && totalCount === 0 ? (
           <StateLine className="library-state" error onRetry={onRetry}>
             {error}
           </StateLine>
-        ) : loading && artifacts.length === 0 ? (
+        ) : loading && totalCount === 0 ? (
           <StateLine className="library-state">Loading library…</StateLine>
-        ) : artifacts.length === 0 && explorers.length === 0 && podcasts.length === 0 ? (
+        ) : totalCount === 0 ? (
           <StateLine className="library-state">
             Your quizzes, decks, podcasts and explorers will show up here.
           </StateLine>
         ) : (
           <>
             {error && (
-              <StateLine className="library-state" error>
+              <StateLine className="library-state" error onRetry={onRetry}>
                 {error}
               </StateLine>
             )}
-            {podcasts.length > 0 && onOpenPodcast && (
-              <section className="lib-section" aria-labelledby="lib-podcasts">
-                <h3 id="lib-podcasts" className="lib-section-title">
-                  Audio overviews
-                </h3>
-                <ul className="lib-list" aria-label="Audio overviews, newest first">
-                  {podcasts.map((p) => (
-                    <PodcastRow
-                      key={p.id}
-                      podcast={p}
-                      active={p.id === activePodcastId}
-                      onOpen={onOpenPodcast}
-                      onDelete={onDeletePodcast}
-                    />
-                  ))}
-                </ul>
-              </section>
+            {totalCount >= 6 && (
+              <div className="lib-filter">
+                <Search size={12} aria-hidden="true" className="lib-filter-icon" />
+                <input
+                  type="text"
+                  className="lib-filter-input"
+                  placeholder="Filter library…"
+                  aria-label="Filter library"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && filter) {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setFilter('')
+                    }
+                  }}
+                />
+                {filter && (
+                  <button
+                    type="button"
+                    className="lib-filter-clear"
+                    aria-label="Clear filter"
+                    onClick={() => setFilter('')}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             )}
-            {sorted.length > 0 && (
-              <ul className="lib-list" aria-label="Quizzes and decks, newest first">
-                {sorted.map((a) => (
-                  <ArtifactRow
-                    key={a.id}
-                    artifact={a}
-                    active={a.id === activeArtifactId}
-                    onOpen={onOpen}
-                    onDelete={onDelete}
-                  />
-                ))}
-              </ul>
-            )}
-            {explorers.length > 0 && (
-              <section className="lib-section" aria-labelledby="lib-explorers">
-                <h3 id="lib-explorers" className="lib-section-title">
-                  Explorers
-                </h3>
-                <ul className="lib-list" aria-label="Explorers, newest first">
-                  {explorers.map((e) => (
-                    <ExplorerRow
-                      key={e.id}
-                      explorer={e}
-                      onOpen={onOpenExplorer}
-                      onDelete={onDeleteExplorer}
-                    />
+            {filteredCount === 0 ? (
+              <StateLine className="library-state">
+                No matching items.{' '}
+                <button type="button" className="lib-clear-link" onClick={() => setFilter('')}>
+                  Clear filter
+                </button>
+              </StateLine>
+            ) : (
+              <>
+                {filteredPodcasts.length > 0 && onOpenPodcast && (
+                  <section className="lib-section" aria-labelledby="lib-podcasts">
+                    <h3 id="lib-podcasts" className="lib-section-title">
+                      Audio overviews
+                    </h3>
+                    <ul className="lib-list" aria-label="Audio overviews, newest first">
+                      {filteredPodcasts.map((p) => (
+                        <PodcastRow
+                          key={p.id}
+                          podcast={p}
+                          active={p.id === activePodcastId}
+                          onOpen={onOpenPodcast}
+                          onDelete={onDeletePodcast}
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {filteredArtifacts.length > 0 &&
+                  (hasOtherSections ? (
+                    <section className="lib-section" aria-labelledby="lib-artifacts">
+                      <h3 id="lib-artifacts" className="lib-section-title">
+                        Quizzes &amp; flashcards
+                      </h3>
+                      <ul className="lib-list" aria-label="Quizzes and decks, newest first">
+                        {filteredArtifacts.map((a) => (
+                          <ArtifactRow
+                            key={a.id}
+                            artifact={a}
+                            active={a.id === activeArtifactId}
+                            onOpen={onOpen}
+                            onDelete={onDelete}
+                          />
+                        ))}
+                      </ul>
+                    </section>
+                  ) : (
+                    <ul className="lib-list" aria-label="Quizzes and decks, newest first">
+                      {filteredArtifacts.map((a) => (
+                        <ArtifactRow
+                          key={a.id}
+                          artifact={a}
+                          active={a.id === activeArtifactId}
+                          onOpen={onOpen}
+                          onDelete={onDelete}
+                        />
+                      ))}
+                    </ul>
                   ))}
-                </ul>
-              </section>
+                {filteredExplorers.length > 0 && (
+                  <section className="lib-section" aria-labelledby="lib-explorers">
+                    <h3 id="lib-explorers" className="lib-section-title">
+                      Explorers
+                    </h3>
+                    <ul className="lib-list" aria-label="Explorers, newest first">
+                      {filteredExplorers.map((e) => (
+                        <ExplorerRow
+                          key={e.id}
+                          explorer={e}
+                          onOpen={onOpenExplorer}
+                          onDelete={onDeleteExplorer}
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </>
             )}
           </>
         )}

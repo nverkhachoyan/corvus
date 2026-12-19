@@ -98,7 +98,7 @@ describe('A lost WebGL context', () => {
     window.location.hash = '#/chat/t1'
     await render(<App />)
     await waitFor(() => pausedNotes().length === 1)
-    expect(pausedNotes()[0]?.textContent).toBe('Paused to save memory. Tap to reload')
+    expect(pausedNotes()[0]?.textContent).toBe('Paused to save memory. Reload')
     expect(frames()).toHaveLength(0)
 
     const note = pausedNotes()[0]

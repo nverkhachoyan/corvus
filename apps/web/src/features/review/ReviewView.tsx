@@ -78,6 +78,9 @@ export function ReviewView({ artifactId }: ReviewViewProps) {
   const error = artifactQuery.error
     ? queryErrorMessage(artifactQuery.error, 'Failed to load')
     : null
+  const deleteError = deleteArtifactMutation.error
+    ? queryErrorMessage(deleteArtifactMutation.error, 'Failed to delete')
+    : null
 
   if (error) {
     return (
@@ -108,33 +111,42 @@ export function ReviewView({ artifactId }: ReviewViewProps) {
   const modelName = modelNameForId(artifact.model, providers)
   const studyKey = `${artifact.id}:${artifact.revision ?? 1}`
 
-  return artifact.kind === 'quiz' ? (
-    <QuizStudy
-      key={studyKey}
-      artifact={artifact}
-      questions={artifact.payload.questions}
-      onBack={leaveReview}
-      onOpenThread={onOpenThread}
-      modelName={modelName}
-      onRegenerate={regenerate}
-      onDelete={() => void handleDelete(artifact)}
-      sourceIds={sourceIds}
-      activeRef={activeRef}
-      onSelectRef={onSelectRef}
-    />
-  ) : (
-    <DeckStudy
-      key={studyKey}
-      artifact={artifact}
-      cards={artifact.payload.cards}
-      onBack={leaveReview}
-      onOpenThread={onOpenThread}
-      modelName={modelName}
-      onRegenerate={regenerate}
-      onDelete={() => void handleDelete(artifact)}
-      sourceIds={sourceIds}
-      activeRef={activeRef}
-      onSelectRef={onSelectRef}
-    />
+  return (
+    <>
+      {deleteError && (
+        <StateLine className="study-state" error>
+          {deleteError}
+        </StateLine>
+      )}
+      {artifact.kind === 'quiz' ? (
+        <QuizStudy
+          key={studyKey}
+          artifact={artifact}
+          questions={artifact.payload.questions}
+          onBack={leaveReview}
+          onOpenThread={onOpenThread}
+          modelName={modelName}
+          onRegenerate={regenerate}
+          onDelete={() => void handleDelete(artifact)}
+          sourceIds={sourceIds}
+          activeRef={activeRef}
+          onSelectRef={onSelectRef}
+        />
+      ) : (
+        <DeckStudy
+          key={studyKey}
+          artifact={artifact}
+          cards={artifact.payload.cards}
+          onBack={leaveReview}
+          onOpenThread={onOpenThread}
+          modelName={modelName}
+          onRegenerate={regenerate}
+          onDelete={() => void handleDelete(artifact)}
+          sourceIds={sourceIds}
+          activeRef={activeRef}
+          onSelectRef={onSelectRef}
+        />
+      )}
+    </>
   )
 }

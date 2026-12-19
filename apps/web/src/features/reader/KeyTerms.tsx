@@ -4,7 +4,10 @@ import { BookA, X } from 'lucide-react'
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useBookTerms, useDeleteTerm } from '../../api/books.ts'
+import { queryErrorMessage } from '../../api/status.ts'
+import { confirm } from '../../state/confirm.ts'
 import { sendToChat } from '../../state/draft.ts'
+import { StateLine } from '../../ui/StateLine.tsx'
 import {
   chapterTerms,
   findTermsPrompt,
@@ -107,10 +110,11 @@ export function TermMarks({
       const page = pageRef.current?.getBoundingClientRect()
       if (!hit || !page) return
       const rect = hit.range.getBoundingClientRect()
+      const popWidth = Math.min(320, page.width)
       setOpen({
         term: hit.term,
         block: hit.block,
-        left: Math.max(0, rect.left - page.left),
+        left: Math.max(0, Math.min(rect.left - page.left, page.width - popWidth)),
         top: rect.bottom - page.top + 6,
       })
     }
@@ -143,7 +147,17 @@ export function TermMarks({
       aria-label={open.term.term}
       style={{ left: open.left, top: open.top }}
     >
-      <p className="term-pop-term">{open.term.term}</p>
+      <div className="term-pop-head">
+        <p className="term-pop-term">{open.term.term}</p>
+        <button
+          type="button"
+          className="term-pop-close"
+          aria-label="Close definition"
+          onClick={() => setOpen(null)}
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+      </div>
       <p className="term-pop-definition">{open.term.definition}</p>
       {grasp && <p className="term-pop-grasp">{grasp}</p>}
       {open.block !== open.term.block && (
@@ -189,8 +203,23 @@ export function ChapterTerms({
       })),
     })
   }
+  async function handleRemoveTerm(term: BookTermDto): Promise<void> {
+    const ok = await confirm({
+      title: `Remove "${term.term}"?`,
+      description: 'It leaves this chapter’s key terms list.',
+      confirmLabel: 'Remove',
+      destructive: true,
+    })
+    if (ok) remove.mutate(term.id)
+  }
+
   return (
     <section className="reader-terms" aria-label="Key terms">
+      {remove.error && (
+        <StateLine error>
+          {queryErrorMessage(remove.error, 'Couldn’t remove that key term.')}
+        </StateLine>
+      )}
       <div className="reader-terms-head">
         <BookA size={15} aria-hidden="true" />
         <span className="reader-terms-text">{termsSentence(terms.length)}</span>
@@ -242,7 +271,7 @@ export function ChapterTerms({
                   className="reader-term-remove"
                   aria-label={`Remove ${t.term} from key terms`}
                   disabled={remove.isPending}
-                  onClick={() => remove.mutate(t.id)}
+                  onClick={() => void handleRemoveTerm(t)}
                 >
                   <X size={14} aria-hidden="true" />
                 </button>

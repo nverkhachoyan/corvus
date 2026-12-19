@@ -2,6 +2,7 @@ import { cn } from 'cn'
 import { ArrowUpIcon, SquareIcon } from 'lucide-react'
 import type { ComponentProps, FormEvent, HTMLAttributes, KeyboardEvent } from 'react'
 import { Button } from '@/components/ui/button'
+import { isImeComposing } from '../../lib/platform.ts'
 
 export type PromptInputProps = Omit<ComponentProps<'form'>, 'onSubmit'> & {
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
@@ -45,7 +46,7 @@ export function PromptInputTextarea({
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
     onKeyDown?.(event)
     if (event.defaultPrevented) return
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && onSubmitKey) {
+    if (event.key === 'Enter' && !event.shiftKey && !isImeComposing(event) && onSubmitKey) {
       event.preventDefault()
       onSubmitKey()
     }
