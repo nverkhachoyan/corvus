@@ -4,10 +4,19 @@
     display: flex;
     align-self: stretch;
     gap: 2px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .companion-tabs::-webkit-scrollbar {
+    display: none;
   }
 
   .companion-tab {
     position: relative;
+    flex-shrink: 0;
+    white-space: nowrap;
     padding: 0 10px;
     border: 0;
     background: transparent;

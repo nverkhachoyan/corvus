@@ -5,16 +5,27 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useCreatePodcast } from '../../api/podcasts.ts'
+import { modKey } from '../../lib/platform.ts'
 import { navigate } from '../../state/route.ts'
 import { ChoiceGroup } from '../../ui/ChoiceGroup.tsx'
 import { Hint } from '../../ui/Hint.tsx'
 import { VOICE_PRESETS } from './podcast.logic.ts'
 
+type SourceOption = { id: string; label: string }
+
 type PodcastDialogProps = {
   initialTopic: string
   sourceIds: readonly string[]
+  sourceOptions?: readonly SourceOption[]
   capability: PodcastCapabilityDto | null
   onClose: () => void
 }
@@ -22,6 +33,7 @@ type PodcastDialogProps = {
 export function PodcastDialog({
   initialTopic,
   sourceIds,
+  sourceOptions,
   capability,
   onClose,
 }: PodcastDialogProps) {
@@ -42,6 +54,12 @@ export function PodcastDialog({
 
   const available = capability?.available ?? true
   const preset = VOICE_PRESETS.find((p) => p.id === presetId) ?? VOICE_PRESETS[0]
+  const resolvedSources: readonly SourceOption[] =
+    sourceOptions ?? sourceIds.map((id) => ({ id, label: id }))
+  const sourceItems = [
+    { value: '', label: 'All sources' },
+    ...resolvedSources.map((s) => ({ value: s.id, label: s.label })),
+  ]
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
@@ -137,18 +155,38 @@ export function PodcastDialog({
               />
             </div>
 
-            {sourceIds.length > 1 && (
-              <ChoiceGroup
-                name="pod-source"
-                legend="Sources"
-                value={sourceId}
-                onChange={setSourceId}
-                options={[
-                  { value: '', label: 'All sources' },
-                  ...sourceIds.map((id) => ({ value: id, label: id })),
-                ]}
-              />
-            )}
+            {resolvedSources.length > 1 &&
+              (resolvedSources.length <= 5 ? (
+                <ChoiceGroup
+                  name="pod-source"
+                  legend="Sources"
+                  value={sourceId}
+                  onChange={setSourceId}
+                  options={sourceItems}
+                />
+              ) : (
+                <div className="gen-dialog-topic">
+                  <Label htmlFor="pod-source-select" className="form-label">
+                    Sources
+                  </Label>
+                  <Select
+                    items={sourceItems}
+                    value={sourceId}
+                    onValueChange={(value) => setSourceId(value ?? '')}
+                  >
+                    <SelectTrigger id="pod-source-select">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent alignItemWithTrigger={false} align="start">
+                      {sourceItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ))}
 
             <div className="gen-dialog-topic">
               <Label htmlFor="pod-focus" className="form-label">
@@ -176,7 +214,7 @@ export function PodcastDialog({
 
           <footer className="gen-dialog-foot">
             <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-            <Hint label="Generate (Ctrl+Enter)" side="top" align="end">
+            <Hint label={`Generate (${modKey('↵')})`} side="top" align="end">
               <Button
                 type="submit"
                 className="gen-dialog-submit"

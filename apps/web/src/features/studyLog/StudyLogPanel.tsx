@@ -17,6 +17,7 @@ import {
 import { confirm } from '../../state/confirm.ts'
 import { NEW_ENTRY, useStudyLogStore } from '../../state/studyLog.ts'
 import { ChoiceGroup } from '../../ui/ChoiceGroup.tsx'
+import { Hint } from '../../ui/Hint.tsx'
 import { Markdown } from '../../ui/Markdown.tsx'
 import { StateLine } from '../../ui/StateLine.tsx'
 import { useOpenRef } from '../reader/useOpenRef.ts'
@@ -74,64 +75,76 @@ export function StudyLogPanel() {
     return <StateLine className="study-log-state">Loading the study log…</StateLine>
   }
 
+  const hasActiveFilter =
+    filter.q.trim().length > 0 || filter.kind !== null || filter.status !== null
+
   return (
     <div className="study-log">
-      <search className="study-log-filters">
-        <form onSubmit={(e) => e.preventDefault()}>
-          <Label htmlFor="study-log-q" className="sr-only">
-            Search the study log
-          </Label>
-          <Input
-            id="study-log-q"
-            type="search"
-            className="study-log-search"
-            placeholder="Search"
-            value={filter.q}
-            autoComplete="off"
-            onChange={(e) => setFilter({ ...filter, q: e.target.value })}
-          />
-        </form>
-        <fieldset className="study-log-chips">
-          <legend className="sr-only">Kind</legend>
-          <button
-            type="button"
-            className="study-log-chip"
-            aria-pressed={filter.kind === null}
-            onClick={() => setFilter({ ...filter, kind: null, status: null })}
-          >
-            All <span className="tabular">{all.length}</span>
-          </button>
-          {KINDS.filter((k) => counts[k] > 0).map((k) => (
+      {all.length > 0 && (
+        <search className="study-log-filters">
+          <form onSubmit={(e) => e.preventDefault()}>
+            <Label htmlFor="study-log-q" className="sr-only">
+              Search the study log
+            </Label>
+            <Input
+              id="study-log-q"
+              type="search"
+              className="study-log-search"
+              placeholder="Search"
+              value={filter.q}
+              autoComplete="off"
+              onChange={(e) => setFilter({ ...filter, q: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && filter.q) {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setFilter({ ...filter, q: '' })
+                }
+              }}
+            />
+          </form>
+          <fieldset className="study-log-chips">
+            <legend className="sr-only">Kind</legend>
             <button
-              key={k}
               type="button"
               className="study-log-chip"
-              aria-pressed={filter.kind === k}
-              onClick={() =>
-                setFilter({ ...filter, kind: filter.kind === k ? null : k, status: null })
-              }
+              aria-pressed={filter.kind === null}
+              onClick={() => setFilter({ ...filter, kind: null, status: null })}
             >
-              {PLURAL[k]} <span className="tabular">{counts[k]}</span>
+              All <span className="tabular">{all.length}</span>
             </button>
-          ))}
-        </fieldset>
-        {filter.kind && statusesFor(filter.kind).length > 0 && (
-          <fieldset className="study-log-chips">
-            <legend className="sr-only">Status</legend>
-            {statusesFor(filter.kind).map((s) => (
+            {KINDS.filter((k) => counts[k] > 0).map((k) => (
               <button
-                key={s}
+                key={k}
                 type="button"
                 className="study-log-chip"
-                aria-pressed={filter.status === s}
-                onClick={() => setFilter({ ...filter, status: filter.status === s ? null : s })}
+                aria-pressed={filter.kind === k}
+                onClick={() =>
+                  setFilter({ ...filter, kind: filter.kind === k ? null : k, status: null })
+                }
               >
-                {STATUS_LABEL[s]}
+                {PLURAL[k]} <span className="tabular">{counts[k]}</span>
               </button>
             ))}
           </fieldset>
-        )}
-      </search>
+          {filter.kind && statusesFor(filter.kind).length > 0 && (
+            <fieldset className="study-log-chips">
+              <legend className="sr-only">Status</legend>
+              {statusesFor(filter.kind).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className="study-log-chip"
+                  aria-pressed={filter.status === s}
+                  onClick={() => setFilter({ ...filter, status: filter.status === s ? null : s })}
+                >
+                  {STATUS_LABEL[s]}
+                </button>
+              ))}
+            </fieldset>
+          )}
+        </search>
+      )}
 
       {editing === NEW_ENTRY ? (
         <EntryEditor entry={null} onDone={() => edit(null)} />
@@ -153,7 +166,21 @@ export function StudyLogPanel() {
           What you struggle with, work out and decide in chats shows up here.
         </StateLine>
       ) : list.length === 0 ? (
-        <StateLine className="study-log-state">Nothing matches.</StateLine>
+        <StateLine className="study-log-state">
+          Nothing matches.
+          {hasActiveFilter && (
+            <>
+              {' '}
+              <button
+                type="button"
+                className="study-log-clear-link"
+                onClick={() => setFilter(NO_FILTER)}
+              >
+                Clear filters
+              </button>
+            </>
+          )}
+        </StateLine>
       ) : (
         <ul className="study-log-list" aria-label="Study log">
           {list.map((entry) =>
@@ -194,19 +221,22 @@ function EntryItem({ entry, onEdit }: { entry: StudyLogEntryDto; onEdit: () => v
   return (
     <li className="study-log-item" data-kind={entry.kind} data-status={entry.status ?? undefined}>
       <div className="study-log-item-head">
-        <Icon className="study-log-kind" size={16} aria-label={KIND_LABEL[entry.kind]} />
+        <Icon className="study-log-kind" size={16} aria-hidden="true" />
+        <span className="sr-only">{KIND_LABEL[entry.kind]}: </span>
         <span className="study-log-title">{entry.title}</span>
         {entry.status && next && (
-          <button
-            type="button"
-            className="study-log-status"
-            data-status={entry.status}
-            aria-label={`${STATUS_LABEL[entry.status]}: mark ${STATUS_LABEL[next].toLowerCase()}`}
-            disabled={update.isPending}
-            onClick={() => update.mutate({ id: entry.id, body: { status: next } })}
-          >
-            {STATUS_LABEL[entry.status]}
-          </button>
+          <Hint label={`Mark ${STATUS_LABEL[next].toLowerCase()}`} side="top" align="end">
+            <button
+              type="button"
+              className="study-log-status"
+              data-status={entry.status}
+              aria-label={`${STATUS_LABEL[entry.status]}: mark ${STATUS_LABEL[next].toLowerCase()}`}
+              disabled={update.isPending}
+              onClick={() => update.mutate({ id: entry.id, body: { status: next } })}
+            >
+              {STATUS_LABEL[entry.status]}
+            </button>
+          </Hint>
         )}
       </div>
       {place && <span className="study-log-place">{place}</span>}
@@ -237,24 +267,28 @@ function EntryItem({ entry, onEdit }: { entry: StudyLogEntryDto; onEdit: () => v
           </ul>
         )}
         <div className="study-log-actions">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Edit "${entry.title}"`}
-            onClick={onEdit}
-          >
-            <Pencil aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Delete "${entry.title}"`}
-            onClick={() => void handleDelete()}
-          >
-            <Trash2 aria-hidden="true" />
-          </Button>
+          <Hint label="Edit" side="top">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Edit "${entry.title}"`}
+              onClick={onEdit}
+            >
+              <Pencil aria-hidden="true" />
+            </Button>
+          </Hint>
+          <Hint label="Delete" side="top" align="end">
+            <Button
+              type="button"
+              variant="ghost-destructive"
+              size="icon-sm"
+              aria-label={`Delete "${entry.title}"`}
+              onClick={() => void handleDelete()}
+            >
+              <Trash2 aria-hidden="true" />
+            </Button>
+          </Hint>
         </div>
       </div>
       {error && <StateLine error>{queryErrorMessage(error, 'Couldn’t save that')}</StateLine>}
@@ -276,7 +310,9 @@ function EntryEditor({ entry, onDone }: { entry: StudyLogEntryDto | null; onDone
 
   useEffect(() => {
     formRef.current?.scrollIntoView({ block: 'nearest' })
-    titleRef.current?.focus()
+    if (!window.matchMedia('(pointer: coarse)').matches) {
+      titleRef.current?.focus()
+    }
   }, [])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -302,6 +338,16 @@ function EntryEditor({ entry, onDone }: { entry: StudyLogEntryDto | null; onDone
       className="study-log-editor"
       aria-label={entry ? `Edit "${entry.title}"` : 'New study log entry'}
       onSubmit={(e) => void handleSubmit(e)}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          onDone()
+        } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault()
+          formRef.current?.requestSubmit()
+        }
+      }}
     >
       {!entry && (
         <ChoiceGroup

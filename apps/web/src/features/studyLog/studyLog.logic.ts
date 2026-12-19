@@ -7,6 +7,7 @@ import {
   type StudyLogKind,
   type StudyLogStatus,
 } from '@corvus/shared/study-log'
+import { foldText } from '../../lib/textMatch.ts'
 
 export const MAX_TITLE = 120
 export const MAX_BODY = 800
@@ -105,13 +106,14 @@ export function filterEntries(
   entries: readonly StudyLogEntryDto[],
   filter: StudyLogFilter,
 ): StudyLogEntryDto[] {
-  const tokens = filter.q.toLowerCase().split(/\s+/).filter(Boolean)
+  const tokens = foldText(filter.q).split(/\s+/).filter(Boolean)
   return entries.filter((e) => {
     if (filter.kind && e.kind !== filter.kind) return false
     if (filter.status && e.status !== filter.status) return false
-    const haystack = [e.title, e.body, e.chapter ?? '', e.exercise ?? '', ...e.refs]
-      .join(' ')
-      .toLowerCase()
+    if (tokens.length === 0) return true
+    const haystack = foldText(
+      [e.title, e.body, e.sourceId ?? '', e.chapter ?? '', e.exercise ?? '', ...e.refs].join(' '),
+    )
     return tokens.every((t) => haystack.includes(t))
   })
 }

@@ -33,6 +33,7 @@ import { useDialogsStore } from '../../state/dialogs.ts'
 import { sendToChat } from '../../state/draft.ts'
 import { useLayoutStore } from '../../state/layout.ts'
 import { Markdown } from '../../ui/Markdown.tsx'
+import { StateLine } from '../../ui/StateLine.tsx'
 import { explorerContext } from '../chat/context.logic.ts'
 import { RefChip } from '../files/RefChip.tsx'
 import { pinPlaces } from '../reader/pin.logic.ts'
@@ -171,16 +172,30 @@ function ExplorerSlot({
 export function SavedExplorer({
   explorerId,
   pinnable = false,
+  hideTitle = false,
+  hidePins = false,
   onAsk,
   ...refProps
-}: { explorerId: string; pinnable?: boolean; onAsk?: () => void } & RefProps) {
+}: {
+  explorerId: string
+  pinnable?: boolean
+  hideTitle?: boolean
+  hidePins?: boolean
+  onAsk?: () => void
+} & RefProps) {
   const query = useExplorer(explorerId)
   const row = query.data
   if (!row) {
     return (
       <figure className="chat-explorer">
         <div className="chat-explorer-placeholder" style={{ height: DEFAULT_FRAME_HEIGHT }}>
-          {query.isError ? "Couldn't load this explorer." : null}
+          {query.isError ? (
+            <StateLine error onRetry={() => void query.refetch()}>
+              Couldn't load this explorer.
+            </StateLine>
+          ) : (
+            <StateLine>Loading explorer…</StateLine>
+          )}
         </div>
       </figure>
     )
@@ -201,6 +216,8 @@ export function SavedExplorer({
       call={call}
       liveThreadId={null}
       pinnable={pinnable}
+      hideTitle={hideTitle}
+      hidePins={hidePins}
       onAsk={onAsk}
       {...refProps}
     />
@@ -213,19 +230,21 @@ function ExplorerPins({
   caption,
   cites,
   threadId,
+  hideExisting = false,
 }: {
   explorerId: string
   title: string
   caption: string
   cites: readonly string[]
   threadId: string | null
+  hideExisting?: boolean
 }) {
   const bookIds = useBookIds()
   const explorers = useExplorers()
   const openPin = useDialogsStore((s) => s.openPin)
   const showAside = useAsidesStore((s) => s.show)
   const openRef = useOpenRef()
-  const pins = explorers.data?.find((e) => e.id === explorerId)?.pins ?? []
+  const pins = hideExisting ? [] : (explorers.data?.find((e) => e.id === explorerId)?.pins ?? [])
   const canPin = pinPlaces(cites, bookIds).length > 0
   if (pins.length === 0 && !canPin) return null
   return (
@@ -270,6 +289,8 @@ function ExplorerFrame({
   call,
   liveThreadId,
   pinnable,
+  hideTitle = false,
+  hidePins = false,
   onAsk,
   sourceIds,
   onSelectRef,
@@ -277,6 +298,8 @@ function ExplorerFrame({
   call: ExplorerCall
   liveThreadId: string | null
   pinnable: boolean
+  hideTitle?: boolean
+  hidePins?: boolean
   onAsk?: () => void
 } & RefProps) {
   const activeRef = useLayoutStore((s) => s.fileRef)
@@ -383,15 +406,21 @@ function ExplorerFrame({
 
   return (
     <figure ref={figureRef} className="chat-explorer">
-      <figcaption className="chat-explorer-title">
-        <span className="chat-explorer-title-text">{call.title}</span>
-        {!live && explorerId !== null ? (
-          <button type="button" className="chat-explorer-ask" onClick={() => askAbout(explorerId)}>
-            <MessageCircleQuestion size={13} aria-hidden="true" />
-            <span>Ask about this</span>
-          </button>
-        ) : null}
-      </figcaption>
+      {(!hideTitle || (!live && explorerId !== null)) && (
+        <figcaption className="chat-explorer-title">
+          {!hideTitle && <span className="chat-explorer-title-text">{call.title}</span>}
+          {!live && explorerId !== null ? (
+            <button
+              type="button"
+              className="chat-explorer-ask"
+              onClick={() => askAbout(explorerId)}
+            >
+              <MessageCircleQuestion size={13} aria-hidden="true" />
+              <span>Ask about this</span>
+            </button>
+          ) : null}
+        </figcaption>
+      )}
       {frozen ? (
         <div className="chat-explorer-frozen">
           <p>This explorer froze the page last time, so it didn't start.</p>
@@ -411,7 +440,7 @@ function ExplorerFrame({
       ) : paused ? (
         <div className="chat-explorer-placeholder" style={{ height }}>
           <button type="button" className="chat-explorer-paused" onClick={() => setPaused(false)}>
-            Paused to save memory. Tap to reload
+            Paused to save memory. Reload
           </button>
         </div>
       ) : near && canMount ? (
@@ -427,7 +456,13 @@ function ExplorerFrame({
         />
       ) : (
         <div className="chat-explorer-placeholder" style={{ height }}>
-          {stored.isError ? "Couldn't load this explorer." : null}
+          {stored.isError ? (
+            <StateLine error onRetry={() => void stored.refetch()}>
+              Couldn't load this explorer.
+            </StateLine>
+          ) : near ? (
+            <StateLine>Loading explorer…</StateLine>
+          ) : null}
         </div>
       )}
       {call.caption ? (
@@ -453,6 +488,7 @@ function ExplorerFrame({
           caption={row?.caption ?? call.caption}
           cites={cites}
           threadId={row?.threadId ?? null}
+          hideExisting={hidePins}
         />
       ) : null}
       {note ? <p className="chat-explorer-note">{note}</p> : null}
