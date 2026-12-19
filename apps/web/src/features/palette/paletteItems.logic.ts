@@ -2,7 +2,10 @@ import { describeScope, formatScore } from '@corvus/client/artifacts'
 import { shortRefLabel } from '@corvus/client/refs'
 import type { ArtifactKind, ArtifactSummaryDto } from '@corvus/shared/artifacts'
 import type { ThreadDto } from '@corvus/shared/chat'
+import type { ExplorerSummaryDto } from '@corvus/shared/explorers'
+import type { PodcastSummaryDto } from '@corvus/shared/podcasts'
 import type { SearchHitDto, SourceDto } from '@corvus/shared/sources'
+import { modKey } from '../../lib/platform.ts'
 import { foldText } from '../../lib/textMatch.ts'
 import type { ThemePreference } from '../../lib/theme.ts'
 import { formatShortAge } from '../../lib/time.ts'
@@ -14,11 +17,18 @@ export type PaletteIconKind =
   | 'thread'
   | 'quiz'
   | 'flashcards'
+  | 'podcast'
+  | 'explorer'
+  | 'book'
+  | 'due'
   | 'new-chat'
+  | 'add-source'
   | 'browse'
   | 'sources'
   | 'sidebar'
   | 'panel'
+  | 'settings'
+  | 'home'
   | 'theme-light'
   | 'theme-dark'
   | 'theme-system'
@@ -28,11 +38,18 @@ export type PaletteCommand =
   | { readonly type: 'ref'; readonly ref: string }
   | { readonly type: 'thread'; readonly threadId: string }
   | { readonly type: 'artifact'; readonly artifactId: string }
+  | { readonly type: 'podcast'; readonly podcastId: string }
+  | { readonly type: 'explorer'; readonly explorerId: string }
+  | { readonly type: 'book'; readonly bookId: string }
+  | { readonly type: 'due' }
   | { readonly type: 'new-chat' }
+  | { readonly type: 'add-source' }
   | { readonly type: 'tool'; readonly kind: ArtifactKind }
   | { readonly type: 'sources' }
   | { readonly type: 'toggle-sidebar' }
   | { readonly type: 'toggle-panel' }
+  | { readonly type: 'settings' }
+  | { readonly type: 'home' }
   | { readonly type: 'set-theme'; readonly theme: ThemePreference }
   | { readonly type: 'shortcuts' }
 
@@ -118,15 +135,66 @@ export function sourceSearchNotice(params: {
   return null
 }
 
+function sourceAction(source: SourceDto): PaletteItemData {
+  if (source.kind === 'book') {
+    const title = source.book?.title || source.id
+    const chapters = source.book?.chapters.length ?? source.files
+    return {
+      id: `act:book:${source.id}`,
+      group: 'Actions',
+      title: `Read ${title}`,
+      subtitle: 'Book',
+      meta: `${chapters} ${chapters === 1 ? 'chapter' : 'chapters'}`,
+      icon: 'book',
+      command: { type: 'book', bookId: source.id },
+    }
+  }
+  if (source.kind === 'file') {
+    const ref = source.file ? `${source.id}:${source.file.path}` : `${source.id}:`
+    return {
+      id: `act:browse:${source.id}`,
+      group: 'Actions',
+      title: `Open ${source.id}`,
+      subtitle: source.file?.path || 'Uploaded file',
+      icon: 'code',
+      command: { type: 'ref', ref },
+    }
+  }
+  return {
+    id: `act:browse:${source.id}`,
+    group: 'Actions',
+    title: `Browse ${source.id} files`,
+    subtitle: source.remote ? source.remote.url : source.rootPath,
+    meta: `${source.files} files`,
+    icon: 'browse',
+    command: { type: 'ref', ref: `${source.id}:` },
+  }
+}
+
 export function buildPaletteItems(params: {
   query: string
   searchHits: readonly SearchHitDto[]
   threads: readonly ThreadDto[]
   artifacts: readonly ArtifactSummaryDto[]
+  podcasts?: readonly PodcastSummaryDto[]
+  explorers?: readonly ExplorerSummaryDto[]
   sources: readonly SourceDto[]
   theme: ThemePreference
+  hasPanel?: boolean
+  studyPanel?: boolean
 }): PaletteItemData[] {
-  const { query, searchHits, threads, artifacts, sources, theme } = params
+  const {
+    query,
+    searchHits,
+    threads,
+    artifacts,
+    podcasts = [],
+    explorers = [],
+    sources,
+    theme,
+    hasPanel = true,
+    studyPanel = false,
+  } = params
   const needle = query.trim().toLowerCase()
   const list: PaletteItemData[] = []
 
@@ -181,6 +249,35 @@ export function buildPaletteItems(params: {
     })
   }
 
+  const matchedPodcasts = podcasts
+    .filter((p) => matchesPaletteQuery(needle, p.title, 'podcast', 'audio overview'))
+    .slice(0, needle ? 6 : 2)
+  for (const podcast of matchedPodcasts) {
+    list.push({
+      id: `podcast:${podcast.id}`,
+      group: 'Library',
+      title: podcast.title,
+      subtitle: 'Audio overview',
+      meta: podcast.status === 'ready' ? 'audio' : podcast.status,
+      icon: 'podcast',
+      command: { type: 'podcast', podcastId: podcast.id },
+    })
+  }
+
+  const matchedExplorers = explorers
+    .filter((e) => matchesPaletteQuery(needle, e.title, 'explorer', 'interactive'))
+    .slice(0, needle ? 6 : 2)
+  for (const explorer of matchedExplorers) {
+    list.push({
+      id: `explorer:${explorer.id}`,
+      group: 'Library',
+      title: explorer.title,
+      subtitle: 'Interactive explorer',
+      icon: 'explorer',
+      command: { type: 'explorer', explorerId: explorer.id },
+    })
+  }
+
   const actions: PaletteItemData[] = [
     {
       id: 'act:new-chat',
@@ -190,6 +287,14 @@ export function buildPaletteItems(params: {
       shortcut: 'Alt+N',
       icon: 'new-chat',
       command: { type: 'new-chat' },
+    },
+    {
+      id: 'act:due',
+      group: 'Actions',
+      title: 'Daily review',
+      subtitle: 'Due flashcards, recalls, key terms and reading plan',
+      icon: 'due',
+      command: { type: 'due' },
     },
     {
       id: 'act:quiz',
@@ -207,15 +312,15 @@ export function buildPaletteItems(params: {
       icon: 'flashcards',
       command: { type: 'tool', kind: 'flashcards' },
     },
-    ...sources.map<PaletteItemData>((source) => ({
-      id: `act:browse:${source.id}`,
+    ...sources.map(sourceAction),
+    {
+      id: 'act:add-source',
       group: 'Actions',
-      title: `Browse ${source.id} files`,
-      subtitle: source.rootPath,
-      meta: `${source.files} files`,
-      icon: 'browse',
-      command: { type: 'ref', ref: `${source.id}:` },
-    })),
+      title: 'Add source',
+      subtitle: 'Upload files, import a PDF book, or link a folder/repository',
+      icon: 'add-source',
+      command: { type: 'add-source' },
+    },
     {
       id: 'act:sources',
       group: 'Actions',
@@ -228,17 +333,37 @@ export function buildPaletteItems(params: {
       id: 'act:sidebar',
       group: 'Actions',
       title: 'Toggle sidebar',
-      meta: '⌘B',
+      shortcut: modKey('B'),
       icon: 'sidebar',
       command: { type: 'toggle-sidebar' },
     },
+    ...(hasPanel
+      ? [
+          {
+            id: 'act:panel',
+            group: 'Actions' as const,
+            title: studyPanel ? 'Toggle study panel' : 'Toggle Library',
+            shortcut: modKey('\\'),
+            icon: 'panel' as const,
+            command: { type: 'toggle-panel' as const },
+          },
+        ]
+      : []),
     {
-      id: 'act:panel',
+      id: 'act:settings',
       group: 'Actions',
-      title: 'Toggle Library',
-      meta: '⌘\\',
-      icon: 'panel',
-      command: { type: 'toggle-panel' },
+      title: 'Settings',
+      subtitle: 'Theme, chat and default models',
+      icon: 'settings',
+      command: { type: 'settings' },
+    },
+    {
+      id: 'act:home',
+      group: 'Actions',
+      title: 'All notebooks',
+      subtitle: 'Switch to another notebook',
+      icon: 'home',
+      command: { type: 'home' },
     },
     {
       id: 'act:theme-light',
@@ -268,7 +393,7 @@ export function buildPaletteItems(params: {
       id: 'act:shortcuts',
       group: 'Actions',
       title: 'Keyboard shortcuts',
-      meta: '?',
+      shortcut: '?',
       icon: 'shortcuts',
       command: { type: 'shortcuts' },
     },

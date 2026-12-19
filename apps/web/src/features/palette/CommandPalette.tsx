@@ -1,11 +1,17 @@
 import './palette.css'
 import type { ArtifactKind, ArtifactSummaryDto } from '@corvus/shared/artifacts'
 import type { ThreadDto } from '@corvus/shared/chat'
+import type { ExplorerSummaryDto } from '@corvus/shared/explorers'
+import type { PodcastSummaryDto } from '@corvus/shared/podcasts'
 import type { SourceDto } from '@corvus/shared/sources'
 import {
+  BookOpen,
+  CalendarCheck2,
   Database,
   FileCode2,
   FolderOpen,
+  Headphones,
+  Home,
   Keyboard,
   Layers,
   ListChecks,
@@ -14,13 +20,26 @@ import {
   Moon,
   PanelLeft,
   PanelRight,
+  Plus,
   Search,
+  Settings,
+  SlidersHorizontal,
   SquarePen,
   Sun,
+  X,
 } from 'lucide-react'
-import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useSourceSearch } from '../../api/search.ts'
+import { isImeComposing } from '../../lib/platform.ts'
 import type { ThemePreference } from '../../lib/theme.ts'
 import {
   buildPaletteItems,
@@ -36,11 +55,22 @@ type CommandPaletteProps = {
   onClose: () => void
   threads: readonly ThreadDto[]
   artifacts: readonly ArtifactSummaryDto[]
+  podcasts?: readonly PodcastSummaryDto[]
+  explorers?: readonly ExplorerSummaryDto[]
   sources: readonly SourceDto[]
   theme: ThemePreference
+  hasPanel?: boolean
+  studyPanel?: boolean
   onNewChat: () => void
   onSelectThread: (threadId: string) => void
   onOpenArtifact: (artifactId: string) => void
+  onOpenPodcast?: (podcastId: string) => void
+  onOpenExplorer?: (explorerId: string) => void
+  onOpenBook?: (bookId: string) => void
+  onOpenDue?: () => void
+  onOpenAddSource?: () => void
+  onOpenSettings?: () => void
+  onOpenHome?: () => void
   onSelectRef: (ref: string) => void
   onOpenTool: (kind: ArtifactKind) => void
   onOpenSources: () => void
@@ -60,8 +90,18 @@ function renderPaletteIcon(kind: PaletteIconKind): ReactNode {
       return <ListChecks size={14} aria-hidden="true" />
     case 'flashcards':
       return <Layers size={14} aria-hidden="true" />
+    case 'podcast':
+      return <Headphones size={14} aria-hidden="true" />
+    case 'explorer':
+      return <SlidersHorizontal size={14} aria-hidden="true" />
+    case 'book':
+      return <BookOpen size={14} aria-hidden="true" />
+    case 'due':
+      return <CalendarCheck2 size={14} aria-hidden="true" />
     case 'new-chat':
       return <SquarePen size={14} aria-hidden="true" />
+    case 'add-source':
+      return <Plus size={14} aria-hidden="true" />
     case 'browse':
       return <FolderOpen size={14} aria-hidden="true" />
     case 'sources':
@@ -70,6 +110,10 @@ function renderPaletteIcon(kind: PaletteIconKind): ReactNode {
       return <PanelLeft size={14} aria-hidden="true" />
     case 'panel':
       return <PanelRight size={14} aria-hidden="true" />
+    case 'settings':
+      return <Settings size={14} aria-hidden="true" />
+    case 'home':
+      return <Home size={14} aria-hidden="true" />
     case 'theme-light':
       return <Sun size={14} aria-hidden="true" />
     case 'theme-dark':
@@ -103,11 +147,22 @@ export function CommandPalette({
   onClose,
   threads,
   artifacts,
+  podcasts = [],
+  explorers = [],
   sources,
   theme,
+  hasPanel = true,
+  studyPanel = false,
   onNewChat,
   onSelectThread,
   onOpenArtifact,
+  onOpenPodcast,
+  onOpenExplorer,
+  onOpenBook,
+  onOpenDue,
+  onOpenAddSource,
+  onOpenSettings,
+  onOpenHome,
   onSelectRef,
   onOpenTool,
   onOpenSources,
@@ -116,17 +171,21 @@ export function CommandPalette({
   onSetTheme,
   onOpenShortcuts,
 }: CommandPaletteProps) {
+  const baseId = useId()
+  const listboxId = `${baseId}-list`
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
+  const ignorePointerRef = useRef(false)
 
   useEffect(() => {
     if (!open) {
       setQuery('')
       setDebouncedQuery('')
       setActiveIndex(0)
+      ignorePointerRef.current = false
     }
   }, [open])
 
@@ -157,12 +216,36 @@ export function CommandPalette({
       })
 
   const items = useMemo(
-    () => buildPaletteItems({ query, searchHits, threads, artifacts, sources, theme }),
-    [query, searchHits, threads, artifacts, sources, theme],
+    () =>
+      buildPaletteItems({
+        query,
+        searchHits,
+        threads,
+        artifacts,
+        podcasts,
+        explorers,
+        sources,
+        theme,
+        hasPanel,
+        studyPanel,
+      }),
+    [
+      query,
+      searchHits,
+      threads,
+      artifacts,
+      podcasts,
+      explorers,
+      sources,
+      theme,
+      hasPanel,
+      studyPanel,
+    ],
   )
   const grouped = useMemo(() => groupPaletteItems(items), [items])
 
   const clampedIndex = items.length === 0 ? 0 : Math.min(activeIndex, items.length - 1)
+  const activeOptionId = items[clampedIndex] ? `${baseId}-opt-${clampedIndex}` : undefined
 
   useEffect(() => {
     const activeEl = listRef.current?.querySelector<HTMLElement>(`[data-index="${clampedIndex}"]`)
@@ -183,9 +266,29 @@ export function CommandPalette({
         onOpenArtifact(command.artifactId)
         onClose()
         return
+      case 'podcast':
+        onOpenPodcast?.(command.podcastId)
+        onClose()
+        return
+      case 'explorer':
+        onClose()
+        onOpenExplorer?.(command.explorerId)
+        return
+      case 'book':
+        onOpenBook?.(command.bookId)
+        onClose()
+        return
+      case 'due':
+        onOpenDue?.()
+        onClose()
+        return
       case 'new-chat':
         onNewChat()
         onClose()
+        return
+      case 'add-source':
+        onClose()
+        onOpenAddSource?.()
         return
       case 'tool':
         onClose()
@@ -203,6 +306,14 @@ export function CommandPalette({
         onTogglePanel()
         onClose()
         return
+      case 'settings':
+        onClose()
+        onOpenSettings?.()
+        return
+      case 'home':
+        onOpenHome?.()
+        onClose()
+        return
       case 'set-theme':
         onSetTheme(command.theme)
         onClose()
@@ -217,11 +328,13 @@ export function CommandPalette({
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     if (event.key === 'ArrowDown') {
       event.preventDefault()
+      ignorePointerRef.current = true
       if (items.length > 0) setActiveIndex((i) => (i + 1) % items.length)
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
+      ignorePointerRef.current = true
       if (items.length > 0) setActiveIndex((i) => (i - 1 + items.length) % items.length)
-    } else if (event.key === 'Enter') {
+    } else if (event.key === 'Enter' && !isImeComposing(event)) {
       event.preventDefault()
       const chosen = items[clampedIndex]
       if (chosen) runCommand(chosen.command)
@@ -246,6 +359,14 @@ export function CommandPalette({
           <input
             ref={inputRef}
             type="text"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={listboxId}
+            aria-autocomplete="list"
+            aria-activedescendant={activeOptionId}
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
             className="palette-input"
             placeholder="Search chats, library, code, or commands…"
             aria-label="Search chats, library, code, and commands"
@@ -256,10 +377,37 @@ export function CommandPalette({
             }}
             onKeyDown={handleKeyDown}
           />
-          {searching && <span className="palette-status">searching…</span>}
+          {searching && (
+            <span className="palette-status" role="status" aria-live="polite">
+              searching…
+            </span>
+          )}
+          {query && (
+            <button
+              type="button"
+              className="palette-clear"
+              aria-label="Clear search"
+              onClick={() => {
+                setQuery('')
+                setActiveIndex(0)
+                inputRef.current?.focus()
+              }}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          )}
         </div>
 
-        <div className="palette-body" ref={listRef} role="listbox" aria-label="Results">
+        <div
+          id={listboxId}
+          className="palette-body"
+          ref={listRef}
+          role="listbox"
+          aria-label="Results"
+          onPointerMove={() => {
+            ignorePointerRef.current = false
+          }}
+        >
           {searchNotice && (
             <div className="palette-notice" role="status">
               {searchNotice}
@@ -272,57 +420,81 @@ export function CommandPalette({
               </div>
             )
           ) : (
-            grouped.map((group) => (
-              <div key={group.label} className="palette-group">
-                <div className="palette-group-label section-label">{group.label}</div>
-                {group.entries.map(({ item, index }) => {
-                  const isActive = index === clampedIndex
-                  const subContent = item.snippet ? renderSnippet(item.snippet) : item.subtitle
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="option"
-                      aria-selected={isActive}
-                      data-index={index}
-                      data-active={isActive ? 'true' : undefined}
-                      className={isActive ? 'palette-item palette-item--active' : 'palette-item'}
-                      onMouseEnter={() => setActiveIndex(index)}
-                      onClick={() => runCommand(item.command)}
-                    >
-                      <span
-                        className="palette-item-icon"
-                        data-kind={
-                          item.icon === 'quiz' || item.icon === 'flashcards' ? item.icon : undefined
-                        }
+            grouped.map((group) => {
+              const groupLabelId = `${baseId}-grp-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+              return (
+                // biome-ignore lint/a11y/useSemanticElements: ARIA listbox groups use role="group"
+                <div
+                  key={group.label}
+                  className="palette-group"
+                  role="group"
+                  aria-labelledby={groupLabelId}
+                >
+                  <div id={groupLabelId} className="palette-group-label section-label">
+                    {group.label}
+                  </div>
+                  {group.entries.map(({ item, index }) => {
+                    const isActive = index === clampedIndex
+                    const subContent = item.snippet ? renderSnippet(item.snippet) : item.subtitle
+                    return (
+                      <button
+                        key={item.id}
+                        id={`${baseId}-opt-${index}`}
+                        type="button"
+                        role="option"
+                        tabIndex={-1}
+                        aria-selected={isActive}
+                        data-index={index}
+                        data-active={isActive ? 'true' : undefined}
+                        className={isActive ? 'palette-item palette-item--active' : 'palette-item'}
+                        onMouseMove={() => {
+                          if (!ignorePointerRef.current && activeIndex !== index) {
+                            setActiveIndex(index)
+                          }
+                        }}
+                        onClick={() => runCommand(item.command)}
                       >
-                        {renderPaletteIcon(item.icon)}
-                      </span>
-                      <span className="palette-item-main">
-                        <span className="palette-item-title">{item.title}</span>
-                        {subContent && (
-                          <span
-                            className={
-                              item.snippet && !item.prose
-                                ? 'palette-item-sub mono'
-                                : 'palette-item-sub'
-                            }
-                          >
-                            {subContent}
+                        <span
+                          className="palette-item-icon"
+                          data-kind={
+                            item.icon === 'quiz' ||
+                            item.icon === 'flashcards' ||
+                            item.icon === 'podcast' ||
+                            item.icon === 'explorer'
+                              ? item.icon
+                              : undefined
+                          }
+                        >
+                          {renderPaletteIcon(item.icon)}
+                        </span>
+                        <span className="palette-item-main">
+                          <span className="palette-item-title">{item.title}</span>
+                          {subContent && (
+                            <span
+                              className={
+                                item.snippet && !item.prose
+                                  ? 'palette-item-sub mono'
+                                  : 'palette-item-sub'
+                              }
+                            >
+                              {subContent}
+                            </span>
+                          )}
+                        </span>
+                        {item.meta && (
+                          <span className="palette-item-meta tabular">{item.meta}</span>
+                        )}
+                        {item.shortcut && (
+                          <span className="palette-item-meta palette-item-shortcut">
+                            {item.shortcut}
                           </span>
                         )}
-                      </span>
-                      {item.meta && <span className="palette-item-meta tabular">{item.meta}</span>}
-                      {item.shortcut && (
-                        <span className="palette-item-meta palette-item-shortcut">
-                          {item.shortcut}
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-            ))
+                      </button>
+                    )
+                  })}
+                </div>
+              )
+            })
           )}
         </div>
       </DialogContent>

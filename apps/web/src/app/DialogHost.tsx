@@ -1,5 +1,7 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense } from 'react'
 import { useArtifacts } from '../api/artifacts.ts'
+import { useExplorers } from '../api/explorers.ts'
+import { usePodcasts } from '../api/podcasts.ts'
 import { useStatus } from '../api/status.ts'
 import { useThreads } from '../api/threads.ts'
 import { CommandPalette } from '../features/palette/CommandPalette.tsx'
@@ -9,7 +11,7 @@ import type { ThemePreference } from '../lib/theme.ts'
 import { useDialogsStore } from '../state/dialogs.ts'
 import { sendToChat } from '../state/draft.ts'
 import { useLayoutStore } from '../state/layout.ts'
-import { getRoute, hasSidePanel, navigate } from '../state/route.ts'
+import { getRoute, goHome, hasSidePanel, navigate, useRoute } from '../state/route.ts'
 
 // Dialogs that open on request load on first open, so notebook pages don't download them up front.
 const FileBrowserDialog = lazy(() =>
@@ -33,19 +35,14 @@ const AddSourceDialog = lazy(() =>
   import('../features/sources/AddSourceDialog.tsx').then((m) => ({ default: m.AddSourceDialog })),
 )
 
-/** True from the first time `open` is true, so a dialog stays mounted for its closing animation. */
-function useOpenedOnce(open: boolean): boolean {
-  const [opened, setOpened] = useState(open)
-  if (open && !opened) setOpened(true)
-  return opened || open
-}
-
 type DialogHostProps = {
   theme: ThemePreference
   onSetTheme: (theme: ThemePreference) => void
+  onOpenExplorer: (explorerId: string) => void
 }
 
-export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
+export function DialogHost({ theme, onSetTheme, onOpenExplorer }: DialogHostProps) {
+  const route = useRoute()
   const paletteOpen = useDialogsStore((s) => s.paletteOpen)
   const setPaletteOpen = useDialogsStore((s) => s.setPaletteOpen)
   const shortcutsOpen = useDialogsStore((s) => s.shortcutsOpen)
@@ -67,13 +64,21 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
   const statusQuery = useStatus()
   const threadsQuery = useThreads()
   const artifactsQuery = useArtifacts()
+  const podcastsQuery = usePodcasts()
+  const explorersQuery = useExplorers()
   const sources = statusQuery.data?.sources ?? []
   const sourceIds = sources.map((s) => s.id)
+  const sourceOptions = sources.map((s) => ({
+    id: s.id,
+    label: s.kind === 'book' && s.book?.title ? s.book.title : s.id,
+  }))
   const threads = threadsQuery.data ?? []
   const artifacts = artifactsQuery.data ?? []
+  const podcasts = podcastsQuery.data ?? []
+  const explorers = explorersQuery.data ?? []
 
   const selectRef = useOpenRef()
-  const addSourceOpened = useOpenedOnce(addSourceOpen)
+  const studyPanel = route.view === 'book' || route.view === 'review' || route.view === 'due'
 
   return (
     <>
@@ -104,6 +109,7 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
           <GenerateDialog
             tool={generateTool}
             sourceIds={sourceIds}
+            sourceOptions={sourceOptions}
             onGenerate={(text) => sendToChat(text, { send: true })}
             onClose={closeGenerate}
           />
@@ -115,6 +121,7 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
           <PodcastDialog
             initialTopic={podcastTopic}
             sourceIds={sourceIds}
+            sourceOptions={sourceOptions}
             capability={statusQuery.data?.capabilities?.podcast ?? null}
             onClose={closePodcast}
           />
@@ -132,8 +139,12 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
         onClose={() => setPaletteOpen(false)}
         threads={threads}
         artifacts={artifacts}
+        podcasts={podcasts}
+        explorers={explorers}
         sources={sources}
         theme={theme}
+        hasPanel={hasSidePanel(route)}
+        studyPanel={studyPanel}
         onNewChat={() => {
           void navigate({ view: 'chat', threadId: null })
           useLayoutStore.getState().closeRail()
@@ -143,6 +154,25 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
           useLayoutStore.getState().closeRail()
         }}
         onOpenArtifact={(artifactId) => navigate({ view: 'review', artifactId })}
+        onOpenPodcast={(podcastId) => {
+          void navigate({ view: 'podcast', podcastId })
+          useLayoutStore.getState().closeRail()
+        }}
+        onOpenExplorer={onOpenExplorer}
+        onOpenBook={(bookId) => {
+          void navigate({ view: 'book', bookId, chapter: null, section: null, at: null })
+          useLayoutStore.getState().closeRail()
+        }}
+        onOpenDue={() => {
+          void navigate({ view: 'due' })
+          useLayoutStore.getState().closeRail()
+        }}
+        onOpenAddSource={() => setAddSourceOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenHome={() => {
+          void goHome()
+          useLayoutStore.getState().closeRail()
+        }}
         onSelectRef={selectRef}
         onOpenTool={(kind) => openGenerate(kind)}
         onOpenSources={() => {
@@ -160,10 +190,10 @@ export function DialogHost({ theme, onSetTheme }: DialogHostProps) {
         onOpenShortcuts={() => setShortcutsOpen(true)}
       />
 
-      {addSourceOpened && (
+      {addSourceOpen && (
         <Suspense fallback={null}>
           <AddSourceDialog
-            open={addSourceOpen}
+            open
             onAdded={() => setAddSourceOpen(false)}
             onClose={() => setAddSourceOpen(false)}
           />

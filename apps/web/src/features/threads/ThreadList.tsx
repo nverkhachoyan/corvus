@@ -3,6 +3,7 @@ import './threads.css'
 import type { ThreadDto } from '@corvus/shared/chat'
 import { Pencil, Search, Trash2, X } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { isImeComposing } from '../../lib/platform.ts'
 import { includesFolded } from '../../lib/textMatch.ts'
 import { type DayGroup, dayGroup, formatRelativeTime, formatShortAge } from '../../lib/time.ts'
 import { Hint } from '../../ui/Hint.tsx'
@@ -14,6 +15,8 @@ type ThreadListProps = {
   loading: boolean
   /** Why the list could not be loaded, shown only while it is empty. */
   error: string | null
+  actionError?: string | null
+  onRetry?: () => void
   onSelectThread: (threadId: string) => void
   onRenameThread: (threadId: string, title: string) => Promise<void>
   onDeleteThread: (thread: ThreadDto) => void
@@ -24,6 +27,8 @@ export function ThreadList({
   activeThreadId,
   loading,
   error,
+  actionError = null,
+  onRetry,
   onSelectThread,
   onRenameThread,
   onDeleteThread,
@@ -43,7 +48,7 @@ export function ThreadList({
 
   if (error && threads.length === 0) {
     return (
-      <StateLine className="rail-empty" error>
+      <StateLine className="rail-empty" error onRetry={onRetry}>
         {error}
       </StateLine>
     )
@@ -95,6 +100,11 @@ export function ThreadList({
 
   return (
     <div className="thread-pane">
+      {actionError && (
+        <StateLine className="rail-empty" error>
+          {actionError}
+        </StateLine>
+      )}
       {threads.length > 3 && (
         <div className="thread-filter">
           <Search size={12} aria-hidden="true" className="thread-filter-icon" />
@@ -105,6 +115,13 @@ export function ThreadList({
             aria-label="Filter chats"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && filter) {
+                e.preventDefault()
+                e.stopPropagation()
+                setFilter('')
+              }
+            }}
           />
           {filter && (
             <button
@@ -120,7 +137,7 @@ export function ThreadList({
       )}
 
       {groups.length === 0 ? (
-        <p className="rail-empty">No matching chats.</p>
+        <StateLine className="rail-empty">No matching chats.</StateLine>
       ) : (
         <div className="thread-groups">
           {groups.map((group) => {
@@ -150,8 +167,13 @@ export function ThreadList({
                               onChange={(e) => setEditValue(e.target.value)}
                               onBlur={() => void commitRename()}
                               onKeyDown={(e) => {
+                                if (e.key === 'Enter' && isImeComposing(e)) {
+                                  e.preventDefault()
+                                  return
+                                }
                                 if (e.key === 'Escape') {
                                   e.preventDefault()
+                                  e.stopPropagation()
                                   setEditingId(null)
                                 }
                               }}

@@ -169,6 +169,84 @@ describe('buildPaletteItems & groupPaletteItems', () => {
     expect(groups[2]?.entries[1]?.item.meta).toBe('4/5')
     expect(groups[2]?.entries[2]?.item.meta).toBe('new')
   })
+
+  it('includes books, podcasts, explorers, hides internal paths, and puts shortcuts in shortcut', () => {
+    const bookSource: SourceDto = {
+      ...SOURCE,
+      id: 'ostep',
+      kind: 'book',
+      rootPath: '/var/data/books/ostep',
+      book: { title: 'Operating Systems', chapters: [{ id: 'ch01', title: 'Intro' }] },
+    }
+    const remoteSource: SourceDto = {
+      ...SOURCE,
+      id: 'linux',
+      rootPath: '/var/data/remotes/linux',
+      remote: { url: 'https://github.com/torvalds/linux', pulledAt: null, error: null },
+    }
+
+    const items = buildPaletteItems({
+      query: '',
+      searchHits: [],
+      threads: [],
+      artifacts: [],
+      podcasts: [
+        {
+          id: 'pod-1',
+          notebookId: 'default',
+          threadId: null,
+          title: 'Inodes Deep Dive',
+          status: 'ready',
+          stageDetail: 'Ready',
+          progressDone: 2,
+          progressTotal: 2,
+          scope: {},
+          options: {
+            length: 'standard',
+            speakers: [
+              { speaker: 'Host1', name: 'Alex', voice: 'Kore' },
+              { speaker: 'Host2', name: 'Sam', voice: 'Puck' },
+            ],
+          },
+          durationSec: 200,
+          bytes: 4096,
+          model: 'sonnet',
+          ttsModel: 'gemini-2.5-flash-preview-tts',
+          error: null,
+          files: 1,
+          staleFiles: 0,
+          createdAt: '2026-04-12T10:00:00.000Z',
+          updatedAt: '2026-04-12T10:00:00.000Z',
+          completedAt: '2026-04-12T10:00:00.000Z',
+        },
+      ],
+      explorers: [
+        {
+          id: 'exp-1',
+          title: 'Page Table Explorer',
+          caption: 'Explore multi-level page tables.',
+          cites: [],
+          threadId: null,
+          createdAt: '2026-04-12T10:00:00.000Z',
+          pins: [],
+        },
+      ],
+      sources: [bookSource, remoteSource],
+      theme: 'system',
+      hasPanel: false,
+    })
+
+    const bookAction = items.find((i) => i.id === 'act:book:ostep')
+    expect(bookAction?.title).toBe('Read Operating Systems')
+    expect(bookAction?.subtitle).toBe('Book')
+    const remoteAction = items.find((i) => i.id === 'act:browse:linux')
+    expect(remoteAction?.subtitle).toBe('https://github.com/torvalds/linux')
+    expect(items.some((i) => i.id === 'podcast:pod-1')).toBe(true)
+    expect(items.some((i) => i.id === 'explorer:exp-1')).toBe(true)
+    expect(items.some((i) => i.id === 'act:panel')).toBe(false)
+    expect(items.find((i) => i.id === 'act:sidebar')?.meta).toBeUndefined()
+    expect(items.find((i) => i.id === 'act:sidebar')?.shortcut).toBeTruthy()
+  })
 })
 
 describe('sourceSearchNotice', () => {
