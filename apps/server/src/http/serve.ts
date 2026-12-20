@@ -23,6 +23,8 @@ import { watchSource } from '../watch/watcher.ts'
 import { createApp } from './app.ts'
 import { createTurnRegistry } from './turns.ts'
 
+const DEFAULT_DRAIN_TIMEOUT_MS = 5_000
+
 export type ServeOptions = {
   dataDir: string
   host: string
@@ -31,11 +33,116 @@ export type ServeOptions = {
   web?: boolean
   config?: Pick<Config, 'geminiApiKey' | 'geminiTtsModel' | 'ffmpegBin' | 'ffprobeBin'>
   signal?: AbortSignal
+  drainTimeoutMs?: number
   log: (line: string) => void
 }
 
 type FetchHandler = Parameters<typeof serve>[0]['fetch']
+type FetchEnv = Parameters<FetchHandler>[1]
 type NodeServer = ReturnType<typeof serve>
+
+export type RequestDrainer = {
+  fetch: FetchHandler
+  close(
+    server: NodeServer,
+    opts?: { timeoutMs?: number; log?: (line: string) => void },
+  ): Promise<void>
+}
+
+function isEventStream(response: unknown): boolean {
+  return (
+    response instanceof Response &&
+    (response.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream') ?? false)
+  )
+}
+
+function waitForOutgoing(outgoing: FetchEnv['outgoing']): Promise<void> {
+  if (outgoing.writableEnded || outgoing.destroyed) return Promise.resolve()
+  return new Promise((resolve) => {
+    const done = () => {
+      outgoing.off('finish', done)
+      outgoing.off('close', done)
+      resolve()
+    }
+    outgoing.once('finish', done)
+    outgoing.once('close', done)
+  })
+}
+
+export function createRequestDrainer(inner: FetchHandler): RequestDrainer {
+  let shuttingDown = false
+  const inFlight = new Set<Promise<void>>()
+
+  const fetch: FetchHandler = async (request, env) => {
+    if (shuttingDown) {
+      return new Response(JSON.stringify({ error: 'Server is shutting down' }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json', Connection: 'close' },
+      })
+    }
+    let markDone!: () => void
+    const done = new Promise<void>((resolve) => {
+      markDone = resolve
+    })
+    inFlight.add(done)
+    const finish = () => {
+      inFlight.delete(done)
+      markDone()
+    }
+    try {
+      const response = await inner(request, env)
+      // SSE streams stay open until turns end or sockets close and don't touch the database.
+      if (isEventStream(response)) {
+        finish()
+      } else {
+        void waitForOutgoing(env.outgoing).then(finish)
+      }
+      return response
+    } catch (err) {
+      finish()
+      throw err
+    }
+  }
+
+  async function close(
+    server: NodeServer,
+    opts?: { timeoutMs?: number; log?: (line: string) => void },
+  ): Promise<void> {
+    shuttingDown = true
+    const serverClosed = new Promise<void>((resolve) => {
+      server.close(() => resolve())
+    })
+    if ('closeIdleConnections' in server && typeof server.closeIdleConnections === 'function') {
+      server.closeIdleConnections()
+    }
+    const timeoutMs = opts?.timeoutMs ?? DEFAULT_DRAIN_TIMEOUT_MS
+    let timedOut = false
+    if (inFlight.size > 0) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const timeout = new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          timedOut = true
+          resolve()
+        }, timeoutMs)
+        timer.unref()
+      })
+      try {
+        await Promise.race([Promise.all([...inFlight]).then(() => undefined), timeout])
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+    if (timedOut && inFlight.size > 0) {
+      opts?.log?.(`corvus: shutdown timed out with ${inFlight.size} request(s) still in flight`)
+    }
+    if ('closeAllConnections' in server && typeof server.closeAllConnections === 'function') {
+      server.closeAllConnections()
+    }
+    await serverClosed
+  }
+
+  return { fetch, close }
+}
 
 function isErrnoException(err: unknown): err is NodeJS.ErrnoException {
   return err instanceof Error && 'code' in err
@@ -146,8 +253,9 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     webDist,
   })
 
+  const drainer = createRequestDrainer(app.fetch)
   // Listen before starting watchers so bind failure exits without dangling watchers.
-  const server = await listen(app.fetch, opts.host, opts.port)
+  const server = await listen(drainer.fetch, opts.host, opts.port)
   const address = server.address()
   const port = typeof address === 'object' && address !== null ? address.port : opts.port
   const url = `http://${opts.host}:${port}`
@@ -192,11 +300,9 @@ export async function runServe(db: DatabaseSync, opts: ServeOptions): Promise<vo
     opts.signal?.addEventListener('abort', () => resolve(), { once: true })
   })
 
-  await new Promise<void>((resolve) => {
-    server.close(() => resolve())
-    if ('closeAllConnections' in server && typeof server.closeAllConnections === 'function') {
-      server.closeAllConnections()
-    }
+  await drainer.close(server, {
+    timeoutMs: opts.drainTimeoutMs,
+    log: opts.log,
   })
 
   // Stop running turns and background jobs so their CLI/ffmpeg processes don't outlive the server.
