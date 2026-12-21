@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
 import { openMemoryDb } from '../store/db.ts'
 import { createApp, MAX_REQUEST_BYTES } from './app.ts'
-import { isAllowedHostname, localOnly } from './guard.ts'
+import { isAllowedHostname, localOnly, loopbackOnly } from './guard.ts'
 
 function guardedApp(): Hono {
   const app = new Hono()
@@ -143,5 +143,48 @@ describe('createApp uses the guard', () => {
     const app = createApp({ db, providers: [], watchers: new Map(), startWatcher: async () => {} })
     const res = await app.request('http://evil.example:4321/api/files?ref=demo:.env')
     expect(res.status).toBe(403)
+  })
+})
+
+describe('loopbackOnly guard', () => {
+  function loopbackApp(): Hono {
+    const app = new Hono()
+    app.use('*', loopbackOnly())
+    app.get('/api/activity', (c) => c.json({ ok: true }))
+    return app
+  }
+
+  it('allows direct loopback hosts', async () => {
+    const app = loopbackApp()
+    expect((await app.request('http://127.0.0.1:4321/api/activity')).status).toBe(200)
+    expect((await app.request('http://localhost:4321/api/activity')).status).toBe(200)
+    expect((await app.request('http://[::1]:4321/api/activity')).status).toBe(200)
+  })
+
+  it('refuses tailnet hosts and proxy-forwarded requests', async () => {
+    const app = loopbackApp()
+    expect((await app.request('https://box.tail1234.ts.net/api/activity')).status).toBe(403)
+    expect((await app.request('http://evil.example:4321/api/activity')).status).toBe(403)
+    expect(
+      (
+        await app.request('http://127.0.0.1:4321/api/activity', {
+          headers: { 'X-Forwarded-For': '100.64.0.1' },
+        })
+      ).status,
+    ).toBe(403)
+    expect(
+      (
+        await app.request('http://127.0.0.1:4321/api/activity', {
+          headers: { 'X-Forwarded-Host': 'box.tail1234.ts.net' },
+        })
+      ).status,
+    ).toBe(403)
+    expect(
+      (
+        await app.request('http://127.0.0.1:4321/api/activity', {
+          headers: { Forwarded: 'for=100.64.0.1' },
+        })
+      ).status,
+    ).toBe(403)
   })
 })

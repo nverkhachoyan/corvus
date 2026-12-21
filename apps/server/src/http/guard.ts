@@ -58,6 +58,24 @@ export function localOnly(): MiddlewareHandler {
   }
 }
 
+const PROXY_HEADERS = ['x-forwarded-for', 'x-forwarded-host', 'forwarded'] as const
+
+// Allows only direct loopback requests, never tailnet or reverse-proxied traffic.
+export function loopbackOnly(): MiddlewareHandler {
+  return async (c, next) => {
+    const url = new URL(c.req.url)
+    if (!isLoopbackHostname(url.hostname)) {
+      return c.json({ error: `Loopback only: ${url.host}` }, 403)
+    }
+    for (const header of PROXY_HEADERS) {
+      if (c.req.header(header) !== undefined) {
+        return c.json({ error: 'Forwarded requests are not allowed' }, 403)
+      }
+    }
+    await next()
+  }
+}
+
 // Sandboxed explorers run with opaque Origin: null and fetch public `/kit/*` assets via CORS.
 export function kitCors(): MiddlewareHandler {
   return async (c, next) => {
