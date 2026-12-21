@@ -27,7 +27,9 @@ every two minutes:
 2. Read the commit's check runs from the GitHub API. Wait while CI is running.
    If a check failed, was cancelled, or timed out, skip the commit for now (noted
    once in `deploy/ci-failed`) but re-check it every run, so re-running CI on the
-   same commit deploys it once it passes.
+   same commit deploys it once it passes. Unauthenticated API calls are
+   rate-limited; the first run without `GH_TOKEN` logs a one-time hint (see
+   [GitHub API token](#github-api-token)).
 3. Check the loopback-only `GET /api/activity` endpoint. If a chat turn, podcast
    generation, or PDF extraction is running, record the start of the wait in
    `deploy/waiting`, log what is running, and exit so the next timer run tries
@@ -48,6 +50,27 @@ every two minutes:
 8. Remove `deploy/deploying`. A run that finds it (the host rebooted or the run
    was killed mid-deploy) finishes that deploy, or its rollback, with the noted
    commit and backup before looking at `main` again.
+
+## GitHub API token
+
+Each CI check reads check runs from the GitHub API. Anonymous requests are
+limited to 60 per hour per IP, which the two-minute timer can exhaust; the
+script then logs a rate-limit notice and tries again on the next run. Set a
+token to lift the limit (the first token-less run logs a one-time hint):
+
+1. Create a **fine-grained** personal access token scoped to this repository
+   only, with read-only access to **Checks** (and **Actions**, for the workflow
+   runs).
+2. Save it where `corvus-deploy.service` already looks
+   (`EnvironmentFile=-%h/.config/corvus/deploy.env`), mode `600` so only your
+   user can read it:
+
+   ```sh
+   mkdir -p ~/.config/corvus
+   chmod 700 ~/.config/corvus
+   printf 'GH_TOKEN=%s\n' '<token>' >~/.config/corvus/deploy.env
+   chmod 600 ~/.config/corvus/deploy.env
+   ```
 
 ## Pushing safely
 

@@ -86,11 +86,29 @@ git merge-base --is-ancestor "$current" "$target" || die "$short is not a fast-f
 gh_repo=$(git remote get-url origin | sed -E 's#^(https://github.com/|git@github.com:)##; s#\.git$##')
 
 ci_status() {
-  local auth=()
+  local auth=() body headers code rate=
   [[ -n ${GH_TOKEN:-} ]] && auth=(-H "Authorization: Bearer $GH_TOKEN")
-  curl -fsS --max-time 20 "${auth[@]}" -H 'Accept: application/vnd.github+json' \
-    "https://api.github.com/repos/$gh_repo/commits/$1/check-runs?per_page=100" |
-    node -e '
+  body=$(mktemp "${TMPDIR:-/tmp}/corvus-ci-body.XXXXXX")
+  headers=$(mktemp "${TMPDIR:-/tmp}/corvus-ci-headers.XXXXXX")
+  # shellcheck disable=SC2064 # expand the temp paths now so cleanup removes these exact files
+  trap "rm -f '$body' '$headers'" RETURN
+  # No -f: on an HTTP error curl still exits 0 and reports the status via -w, so the body is
+  # never piped into the JSON parser.
+  if ! code=$(curl -s --max-time 20 "${auth[@]}" -H 'Accept: application/vnd.github+json' \
+    -D "$headers" -o "$body" -w '%{http_code}' \
+    "https://api.github.com/repos/$gh_repo/commits/$1/check-runs?per_page=100"); then
+    log "could not read CI status for ${1:0:7}: GitHub API request failed (curl transport error); retrying later" >&2
+    return 1
+  fi
+  if [[ $code != 2* ]]; then
+    if [[ $code == 429 ]] ||
+      { [[ $code == 403 ]] && { grep -qi '^x-ratelimit-remaining:[[:space:]]*0' "$headers" || grep -qi 'rate limit' "$body"; }; }; then
+      rate=' (rate limit exceeded)'
+    fi
+    log "could not read CI status for ${1:0:7}: GitHub API returned HTTP $code$rate; retrying later" >&2
+    return 1
+  fi
+  node -e '
       let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
         // The API lists only the latest attempt of each check, so a re-run replaces the old result.
         const runs = JSON.parse(s).check_runs ?? []
@@ -103,13 +121,18 @@ ci_status() {
         // A cancelled or timed-out run (e.g. a slow runner) says nothing about the code.
         const aborted = ["cancelled", "timed_out"]
         console.log(bad.every((r) => aborted.includes(r.conclusion)) ? "cancelled" : "failure")
-      })'
+      })' <"$body"
 }
 
 # A red or cancelled commit is re-checked every run (a re-run may pass), but logged only once.
 ci_failed_file=$state_dir/ci-failed
+ci_token_hint_file=$state_dir/ci-token-hint
 if [[ -z $resuming && ${FORCE:-} != 1 ]]; then
-  status=$(ci_status "$target") || { log "could not read CI status for $short; retrying later"; exit 0; }
+  if [[ -z ${GH_TOKEN:-} && ! -f $ci_token_hint_file ]]; then
+    log "GitHub API is rate-limited without a token; set GH_TOKEN in ~/.config/corvus/deploy.env (chmod 600) to lift the limit"
+    : >"$ci_token_hint_file"
+  fi
+  status=$(ci_status "$target") || exit 0
   case $status in
     pending) log "CI still running on $short; waiting"; exit 0 ;;
     failure | cancelled)

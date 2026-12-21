@@ -26,11 +26,36 @@ case $2 in
     if [[ -f unhealthy ]]; then echo down >"$FAKE_DIR/running"; else echo up >"$FAKE_DIR/running"; fi
     ;;
 esac`,
-  curl: `for url; do :; done
+  curl: `out= fmt= dump= url=
+while (($#)); do
+  case $1 in
+    -o) out=$2; shift 2 ;;
+    -w) fmt=$2; shift 2 ;;
+    -D) dump=$2; shift 2 ;;
+    -H | --max-time) shift 2 ;;
+    -*) shift ;;
+    *) url=$1; shift ;;
+  esac
+done
+reply() {
+  [[ -n $out ]] && printf '%s' "$2" >"$out" || printf '%s' "$2"
+  [[ -n $dump ]] && printf '%s' "$3" >"$dump"
+  [[ -n $fmt ]] && printf '%s' "$fmt" | sed "s/%{http_code}/$1/"
+  return 0
+}
 case $url in
-  *api.github.com*) [[ -f $FAKE_DIR/ci.json ]] || exit 22; cat "$FAKE_DIR/ci.json" ;;
-  *127.0.0.1*/api/activity) [[ -f $FAKE_DIR/activity.json ]] || exit 22; cat "$FAKE_DIR/activity.json" ;;
-  *127.0.0.1*) [[ $(cat "$FAKE_DIR/running" 2>/dev/null) == up ]] || exit 7 ;;
+  *api.github.com*)
+    [[ -f $FAKE_DIR/curl-fail ]] && exit 7
+    code=200; [[ -f $FAKE_DIR/ci.status ]] && code=$(<"$FAKE_DIR/ci.status")
+    body=; [[ -f $FAKE_DIR/ci.json ]] && body=$(<"$FAKE_DIR/ci.json")
+    headers=; [[ -f $FAKE_DIR/ci.headers ]] && headers=$(<"$FAKE_DIR/ci.headers")
+    reply "$code" "$body" "$headers" ;;
+  *127.0.0.1*/api/activity)
+    [[ -f $FAKE_DIR/activity.json ]] || exit 22
+    reply 200 "$(<"$FAKE_DIR/activity.json")" '' ;;
+  *127.0.0.1*)
+    [[ $(cat "$FAKE_DIR/running" 2>/dev/null) == up ]] || exit 7
+    reply 200 '' '' ;;
   *) exit 6 ;;
 esac`,
   pnpm: `echo "pnpm $*" >>"$FAKE_DIR/calls"
@@ -110,6 +135,16 @@ process.exit(run.status ?? 1)
       return sha
     },
     ci: (json: unknown) => writeFile(join(fake, 'ci.json'), JSON.stringify(json)),
+    ciError: async (status: number, body = '', headers = '') => {
+      await writeFile(join(fake, 'ci.status'), String(status))
+      await writeFile(join(fake, 'ci.json'), body)
+      if (headers) await writeFile(join(fake, 'ci.headers'), headers)
+    },
+    ciTransportFailure: () => writeFile(join(fake, 'curl-fail'), '1'),
+    tokenHintShown: async () => {
+      await mkdir(join(dataDir, 'deploy'), { recursive: true })
+      await writeFile(join(dataDir, 'deploy', 'ci-token-hint'), '')
+    },
     activity: (json: unknown | null) =>
       json === null
         ? rm(join(fake, 'activity.json'), { force: true })
@@ -190,6 +225,68 @@ describe.skipIf(!canRun)('pull-deploy.sh', { timeout: 60_000 }, () => {
       'systemctl --user restart corvus.service',
     ])
     expect(await host.backups()).toEqual([expect.stringMatching(/^deploy-before-/)])
+  })
+
+  it('reports a GitHub API rate limit cleanly and leaves HEAD untouched', async () => {
+    const host = await setUp()
+    await host.push('second', { b: 'b' })
+    await host.tokenHintShown()
+    await host.ciError(
+      403,
+      JSON.stringify({ message: 'API rate limit exceeded for 203.0.113.1' }),
+      'HTTP/2 403\r\nx-ratelimit-remaining: 0\r\n',
+    )
+
+    const run = await host.run()
+    expect(run.code).toBe(0)
+    const lines = run.out.split('\n').filter((line) => line !== '')
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain('HTTP 403')
+    expect(lines[0]).toContain('rate limit')
+    expect(run.out).not.toMatch(/SyntaxError|Unexpected end of JSON input/)
+    expect(await host.head()).toBe(host.first)
+    expect(await host.state('deploying')).toBeNull()
+  })
+
+  it('reports a non-rate-limit API failure and a transport failure cleanly', async () => {
+    const host = await setUp()
+    await host.push('second', { b: 'b' })
+    await host.tokenHintShown()
+    await host.ciError(500, JSON.stringify({ message: 'Internal Server Error' }))
+    const server = await host.run()
+    expect(server.code).toBe(0)
+    expect(server.out).toContain('HTTP 500')
+    expect(server.out).not.toContain('rate limit')
+    expect(server.out).not.toMatch(/SyntaxError|Unexpected end of JSON input/)
+    expect(await host.head()).toBe(host.first)
+
+    await host.ciTransportFailure()
+    const transport = await host.run()
+    expect(transport.code).toBe(0)
+    expect(transport.out).toContain('curl transport error')
+    expect(transport.out).not.toMatch(/SyntaxError|Unexpected end of JSON input/)
+    expect(await host.head()).toBe(host.first)
+  })
+
+  it('logs the unauthenticated GitHub API hint once and never with GH_TOKEN set', async () => {
+    const host = await setUp()
+    await host.push('second', { b: 'b' })
+    const first = await host.run()
+    expect(first.code).toBe(0)
+    expect(first.out).toContain('rate-limited without a token')
+    expect(await host.state('ci-token-hint')).toBe('')
+
+    await host.push('third', { c: 'c' })
+    const second = await host.run()
+    expect(second.code).toBe(0)
+    expect(second.out).not.toContain('rate-limited without a token')
+
+    const authed = await setUp()
+    await authed.push('second', { b: 'b' })
+    const run = await authed.run({ GH_TOKEN: 'test-token' })
+    expect(run.code).toBe(0)
+    expect(run.out).not.toContain('rate-limited without a token')
+    expect(await authed.state('ci-token-hint')).toBeNull()
   })
 
   it('rolls back a failed deploy and restores the database its migration changed', async () => {
