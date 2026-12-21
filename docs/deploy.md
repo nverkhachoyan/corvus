@@ -28,18 +28,24 @@ every two minutes:
    If a check failed, was cancelled, or timed out, skip the commit for now (noted
    once in `deploy/ci-failed`) but re-check it every run, so re-running CI on the
    same commit deploys it once it passes.
-3. Back up `corvus.db` with `VACUUM INTO`, and note the deploy (previous commit,
+3. Check the loopback-only `GET /api/activity` endpoint. If a chat turn, podcast
+   generation, or PDF extraction is running, record the start of the wait in
+   `deploy/waiting`, log what is running, and exit so the next timer run tries
+   again. Once the wait reaches `CORVUS_BUSY_WAIT` (default 1800 s / 30 min),
+   deploy anyway so a stuck job can't block deploys indefinitely. `FORCE=1`
+   skips this wait.
+4. Back up `corvus.db` with `VACUUM INTO`, and note the deploy (previous commit,
    schema version, backup) in `deploy/deploying`.
-4. Fast-forward, `pnpm install --frozen-lockfile`, `pnpm build`, `uv sync`.
-5. Restart `corvus.service`, which applies pending migrations on startup.
-6. Poll `GET /api/settings` for 30 s (`CORVUS_HEALTH_WAIT`). If it never answers,
+5. Fast-forward, `pnpm install --frozen-lockfile`, `pnpm build`, `uv sync`.
+6. Restart `corvus.service`, which applies pending migrations on startup.
+7. Poll `GET /api/settings` for 30 s (`CORVUS_HEALTH_WAIT`). If it never answers,
    stop the service, reset to the previous commit and rebuild; if the schema
    version changed, put the backup back with `corvus db restore`, which keeps the
    database the failed version used in `backups/` (`…-before-restore.db`); then
    start the service again. The commit is recorded in `deploy/failed` and not
    retried until `main` moves (or `FORCE=1`). If the restore fails, the service
    stays down (older code refuses a newer schema) and the log names the copy.
-7. Remove `deploy/deploying`. A run that finds it (the host rebooted or the run
+8. Remove `deploy/deploying`. A run that finds it (the host rebooted or the run
    was killed mid-deploy) finishes that deploy, or its rollback, with the noted
    commit and backup before looking at `main` again.
 
@@ -63,7 +69,7 @@ journalctl --user -u corvus -f               # server log
 node apps/server/src/cli.ts db backups       # database copies (upgrade, deploy and manual)
 node apps/server/src/cli.ts db backup        # a copy now, safe while the service runs
 systemctl --user start corvus-deploy         # deploy now instead of waiting
-FORCE=1 scripts/deploy/pull-deploy.sh        # redeploy, ignoring CI and state
+FORCE=1 scripts/deploy/pull-deploy.sh        # redeploy now, ignoring CI, state, and active work
 scripts/deploy/install.sh                    # (re)install units after editing them
 ```
 

@@ -239,6 +239,7 @@ export function routePaths(ids: Ids): Record<string, { path: string; status?: nu
   const nb = '/api/notebooks/default'
   const bk = `${nb}/books/bk`
   return {
+    'GET /api/activity': { path: '/api/activity' },
     'GET /api/artifacts/:id': { path: `/api/artifacts/${ids.quiz}` },
     'GET /api/artifacts/:id/missed-cards': { path: `/api/artifacts/${ids.quiz}/missed-cards` },
     'GET /api/artifacts/:id/progress': { path: `/api/artifacts/${ids.deck}/progress` },

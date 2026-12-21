@@ -2,7 +2,10 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tempDir } from '@corvus/testing/server'
 import { describe, expect, it } from 'vitest'
+import type { IngestRunner } from '../ingest/pdf.ts'
+import type { PodcastRunner } from '../podcasts/runner.ts'
 import { createTestApp } from './app.fixtures.ts'
+import { createTurnRegistry } from './turns.ts'
 
 describe('HTTP composition root (app.ts)', () => {
   it('returns 404 JSON for unknown /api routes', async () => {
@@ -61,6 +64,83 @@ describe('HTTP composition root (app.ts)', () => {
       const res = await app.request(`http://evil.example:4321${path}`)
       expect(res.status, path).toBe(403)
     }
+
+    db.close()
+  })
+
+  it('reports running turns, podcasts, and PDF extractions on loopback-only GET /api/activity', async () => {
+    const turns = createTurnRegistry()
+    let podcastJob: string | null = null
+    let ingestJob: string | null = null
+    const podcastRunner: PodcastRunner = {
+      wake: () => {},
+      cancel: async () => false,
+      cancelNotebook: async () => {},
+      idle: async () => {},
+      running: () => podcastJob,
+      close: async () => {},
+    }
+    const ingestRunner: IngestRunner = {
+      start: async () => {
+        throw new Error('unused')
+      },
+      progress: () => null,
+      running: () => ingestJob,
+      cancel: async () => false,
+      idle: async () => {},
+    }
+    const { db, app } = createTestApp({
+      turns,
+      podcast: {
+        runner: podcastRunner,
+        capability: async () => ({ available: true, reason: null }),
+      },
+      ingest: { dataDir: '/tmp/unused', runner: ingestRunner },
+    })
+
+    // Tailnet requests are refused so activity is never exposed outside loopback.
+    expect((await app.request('https://box.tail1234.ts.net/api/activity')).status).toBe(403)
+
+    const idleRes = await app.request('http://127.0.0.1:4321/api/activity')
+    expect(idleRes.status).toBe(200)
+    expect(await idleRes.json()).toEqual({
+      busy: false,
+      turns: 0,
+      podcast: false,
+      ingest: false,
+    })
+
+    let releaseTurn!: () => void
+    const turnGate = new Promise<void>((resolve) => {
+      releaseTurn = resolve
+    })
+    turns.start('th-1', async () => {
+      await turnGate
+    })
+    podcastJob = 'pod-1'
+    ingestJob = 'ing-1'
+
+    const busyRes = await app.request('http://127.0.0.1:4321/api/activity')
+    expect(busyRes.status).toBe(200)
+    expect(await busyRes.json()).toEqual({
+      busy: true,
+      turns: 1,
+      podcast: true,
+      ingest: true,
+    })
+
+    releaseTurn()
+    await turns.cancelAll()
+    podcastJob = null
+    ingestJob = null
+
+    const afterRes = await app.request('http://127.0.0.1:4321/api/activity')
+    expect(await afterRes.json()).toEqual({
+      busy: false,
+      turns: 0,
+      podcast: false,
+      ingest: false,
+    })
 
     db.close()
   })

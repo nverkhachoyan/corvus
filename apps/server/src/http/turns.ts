@@ -18,6 +18,7 @@ type TurnSubscription = {
 // Tracks turns that outlive the starting HTTP stream; closing a client only detaches.
 export type TurnRegistry = {
   isActive(threadId: string): boolean
+  activeCount(): number
   start(
     threadId: string,
     run: (emit: (event: TurnStreamEvent) => void, signal: AbortSignal) => Promise<void>,
@@ -63,6 +64,7 @@ export function createTurnRegistry(): TurnRegistry {
 
   return {
     isActive: (threadId) => turns.has(threadId),
+    activeCount: () => turns.size,
 
     start(threadId, run) {
       if (turns.has(threadId)) return false

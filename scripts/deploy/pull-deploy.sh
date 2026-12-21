@@ -14,8 +14,9 @@
 #   CORVUS_PORT      port corvus.service binds    (default: 4321)
 #   CORVUS_BRANCH    branch to follow             (default: main)
 #   CORVUS_HEALTH_WAIT  seconds to wait for the restarted service to answer (default: 30)
+#   CORVUS_BUSY_WAIT seconds to wait for active work before deploying anyway (default: 1800)
 #   GH_TOKEN         GitHub token, only to lift the anonymous API rate limit
-#   FORCE=1          deploy even if origin/main is already deployed or CI hasn't passed
+#   FORCE=1          deploy even if origin/main is already deployed, CI hasn't passed, or Corvus is busy
 set -euo pipefail
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -24,12 +25,14 @@ data_dir=${CORVUS_DATA_DIR:-$HOME/.local/share/corvus}
 port=${CORVUS_PORT:-4321}
 branch=${CORVUS_BRANCH:-main}
 health_wait=${CORVUS_HEALTH_WAIT:-30}
+busy_wait=${CORVUS_BUSY_WAIT:-1800}
 service=corvus.service
 state_dir=$data_dir/deploy
 backups_dir=$data_dir/backups
 # Written before the fast-forward and removed once the deploy or its rollback has run, so a run
 # that finds it knows the last one was cut short.
 deploying_file=$state_dir/deploying
+waiting_file=$state_dir/waiting
 keep_backups=5
 
 log() { printf '%s\n' "$*"; }
@@ -68,7 +71,10 @@ fi
 short=${target:0:7}
 
 if [[ -z $resuming ]]; then
-  if [[ $current == "$target" && ${FORCE:-} != 1 ]]; then exit 0; fi
+  if [[ $current == "$target" && ${FORCE:-} != 1 ]]; then
+    rm -f "$waiting_file"
+    exit 0
+  fi
   if [[ -f $state_dir/failed && $(<"$state_dir/failed") == "$target" && ${FORCE:-} != 1 ]]; then
     exit 0 # this commit failed to deploy; wait for main to move
   fi
@@ -120,6 +126,48 @@ if [[ -z $resuming && ${FORCE:-} != 1 ]]; then
   esac
 fi
 rm -f "$ci_failed_file"
+
+# --- Busy gate ------------------------------------------------------------------------------
+# Returns a summary of running work (empty when idle or when the endpoint is unavailable).
+busy_reason() {
+  local body
+  body=$(curl -fsS --max-time 5 "http://127.0.0.1:$port/api/activity" 2>/dev/null) || return 0
+  printf '%s' "$body" | node -e '
+    let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+      try {
+        const a = JSON.parse(s)
+        if (!a || !a.busy) return
+        const parts = []
+        if (typeof a.turns === "number" && a.turns > 0) {
+          parts.push(a.turns + " chat " + (a.turns === 1 ? "turn" : "turns"))
+        }
+        if (a.podcast) parts.push("podcast generation")
+        if (a.ingest) parts.push("PDF extraction")
+        console.log(parts.length > 0 ? parts.join(", ") : "active work")
+      } catch {}
+    })'
+}
+
+if [[ -z $resuming && ${FORCE:-} != 1 ]]; then
+  [[ $busy_wait =~ ^[0-9]+$ ]] || die "CORVUS_BUSY_WAIT must be a non-negative integer"
+  reason=$(busy_reason)
+  if [[ -n $reason ]]; then
+    now=$(date +%s)
+    since=$now
+    if [[ -f $waiting_file && $(<"$waiting_file") =~ ^[0-9]+$ ]]; then
+      since=$(<"$waiting_file")
+    else
+      echo "$now" >"$waiting_file"
+    fi
+    waited=$((now - since))
+    if ((waited < busy_wait)); then
+      log "waiting to deploy $short: $reason running (waited ${waited}s / ${busy_wait}s)"
+      exit 0
+    fi
+    log "wait limit (${busy_wait}s) reached for $short with $reason running; deploying anyway"
+  fi
+fi
+rm -f "$waiting_file"
 
 # --- Deploy ---------------------------------------------------------------------------------
 db=$data_dir/corvus.db

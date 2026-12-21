@@ -29,6 +29,7 @@ esac`,
   curl: `for url; do :; done
 case $url in
   *api.github.com*) [[ -f $FAKE_DIR/ci.json ]] || exit 22; cat "$FAKE_DIR/ci.json" ;;
+  *127.0.0.1*/api/activity) [[ -f $FAKE_DIR/activity.json ]] || exit 22; cat "$FAKE_DIR/activity.json" ;;
   *127.0.0.1*) [[ $(cat "$FAKE_DIR/running" 2>/dev/null) == up ]] || exit 7 ;;
   *) exit 6 ;;
 esac`,
@@ -109,6 +110,10 @@ process.exit(run.status ?? 1)
       return sha
     },
     ci: (json: unknown) => writeFile(join(fake, 'ci.json'), JSON.stringify(json)),
+    activity: (json: unknown | null) =>
+      json === null
+        ? rm(join(fake, 'activity.json'), { force: true })
+        : writeFile(join(fake, 'activity.json'), JSON.stringify(json)),
     killAtBuild: (n: number) => writeFile(join(fake, 'kill-at-build'), String(n)),
     async calls(): Promise<string[]> {
       const text = await readFile(join(fake, 'calls'), 'utf8').catch(() => '')
@@ -122,16 +127,21 @@ process.exit(run.status ?? 1)
         () => null,
       ),
     backups: async () => (await readdir(join(dataDir, 'backups')).catch(() => [])).sort(),
-    run: () =>
+    run: (extraEnv?: Record<string, string>) =>
       new Promise<Run>((resolve) => {
-        execFile('bash', [SCRIPT], { env, encoding: 'utf8' }, (err, stdout, stderr) => {
-          const failed = err as (Error & { code?: unknown; signal?: unknown }) | null
-          resolve({
-            code: failed === null ? 0 : typeof failed.code === 'number' ? failed.code : null,
-            signal: typeof failed?.signal === 'string' ? failed.signal : null,
-            out: stdout + stderr,
-          })
-        })
+        execFile(
+          'bash',
+          [SCRIPT],
+          { env: { ...env, ...extraEnv }, encoding: 'utf8' },
+          (err, stdout, stderr) => {
+            const failed = err as (Error & { code?: unknown; signal?: unknown }) | null
+            resolve({
+              code: failed === null ? 0 : typeof failed.code === 'number' ? failed.code : null,
+              signal: typeof failed?.signal === 'string' ? failed.signal : null,
+              out: stdout + stderr,
+            })
+          },
+        )
       }),
   }
 }
@@ -251,5 +261,50 @@ describe.skipIf(!canRun)('pull-deploy.sh', { timeout: 60_000 }, () => {
     expect(userVersion(host.db)).toBe(host.startVersion)
     expect(await host.state('deploying')).toBeNull()
     expect(await host.run()).toMatchObject({ code: 0, out: '' })
+  })
+
+  it('waits while Corvus is busy, deploys once idle, and honors the wait limit and FORCE=1', async () => {
+    const host = await setUp()
+    const next = await host.push('second', { b: 'b' })
+    await host.activity({ busy: true, turns: 1, podcast: true, ingest: false })
+
+    // First run sees active work, logs why it is waiting, and leaves HEAD untouched.
+    const waiting = await host.run({ CORVUS_BUSY_WAIT: '600' })
+    expect(waiting.code).toBe(0)
+    expect(waiting.out).toContain(
+      `waiting to deploy ${next.slice(0, 7)}: 1 chat turn, podcast generation running`,
+    )
+    expect(await host.head()).toBe(host.first)
+    expect(await host.calls()).toEqual([])
+    expect(await host.state('waiting')).toMatch(/^\d+$/)
+
+    // Once Corvus goes idle, the next run deploys normally and clears the wait state.
+    await host.activity({ busy: false, turns: 0, podcast: false, ingest: false })
+    const deployed = await host.run({ CORVUS_BUSY_WAIT: '600' })
+    expect(deployed.code).toBe(0)
+    expect(deployed.out).toContain(`deployed ${next.slice(0, 7)}`)
+    expect(await host.head()).toBe(next)
+    expect(await host.state('waiting')).toBeNull()
+
+    // A stuck job past CORVUS_BUSY_WAIT does not block deploys forever.
+    const third = await host.push('third', { c: 'c' })
+    await host.activity({ busy: true, turns: 0, podcast: false, ingest: true })
+    const past = Math.floor(Date.now() / 1000) - 120
+    await writeFile(join(host.dataDir, 'deploy', 'waiting'), `${past}\n`)
+    const timedOut = await host.run({ CORVUS_BUSY_WAIT: '60' })
+    expect(timedOut.code).toBe(0)
+    expect(timedOut.out).toContain(
+      `wait limit (60s) reached for ${third.slice(0, 7)} with PDF extraction running; deploying anyway`,
+    )
+    expect(await host.head()).toBe(third)
+    expect(await host.state('waiting')).toBeNull()
+
+    // FORCE=1 deploys immediately even when Corvus is busy.
+    const fourth = await host.push('fourth', { d: 'd' })
+    await host.activity({ busy: true, turns: 2, podcast: false, ingest: false })
+    const forced = await host.run({ FORCE: '1', CORVUS_BUSY_WAIT: '600' })
+    expect(forced.code).toBe(0)
+    expect(forced.out).toContain(`deployed ${fourth.slice(0, 7)}`)
+    expect(await host.head()).toBe(fourth)
   })
 })

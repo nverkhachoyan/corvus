@@ -19,7 +19,7 @@ import { artifactRoutes } from './artifacts.ts'
 import { bookFixRoutes } from './book-fixes.ts'
 import { bookRoutes } from './books.ts'
 import { flashcardRoutes } from './flashcards.ts'
-import { kitCors, localOnly } from './guard.ts'
+import { kitCors, localOnly, loopbackOnly } from './guard.ts'
 import { buildNotebookDto, buildSourceDto, resolveLiveVersions } from './helpers.ts'
 import { ingestRoutes } from './ingest.ts'
 import { notebookHomeRoutes } from './notebook-home.ts'
@@ -114,6 +114,17 @@ export function createApp(deps: AppDependencies): Hono {
   })
 
   const turns = deps.turns ?? createTurnRegistry()
+  app.get('/api/activity', loopbackOnly(), (c) => {
+    const activeTurns = turns.activeCount()
+    const podcast = Boolean(deps.podcast?.runner.running())
+    const ingest = Boolean(deps.ingest?.runner.running())
+    return c.json({
+      busy: activeTurns > 0 || podcast || ingest,
+      turns: activeTurns,
+      podcast,
+      ingest,
+    })
+  })
   const podcastCapability: () => Promise<PodcastCapabilityDto> =
     deps.podcast?.capability ??
     (async () => ({
